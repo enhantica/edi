@@ -1024,6 +1024,77 @@ struct AssistantViewModel::State {
         }}catch(...){counts.known=false;}return counts;
     }
 #ifndef __EMSCRIPTEN__
+    // The versions, commits and digests of the running app, as far as the app itself knows them.
+    static void work_add_build(Object& build) {
+        const auto builtCommit=QString::fromUtf8(edi::build_commit());
+        if(builtCommit!="unknown")build["edi_commit"]=work_report_observed(builtCommit);
+        build["edi_version"]=work_report_observed(QString::fromUtf8(edi_app::app_version()));
+        if(!QStringLiteral(EDI_APP_CRYSTA_VERSION).isEmpty())build["sdk_version"]=work_report_observed(QStringLiteral(EDI_APP_CRYSTA_VERSION));
+        build["sdk_source_kind"]=QStringLiteral(EDI_APP_SDK_SOURCE_KIND);
+        if(QStringLiteral(EDI_APP_SDK_SOURCE_KIND)=="manifest")build["sdk_source_commit"]=work_report_observed(QStringLiteral(EDI_APP_CRYSTA_COMMIT));
+        // The original build_commit witness does not stamp dirtiness. A
+        // configure-time git describe is not proof of the later build state.
+        build["edi_dirty"]=work_report_missing("not_observed");
+        build["gui_declared_commit"]=work_report_observed(QStringLiteral(EDI_APP_GUI_COMMIT));
+        build["gui_archive_sha256"]=work_report_observed(QStringLiteral(EDI_APP_GUI_ARCHIVE_SHA256));
+        build["gui_source_sha256"]=work_report_observed(QStringLiteral(EDI_APP_GUI_SOURCE_SHA256));
+        build["qt_loaded_version"]=work_report_observed(QString::fromLatin1(qVersion()));
+        // No extra platform query or mutable source read is needed to report
+        // a missing native build witness honestly.
+        build["platform"]=work_report_missing();build["architecture"]=work_report_missing();
+    }
+    // Adds the turn of one row, unless a row before it had the same attempt.
+    static void work_add_attempt(QJsonArray& turns,const Object& row,const QString& attempt) {
+        bool sawAttempt=false;for(const auto& turn:turns)if(turn.toObject().value("attempt_id")==attempt){sawAttempt=true;break;}
+        if(!attempt.isEmpty() && !sawAttempt) {
+            const auto actualTurn=row.value("workTurn").toObject();
+            turns.append(actualTurn.isEmpty()?Object{{"attempt_id",attempt},{"thread_id",work_report_missing()},
+                {"turn_id",work_report_missing()},{"terminal",work_report_missing()},
+                {"native_settlement","unknown"},{"first_cause",work_report_missing()}}:actualTurn);
+        }
+    }
+    // Adds the skills and the inputs of one row, each of them once.
+    static void work_add_captures(const Object& row,QJsonArray& capturedSkills,QJsonArray& capturedInputs) {
+        for(const auto& captured:row.value("workSkills").toArray()) {
+            const auto skill=captured.toObject();bool seen=false;
+            for(const auto& previous:capturedSkills){const auto old=previous.toObject();if(old.value("capture_id")==skill.value("capture_id") && old.value("skill_id")==skill.value("skill_id")){seen=true;break;}}
+            if(!seen)capturedSkills.append(skill);
+        }
+        for(const auto& captured:row.value("workInputs").toArray()) {
+            const auto input=captured.toObject();bool seen=false;
+            for(const auto& previous:capturedInputs){const auto old=previous.toObject();if(old.value("file_id")==input.value("file_id") && old.value("generation")==input.value("generation")){seen=true;break;}}
+            if(!seen)capturedInputs.append(input);
+        }
+    }
+    // Adds what the user asked for and what the assistant said in one row, its feedback to the developers included.
+    static void work_add_words(const Object& row,const QString& id,const QString& payloadType,const Object& item,
+                               QJsonArray& objectives,QJsonArray& assessment) {
+        if(row.value("kind")=="user")objectives.append(Object{{"row_id",id},{"attempt_id",item.value("attempt_id")},{"text",row.value("text")}});
+        else if(row.value("kind")=="assistant")assessment.append(Object{{"row_id",id},{"text",row.value("text")},
+            {"claim_status","unverified"},{"cited_rows",QJsonArray{}},{"cited_skill_capture_ids",QJsonArray{}}});
+        const auto payload=row.value("payload").toObject();
+        const auto feedback=payload.value("arguments").toObject().value("developer_feedback");
+        if(payloadType=="dynamicToolCall" && payload.value("tool")=="diagnostics" &&
+            feedback.isString() && !feedback.toString().trimmed().isEmpty())
+            assessment.append(Object{{"row_id",id},{"kind","developer_feedback"},{"text",feedback},
+                {"source","original_tool_arguments"},{"claim_status","unverified"},{"submission_status",row.value("status")},
+                {"cited_rows",QJsonArray{id}},{"cited_skill_capture_ids",QJsonArray{}}});
+    }
+    // Gives the current turn its first cause, and adds that turn when no row has it yet.
+    void work_add_current_turn(QJsonArray& turns) const {
+        bool currentAttempt=false;
+        for(qsizetype i=0;i<turns.size();++i) {
+            auto turn=turns[i].toObject();if(turn.value("attempt_id")!=work_reports.attempt())continue;
+            currentAttempt=true;
+            if(!turn.value("first_cause").toObject().contains("value") && !work_first_cause.isEmpty()) {
+                turn["first_cause"]=work_report_observed(work_first_cause);turns[i]=turn;
+            }
+        }
+        if(!currentAttempt && !work_reports.attempt().isEmpty())turns.append(Object{{"attempt_id",work_reports.attempt()},
+            {"thread_id",work_report_missing()},{"turn_id",work_report_missing()},
+            {"terminal",work_terminal.isEmpty()?work_report_missing():work_report_observed(work_terminal)},
+            {"native_settlement","unknown"},{"first_cause",work_first_cause.isEmpty()?work_report_missing():work_report_observed(work_first_cause)}});
+    }
     AssistantWorkReportSnapshot work_snapshot(quint64) {
         AssistantWorkReportSnapshot snapshot;snapshot.scope=work_reports.scope();snapshot.revision=work_reports.revision();
         const auto counts=work_counts();
@@ -1063,22 +1134,7 @@ struct AssistantViewModel::State {
         }
         if(native_first_failure.stage)gap("native_first_cause","unbound_owner");
         auto identities=document.value("identity_inputs").toObject();auto build=identities.value("build").toObject();
-        const auto builtCommit=QString::fromUtf8(edi::build_commit());
-        if(builtCommit!="unknown")build["edi_commit"]=work_report_observed(builtCommit);
-        build["edi_version"]=work_report_observed(QString::fromUtf8(edi_app::app_version()));
-        if(!QStringLiteral(EDI_APP_CRYSTA_VERSION).isEmpty())build["sdk_version"]=work_report_observed(QStringLiteral(EDI_APP_CRYSTA_VERSION));
-        build["sdk_source_kind"]=QStringLiteral(EDI_APP_SDK_SOURCE_KIND);
-        if(QStringLiteral(EDI_APP_SDK_SOURCE_KIND)=="manifest")build["sdk_source_commit"]=work_report_observed(QStringLiteral(EDI_APP_CRYSTA_COMMIT));
-        // The original build_commit witness does not stamp dirtiness. A
-        // configure-time git describe is not proof of the later build state.
-        build["edi_dirty"]=work_report_missing("not_observed");
-        build["gui_declared_commit"]=work_report_observed(QStringLiteral(EDI_APP_GUI_COMMIT));
-        build["gui_archive_sha256"]=work_report_observed(QStringLiteral(EDI_APP_GUI_ARCHIVE_SHA256));
-        build["gui_source_sha256"]=work_report_observed(QStringLiteral(EDI_APP_GUI_SOURCE_SHA256));
-        build["qt_loaded_version"]=work_report_observed(QString::fromLatin1(qVersion()));
-        // No extra platform query or mutable source read is needed to report
-        // a missing native build witness honestly.
-        build["platform"]=work_report_missing();build["architecture"]=work_report_missing();
+        work_add_build(build);
         identities["build"]=build;auto runtime=identities.value("runtime").toObject();
 #ifndef __EMSCRIPTEN__
         runtime["adapter"]=generic_mode?"official":"restricted";
@@ -1096,39 +1152,15 @@ struct AssistantViewModel::State {
             if(row.value("kind")=="activity" && payloadType!="dynamicToolCall" && payloadType!="webSearch") {++omitted;gap("history","not_observed",id);continue;}
             if(payloadType=="dynamicToolCall" && work_native_payload(row.value("payload").toObject())!=row.value("payload").toObject())gap("row_supplement","not_observed",id);
             const auto attempt=stamp.value("attempt_id").toString();
-            bool sawAttempt=false;for(const auto& turn:turns)if(turn.toObject().value("attempt_id")==attempt){sawAttempt=true;break;}
-            if(!attempt.isEmpty() && !sawAttempt) {
-                const auto actualTurn=row.value("workTurn").toObject();
-                turns.append(actualTurn.isEmpty()?Object{{"attempt_id",attempt},{"thread_id",work_report_missing()},
-                    {"turn_id",work_report_missing()},{"terminal",work_report_missing()},
-                    {"native_settlement","unknown"},{"first_cause",work_report_missing()}}:actualTurn);
-            }
+            work_add_attempt(turns,row,attempt);
             auto supplement=row.value("workEvidence").toObject();
             Object item{{"row_id",id},{"ordinal",QString::number(i)},
                 {"attempt_id",attempt.isEmpty()?work_report_missing("not_observed"):work_report_observed(attempt)},
                 {"row",work_public_row(row)},{"work_evidence",supplement.isEmpty()?work_report_missing():work_report_observed(supplement)}};
             evidence.append(item);
-            for(const auto& captured:row.value("workSkills").toArray()) {
-                const auto skill=captured.toObject();bool seen=false;
-                for(const auto& previous:capturedSkills){const auto old=previous.toObject();if(old.value("capture_id")==skill.value("capture_id") && old.value("skill_id")==skill.value("skill_id")){seen=true;break;}}
-                if(!seen)capturedSkills.append(skill);
-            }
-            for(const auto& captured:row.value("workInputs").toArray()) {
-                const auto input=captured.toObject();bool seen=false;
-                for(const auto& previous:capturedInputs){const auto old=previous.toObject();if(old.value("file_id")==input.value("file_id") && old.value("generation")==input.value("generation")){seen=true;break;}}
-                if(!seen)capturedInputs.append(input);
-            }
+            work_add_captures(row,capturedSkills,capturedInputs);
             if(!row.value("workRuntime").toObject().isEmpty())identities["runtime"]=row.value("workRuntime");
-            if(row.value("kind")=="user")objectives.append(Object{{"row_id",id},{"attempt_id",item.value("attempt_id")},{"text",row.value("text")}});
-            else if(row.value("kind")=="assistant")assessment.append(Object{{"row_id",id},{"text",row.value("text")},
-                {"claim_status","unverified"},{"cited_rows",QJsonArray{}},{"cited_skill_capture_ids",QJsonArray{}}});
-            const auto payload=row.value("payload").toObject();
-            const auto feedback=payload.value("arguments").toObject().value("developer_feedback");
-            if(payloadType=="dynamicToolCall" && payload.value("tool")=="diagnostics" &&
-                feedback.isString() && !feedback.toString().trimmed().isEmpty())
-                assessment.append(Object{{"row_id",id},{"kind","developer_feedback"},{"text",feedback},
-                    {"source","original_tool_arguments"},{"claim_status","unverified"},{"submission_status",row.value("status")},
-                    {"cited_rows",QJsonArray{id}},{"cited_skill_capture_ids",QJsonArray{}}});
+            work_add_words(row,id,payloadType,item,objectives,assessment);
             if(supplement.isEmpty() && row.value("kind")=="activity")gap("row_supplement","not_observed",id);
             for(const auto& event:row.value("workUI").toArray())ui.append(event);
             for(const auto& event:row.value("workScience").toArray())science.append(event);
@@ -1143,18 +1175,7 @@ struct AssistantViewModel::State {
                 gapRow["count"]=work_report_observed(QString::number(work_reports.missedAutomaticCaptures()));gaps[i]=gapRow;break;}}
         }
         if(work_reports.coverageUnknown())gap("row_supplement","not_observed");
-        bool currentAttempt=false;
-        for(qsizetype i=0;i<turns.size();++i) {
-            auto turn=turns[i].toObject();if(turn.value("attempt_id")!=work_reports.attempt())continue;
-            currentAttempt=true;
-            if(!turn.value("first_cause").toObject().contains("value") && !work_first_cause.isEmpty()) {
-                turn["first_cause"]=work_report_observed(work_first_cause);turns[i]=turn;
-            }
-        }
-        if(!currentAttempt && !work_reports.attempt().isEmpty())turns.append(Object{{"attempt_id",work_reports.attempt()},
-            {"thread_id",work_report_missing()},{"turn_id",work_report_missing()},
-            {"terminal",work_terminal.isEmpty()?work_report_missing():work_report_observed(work_terminal)},
-            {"native_settlement","unknown"},{"first_cause",work_first_cause.isEmpty()?work_report_missing():work_report_observed(work_first_cause)}});
+        work_add_current_turn(turns);
         if(work_first_cause.isEmpty() && turns.isEmpty())gap("first_cause","not_observed");
         scope["turns"]=turns;scope["history_persistence"]=history_persistence();
 #ifndef __EMSCRIPTEN__
@@ -2904,6 +2925,44 @@ struct AssistantViewModel::State {
     }
     // Why the last begin_saved_session returned false, in plain words.
     QString saved_session_refusal;
+    // Whether a saved conversation belongs to the account in use; when not, the reason is kept for the user.
+    bool saved_session_account_fits(const QString& id,const Object& record) {
+        // The account a saved conversation belongs to (ADR-0108 §8): its recorded id, or for a legacy record the
+        // default-home record holding its saved e-mail; with neither it stays unbound.
+        std::optional<AssistantAccountRecord> belongs;
+        try {
+            const auto store=account_store();
+            if(record.contains("account")) belongs=store.find(active_provider_account.provider,record.value("account").toString());
+            else if(active_provider_account.provider==AssistantProviderId::ChatGpt && !record.value("email").toString().isEmpty())
+                for(const auto& candidate:store.accounts(AssistantProviderId::ChatGpt))
+                    if(candidate.home.isEmpty() && candidate.email==record.value("email").toString()) belongs=candidate;
+        } catch(...) {}
+        // A conversation saved before accounts were recorded belongs to the default ChatGPT login. Its record may
+        // not exist yet (it is written when that login is first read), so the saved e-mail is checked against the
+        // live login below instead, as before the update.
+        // Not an identity the user removed from edi: only adding it again brings its history back. Another
+        // identity's history stays, checked against the live login below.
+        bool removedLogin=true;
+        try {removedLogin=account_store().removedLogins().contains(record.value("email").toString(),Qt::CaseInsensitive);} catch(...) {}
+        const bool legacyChatGpt=!record.contains("account") && !record.value("email").toString().isEmpty() && !removedLogin &&
+            active_provider_account.provider==AssistantProviderId::ChatGpt && active_provider_account.home.isEmpty();
+        if(!belongs && !legacyChatGpt) {
+            saved_session_refusal=QObject::tr("Its account is no longer added.");
+            return false;
+        }
+        // At startup the reopen runs on the default ChatGPT login before its saved record is made active again;
+        // that is the same login, and the saved e-mail is checked against the live one below.
+        const bool defaultLogin=belongs && belongs->provider==AssistantProviderId::ChatGpt && belongs->home.isEmpty() &&
+            active_provider_account.provider==AssistantProviderId::ChatGpt && active_provider_account.id.isEmpty() &&
+            active_provider_account.home.isEmpty();
+        if(belongs && belongs->id!=active_provider_account.id && !defaultLogin) {
+            // Another account's conversation: offer to switch instead of mixing histories.
+            saved_session_refusal=QObject::tr("It belongs to another account.");
+            emit owner.sessionAccountSwitchRequested(id,assistant_provider_key(belongs->provider),belongs->id,belongs->email);
+            return false;
+        }
+        return true;
+    }
     bool begin_saved_session(const QString& id,bool automatic=false) {
         saved_session_refusal=QObject::tr("Other assistant work was still settling.");
         if(!session_switch_idle())return false;
@@ -2920,40 +2979,7 @@ struct AssistantViewModel::State {
             return false;
         }
         if(!record.isEmpty()) {
-            // The account a saved conversation belongs to (ADR-0108 §8): its recorded id, or for a legacy record the
-            // default-home record holding its saved e-mail; with neither it stays unbound.
-            std::optional<AssistantAccountRecord> belongs;
-            try {
-                const auto store=account_store();
-                if(record.contains("account")) belongs=store.find(active_provider_account.provider,record.value("account").toString());
-                else if(active_provider_account.provider==AssistantProviderId::ChatGpt && !record.value("email").toString().isEmpty())
-                    for(const auto& candidate:store.accounts(AssistantProviderId::ChatGpt))
-                        if(candidate.home.isEmpty() && candidate.email==record.value("email").toString()) belongs=candidate;
-            } catch(...) {}
-            // A conversation saved before accounts were recorded belongs to the default ChatGPT login. Its record may
-            // not exist yet (it is written when that login is first read), so the saved e-mail is checked against the
-            // live login below instead, as before the update.
-            // Not an identity the user removed from edi: only adding it again brings its history back. Another
-            // identity's history stays, checked against the live login below.
-            bool removedLogin=true;
-            try {removedLogin=account_store().removedLogins().contains(record.value("email").toString(),Qt::CaseInsensitive);} catch(...) {}
-            const bool legacyChatGpt=!record.contains("account") && !record.value("email").toString().isEmpty() && !removedLogin &&
-                active_provider_account.provider==AssistantProviderId::ChatGpt && active_provider_account.home.isEmpty();
-            if(!belongs && !legacyChatGpt) {
-                saved_session_refusal=QObject::tr("Its account is no longer added.");
-                return false;
-            }
-            // At startup the reopen runs on the default ChatGPT login before its saved record is made active again;
-            // that is the same login, and the saved e-mail is checked against the live one below.
-            const bool defaultLogin=belongs && belongs->provider==AssistantProviderId::ChatGpt && belongs->home.isEmpty() &&
-                active_provider_account.provider==AssistantProviderId::ChatGpt && active_provider_account.id.isEmpty() &&
-                active_provider_account.home.isEmpty();
-            if(belongs && belongs->id!=active_provider_account.id && !defaultLogin) {
-                // Another account's conversation: offer to switch instead of mixing histories.
-                saved_session_refusal=QObject::tr("It belongs to another account.");
-                emit owner.sessionAccountSwitchRequested(id,assistant_provider_key(belongs->provider),belongs->id,belongs->email);
-                return false;
-            }
+            if(!saved_session_account_fits(id,record))return false;
         }
         const auto previous=viewed_session && viewed_session_current(*viewed_session)?viewed_session->thread:generic_thread;
         session_selection_target=id;sessions_loading=true;
@@ -3149,6 +3175,18 @@ struct AssistantViewModel::State {
             session_history_loading=false;sessions_error=QObject::tr("The conversation reopened, but its older steps could not be shown.");
         }}
     }
+    // The user's own words in a message of the runtime history, without the context that edi added to it.
+    static QString history_user_text(const Object& item) {
+        QString text;
+        for(const auto& fragment:item.value("content").toArray()) {const auto part=fragment.toObject();
+            if(part.value("type")!="text" || !part.value("text").isString())continue;
+            const auto literal=part.value("text").toString();
+            if(literal.startsWith("EDI_APPROVED_CONTEXT_DATA_V1\n") || literal.startsWith("Earlier genuine user message for this same project/account; context only, no file permission is replayed:\n"))continue;
+            if(!text.isEmpty())text+='\n';
+            text+=literal;
+        }
+        return text;
+    }
     void restore_history_page(const SessionRequest& request,const Object& result) {
         if(request.target!=generic_thread || session_history_thread!=request.target || !session_history_loading)return;
         if(!result.value("data").isArray() || (!result.value("nextCursor").isNull() && !result.value("nextCursor").isString()))
@@ -3171,13 +3209,7 @@ struct AssistantViewModel::State {
             else if(type=="userMessage") {
                 if(userTurns.contains(turn))continue; // Preserve original app text/attachment receipts for that actual turn.
                 if(!item.value("content").isArray())throw std::runtime_error("The runtime user message was invalid");
-                for(const auto& fragment:item.value("content").toArray()) {const auto part=fragment.toObject();
-                    if(part.value("type")!="text" || !part.value("text").isString())continue;
-                    const auto literal=part.value("text").toString();
-                    if(literal.startsWith("EDI_APPROVED_CONTEXT_DATA_V1\n") || literal.startsWith("Earlier genuine user message for this same project/account; context only, no file permission is replayed:\n"))continue;
-                    if(!text.isEmpty())text+='\n';
-                    text+=literal;
-                }
+                text=history_user_text(item);
                 if(text.isEmpty())continue;
                 kind="user";payload={{"type","ediInput"}};
             } else if(type=="dynamicToolCall" || type=="commandExecution" || type=="webSearch" || type=="mcpToolCall" || type=="fileChange" || type=="collabAgentToolCall" || type=="plan") {
@@ -5244,6 +5276,60 @@ struct AssistantViewModel::State {
         }
         emit owner.showingActionsChanged();
     }
+    // Lets go of a Save that has not started, and closes its form or hands the form to the user who took it over.
+    template <typename Current>
+    void widget_end_save(const std::shared_ptr<NativeWidget>& run, const QPointer<Session>& save_session,
+                         const QPointer<QObject>& save_form, const Current& original_cleanup) noexcept {
+        if (original_cleanup() && native_save && native_save->call.record == run->call.record &&
+            !native_save->ticket && !native_save->submitting) {
+            native_save->visible_pending = false;
+            native_save->cancelled = true;
+            native_save.reset();
+
+        }
+        // Everything below uses captured exact-token QPointers only, even if charge/helper signals replaced State.
+        auto form = save_form;  // NOLINT(performance-unnecessary-copy-initialization): a snapshot; a reentrant call may replace the original
+        if (save_session) try { save_session->cancelAssistantSaveAs(run->save_intent); } catch (...) {}
+        if (run->save_manual_takeover) {
+            // Queue only exact-token projection: the genuine event sees its unchanged target/draft.
+            try { if (form) QMetaObject::invokeMethod(form, [form, token=run->save_intent] {
+                if (form && form->property("intent").toString()==token)
+                    QMetaObject::invokeMethod(form,"retireAssistantSave",Qt::DirectConnection,
+                        Q_ARG(QVariant,QVariant(token)),Q_ARG(QVariant,QVariant(true)));
+            }, Qt::QueuedConnection); } catch (...) {}
+        } else try { if (form && form->property("intent").toString()==run->save_intent)
+            QMetaObject::invokeMethod(form,"retireAssistantSave",Qt::DirectConnection,
+                Q_ARG(QVariant,QVariant(run->save_intent)),Q_ARG(QVariant,QVariant(false))); } catch (...) {}
+    }
+    // Removes an alias that an ended add_relations left unfinished, and keeps the outcome that says so.
+    template <typename Current>
+    void widget_end_alias(const std::shared_ptr<NativeWidget>& run, const Current& original_cleanup) noexcept {
+        if (run->tool == "add_relations" && original_cleanup()) {
+            drop_partial_alias(run);
+            if ((run->partial_alias_removed || run->partial_alias_deferred || !run->partial_alias_left.isEmpty()) && original_cleanup())
+                try { widget_sequence_retain(run); } catch (...) {}
+        }
+    }
+    // Hands every prepared edit of the action back to its project.
+    static void widget_end_inputs(const std::shared_ptr<NativeWidget>& run) noexcept {
+        if (run->project) {
+            const auto target = run->project;
+            target->finishWidgetInput(run->input);
+            target->finishWidgetRelations(run->relation_input);
+            target->finishWidgetBackground(run->background_input);
+            if (run->call.record && run->call.record->fit_undo)
+                target->finishFitUndo(run->call.record->fit_undo->input);
+        }
+    }
+    // Gives back a fit that was prepared for the shown button and did not start.
+    template <typename Current>
+    void widget_end_fit(const std::shared_ptr<NativeWidget>& run, const Current& original_cleanup) noexcept {
+        if (original_cleanup() && run->fit_token && run->project && native_fit == run->project->fit() && !native_fit->nativeActive()) {
+            const auto fit = native_fit;
+            fit->discardNativePreparation(run->fit_token);
+            if (original_cleanup() && native_fit == fit) native_fit.clear();
+        }
+    }
     void widget_end(const std::shared_ptr<NativeWidget>& run) noexcept {
         if (native_widget != run || !run) return;
         if (run->tool == "run_fit" && run->project) run->project->fit()->setAssistantFitAllowed(false);
@@ -5272,20 +5358,9 @@ struct AssistantViewModel::State {
                 generation == binding && native_serial == serial && usage_epoch == account &&
                 (!native_call || (native_call->record == run->call.record && native_call->receipt == run->call.receipt && native_call->rpc == run->call.rpc));
         };
-        if (run->project) {
-            const auto target = run->project;
-            target->finishWidgetInput(run->input);
-            target->finishWidgetRelations(run->relation_input);
-            target->finishWidgetBackground(run->background_input);
-            if (run->call.record && run->call.record->fit_undo)
-                target->finishFitUndo(run->call.record->fit_undo->input);
-        }
+        widget_end_inputs(run);
         if (run->edit_scope) end_own_edit(run->edit_scope);
-        if (original_cleanup() && run->fit_token && run->project && native_fit == run->project->fit() && !native_fit->nativeActive()) {
-            const auto fit = native_fit;
-            fit->discardNativePreparation(run->fit_token);
-            if (original_cleanup() && native_fit == fit) native_fit.clear();
-        }
+        widget_end_fit(run,original_cleanup);
         // The original helper owns its balancing release. Cancel it BEFORE
         // externally reentrant QML stage cleanup, and fence any continuation
         // after its ordinary completion/pointer notifications against B.
@@ -5293,35 +5368,12 @@ struct AssistantViewModel::State {
         // Every exit of add_relations, Stop and retirement included, removes an alias it left unfinished; the retained
         // outcome then says so.
         // The helper's cancellation callbacks may have replaced or destroyed the original owner: only it cleans up.
-        if (run->tool == "add_relations" && original_cleanup()) {
-            drop_partial_alias(run);
-            if ((run->partial_alias_removed || run->partial_alias_deferred || !run->partial_alias_left.isEmpty()) && original_cleanup())
-                try { widget_sequence_retain(run); } catch (...) {}
-        }
+        widget_end_alias(run,original_cleanup);
         if (original_cleanup() && publishing && (!generic_busy || generic_revoke_pending ||
             generic_clear_pending || generic_context_pending || !generic_authenticated || generic_retiring))
             try { widget_showing(false); } catch (...) {}
         if (run->tool == "save_project") {
-            if (original_cleanup() && native_save && native_save->call.record == run->call.record &&
-                !native_save->ticket && !native_save->submitting) {
-                native_save->visible_pending = false;
-                native_save->cancelled = true;
-                native_save.reset();
-
-            }
-            // Everything below uses captured exact-token QPointers only, even if charge/helper signals replaced State.
-            auto form = save_form;  // NOLINT(performance-unnecessary-copy-initialization): a snapshot; a reentrant call may replace the original
-            if (save_session) try { save_session->cancelAssistantSaveAs(run->save_intent); } catch (...) {}
-            if (run->save_manual_takeover) {
-                // Queue only exact-token projection: the genuine event sees its unchanged target/draft.
-                try { if (form) QMetaObject::invokeMethod(form, [form, token=run->save_intent] {
-                    if (form && form->property("intent").toString()==token)
-                        QMetaObject::invokeMethod(form,"retireAssistantSave",Qt::DirectConnection,
-                            Q_ARG(QVariant,QVariant(token)),Q_ARG(QVariant,QVariant(true)));
-                }, Qt::QueuedConnection); } catch (...) {}
-            } else try { if (form && form->property("intent").toString()==run->save_intent)
-                QMetaObject::invokeMethod(form,"retireAssistantSave",Qt::DirectConnection,
-                    Q_ARG(QVariant,QVariant(run->save_intent)),Q_ARG(QVariant,QVariant(false))); } catch (...) {}
+            widget_end_save(run,save_session,save_form,original_cleanup);
             return;
         }
         // No duplicate science stage remains to clear. The actual user rows/menu stay intact.
@@ -6721,13 +6773,9 @@ struct AssistantViewModel::State {
         // No target is used after a logging callback. Even if it died, the original owned refusal settles once.
         widget_refuse(run,message,caller);
     }
-    bool widget_settle_control_layout(const std::shared_ptr<NativeWidget>& run,QQuickItem* field) {
-        const auto* entry=widget_parameter_entry(run);
-        const QPointer<AssistantViewModel> receiver(&owner);
-        const QPointer<QQuickItem> target(field);
-        const bool sidebarTab=field && field->objectName().startsWith("sideBar.tab.");
-        const QString sidebar=sidebarTab?QStringLiteral("workflow.")+run->tab.mid(11)+QStringLiteral(".manualSidebar"):QString{};
-        QList<QPointer<QQuickItem>> ancestors;
+    // The group or page that holds a control, and every item between the control and the top of its sidebar.
+    static QPointer<QQuickItem> widget_layout_group(const QQuickItem* field, bool sidebarTab, const QString& sidebar,
+                                                    QList<QPointer<QQuickItem>>& ancestors) {
         QPointer<QQuickItem> group;
         for(auto* item=field?field->parentItem():nullptr;item;item=item->parentItem()) {
             ancestors.append(item);
@@ -6739,6 +6787,16 @@ struct AssistantViewModel::State {
                 if(item->objectName().endsWith(".manualSidebar"))break;
             }
         }
+        return group;
+    }
+    bool widget_settle_control_layout(const std::shared_ptr<NativeWidget>& run,QQuickItem* field) {
+        const auto* entry=widget_parameter_entry(run);
+        const QPointer<AssistantViewModel> receiver(&owner);
+        const QPointer<QQuickItem> target(field);
+        const bool sidebarTab=field && field->objectName().startsWith("sideBar.tab.");
+        const QString sidebar=sidebarTab?QStringLiteral("workflow.")+run->tab.mid(11)+QStringLiteral(".manualSidebar"):QString{};
+        QList<QPointer<QQuickItem>> ancestors;
+        const QPointer<QQuickItem> group=widget_layout_group(field,sidebarTab,sidebar,ancestors);
         if(!group)return !sidebarTab; // Other controls keep their original reveal path.
         struct TableLayout {QPointer<QQuickItem> item;QPointer<QObject> model;};
         QList<TableLayout> tables;
@@ -8110,6 +8168,64 @@ struct AssistantViewModel::State {
         else if(run->tool == "estimate_background")widget_estimate_background(run);
         else widget_reset_parameter_filters(run);
     }
+    // Names the points of an estimate by their positions, as a second edit with its own Undo, and answers the call.
+    template <typename Owns>
+    void native_estimate_name_points(const NativeCall& original, const QPointer<AssistantViewModel>& receiver,
+                                     const QPointer<ProjectViewModel>& target, const ProjectViewModel::EditOutcome& result, const Owns& owns) {
+        if(!native_call)return;
+        bool names_complete=false;bool names_applied=false;
+        QString naming_message=QObject::tr("Estimate completed; Id from position was not confirmed");
+        try {
+            const auto names=edi::position_point_ids(*original.record->estimate_member);
+            const auto& points=original.record->estimate_member->background;
+            bool equal=names.size()==points.size();
+            for(std::size_t i=0;equal && i<points.size();++i)equal=names[i]==points[i]->id.value();
+            {
+                if(!owns())return;
+                if(native_call->retiring || !native_estimate_target_current(original)) {
+                    naming_message=QObject::tr("Estimate completed; the original Id from position owner changed before its edit");
+                } else {
+                    const auto edit_scope=begin_own_edit();
+                    const auto close=qScopeGuard([receiver,this,edit_scope]{if(receiver && receiver->state_.get()==this)end_own_edit(edit_scope);});
+                    const auto input=target->prepareWidgetBackgroundNames(*original.record->estimate_member);
+                    const auto finish=qScopeGuard([target,input]{if(target)target->finishWidgetBackground(input);});
+                    if(owns() && native_call && !native_call->retiring && native_estimate_target_current(original)) {
+                        const bool accepted=target->namePointsByPosition();
+                        names_applied=input->outcome.applied;
+                        names_complete=accepted && input->consumed && (equal || (names_applied && input->outcome.published));
+                        if(!input->outcome.message.isEmpty())naming_message=input->outcome.message;
+                    }
+                }
+            }
+            if(!owns())return;
+            if(names_applied && target && project==target && native_call)native_refresh(*native_call);
+            if(!owns())return;
+            names_complete=names_complete && native_estimate_target_current(original) && native_call && !native_call->retiring;
+            if(names_complete) {
+                const auto pointIds=edi::position_point_ids(*original.record->estimate_member);
+                const auto& anchors=original.record->estimate_member->background;
+                names_complete=pointIds.size()==anchors.size();
+                for(std::size_t i=0;names_complete && i<anchors.size();++i)names_complete=pointIds[i]==anchors[i]->id.value();
+            }
+        } catch(...) {} // The real estimated prefix and any naming receipt remain factual.
+        if(!owns())return;
+        native_finish(names_complete,{{"status",names_complete?"completed":"partial"},{"applied",true},
+            {"published",result.published},{"complete",names_complete},{"atomic",false},
+            {"steps_completed",1+(names_applied?1:0)},
+            {"message",names_complete?QObject::tr("Background estimated and IDs assigned from positions with separate ordinary Undo steps"):bounded_error(naming_message)}});
+    }
+    // Goes on from a shown estimate to the shown naming of its points, under the same action.
+    void native_estimate_show_names() {
+        auto run=native_widget;
+        if(!run || !widget_owned(run))return;
+        const bool unshown=step_unshown();
+        if(unshown)run=widget_renew(run);
+        run->tool="background_names";run->estimate_then_names=true;
+        run->completed_steps=1;run->step_counted=false;run->reveal_steps=0;
+        widget_sequence_retain(run);
+        if(widget_entry_current(run,nullptr)) {if(unshown)widget_click_tab(run);else widget_background_names(run);}
+        else if(widget_owned(run))widget_refuse(run,QObject::tr("Estimate completed; Id from position could not continue under its original owner"));
+    }
     void native_apply_estimate() {
         if(!native_call || !project)return;
         const auto original=*native_call;const QPointer<AssistantViewModel> receiver(&owner);const QPointer<ProjectViewModel> target(project);
@@ -8148,57 +8264,10 @@ struct AssistantViewModel::State {
             // Separate ordinary operations: retain the real Estimate before any
             // next cue/write; cancellation never replays or rolls it back.
             if(show_actions) {
-                auto run=native_widget;
-                if(!run || !widget_owned(run))return;
-                const bool unshown=step_unshown();
-                if(unshown)run=widget_renew(run);
-                run->tool="background_names";run->estimate_then_names=true;
-                run->completed_steps=1;run->step_counted=false;run->reveal_steps=0;
-                widget_sequence_retain(run);
-                if(widget_entry_current(run,nullptr)) {if(unshown)widget_click_tab(run);else widget_background_names(run);}
-                else if(widget_owned(run))widget_refuse(run,QObject::tr("Estimate completed; Id from position could not continue under its original owner"));
+                native_estimate_show_names();
                 return;
             }
-            bool names_complete=false;bool names_applied=false;
-            QString naming_message=QObject::tr("Estimate completed; Id from position was not confirmed");
-            try {
-                const auto names=edi::position_point_ids(*original.record->estimate_member);
-                const auto& points=original.record->estimate_member->background;
-                bool equal=names.size()==points.size();
-                for(std::size_t i=0;equal && i<points.size();++i)equal=names[i]==points[i]->id.value();
-                {
-                    if(!owns())return;
-                    if(native_call->retiring || !native_estimate_target_current(original)) {
-                        naming_message=QObject::tr("Estimate completed; the original Id from position owner changed before its edit");
-                    } else {
-                        const auto edit_scope=begin_own_edit();
-                        const auto close=qScopeGuard([receiver,this,edit_scope]{if(receiver && receiver->state_.get()==this)end_own_edit(edit_scope);});
-                        const auto input=target->prepareWidgetBackgroundNames(*original.record->estimate_member);
-                        const auto finish=qScopeGuard([target,input]{if(target)target->finishWidgetBackground(input);});
-                        if(owns() && native_call && !native_call->retiring && native_estimate_target_current(original)) {
-                            const bool accepted=target->namePointsByPosition();
-                            names_applied=input->outcome.applied;
-                            names_complete=accepted && input->consumed && (equal || (names_applied && input->outcome.published));
-                            if(!input->outcome.message.isEmpty())naming_message=input->outcome.message;
-                        }
-                    }
-                }
-                if(!owns())return;
-                if(names_applied && target && project==target && native_call)native_refresh(*native_call);
-                if(!owns())return;
-                names_complete=names_complete && native_estimate_target_current(original) && native_call && !native_call->retiring;
-                if(names_complete) {
-                    const auto pointIds=edi::position_point_ids(*original.record->estimate_member);
-                    const auto& anchors=original.record->estimate_member->background;
-                    names_complete=pointIds.size()==anchors.size();
-                    for(std::size_t i=0;names_complete && i<anchors.size();++i)names_complete=pointIds[i]==anchors[i]->id.value();
-                }
-            } catch(...) {} // The real estimated prefix and any naming receipt remain factual.
-            if(!owns())return;
-            native_finish(names_complete,{{"status",names_complete?"completed":"partial"},{"applied",true},
-                {"published",result.published},{"complete",names_complete},{"atomic",false},
-                {"steps_completed",1+(names_applied?1:0)},
-                {"message",names_complete?QObject::tr("Background estimated and IDs assigned from positions with separate ordinary Undo steps"):bounded_error(naming_message)}});
+            native_estimate_name_points(original,receiver,target,result,owns);
             return;
         }
         native_finish(result.applied && result.published,{{"status",result.applied?(result.published?"completed":"applied_unconfirmed"):"refused"},
@@ -8360,6 +8429,43 @@ struct AssistantViewModel::State {
         };
         control_start(run->call,control_target(run),std::move(request));
     }
+    // Answers the press on the naming button: reads the names back, then ends the call or goes on with the larger action.
+    void widget_background_names_finished(const std::shared_ptr<NativeWidget>& run, bool equal, bool delivered,
+                                          const QString& message, ControlCause cause) {
+        if(!widget_owned(run) || !native_call)return;
+        if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
+        try {
+            const auto parentRun=run->create_parent.lock();const auto input=run->background_input;
+            const bool settled=delivered && input && input->consumed && ((run->estimate_then_names && equal) || (input->outcome.applied && input->outcome.published));
+            if(input && input->outcome.applied){++run->completed_steps;run->step_counted=true;native_call->may_have_written=true;}
+            if(parentRun)create_widget_take_child(parentRun,run);
+            else widget_sequence_retain(run); // Factual applied state precedes refresh/readback.
+            if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run) || (parentRun && !create_widget_owned(parentRun)))return;
+            bool actual=settled;
+            if(actual) {
+                const auto call=*native_call;native_refresh(call);
+                if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run) || (parentRun && !create_widget_owned(parentRun)))return;
+                actual=widget_entry_current(run,nullptr) && run->project->currentExperiment() &&
+                    run->project->currentExperiment()->experiment()==run->background_experiment;
+            }
+            if(actual) {
+                const auto pointIds=edi::position_point_ids(*run->background_experiment);
+                const auto& anchors=run->background_experiment->background;
+                if(anchors.size()!=input->members.size() || pointIds.size()!=anchors.size())actual=false;
+                for(std::size_t i=0;actual && i<anchors.size();++i)
+                    actual=anchors[i].get()==input->members[i] && anchors[i]->id.value()==pointIds[i];
+            }
+            if(delivered && !actual)control_failure(run,ControlCause::Commit);
+            if(!parentRun) {
+                if(!actual){widget_refuse(run,message.isEmpty()?widget_outcome_error:message);return;}
+                native_finish(true,widget_sequence_progress(run,QObject::tr("Background IDs assigned by the original button with ordinary Undo"),true));return;
+            }
+            widget_end(run);
+            if(!run->receiver || run->receiver->state_.get()!=this || !create_widget_owned(parentRun))return;
+            if(!actual){create_widget_refuse(parentRun,message.isEmpty()?widget_outcome_error:message,false,"background-names");return;}
+            create_widget_advance(parentRun);
+        }catch(...){if(widget_owned(run))widget_refuse(run,widget_caught());}
+    }
     void widget_background_names(const std::shared_ptr<NativeWidget>& run) {
         if(!widget_entry_current(run,nullptr) || !widget_page_selected(run) || !widget_input || !run->project->currentExperiment() ||
             run->project->currentExperiment()->experiment()!=run->background_experiment){widget_refuse(run,widget_outcome_error);return;}
@@ -8400,39 +8506,7 @@ struct AssistantViewModel::State {
             if(run->receiver && run->receiver->state_.get()==this && run->edit_scope){end_own_edit(run->edit_scope);run->edit_scope=0;}
         };
         auto captured_completed=[this,run,equal](bool delivered,const QString& message, ControlCause cause) {
-            if(!widget_owned(run))return;
-            if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
-            try {
-                const auto parentRun=run->create_parent.lock();const auto input=run->background_input;
-                const bool settled=delivered && input && input->consumed && ((run->estimate_then_names && equal) || (input->outcome.applied && input->outcome.published));
-                if(input && input->outcome.applied){++run->completed_steps;run->step_counted=true;native_call->may_have_written=true;}
-                if(parentRun)create_widget_take_child(parentRun,run);
-                else widget_sequence_retain(run); // Factual applied state precedes refresh/readback.
-                if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run) || (parentRun && !create_widget_owned(parentRun)))return;
-                bool actual=settled;
-                if(actual) {
-                    const auto call=*native_call;native_refresh(call);
-                    if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run) || (parentRun && !create_widget_owned(parentRun)))return;
-                    actual=widget_entry_current(run,nullptr) && run->project->currentExperiment() &&
-                        run->project->currentExperiment()->experiment()==run->background_experiment;
-                }
-                if(actual) {
-                    const auto pointIds=edi::position_point_ids(*run->background_experiment);
-                    const auto& anchors=run->background_experiment->background;
-                    if(anchors.size()!=input->members.size() || pointIds.size()!=anchors.size())actual=false;
-                    for(std::size_t i=0;actual && i<anchors.size();++i)
-                        actual=anchors[i].get()==input->members[i] && anchors[i]->id.value()==pointIds[i];
-                }
-                if(delivered && !actual)control_failure(run,ControlCause::Commit);
-                if(!parentRun) {
-                    if(!actual){widget_refuse(run,message.isEmpty()?widget_outcome_error:message);return;}
-                    native_finish(true,widget_sequence_progress(run,QObject::tr("Background IDs assigned by the original button with ordinary Undo"),true));return;
-                }
-                widget_end(run);
-                if(!run->receiver || run->receiver->state_.get()!=this || !create_widget_owned(parentRun))return;
-                if(!actual){create_widget_refuse(parentRun,message.isEmpty()?widget_outcome_error:message,false,"background-names");return;}
-                create_widget_advance(parentRun);
-            }catch(...){if(widget_owned(run))widget_refuse(run,widget_caught());}
+            widget_background_names_finished(run,equal,delivered,message,cause);
         };
         run->background_input.reset();
         // AssistantWidgetInput::stop retains the preceding Request through its
@@ -8799,16 +8873,9 @@ struct AssistantViewModel::State {
         if(!receiver || receiver->state_.get()!=this || !widget_owned(run))return;
         QTimer::singleShot(shown_settle_ms,&owner,std::move(next));
     }
-    void widget_relation_done(const std::shared_ptr<NativeWidget>& run, bool delivered, const QString& message) {
-        if (!widget_owned(run)) return;
-        const auto input = run->relation_input;
-        if (!input || !input->consumed || !input->outcome.applied) {
-            if(delivered)control_failure(run,ControlCause::Commit);
-            widget_refuse(run, message.isEmpty() ? QObject::tr("The original relation control refused its edit") : message); return;
-        }
-        ++run->completed_steps; run->step_counted = true;
-        if (native_call) native_call->may_have_written = true;
-        widget_sequence_retain(run);
+    // Whether the project holds what this step of the batch asked for; a finished alias is no longer a partial one.
+    static bool widget_relation_applied(const std::shared_ptr<NativeWidget>& run, const std::shared_ptr<ProjectViewModel::WidgetRelationInput>& input,
+                                        bool delivered) {
         bool actual = true;
         const auto& declaration = *run->project->assistantProject();
         const auto position = run->relation_base + run->relation_row;
@@ -8837,6 +8904,21 @@ struct AssistantViewModel::State {
         case Action::Kind::ConstraintEnabled: actual = position < static_cast<qsizetype>(edi::ActiveView(declaration).constraints().size()) && edi::ActiveView(declaration).constraints()[static_cast<std::size_t>(position)] == expected.row && edi::ActiveView(declaration).constraints()[static_cast<std::size_t>(position)]->enabled.get() == expected.enabled; break;
         default: actual = false;
         }
+        return actual;
+    }
+    void widget_relation_done(const std::shared_ptr<NativeWidget>& run, bool delivered, const QString& message) {
+        if (!widget_owned(run)) return;
+        const auto input = run->relation_input;
+        if (!input || !input->consumed || !input->outcome.applied) {
+            if(delivered)control_failure(run,ControlCause::Commit);
+            widget_refuse(run, message.isEmpty() ? QObject::tr("The original relation control refused its edit") : message); return;
+        }
+        ++run->completed_steps; run->step_counted = true;
+        if (native_call) native_call->may_have_written = true;
+        widget_sequence_retain(run);
+        const bool actual = widget_relation_applied(run, input, delivered);
+        const auto& expected = input->expected;
+        using Action = ProjectEditor::RelationAction;
         if (!delivered || !input->outcome.published || !actual) { if(delivered)control_failure(run,ControlCause::Commit); widget_refuse(run, widget_outcome_error); return; }
         if (native_call) native_refresh(*native_call);
         if (!widget_relation_current(run)) { if (widget_owned(run)) widget_refuse(run, widget_outcome_error); return; }
@@ -9248,6 +9330,24 @@ struct AssistantViewModel::State {
         if (run->edit_scope == scope) { run->edit_scope = 0; end_own_edit(scope); }
         if (receiver && receiver->state_.get() == this && widget_owned(run)) native_finish(complete, fit_undo_result(run, complete));
     }
+    // Prepares both possible answers of a fit Undo. False when the call or this object went away meanwhile.
+    bool native_prepare_fit_undo(const std::shared_ptr<NativeWidget>& run, const std::shared_ptr<NativeFitUndo>& undo,
+                                 const QPointer<AssistantViewModel>& receiver) {
+        // Own BOTH published-bit variants before a cue/prearm/live Undo.
+        // FIRST native_row owns canonical payload + purpose twice + row;
+        // its local detached payload and returned row can coexist. The
+        // response has only the closed fixed result (no canonical request).
+        for (unsigned variant = 0; variant != 2; ++variant) {
+            undo->outcomes[variant] = {{"status", "applied_unconfirmed"}, {"applied", true}, {"published", variant != 0},
+                {"complete", false}, {"uncertain", true}, {"steps_completed", 1}};
+            undo->responses[variant] = native_response(false, undo->outcomes[variant]);
+            if (!receiver || receiver->state_.get() != this || !widget_current(run)) return false;
+            undo->rows[variant] = native_row(*run->call.record, undo->outcomes[variant], false);
+            undo->rows[variant]["status"] = "interrupted";
+        }
+        undo->ready = true;
+        return true;
+    }
     void native_start_fit_undo() {
         if (!project || !native_call || native_widget) throw std::runtime_error("No current project Undo is available");
         auto run = std::make_shared<NativeWidget>();
@@ -9262,21 +9362,7 @@ struct AssistantViewModel::State {
 
         if (!widget_current(run)) { if (widget_owned(run)) widget_refuse(run, widget_outcome_error); return; }
         if (const auto lock = run->project->trialLockRefusal(); !lock.isEmpty()) { widget_refuse(run, lock); return; }
-        {
-            // Own BOTH published-bit variants before a cue/prearm/live Undo.
-            // FIRST native_row owns canonical payload + purpose twice + row;
-            // its local detached payload and returned row can coexist. The
-            // response has only the closed fixed result (no canonical request).
-            for (unsigned variant = 0; variant != 2; ++variant) {
-                undo->outcomes[variant] = {{"status", "applied_unconfirmed"}, {"applied", true}, {"published", variant != 0},
-                    {"complete", false}, {"uncertain", true}, {"steps_completed", 1}};
-                undo->responses[variant] = native_response(false, undo->outcomes[variant]);
-                if (!receiver || receiver->state_.get() != this || !widget_current(run)) return;
-                undo->rows[variant] = native_row(*run->call.record, undo->outcomes[variant], false);
-                undo->rows[variant]["status"] = "interrupted";
-            }
-            undo->ready = true;
-        }
+        if (!native_prepare_fit_undo(run, undo, receiver)) return;
          // Original tracked frame now owns the prepared variants.
         if (!receiver || receiver->state_.get() != this || !widget_current(run)) return;
         if (!run->fit_undo_visible) { apply_fit_undo(run); return; }
@@ -9310,6 +9396,22 @@ struct AssistantViewModel::State {
         request.finishCommit = std::move(finish); request.completed = std::move(completed);
 
         if (widget_current(run)) control_start(run->call,control_target(run),std::move(request));
+    }
+    // Whether the relation already has the value that the edit asks for.
+    static bool relation_already_holds(const std::shared_ptr<NativeWidget>& run, const edi::Project& projectModel) {
+        using K=ProjectEditor::RelationAction::Kind;
+        const auto& action=run->relation_action;
+        bool equal=false;
+        const auto at=run->relation_base;
+        switch(action.kind) {
+        case K::AliasId:equal=edi::ActiveView(projectModel).aliases()[static_cast<std::size_t>(at)]->id.value()==action.text.toStdString();break;
+        case K::AliasParameter:equal=edi::ActiveView(projectModel).aliases()[static_cast<std::size_t>(at)]->parameter_unique_name.value()==action.text.toStdString();break;
+        case K::ConstraintId:equal=edi::ActiveView(projectModel).constraints()[static_cast<std::size_t>(at)]->id.value()==action.text.toStdString();break;
+        case K::ConstraintExpression:equal=edi::ActiveView(projectModel).constraints()[static_cast<std::size_t>(at)]->expression.value()==action.text.toStdString();break;
+        case K::ConstraintEnabled:equal=edi::ActiveView(projectModel).constraints()[static_cast<std::size_t>(at)]->enabled.get()==action.enabled;break;
+        default:break;
+        }
+        return equal;
     }
     void native_start_relation_edit(const Object& args) {
         if(!project || !native_call || native_widget)throw ActionRefusal("target_unavailable","relation");
@@ -9347,16 +9449,7 @@ struct AssistantViewModel::State {
         else if(op=="constraint_enabled"){action.kind=K::ConstraintEnabled;action.enabled=args.value("value").toBool();}
         else if(op=="constraint_remove")action.kind=K::ConstraintRemove;
         else throw std::invalid_argument("The original relation operation is unavailable");
-        bool equal=false;
-        const auto at=run->relation_base;
-        switch(action.kind) {
-        case K::AliasId:equal=edi::ActiveView(projectModel).aliases()[static_cast<std::size_t>(at)]->id.value()==action.text.toStdString();break;
-        case K::AliasParameter:equal=edi::ActiveView(projectModel).aliases()[static_cast<std::size_t>(at)]->parameter_unique_name.value()==action.text.toStdString();break;
-        case K::ConstraintId:equal=edi::ActiveView(projectModel).constraints()[static_cast<std::size_t>(at)]->id.value()==action.text.toStdString();break;
-        case K::ConstraintExpression:equal=edi::ActiveView(projectModel).constraints()[static_cast<std::size_t>(at)]->expression.value()==action.text.toStdString();break;
-        case K::ConstraintEnabled:equal=edi::ActiveView(projectModel).constraints()[static_cast<std::size_t>(at)]->enabled.get()==action.enabled;break;
-        default:break;
-        }
+        const bool equal=relation_already_holds(run,projectModel);
         if(!projection.input_current() || !native_call || native_call->record!=run->call.record || native_call->receipt!=run->call.receipt)return;
         widget_parameter_track(run);
         if(!projection.input_current())return;
@@ -9454,6 +9547,48 @@ struct AssistantViewModel::State {
         };
         control_start(run->call,control_target(run),std::move(request));
     }
+    // Checks the aliases and constraints of a shown add_relations, and finds the selector entry of each alias.
+    void widget_prepare_relations(const std::shared_ptr<NativeWidget>& run, const Object& args) {
+        const auto aliases = args.value("aliases").toArray(), constraints = args.value("constraints").toArray();
+        // Same admitted batch shape as the native tool. No extra
+        // singleton/fixture restriction is imposed by the ordinary form.
+        if (aliases.isEmpty() && constraints.isEmpty())
+            throw std::invalid_argument("Supply at least one alias or constraint");
+        run->relation_args = args;
+        auto actualAliases = aliases;
+        const auto paths = edi::parameter_entries(*project->assistantProject());
+        const auto named = edi::named_slots(*project->assistantProject());
+        for (qsizetype i = 0; i < actualAliases.size(); ++i) {
+            auto row = actualAliases[i].toObject();
+            const auto path = row.value("path").toString().toStdString();
+            const auto found = std::find_if(paths.begin(), paths.end(), [&](const auto& p) { return p.path == path; });
+            if (found == paths.end()) throw std::invalid_argument("Unknown relation parameter path");
+            const auto slot = std::find_if(named.begin(), named.end(), [&](const auto& p) { return p.parameter == found->parameter; });
+            if (slot == named.end()) throw std::invalid_argument("No original alias parameter control");
+            row["parameter"] = QString::fromStdString(slot->unique_name); actualAliases[i] = row;
+        }
+        run->relation_args["aliases"] = actualAliases;
+        run->relation_base = static_cast<qsizetype>(edi::ActiveView(*project->assistantProject()).aliases().size());
+        for (const auto& category : {actualAliases, constraints}) for (const auto& value : category) {
+            const auto row = value.toObject();
+            for (auto field = row.constBegin(); field != row.constEnd(); ++field) if (field->isString()) {
+                const auto text = field->toString();
+                if ((field.key() != "expression" && static_cast<quint64>(text.size()) > Limits::id_bytes) || std::any_of(text.cbegin(), text.cend(), [](QChar c) { return c.unicode() < 32 || c.unicode() == 127; }))
+                    throw std::invalid_argument("The original single-line relation controls cannot type this spelling");
+            }
+        }
+    }
+    // Finds the control of every parameter of a batch before the first input is sent.
+    void widget_prepare_batch(const std::shared_ptr<NativeWidget>& run, const QJsonArray& entries, const QString& tool) {
+        run->parameter_entries.reserve(static_cast<std::size_t>(entries.size()));
+        for(const auto& value:entries) {
+            const auto row=value.toObject();const auto path=row.value("path").toString();
+            NativeWidget::ParameterEntry entry;
+            if(!widget_parameter_bind(entry,path,tool))throw std::runtime_error("An original live parameter route is not exposed; no batch input was sent");
+            entry.value=row.value("value").toDouble();entry.free=row.value("free").toBool();
+            run->parameter_entries.push_back(std::move(entry));
+        }
+    }
     void native_start_widget(const QString& tool, const Object& args) {
         if (tool != "set_parameters" && tool != "set_free" && tool != "run_fit" && tool != "add_relations" && tool != "edit_background" && tool != "estimate_background")
             throw std::runtime_error("Visible mode exposes original parameter/free input sequences, complete relation append batches, defined background operations and single/joint fits; this operation has no genuine widget route");
@@ -9486,47 +9621,13 @@ struct AssistantViewModel::State {
                 project->assistantProject()->aliases.size(), true);
             if(!background.names)widget_background_prepare(run);
         } else if (tool == "add_relations") {
-            const auto aliases = args.value("aliases").toArray(), constraints = args.value("constraints").toArray();
-            // Same admitted batch shape as the native tool. No extra
-            // singleton/fixture restriction is imposed by the ordinary form.
-            if (aliases.isEmpty() && constraints.isEmpty())
-                throw std::invalid_argument("Supply at least one alias or constraint");
-            run->relation_args = args;
-            auto actualAliases = aliases;
-            const auto paths = edi::parameter_entries(*project->assistantProject());
-            const auto named = edi::named_slots(*project->assistantProject());
-            for (qsizetype i = 0; i < actualAliases.size(); ++i) {
-                auto row = actualAliases[i].toObject();
-                const auto path = row.value("path").toString().toStdString();
-                const auto found = std::find_if(paths.begin(), paths.end(), [&](const auto& p) { return p.path == path; });
-                if (found == paths.end()) throw std::invalid_argument("Unknown relation parameter path");
-                const auto slot = std::find_if(named.begin(), named.end(), [&](const auto& p) { return p.parameter == found->parameter; });
-                if (slot == named.end()) throw std::invalid_argument("No original alias parameter control");
-                row["parameter"] = QString::fromStdString(slot->unique_name); actualAliases[i] = row;
-            }
-            run->relation_args["aliases"] = actualAliases;
-            run->relation_base = static_cast<qsizetype>(edi::ActiveView(*project->assistantProject()).aliases().size());
-            for (const auto& category : {actualAliases, constraints}) for (const auto& value : category) {
-                const auto row = value.toObject();
-                for (auto field = row.constBegin(); field != row.constEnd(); ++field) if (field->isString()) {
-                    const auto text = field->toString();
-                    if ((field.key() != "expression" && static_cast<quint64>(text.size()) > Limits::id_bytes) || std::any_of(text.cbegin(), text.cend(), [](QChar c) { return c.unicode() < 32 || c.unicode() == 127; }))
-                        throw std::invalid_argument("The original single-line relation controls cannot type this spelling");
-                }
-            }
+            widget_prepare_relations(run,args);
             run->go(widget_route(run));
         } else if (tool != "run_fit") {
             const auto entries = args.value(tool == "set_parameters" ? "values" : "flags").toArray();
             if(entries.isEmpty())throw std::runtime_error("The visible parameter array is invalid");
             if(batch) {
-                run->parameter_entries.reserve(static_cast<std::size_t>(entries.size()));
-                for(const auto& value:entries) {
-                    const auto row=value.toObject();const auto path=row.value("path").toString();
-                    NativeWidget::ParameterEntry entry;
-                    if(!widget_parameter_bind(entry,path,tool))throw std::runtime_error("An original live parameter route is not exposed; no batch input was sent");
-                    entry.value=row.value("value").toDouble();entry.free=row.value("free").toBool();
-                    run->parameter_entries.push_back(std::move(entry));
-                }
+                widget_prepare_batch(run,entries,tool);
             } else {
             const auto row = entries[0].toObject(); const auto path = row.value("path").toString();
             if(!widget_parameter_bind(run->scalar_entry,path,tool))throw std::runtime_error("The actual native parameter has no current exposed GUI binding");
@@ -10038,6 +10139,37 @@ struct AssistantViewModel::State {
         for (const auto& value : history) if (value.toObject().value("id") == call.record->row) return true;
         return false;
     }
+    // Cancels the fit of the call. False when the cancellation replaced the fit, the call or this object.
+    bool native_retire_fit(const QPointer<AssistantViewModel>& receiver) {
+        if (native_fit) {
+            // Worker sets the real cancellation flag before its fallible trace
+            // notification. Keep its real report/RPC owner if that trace fails.
+            const auto fit = native_fit;
+            const auto callRecord = native_call ? native_call->record : nullptr;
+            try { fit->cancel(); }
+            catch (...) {
+                if (!receiver || native_fit != fit || (native_call ? native_call->record : nullptr) != callRecord) return false;
+                // No synchronous notification from this catch may replace the
+                // original retirement while it still owes its real response.
+                native_blocked = true; consented_context.clear();
+                try { error = native_capacity_error; } catch (...) {}
+            }
+            if (!receiver || native_fit != fit || (native_call ? native_call->record : nullptr) != callRecord) return false;
+        }
+        return true;
+    }
+    // Ends the provider's wait for a call that is already let go of, and answers it when that is still owed.
+    void native_retire_answer(const NativeCall& call, const QPointer<AssistantViewModel>& receiver, std::uint64_t binding,
+                              quint64 serial, quint64 account, bool respond) {
+        const QPointer<AssistantProvider> transport(agent.get());const auto transport_generation=transport?transport->outputGeneration():0;
+        if(transport)(void)transport->endNativeWork(call.rpc,transport_generation);
+        if(!receiver || receiver->state_.get()!=this || generation!=binding || native_serial!=serial || usage_epoch!=account || native_call ||
+            !transport || agent.get()!=transport.data() || transport->outputGeneration()!=transport_generation)return;
+        if (respond && !call.resolved && !call.record->answered) {
+            call.record->answered = true;
+            if (!agent->answer(call.rpc, call.record->response)) throw std::runtime_error("Native retirement response could not be delivered");
+        }
+    }
     void native_retire(bool respond, bool closing = false, bool discard = false) {
         const QPointer<AssistantViewModel> receiver(&owner);
         const auto binding = generation; const auto serial = native_serial; const auto account = usage_epoch;
@@ -10063,21 +10195,7 @@ struct AssistantViewModel::State {
         }
         native_cancel_creation();
         native_cancel_save();
-        if (native_fit) {
-            // Worker sets the real cancellation flag before its fallible trace
-            // notification. Keep its real report/RPC owner if that trace fails.
-            const auto fit = native_fit;
-            const auto callRecord = native_call ? native_call->record : nullptr;
-            try { fit->cancel(); }
-            catch (...) {
-                if (!receiver || native_fit != fit || (native_call ? native_call->record : nullptr) != callRecord) return;
-                // No synchronous notification from this catch may replace the
-                // original retirement while it still owes its real response.
-                native_blocked = true; consented_context.clear();
-                try { error = native_capacity_error; } catch (...) {}
-            }
-            if (!receiver || native_fit != fit || (native_call ? native_call->record : nullptr) != callRecord) return;
-        }
+        if (!native_retire_fit(receiver)) return;
         if (native_call) {
             native_call->receipt->retired = true; native_call->retiring = true;
             if (respond && (native_fit || native_worker_admitted()) && !closing) return; // Keep real report/RPC owner, never its discarded UI.
@@ -10089,14 +10207,7 @@ struct AssistantViewModel::State {
                 return;
             }
             auto call = std::move(*native_call); native_call.reset();
-            const QPointer<AssistantProvider> transport(agent.get());const auto transport_generation=transport?transport->outputGeneration():0;
-            if(transport)(void)transport->endNativeWork(call.rpc,transport_generation);
-            if(!receiver || receiver->state_.get()!=this || generation!=binding || native_serial!=serial || usage_epoch!=account || native_call ||
-                !transport || agent.get()!=transport.data() || transport->outputGeneration()!=transport_generation)return;
-            if (respond && !call.resolved && !call.record->answered) {
-                call.record->answered = true;
-                if (!agent->answer(call.rpc, call.record->response)) throw std::runtime_error("Native retirement response could not be delivered");
-            }
+            native_retire_answer(call,receiver,binding,serial,account,respond);
         }
     }
     void native_window_wait(const QPointer<AssistantWidgetInput>& helper,const QPointer<QQuickWindow>& window) {
@@ -11325,19 +11436,24 @@ struct AssistantViewModel::State {
         const QString reason = fit->unavailableReason();
         return {{"status", "unavailable"}, {"message", reason.isEmpty() ? fallback : reason + QStringLiteral(".")}};
     }
-    void native_start_fit_normal(std::optional<edi::FitSequenceOptions> sequence = std::nullopt) {
-        const auto& fit_project = *project->assistantProject();
-        const bool scan = edi::fits_a_scan(fit_project);
-        // A staged fit frees its own stages, so a new project with nothing free can start one.
-        const bool staged = sequence && !scan && project->fit()->stagedReady();
+    // Refuses a fit that the project cannot start now. True when the call has its answer.
+    bool native_fit_refused(const edi::Project& fit_project, bool scan, bool staged) {
         if ((!project->fit()->available() && !staged && !project->needsCollectionData()) ||
             (scan && edi::fit_kind(fit_project) != "sequential")) {
             // The fit's own reason (no measured data, nothing free, a scan to prepare), so the cause is not the mode.
             const QString fallback = QStringLiteral("This action requires an available single, joint or sequential fit.");
             native_finish(false,
                           scan ? Object{{"status", "unavailable"}, {"message", fallback}} : fit_unavailable(fallback));
-            return;
+            return true;
         }
+        return false;
+    }
+    void native_start_fit_normal(std::optional<edi::FitSequenceOptions> sequence = std::nullopt) {
+        const auto& fit_project = *project->assistantProject();
+        const bool scan = edi::fits_a_scan(fit_project);
+        // A staged fit frees its own stages, so a new project with nothing free can start one.
+        const bool staged = sequence && !scan && project->fit()->stagedReady();
+        if (native_fit_refused(fit_project, scan, staged)) return;
         if (scan && sequence) {
             if (!sequence->experiments.empty() || !sequence->fixed.empty() || !sequence->subset.empty() ||
                 !sequence->anchors.empty() || sequence->keep_distinct_adp) {
@@ -11819,6 +11935,41 @@ struct AssistantViewModel::State {
         for (const auto c : text) if (c.unicode() < 32 || c.unicode() == 127) throw std::invalid_argument("Usage text is invalid");
         return text;
     }
+    // One allowance of the account as the panel shows it. Throws when the provider's answer has another shape.
+    static Object usage_bucket(const Object& snapshot, const QString& key) {
+        Object bucket{{"id", key}, {"windows", QJsonArray{}}};
+        for (const auto& field : {QString("limitId"), QString("limitName"), QString("planType")})
+            if (!snapshot.value(field).isNull() && !snapshot.value(field).isUndefined()) bucket[field] = usage_text(snapshot.value(field));
+        if (!key.isEmpty() && bucket.contains("limitId") && bucket.value("limitId") != key) throw std::invalid_argument("Usage bucket identity changed");
+        QJsonArray windows;
+        for (const auto& kind : {QString("primary"), QString("secondary")}) {
+            const auto field = snapshot.value(kind);
+            if (field.isNull() || field.isUndefined()) continue;
+            if (!field.isObject()) throw std::invalid_argument("Usage window is unavailable");
+            const auto value = field.toObject();
+            if (!usage_integer(value.value("usedPercent"), 0, 2147483647.0)) throw std::invalid_argument("Usage percentage is invalid");
+            Object window{{"kind", kind}, {"usedPercent", value.value("usedPercent")}};
+            if (!value.value("windowDurationMins").isNull() && !value.value("windowDurationMins").isUndefined()) {
+                if (!usage_integer(value.value("windowDurationMins"), 1, 9007199254740991.0)) throw std::invalid_argument("Usage duration is invalid");
+                window["windowDurationMins"] = value.value("windowDurationMins");
+            }
+            if (!value.value("resetsAt").isNull() && !value.value("resetsAt").isUndefined()) {
+                if (!usage_integer(value.value("resetsAt"), 0, 9007199254740991.0)) throw std::invalid_argument("Usage reset is invalid");
+                window["resetsAt"] = value.value("resetsAt");
+            }
+            windows.append(window);
+        }
+        bucket["windows"] = windows;
+        const auto credits = snapshot.value("credits");
+        if (!credits.isNull() && !credits.isUndefined()) {
+            if (!credits.isObject() || !credits.toObject().value("hasCredits").isBool() || !credits.toObject().value("unlimited").isBool()) throw std::invalid_argument("Usage credits are invalid");
+            Object value{{"hasCredits", credits.toObject().value("hasCredits")}, {"unlimited", credits.toObject().value("unlimited")}};
+            const auto balance = credits.toObject().value("balance");
+            if (!balance.isNull() && !balance.isUndefined()) value["balance"] = usage_text(balance);
+            bucket["credits"] = value;
+        }
+        return bucket;
+    }
     void usage_response(const QString& id, const Object& envelope) noexcept {
         if (id != usage_rpc || !agent || usage_pending_output!=agent->outputGeneration() || !usage_account_ready || usage_pending_epoch != usage_epoch || usage_epoch_exhausted || generic_retiring) return;
         const auto publication = file_projection();
@@ -11834,37 +11985,7 @@ struct AssistantViewModel::State {
             if (!result.value("rateLimits").isObject()) throw std::invalid_argument("Usage snapshot is unavailable");
             QJsonArray buckets;
             const auto addBucket = [&](const Object& snapshot, const QString& key) {
-                Object bucket{{"id", key}, {"windows", QJsonArray{}}};
-                for (const auto& field : {QString("limitId"), QString("limitName"), QString("planType")})
-                    if (!snapshot.value(field).isNull() && !snapshot.value(field).isUndefined()) bucket[field] = usage_text(snapshot.value(field));
-                if (!key.isEmpty() && bucket.contains("limitId") && bucket.value("limitId") != key) throw std::invalid_argument("Usage bucket identity changed");
-                QJsonArray windows;
-                for (const auto& kind : {QString("primary"), QString("secondary")}) {
-                    const auto field = snapshot.value(kind);
-                    if (field.isNull() || field.isUndefined()) continue;
-                    if (!field.isObject()) throw std::invalid_argument("Usage window is unavailable");
-                    const auto value = field.toObject();
-                    if (!usage_integer(value.value("usedPercent"), 0, 2147483647.0)) throw std::invalid_argument("Usage percentage is invalid");
-                    Object window{{"kind", kind}, {"usedPercent", value.value("usedPercent")}};
-                    if (!value.value("windowDurationMins").isNull() && !value.value("windowDurationMins").isUndefined()) {
-                        if (!usage_integer(value.value("windowDurationMins"), 1, 9007199254740991.0)) throw std::invalid_argument("Usage duration is invalid");
-                        window["windowDurationMins"] = value.value("windowDurationMins");
-                    }
-                    if (!value.value("resetsAt").isNull() && !value.value("resetsAt").isUndefined()) {
-                        if (!usage_integer(value.value("resetsAt"), 0, 9007199254740991.0)) throw std::invalid_argument("Usage reset is invalid");
-                        window["resetsAt"] = value.value("resetsAt");
-                    }
-                    windows.append(window);
-                }
-                bucket["windows"] = windows;
-                const auto credits = snapshot.value("credits");
-                if (!credits.isNull() && !credits.isUndefined()) {
-                    if (!credits.isObject() || !credits.toObject().value("hasCredits").isBool() || !credits.toObject().value("unlimited").isBool()) throw std::invalid_argument("Usage credits are invalid");
-                    Object value{{"hasCredits", credits.toObject().value("hasCredits")}, {"unlimited", credits.toObject().value("unlimited")}};
-                    const auto balance = credits.toObject().value("balance");
-                    if (!balance.isNull() && !balance.isUndefined()) value["balance"] = usage_text(balance);
-                    bucket["credits"] = value;
-                }
+                const auto bucket = usage_bucket(snapshot, key);
                 // Admit the full retained array wrapper before its append.
                 auto prospective = buckets; prospective.append(bucket); generic_size(prospective, Limits::http_json_bytes);
                 buckets = std::move(prospective);
@@ -12803,14 +12924,32 @@ struct AssistantViewModel::State {
         catch(...) {if(receiver && receiver->state_.get()==this && native_creation==creation)native_finish_normal_project(creation,false);}
     }
 
-    void native_start_creation(const QJsonValue& rpc, const QString& id, const QString& purpose, const Object& original, const Object& args, bool visible = false) {
-        const QPointer<AssistantViewModel> receiver(&owner);
-        auto* session = result_session();
+    // What the shown controls can enter; the throw says what is wrong with the recipe.
+    static void check_visible_recipe(const NativeCwlRecipe& recipe) {
+        if(recipe.type.sample_form!="powder" || recipe.type.beam_mode!="constant wavelength" ||
+            recipe.type.radiation_probe!="neutron" || recipe.type.scattering_type!="bragg" ||
+            edi::project_name_has_separator(recipe.project_name) || !edi::persistable_name(recipe.experiment_name) || recipe.wavelength<=0 || recipe.phase_scale<=0)
+            throw std::invalid_argument("Supply supported explicit CW/neutron/Bragg values and valid project/experiment names");
+        double previous=-std::numeric_limits<double>::infinity();for(const auto& anchor:recipe.background) {
+            if(anchor.first<=previous)throw std::invalid_argument("Background anchors require increasing finite positions");
+            previous=anchor.first;
+        }
+        for(const auto& range:recipe.exclusions)if(range.first>range.second)throw std::invalid_argument("Exclusion limits require ordered finite pairs");
+        for(std::size_t i=0;i<recipe.initial_parameters.size();++i)for(std::size_t j=0;j<i;++j)
+            if(recipe.initial_parameters[i].first==recipe.initial_parameters[j].first)throw std::invalid_argument("An initial parameter may occur only once");
+    }
+    // Whether a new project may be made here; the throw says why not.
+    void check_creation_session(Session* session) const {
         if (!session || (project ? session->project() != project || !edi::empty_for_population(*project->assistantProject())
                                 : !session->emptyAssistantOwner(session->assistantEpoch())))
             throw std::runtime_error("Native creation requires no project or the same current scientifically empty project; nonempty projects are never replaced");
         if (widget_input && widget_input->manualDraftPresent())
             throw std::runtime_error("Finish the current manual draft before native creation");
+    }
+    void native_start_creation(const QJsonValue& rpc, const QString& id, const QString& purpose, const Object& original, const Object& args, bool visible = false) {
+        const QPointer<AssistantViewModel> receiver(&owner);
+        auto* session = result_session();
+        check_creation_session(session);
         if (!args.value("recipe").isObject()) throw std::invalid_argument("Native creation requires an explicit recipe");
 
         auto recipe = parse_native_cwl_recipe(args.value("recipe").toObject());
@@ -12825,17 +12964,7 @@ struct AssistantViewModel::State {
             }
         } // Existing owned partial projects keep their actual original name/metadata.
         if(visible) {
-            if(recipe.type.sample_form!="powder" || recipe.type.beam_mode!="constant wavelength" ||
-                recipe.type.radiation_probe!="neutron" || recipe.type.scattering_type!="bragg" ||
-                edi::project_name_has_separator(recipe.project_name) || !edi::persistable_name(recipe.experiment_name) || recipe.wavelength<=0 || recipe.phase_scale<=0)
-                throw std::invalid_argument("Supply supported explicit CW/neutron/Bragg values and valid project/experiment names");
-            double previous=-std::numeric_limits<double>::infinity();for(const auto& anchor:recipe.background) {
-                if(anchor.first<=previous)throw std::invalid_argument("Background anchors require increasing finite positions");
-                previous=anchor.first;
-            }
-            for(const auto& range:recipe.exclusions)if(range.first>range.second)throw std::invalid_argument("Exclusion limits require ordered finite pairs");
-            for(std::size_t i=0;i<recipe.initial_parameters.size();++i)for(std::size_t j=0;j<i;++j)
-                if(recipe.initial_parameters[i].first==recipe.initial_parameters[j].first)throw std::invalid_argument("An initial parameter may occur only once");
+            check_visible_recipe(recipe);
         }
         const bool estimate_default=!args.value("recipe").toObject().contains("background");
         const bool mapped = args.contains("mapped_structure");
@@ -13484,6 +13613,18 @@ struct AssistantViewModel::State {
         }
         return false;
     }
+    // After the shown cue on a control of the structure or experiment: makes the edit itself, or refuses the step.
+    void structure_cue_finished(const std::shared_ptr<NativeCreateWidget>& run,const QPointer<QQuickItem>& target,qsizetype cue_step,
+                                bool delivered,const QString& message,ControlCause cause) {
+        if(!run->receiver || run->receiver->state_.get()!=this || !create_widget_owned(run))return;
+        if(selection_action(run) && run->selection_entered)return;
+        if(run->receiver && run->receiver->state_.get()==this && run->step==cue_step)control_failure(run, delivered ? ControlCause::None : cause);
+        try {
+            if(!delivered || !target || !structure_control_current(run,target)) {if(delivered)control_failure(run,ControlCause::Commit);create_widget_refuse(run,message.isEmpty()?widget_outcome_error:message,false,"structure-cue",int(delivered),int(bool(target)));return;}
+            if(run->individual_tool=="edit_experiment")experiment_normal(run);else structure_normal(run);
+            if(run->receiver && run->receiver->state_.get()==this && create_widget_owned(run))create_widget_end(run);
+        } catch(...) {if(run->receiver && run->receiver->state_.get()==this && create_widget_owned(run))create_widget_refuse(run,widget_caught(),false,"structure-cue-catch");}
+    }
     void structure_cue(const std::shared_ptr<NativeCreateWidget>& run,const NativeCreateWidget::Input& step) {
         // Stack-only original scope; no new retained callback/diagnostic state.
         const auto original_receiver=run->receiver;
@@ -13512,14 +13653,7 @@ struct AssistantViewModel::State {
         auto prepare=[] {return true;};auto finish=[] {};
         const auto cue_step=run->step;
         auto completed=[this,run,target,cue_step](bool delivered,const QString& message, ControlCause cause) {
-            if(!run->receiver || run->receiver->state_.get()!=this || !create_widget_owned(run))return;
-            if(selection_action(run) && run->selection_entered)return;
-            if(run->receiver && run->receiver->state_.get()==this && run->step==cue_step)control_failure(run, delivered ? ControlCause::None : cause);
-            try {
-                if(!delivered || !target || !structure_control_current(run,target)) {if(delivered)control_failure(run,ControlCause::Commit);create_widget_refuse(run,message.isEmpty()?widget_outcome_error:message,false,"structure-cue",int(delivered),int(bool(target)));return;}
-                if(run->individual_tool=="edit_experiment")experiment_normal(run);else structure_normal(run);
-                if(run->receiver && run->receiver->state_.get()==this && create_widget_owned(run))create_widget_end(run);
-            } catch(...) {if(run->receiver && run->receiver->state_.get()==this && create_widget_owned(run))create_widget_refuse(run,widget_caught(),false,"structure-cue-catch");}
+            structure_cue_finished(run,target,cue_step,delivered,message,cause);
         };
 
         cue.current=std::move(current);cue.prepareCommit=std::move(prepare);
@@ -13572,29 +13706,22 @@ struct AssistantViewModel::State {
         for(std::size_t i=0;i<members.size();++i)if(members[i].get()==member)return static_cast<int>(i);
         return -1;
     }
-    bool individual_member_current(const std::shared_ptr<NativeCreateWidget>& run) const {
-        if(!run || !run->project || project!=run->project || !policy_current() || generic_connecting)return false;
-        if(structure_app_action(run->individual_tool)) {
-            const auto index=structure_member_index(run);
-            if(run->individual_tool=="create_structure" && !run->result_structure)return true;
-            if(index<0)return false;
-            const auto* structure=run->project->assistantProject()->structures[static_cast<std::size_t>(index)].get();
-            if(!run->result_structure && (!run->structure_view || run->structure_view->structure()!=structure ||
-                run->project->structureModels().value(index)!=run->structure_view))return false;
-            const auto* atom=run->result_site?run->result_site:run->operation_site;
-            if(!atom)return true;
-            bool found=false;for(const auto& site:structure->atom_sites)if(site.get()==atom)found=true;
-            const bool removal=run->arguments.value("operation")=="remove" && run->control_input && run->control_input->outcome.applied;
-            return removal?!found:found;
-        }
-        if(run->result_structure) {
-            bool found=false;
-            for(const auto& member:run->project->assistantProject()->structures)if(member.get()==run->result_structure)found=true;
-            return found;
-        }
-        if(!run->operation_member && !run->result_member)return true;
-        const int index=individual_member_index(run);
+    // Whether the structure of the action, and its atom, are still the ones in the project.
+    bool individual_structure_current(const std::shared_ptr<NativeCreateWidget>& run) const {
+        const auto index=structure_member_index(run);
+        if(run->individual_tool=="create_structure" && !run->result_structure)return true;
         if(index<0)return false;
+        const auto* structure=run->project->assistantProject()->structures[static_cast<std::size_t>(index)].get();
+        if(!run->result_structure && (!run->structure_view || run->structure_view->structure()!=structure ||
+            run->project->structureModels().value(index)!=run->structure_view))return false;
+        const auto* atom=run->result_site?run->result_site:run->operation_site;
+        if(!atom)return true;
+        bool found=false;for(const auto& site:structure->atom_sites)if(site.get()==atom)found=true;
+        const bool removal=run->arguments.value("operation")=="remove" && run->control_input && run->control_input->outcome.applied;
+        return removal?!found:found;
+    }
+    // Whether the experiment of the action, and its phase and region, are still the ones in the project.
+    bool individual_experiment_current(const std::shared_ptr<NativeCreateWidget>& run,int index) const {
         if(run->individual_tool=="edit_experiment") {
             if((experiment_scalar(run->arguments) || experiment_phase(run->arguments)) && run->project->currentExperiment()!=run->operation_view)return false;
             if(experiment_phase(run->arguments) && (!run->operation_view || run->operation_view->experiment()!=run->operation_member ||
@@ -13617,6 +13744,22 @@ struct AssistantViewModel::State {
                 if(removed?found:!found)return false;
             }
         }
+        return true;
+    }
+    bool individual_member_current(const std::shared_ptr<NativeCreateWidget>& run) const {
+        if(!run || !run->project || project!=run->project || !policy_current() || generic_connecting)return false;
+        if(structure_app_action(run->individual_tool)) {
+            return individual_structure_current(run);
+        }
+        if(run->result_structure) {
+            bool found=false;
+            for(const auto& member:run->project->assistantProject()->structures)if(member.get()==run->result_structure)found=true;
+            return found;
+        }
+        if(!run->operation_member && !run->result_member)return true;
+        const int index=individual_member_index(run);
+        if(index<0)return false;
+        if(!individual_experiment_current(run,index))return false;
         // Each experiment the admitted file produced is still in the project, not only its target.
         for(const auto* produced:run->result_members) {
             bool found=false;for(const auto& held:run->project->assistantProject()->experiments)if(held.get()==produced)found=true;
@@ -14018,17 +14161,8 @@ struct AssistantViewModel::State {
             (run->project ? session->project() == run->project
                           : session->assistantEpoch()==run->epoch && session->emptyAssistantOwner(run->epoch));
     }
-    static void create_widget_capture_step(const std::shared_ptr<NativeCreateWidget>& run) {
-        const bool applied=(run->control_input && run->control_input->outcome.applied) ||
-            (run->parameter_input && run->parameter_input->outcome.applied) || (run->file_input && run->file_input->outcome.applied);
-        if (applied && !run->step_counted) { ++run->completed_steps; run->step_counted=true; }
-        if(run->control_input && run->control_input->outcome.applied && run->individual_tool=="edit_experiment") {
-            run->result_member=run->operation_member;
-            if(run->control_input->applied_result.exclusion)run->result_region=run->control_input->applied_result.exclusion;
-            if(run->control_input->applied_result.linked_structure)run->result_phase=run->control_input->applied_result.linked_structure;
-        }
-        if (run->control_input && run->control_input->outcome.applied && run->control_input->applied_result.experiment)
-            run->result_member=run->control_input->applied_result.experiment;
+    // Records which structure and atom an applied control has made, changed or removed.
+    static void create_widget_capture_control(const std::shared_ptr<NativeCreateWidget>& run) {
         if(run->control_input && run->control_input->outcome.applied) {
             run->operation_published=run->control_input->outcome.published;
             if(run->control_input->applied_result.structure)run->result_structure=run->control_input->applied_result.structure;
@@ -14043,6 +14177,19 @@ struct AssistantViewModel::State {
                 }
             }
         }
+    }
+    static void create_widget_capture_step(const std::shared_ptr<NativeCreateWidget>& run) {
+        const bool applied=(run->control_input && run->control_input->outcome.applied) ||
+            (run->parameter_input && run->parameter_input->outcome.applied) || (run->file_input && run->file_input->outcome.applied);
+        if (applied && !run->step_counted) { ++run->completed_steps; run->step_counted=true; }
+        if(run->control_input && run->control_input->outcome.applied && run->individual_tool=="edit_experiment") {
+            run->result_member=run->operation_member;
+            if(run->control_input->applied_result.exclusion)run->result_region=run->control_input->applied_result.exclusion;
+            if(run->control_input->applied_result.linked_structure)run->result_phase=run->control_input->applied_result.linked_structure;
+        }
+        if (run->control_input && run->control_input->outcome.applied && run->control_input->applied_result.experiment)
+            run->result_member=run->control_input->applied_result.experiment;
+        create_widget_capture_control(run);
         if(run->complete_setup && run->control_input && run->control_input->outcome.applied && run->project &&
             run->step>=0 && run->step<run->inputs.size()) {
             const auto& step=run->inputs.at(run->step);
@@ -14069,6 +14216,18 @@ struct AssistantViewModel::State {
             run->reader_facts={{"points",static_cast<double>(input->points)},{"skipped",static_cast<double>(input->skipped)},
                 {"nonpositive",static_cast<double>(input->nonpositive)},{"duplicates",static_cast<double>(input->duplicates)},
                 {"reordered",static_cast<double>(input->reordered)},{"derived_sigma",static_cast<double>(input->derived)}};
+    }
+    // Hands the prepared edits of an ordinary creation back to the project, and closes its form.
+    template <typename Current>
+    void create_widget_end_ordinary(const std::shared_ptr<NativeCreateWidget>& run, const Current& original_cleanup) noexcept {
+        if (original_cleanup() && run->project) {
+            run->project->finishWidgetFile(run->file_input); run->project->finishWidgetCreation(run->control_input); run->project->finishWidgetInput(run->parameter_input);
+        }
+        if (run->edit_scope) { const auto scope = run->edit_scope; run->edit_scope = 0; if (original_cleanup()) end_own_edit(scope); }
+        if (original_cleanup() && run->create_group) try {
+            (void)QMetaObject::invokeMethod(run->create_group, "retireAssistantCreate", Qt::DirectConnection,
+                Q_ARG(QVariant, QVariant(run->id)), Q_ARG(QVariant, QVariant(run->manual_takeover)));
+        } catch (...) {}
     }
     void create_widget_end(const std::shared_ptr<NativeCreateWidget>& run) noexcept {
         if (!run || !run->receiver || run->receiver->state_.get() != this || native_create_widget != run) return;
@@ -14101,14 +14260,7 @@ struct AssistantViewModel::State {
             try { widget_showing(false); } catch (...) {}
         if (!receiver) return;
         if (run->ordinary) {
-            if (original_cleanup() && run->project) {
-                run->project->finishWidgetFile(run->file_input); run->project->finishWidgetCreation(run->control_input); run->project->finishWidgetInput(run->parameter_input);
-            }
-            if (run->edit_scope) { const auto scope = run->edit_scope; run->edit_scope = 0; if (original_cleanup()) end_own_edit(scope); }
-            if (original_cleanup() && run->create_group) try {
-                (void)QMetaObject::invokeMethod(run->create_group, "retireAssistantCreate", Qt::DirectConnection,
-                    Q_ARG(QVariant, QVariant(run->id)), Q_ARG(QVariant, QVariant(run->manual_takeover)));
-            } catch (...) {}
+            create_widget_end_ordinary(run,original_cleanup);
             return;
         }
     }
@@ -14222,25 +14374,9 @@ struct AssistantViewModel::State {
             return false;
         }
     }
-    void create_widget_refuse(const std::shared_ptr<NativeCreateWidget>& run, const QString& reason, bool uncertain = false,
-                              const char* branch = "refuse", int delivered = -1, int target_survived = -1) noexcept {
-        if (!create_widget_owned(run) || step_cancelling(run->call)) return;
-        const auto receiver = run->receiver;
-        const auto wanted=run->step>=0 && run->step<run->inputs.size()?run->inputs.at(run->step).target:QString{};
-        QString message=[&]{try{return control_message(reason);}catch(...){return reason;}}();
-        work_latch_control(run->call,{},"control_refusal",branch,{},wanted);
-        // Which guard refused the cue, in the run log: the control, the branch and the reason.
-        try { qInfo().noquote() << "assistant: Show actions cue refused at" << wanted << "branch" << branch << "reason" << message; } catch (...) {}
-        if(!receiver || receiver->state_.get()!=this || !create_widget_owned(run))return;
-        if(create_project_step_failed(run,message,uncertain))return;
-        if(run->normal_project_only && run->owner_handoff) {
-            try {if(run->owner_handoff->ordinary_failure.isEmpty())run->owner_handoff->ordinary_failure=message;}catch(...) {}
-            native_finish_normal_project(run->owner_handoff,false);return;
-        }
-        if (run->call.record->answered || run->call.record->discarded || run->call.record->completed) {
-            create_widget_end(run); return; // An original final fact is never replaced by cleanup uncertainty.
-        }
-        if (!uncertain && individual_step_failed(run, message)) return;
+    // Writes down why a step of a creation ended. False when the message handler changed or ended the action.
+    bool creation_refusal_logged(const std::shared_ptr<NativeCreateWidget>& run, const QPointer<AssistantViewModel>& receiver,
+                                 const char* branch, int delivered, int target_survived) {
         if (lcAssistantWidgetLookup().isDebugEnabled()) {
             // Only scalar facts from this original refusal; never query a control again.
             const auto index=run->step;
@@ -14269,8 +14405,64 @@ struct AssistantViewModel::State {
                 !native_call || native_call->retiring!=retiring || native_call->resolved!=resolved ||
                 run->call.record->retired!=retired || run->call.receipt->retired!=receiptRetired ||
                 generation!=binding || native_serial!=serial || usage_epoch!=account ||
-                run->file_input.get()!=file || run->control_input.get()!=control || run->parameter_input.get()!=parameter) return;
+                run->file_input.get()!=file || run->control_input.get()!=control || run->parameter_input.get()!=parameter) return false;
         }
+        return true;
+    }
+    // Answers a refused step of an ordinary creation: what was done before it, and which argument is lacking or wrong.
+    void create_widget_refuse_ordinary(const std::shared_ptr<NativeCreateWidget>& run, const QString& message) {
+        create_widget_capture_step(run);
+        if(run->completed_steps && native_call)native_call->may_have_written=true;
+        else if (!run->individual_tool.isEmpty() &&
+            ((run->file_input && run->file_input->result_identity_refused) ||
+             (run->control_input && run->control_input->result_identity_refused)))
+            if (native_call) native_call->may_have_written=false; // The original pre-Edit refusal proves no write.
+        create_widget_retain(run);
+        auto outcome=create_widget_progress(run,false,message);
+        if(!run->individual_tool.isEmpty() && !run->completed_steps && !run->origin_unavailable &&
+            !(run->file_input && run->file_input->source_changed) &&
+            !(run->file_input && run->file_input->result_identity_refused) &&
+            !(run->control_input && run->control_input->result_identity_refused)) {
+            if(run->file_input && run->file_input->consumed) {
+                const bool lacking=!run->file_input->missing.isEmpty();
+                outcome["action_error"]=lacking?"input_required":"reader_refused";
+                outcome["action_field"]=lacking?"parameter":"file_id";
+                if(lacking)outcome["path"]=run->file_input->missing;  // the parameter to set first
+            }
+            else if(run->control_input && run->control_input->consumed) {outcome["action_error"]="unsupported_type";outcome["action_field"]="token";}
+        }
+        native_finish(false,outcome);
+    }
+    // Gives the call the answer that was prepared before the first input, when no other answer was given.
+    static void create_widget_use_fallback(const std::shared_ptr<NativeCreateWidget>& run) {
+        if (run->fallback_ready && !run->call.record->answered && !run->call.record->discarded) {
+            run->call.record->outcome.swap(run->fallback_outcome);
+            run->call.record->response.swap(run->fallback_response);
+            run->call.record->terminal.swap(run->fallback_row);
+            run->fallback_outcome = {}; run->fallback_response = {}; run->fallback_row = {};
+            run->fallback_ready = false; run->call.record->outcome_ready = true;
+        }
+    }
+    void create_widget_refuse(const std::shared_ptr<NativeCreateWidget>& run, const QString& reason, bool uncertain = false,
+                              const char* branch = "refuse", int delivered = -1, int target_survived = -1) noexcept {
+        if (!create_widget_owned(run) || step_cancelling(run->call)) return;
+        const auto receiver = run->receiver;
+        const auto wanted=run->step>=0 && run->step<run->inputs.size()?run->inputs.at(run->step).target:QString{};
+        QString message=[&]{try{return control_message(reason);}catch(...){return reason;}}();
+        work_latch_control(run->call,{},"control_refusal",branch,{},wanted);
+        // Which guard refused the cue, in the run log: the control, the branch and the reason.
+        try { qInfo().noquote() << "assistant: Show actions cue refused at" << wanted << "branch" << branch << "reason" << message; } catch (...) {}
+        if(!receiver || receiver->state_.get()!=this || !create_widget_owned(run))return;
+        if(create_project_step_failed(run,message,uncertain))return;
+        if(run->normal_project_only && run->owner_handoff) {
+            try {if(run->owner_handoff->ordinary_failure.isEmpty())run->owner_handoff->ordinary_failure=message;}catch(...) {}
+            native_finish_normal_project(run->owner_handoff,false);return;
+        }
+        if (run->call.record->answered || run->call.record->discarded || run->call.record->completed) {
+            create_widget_end(run); return; // An original final fact is never replaced by cleanup uncertainty.
+        }
+        if (!uncertain && individual_step_failed(run, message)) return;
+        if (!creation_refusal_logged(run, receiver, branch, delivered, target_survived)) return;
         if (native_creation && native_creation->ticket && native_creation->record == run->call.record) {
             native_cancel_creation();
             if (receiver && native_create_widget == run) create_widget_end(run);
@@ -14278,27 +14470,7 @@ struct AssistantViewModel::State {
         }
         if (!uncertain) try {
             if (run->ordinary) {
-                create_widget_capture_step(run);
-                if(run->completed_steps && native_call)native_call->may_have_written=true;
-                else if (!run->individual_tool.isEmpty() &&
-                    ((run->file_input && run->file_input->result_identity_refused) ||
-                     (run->control_input && run->control_input->result_identity_refused)))
-                    if (native_call) native_call->may_have_written=false; // The original pre-Edit refusal proves no write.
-                create_widget_retain(run);
-                auto outcome=create_widget_progress(run,false,message);
-                if(!run->individual_tool.isEmpty() && !run->completed_steps && !run->origin_unavailable &&
-                    !(run->file_input && run->file_input->source_changed) &&
-                    !(run->file_input && run->file_input->result_identity_refused) &&
-                    !(run->control_input && run->control_input->result_identity_refused)) {
-                    if(run->file_input && run->file_input->consumed) {
-                        const bool lacking=!run->file_input->missing.isEmpty();
-                        outcome["action_error"]=lacking?"input_required":"reader_refused";
-                        outcome["action_field"]=lacking?"parameter":"file_id";
-                        if(lacking)outcome["path"]=run->file_input->missing;  // the parameter to set first
-                    }
-                    else if(run->control_input && run->control_input->consumed) {outcome["action_error"]="unsupported_type";outcome["action_field"]="token";}
-                }
-                native_finish(false,outcome);
+                create_widget_refuse_ordinary(run,message);
             }
             else native_finish(false, {{"status", "refused"}, {"adopted", false}, {"message", bounded_error(message)}});
         }
@@ -14306,13 +14478,7 @@ struct AssistantViewModel::State {
         if (uncertain) {
             if (!receiver || !create_widget_owned(run)) return;
             if (native_call) native_call->may_have_written = native_call->may_have_written || run->completed_steps > 0;
-            if (run->fallback_ready && !run->call.record->answered && !run->call.record->discarded) {
-                run->call.record->outcome.swap(run->fallback_outcome);
-                run->call.record->response.swap(run->fallback_response);
-                run->call.record->terminal.swap(run->fallback_row);
-                run->fallback_outcome = {}; run->fallback_response = {}; run->fallback_row = {};
-                run->fallback_ready = false; run->call.record->outcome_ready = true;
-            }
+            create_widget_use_fallback(run);
             native_fence();
             if (receiver && create_widget_owned(run)) native_finish(false, run->call.record->outcome);
         }
@@ -14671,6 +14837,45 @@ struct AssistantViewModel::State {
         });
         return true;
     }
+    // Opens the folded group that holds the control: a shown press on its title, then the same step again.
+    bool create_widget_open_group(const std::shared_ptr<NativeCreateWidget>& run, QQuickItem* group, const QString& groupName) {
+        // The group opens as the user's click on its title opens it, the title scrolled into view and cued first.
+        // Opening another group (Instrument for a parameter) may have folded it, so its row controls do not exist.
+        const QPointer<QQuickItem> title(qobject_cast<QQuickItem*>(group->property("titleArea").value<QObject*>()));
+        if (!title || title->window()!=run->window || !title->isVisible() || (!run->project && !widget_input->usableTarget(*title)))
+            return sidebar_group_open(group) && create_widget_await(run,groupName);
+        if (!widget_input->usableTarget(*title)) return !create_widget_reveal(run,title);
+        const QPointer<QQuickItem> originalGroup(group);
+        AssistantWidgetInput::Request request;
+        request.kind=AssistantWidgetInput::Kind::FileLoadCue;request.target=title;
+        request.current=[this,run,title] { return title && create_widget_current(run); };
+        request.prepareCommit=[] { return true; };request.finishCommit=[] {};
+        request.completed=[this,run,originalGroup](bool delivered,const QString& message,ControlCause cause) noexcept {
+            if(!create_widget_owned(run))return;
+            control_failure(run,delivered?ControlCause::None:cause);
+            try {
+                if(!delivered || !sidebar_group_open(originalGroup)) {
+                    if(create_widget_owned(run))create_widget_refuse(run,message.isEmpty()?widget_outcome_error:message,false,"group-open");
+                    return;
+                }
+                QTimer::singleShot(shown_settle_ms,&owner,[this,run] {
+                    if(!create_widget_current(run))return;
+                    try{create_widget_next(run);}catch(...){if(create_widget_owned(run))create_widget_refuse(run,widget_caught(),false,"group-open-next");}
+                });
+            } catch(...) { if(create_widget_owned(run))create_widget_refuse(run,widget_caught(),false,"group-open-catch"); }
+        };
+        control_start(run->call,control_target(run),std::move(request));
+        return true;
+    }
+    // Whether a row control belongs to the member that the action edits.
+    bool create_widget_own_row(const std::shared_ptr<NativeCreateWidget>& run, const QString& tableName, qsizetype index) const {
+        if(index>=0) {
+            if(tableName=="structures.list" && structure_app_action(run->individual_tool) && index!=structure_member_index(run))return false;
+            if(tableName=="experiments.list" && !run->individual_tool.isEmpty() && index!=individual_member_index(run))return false;
+            if(tableName=="jointFit.list" && index!=individual_member_index(run))return false;
+        }
+        return true;
+    }
     bool create_widget_missing_target(const std::shared_ptr<NativeCreateWidget>& run, const NativeCreateWidget::Input& step) {
         // The control's home from the one route table: its group, and its table for a row control.
         const ControlRoute* route=side_step(step) || step.target.startsWith(QLatin1StringView("appBar.tab."))?nullptr:step.route;
@@ -14679,41 +14884,11 @@ struct AssistantViewModel::State {
         bool indexed=false;const auto requested=step.target.section('.',-1).toLongLong(&indexed);
         const qsizetype index=indexed && !tableName.isEmpty()?requested:-1;
         // A row control of another member than the one this operation edits is never revealed.
-        if(index>=0) {
-            if(tableName=="structures.list" && structure_app_action(run->individual_tool) && index!=structure_member_index(run))return false;
-            if(tableName=="experiments.list" && !run->individual_tool.isEmpty() && index!=individual_member_index(run))return false;
-            if(tableName=="jointFit.list" && index!=individual_member_index(run))return false;
-        }
+        if(!create_widget_own_row(run,tableName,index))return false;
         auto* group=sidebar_group(*route);
         if (!group) return create_widget_await(run,groupName);
         if (group->property("collapsed").toBool()) {
-            // The group opens as the user's click on its title opens it, the title scrolled into view and cued first.
-            // Opening another group (Instrument for a parameter) may have folded it, so its row controls do not exist.
-            const QPointer<QQuickItem> title(qobject_cast<QQuickItem*>(group->property("titleArea").value<QObject*>()));
-            if (!title || title->window()!=run->window || !title->isVisible() || (!run->project && !widget_input->usableTarget(*title)))
-                return sidebar_group_open(group) && create_widget_await(run,groupName);
-            if (!widget_input->usableTarget(*title)) return !create_widget_reveal(run,title);
-            const QPointer<QQuickItem> originalGroup(group);
-            AssistantWidgetInput::Request request;
-            request.kind=AssistantWidgetInput::Kind::FileLoadCue;request.target=title;
-            request.current=[this,run,title] { return title && create_widget_current(run); };
-            request.prepareCommit=[] { return true; };request.finishCommit=[] {};
-            request.completed=[this,run,originalGroup](bool delivered,const QString& message,ControlCause cause) noexcept {
-                if(!create_widget_owned(run))return;
-                control_failure(run,delivered?ControlCause::None:cause);
-                try {
-                    if(!delivered || !sidebar_group_open(originalGroup)) {
-                        if(create_widget_owned(run))create_widget_refuse(run,message.isEmpty()?widget_outcome_error:message,false,"group-open");
-                        return;
-                    }
-                    QTimer::singleShot(shown_settle_ms,&owner,[this,run] {
-                        if(!create_widget_current(run))return;
-                        try{create_widget_next(run);}catch(...){if(create_widget_owned(run))create_widget_refuse(run,widget_caught(),false,"group-open-next");}
-                    });
-                } catch(...) { if(create_widget_owned(run))create_widget_refuse(run,widget_caught(),false,"group-open-catch"); }
-            };
-            control_start(run->call,control_target(run),std::move(request));
-            return true;
+            return create_widget_open_group(run,group,groupName);
         }
         if (!sidebar_group_ready(group)) return create_widget_await(run,groupName);
         auto* table=tableName.isEmpty() ? nullptr : create_widget_named(run,tableName);
@@ -19906,6 +20081,53 @@ struct AssistantViewModel::State {
             try { preference_save_error = QObject::tr("The assistant selection changed, but its preference could not be saved."); } catch (...) {}
         }
     }
+    // Takes edi's own default model and its effort when the catalogue has them, or else the first available model.
+    void select_default_model(const QJsonArray& choices) {
+        if (const auto fallback = edi::assistant::default_model(provider_key_text())) {
+            const auto named = [&](const QJsonObject& row) {
+                if (row.value("id").toString() == QString::fromStdString(fallback->model)) return true;
+                const auto shown = row.value("displayName").toString(row.value("display_name").toString()).simplified();
+                return std::any_of(fallback->names.begin(), fallback->names.end(), [&](const std::string& name) {
+                    return shown.compare(QString::fromStdString(name), Qt::CaseInsensitive) == 0;
+                });
+            };
+            for (const auto& value : choices) {
+                const auto row = value.toObject();
+                if (!row.value("available").toBool() || !named(row)) continue;
+                model = row.value("id").toString();
+                const auto wanted = QString::fromStdString(fallback->effort);
+                effort = row.value("efforts").toArray().contains(wanted) ? wanted : QString();
+                break;
+            }
+        }
+        if (model.isEmpty()) for (const auto& value : choices) if (value.toObject().value("available").toBool()) {
+            model = value.toObject().value("id").toString(); break;
+        }
+    }
+    // The row of a model that the catalogue offers, or an empty one.
+    static Object available_model(const QJsonArray& choices, const QString& id) {
+        for (const auto& value : choices) {
+            const auto row = value.toObject();
+            if (row.value("id") == id && row.value("available").toBool()) return row;
+        }
+        return Object{};
+    }
+    // Takes the remembered model and effort when the catalogue still has them, and says so when it does not.
+    void select_remembered_model(const Object& saved, bool complete, bool& prefer_default) {
+        if (!saved.isEmpty()) {
+            model = remembered_model;
+            const bool supported = remembered_effort.isEmpty() || saved.value("efforts").toArray().contains(remembered_effort);
+            effort = supported ? remembered_effort : QString();
+            restore_choice_pending = !supported;
+            if (!supported && complete)
+                saved_choice_warning = QObject::tr("The saved reasoning effort is unavailable, so the provider default is used. Your setting is kept.");
+        } else {
+            restore_choice_pending = true;
+            prefer_default = true;
+            if (complete)
+                saved_choice_warning = QObject::tr("The saved model is unavailable. Check the model and effort before sending; your setting is kept.");
+        }
+    }
     bool select_from_catalog(const QJsonArray& choices, bool starting_thread = false) {
         const auto projection = file_projection();
         const auto current = [&] {
@@ -19939,30 +20161,14 @@ struct AssistantViewModel::State {
         if (generic_mode) complete = generic_catalog_complete;
 #endif
         const auto available = [&](const QString& id) {
-            for (const auto& value : choices) {
-                const auto row = value.toObject();
-                if (row.value("id") == id && row.value("available").toBool()) return row;
-            }
-            return Object{};
+            return available_model(choices, id);
         };
         saved_choice_warning.clear();
         bool prefer_default = restore_choice_pending && remembered_model.isEmpty();
         const bool showing_saved_choice = model == remembered_model && effort == remembered_effort;
         if (!remembered_model.isEmpty() && (restore_choice_pending || showing_saved_choice)) {
             const auto saved = available(remembered_model);
-            if (!saved.isEmpty()) {
-                model = remembered_model;
-                const bool supported = remembered_effort.isEmpty() || saved.value("efforts").toArray().contains(remembered_effort);
-                effort = supported ? remembered_effort : QString();
-                restore_choice_pending = !supported;
-                if (!supported && complete)
-                    saved_choice_warning = QObject::tr("The saved reasoning effort is unavailable, so the provider default is used. Your setting is kept.");
-            } else {
-                restore_choice_pending = true;
-                prefer_default = true;
-                if (complete)
-                    saved_choice_warning = QObject::tr("The saved model is unavailable. Check the model and effort before sending; your setting is kept.");
-            }
+            select_remembered_model(saved, complete, prefer_default);
         }
 #ifndef __EMSCRIPTEN__
         if(starting_thread && generic_resuming && resume_checkpoint) {
@@ -19983,26 +20189,7 @@ struct AssistantViewModel::State {
         }
         if (prefer_default) {
             // A default can arrive with a later catalogue update (ADR-0124).
-            if (const auto fallback = edi::assistant::default_model(provider_key_text())) {
-                const auto named = [&](const QJsonObject& row) {
-                    if (row.value("id").toString() == QString::fromStdString(fallback->model)) return true;
-                    const auto shown = row.value("displayName").toString(row.value("display_name").toString()).simplified();
-                    return std::any_of(fallback->names.begin(), fallback->names.end(), [&](const std::string& name) {
-                        return shown.compare(QString::fromStdString(name), Qt::CaseInsensitive) == 0;
-                    });
-                };
-                for (const auto& value : choices) {
-                    const auto row = value.toObject();
-                    if (!row.value("available").toBool() || !named(row)) continue;
-                    model = row.value("id").toString();
-                    const auto wanted = QString::fromStdString(fallback->effort);
-                    effort = row.value("efforts").toArray().contains(wanted) ? wanted : QString();
-                    break;
-                }
-            }
-            if (model.isEmpty()) for (const auto& value : choices) if (value.toObject().value("available").toBool()) {
-                model = value.toObject().value("id").toString(); break;
-            }
+            select_default_model(choices);
         }
         if (!effort.isEmpty() && !available(model).value("efforts").toArray().contains(effort)) {
             effort.clear();
