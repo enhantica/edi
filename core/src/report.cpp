@@ -1263,6 +1263,20 @@ FittedRows fitted_rows(const FitResultBase& outcome, const ParameterLookup& look
     return table;
 }
 
+// The heading and the rows, at the widths the rows need.
+void append_fitted_rows(std::ostringstream& out, const FittedRows& table) {
+    out << "  ";
+    append_padded(out, "name", table.name_width);
+    append_padded(out, "parameter", table.path_width);
+    out << std::setw(13) << "start" << std::setw(13) << "value" << std::setw(10) << "s.u." << "   change\n";
+    for (const FittedRow& row : table.rows) {
+        out << "  ";
+        append_padded(out, row.name, table.name_width);
+        append_padded(out, row.path, table.path_width);
+        out << row.rest << '\n';
+    }
+}
+
 }  // namespace
 
 std::string parameter_table(const FitResultBase& outcome, const Project* project) {
@@ -1279,16 +1293,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     out << "):\n";
     const ParameterLookup lookup = parameter_lookup(project);
     const FittedRows table = fitted_rows(outcome, lookup);
-    out << "  ";
-    append_padded(out, "name", table.name_width);
-    append_padded(out, "parameter", table.path_width);
-    out << std::setw(13) << "start" << std::setw(13) << "value" << std::setw(10) << "s.u." << "   change\n";
-    for (const FittedRow& row : table.rows) {
-        out << "  ";
-        append_padded(out, row.name, table.name_width);
-        append_padded(out, row.path, table.path_width);
-        out << row.rest << '\n';
-    }
+    append_fitted_rows(out, table);
     out << '\n';
     for (const auto& [term, meaning] : fitted_columns()) {
         out << "  ";
