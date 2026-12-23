@@ -276,7 +276,35 @@ def check_signed_scan(root):
     ), 'The exported scan fit result identifies the physical failure'
     check_already_noted_missing_companion(root.parent / 'noted-missing-companion')
     check_already_noted_missing_companion(root.parent / 'capitalised-companion-note', upper=True)
+    check_signed_refit_with_patterns_off(root.parent / 'signed-patterns-off')
     check_nonround_joint_scan_keeps_patterns(root.parent / 'nonround-joint')
+
+
+def check_signed_refit_with_patterns_off(root):
+    pattern_specimen(root)
+    project = edi.Project.load(root)
+    project.analysis.sequential_fit.save_patterns = True
+    assert project.fit_sequential().patterns_saved == 2, (
+        'The first physical pass really writes both earlier patterns'
+    )
+    folder = root / 'analysis/patterns'
+    first, second = folder / 'negative-01.csv', folder / 'negative-02.csv'
+    assert first.is_file() and second.is_file(), 'Both original point files exist before the refit'
+    retained = second.read_bytes()
+    alter_pattern_input(root, 'signed-first')
+    identity = 'experiments/scan/negative-01.xye'
+    remove_result_point(root, identity)
+    register_pattern_checkpoint(root, (first, second), stage='signed-first')
+    project = edi.Project.load(root)
+    project.analysis.sequential_fit.save_patterns = False
+    project.fit_sequential()
+    with (root / 'analysis/results.csv').open(newline='') as stream:
+        (point,) = [row for row in csv.DictReader(stream) if row['file_path'] == identity]
+    assert point['fit_result.termination'] == 'not_physical', (
+        'The saved row belongs to the actual signed refit'
+    )
+    assert not first.exists(), 'With Save patterns off the signed refit removes its old CSV'
+    assert second.read_bytes() == retained, 'The other fitted point keeps its own earlier CSV'
 
 
 def notes_only_scan(root, *, missing=False, keep_rows=False):

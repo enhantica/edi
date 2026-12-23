@@ -152,7 +152,7 @@ TEST_CASE("Automatic scan publication uses the recorded physical outcome of its 
     curve.x = std::make_shared<const std::vector<double>>(std::initializer_list<double>{41, 42});
     curve.calc = {std::make_shared<const std::vector<double>>(std::initializer_list<double>{5, 9}),
                   false};
-    edi::FittedPatternFiles earlier(scan, scan.path);
+    edi::FittedPatternFiles earlier(scan, scan.path, true);
     earlier.fitted({curve});
     CHECK_FALSE_MESSAGE(fs::exists(first), "A captured curve waits for the outcome of its own row");
     earlier.ended("first.xye", false);
@@ -166,7 +166,7 @@ TEST_CASE("Automatic scan publication uses the recorded physical outcome of its 
     const auto unrelated = scratch.directory / "first.csv";
     std::ofstream(unrelated) << "Other output\n";
 
-    edi::FittedPatternFiles refit(scan, scan.path);
+    edi::FittedPatternFiles refit(scan, scan.path, true);
     refit.fitted({curve});
     refit.ended("first.xye", true);
     CHECK_FALSE_MESSAGE(fs::exists(first),

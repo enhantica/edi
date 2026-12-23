@@ -106,9 +106,10 @@ for route in ('sequential', 'joint-series'):
     FIT_SPECIMENS[f'legacy-{route}'] = ('legacy-factors', route, False)
 FIT_SPECIMENS['series'] = ('parametric-factors', 'single', False)
 FIT_SPECIMENS['historical-report'] = ('mixed-outcome', 'sequential', 2)
+FIT_SPECIMENS['signed-patterns-off'] = ('mixed-outcome', 'sequential', 0)
 FIT_SPECIMENS['nonround-joint'] = ('mixed-outcome', 'joint-series', 0)
 NOTE_WITNESSES = {'noted-missing-companion', 'capitalised-companion-note'}
-PATTERN_RUNS = NOTE_WITNESSES | {'signed-scan', 'nonround-joint'}
+PATTERN_RUNS = NOTE_WITNESSES | {'signed-scan', 'nonround-joint', 'signed-patterns-off'}
 for folder in NOTE_WITNESSES:
     FIT_SPECIMENS[folder] = ('mixed-outcome', 'joint-series', 1)
 FIT_SPECIMENS.update({
@@ -150,7 +151,13 @@ def alter_pattern_input(root, stage):
     companion = scan / (
         'positive-02.XYE' if root.name == 'capitalised-companion-note' else 'positive-02.xye'
     )
-    if stage == 'missing':
+    if stage == 'signed-first':
+        with TemporaryDirectory(prefix='signed-scan-reference-') as scratch:
+            reference = Path(scratch) / 'signed'
+            specimen(reference, 'signed', route='sequential')
+            first = 'negative-01.xye'
+            (scan / first).write_bytes((reference / 'experiments/scan' / first).read_bytes())
+    elif stage == 'missing':
         companion.unlink()
     elif stage == 'no-signal':
         samples = np.loadtxt(companion)
