@@ -199,6 +199,25 @@ std::filesystem::path save_beside(edi::Project& project, const std::filesystem::
     return stage;
 }
 
+// The saved copy holds the project before the fit and whatever the fit saved since, a scan's finished files
+// included: it becomes the output, or stays where it is, and is never removed after its first save.
+void publish(const std::filesystem::path& stage, const std::filesystem::path& target, const std::string& output) {
+    try {
+        // Held from the last look to the rename, so no save of a project there can start in between.
+        const std::shared_ptr<void> held = edi::lock_project(target.string());
+        if (edi::stopped_save_beside(target.string())) {
+            throw std::runtime_error("a save was stopped there, its project kept beside that name");
+        }
+        edi::detail::rename_directory_no_replace(stage.string(), target.string());
+    } catch (const std::exception& error) {
+        std::error_code ignored;
+        const std::string cause = std::filesystem::exists(std::filesystem::symlink_status(target, ignored))
+                                      ? "--output " + output + " was made by another run meanwhile"
+                                      : "--output " + output + " could not be made: " + error.what();
+        throw std::runtime_error(cause + "; this run is kept in " + stage.string());
+    }
+}
+
 void fit(const std::string& source, const std::string& output, bool dry,
          edi::VerbosityEnum verbosity, bool machine) {
     auto project = edi::load_project(source, [](const std::string& warning) {
@@ -246,24 +265,6 @@ void fit(const std::string& source, const std::string& output, bool dry,
         stage = save_beside(project, target);
         project.archive.clear();
     }
-    // The saved copy holds the project before the fit and whatever the fit saved since, a scan's finished files
-    // included: it becomes the output, or stays where it is, and is never removed after its first save.
-    const auto publish = [&] {
-        try {
-            // Held from the last look to the rename, so no save of a project there can start in between.
-            const std::shared_ptr<void> held = edi::lock_project(target.string());
-            if (edi::stopped_save_beside(target.string())) {
-                throw std::runtime_error("a save was stopped there, its project kept beside that name");
-            }
-            edi::detail::rename_directory_no_replace(stage.string(), target.string());
-        } catch (const std::exception& error) {
-            std::error_code ignored;
-            const std::string cause = std::filesystem::exists(std::filesystem::symlink_status(target, ignored))
-                                          ? "--output " + output + " was made by another run meanwhile"
-                                          : "--output " + output + " could not be made: " + error.what();
-            throw std::runtime_error(cause + "; this run is kept in " + stage.string());
-        }
-    };
 
     const bool human = !machine && verbosity != edi::VerbosityEnum::OFF;
     const std::string variant = edi::metric_variant(project);
@@ -363,7 +364,7 @@ void fit(const std::string& source, const std::string& output, bool dry,
         } catch (...) {
             if (!stage.empty()) {
                 try {
-                    publish();
+                    publish(stage, target, output);
                 } catch (const std::exception& error) {
                     std::cerr << "edi fit: " << error.what() << '\n';
                 }
@@ -372,7 +373,7 @@ void fit(const std::string& source, const std::string& output, bool dry,
         }
     }();
     // The result is reported once it is where the command says it is.
-    if (!stage.empty()) publish();
+    if (!stage.empty()) publish(stage, target, output);
 
     if (machine) {
         std::cout << edi::machine_report(project, result, verbosity);
