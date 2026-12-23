@@ -1936,6 +1936,76 @@ private slots:
         edi_app::assistant_native_arguments(QStringLiteral("research"),
                                             QJsonObject{{"operation", "fetch"}, {"source", "toby-2006"}, {"part", 2}});
     }
+    // Which objects are accepted follows the published schemas of the assistant's tools (required fields, no others, the
+    // limits of max_bytes and part) and, for the background, the stated 512 anchors per page. The class of a refusal and
+    // its error/field are a pin of today's output.
+    void nativeArgumentShapes_data() {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QJsonObject>("args");
+        QTest::addColumn<QString>("outcome");  // ok | invalid | runtime | <error>/<field> of an ActionRefusal
+        const auto row = [](const char* tag, const char* name, const QJsonObject& args, const char* outcome) {
+            QTest::newRow(tag) << QString::fromLatin1(name) << args << QString::fromLatin1(outcome);
+        };
+        row("report", "show_report", {}, "ok");
+        row("report-extra", "show_report", {{"purpose", "x"}, {"extra", 1}}, "invalid");
+        row("report-blank-purpose", "show_report", {{"purpose", "  "}}, "invalid");
+        row("sequence-scope-text", "run_fit_sequence", {{"scope", "all"}}, "runtime");
+        row("research-search", "research", {{"operation", "search"}, {"query", "profile"}}, "ok");
+        row("research-group", "research", {{"operation", "search"}, {"query", "profile"}, {"group", "web"}}, "runtime");
+        row("research-part-0", "research", {{"operation", "fetch"}, {"source", "toby-2006"}, {"part", 0}}, "runtime");
+        row("research-part-half", "research", {{"operation", "fetch"}, {"source", "toby-2006"}, {"part", 1.5}}, "runtime");
+        row("research-operation", "research", {{"operation", "browse"}}, "runtime");
+        row("diagnostics", "diagnostics", {}, "ok");
+        row("diagnostics-empty", "diagnostics", {{"developer_feedback", ""}}, "invalid");
+        row("anchors-512", "inspect_data", {{"dataset_id", "d"}, {"start", 0}, {"count", 512}, {"source", "background"}}, "ok");
+        row("anchors-513", "inspect_data", {{"dataset_id", "d"}, {"start", 0}, {"count", 513}, {"source", "background"}}, "runtime");
+        row("project", "create_project", {}, "ok");
+        row("project-name-empty", "create_project", {{"name", ""}}, "unsupported_input/field");
+        row("project-title-number", "create_project", {{"title", 5}}, "unsupported_input/field");
+        row("estimate", "estimate_background", {{"experiment", "hrpt"}}, "ok");
+        row("estimate-empty", "estimate_background", {{"experiment", ""}}, "target_unavailable/experiment");
+        row("estimate-none", "estimate_background", {}, "invalid");
+        row("load-data", "load_data", {{"experiment", "hrpt"}, {"file_id", "f1"}}, "ok");
+        row("load-data-no-file", "load_data", {{"experiment", "hrpt"}}, "input_required/file_id");
+        row("load-data-no-experiment", "load_data", {{"file_id", "f1"}}, "target_unavailable/experiment");
+        row("type-no-experiment", "set_experiment_type", {{"axis", "beamMode"}, {"token", "neutron"}}, "target_unavailable/experiment");
+        row("relation-operation", "edit_relation", {{"id", "a1"}, {"operation", "alias_swap"}, {"value", "x"}}, "invalid");
+        row("relation-flag-text", "edit_relation", {{"id", "c1"}, {"operation", "constraint_enabled"}, {"value", "yes"}}, "invalid");
+        row("experiment-select", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "select"}}, "ok");
+        row("experiment-region", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "exclusion_start"}, {"region", "r1"}, {"value", 10.5}}, "ok");
+        row("experiment-cutoff-text", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "cutoff_widths"}, {"value", "8"}}, "invalid_range/value");
+        row("experiment-phase-flag", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "phase_enabled"}, {"phase", "lbco"}, {"value", 1}}, "unsupported_input/value");
+        row("experiment-operation", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "rename"}}, "unsupported_input/field");
+        row("experiment-empty", "edit_experiment", {{"experiment", ""}, {"operation", "select"}}, "target_unavailable/experiment");
+        row("structure-create", "create_structure", {}, "ok");
+        row("structure-none", "edit_structure", {{"operation", "select"}}, "target_unavailable/structure");
+        row("atom-remove", "edit_atom", {{"structure", "lbco"}, {"operation", "remove"}, {"atom", "La"}}, "ok");
+        row("atom-remove-no-atom", "edit_atom", {{"structure", "lbco"}, {"operation", "remove"}}, "invalid");
+        row("file-read", "read_selected_file", {{"file_id", "f1"}, {"offset", 0}, {"max_bytes", 65536}}, "ok");
+        row("file-read-too-much", "read_selected_file", {{"file_id", "f1"}, {"offset", 0}, {"max_bytes", 65537}}, "invalid_range/max_bytes");
+        row("file-read-negative", "read_selected_file", {{"file_id", "f1"}, {"offset", -1}, {"max_bytes", 0}}, "invalid_range/offset");
+        row("background-remove", "edit_background", {{"experiment", "hrpt"}, {"operation", "remove"}, {"id", "p1"}}, "ok");
+        row("save", "save_project", {}, "ok");
+        row("save-fresh", "save_project", {{"destination", "fresh"}, {"name", "copy"}}, "ok");
+        row("save-current-name", "save_project", {{"destination", "current"}, {"name", "x"}}, "invalid");
+        row("save-elsewhere", "save_project", {{"destination", "elsewhere"}}, "invalid");
+        row("values", "set_parameters", {{"values", QJsonArray{}}}, "ok");
+        row("undo-extra", "undo_fit", {{"note", "x"}}, "invalid");
+        row("unknown-tool", "delete_everything", {}, "invalid");
+    }
+    void nativeArgumentShapes() {
+        QFETCH(QString, name);
+        QFETCH(QJsonObject, args);
+        QFETCH(QString, outcome);
+        QString actual = QStringLiteral("ok");
+        try { edi_app::assistant_native_arguments(name, args); }
+        catch (const edi_app::ActionRefusal& refusal) {
+            actual = QString::fromLatin1(refusal.error) + QLatin1Char('/') + QString::fromLatin1(refusal.field);
+        }
+        catch (const std::invalid_argument&) { actual = QStringLiteral("invalid"); }
+        catch (const std::runtime_error&) { actual = QStringLiteral("runtime"); }
+        QCOMPARE(actual, outcome);
+    }
     void shownStepFallback_data() {
         QTest::addColumn<QString>("fault");
         for (const auto* fault : {"absent", "covered", "disabled", "late", "mute", "working", "unrelated-motion"})
