@@ -360,6 +360,22 @@ void restoreMathMetadata(const QPointer<QTextDocument>& document,const MathSourc
     for(const auto& value:metadata) {QTextCursor target(document);target.setPosition(value.position);target.setPosition(value.position+value.length,QTextCursor::KeepAnchor);
         target.setCharFormat(value.format);if(!current())return;}
 }
+// Replaces each image of the reply by its alternative text; false when a newer render took over.
+template<typename Current>
+bool stripAuthoredImages(const QPointer<QTextDocument>& document,const Current& current) {
+    QTextCursor cursor(document);
+    for (;;) {
+        auto image = document->find(QString(QChar::ObjectReplacementCharacter), cursor);
+        if (image.isNull()) break;
+        cursor = image;
+        if (!image.charFormat().isImageFormat()) continue;
+        const auto alternative = image.charFormat().stringProperty(QTextFormat::ImageAltText);
+        image.insertText(alternative, QTextCharFormat{});
+        if (!current()) return false;
+        cursor = image;
+    }
+    return true;
+}
 // The formula's picture on a canvas whose baseline Qt Quick can place; a null image when it cannot be made.
 QImage alignedMathImage(const MathSpan& span,bool centeredBlock,const PassiveDocument::Picture& picture,const QSizeF& logical,
                         qreal available,qreal scale,qreal descent,qreal fontDescent,qreal dpr) {
@@ -971,17 +987,7 @@ void AssistantMarkdown::render() noexcept {
         restoreMetadata();if(!current())return;
         // Qt owns Markdown parsing. Replace only its parsed image objects with
         // literal alternative text; no URI is fetched or second HTML parse made.
-        QTextCursor cursor(document);
-        for (;;) {
-            auto image = document->find(QString(QChar::ObjectReplacementCharacter), cursor);
-            if (image.isNull()) break;
-            cursor = image;
-            if (!image.charFormat().isImageFormat()) continue;
-            const auto alternative = image.charFormat().stringProperty(QTextFormat::ImageAltText);
-            image.insertText(alternative, QTextCharFormat{});
-            if (!current()) return;
-            cursor = image;
-        }
+        if(!stripAuthoredImages(document,current))return;
         // Optional recovery may preserve this document only after all authored
         // image objects have been stripped under the original passive policy.
         parsed=true;
