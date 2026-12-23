@@ -269,12 +269,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352530
+# inventory_python = 352546
 # inventory_cpp = 261
 # inventory_measured = 223649
-# inventory_unmeasured = 129142
+# inventory_unmeasured = 129158
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40513
+# inventory_pr_python = 40529
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -349262,6 +349262,22 @@ UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_bonds_comman
 0.090	tests/test_calibration_writes.py::test_sharing_a_zero_first_wavelength_changes_nothing
 UNMEASURED:not-completed-in-this-run	tests/test_cli_output_publish.py::test_a_free_name_takes_the_result
 UNMEASURED:not-completed-in-this-run	tests/test_cli_output_publish.py::test_a_save_stopped_after_the_first_look_is_refused_at_publication
+UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_fit_names_a_bad_argument[arguments0-expected a fit or download command]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_fit_names_a_bad_argument[arguments1-missing value for --threads]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_fit_names_a_bad_argument[arguments2-invalid value for --verbosity]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_fit_names_a_bad_argument[arguments3-unexpected argument q]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_fit_names_a_bad_argument[arguments4-give a project and choose either --dry or --output]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_fit_names_a_bad_argument[arguments5---threads requires a positive integer]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_fit_names_a_bad_argument[arguments6---threads requires a positive integer]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_subcommand_help_goes_to_stdout[bonds-Usage: edi bonds list PROJECT STRUCTURE]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_subcommand_help_goes_to_stdout[export-Usage: edi export PROGRAM PROJECT DIRECTORY [--fixed]]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_subcommand_help_goes_to_stdout[export-fullprof-Usage: edi export-fullprof PROJECT DIRECTORY [--fixed]]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_subcommand_help_goes_to_stdout[instrument-Usage: edi instrument load PROJECT EXPERIMENT FILE [--bank N]]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_subcommand_prints_its_usage_on_a_wrong_count[arguments0-Usage: edi bonds list PROJECT STRUCTURE]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_subcommand_prints_its_usage_on_a_wrong_count[arguments1-Usage: edi bonds list PROJECT STRUCTURE]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_subcommand_prints_its_usage_on_a_wrong_count[arguments2-Usage: edi instrument load PROJECT EXPERIMENT FILE [--bank N]]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_subcommand_prints_its_usage_on_a_wrong_count[arguments3-Usage: edi export PROGRAM PROJECT DIRECTORY [--fixed]]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_subcommand_prints_its_usage_on_a_wrong_count[arguments4-Usage: edi export-fullprof PROJECT DIRECTORY [--fixed]]
 0.130	tests/test_content_check_release.py::test_a_pull_request_still_checks_each_commit
 0.060	tests/test_content_check_release.py::test_skipping_commits_needs_the_squash_message[extra0]
 0.050	tests/test_content_check_release.py::test_skipping_commits_needs_the_squash_message[extra1]
