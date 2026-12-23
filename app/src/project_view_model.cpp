@@ -3794,6 +3794,39 @@ void ProjectViewModel::keepCacheEntries() {
     });
 }
 
+// The parts of the reader prepareLinkedData gives the core, each over the app's own fetcher.
+struct ProjectViewModel::LinkedReaders {
+    // Entry `id`'s own file `name` (a web address with `name` empty), never more than `limit` bytes.
+    static void collectionFiles(edi::online::CollectionReader& reader, const QPointer<ProjectViewModel>& self,
+                                const RangeFetcher::Await& await) {
+        reader.file = [self, await](const std::string& id, const std::string& name, std::uint64_t limit) {
+            edi::online::CollectionFile out;
+            const std::string own = QFileInfo(QString::fromStdString(name)).fileName().toStdString();
+            out.name = edi::admitted_name(own) ? own : std::string("data");
+            const auto answer = std::static_pointer_cast<const FetchedBytes>(await(
+                "file\x1f" + id + "\x1f" + name + "\x1f" + std::to_string(limit),
+                [self, id, name, limit](const RangeFetcher::Answered& answered) {
+                    if (!self || self->retired_ || !self->collection_fetcher_) {
+                        answered(std::make_shared<const FetchedBytes>(FetchedBytes{{}, ProjectViewModel::tr("The data collections are not available")}));
+                        return;
+                    }
+                    self->collection_fetcher_(QString::fromStdString(id), QString::fromStdString(name), limit,
+                                              [answered](const QByteArray& bytes, const QString& error) {
+                        answered(std::make_shared<const FetchedBytes>(FetchedBytes{bytes, error}));
+                    });
+                }, kWholeWait));
+            if (answer == nullptr || !answer->error.isEmpty()) {
+                out.reply.error = answer ? answer->error.toStdString() : id + ": no answer in time";
+                out.reply.outage = true;
+                return out;
+            }
+            out.reply.ok = true;
+            out.reply.bytes.assign(answer->bytes.constData(), static_cast<std::size_t>(answer->bytes.size()));
+            return out;
+        };
+    }
+};
+
 void ProjectViewModel::prepareLinkedData(const std::function<void(const QString& error, bool filled)>& done,
                                          std::uint64_t operation) {
     if (range_fetcher_ == nullptr) range_fetcher_ = new RangeFetcher(this);
@@ -3810,32 +3843,7 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
     const std::uint64_t seen = range_fetcher_->arrivals();  // an answer after this is one this attempt may wait for
     // The bytes come from the app's own readers, started on the GUI thread; everything after is the core's.
     edi::online::CollectionReader reader;
-    // Entry `id`'s own file `name` (a web address with `name` empty), never more than `limit` bytes.
-    reader.file = [self, await](const std::string& id, const std::string& name, std::uint64_t limit) {
-        edi::online::CollectionFile out;
-        const std::string own = QFileInfo(QString::fromStdString(name)).fileName().toStdString();
-        out.name = edi::admitted_name(own) ? own : std::string("data");
-        const auto answer = std::static_pointer_cast<const FetchedBytes>(await(
-            "file\x1f" + id + "\x1f" + name + "\x1f" + std::to_string(limit),
-            [self, id, name, limit](const RangeFetcher::Answered& answered) {
-                if (!self || self->retired_ || !self->collection_fetcher_) {
-                    answered(std::make_shared<const FetchedBytes>(FetchedBytes{{}, tr("The data collections are not available")}));
-                    return;
-                }
-                self->collection_fetcher_(QString::fromStdString(id), QString::fromStdString(name), limit,
-                                          [answered](const QByteArray& bytes, const QString& error) {
-                    answered(std::make_shared<const FetchedBytes>(FetchedBytes{bytes, error}));
-                });
-            }, kWholeWait));
-        if (answer == nullptr || !answer->error.isEmpty()) {
-            out.reply.error = answer ? answer->error.toStdString() : id + ": no answer in time";
-            out.reply.outage = true;
-            return out;
-        }
-        out.reply.ok = true;
-        out.reply.bytes.assign(answer->bytes.constData(), static_cast<std::size_t>(answer->bytes.size()));
-        return out;
-    };
+    LinkedReaders::collectionFiles(reader, self, await);
     // The scan's files arrive together: listed once, then each member taken from that answer. Read on demand, the
     // listing carries no files and each member is fetched when it is needed, on whichever thread needs it.
     const bool on_demand = edi::linked_scans_on_demand();
