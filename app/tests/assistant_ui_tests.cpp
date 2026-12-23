@@ -2298,7 +2298,7 @@ private slots:
         const auto answers = fileText(receipt + ".results").split('\n', Qt::SkipEmptyParts);
         QCOMPARE(answers.size(), 2);
         for (int i = 0; i < 2; ++i)
-            QCOMPARE(QJsonDocument::fromJson(answers.at(i).toUtf8()).object().contains("cue_skipped"), (i == 0) == loseSave);
+            QCOMPARE(answers.at(i).contains("without the visible click"), (i == 0) == loseSave);
     }
 
     // Save project as through the window, as the assistant's save and a report's first save use it (ADR-0052).
@@ -3808,7 +3808,8 @@ private slots:
             const QString said = calls.at(i).tool + " " + QString::number(i) + ": " + answers.at(i);
             const auto& expected = calls.at(i).expected;
             for (const auto& field : expected.keys()) QVERIFY2(answer(i).value(field) == expected.value(field), qPrintable(said));
-            QVERIFY2(!answer(i).contains("cue_skipped"), qPrintable(said));  // with Show actions on, every click was shown
+            // With Show actions on, every click was shown.
+            QVERIFY2(!answers.at(i).contains("without the visible click"), qPrintable(said));
         }
         const auto& held = *project->assistantProject();
         QStringList atoms;
