@@ -970,6 +970,20 @@ ParsedBlock parsed_block(TypedBlock& typed, std::set<std::size_t>& dropped, int 
     return parsed;
 }
 
+// The instrument items the block gives a value, the choices of its profile and its table included.
+std::set<std::string> supplied_items(BraggPdExperiment& experiment, const ParsedBlock& parsed) {
+    std::set<std::string> supplied = supplied_tags(experiment, parsed.valued);
+    for (const char* selector : kSelectorTags) {
+        if (parsed.valued.contains(selector)) supplied.insert(selector);
+    }
+    if (std::any_of(parsed.loop_tags.begin(), parsed.loop_tags.end(), [](const auto& loop) {
+            return std::any_of(loop.begin(), loop.end(), [](const std::string& tag) { return tag.starts_with("_instrument_profile_table."); });
+        })) {
+        supplied.insert(kTableTag);
+    }
+    return supplied;
+}
+
 // A CIF with an instrument block: each data block describing an instrument a bank, read as an experiment of which
 // only the instrument part is taken. A block that does not state the whole resolution, or does not read as one, is
 // refused when chosen; one that does not parse refuses the file only when it is the file's only bank.
@@ -1015,15 +1029,7 @@ InstrumentFile read_cif(const std::string& path) {
             const std::string text = bank_text(doc, source, block, typed, dropped, schema_version);
             std::vector<std::string> missing_columns;
             bank.experiment = instrument_bank_experiment(text, where, &missing_columns);
-            std::set<std::string> supplied = supplied_tags(bank.experiment, parsed.valued);
-            for (const char* selector : kSelectorTags) {
-                if (parsed.valued.contains(selector)) supplied.insert(selector);
-            }
-            if (std::any_of(parsed.loop_tags.begin(), parsed.loop_tags.end(), [](const auto& loop) {
-                    return std::any_of(loop.begin(), loop.end(), [](const std::string& tag) { return tag.starts_with("_instrument_profile_table."); });
-                })) {
-                supplied.insert(kTableTag);
-            }
+            std::set<std::string> supplied = supplied_items(bank.experiment, parsed);
             // Completeness is told first, then whether what is complete reads.
             std::vector<std::string> missing = missing_terms(bank.experiment, parsed, supplied);
             for (const std::string& column : missing_columns) {
