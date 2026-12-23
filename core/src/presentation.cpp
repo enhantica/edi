@@ -1240,6 +1240,55 @@ void add_measured(PatternPresentation& out, bool& any_main, const PatternSource&
     out.series.push_back(std::move(series));
 }
 
+// One structure's curve, its fill down to the background or to the part it stands on.
+void add_structure_curve(PatternPresentation& out, bool& any_main, const PatternSource& source,
+                         const PatternView& view, const std::vector<double>& x, const std::vector<char>& crossing,
+                         const std::vector<double>* bkg, const PatternSource::Component& component) {
+    const std::vector<double>* net = sized_column(component.net, x);
+    // A single crystal has no background: its parts stand on zero, or on another part.
+    // A part stacks only on a part that is shown: with the nuclear part hidden, the magnetic bars rise from zero.
+    const bool base_hidden =
+        component.base && std::find(view.hidden.begin(), view.hidden.end(), "structure/" + component.structure_id) !=
+                              view.hidden.end();
+    const std::vector<double>* stands_on = component.base && !base_hidden ? sized_column(component.base, x)
+                                           : component.base                ? nullptr
+                                                                           : bkg;
+    if (!view.structure_curves || net == nullptr || (stands_on != nullptr && stands_on->size() != net->size())) {
+        return;
+    }
+    const std::vector<double> zeros(stands_on == nullptr ? net->size() : 0, 0.0);
+    const std::vector<double>& under = stands_on == nullptr ? zeros : *stands_on;
+    std::vector<double> upper(net->size());
+    for (std::size_t row = 0; row < upper.size(); ++row) {
+        upper[row] = under[row] + (*net)[row];
+    }
+    const std::vector<double> display = masked_rows(displayed(upper, view.y_scale), x, source);
+    const std::vector<double> base = masked_rows(displayed(under, view.y_scale), x, source);
+    // A background the log scale cannot show still leaves the curve drawn: its rows are kept by the curve.
+    std::vector<double> kept_low(base.size());
+    for (std::size_t row = 0; row < base.size(); ++row) {
+        kept_low[row] = std::isnan(base[row]) ? display[row] : base[row];
+    }
+    PatternSeries series;
+    series.kind = SeriesKind::StructureCurve;
+    series.pane = Pane::Main;
+    series.id = "structure/" + component.structure_id + (component.magnetic ? "/magnetic" : "");
+    series.label = component.label;
+    series.style = style_key("structure", component.place);
+    fill_points(series, decimate(x, kept_low, display, out.x.min, out.x.max, view.columns, crossing), x,
+                display);
+    series.bar_low.reserve(series.rows.size());
+    for (const std::size_t row : series.rows) {
+        series.bar_low.push_back(row == kNoRow ? kNaN : base[row]);
+    }
+    for (const PresentedPoint& point : series.points) {
+        if (counted_series(view, series.id)) {
+            cover(out.y_main, any_main, point.y);
+        }
+    }
+    out.series.push_back(std::move(series));
+}
+
 }  // namespace
 
 bool has_background(const ExperimentBase& experiment) {
@@ -1333,49 +1382,7 @@ PatternPresentation present_pattern(const PatternSource& given, const PatternVie
         // Each structure's curve over the background, its fill down to the background (bar_low); not stacked.
         const std::vector<double>* bkg = column_for(source.bkg);
         for (const PatternSource::Component& component : source.components) {
-            const std::vector<double>* net = column_for(component.net);
-            // A single crystal has no background: its parts stand on zero, or on another part.
-            // A part stacks only on a part that is shown: with the nuclear part hidden, the magnetic bars rise from zero.
-            const bool base_hidden =
-                component.base && std::find(view.hidden.begin(), view.hidden.end(), "structure/" + component.structure_id) !=
-                                      view.hidden.end();
-            const std::vector<double>* stands_on = component.base && !base_hidden ? column_for(component.base)
-                                                   : component.base                ? nullptr
-                                                                                   : bkg;
-            if (!view.structure_curves || net == nullptr || (stands_on != nullptr && stands_on->size() != net->size())) {
-                continue;
-            }
-            const std::vector<double> zeros(stands_on == nullptr ? net->size() : 0, 0.0);
-            const std::vector<double>& under = stands_on == nullptr ? zeros : *stands_on;
-            std::vector<double> upper(net->size());
-            for (std::size_t row = 0; row < upper.size(); ++row) {
-                upper[row] = under[row] + (*net)[row];
-            }
-            const std::vector<double> display = masked(displayed(upper, view.y_scale));
-            const std::vector<double> base = masked(displayed(under, view.y_scale));
-            // A background the log scale cannot show still leaves the curve drawn: its rows are kept by the curve.
-            std::vector<double> kept_low(base.size());
-            for (std::size_t row = 0; row < base.size(); ++row) {
-                kept_low[row] = std::isnan(base[row]) ? display[row] : base[row];
-            }
-            PatternSeries series;
-            series.kind = SeriesKind::StructureCurve;
-            series.pane = Pane::Main;
-            series.id = "structure/" + component.structure_id + (component.magnetic ? "/magnetic" : "");
-            series.label = component.label;
-            series.style = style_key("structure", component.place);
-            fill_points(series, decimate(x, kept_low, display, out.x.min, out.x.max, view.columns, crossing), x,
-                        display);
-            series.bar_low.reserve(series.rows.size());
-            for (const std::size_t row : series.rows) {
-                series.bar_low.push_back(row == kNoRow ? kNaN : base[row]);
-            }
-            for (const PresentedPoint& point : series.points) {
-                if (counted(series.id)) {
-                    cover(out.y_main, any_main, point.y);
-                }
-            }
-            out.series.push_back(std::move(series));
+            add_structure_curve(out, any_main, source, view, x, crossing, bkg, component);
         }
         line(source.resid, SeriesKind::Residual, Pane::Residual, "resid", "Residual (meas − calc)", "resid",
              YScale::Linear);
