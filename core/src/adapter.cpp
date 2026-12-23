@@ -11808,11 +11808,16 @@ std::optional<double> derived_magnetic_d_min(const LinkedStructure& link) {
     }
 }
 
-// The model's relations as crysta's project with the correlations between scales the last fit stored, by the unique
-// names crysta resolves.
 namespace {
-RelationProject fraction_project(const Project& model) {
+// The model as crysta's project with what its s.u. are computed from: the relations, the shared parameters with the
+// fitting mode they take effect in, the correlations the last fit stored, and whether a fit is held. Every derived
+// value on screen reads this one copy, so it agrees with the saved file (ADR-0070).
+// Without a held fit the stored pairs still correlate the supplied s.u. (crysta reads them so too).
+RelationProject relation_project_with_fit(const Project& model) {
     RelationProject converted = relation_project(model);
+    converted.project->fitting_mode =
+        crysta::model_token_from_file(crysta::TokenField::FittingMode, crysta::BeamModeEnum::TimeOfFlight, model.fitting_mode);
+    fill_crysta_sequential(model.sequential_fit, converted.project->sequential_fit);
     std::vector<crysta::FitParameterCorrelation> rows;
     for (const auto& row : model.fit_result.correlations) {
         crysta::FitParameterCorrelation& copy = rows.emplace_back();
@@ -11823,6 +11828,7 @@ RelationProject fraction_project(const Project& model) {
         copy.file_path = row->file_path.value();
     }
     converted.project->fit_result.correlations.assign(rows);
+    if (model.fit_result.held()) converted.project->fit_result.result_kind = std::string("held");  // a fit is held
     return converted;
 }
 }  // namespace
@@ -11846,7 +11852,7 @@ std::optional<WeightFraction> weight_fraction(const LinkedStructure& link) {
     if (!found) {
         return std::nullopt;
     }
-    RelationProject converted = fraction_project(*model);
+    RelationProject converted = relation_project_with_fit(*model);
     const std::optional<crysta::WeightFraction> fraction = crysta::weight_fraction(
         *converted.project, converted.project->experiments[index], link.structure_id.value());
     if (!fraction) {
@@ -11859,7 +11865,7 @@ std::vector<std::optional<WeightFraction>> weight_fractions(const Project& model
     if (experiment >= model.experiments.size()) throw std::invalid_argument("the project has no such experiment");
     const auto& links = model.experiments[experiment]->linked_structures;
     std::vector<std::optional<WeightFraction>> out(links.size());
-    RelationProject converted = fraction_project(model);
+    RelationProject converted = relation_project_with_fit(model);
     crysta::Project& project = *converted.project;
     // The seeds' covariance once for every link, not once per link.
     std::optional<crysta::SeedCovariance> sigma;
@@ -11874,29 +11880,6 @@ std::vector<std::optional<WeightFraction>> weight_fractions(const Project& model
     }
     return out;
 }
-
-namespace {
-// The model's relations as crysta's project, with the held fit's correlations, so crysta's seed
-// covariance reads what the fit left (crysta's rule for an undefined s.u.).
-// Without a held fit the stored pairs still correlate the supplied s.u. (crysta reads them so too).
-RelationProject relation_project_with_fit(const Project& model) {
-    RelationProject converted = relation_project(model);
-    std::vector<crysta::FitParameterCorrelation> rows;
-    for (const auto& row : model.fit_result.correlations) {
-        crysta::FitParameterCorrelation& copy = rows.emplace_back();
-        copy.id = row->id.value();
-        copy.parameter_unique_name_i = row->parameter_unique_name_i.value();
-        copy.parameter_unique_name_j = row->parameter_unique_name_j.value();
-        copy.correlation = row->correlation.get();
-        copy.file_path = row->file_path.value();
-    }
-    converted.project->fit_result.correlations.assign(rows);
-    if (model.fit_result.held()) {
-        converted.project->fit_result.result_kind = std::string("held");  // a fit is held
-    }
-    return converted;
-}
-}  // namespace
 
 std::vector<CrystalliteQuantity> crystallite_values(const Project& project, const ExperimentBase& experiment,
                                                     const std::string& structure_id) {
