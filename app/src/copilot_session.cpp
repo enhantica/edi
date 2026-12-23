@@ -1367,6 +1367,67 @@ void CopilotSession::flushThought(Thread& thread) {
     emit itemCompleted(thread.id, thread.turn, item);
 }
 
+void CopilotSession::commandsUpdate(const QString& session, const QJsonObject& update) {
+    // The update may come before the session/new reply that names the probe session.
+    if (ready_ ? session != probe_ : (!probe_.isEmpty() && session != probe_)) return;
+    commands_.clear();
+    for (const auto& value : update.value(QStringLiteral("availableCommands")).toArray()) {
+        auto name = value.toObject().value(QStringLiteral("name")).toString();
+        if (name.startsWith(QLatin1Char('/'))) name.remove(0, 1);
+        commands_.append(name);
+    }
+    if (!probe_listed_) qInfo().noquote() << "copilot: commands" << commands_.join(QStringLiteral(", "));
+    probe_listed_ = true;
+    checkSkills();
+}
+
+void CopilotSession::messageChunk(Thread& thread, const QString& session, const QString& messageId,
+                                  const QJsonObject& content) {
+    const auto generation = process_.generation();
+    if (content.value(QStringLiteral("type")).toString() != QStringLiteral("text")) return;
+    if (!messageId.isEmpty() && notice_messages_.contains(messageId)) return;
+    flushThought(thread);
+    if (process_.generation() != generation) return;
+    auto& current = threads_[session];
+    if (!current.messageId.isEmpty() && !messageId.isEmpty() && messageId != current.messageId) {
+        flushMessage(current);
+        if (process_.generation() != generation) return;
+    }
+    auto& open = threads_[session];
+    if (open.messageId.isEmpty())
+        open.messageId =
+            messageId.isEmpty() ? QStringLiteral("%1-m%2").arg(open.turn).arg(++open.items) : messageId;
+    const auto delta = content.value(QStringLiteral("text")).toString();
+    // The CLI's own notices ("Info: Disabled tools: ..." from the closed tool list) open a message of their own;
+    // they are the runtime's, not the model's, so they go to the log.
+    if (open.messageText.isEmpty() && delta.startsWith(QStringLiteral("Info: "))) {
+        qInfo().noquote() << "copilot:" << delta.left(300);
+        if (!messageId.isEmpty()) notice_messages_.insert(messageId);
+        open.messageId.clear();
+        return;
+    }
+    open.messageText += delta;
+    emit textDelta(session, open.turn, open.messageId, delta);
+}
+
+void CopilotSession::thoughtChunk(Thread& thread, const QString& session, const QString& messageId,
+                                  const QJsonObject& content) {
+    const auto generation = process_.generation();
+    if (content.value(QStringLiteral("type")).toString() != QStringLiteral("text")) return;
+    flushMessage(thread);
+    if (process_.generation() != generation) return;
+    auto& open = threads_[session];
+    if (!open.thoughtId.isEmpty() && !messageId.isEmpty() && messageId != open.thoughtId) {
+        flushThought(open);
+        if (process_.generation() != generation) return;
+    }
+    auto& current = threads_[session];
+    if (current.thoughtId.isEmpty())
+        current.thoughtId =
+            messageId.isEmpty() ? QStringLiteral("%1-r%2").arg(current.turn).arg(++current.items) : messageId;
+    current.thoughtText += content.value(QStringLiteral("text")).toString();
+}
+
 void CopilotSession::sessionUpdate(const QJsonObject& params) {
     const auto session = params.value(QStringLiteral("sessionId")).toString();
     const auto update = params.value(QStringLiteral("update")).toObject();
@@ -1383,17 +1444,7 @@ void CopilotSession::sessionUpdate(const QJsonObject& params) {
         return;
     }
     if (kind == QStringLiteral("available_commands_update")) {
-        // The update may come before the session/new reply that names the probe session.
-        if (ready_ ? session != probe_ : (!probe_.isEmpty() && session != probe_)) return;
-        commands_.clear();
-        for (const auto& value : update.value(QStringLiteral("availableCommands")).toArray()) {
-            auto name = value.toObject().value(QStringLiteral("name")).toString();
-            if (name.startsWith(QLatin1Char('/'))) name.remove(0, 1);
-            commands_.append(name);
-        }
-        if (!probe_listed_) qInfo().noquote() << "copilot: commands" << commands_.join(QStringLiteral(", "));
-        probe_listed_ = true;
-        checkSkills();
+        commandsUpdate(session, update);
         return;
     }
     if (kind == QStringLiteral("config_option_update")) {
@@ -1417,46 +1468,11 @@ void CopilotSession::sessionUpdate(const QJsonObject& params) {
     const auto content = update.value(QStringLiteral("content")).toObject();
 
     if (kind == QStringLiteral("agent_message_chunk")) {
-        if (content.value(QStringLiteral("type")).toString() != QStringLiteral("text")) return;
-        if (!messageId.isEmpty() && notice_messages_.contains(messageId)) return;
-        flushThought(thread);
-        if (process_.generation() != generation) return;
-        auto& current = threads_[session];
-        if (!current.messageId.isEmpty() && !messageId.isEmpty() && messageId != current.messageId) {
-            flushMessage(current);
-            if (process_.generation() != generation) return;
-        }
-        auto& open = threads_[session];
-        if (open.messageId.isEmpty())
-            open.messageId =
-                messageId.isEmpty() ? QStringLiteral("%1-m%2").arg(open.turn).arg(++open.items) : messageId;
-        const auto delta = content.value(QStringLiteral("text")).toString();
-        // The CLI's own notices ("Info: Disabled tools: ..." from the closed tool list) open a message of their own;
-        // they are the runtime's, not the model's, so they go to the log.
-        if (open.messageText.isEmpty() && delta.startsWith(QStringLiteral("Info: "))) {
-            qInfo().noquote() << "copilot:" << delta.left(300);
-            if (!messageId.isEmpty()) notice_messages_.insert(messageId);
-            open.messageId.clear();
-            return;
-        }
-        open.messageText += delta;
-        emit textDelta(session, open.turn, open.messageId, delta);
+        messageChunk(thread, session, messageId, content);
         return;
     }
     if (kind == QStringLiteral("agent_thought_chunk")) {
-        if (content.value(QStringLiteral("type")).toString() != QStringLiteral("text")) return;
-        flushMessage(thread);
-        if (process_.generation() != generation) return;
-        auto& open = threads_[session];
-        if (!open.thoughtId.isEmpty() && !messageId.isEmpty() && messageId != open.thoughtId) {
-            flushThought(open);
-            if (process_.generation() != generation) return;
-        }
-        auto& current = threads_[session];
-        if (current.thoughtId.isEmpty())
-            current.thoughtId =
-                messageId.isEmpty() ? QStringLiteral("%1-r%2").arg(current.turn).arg(++current.items) : messageId;
-        current.thoughtText += content.value(QStringLiteral("text")).toString();
+        thoughtChunk(thread, session, messageId, content);
         return;
     }
     if (kind == QStringLiteral("tool_call") || kind == QStringLiteral("tool_call_update")) {
@@ -1486,21 +1502,18 @@ QString CopilotSession::toolForInput(const QJsonObject& input) const {
     return found;
 }
 
-void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
-    const auto id = update.value(QStringLiteral("toolCallId")).toString();
-    if (id.isEmpty()) return;
-    auto& call = thread.tools[id];
-    if (!call.seen) {
-        // What the CLI sends for a call, without its arguments: ACP's `name` is optional, so this is what edi has to
-        // tell edi's tools from others by.
-        call.seen = true;
-        qInfo().noquote() << "copilot: tool call" << id.right(8) << "kind" << update.value(QStringLiteral("kind")).toString()
-                          << "title" << update.value(QStringLiteral("title")).toString().left(80) << "fields"
-                          << update.keys().join(QLatin1Char(',')) << "meta"
-                          << QString::fromUtf8(QJsonDocument(update.value(QStringLiteral("_meta")).toObject()).toJson(QJsonDocument::Compact)).left(300);
-    }
-    if (const auto input = update.value(QStringLiteral("rawInput")); input.isObject())
-        call.arguments = input.toObject();
+void CopilotSession::logFirstUpdate(ToolCall& call, const QString& id, const QJsonObject& update) {
+    if (call.seen) return;
+    // What the CLI sends for a call, without its arguments: ACP's `name` is optional, so this is what edi has to
+    // tell edi's tools from others by.
+    call.seen = true;
+    qInfo().noquote() << "copilot: tool call" << id.right(8) << "kind" << update.value(QStringLiteral("kind")).toString()
+                      << "title" << update.value(QStringLiteral("title")).toString().left(80) << "fields"
+                      << update.keys().join(QLatin1Char(',')) << "meta"
+                      << QString::fromUtf8(QJsonDocument(update.value(QStringLiteral("_meta")).toObject()).toJson(QJsonDocument::Compact)).left(300);
+}
+
+void CopilotSession::nameCall(ToolCall& call, const QJsonObject& update) const {
     // ACP's optional `name` is the one exact name: it replaces any guess, at whatever update it arrives, and only a
     // tool it names can stop the turn as not edi's.
     if (const auto name = update.value(QStringLiteral("name")).toString(); !name.isEmpty() && (!call.named || name != call.name)) {
@@ -1522,6 +1535,27 @@ void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
         else if (call.name.isEmpty() && call.titled && !call.arguments.isEmpty())
             call.name = toolForInput(call.arguments);
     }
+}
+
+void CopilotSession::logUnnamedCall(ToolCall& call, const QString& status, const QJsonObject& update) {
+    // ACP's `name` is optional and the pinned CLI may send a call with neither it nor a title; the closed tool
+    // list keeps every other tool out, so such a call is logged, not stopped, and a later update that names a
+    // foreign tool still stops the turn.
+    call.unnamedLogged = true;
+    qInfo().noquote() << "copilot: a tool call names no tool; status" << status << "kind"
+                      << update.value(QStringLiteral("kind")).toString() << "fields"
+                      << update.keys().join(QLatin1Char(',')) << "input"
+                      << call.arguments.keys().join(QLatin1Char(','));
+}
+
+void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
+    const auto id = update.value(QStringLiteral("toolCallId")).toString();
+    if (id.isEmpty()) return;
+    auto& call = thread.tools[id];
+    logFirstUpdate(call, id, update);
+    if (const auto input = update.value(QStringLiteral("rawInput")); input.isObject())
+        call.arguments = input.toObject();
+    nameCall(call, update);
     const auto status = update.value(QStringLiteral("status")).toString();
     const bool ended = status == QStringLiteral("completed") || status == QStringLiteral("failed");
     const bool started = ended || status == QStringLiteral("in_progress");
@@ -1533,16 +1567,7 @@ void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
     if (!completedTool.isEmpty()) call.completed = true;
 
     if (call.name.isEmpty()) {
-        if (started && !call.unnamedLogged) {
-            // ACP's `name` is optional and the pinned CLI may send a call with neither it nor a title; the closed tool
-            // list keeps every other tool out, so such a call is logged, not stopped, and a later update that names a
-            // foreign tool still stops the turn.
-            call.unnamedLogged = true;
-            qInfo().noquote() << "copilot: a tool call names no tool; status" << status << "kind"
-                              << update.value(QStringLiteral("kind")).toString() << "fields"
-                              << update.keys().join(QLatin1Char(',')) << "input"
-                              << call.arguments.keys().join(QLatin1Char(','));
-        }
+        if (started && !call.unnamedLogged) logUnnamedCall(call, status, update);
         return;
     }
     if (call.reported) {
