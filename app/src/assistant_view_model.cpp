@@ -19758,6 +19758,45 @@ struct AssistantViewModel::State {
                 work_settled_step();
         }catch(...){if(receiver && receiver->state_.get()==this)work_reports.missEvidence();}
     }
+    void project_edited(const QPointer<AssistantViewModel>& receiver, const QPointer<ProjectViewModel>& bound_project,
+                        std::uint64_t binding, const std::shared_ptr<bool>& active) {
+#ifndef __EMSCRIPTEN__
+        // Following and showing the completed dataset belong to the scan that owns this call.
+        if (generic_mode && native_fit && native_fit == bound_project->fit() &&
+            native_fit->scanning() && bound_project->applying_view_) return;
+        // What the app does of itself after the assistant's own edit (a second experiment's fitting mode) belongs to
+        // that edit: the call goes on, with the project as it now is.
+        if (bound_project->followUpEdit() && !applying_own_edit() && generic_mode && native_call && !native_call->record->answered) {
+            bound_project->fit()->markCandidate(binding);
+            auto call = *native_call;
+            call.may_have_written = true;
+            native_refresh(call);
+            return;
+        }
+#endif
+        // An edit this session applied opens or extends its trial candidate; any other edit is not the trial's,
+        // so no later rollback may overwrite it (edi ADR-0055).
+        if (applying_own_edit()) bound_project->fit()->markCandidate(binding);
+        else bound_project->fit()->dropCandidate();
+        auto publication = file_projection();
+        if (controller && !applying_own_edit()) {
+#ifndef __EMSCRIPTEN__
+            if (generic_mode) retire_result();
+#endif
+            if (!publication.input_current()) return;
+            retire_file_selection(&publication);
+            if (!publication.input_current()) return;
+            if (!receiver || receiver->state_.get() != this || generation != binding || (active && !*active) || !bound_project || project != bound_project || !controller) return;
+            controller->notify_changed();
+            if (!publication.input_current()) return;
+            plan = {}; question = {};
+#ifndef __EMSCRIPTEN__
+            if (generic_mode) (void)generic_context_changed(true, &publication);
+#endif
+            if (!publication.input_current()) return;
+            sync();
+        }
+    }
     void connect_project(ProjectViewModel* target, std::uint64_t binding, const std::shared_ptr<bool>& active = {}) {
         const QPointer<AssistantViewModel> receiver(&owner);
         const QPointer<ProjectViewModel> bound_project(target);
@@ -19768,42 +19807,7 @@ struct AssistantViewModel::State {
             });
             QObject::connect(target, &ProjectViewModel::projectEdited, &owner, [this, receiver, binding, bound_project, active] {
                 if (!receiver || receiver->state_.get() != this || generation != binding || (active && !*active) || !bound_project || project != bound_project) return;
-#ifndef __EMSCRIPTEN__
-                // Following and showing the completed dataset belong to the scan that owns this call.
-                if (generic_mode && native_fit && native_fit == bound_project->fit() &&
-                    native_fit->scanning() && bound_project->applying_view_) return;
-                // What the app does of itself after the assistant's own edit (a second experiment's fitting mode) belongs to
-                // that edit: the call goes on, with the project as it now is.
-                if (bound_project->followUpEdit() && !applying_own_edit() && generic_mode && native_call && !native_call->record->answered) {
-                    bound_project->fit()->markCandidate(binding);
-                    auto call = *native_call;
-                    call.may_have_written = true;
-                    native_refresh(call);
-                    return;
-                }
-#endif
-                // An edit this session applied opens or extends its trial candidate; any other edit is not the trial's,
-                // so no later rollback may overwrite it (edi ADR-0055).
-                if (applying_own_edit()) bound_project->fit()->markCandidate(binding);
-                else bound_project->fit()->dropCandidate();
-                auto publication = file_projection();
-                if (controller && !applying_own_edit()) {
-#ifndef __EMSCRIPTEN__
-                    if (generic_mode) retire_result();
-#endif
-                    if (!publication.input_current()) return;
-                    retire_file_selection(&publication);
-                    if (!publication.input_current()) return;
-                    if (!receiver || receiver->state_.get() != this || generation != binding || (active && !*active) || !bound_project || project != bound_project || !controller) return;
-                    controller->notify_changed();
-                    if (!publication.input_current()) return;
-                    plan = {}; question = {};
-#ifndef __EMSCRIPTEN__
-                    if (generic_mode) (void)generic_context_changed(true, &publication);
-#endif
-                    if (!publication.input_current()) return;
-                    sync();
-                }
+                project_edited(receiver, bound_project, binding, active);
             });
 #ifndef __EMSCRIPTEN__
             QObject::connect(target->fit(), &FitViewModel::iterationsChanged, &owner, [this, receiver, binding, bound_project, active] {
