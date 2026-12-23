@@ -150,6 +150,19 @@ void set_mapped_cell(edi::Structure& result,const Object& source) {
     auto cell_values=result.cell.parameters();
     for(std::size_t i=0;i<cell_values.size();++i)edi::assign_value(*cell_values[i],mapped_number(cell,cell_keys[i]));
 }
+void add_mapped_atom_site(edi::Structure& result,const QJsonValue& value) {
+    if(!value.isObject())throw RecipeRefusal(mapped_field,RecipeReason::ObjectRequired);
+    const auto row=value.toObject();
+    QSet<QString> allowed_keys{"id","type_symbol","fract_x","fract_y","fract_z","occupancy"};
+    if (row.contains("wyckoff_letter")) allowed_keys.insert("wyckoff_letter");
+    exact(row, allowed_keys, mapped_field);
+    auto site=std::make_shared<edi::AtomSite>();site->id=mapped_text(row,"id");site->type_symbol=mapped_text(row,"type_symbol");
+    if (row.contains("wyckoff_letter")) site->wyckoff_letter=mapped_text(row,"wyckoff_letter",true);
+    const char* keys[]={"fract_x","fract_y","fract_z","occupancy"};auto parameters=site->parameters();
+    for(std::size_t i=0;i<4;++i)edi::assign_value(*parameters[i],mapped_number(row,keys[i]));
+    if(!row.contains("wyckoff_letter"))site->wyckoff_letter=edi::detail::inferred_wyckoff_letter(result,*site);
+    result.atom_sites.push_back(std::move(site)); // original ItemVec rejects duplicate keys
+}
 // The complete typed input adapter owns no live app object or copied default
 // factory. Original constructors attach every Parameter spec and ItemVec owns
 // the actual memberships. Expected dependent values are checked after final
@@ -162,19 +175,7 @@ edi::Structure mapped_structure(const Object& source) {
     set_mapped_cell(result,source);
     const auto sites=mapped_rows(source,"atom_sites"), adps=mapped_rows(source,"atom_site_adps");
     if(sites.size()!=adps.size())throw RecipeRefusal(mapped_field,RecipeReason::Fields);
-    for(const auto& value:sites) {
-        if(!value.isObject())throw RecipeRefusal(mapped_field,RecipeReason::ObjectRequired);
-        const auto row=value.toObject();
-        QSet<QString> allowed_keys{"id","type_symbol","fract_x","fract_y","fract_z","occupancy"};
-        if (row.contains("wyckoff_letter")) allowed_keys.insert("wyckoff_letter");
-        exact(row, allowed_keys, mapped_field);
-        auto site=std::make_shared<edi::AtomSite>();site->id=mapped_text(row,"id");site->type_symbol=mapped_text(row,"type_symbol");
-        if (row.contains("wyckoff_letter")) site->wyckoff_letter=mapped_text(row,"wyckoff_letter",true);
-        const char* keys[]={"fract_x","fract_y","fract_z","occupancy"};auto parameters=site->parameters();
-        for(std::size_t i=0;i<4;++i)edi::assign_value(*parameters[i],mapped_number(row,keys[i]));
-        if(!row.contains("wyckoff_letter"))site->wyckoff_letter=edi::detail::inferred_wyckoff_letter(result,*site);
-        result.atom_sites.push_back(std::move(site)); // original ItemVec rejects duplicate keys
-    }
+    for(const auto& value:sites)add_mapped_atom_site(result,value);
     for(qsizetype index=0;index<adps.size();++index) {
         const auto value=adps.at(index);
         if(!value.isObject())throw RecipeRefusal(mapped_field,RecipeReason::ObjectRequired);
