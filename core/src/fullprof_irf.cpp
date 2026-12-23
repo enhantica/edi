@@ -567,6 +567,72 @@ void tof_table_axis(const Source& file, const Bank& bank, const std::optional<Ro
     }
 }
 
+void write_tof_law(const Source& file, Bank& bank, const TofFields& fields, int res, std::size_t first_line) {
+    const auto& [d2tof, d2tot, sigma, gamma, alfbe, alfbt, twoth] = fields;
+    bank.line("_experiment_type.sample_form powder");
+    bank.line("_experiment_type.beam_mode time-of-flight");
+    bank.line("_experiment_type.radiation_probe neutron");
+    bank.line("_experiment_type.scattering_type bragg");
+    bank.line("_peak_profile.function tof_jorgensen_von_dreele");
+    const auto put = [&](const char* tag, const std::optional<Row>& row, std::size_t i) {
+        bank.item(tag, row ? (*row)[i] : 0., bool(row));
+    };
+    put("_instrument_profile.broad_gauss_sigma_2", sigma, 0);
+    put("_instrument_profile.broad_gauss_sigma_1", sigma, 1);
+    put("_instrument_profile.broad_gauss_sigma_0", sigma, 2);
+    put("_instrument_profile.broad_lorentz_gamma_2", gamma, 0);
+    put("_instrument_profile.broad_lorentz_gamma_1", gamma, 1);
+    put("_instrument_profile.broad_lorentz_gamma_0", gamma, 2);
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): tof_bank refused a bank without it
+    const Row& d = *d2tof;
+    // D2TOF: Dtt1 [Dtt2 [Zero]] or Dtt1 Dtt2 Dtt_1overD Zero (FullProf's TOF manual).
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): tof_bank refused a bank without it
+    bank.item("_instrument.setup_twotheta_bank", *twoth);
+    bank.item("_instrument.calib_d_to_tof_linear", d[0]);
+    if (res == 6) {
+        if (d.size() > 1 && d[1] != 0.) file.fail("D2TOF Dtt2 is 0 under the crossover law", first_line);
+        bank.line("_instrument.calib_d_to_tof_law crossover");
+        bank.item("_instrument.calib_d_to_tof_quadratic", 0., false);
+        // A four-field D2TOF states a reciprocal term, which the crossover law does not draw: it is carried so the
+        // bank is refused for it (finish_instrument_bank), never read as 0.
+        bank.item("_instrument.calib_d_to_tof_reciprocal", d.size() == 4 ? d[2] : 0., d.size() == 4);
+        // The zero as for Res=5: never the instrument's, kept for the pcr importer, which adds it to the pcr's.
+        bank.item("_instrument.calib_d_to_tof_offset", d.size() >= 3 ? d.back() : 0., false);
+        for (const char* tag : {"_instrument_profile.rise_alpha_0", "_instrument_profile.rise_alpha_1", "_instrument_profile.decay_beta_0", "_instrument_profile.decay_beta_1"}) {
+            bank.item(tag, 0., false);
+        }
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): tof_bank refused a Res=6 bank without it
+        const Row& t = *d2tot;
+        bank.line("_instrument.calib_d_to_tof_thermal_offset 0");
+        bank.item("_instrument.calib_d_to_tof_thermal_linear", t[0]);
+        bank.item("_instrument.calib_d_to_tof_thermal_reciprocal", t[1]);
+        bank.item("_instrument.calib_crossover_position", t[2]);
+        bank.item("_instrument.calib_crossover_width", t[3]);
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): tof_bank refused a Res=6 bank without it
+        const Row& e = *alfbe;
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): tof_bank refused a Res=6 bank without it
+        const Row& th = *alfbt;
+        bank.item("_instrument_profile.rise_time_epithermal_0", e[0]);
+        bank.item("_instrument_profile.decay_time_epithermal_0", e[1]);
+        bank.item("_instrument_profile.rise_time_epithermal_1", e[2]);
+        bank.item("_instrument_profile.decay_time_epithermal_1", e[3]);
+        bank.item("_instrument_profile.rise_time_thermal_0", th[0]);
+        bank.item("_instrument_profile.decay_time_thermal_0", th[1]);
+        bank.item("_instrument_profile.rise_time_thermal_1", th[2]);
+        bank.item("_instrument_profile.decay_time_thermal_1", th[3]);
+    } else {
+        bank.item("_instrument.calib_d_to_tof_quadratic", d.size() > 1 ? d[1] : 0., d.size() > 1);
+        bank.item("_instrument.calib_d_to_tof_reciprocal", d.size() == 4 ? d[2] : 0., d.size() == 4);
+        // The zero is never an instrument item (FullProf: "the global zero-shift is not accepted as instrumental"); it
+        // is kept for the pcr importer, which adds it to the pcr's zero as FullProf does.
+        bank.item("_instrument.calib_d_to_tof_offset", d.size() >= 3 ? d.back() : 0., false);
+        put("_instrument_profile.rise_alpha_0", alfbe, 0);
+        put("_instrument_profile.decay_beta_0", alfbe, 1);
+        put("_instrument_profile.rise_alpha_1", alfbe, 2);
+        put("_instrument_profile.decay_beta_1", alfbe, 3);
+    }
+}
+
 Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_t from, std::size_t to, int res) {
     Bank bank;
     TofFields fields;
@@ -696,63 +762,7 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
     if (table.empty() && (!sigma || !gamma || (res == 5 && !alfbe))) {
         file.fail("an incomplete TOF bank: it needs SIGMA, GAMMA and ALFBE, or a LIST_SIG_GAM_ALF_BET_SHIFT table", first_line);
     }
-    bank.line("_experiment_type.sample_form powder");
-    bank.line("_experiment_type.beam_mode time-of-flight");
-    bank.line("_experiment_type.radiation_probe neutron");
-    bank.line("_experiment_type.scattering_type bragg");
-    bank.line("_peak_profile.function tof_jorgensen_von_dreele");
-    const auto put = [&](const char* tag, const std::optional<Row>& row, std::size_t i) {
-        bank.item(tag, row ? (*row)[i] : 0., bool(row));
-    };
-    put("_instrument_profile.broad_gauss_sigma_2", sigma, 0);
-    put("_instrument_profile.broad_gauss_sigma_1", sigma, 1);
-    put("_instrument_profile.broad_gauss_sigma_0", sigma, 2);
-    put("_instrument_profile.broad_lorentz_gamma_2", gamma, 0);
-    put("_instrument_profile.broad_lorentz_gamma_1", gamma, 1);
-    put("_instrument_profile.broad_lorentz_gamma_0", gamma, 2);
-    const Row& d = *d2tof;
-    // D2TOF: Dtt1 [Dtt2 [Zero]] or Dtt1 Dtt2 Dtt_1overD Zero (FullProf's TOF manual).
-    bank.item("_instrument.setup_twotheta_bank", *twoth);
-    bank.item("_instrument.calib_d_to_tof_linear", d[0]);
-    if (res == 6) {
-        if (d.size() > 1 && d[1] != 0.) file.fail("D2TOF Dtt2 is 0 under the crossover law", first_line);
-        bank.line("_instrument.calib_d_to_tof_law crossover");
-        bank.item("_instrument.calib_d_to_tof_quadratic", 0., false);
-        // A four-field D2TOF states a reciprocal term, which the crossover law does not draw: it is carried so the
-        // bank is refused for it (finish_instrument_bank), never read as 0.
-        bank.item("_instrument.calib_d_to_tof_reciprocal", d.size() == 4 ? d[2] : 0., d.size() == 4);
-        // The zero as for Res=5: never the instrument's, kept for the pcr importer, which adds it to the pcr's.
-        bank.item("_instrument.calib_d_to_tof_offset", d.size() >= 3 ? d.back() : 0., false);
-        for (const char* tag : {"_instrument_profile.rise_alpha_0", "_instrument_profile.rise_alpha_1", "_instrument_profile.decay_beta_0", "_instrument_profile.decay_beta_1"}) {
-            bank.item(tag, 0., false);
-        }
-        const Row& t = *d2tot;
-        bank.line("_instrument.calib_d_to_tof_thermal_offset 0");
-        bank.item("_instrument.calib_d_to_tof_thermal_linear", t[0]);
-        bank.item("_instrument.calib_d_to_tof_thermal_reciprocal", t[1]);
-        bank.item("_instrument.calib_crossover_position", t[2]);
-        bank.item("_instrument.calib_crossover_width", t[3]);
-        const Row& e = *alfbe;
-        const Row& th = *alfbt;
-        bank.item("_instrument_profile.rise_time_epithermal_0", e[0]);
-        bank.item("_instrument_profile.decay_time_epithermal_0", e[1]);
-        bank.item("_instrument_profile.rise_time_epithermal_1", e[2]);
-        bank.item("_instrument_profile.decay_time_epithermal_1", e[3]);
-        bank.item("_instrument_profile.rise_time_thermal_0", th[0]);
-        bank.item("_instrument_profile.decay_time_thermal_0", th[1]);
-        bank.item("_instrument_profile.rise_time_thermal_1", th[2]);
-        bank.item("_instrument_profile.decay_time_thermal_1", th[3]);
-    } else {
-        bank.item("_instrument.calib_d_to_tof_quadratic", d.size() > 1 ? d[1] : 0., d.size() > 1);
-        bank.item("_instrument.calib_d_to_tof_reciprocal", d.size() == 4 ? d[2] : 0., d.size() == 4);
-        // The zero is never an instrument item (FullProf: "the global zero-shift is not accepted as instrumental"); it
-        // is kept for the pcr importer, which adds it to the pcr's zero as FullProf does.
-        bank.item("_instrument.calib_d_to_tof_offset", d.size() >= 3 ? d.back() : 0., false);
-        put("_instrument_profile.rise_alpha_0", alfbe, 0);
-        put("_instrument_profile.decay_beta_0", alfbe, 1);
-        put("_instrument_profile.rise_alpha_1", alfbe, 2);
-        put("_instrument_profile.decay_beta_1", alfbe, 3);
-    }
+    write_tof_law(file, bank, fields, res, first_line);
     if (!table.empty()) {
         const std::optional<TableAxis> heading = tof_table_heading(file, list_line);
         tof_table_axis(file, bank, d2tof, heading, list_line, table);
