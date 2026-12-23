@@ -152,7 +152,8 @@ TestCase {
         const decimal = parts[1].toLowerCase().split("e");
         const places = (decimal[0].split(".")[1] ?? "").length;
         const unit = 10 ** (Number(decimal[1] ?? 0) - places);
-        return {token, value, unit, uncertainty: parts[2] ? Number(parts[2]) * unit : null};
+        const state = parts[2] === undefined ? "none" : parts[2] === "" ? "unknown" : "known";
+        return {token, value, unit, state, uncertainty: state === "known" ? Number(parts[2]) * unit : null};
     }
 
     function diskState(folder, joint, key = 1) {
@@ -207,13 +208,20 @@ TestCase {
             const editor = Ui.parameterValue(test, cell, popup);
             const su = Ui.parameterPopupItem(test, cell, popup, "su");
             verify(su && Ui.rendered(su), "The real value popup renders its uncertainty field " + when);
+            if (expected.uncertainty === null) {
+                compare(String(cell.error), "", "The table has no uncertainty to display " + when + ": " + name);
+                verify(!/\(\s*0+(?:\.0+)?\s*\)/.test(cell.text),
+                       "The table value shows no zero in parentheses " + when + ": " + name);
+                compare(String(su.fullText), "", "The popup contains no full uncertainty text " + when + ": " + name);
+            }
             compare(su.text.length > 0, expected.uncertainty !== null,
                     "The visible uncertainty field reflects whether the saved token has an s.u. " + when);
             if (expected.uncertainty !== null)
                 equalNumber(displayedNumber(su.fullText), expected.uncertainty,
                             "The actual displayed s.u. field reads the saved uncertainty " + when + ": " + name);
-            equalUncertainty(cell.item.hasUncertainty ? cell.item.uncertainty : null, expected.uncertainty,
-                             "The displayed coefficient has its own saved uncertainty " + when + ": " + name, rounding);
+            const actual = cell.item.hasUncertainty ? cell.item.uncertainty : null;
+            equalUncertainty(actual, expected.uncertainty,
+                             "The coefficient has its own saved uncertainty " + when + ": " + name, rounding);
             equalNumber(Number(editor.text), expected.value,
                         "The real full-value popup follows the saved coefficient " + when, rounding);
             popup.close();
@@ -249,16 +257,17 @@ TestCase {
         let project = open(folder);
         verify(bankCell(project, 0, lead).item.shared && bankCell(project, 1, lead).item.sharedFollower,
                "The two banks are members of the same actually shared coordinate");
+        // The second bank's independently authored fixed polynomial slope is a
+        // bare-token control beside all three fitted and tied parameters.
+        compare(valueToken(folder, "other", 2).state, "none", "The untouched fixed control starts bare");
         fit(project);
         save(project, folder, () => SettingsProof.text(folder, "analysis/analysis.edi").includes("_fit_result."),
              "The first ordinary fit's analysis record reaches disk");
         const first = diskState(folder, true, key);
-        for (const name of ["leader", "follower", "dependent"]) {
-            compare(first[name].uncertainty !== null && first[name].uncertainty > 0, data.known,
-                    "The first saved fit has the authored known or absent uncertainty for " + name);
-            if (!data.known)
-                verify(first[name].token.endsWith("()"), "The first fit writes genuine uncertainty absence for " + name);
-        }
+        for (const name of ["leader", "follower", "dependent"])
+            compare(first[name].state, data.known ? "known" : "unknown",
+                    "The first fitted file distinguishes an uncertainty from empty parentheses for " + name);
+        compare(valueToken(folder, "other", 2).state, "none", "The first fitted file leaves the fixed control bare");
 
         if (!data.known)
             bankCell(project, 0, "linkedStructure.scale.1").item.free = false;
@@ -296,10 +305,22 @@ TestCase {
                         "A further Save after Undo writes the first fit's value for " + name);
             equalUncertainty(afterUndo[name].uncertainty, first[name].uncertainty,
                              "A further Save after Undo writes the first fit's uncertainty for " + name);
+            compare(afterUndo[name].state, first[name].state,
+                    "The undo Save preserves bare, explicit unknown and known states for " + name);
         }
+        compare(valueToken(folder, "other", 2).state, "none", "The undo Save still leaves the authored fixed control bare");
         Session.closeProject();
         project = open(folder);
+        compare(valueToken(folder, "bank", 3).state, first.dependent.state,
+                "The second reopen reads the dependent's original saved uncertainty spelling");
         checkShown(project, first, true, "after reopening the save made after Undo", lead);
+        const fixed = coefficient(project, 1, 1);
+        compare(String(fixed.error), "", "The authored fixed control's table has a blank uncertainty");
+        const fixedPopup = Ui.parameterPopup(test, fixed);
+        const fixedSu = Ui.parameterPopupItem(test, fixed, fixedPopup, "su");
+        verify(fixedSu && Ui.rendered(fixedSu), "The fixed control exposes the same real uncertainty field");
+        compare(String(fixedSu.text), "", "After the second reopen the authored fixed value still has no displayed uncertainty");
+        fixedPopup.close();
     }
 
     // Review 11 F5: a fitted file with a constrained value and no input diagonal.
@@ -316,7 +337,7 @@ TestCase {
         save(project, folder, () => SettingsProof.text(folder, "analysis/analysis.edi").includes("_fit_result."),
              "The ordinary fitted result with an unknown dependent reaches disk");
         const dependent = valueToken(folder, "bank", 3);
-        verify(dependent.token.endsWith("()"),
+        verify(dependent.state === "unknown",
                "A truly unknown dependent is written with empty parentheses: " + dependent.token);
         Session.closeProject();
         project = open(folder);

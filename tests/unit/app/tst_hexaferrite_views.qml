@@ -118,13 +118,19 @@ TestCase {
         for (const [bank, points] of Object.entries({
             high_angle: "9952", low_angle: "5746", ninety_degree: "9951", sxrd: "147500"
         })) {
-            const headingMatch = Array.from(html.matchAll(/<h3\b[^>]*>[\s\S]*?<\/h3>/gi)).find(match =>
-                match[0].replace(/<[^>]+>/g, "").trim().endsWith(bank));
+            const headings = /<h3\b[^>]*>[\s\S]*?<\/h3>/gi;
+            let headingMatch;
+            while ((headingMatch = headings.exec(html)) !== null) {
+                if (headingMatch[0].replace(/<[^>]+>/g, "").trim().endsWith(bank))
+                    break;
+            }
             verify(headingMatch, "The exported report has a real heading for bank " + bank);
             const section = html.slice(headingMatch.index + headingMatch[0].length).split(/<h[23][ >]/i)[0];
             let foundPoints = false;
             let rows = 0;
-            for (const match of section.matchAll(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi)) {
+            const tableRows = /<tr\b[^>]*>[\s\S]*?<\/tr>/gi;
+            let match;
+            while ((match = tableRows.exec(section)) !== null) {
                 if (match[0].replace(/<[^>]+>|&nbsp;|&#160;|[\s,]/g, "") === "Points" + points)
                     foundPoints = true;
                 if (++rows > 1 && foundPoints)
@@ -301,11 +307,21 @@ TestCase {
                 compare(state.old[name], oldTypes[name],
                         "While the visible bank updates, its offscreen peer retains the earlier Experiment type: " + name);
 
-            const heading = bankHeading(preview, priority);
             let slot;
-            tryVerify(() => (slot = Render.descendants(heading.parent).find(item => item.modelData?.id === "data")),
-                      15000, "The in-place update installs the actual Data slot for the requested bank");
-            preview.contentY = slot.mapToItem(preview.contentItem, 0, 0).y;
+            tryVerify(() => {
+                const heading = Render.texts(preview).find(item =>
+                    /^\d+\.\d+\./.test(item.text) && item.text.trim().endsWith(" " + priority));
+                slot = Render.descendants(heading?.parent).find(item => item.modelData?.id === "data");
+                if (!slot)
+                    return false;
+                const at = slot.mapToItem(preview, 0, 0).y;
+                if (at >= 0 && at < preview.height / 2)
+                    return true;
+                const steps = Math.max(1, Math.min(4, Math.floor(Math.abs(at) / (preview.height / 2))));
+                // Use the preview gutter so a pattern plot does not consume the wheel.
+                mouseWheel(preview, 8, preview.height / 2, 0, (at < 0 ? 120 : -120) * steps);
+                return false;
+            }, 15000, "Real wheel input brings the refreshed Data slot and its heading into the viewport");
             // These counts come from the measured loops in the committed tutorial ZIP.
             const expectedPoints = priority === "sxrd" ? "147500" : "9951";
             tryVerify(() => {
@@ -322,6 +338,95 @@ TestCase {
         } finally {
             report.modelChanged.disconnect(observe);
             report.hiddenChanged.disconnect(requestJump);
+        }
+    }
+
+    function test_report_refresh_remaps_the_visible_section_after_experiment_removal_data() {
+        return [
+            {tag: "earlier-bank", remove: "high_angle", again: false},
+            {tag: "second-edit", remove: "high_angle", again: true},
+            {tag: "visible-bank", remove: "sxrd", again: false}
+        ];
+    }
+
+    function test_report_refresh_remaps_the_visible_section_after_experiment_removal(data) {
+        const project = Session.project;
+        const report = project.report;
+        Ui.click(test, Probe, app, "appBar.tab.report");
+        let preview;
+        tryVerify(() => (preview = Ui.control(Probe, app, "report.preview")) && report.complete &&
+                  preview.model.experiments?.length === 4, 30000,
+                  "The Report starts with the completed four-bank preview");
+        checkDataExcluded(preview);
+        showTypeTable(preview, "sxrd", /^x[- ]ray$/, /^constant wavelength$/);
+        Ui.click(test, Probe, app, "appBar.tab.experiment");
+        tryCompare(report, "active", false, 5000, "Leaving Report makes the retained preview inactive");
+
+        const remove = name => {
+            const index = Probe.rows(project.experiments).findIndex(row =>
+                row.name === name || row.blockName === name);
+            verify(index >= 0, "The ordinary experiment list has the bank to remove: " + name);
+            project.removeExperiment(index);
+            const confirmation = Ui.experimentDialog(test, app, "experiments.removeData");
+            confirmation.accept();
+            tryVerify(() => !Probe.rows(project.experiments).some(row =>
+                row.name === name || row.blockName === name), 5000,
+                      "Confirming removal leaves the named measured bank out of the model");
+        };
+        remove(data.remove);
+        report.setIncluded("data", true);
+        tryVerify(() => !project.calculating && project.readyForEdit(), 15000,
+                  "The first ordinary edit settles while Report is away");
+        verify(!report.hidden.includes("data"), "The next generation's Data categories distinguish it from the old preview");
+        const prior = ["high_angle", "low_angle", "ninety_degree", "sxrd"];
+        const retained = prior.filter(name => name !== data.remove && (!data.again || name !== "low_angle"));
+        let second = false;
+        const publications = [];
+        const record = () => {
+            const banks = (report.model.experiments ?? []).filter(dataCategory).map(row => row.id);
+            if (banks.length)
+                publications.push({banks, second});
+        };
+        const editAgain = () => {
+            if (!data.again || second || !report.active)
+                return;
+            verify(publications.length === 0, "The second edit is requested while the activated refresh still shows the old Data setting");
+            remove("low_angle");
+            verify(!publications.some(row => row.banks.length === 3),
+                   "The second edit takes effect before the first refreshed report finishes");
+            second = true;
+        };
+        const requestEdit = () => {
+            if (data.again && report.active)
+                Qt.callLater(editAgain);
+        };
+        report.modelChanged.connect(record);
+        report.activeChanged.connect(requestEdit);
+        try {
+            Ui.click(test, Probe, app, "appBar.tab.report");
+            if (data.again)
+                tryVerify(() => second, 5000, "A second ordinary edit supersedes the refresh already requested on return");
+            tryVerify(() => publications.some(row => !data.again || row.second), 30000,
+                      "The returning Report publishes Data from its current layout");
+            if (data.remove === "sxrd") {
+                tryVerify(() => preview.contentY <= 1 && Ui.rendered(findChild(preview, "report.preview.title")),
+                          10000, "Removing the viewed bank falls back to the start of the actual preview");
+            } else {
+                const first = publications.find(row => !data.again || row.second);
+                compare(first.banks, ["sxrd"],
+                        "The surviving visible bank is published first by name after the earlier bank changes the list");
+            }
+            tryVerify(() => {
+                const records = report.model.experiments ?? [];
+                return records.length === retained.length && records.every(record =>
+                    retained.includes(record.id) && dataCategory(record));
+            }, 30000, "The complete preview belongs to the newest bank list and its real Data categories");
+            if (data.again)
+                verify(publications.filter(row => row.second).every(row => !row.banks.includes("low_angle")),
+                       "No Data from the superseded bank list is published after the second edit");
+        } finally {
+            report.modelChanged.disconnect(record);
+            report.activeChanged.disconnect(requestEdit);
         }
     }
 

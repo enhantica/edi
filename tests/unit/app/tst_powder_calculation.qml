@@ -22,6 +22,7 @@ TestCase {
     }
     FontMetrics { id: selectorInk }
     SignalSpy { id: fitRefusal; signalName: "refused" }
+    SignalSpy { id: fitPublished; signalName: "finished" }
 
     function initTestCase() {
         RunLog.dismissCrash();
@@ -70,7 +71,7 @@ TestCase {
         return copy;
     }
 
-    function widthWitness(u, asScan = false, fitWidth = false) {
+    function widthWitness(u, asScan = false, fitWidth = false, sampleDensity = 1) {
         const folder = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"));
         const structure = "structures/phase.edi";
         const cell = SettingsProof.text(folder, structure);
@@ -88,7 +89,7 @@ TestCase {
         // pure Gaussian authored at U=-0.07 has a valid shell and an invalid tail.
         const theta = firstShell * Math.PI / 360;
         const shellWidthSquared = 0.15 - 0.07 * Math.tan(theta) ** 2;
-        const subdivisions = fitWidth ? 20 : 1;
+        const subdivisions = fitWidth ? Math.max(20, sampleDensity) : sampleDensity;
         for (let index = 0; index <= 16 * subdivisions; ++index) {
             const angle = 97 + index / subdivisions;
             const exponent = (angle - firstShell) ** 2 *
@@ -121,7 +122,7 @@ TestCase {
         return widthControls(folder);
     }
 
-    function widthControls(folder) {
+    function widthControls(folder, names = ["broad_gauss_u", "broad_gauss_w"]) {
         const project = Session.project;
         tryCompare(project, "calculating", false, 10000, "The width witness settles before Fit");
         const experimentPage = page("experiment");
@@ -129,13 +130,13 @@ TestCase {
         verify(group, "The real Experiment page exposes its peak profile group");
         group.collapsed = false;
         const field = name => {
-            const id = "instrument_profile.broad_gauss_" + name;
+            const id = "instrument_profile." + name;
             let control;
             tryVerify(() => (control = Ui.control(Probe, app, id)) && Ui.rendered(control),
                       5000, "The instrument profile renders " + name);
             return control;
         };
-        return {folder, project, u: field("u"), w: field("w")};
+        return {folder, project, u: field(names[0]), w: field(names[1])};
     }
 
     function waitForWidthFit(project) {
@@ -261,6 +262,168 @@ TestCase {
                "The one P1 shell stays physical and the measured tail stays nonphysical " + transition);
     }
 
+    function fitRecord(folder) {
+        const file = SettingsProof.text(folder, "analysis/analysis.edi");
+        return file.split(/\n(?:\s*\n)+/).filter(block => /^_fit_(?:result|parameter)[._]/m.test(block)).join("\n");
+    }
+
+    function test_adopting_save_keeps_a_width_verdict_with_an_equal_fit_record() {
+        const before = widthWitness(-0.065, false, true);
+        waitForWidthFit(before.project);
+        verify(["success", "maxIterations", "noStep"].includes(before.project.fit.outcome),
+               "The trial adopts the real width result before establishing the saved record");
+        checkGaussianFinding(before);
+        Session.save();
+        tryVerify(() => fitRecord(before.folder).includes("_fit_result.result_kind"),
+                  15000, "The ordinary Save establishes a canonical held-fit record");
+        const initialRecord = fitRecord(before.folder);
+        const path = "experiments/bank.edi";
+        const text = SettingsProof.text(before.folder, path);
+        const token = /(^_(?:peak|instrument_profile)\.broad_gauss_u\s+)(-\d+\.\d+)\((\d+)\)/m;
+        const fitted = text.match(token);
+        verify(fitted !== null, "The fitted U is stored as a decimal IUCr pair");
+        // Add one tenth of the last place and express the same uncertainty at
+        // that new place. The approved writer rounds back to the original token.
+        const extra = fitted[2] + "1(" + fitted[3] + "0)";
+        Session.closeProject();
+        verify(SettingsProof.write(before.folder, path, text.replace(token, () => fitted[1] + extra)),
+               "Only the experiment U spelling changes in the copied, already held fit");
+        verify(Session.openProject(before.folder), "The unchanged fit record opens with the extra-digit U");
+        const shown = widthControls(before.folder);
+        verify(shown.u.item.value !== Number(fitted[2]), "The loaded U has a genuinely different numerical value");
+        shellAndTail(shown.u.item.value, shown.w.item.value, "before the equal-record Save");
+        checkGaussianFinding(shown);
+        Session.save();
+        tryVerify(() => widthOnDisk(before.folder) === Number(fitted[2]) &&
+                  shown.u.item.value === Number(fitted[2]), 15000, "Save writes and adopts the rounded U");
+        shellAndTail(shown.u.item.value, shown.w.item.value, "after the equal-record Save");
+        compare(fitRecord(before.folder), initialRecord, "The saved fit record and start rows are equal across the rounded U Save");
+        checkGaussianFinding(widthControls(before.folder));
+        Session.closeProject();
+        verify(Session.openProject(before.folder), "The same fit record and rounded width reopen");
+        checkGaussianFinding(widthControls(before.folder));
+    }
+
+    function zeroLorentzWitness(fittedZero, scan) {
+        const folder = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"));
+        const phase = SettingsProof.text(folder, "structures/phase.edi")
+            .replace(/(_cell\.length_[abc] )4\.1/g, (_, key) => key + "2");
+        verify(SettingsProof.write(folder, "structures/phase.edi", phase),
+               "The cubic two-angstrom witness gives one shell in the authored TOF range");
+        const path = "experiments/bank.edi";
+        const model = "data_bank\n_edi.schema_version 3\n_calculator.type crysta\n_experiment_type.sample_form powder\n" +
+            "_experiment_type.radiation_probe neutron\n_experiment_type.scattering_type bragg\n" +
+            "_experiment_type.beam_mode \"time-of-flight\"\n_peak_profile.function tof_pseudo_voigt\n" +
+            "_peak_profile.cutoff_widths 8\n_instrument_profile.broad_gauss_sigma_0 " +
+            (fittedZero ? "25" : "25()") + "\n_instrument_profile.broad_gauss_sigma_1 0\n" +
+            "_instrument_profile.broad_gauss_sigma_2 0\n_instrument_profile.broad_lorentz_gamma_0 " +
+            (fittedZero ? "0()" : "0") + "\n_instrument.calib_d_to_tof_offset 0\n" +
+            "_instrument.calib_d_to_tof_linear 1000\n_instrument.calib_d_to_tof_quadratic 0\n" +
+            "_instrument.setup_twotheta_bank 90\n_background.type polynomial\n_background.origin 2000\n" +
+            "loop_\n_background.id\n_background.order\n_background.coef\nc0 0 0\n" +
+            "loop_\n_linked_structure.structure_id\n_linked_structure.scale\nphase 1\n" +
+            "loop_\n_data.time_of_flight\n_data.intensity_meas\n_data.intensity_meas_su\n";
+        const grid = Array.from({length: 21}, (_, row) => 1990 + row);
+        verify(SettingsProof.write(folder, path, model + grid.map(x => x + " 0 1").join("\n") + "\n"),
+               "The experiment declares a Gaussian variance of 25 and all Lorentzian contributions exactly zero");
+        verify(Session.openProject(folder),
+               "The zero-width witness opens before generating its fit input: " + Session.lastError);
+        const project = Session.project;
+        let rows;
+        tryVerify(() => {
+            rows = Probe.rows(project.currentExperiment.pattern);
+            return rows.length === grid.length && rows.every(row => Number.isFinite(row.intensityCalc)) &&
+                rows.some(row => row.intensityCalc > 0) && !project.calculating;
+        }, 15000, "The authored TOF interval actually contains a calculated Bragg peak");
+        const measured = rows.map((row, i) => grid[i] + " " + row.intensityCalc + " 1").join("\n") + "\n";
+        Session.closeProject();
+        // The fit input equals its authored zero-width starting profile. The
+        // zero oracle follows from the width terms, independently of intensity.
+        verify(SettingsProof.write(folder, path, model + measured), "The supplied observations admit an exactly zero fitted term");
+        if (scan)
+            verify(SettingsProof.write(folder, "scan/1-zero.xye", measured) &&
+                   SettingsProof.write(folder, "analysis/analysis.edi",
+                       '_edi.schema_version 3\n_fitting_mode.type sequential\n_sequential_fit.data_dir scan\n_sequential_fit.file_pattern "*.xye"\n'),
+                   "The same boundary is measured in a real one-point TOF scan");
+        return folder;
+    }
+
+    function checkLorentzFinding(witness, marked, where) {
+        compare(witness.u.item.value, 0, "The Lorentzian term is exactly zero " + where);
+        tryVerify(() => {
+            const red = String(witness.u.color) === String(Style.Colors.red);
+            const warning = /Lorentzian/i.test(witness.u.item.domainWarning);
+            const lines = Probe.rows(Session.loadWarnings).filter(entry =>
+                /After the fit,.*Lorentzian/i.test(entry.message) && /bank/i.test(entry.message) && /phase/i.test(entry.message));
+            return red === marked && warning === marked && lines.length === (marked ? 1 : 0);
+        }, 6000, "The zero-width verdict and its Messages line follow the held fit " + where);
+        verify(String(witness.w.color) !== String(Style.Colors.red), "The positive Gaussian remains unmarked " + where);
+    }
+
+    function test_held_zero_width_is_independent_of_the_next_free_box_data() {
+        const cases = [];
+        for (const scan of [false, true])
+            for (const fitted of [false, true])
+                cases.push({tag: (scan ? "scan-" : "plain-") + (fitted ? "fitted-then-fixed" : "fixed-then-free"),
+                            scan, fitted});
+        return cases;
+    }
+
+    function test_held_zero_width_is_independent_of_the_next_free_box(data) {
+        const names = ["broad_lorentz_gamma_0", "broad_gauss_sigma_0"];
+        const folder = zeroLorentzWitness(data.fitted, data.scan);
+        verify(Session.openProject(folder), "The measured zero-width input opens through the ordinary reader");
+        let witness = widthControls(folder, names);
+        if (data.scan)
+            chooseWidthScanPoint(witness.project, 0);
+        compare(witness.u.item.free, data.fitted, "The first fit starts with the authored Lorentzian Free selection");
+        if (data.scan) {
+            witness.project.fit.start();
+            tryVerify(() => !witness.project.fit.running && witness.project.fit.scanFitted === 1,
+                      15000, "The held scan point has an actual fitted result");
+            chooseWidthScanPoint(witness.project, 0);
+            witness = widthControls(folder, names);
+        } else {
+            waitForWidthFit(witness.project);
+            verify(["success", "maxIterations", "noStep"].includes(witness.project.fit.outcome),
+                   "The first ordinary fit adopts the exact-zero result");
+        }
+        if (!data.scan) {
+            Session.save();
+            tryVerify(() => fitRecord(folder).includes("_fit_parameter.id"), 15000,
+                      "The fitted member list reaches disk before changing the next Free selection");
+        }
+        const membership = data.scan ? SettingsProof.text(folder, "analysis/results.csv").split("\n")[0]
+                                    : fitRecord(folder);
+        compare(/\bbroad_lorentz_gamma_0\b/.test(membership), data.fitted,
+                "The saved fit or point row proves whether the held fit varied the zero Lorentzian");
+        checkLorentzFinding(witness, data.fitted, "before changing Free");
+        const popup = Ui.parameterPopup(test, witness.u);
+        const free = Ui.parameterPopupItem(test, witness.u, popup, "free");
+        verify(free && free.enabled && free.checked === data.fitted,
+               "The ordinary popup exposes the held term's current Free box");
+        const point = Ui.clickPoint(free);
+        verify(point !== null, "The Free box has a real pointer target");
+        mouseClick(free, point.x, point.y);
+        if (popup.visible)
+            popup.close();
+        tryVerify(() => witness.u.item.free === !data.fitted && witness.project.readyForEdit(), 8000,
+                  "The actual Free option changes for the next fit without starting it");
+        checkLorentzFinding(witness, data.fitted, "after changing Free");
+        Session.save();
+        tryVerify(() => !witness.project.modified && !witness.project.saving, 15000, "The changed Free flag reaches an ordinary Save");
+        checkLorentzFinding(witness, data.fitted, "after Save");
+        Session.closeProject();
+        verify(Session.openProject(folder), "The edited Free choice and held result reopen together");
+        witness = widthControls(folder, names);
+        if (data.scan) {
+            chooseWidthScanPoint(witness.project, 0);
+            witness = widthControls(folder, names);
+        }
+        compare(witness.u.item.free, !data.fitted, "Reopen keeps the edited Free choice for the next fit");
+        checkLorentzFinding(witness, data.fitted, "after reopening with the next Free choice");
+    }
+
     // Review 11 F2: the ordinary adopting Save really changes the diagnosed term.
     function test_adopting_save_keeps_a_rounded_width_and_its_message_together() {
         const before = widthWitness(-0.065, false, true);
@@ -345,6 +508,78 @@ TestCase {
         checkCleanWidth(widthControls(scan.folder), "after a completed scan shows its physical control point");
         chooseWidthScanPoint(project, 0);
         checkGaussianFinding(widthControls(scan.folder));
+    }
+
+    function test_stopping_a_running_fit_keeps_the_older_shown_verdict() {
+        const witness = widthWitness(-0.065, false, true, 1000);
+        const project = witness.project;
+        waitForWidthFit(project);
+        verify(["success", "maxIterations", "noStep"].includes(project.fit.outcome),
+               "An actual earlier fit supplies the held width verdict");
+        checkGaussianFinding(witness);
+        const scale = () => Probe.rows(project.parameters).find(row =>
+            row.parameter?.uid === "linked_structure.scale")?.parameter;
+        const held = scale()?.value;
+        verify(Number.isFinite(held) && held !== 0.7,
+               "The visible scale is the earlier fit's result and differs from the authored start");
+        const offset = Probe.rows(project.parameters).find(row =>
+            row.parameter?.uid === "instrument.calib_twotheta_offset")?.parameter;
+        verify(offset && !offset.free, "The second attempt can fit the previously fixed zero offset");
+        offset.free = true;
+        tryVerify(() => project.readyForEdit() && project.fit.available, 8000,
+                  "The enlarged free set settles before the second ordinary attempt");
+        let stoppedAtWorker = false;
+        const stopAtPreamble = () => {
+            if (!stoppedAtWorker && project.fit.running && /^(Fitting|Iteration)/.test(project.fit.stepText)) {
+                stoppedAtWorker = true;
+                project.fit.cancel();
+            }
+        };
+        fitPublished.target = project.fit;
+        fitPublished.clear();
+        project.fit.stepTextChanged.connect(stopAtPreamble);
+        try {
+            project.fit.start();
+            verify(project.fit.running, "The second ordinary attempt starts a native worker");
+            tryVerify(() => stoppedAtWorker, 12000, "Stop is sent when the native worker reaches its fitting preamble");
+            tryVerify(() => !project.fit.running && project.fit.outcome === "stopped", 20000,
+                      "The worker acknowledges Stop without replacing the shown result");
+            compare(fitPublished.count, 0, "The stopped attempt publishes no new result");
+            compare(scale()?.value, held, "The shown scale still comes from the earlier fit");
+            checkGaussianFinding(widthControls(witness.folder));
+        } finally {
+            project.fit.stepTextChanged.disconnect(stopAtPreamble);
+            fitPublished.target = null;
+        }
+    }
+
+    function test_unreadable_scan_point_leaves_the_previous_width_verdict_on_view() {
+        const scan = widthWitness(-0.07, true);
+        const project = scan.project;
+        project.fit.start();
+        tryVerify(() => !project.fit.running && project.fit.scanFitted === 2, 20000,
+                  "Both source files have a real fitted row before one becomes unreadable");
+        chooseWidthScanPoint(project, 1);
+        checkCleanWidth(widthControls(scan.folder), "while the still readable short-range point is shown");
+        chooseWidthScanPoint(project, 0);
+        const marked = widthControls(scan.folder);
+        checkGaussianFinding(marked);
+        const missing = "scan/2-clean.xye";
+        const clean = SettingsProof.text(scan.folder, missing);
+        verify(SettingsProof.remove(scan.folder, missing), "The short-range point's actual file is removed after fit");
+        const previousError = project.lastError;
+        project.currentExperimentIndex = 1;
+        tryVerify(() => !project.calculating && project.lastError !== previousError &&
+                  /2-clean\.xye|could not be shown|could not.*(?:open|read)|not found/i.test(project.lastError),
+                  12000, "Selecting the failed point reaches a real file-read refusal");
+        checkGaussianFinding(marked);
+        const refused = Ui.itemsWithProperty(Ui.windowRoot(app), "owner").map(item => item.owner)
+            .find(owner => owner?.objectName === "change.error" && owner.visible);
+        if (refused)
+            refused.accept();
+        verify(SettingsProof.write(scan.folder, missing, clean), "Restore the exact short-range source as a recovery control");
+        chooseWidthScanPoint(project, 1);
+        checkCleanWidth(widthControls(scan.folder), "after the formerly unreadable point really comes into view");
     }
 
     function test_fit_refused_for_width_marks_its_cause() {
