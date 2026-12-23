@@ -2338,6 +2338,50 @@ void check_tof_tags(const Block& block, const std::string& peak_type, const std:
     }
 }
 
+// Every occurrence, not the first a lookup returns. Each scalar of the background
+// declaration appears at most once and never as a loop column; a row loop names a column at
+// most once; there is at most one point loop and one term loop.
+void check_background_declared_once(const Block& block, const std::string& where) {
+    const char* const scalars[] = {"_background.type", "_background.origin", "_background.x_min",
+                                   "_background.x_max"};
+    for (const char* scalar : scalars) {
+        const auto count = std::count_if(block.items.begin(), block.items.end(),
+                                         [scalar](const auto& item) { return item.first == scalar; });
+        if (count > 1) {
+            fail_schema(where, "background-declared-twice",
+                        std::string(scalar) + " is declared " + std::to_string(count) + " times");
+        }
+    }
+    int point_loops = 0;
+    int term_loops = 0;
+    for (const Loop& loop : block.loops) {
+        for (const char* scalar : scalars) {
+            if (loop.column(scalar) >= 0) {
+                fail_schema(where, "background-scalar-in-loop",
+                            std::string(scalar) + " is a scalar item, not a loop column");
+            }
+        }
+        for (const char* column : {"_background.id", "_background.position", "_background.intensity",
+                                   "_background.order", "_background.coef"}) {
+            if (std::count(loop.tags.begin(), loop.tags.end(), column) > 1) {
+                fail_schema(where, "background-column-twice",
+                            std::string("a background loop names ") + column + " twice");
+            }
+        }
+        point_loops += loop.column("_background.position") >= 0 ||
+                               loop.column("_background.intensity") >= 0
+                           ? 1
+                           : 0;
+        term_loops +=
+            loop.column("_background.order") >= 0 || loop.column("_background.coef") >= 0 ? 1 : 0;
+    }
+    if (point_loops > 1 || term_loops > 1) {
+        fail_schema(where, "background-loop-twice",
+                    std::string("the background ") + (point_loops > 1 ? "points" : "terms") +
+                        " are declared in more than one loop");
+    }
+}
+
 // Enforce the .edi implementation selectors before decoding an experiment body — the per-family
 // tag registry, generalising the hard-coded JvD/Lorentz check: required / forbidden tag sets are
 // per experiment family, a family crossing is a hard error naming both tags, and one background
@@ -2355,49 +2399,7 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
         check_tof_tags(block, peak_type, where);
     }
 
-    // Every occurrence, not the first a lookup returns. Each scalar of the background
-    // declaration appears at most once and never as a loop column; a row loop names a column at
-    // most once; there is at most one point loop and one term loop.
-    {
-        const char* const scalars[] = {"_background.type", "_background.origin", "_background.x_min",
-                                       "_background.x_max"};
-        for (const char* scalar : scalars) {
-            const auto count = std::count_if(block.items.begin(), block.items.end(),
-                                             [scalar](const auto& item) { return item.first == scalar; });
-            if (count > 1) {
-                fail_schema(where, "background-declared-twice",
-                            std::string(scalar) + " is declared " + std::to_string(count) + " times");
-            }
-        }
-        int point_loops = 0;
-        int term_loops = 0;
-        for (const Loop& loop : block.loops) {
-            for (const char* scalar : scalars) {
-                if (loop.column(scalar) >= 0) {
-                    fail_schema(where, "background-scalar-in-loop",
-                                std::string(scalar) + " is a scalar item, not a loop column");
-                }
-            }
-            for (const char* column : {"_background.id", "_background.position", "_background.intensity",
-                                       "_background.order", "_background.coef"}) {
-                if (std::count(loop.tags.begin(), loop.tags.end(), column) > 1) {
-                    fail_schema(where, "background-column-twice",
-                                std::string("a background loop names ") + column + " twice");
-                }
-            }
-            point_loops += loop.column("_background.position") >= 0 ||
-                                   loop.column("_background.intensity") >= 0
-                               ? 1
-                               : 0;
-            term_loops +=
-                loop.column("_background.order") >= 0 || loop.column("_background.coef") >= 0 ? 1 : 0;
-        }
-        if (point_loops > 1 || term_loops > 1) {
-            fail_schema(where, "background-loop-twice",
-                        std::string("the background ") + (point_loops > 1 ? "points" : "terms") +
-                            " are declared in more than one loop");
-        }
-    }
+    check_background_declared_once(block, where);
     const std::string* background_type = block.find("_background.type");
     const bool has_line_segment_fields =
         block_has_tag(block, "_background.position") || block_has_tag(block, "_background.intensity");
