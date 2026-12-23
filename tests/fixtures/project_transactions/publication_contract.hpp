@@ -577,6 +577,19 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
         need(session.openProject(QUrl::fromLocalFile(target)),
              "The archive Save uses a real archive-opened user project");
         settle(session);
+        if (!carried) {
+            // ADR-0069: an outside scan folder has no per-file archive receipt. Locate
+            // the authored folder explicitly before asking what this Save should copy.
+            auto* project = session.project();
+            const auto missing = project->missingDataFolder();
+            const auto sourceFolder = scanPayload ? probe.source : input.data;
+            need(!missing.isEmpty() &&
+                     locateSealedFolder(project, QUrl::fromLocalFile(sourceFolder), missing),
+                 "Locate restores the outside scan folder before planning archive Save");
+            settle(session);
+            need(project->missingDataFolder().isEmpty(),
+                 "Archive Save starts with a readable outside scan source");
+        }
         if (!scanPayload) probe.source = QDir(session.project()->path()).filePath(probe.relative);
     }
     const auto choice = policyDestination(route, target, input.input, true);
@@ -605,6 +618,9 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
     if (!carried) {
         for (std::size_t index = 0; questions.count() == 0 && index < jobs.size(); ++index)
             if (jobs[index].answer && jobs[index].action == "pickSave") finish(index, true);
+        if (route == "save-archive" && session.saveGoesOn())
+            pumpUntil([&] { return questions.count() != 0 || !session.saveGoesOn(); },
+                      "Archive Save reaches its linked-data choice after Locate has settled");
         need(questions.count() == 1, "The actual operation plans A before the late input accident");
         sealProbe = &probe;
         probe.armed = true;
@@ -612,6 +628,9 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
     }
     finishPolicyIo();
     turn();
+    if (route == "save-archive" && session.saveGoesOn())
+        pumpUntil([&] { return questions.count() > 1 || !session.saveGoesOn(); },
+                  "Archive Save ends or asks again before inspecting publication");
     // If a new question is owed, it stays unanswered. No decision for A may
     // authorize publication of B before that independently visible question.
     const bool replanned = questions.count() > 1;
