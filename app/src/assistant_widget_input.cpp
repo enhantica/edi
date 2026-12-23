@@ -243,41 +243,53 @@ bool AssistantWidgetInput::current(std::uint64_t id) const {
     if((step_==Step::SearchPress || step_==Step::SearchRelease || (step_==Step::Select && request->kind==Kind::SearchChoice)) && !searchEditorOwned())return false;
     return self && (!draft_ || commit_prepared_ || request->target->property("assistantEditing").toBool());
 }
-bool AssistantWidgetInput::visibleCenter(QQuickItem& item, QPointF& center, bool scrollGutter, bool allowDisabledTarget) const {
-    if (!window_ || item.window() != window_ || !window_->isVisible() || item.width() <= 0 || item.height() <= 0) return false;
-    QPointF localCenter(scrollGutter ? std::min(1.0, item.width() / 2) : item.width() / 2, item.height() / 2);
-    if (!scrollGutter && item.inherits("QQuickTextField")) {
-        // FIRST TextField's editable background uses its actual insets. A
-        // ParamTextField's title occupies topInset, not the editable box.
-        // Read the final scalar properties, not the deferred background item.
-        bool leftOk = false, topOk = false, rightOk = false, bottomOk = false;
-        const auto left = item.property("leftInset").toDouble(&leftOk);
-        const auto top = item.property("topInset").toDouble(&topOk);
-        const auto right = item.property("rightInset").toDouble(&rightOk);
-        const auto bottom = item.property("bottomInset").toDouble(&bottomOk);
-        if (!leftOk || !topOk || !rightOk || !bottomOk || !std::isfinite(left) || !std::isfinite(top) ||
-            !std::isfinite(right) || !std::isfinite(bottom)) return false;
-        const QRectF box(left, top, item.width() - left - right, item.height() - top - bottom);
-        if (!std::isfinite(box.width()) || !std::isfinite(box.height()) || box.width() <= 0 || box.height() <= 0) return false;
-        localCenter = box.center();
-    }
-    if(item.inherits("QQuickTextEdit")) {
-        // A multiline editor can grow beyond its unchanged ScrollView. Its
-        // actual clipped editor area remains the genuine pointer target.
-        auto exposed=item.mapRectToScene(QRectF(0,0,item.width(),item.height()));
-        exposed=exposed.intersected(QRectF(0,0,window_->width(),window_->height()));
-        for(auto* ancestor=&item;ancestor;ancestor=ancestor->parentItem())
-            if(ancestor->clip())exposed=exposed.intersected(ancestor->mapRectToScene(ancestor->clipRect()));
-        if(exposed.isEmpty())return false;
-        localCenter=item.mapFromScene(exposed.center());
-    }
-    center = item.mapToScene(localCenter);
-    if (!std::isfinite(center.x()) || !std::isfinite(center.y()) || !QRectF(0, 0, window_->width(), window_->height()).contains(center)) return false;
+namespace {
+// The centre of a text field's editable box, in the field's coordinates.
+bool editableBoxCenter(const QQuickItem& item, QPointF& center) {
+    // FIRST TextField's editable background uses its actual insets. A
+    // ParamTextField's title occupies topInset, not the editable box.
+    // Read the final scalar properties, not the deferred background item.
+    bool leftOk = false, topOk = false, rightOk = false, bottomOk = false;
+    const auto left = item.property("leftInset").toDouble(&leftOk);
+    const auto top = item.property("topInset").toDouble(&topOk);
+    const auto right = item.property("rightInset").toDouble(&rightOk);
+    const auto bottom = item.property("bottomInset").toDouble(&bottomOk);
+    if (!leftOk || !topOk || !rightOk || !bottomOk || !std::isfinite(left) || !std::isfinite(top) ||
+        !std::isfinite(right) || !std::isfinite(bottom)) return false;
+    const QRectF box(left, top, item.width() - left - right, item.height() - top - bottom);
+    if (!std::isfinite(box.width()) || !std::isfinite(box.height()) || box.width() <= 0 || box.height() <= 0) return false;
+    center = box.center();
+    return true;
+}
+// The centre of the part of a text editor that the window and the items around it leave visible.
+bool exposedTextCenter(QQuickItem& item, const QQuickWindow& window, QPointF& center) {
+    // A multiline editor can grow beyond its unchanged ScrollView. Its
+    // actual clipped editor area remains the genuine pointer target.
+    auto exposed=item.mapRectToScene(QRectF(0,0,item.width(),item.height()));
+    exposed=exposed.intersected(QRectF(0,0,window.width(),window.height()));
+    for(auto* ancestor=&item;ancestor;ancestor=ancestor->parentItem())
+        if(ancestor->clip())exposed=exposed.intersected(ancestor->mapRectToScene(ancestor->clipRect()));
+    if(exposed.isEmpty())return false;
+    center=item.mapFromScene(exposed.center());
+    return true;
+}
+// Whether the item and everything around it is visible and enabled, and no clip hides the scene point.
+bool shownAt(QQuickItem& item, const QPointF& center, bool allowDisabledTarget) {
     for (auto* ancestor = &item; ancestor; ancestor = ancestor->parentItem()) {
         if (!ancestor->isVisible() || (!ancestor->isEnabled() && !(allowDisabledTarget && ancestor==&item)) || ancestor->opacity() <= 0) return false;
         if (ancestor->clip() && !ancestor->clipRect().contains(ancestor->mapFromScene(center))) return false;
     }
     return true;
+}
+} // namespace
+bool AssistantWidgetInput::visibleCenter(QQuickItem& item, QPointF& center, bool scrollGutter, bool allowDisabledTarget) const {
+    if (!window_ || item.window() != window_ || !window_->isVisible() || item.width() <= 0 || item.height() <= 0) return false;
+    QPointF localCenter(scrollGutter ? std::min(1.0, item.width() / 2) : item.width() / 2, item.height() / 2);
+    if (!scrollGutter && item.inherits("QQuickTextField") && !editableBoxCenter(item, localCenter)) return false;
+    if(item.inherits("QQuickTextEdit") && !exposedTextCenter(item, *window_, localCenter)) return false;
+    center = item.mapToScene(localCenter);
+    if (!std::isfinite(center.x()) || !std::isfinite(center.y()) || !QRectF(0, 0, window_->width(), window_->height()).contains(center)) return false;
+    return shownAt(item, center, allowDisabledTarget);
 }
 // Whether a tooltip that is not part of the target lies over the press point. Popups live in the window's overlay,
 // above the page, and a visible one takes a press inside it.
@@ -678,6 +690,14 @@ bool AssistantWidgetInput::choiceKeyboardOwned() const {
     for (auto* item = focus; item; item = item->parentItem()) if (item == content) return content->window() == window_;
     return false;
 }
+// Only a prepared original menu/filter/choice commit may drop focus.
+// Its balancing release stays on the original surviving control.
+bool AssistantWidgetInput::keyMayDropFocus(int code, Kind kind) const {
+    return (code == Qt::Key_Escape && kind == Kind::DismissMenu && commit_prepared_) ||
+        (code == Qt::Key_Return && commit_prepared_ &&
+        ((step_ == Step::Commit && (kind == Kind::ParameterFilter || kind == Kind::SearchChoice)) ||
+         (step_ == Step::ChooseCommit && kind == Kind::Choose)));
+}
 bool AssistantWidgetInput::key(int code, Qt::KeyboardModifiers modifiers, const QString& text) {
     const bool delivered = [&]() {
         if (!window_ || !window_->isActive() || !request_ || !request_->target || !choiceKeyboardOwned()) return false;
@@ -686,12 +706,7 @@ bool AssistantWidgetInput::key(int code, Qt::KeyboardModifiers modifiers, const 
         const auto original = request_; const auto id = serial_;
         const bool old = injecting_; injecting_ = true;
         const auto release = qScopeGuard([self, old] { if (self) self->injecting_ = old; });
-        // Only a prepared original menu/filter/choice commit may drop focus.
-        // Its balancing release stays on the original surviving control.
-        const bool terminal = (code == Qt::Key_Escape && original->kind == Kind::DismissMenu && commit_prepared_) ||
-            (code == Qt::Key_Return && commit_prepared_ &&
-            ((step_ == Step::Commit && (original->kind == Kind::ParameterFilter || original->kind == Kind::SearchChoice)) ||
-             (step_ == Step::ChooseCommit && original->kind == Kind::Choose)));
+        const bool terminal = keyMayDropFocus(code, original->kind);
         const QPointer<QQuickItem> target(original->target);
         if (terminal && target->window() != window) return false;
         QKeyEvent press(QEvent::KeyPress, code, modifiers, text);
@@ -1067,6 +1082,27 @@ void AssistantWidgetInput::fail(const std::shared_ptr<Request>& expected, std::u
     if(!self || self->request_!=original || self->serial_!=expectedId)return;
     self->stop(original,expectedId,false,translated,restore,cause);
 }
+// The release that a held press still owes. It can delete this object: only `self` tells.
+void AssistantWidgetInput::releaseHeldButton(const QPointer<AssistantWidgetInput>& self, Kind kind, bool& delivered) noexcept {
+    // Retire first; balancing release must not replay an old delayed press.
+    pressed_ = false;
+    center_ = QPointF(-1, -1);
+    cleanup_release_ = true;
+    const auto release_cleanup = qScopeGuard([self] { if (self) self->cleanup_release_ = false; });
+    try { (void)mouse(QEvent::MouseButtonRelease, kind == Kind::ContextMenu ? Qt::RightButton : Qt::LeftButton); }
+    catch (...) {
+        delivered = false;
+        if (self && mouse_owner_) mouse_owner_->deferHeldCleanup(mouse_stamp_);
+    } // Still owe draft/editor/completion cleanup.
+}
+// Each signal can delete this object or start another request.
+void AssistantWidgetInput::announceEnd(const QPointer<AssistantWidgetInput>& self, std::uint64_t id, bool& delivered) noexcept {
+    if (serial_ == id && !request_) {
+        try { emit pointerHidden(); } catch (...) { delivered = false; }
+        if (!self) return;
+        if (serial_ == id && !request_) try { emit activeChanged(false); } catch (...) { delivered = false; }
+    }
+}
 void AssistantWidgetInput::stop(const std::shared_ptr<Request>& expected, std::uint64_t expectedId,
                                 bool delivered, const QString& diagnostic, bool restore, ControlCause cause) noexcept {
     const QPointer<AssistantWidgetInput> self(this);
@@ -1081,16 +1117,7 @@ void AssistantWidgetInput::stop(const std::shared_ptr<Request>& expected, std::u
     try { timer_.stop(); } catch (...) { delivered = false; }
     if (mouse_owner_) mouse_owner_->retire(*this, mouse_stamp_);
     if (pressed_ || (mouse_owner_ && mouse_owner_->heldBy(*this, mouse_stamp_))) {
-        // Retire first; balancing release must not replay an old delayed press.
-        pressed_ = false;
-        center_ = QPointF(-1, -1);
-        cleanup_release_ = true;
-        const auto release_cleanup = qScopeGuard([self] { if (self) self->cleanup_release_ = false; });
-        try { (void)mouse(QEvent::MouseButtonRelease, original->kind == Kind::ContextMenu ? Qt::RightButton : Qt::LeftButton); }
-        catch (...) {
-            delivered = false;
-            if (self && mouse_owner_) mouse_owner_->deferHeldCleanup(mouse_stamp_);
-        } // Still owe draft/editor/completion cleanup.
+        releaseHeldButton(self, original->kind, delivered);
     }
     if (!self || request_ != original || serial_ != id) return;
     if (restore) restoreDraft();
@@ -1100,11 +1127,7 @@ void AssistantWidgetInput::stop(const std::shared_ptr<Request>& expected, std::u
     const bool prepared = commit_prepared_; commit_prepared_ = false; draft_ = false; original_text_.clear(); choice_popup_.clear(); choice_content_.clear(); choice_row_.clear(); search_header_.clear(); search_editor_.clear(); choice_text_.clear();
     if (prepared) try { original->finishCommit(); } catch (...) { delivered = false; }
     if (!self) return;
-    if (serial_ == id && !request_) {
-        try { emit pointerHidden(); } catch (...) { delivered = false; }
-        if (!self) return;
-        if (serial_ == id && !request_) try { emit activeChanged(false); } catch (...) { delivered = false; }
-    }
+    announceEnd(self, id, delivered);
     if (!self) return;
     // Never alter a replacement's UI. The old completion still carries only
     // its original native record; its adapter must independently fence that ID.
