@@ -499,6 +499,12 @@ static void read_skill_front_matter(const QByteArray& bytes,QString& name,QStrin
             else description=std::move(value);
         }
 }
+static void check_skill_text(const QByteArray& bytes) {
+        if(!bytes.startsWith("---\n") && !bytes.startsWith("---\r\n"))throw std::runtime_error("SKILL.md requires standard front matter");
+        const auto first=bytes.indexOf('\n');auto end=bytes.indexOf("\n---",first);
+        if(end<0 || (end+4<bytes.size() && bytes[end+4]!='\n' && bytes[end+4]!='\r') || bytes.contains('\0'))throw std::runtime_error("Skill front matter is incomplete or malformed");
+        if(!edi::assistant::detail::utf8(std::string_view(bytes.constData(),static_cast<std::size_t>(bytes.size()))))throw std::runtime_error("Skill text is not canonical UTF-8");
+}
 static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJsonArray& sources) {
     using L=edi::assistant::Limits;
     auto result=std::make_shared<AssistantSkillInventory>();
@@ -520,10 +526,7 @@ static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJso
         if(!path.endsWith("/SKILL.md"))return;
         // Front matter and decoded UTF-16 have explicit temporary roles;
         // only immutable original bytes enter the staged inventory.
-        if(!bytes.startsWith("---\n") && !bytes.startsWith("---\r\n"))throw std::runtime_error("SKILL.md requires standard front matter");
-        const auto first=bytes.indexOf('\n');auto end=bytes.indexOf("\n---",first);
-        if(end<0 || (end+4<bytes.size() && bytes[end+4]!='\n' && bytes[end+4]!='\r') || bytes.contains('\0'))throw std::runtime_error("Skill front matter is incomplete or malformed");
-        if(!edi::assistant::detail::utf8(std::string_view(bytes.constData(),static_cast<std::size_t>(bytes.size()))))throw std::runtime_error("Skill text is not canonical UTF-8");
+        check_skill_text(bytes);
 
         QString name,description;
         bool versionMentioned=false;
