@@ -363,6 +363,30 @@ bool xray_bank(const BraggPdExperiment& experiment) {
     return experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
 }
 
+using EntryRule = std::function<bool(const ParameterEntry&)>;
+
+// Whether the experiment's own axis is fixed: a positive wavelength, or a calibration that nothing moves.
+bool anchored_axis(const BraggPdExperiment& bank, const std::vector<Entry>& entries, const EntryRule& fixed_as_anchor,
+                   bool hold_calibration) {
+    if (!tof(bank)) {
+        const auto& wavelength = bank.instrument.setup_wavelength;
+        return wavelength && wavelength->dependence != Dependence::Constrained &&
+               std::isfinite(wavelength->value.get()) && wavelength->value.get() > 0;
+    }
+    const auto coefficient = [&](const Entry& entry) {
+        return entry.walk.block_name == bank.name.value() && entry.walk.category == "instrument" &&
+               entry.walk.name.starts_with("calib_d_to_tof_");
+    };
+    return std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
+               return coefficient(entry) && entry.walk.name == "calib_d_to_tof_linear" &&
+                      std::isfinite(entry.walk.parameter->value.get()) && entry.walk.parameter->value.get() > 0;
+           }) &&
+           std::none_of(entries.begin(), entries.end(), [&](const Entry& entry) {
+               return coefficient(entry) && (entry.walk.parameter->dependence == Dependence::Constrained ||
+                                              (!hold_calibration && !fixed_as_anchor(entry.walk)));
+           });
+}
+
 FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& options,
                               const std::set<std::string>& generated_backgrounds) {
     refresh_fittability(project);
@@ -384,30 +408,11 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
         if (!options.subset.empty()) return contains(options.subset, walk.path);
         return !declared || walk.parameter->free || generated_backgrounds.contains(walk.path);
     };
-    const auto fixed_as_anchor = [&](const ParameterEntry& walk) {
+    const EntryRule fixed_as_anchor = [&](const ParameterEntry& walk) {
         // A relation can move a non-fittable target when the sequence frees its source.
         if (walk.parameter->dependence == Dependence::Constrained) return false;
         return !fittable(walk) || contains(options.fixed, walk.path) ||
                (declared && !walk.parameter->free && !contains(options.subset, walk.path));
-    };
-    const auto anchored_axis = [&](const BraggPdExperiment& bank, bool hold_calibration) {
-        if (!tof(bank)) {
-            const auto& wavelength = bank.instrument.setup_wavelength;
-            return wavelength && wavelength->dependence != Dependence::Constrained &&
-                   std::isfinite(wavelength->value.get()) && wavelength->value.get() > 0;
-        }
-        const auto coefficient = [&](const Entry& entry) {
-            return entry.walk.block_name == bank.name.value() && entry.walk.category == "instrument" &&
-                   entry.walk.name.starts_with("calib_d_to_tof_");
-        };
-        return std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
-                   return coefficient(entry) && entry.walk.name == "calib_d_to_tof_linear" &&
-                          std::isfinite(entry.walk.parameter->value.get()) && entry.walk.parameter->value.get() > 0;
-               }) &&
-               std::none_of(entries.begin(), entries.end(), [&](const Entry& entry) {
-                   return coefficient(entry) && (entry.walk.parameter->dependence == Dependence::Constrained ||
-                                                  (!hold_calibration && !fixed_as_anchor(entry.walk)));
-               });
     };
     // A linear term the project holds fixes the d axis, so the quadratic and reciprocal terms are identifiable
     // against it without another anchor (the linear term itself still needs one when it is free).
@@ -431,7 +436,9 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
             }
             if (present && fixed_cell) return true;
             for (const auto* other : experiments)
-                if (other != &bank && detail::takes_structure(project, *other, structure) && anchored_axis(*other, false)) return true;
+                if (other != &bank && detail::takes_structure(project, *other, structure) &&
+                    anchored_axis(*other, entries, fixed_as_anchor, false))
+                    return true;
         }
         return false;
     };
@@ -485,7 +492,8 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
                             cell.push_back(entry.walk.path);
                     if (cell.empty()) continue;
                     const auto anchor = std::find_if(experiments.begin(), experiments.end(), [&](const auto* linked) {
-                        return detail::takes_structure(project, *linked, structure->name.value()) && anchored_axis(*linked, true);
+                        return detail::takes_structure(project, *linked, structure->name.value()) &&
+                               anchored_axis(*linked, entries, fixed_as_anchor, true);
                     });
                     if (anchor == experiments.end()) unanchored.push_back({"cell", {}, {}, "no_anchor"});
                     else {
