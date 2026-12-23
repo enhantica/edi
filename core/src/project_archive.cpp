@@ -312,6 +312,15 @@ std::vector<std::string> lines_of(const std::string& text) {
     return lines;
 }
 
+std::string joined_lines(const std::vector<std::string>& lines) {
+    std::string out;
+    for (std::size_t k = 0; k < lines.size(); ++k) {
+        out += lines[k];
+        if (k + 1 < lines.size()) out += '\n';
+    }
+    return out;
+}
+
 // The text files of `folder` whose links `rule` changes, each with its new text. Only items declared on a line of
 // their own are read, never a line inside a ';' text field such as a description (ADR-0069).
 // `held`: the SHA-256 the open project holds for each linked file, by the file's absolute place, used where the text
@@ -408,11 +417,7 @@ std::map<std::string, std::string> relinked_members(const fs::path& folder, cons
         }
         finish(lines.size());
         if (!moved) continue;
-        std::string out;
-        for (std::size_t k = 0; k < lines.size(); ++k) {
-            out += lines[k];
-            if (k + 1 < lines.size()) out += '\n';
-        }
+        std::string out = joined_lines(lines);
         if (out != text) changed.emplace(name, std::move(out));
     }
     return changed;
