@@ -268,12 +268,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352419
+# inventory_python = 352440
 # inventory_cpp = 261
 # inventory_measured = 223639
-# inventory_unmeasured = 129041
+# inventory_unmeasured = 129062
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40402
+# inventory_pr_python = 40423
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -349288,6 +349288,17 @@ UNMEASURED:not-measured-in-this-join	tests/test_fcj_table_interchange.py::test_f
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_assigning_measured_data_replaces_a_calculation_range[False]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_assigning_measured_data_replaces_a_calculation_range[True]
 UNMEASURED:not-completed-in-this-run	tests/test_fullprof_calibration_interchange.py::test_calculated_shared_group_saves_one_calibration
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_cw_irf_refuses_what_its_records_do_not_state[cthm-above-1]
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_cw_irf_refuses_what_its_records_do_not_state[falling-angles]
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_cw_irf_refuses_what_its_records_do_not_state[fourth-column]
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_cw_irf_refuses_what_its_records_do_not_state[law-of-another-res]
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_cw_irf_refuses_what_its_records_do_not_state[neutron-doublet]
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_cw_irf_refuses_what_its_records_do_not_state[no-widths]
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_cw_irf_refuses_what_its_records_do_not_state[other-profile]
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_cw_irf_refuses_what_its_records_do_not_state[second-widths]
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_cw_irf_refuses_what_its_records_do_not_state[short-table]
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_cw_irf_refuses_what_its_records_do_not_state[table-of-a-law]
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_cw_irf_refuses_what_its_records_do_not_state[too-many-points]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_cw_standalone_names_a_correction_on_a_different_basis[table]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_cw_standalone_names_a_correction_on_a_different_basis[two-theta]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_fullprof_int_wavelength_uses_fortran_decimals[False-+.124D1 0 0-1 0 0 100 1 1-True]
@@ -349408,6 +349419,16 @@ UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_standalone_tof_accepts_ireso_colon_heading[res6-file/jason_gppd.irf-ireso: 6-True]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_tof_fullprof_carries_calibration_and_profile_codes[False]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_tof_fullprof_carries_calibration_and_profile_codes[True]
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_tof_irf_refuses_what_its_records_do_not_state[alpha-q]
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_tof_irf_refuses_what_its_records_do_not_state[empty-table]
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_tof_irf_refuses_what_its_records_do_not_state[falling-range]
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_tof_irf_refuses_what_its_records_do_not_state[no-angle]
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_tof_irf_refuses_what_its_records_do_not_state[no-gamma]
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_tof_irf_refuses_what_its_records_do_not_state[other-profile]
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_tof_irf_refuses_what_its_records_do_not_state[short-table]
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_tof_irf_refuses_what_its_records_do_not_state[sigma-q]
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_tof_irf_refuses_what_its_records_do_not_state[table-by-time]
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_tof_irf_refuses_what_its_records_do_not_state[table-without-axis]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_tof_standalone_law_exports_width_and_calibration_corrections[cif]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_tof_standalone_law_exports_width_and_calibration_corrections[instprm]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_tof_standalone_law_exports_width_and_calibration_corrections[irf]
