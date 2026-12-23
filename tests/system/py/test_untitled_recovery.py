@@ -176,12 +176,11 @@ def test_recovery_omits_the_cancelled_create_experiment(
     (result,) = transactions.observe(
         source_qualified_observer, f'draft-recovery/{storage}', tmp_path
     )
-    assert result['chooserWrites'] == result['draftWrites'] == 0, (
-        f'{storage} recovery must leave the saved copy alone while Create owns the project'
+    expected = {'names': ['bank'], 'title': 'Work before Create'}
+    assert result['before'] == result['chooser'] == result['loaded'] == expected, (
+        f'Reopening {storage} recovery during Create keeps the earlier edit and excludes the draft'
     )
-    assert result['cancelledWrites'] == 1 and not result['manualSave'], (
-        'An open draft refuses manual Save, and cancelling lets ordinary recovery resume'
-    )
-    assert result['names'] == ['bank'] and result['title'] == 'Work before Create', (
-        'Reopening recovery keeps the authored edit and only the original experiment'
+    assert not result['manualSave'], 'An open Create draft refuses Save As'
+    assert result['cancelled'] == {'names': ['bank'], 'title': 'Work after Cancel'}, (
+        'After Cancel, recovery reopens the original experiment with the later edit'
     )

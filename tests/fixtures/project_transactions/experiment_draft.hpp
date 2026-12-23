@@ -34,26 +34,30 @@ QJsonObject draftRecovery(const QString& source, bool web) {
         need(QMetaObject::invokeMethod(timer, "timeout", Qt::DirectConnection),
              "The edit timer delivers its real recovery callback");
     };
-    std::atomic<int> desktopWrites = 0;
-    if (!web) {
+    if (!web)
         need(session.untitled() && session.recovery_, "The untitled project has a desktop recovery entry");
-        session.recovery_->before_put_for_test = [&] { ++desktopWrites; };
-    }
-    const auto writes = [&] {
-        if (web)
-            return int(std::count_if(jobs.cbegin(), jobs.cend(), [](const auto& job) {
-                return job.action == "write" && job.recovery;
-            }));
-        session.recovery_->join();
-        return desktopWrites.load();
+    QString recovered;
+    const auto checkpoint = [&]() {
+        tick();
+        if (web) {
+            for (std::size_t i = 0; i < jobs.size(); ++i) {
+                if (jobs[i].action != "write" || !jobs[i].recovery || !jobs[i].answer) continue;
+                recovered = copy(jobs[i].root, temp.filePath(QStringLiteral("kept-%1").arg(qulonglong(i))));
+                finish(i, true);
+            }
+        } else {
+            session.recovery_->join();
+            recovered = session.recovery_->project();
+        }
+        const auto reopened = edi::load_project(recovered.toStdString(), edi::ProjectLoadMode::Construction);
+        return QJsonObject{{"names", experimentNames(reopened)},
+                           {"title", QString::fromStdString(reopened.metadata.title)}};
     };
 
-    // A real data load applies a draft experiment, then the parent cancels it.
+    const auto before = checkpoint();
     need(project->beginExperimentDraft() && project->draftExperiment(), "Starting Create stages an experiment");
     settle(session);
-    const int starting = writes();
-    tick();
-    const int afterChooser = writes();
+    const auto afterChooser = checkpoint();
     const auto path = temp.filePath("draft-only.xye");
     QFile input(path);
     need(input.open(QIODevice::WriteOnly) && input.write("20 10 1\n30 12 1\n40 11 1\n50 10 1\n") > 0,
@@ -67,34 +71,18 @@ QJsonObject draftRecovery(const QString& source, bool web) {
         need(project->applyDataLoadDefaults(), "The draft accepts the data question's defaults");
     need(recoveryEvent([&] { return !project->draftWaiting() && project->draftDataCount() == 1; }, 10000),
          "The draft really contains its applied measurement");
-    tick();
-    const int afterData = writes();
+    const auto afterData = checkpoint();
     const auto destination = temp.filePath("explicit-save");
     const bool manualSave = session.saveProjectAs(QUrl::fromLocalFile(destination), false, false);
     need(project->finishExperimentDraft(false), "Cancel returns the project to its committed revision");
+    project->setTitle("Work after Cancel");
     settle(session);
-    tick();
-    const int afterCancel = writes();
-
-    QString recovered;
-    if (web) {
-        for (std::size_t i = 0; i < jobs.size(); ++i) {
-            if (jobs[i].action != "write" || !jobs[i].recovery || !jobs[i].answer) continue;
-            const auto snapshot = temp.filePath(QStringLiteral("kept-%1").arg(qulonglong(i)));
-            recovered = copy(jobs[i].root, snapshot);
-            finish(i, true);
-        }
-    } else {
-        recovered = session.recovery_->project();
-        session.recovery_->before_put_for_test = {};
-    }
-    const auto reopened = edi::load_project(recovered.toStdString(), edi::ProjectLoadMode::Construction);
-    return {{"chooserWrites", afterChooser - starting},
-            {"draftWrites", afterData - afterChooser},
-            {"cancelledWrites", afterCancel - afterData},
+    const auto afterCancel = checkpoint();
+    return {{"before", before},
+            {"chooser", afterChooser},
+            {"loaded", afterData},
             {"manualSave", manualSave || QFileInfo::exists(destination + "/project.edi")},
-            {"names", experimentNames(reopened)},
-            {"title", QString::fromStdString(reopened.metadata.title)}};
+            {"cancelled", afterCancel}};
 }
 
 QJsonObject saveExperimentOrder(const QString& source) {
