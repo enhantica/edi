@@ -5724,6 +5724,8 @@ std::string surface_roughness_refusal(const ExperimentBase& experiment);
 // The range in which a roughness model describes a rough surface, by the parameter's name; nothing for another name. It
 // limits no value: a fit's end and a load name a value outside it.
 std::optional<std::pair<double, double>> surface_roughness_range(std::string_view name);
+// Whether a value is outside that range with the digits it is shown with.
+bool outside_surface_roughness_range(std::string_view name, double value);
 // The highest term order a background type admits, from crysta's table: 5 for `polynomial`, 23 for `chebyshev`,
 // -1 for `line-segment`, which has no terms.
 int background_max_order(const std::string& type);

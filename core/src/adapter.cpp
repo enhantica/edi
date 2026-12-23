@@ -12704,6 +12704,10 @@ std::optional<std::pair<double, double>> surface_roughness_range(std::string_vie
     return crysta::surface_roughness_range(name);
 }
 
+bool outside_surface_roughness_range(std::string_view name, double value) {
+    return crysta::outside_surface_roughness_range(name, value);
+}
+
 std::vector<std::string> extinction_type_tokens() {
     return crysta::file_tokens(crysta::TokenField::ExtinctionType, crysta::BeamModeEnum::ConstantWavelength);
 }

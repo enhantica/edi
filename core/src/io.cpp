@@ -7451,7 +7451,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         // A roughness coefficient has no enforced range, only the one its model is meant for.
         if (entry.category != "surface_roughness") continue;
         if (const auto usual = surface_roughness_range(entry.name);
-            usual && (value < usual->first || value > usual->second)) {
+            usual && outside_surface_roughness_range(entry.name, value)) {
             std::ostringstream message;
             message.imbue(std::locale::classic());
             message << edi_name_of(entry) << " = " << value << " is outside the range [" << usual->first << ", "
