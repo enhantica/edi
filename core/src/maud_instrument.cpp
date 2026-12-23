@@ -144,38 +144,52 @@ struct MaudBlockReader {
 
     explicit MaudBlockReader(const Source& source) : file(source) {}
 
+    void record_error(const std::string& what, std::size_t line);
+    void block_error(std::string what, std::size_t line);
+    void close_loop();
+    void close_item();
     std::vector<MaudBlock> read();
 };
 
+// A loop's values fill whole rows: a short last row gives no value to the columns it lacks.
+// Each record of the instrument is whole, or the instrument is refused when chosen: never a value dropped.
+void MaudBlockReader::record_error(const std::string& what, std::size_t line) {
+    auto& out = block.instruments;
+    if (inside && out.back().error.empty()) {
+        out.back().error = what;
+        out.back().error_line = line;
+    }
+}
+
+void MaudBlockReader::close_loop() {
+    if (in_loop && loop_tags.empty() && loop_column > 0) {
+        record_error("a loop has values and no column names", loop_line);
+    } else if (in_loop && loop_tags.empty()) {
+        record_error("a loop names no columns", loop_line);
+    } else if (in_loop && !loop_tags.empty() && loop_column == 0) {
+        record_error("the loop of " + loop_tags.front() + " has no values", loop_line);
+    } else if (in_loop && !loop_tags.empty() && loop_column % loop_tags.size() != 0) {
+        record_error("the loop of " + loop_tags.front() + " has " + std::to_string(loop_column) +
+                         " values, which do not fill its " + std::to_string(loop_tags.size()) + " columns",
+                     loop_line);
+    }
+    in_loop = false;
+}
+
+// An item tag followed by another tag, a loop or a block has no value.
+void MaudBlockReader::close_item() {
+    if (!pending.empty()) record_error(pending + " has no value", pending_line);
+    pending.clear();
+}
+
+void MaudBlockReader::block_error(std::string what, std::size_t line) {
+    if (!block.error.empty()) return;
+    block.error = std::move(what);
+    block.error_line = line;
+}
+
 std::vector<MaudBlock> MaudBlockReader::read() {
     auto& out = block.instruments;
-    // A loop's values fill whole rows: a short last row gives no value to the columns it lacks.
-    // Each record of the instrument is whole, or the instrument is refused when chosen: never a value dropped.
-    const auto record_error = [&](const std::string& what, std::size_t line) {
-        if (inside && out.back().error.empty()) {
-            out.back().error = what;
-            out.back().error_line = line;
-        }
-    };
-    const auto close_loop = [&]() {
-        if (in_loop && loop_tags.empty() && loop_column > 0) {
-            record_error("a loop has values and no column names", loop_line);
-        } else if (in_loop && loop_tags.empty()) {
-            record_error("a loop names no columns", loop_line);
-        } else if (in_loop && !loop_tags.empty() && loop_column == 0) {
-            record_error("the loop of " + loop_tags.front() + " has no values", loop_line);
-        } else if (in_loop && !loop_tags.empty() && loop_column % loop_tags.size() != 0) {
-            record_error("the loop of " + loop_tags.front() + " has " + std::to_string(loop_column) +
-                             " values, which do not fill its " + std::to_string(loop_tags.size()) + " columns",
-                         loop_line);
-        }
-        in_loop = false;
-    };
-    // An item tag followed by another tag, a loop or a block has no value.
-    const auto close_item = [&]() {
-        if (!pending.empty()) record_error(pending + " has no value", pending_line);
-        pending.clear();
-    };
     // A name is declared once in an instrument, as an item or as one loop column: a second declaration (a column
     // named twice, two loops of one name, an item and a loop of one name) is the source's error once the
     // instrument reads that name. A column's rows are many values under one declaration, and the measured scans a
@@ -195,11 +209,6 @@ std::vector<MaudBlock> MaudBlockReader::read() {
         if (!inside || open.size() <= instrument_depth) return tag;
         if (tag != "_riet_par_2-theta_offset" && tag != "_inst_ang_calibration_coeff") return tag;
         return tag + "@" + top().name;
-    };
-    const auto block_error = [&](std::string what, std::size_t line) {
-        if (!block.error.empty()) return;
-        block.error = std::move(what);
-        block.error_line = line;
     };
     const auto finish_block = [&](std::size_t end, std::string_view boundary) {
         close_loop();
