@@ -1410,6 +1410,24 @@ void CopilotSession::messageChunk(Thread& thread, const QString& session, const 
     emit textDelta(session, open.turn, open.messageId, delta);
 }
 
+void CopilotSession::thoughtChunk(Thread& thread, const QString& session, const QString& messageId,
+                                  const QJsonObject& content) {
+    const auto generation = process_.generation();
+    if (content.value(QStringLiteral("type")).toString() != QStringLiteral("text")) return;
+    flushMessage(thread);
+    if (process_.generation() != generation) return;
+    auto& open = threads_[session];
+    if (!open.thoughtId.isEmpty() && !messageId.isEmpty() && messageId != open.thoughtId) {
+        flushThought(open);
+        if (process_.generation() != generation) return;
+    }
+    auto& current = threads_[session];
+    if (current.thoughtId.isEmpty())
+        current.thoughtId =
+            messageId.isEmpty() ? QStringLiteral("%1-r%2").arg(current.turn).arg(++current.items) : messageId;
+    current.thoughtText += content.value(QStringLiteral("text")).toString();
+}
+
 void CopilotSession::sessionUpdate(const QJsonObject& params) {
     const auto session = params.value(QStringLiteral("sessionId")).toString();
     const auto update = params.value(QStringLiteral("update")).toObject();
@@ -1454,19 +1472,7 @@ void CopilotSession::sessionUpdate(const QJsonObject& params) {
         return;
     }
     if (kind == QStringLiteral("agent_thought_chunk")) {
-        if (content.value(QStringLiteral("type")).toString() != QStringLiteral("text")) return;
-        flushMessage(thread);
-        if (process_.generation() != generation) return;
-        auto& open = threads_[session];
-        if (!open.thoughtId.isEmpty() && !messageId.isEmpty() && messageId != open.thoughtId) {
-            flushThought(open);
-            if (process_.generation() != generation) return;
-        }
-        auto& current = threads_[session];
-        if (current.thoughtId.isEmpty())
-            current.thoughtId =
-                messageId.isEmpty() ? QStringLiteral("%1-r%2").arg(current.turn).arg(++current.items) : messageId;
-        current.thoughtText += content.value(QStringLiteral("text")).toString();
+        thoughtChunk(thread, session, messageId, content);
         return;
     }
     if (kind == QStringLiteral("tool_call") || kind == QStringLiteral("tool_call_update")) {
