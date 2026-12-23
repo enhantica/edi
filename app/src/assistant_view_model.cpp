@@ -8156,6 +8156,18 @@ struct AssistantViewModel::State {
             {"steps_completed",1+(names_applied?1:0)},
             {"message",names_complete?QObject::tr("Background estimated and IDs assigned from positions with separate ordinary Undo steps"):bounded_error(naming_message)}});
     }
+    // Goes on from a shown estimate to the shown naming of its points, under the same action.
+    void native_estimate_show_names() {
+        auto run=native_widget;
+        if(!run || !widget_owned(run))return;
+        const bool unshown=step_unshown();
+        if(unshown)run=widget_renew(run);
+        run->tool="background_names";run->estimate_then_names=true;
+        run->completed_steps=1;run->step_counted=false;run->reveal_steps=0;
+        widget_sequence_retain(run);
+        if(widget_entry_current(run,nullptr)) {if(unshown)widget_click_tab(run);else widget_background_names(run);}
+        else if(widget_owned(run))widget_refuse(run,QObject::tr("Estimate completed; Id from position could not continue under its original owner"));
+    }
     void native_apply_estimate() {
         if(!native_call || !project)return;
         const auto original=*native_call;const QPointer<AssistantViewModel> receiver(&owner);const QPointer<ProjectViewModel> target(project);
@@ -8194,15 +8206,7 @@ struct AssistantViewModel::State {
             // Separate ordinary operations: retain the real Estimate before any
             // next cue/write; cancellation never replays or rolls it back.
             if(show_actions) {
-                auto run=native_widget;
-                if(!run || !widget_owned(run))return;
-                const bool unshown=step_unshown();
-                if(unshown)run=widget_renew(run);
-                run->tool="background_names";run->estimate_then_names=true;
-                run->completed_steps=1;run->step_counted=false;run->reveal_steps=0;
-                widget_sequence_retain(run);
-                if(widget_entry_current(run,nullptr)) {if(unshown)widget_click_tab(run);else widget_background_names(run);}
-                else if(widget_owned(run))widget_refuse(run,QObject::tr("Estimate completed; Id from position could not continue under its original owner"));
+                native_estimate_show_names();
                 return;
             }
             native_estimate_name_points(original,receiver,target,result,owns);
