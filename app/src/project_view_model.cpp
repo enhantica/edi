@@ -4702,6 +4702,20 @@ QString free_scan_folder(const QDir& root, const QString& name) {
     for (int n = 2; root.exists(folder); ++n) folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
     return folder;
 }
+
+// Makes `next` a scan of the files `pattern` finds in `data_dir`, with `first`, the data of `template_file`, as its one
+// experiment.
+void make_scan_of(edi::Project& next, edi::BraggPdExperiment&& first, const std::string& data_dir,
+                  const std::string& pattern, const std::string& template_file) {
+    std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> kept{std::make_shared<edi::BraggPdExperiment>(std::move(first))};
+    next.experiments.assign(std::move(kept));
+    next.adopt_experiments();
+    next.sequential_fit.data_dir = data_dir;
+    next.fitting_mode = "single";  // a single fit until the user switches (the owner, 2026-11-04)
+    next.sequential_fit.file_pattern = pattern;
+    next.sequential_fit.reverse = false;
+    next.sequential_fit.template_file = template_file;
+}
 }  // namespace
 
 bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan,
@@ -4936,14 +4950,8 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                 next.linked_series_serving = 0;  // read whole
             }
             read.experiment.data_member = series->signal;
-            std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> kept{std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment))};
-            next.experiments.assign(std::move(kept));
-            next.adopt_experiments();
-            next.sequential_fit.data_dir = scanFolder.toStdString();
-            next.fitting_mode = "single";  // a single fit until the user switches (the owner, 2026-11-04)
-            next.sequential_fit.file_pattern = "*";
-            next.sequential_fit.reverse = false;
-            next.sequential_fit.template_file = edi::nexus::point_key(*series, 0);
+            make_scan_of(next, std::move(read.experiment), scanFolder.toStdString(), "*",
+                         edi::nexus::point_key(*series, 0));
         } catch (const std::exception& problem) {
             return refuse(tr("%1 could not be loaded: %2").arg(fileName(files.front()), QString::fromUtf8(problem.what())));
         }
@@ -5190,14 +5198,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             read.experiment.data_digest = link.digest;
             read.experiment.data_bytes = total;
             read.experiment.data_file_count = members.size();
-            std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> kept{std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment))};
-            next.experiments.assign(std::move(kept));
-            next.adopt_experiments();
-            next.sequential_fit.data_dir = scanFolder.toStdString();
-            next.fitting_mode = "single";  // a single fit until the user switches (the owner, 2026-11-04)
-            next.sequential_fit.file_pattern = "*";
-            next.sequential_fit.reverse = false;
-            next.sequential_fit.template_file = members.front().name;
+            make_scan_of(next, std::move(read.experiment), scanFolder.toStdString(), "*", members.front().name);
             next.linked_scan_folder = folder;
             next.linked_scan_folder_hold = folderHold;
         } catch (const std::exception& problem) {
@@ -5238,14 +5239,8 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             attempt.reading(QDir(parent).filePath(names.front()));
             auto read = readDataFile(source, first, first, false);
             attempt.read();
-            std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> kept{std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment))};
-            next.experiments.assign(std::move(kept));
-            next.adopt_experiments();
-            next.sequential_fit.data_dir = declared_folder(project.path, parent).toStdString();
-            next.fitting_mode = "single";  // a single fit until the user switches (the owner, 2026-11-04)
-            next.sequential_fit.file_pattern = pattern.toStdString();
-            next.sequential_fit.reverse = false;
-            next.sequential_fit.template_file = names.front().toStdString();
+            make_scan_of(next, std::move(read.experiment), declared_folder(project.path, parent).toStdString(), pattern.toStdString(),
+                         names.front().toStdString());
         } catch (const std::exception& problem) {
             return refuse(tr("%1 could not be loaded: %2").arg(names.front(), QString::fromUtf8(problem.what())));
         }
@@ -5318,14 +5313,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         attempt.read();
         gsas.add(read, fileName(files.front()));
         gsas.bin_counts = gsas.bin_counts || converted;
-        std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> loaded{std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment))};
-        next.experiments.assign(std::move(loaded));
-        next.adopt_experiments();
-        next.sequential_fit.data_dir = folder.toStdString();
-        next.fitting_mode = "single";  // a single fit until the user switches (the owner, 2026-11-04)
-        next.sequential_fit.file_pattern = "*";
-        next.sequential_fit.reverse = false;
-        next.sequential_fit.template_file = names.front().toStdString();
+        make_scan_of(next, std::move(read.experiment), folder.toStdString(), "*", names.front().toStdString());
         if (next.path.empty()) next.scan_data_root = directory.toStdString();
     } catch (const std::exception& problem) {
         return refuse(tr("%1 could not be loaded: %2").arg(names.front(), QString::fromUtf8(problem.what())));
