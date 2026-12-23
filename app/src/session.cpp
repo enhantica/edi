@@ -617,10 +617,7 @@ bool Session::openProjectAt(const QUrl& location, const QString& example) {
             target->workIn(QString::fromStdString(target->project().scan_data_root));
             if(!current())return false;
             archive_location_ = given.absoluteFilePath();
-            emit projectLocationChanged();if(!current())return false;
-            emit needsSaveAsChanged();if(!current())return false;
-            emit locationTextChanged();if(!current())return false;
-            emit projectDirectoryUsed(archive_location_);if(!current())return false;
+            if(!announcePlace(archive_location_,current))return false;
         } else {
             setOpenedArchive(given.fileName());
         }
