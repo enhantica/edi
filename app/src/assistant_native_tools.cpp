@@ -696,6 +696,16 @@ std::vector<edi::assistant::detail::NativeAliasInput> relation_aliases(const Arr
     }
     return aliases;
 }
+std::vector<edi::assistant::detail::NativeConstraintInput> relation_constraints(const Array& rows) {
+    std::vector<edi::assistant::detail::NativeConstraintInput> constraints;
+    for (const auto& value : rows) {
+        if (!value.isObject()) throw std::invalid_argument("Invalid native constraint row");
+        const auto row = value.toObject(); shape(row, {"id", "expression", "enabled"});
+        if (!row.value("enabled").isBool()) throw std::invalid_argument("Native constraint enabled must be boolean");
+        constraints.push_back({relation_text(row, "id", edi::assistant::Limits::id_bytes), relation_text(row, "expression", std::nullopt), row.value("enabled").toBool()});
+    }
+    return constraints;
+}
 } // namespace
 std::optional<edi::Edit> assistant_native_edit(edi::Project& project, const QString& name, const Object& args, std::vector<std::pair<std::string, bool>>& beforeFlags) {
     assistant_native_arguments(name, args);
@@ -703,14 +713,8 @@ std::optional<edi::Edit> assistant_native_edit(edi::Project& project, const QStr
         const auto aliasValue = args.value("aliases"), constraintValue = args.value("constraints");
         if (!aliasValue.isArray() || !constraintValue.isArray() || (aliasValue.toArray().isEmpty() && constraintValue.toArray().isEmpty()))
             throw std::invalid_argument("Invalid native relation batch");
-        std::vector<edi::assistant::detail::NativeConstraintInput> constraints;
         const auto aliases = relation_aliases(aliasValue.toArray());
-        for (const auto& value : constraintValue.toArray()) {
-            if (!value.isObject()) throw std::invalid_argument("Invalid native constraint row");
-            const auto row = value.toObject(); shape(row, {"id", "expression", "enabled"});
-            if (!row.value("enabled").isBool()) throw std::invalid_argument("Native constraint enabled must be boolean");
-            constraints.push_back({relation_text(row, "id", edi::assistant::Limits::id_bytes), relation_text(row, "expression", std::nullopt), row.value("enabled").toBool()});
-        }
+        const auto constraints = relation_constraints(constraintValue.toArray());
         return edi::assistant::detail::prepare_relation_append(project, aliases, constraints);
     }
     if (name != "set_parameters" && name != "set_free") return {};
