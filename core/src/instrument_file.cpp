@@ -868,6 +868,32 @@ std::string bank_text(const CifDocument& doc, const std::string& source, const C
     return out;
 }
 
+// A data block's framed text, after the items the file gives before its first block.
+std::string block_text(const CifDocument& doc, const CifBlock& block) {
+    const std::string preamble = doc.framed.substr(0, doc.blocks.front().begin);
+    return preamble + doc.framed.substr(block.begin, block.end - block.begin);
+}
+
+// Which data blocks describe an instrument, and which of these are MAUD's.
+struct BlockKinds {
+    std::vector<bool> maud, instrument;
+    std::size_t native = 0, instruments = 0;
+};
+
+BlockKinds block_kinds(const CifDocument& doc) {
+    BlockKinds kinds;
+    // Each block is told MAUD's or edi's by its own text: a MAUD block never hides a native one beside it.
+    for (const CifBlock& block : doc.blocks) {
+        kinds.maud.push_back(is_maud_instrument(block_text(doc, block)));
+        kinds.instrument.push_back(kinds.maud.back() || describes_instrument(block.names));
+    }
+    for (std::size_t k = 0; k < doc.blocks.size(); ++k) {
+        if (!kinds.maud[k] && kinds.instrument[k]) ++kinds.native;
+        if (kinds.instrument[k]) ++kinds.instruments;
+    }
+    return kinds;
+}
+
 // A CIF with an instrument block: each data block describing an instrument a bank, read as an experiment of which
 // only the instrument part is taken. A block that does not state the whole resolution, or does not read as one, is
 // refused when chosen; one that does not parse refuses the file only when it is the file's only bank.
@@ -875,28 +901,14 @@ InstrumentFile read_cif(const std::string& path) {
     const std::string source = read_text(path);
     // The file is framed once (frame_cif); discovery and every bank read its typed blocks only.
     const CifDocument doc = frame_cif(source, path);
-    const std::string preamble = doc.blocks.empty() ? std::string() : doc.framed.substr(0, doc.blocks.front().begin);
-    const auto raw_text = [&](const CifBlock& block) {
-        return preamble + doc.framed.substr(block.begin, block.end - block.begin);
-    };
-    // Each block is told MAUD's or edi's by its own text: a MAUD block never hides a native one beside it.
-    std::vector<bool> maud, instrument;
-    for (const CifBlock& block : doc.blocks) {
-        maud.push_back(is_maud_instrument(raw_text(block)));
-        instrument.push_back(maud.back() || describes_instrument(block.names));
-    }
-    std::size_t native = 0, instruments = 0;
-    for (std::size_t k = 0; k < doc.blocks.size(); ++k) {
-        if (!maud[k] && instrument[k]) ++native;
-        if (instrument[k]) ++instruments;
-    }
+    const BlockKinds kinds = block_kinds(doc);
     // Block codes are unique without regard to case (CIF 1.1, and CIF 2.0's canonical caseless matching):
     // `data_PEARL` and `data_pearl` are one code twice, and neither block is a bank, while the other banks stand.
     std::map<std::string, int> code_count;
     for (const CifBlock& block : doc.blocks) ++code_count[unicode_text::caseless(block.code)];
     // MAUD exports its instrument as CIF-like text of its own, its instruments counted over the whole file. It is
     // still a CIF, framed as any other: a block that does not frame, or a code given twice, refuses it.
-    if (native == 0 && is_maud_instrument(doc.framed)) {
+    if (kinds.native == 0 && is_maud_instrument(doc.framed)) {
         for (const CifBlock& block : doc.blocks) {
             if (!block.error.empty()) throw IoError(block.error);
             if (code_count[unicode_text::caseless(block.code)] > 1) {
@@ -911,7 +923,7 @@ InstrumentFile read_cif(const std::string& path) {
     for (std::size_t k = 0; k < doc.blocks.size(); ++k) {
         const CifBlock& block = doc.blocks[k];
         const std::string& name = block.code;
-        if (!instrument[k]) continue;
+        if (!kinds.instrument[k]) continue;
         if (code_count[unicode_text::caseless(name)] > 1) {
             InstrumentBank refused;
             refused.name = name;
@@ -919,14 +931,14 @@ InstrumentFile read_cif(const std::string& path) {
             file.banks.push_back(std::move(refused));
             continue;
         }
-        if (maud[k]) {
+        if (kinds.maud[k]) {
             // A MAUD block beside native ones: its instruments are banks named by the block (and their place in it).
             InstrumentFile part;
             try {
                 if (!block.error.empty()) throw IoError(block.error);
-                part = read_maud_text(path, raw_text(block));
+                part = read_maud_text(path, block_text(doc, block));
             } catch (const std::exception& error) {
-                if (instruments == 1) throw;
+                if (kinds.instruments == 1) throw;
                 InstrumentBank refused;
                 refused.name = name;
                 refused.refusal = error.what();
@@ -1011,7 +1023,7 @@ InstrumentFile read_cif(const std::string& path) {
                 }
             }
         } catch (const std::exception& error) {
-            if (instruments == 1) throw;
+            if (kinds.instruments == 1) throw;
             bank = InstrumentBank{};
             bank.name = name;
             bank.refusal = error.what();
