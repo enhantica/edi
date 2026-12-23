@@ -6223,6 +6223,11 @@
       "category": "_data"
     },
     {
+      "member": "PdDataBase::negative_roughness",
+      "type": "bool",
+      "not_storage": "whether its calculated curve is no pattern of a real surface"
+    },
+    {
       "member": "PdDataBase::epoch",
       "type": "detail::Epoch",
       "part": "the row's identity as a calculation input"
@@ -8296,23 +8301,8 @@
       "not_storage": "a fit report"
     },
     {
-      "member": "FitResultBase::converged",
-      "type": "bool",
-      "not_storage": "a fit report"
-    },
-    {
-      "member": "FitResultBase::stopping_rule",
-      "type": "std::string",
-      "not_storage": "a fit report"
-    },
-    {
-      "member": "FitResultBase::stopping_value",
-      "type": "double",
-      "not_storage": "a fit report"
-    },
-    {
-      "member": "FitResultBase::last_shift_su",
-      "type": "double",
+      "member": "FitResultBase::scan_outcome",
+      "type": "std::shared_ptr<const FitResultBase>",
       "not_storage": "a fit report"
     },
     {
@@ -8373,11 +8363,6 @@
     {
       "member": "FitResultBase::elapsed_ms",
       "type": "double",
-      "not_storage": "a fit report"
-    },
-    {
-      "member": "FitResultBase::status",
-      "type": "FitStatus",
       "not_storage": "a fit report"
     },
     {
