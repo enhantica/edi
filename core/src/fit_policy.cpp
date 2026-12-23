@@ -155,11 +155,21 @@ void write_back(const std::vector<RefinedValue>& refined) {
         // back to absent, not to a measured-looking 0.0. The writer already emits '.' for a
         // disengaged optional and the reader maps '.' back, so absence round-trips as-is.
         item.resolved.target->start_uncertainty = item.resolved.target->uncertainty;
-        item.resolved.target->fitted = true;
         item.resolved.target->value = item.value;
         // An undefined s.u. (crysta's NaN for a singular covariance) leaves it without one.
         item.resolved.target->uncertainty =
             std::isfinite(item.uncertainty) ? std::optional<double>(item.uncertainty) : std::nullopt;
+    }
+}
+
+void publish_fitted(Project& project, const std::set<const Parameter*>& population) {
+    const auto mark = [&population](Parameter& parameter) {
+        const bool fitted = population.contains(&parameter);
+        if (parameter.fitted.get() != fitted) parameter.fitted = fitted;
+    };
+    for (const NamedSlot& slot : named_slots(project)) mark(*slot.parameter);
+    for (const auto& experiment : project.experiments) {
+        for (const auto& row : experiment->extracted_intensities) mark(row->f_squared);
     }
 }
 
@@ -218,6 +228,13 @@ std::vector<std::string> translated(const std::vector<std::string>& listed, cons
     return out;
 }
 
+// The extracted intensities a bank took with their flags from the copy that was fitted.
+void insert_fitted_rows(std::set<const Parameter*>& population, const ExperimentBase& experiment) {
+    for (const auto& row : experiment.extracted_intensities) {
+        if (row->f_squared.fitted.get()) population.insert(&row->f_squared);
+    }
+}
+
 // A fit of a mixed project leaves the simulations out. It runs on a copy holding only the measured
 // experiments; every parameter it wrote (value, uncertainty, fit start) is copied back by its place in the model,
 // the paths it reports are translated to the project's own, its fit records are copied by experiment name, and the
@@ -265,6 +282,7 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
         };
     }
     FitResultBase result = fit(measured, forward);
+    std::set<const Parameter*> population;
     for (const ParameterEntry& entry : sources) {
         const auto found = by_key.find(key_of(entry));
         if (found == by_key.end() || found->second->parameter == nullptr || entry.parameter == nullptr) {
@@ -279,7 +297,7 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
         target.uncertainty = source.uncertainty.get();
         target.start_value = source.start_value.get();
         target.start_uncertainty = source.start_uncertainty.get();
-        target.fitted = source.fitted.get();
+        if (source.fitted.get()) population.insert(&target);
     }
     result.values = translated(result.values, paths);
     result.uncertainty = translated(result.uncertainty, paths);
@@ -299,10 +317,12 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
                 copy_fit_share(*target, *source);
                 copy_extracted_intensities(*target, *source);  // the rows a Le Bail or Pawley fit left
                 target->extracted_intensities_before_fit = source->extracted_intensities_before_fit;  // for Undo
+                insert_fitted_rows(population, *target);
                 record_fitted_background(*target);  // the fitted values are its background now (ADR-0040)
             }
         }
     }
+    detail::publish_fitted(project, population);
     project.refresh_calculated_pattern();
     return result;
 }
@@ -808,6 +828,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     std::string stopped;
     bool converged_so_far = true;
     std::string message;
+    std::set<const Parameter*> population;  // the union of the fits': a bank left out was not fitted now
     for (One& one : fits) {
         if (one.held) {
             const FitFigures own = held_figures(*one.held);
@@ -844,7 +865,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             target.uncertainty = source.uncertainty.get();
             target.start_value = source.start_value.get();
             target.start_uncertainty = source.start_uncertainty.get();
-            target.fitted = source.fitted.get();
+            if (source.fitted.get()) population.insert(&target);
         }
         const BraggPdExperiment& fitted = one.copy.experiment();
         for (const auto& target : project.experiments) {
@@ -852,6 +873,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
                 copy_fit_share(*target, fitted);
                 copy_extracted_intensities(*target, fitted);  // the rows a Le Bail or Pawley fit left
                 target->extracted_intensities_before_fit = fitted.extracted_intensities_before_fit;  // for Undo
+                insert_fitted_rows(population, *target);
                 record_fitted_background(*target);
             } else if (only) {
                 clear_fit_share(*target);  // the recorded fit is this experiment's alone
@@ -865,6 +887,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             alone.undetermined_columns = translated(alone.undetermined_columns, one.paths);
             alone.zero_jacobian_columns = translated(alone.zero_jacobian_columns, one.paths);
             project.fit_result = one.copy.fit_result;
+            detail::publish_fitted(project, population);
             project.refresh_calculated_pattern(DueEstimates::Defer);  // no other experiment's background changes
             return alone;
         }
@@ -997,6 +1020,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         record.prof_wr_factor = combined.rwp;
     }
     project.fit_result = std::move(record);
+    detail::publish_fitted(project, population);
     project.refresh_calculated_pattern(DueEstimates::Defer);  // the model the record describes
     return combined;
 }

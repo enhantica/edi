@@ -4124,7 +4124,6 @@ void rebalance_positional_fit_state(Structure& s) {
                         // Its own prior state is still intact — snapshot it, then land.
                         p.start_value = p.value;
                         p.start_uncertainty = p.uncertainty;
-                        p.fitted = true;
                         p.uncertainty = fitted_esd;
                     }
                     // designated == representative: write_back already did both.
@@ -4145,7 +4144,6 @@ void rebalance_positional_fit_state(Structure& s) {
                     p.uncertainty = p.start_uncertainty;
                     p.start_value.reset();
                     p.start_uncertainty.reset();
-                    p.fitted = false;
                 }
             }
         }
@@ -14692,7 +14690,6 @@ void adopt_extracted_intensities(Project& project, const crysta::Project& conver
                     (held.value.get() != was || held.uncertainty.get() != was_su)) {
                     held.start_value = was;
                     held.start_uncertainty = was_su;
-                    held.fitted = held.free.get();
                 }
             }
             continue;
@@ -14750,16 +14747,18 @@ void publish_fit_state(Project& project, crysta::Project& converted, const std::
     for (const detail::RefinedValue& item : refined) {
         fitted.insert(item.resolved.target);
     }
-    // Only this fit's parameters are the last fit's: write_back marked them, an earlier fit's mark goes.
-    for (const NamedSlot& slot : named_slots(project)) {
-        if (slot.parameter->fitted.get() && !fitted.contains(slot.parameter)) {
-            slot.parameter->fitted = false;
-        }
-    }
     // The extracted rows as the fit left them, with their s.u., before anything walks the model.
     adopt_extracted_intensities(project, converted, true);
     // A shared size or strain term of an experiment's phases is one value again, idle phases included.
     equalize_phase_groups(project);
+    std::set<const Parameter*> population = fitted;
+    for (const auto& experiment : project.experiments) {
+        for (const auto& row : experiment->extracted_intensities) {  // a start here is this fit's
+            if (row->f_squared.free.get() && row->f_squared.start_value.has_value()) {
+                population.insert(&row->f_squared);
+            }
+        }
+    }
     for (const auto& structure : project.structures) {  // every structure (phase)
         rebalance_positional_fit_state(*structure);  // review-9 F1: lossless snapshot hand-off
     }
@@ -14796,6 +14795,7 @@ void publish_fit_state(Project& project, crysta::Project& converted, const std::
             p.start_uncertainty.reset();
         }
     }
+    detail::publish_fitted(project, population);
     // A fit may refine auto-mode points; they are the background now (ADR-0040).
     for (const auto& experiment : project.experiments) {
         record_fitted_background(*experiment);
@@ -16488,6 +16488,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // results.csv is the resume point. A scan fit never writes the template: the model keeps its
         // values and the results are in the results files, which a shown dataset reads.
         if (!result.cancelled) {
+            detail::publish_fitted(*this, {});  // each point's own results row says what its fit refined
             // crysta gives the R factors of the scan's template file when this call fitted it; otherwise there is
             // nothing to record, and an earlier fit's result would be stale. Each file's results are the scan's.
             if (result.series) {

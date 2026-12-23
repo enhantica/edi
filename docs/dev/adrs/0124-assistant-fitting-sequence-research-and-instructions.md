@@ -112,8 +112,10 @@ an estimate is due; it is never fitted to be measured.
   a parameter is never determined under the owner's |value| ≥ 2 s.u. rule (owner records 2026-12-20 17:45 and 19:30).
   Only a parameter the last fit refined reads it. The recorded start does not say so, since a held parameter keeps
   one for Undo, so each `_fit_parameter` row also saves `fitted`, `true` or `false` (`Parameter.fitted` in Python),
-  which follows the start through copies, renames, history and Undo. A file saved without the column shows no mark
-  from its starts until the next fit. Releases 26.19 and 26.20 open a file with the column and drop it when they save.
+  which follows the start through copies, renames, history and Undo. One function sets it, last in every path that
+  publishes a fit: exactly the parameters whose values and uncertainties that result holds. A bank the fit left out has
+  none, a staged fit has the accepted fit's, and a scan sets none on its template. A file saved without the column
+  shows no mark from its starts until the next fit. Releases 26.19 and 26.20 open a file with the column and drop it when they save.
   A scan's dataset reads its own results row (ADR-0026).
 - **Stage checks.** Every value the stage changed, free or driven through a relation (ADR-0024), must be physical:
   scales > 0, Biso ≥ 0, a changed anisotropic tensor positive definite, occupancy in [0, 1], cell lengths > 0 with a
