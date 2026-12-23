@@ -587,9 +587,13 @@ std::string error_report(VerbosityEnum verbosity) {
 }
 
 std::string with_calculated_series(const std::string& text,
-                                   const std::map<std::string, std::pair<std::vector<double>, std::vector<double>>>& series) {
+                                   const std::map<std::string, std::pair<std::vector<double>, std::vector<double>>>& series,
+                                   const std::vector<std::string>& not_physical) {
     std::map<std::string, crysta::CalculatedSeries> blocks;
-    for (const auto& [name, values] : series) blocks[name] = {values.first, values.second};
+    for (const auto& [name, values] : series) {
+        const bool left_out = std::find(not_physical.begin(), not_physical.end(), name) != not_physical.end();
+        blocks[name] = {values.first, values.second, left_out};
+    }
     return crysta::with_calculated_series(text, blocks);
 }
 

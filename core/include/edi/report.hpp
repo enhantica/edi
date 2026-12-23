@@ -221,9 +221,11 @@ std::string scan_summary(int total_files, int ok_count, int fail_count, double c
 std::string progress_report(const IterationRecord& record);
 
 // An experiment file's text with each block's calculated series (block name -> x and intensity), written by crysta as
-// `crysta <dir> calc` writes it: only the series an earlier run wrote is replaced.
+// `crysta <dir> calc` writes it: only the series an earlier run wrote is replaced. The series of a block in
+// `not_physical` is left out, an earlier run's included.
 std::string with_calculated_series(const std::string& text,
-                                   const std::map<std::string, std::pair<std::vector<double>, std::vector<double>>>& series);
+                                   const std::map<std::string, std::pair<std::vector<double>, std::vector<double>>>& series,
+                                   const std::vector<std::string>& not_physical = {});
 
 // The `.cif` file in the experiments folder `folder` that the experiment `block` was read from.
 std::optional<std::string> cif_experiment_file(const std::string& folder, const std::string& block);

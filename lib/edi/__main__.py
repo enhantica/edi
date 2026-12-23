@@ -1642,14 +1642,19 @@ def _write_series(
         ]
         read = {path: path.read_bytes().decode('utf-8') for path in targets if path is not None}
     series: dict[Path, dict[str, tuple]] = {}
+    left_out: dict[Path, list[str]] = {}
     for index, name, values in pending:
         series.setdefault(targets[index], {})[name] = values
+        # The file has no place to say that a pattern is not physical, so it is not written.
+        if blocks[index].data.calculated_not_physical:
+            left_out.setdefault(targets[index], []).append(name)
     # Every document is made before any is written, each replaced whole as project output (edi
     # ADR-0039), as the engine's calc does.
     documents = {
-        path: edi._with_calculated_series(read[path], banks) for path, banks in series.items()
+        path: edi._with_calculated_series(read[path], banks, left_out.get(path, []))
+        for path, banks in series.items()
     }
-    banks = list(series.values())
+    banks = [(values, left_out.get(path, [])) for path, values in series.items()]
     # All of them or none: a refused calc leaves every file as it was.
     if documents:
         _output.write_project_files(
@@ -1657,10 +1662,22 @@ def _write_series(
             list(documents.items()),
             newline='',
             based_on=[read[path] for path in documents] if staged is None else None,
-            rebase=lambda index, current: edi._with_calculated_series(current, banks[index]),
+            rebase=lambda index, current: edi._with_calculated_series(current, *banks[index]),
             check=unchanged if staged is None else None,
         )
     return documents
+
+
+def _name_left_out(blocks: list, pending: list, documents: dict[Path, str]) -> dict[Path, str]:
+    """Name each experiment whose pattern was not written; the documents that hold a new one."""
+    left_out = [name for index, name, _ in pending if blocks[index].data.calculated_not_physical]
+    for name in left_out:
+        print(
+            f"edi calc: the calculated pattern of experiment '{name}' is not physical "
+            '(negative surface roughness factor) and was not written to its file',
+            file=sys.stderr,
+        )
+    return {} if len(left_out) == len(pending) else documents
 
 
 def _calc(
@@ -1715,6 +1732,7 @@ def _calc(
             documents = _write_series(project, blocks, targets, pending, staged, source)
             unchanged()
             _publish(staged, str(args.output))
+    documents = _name_left_out(blocks, pending, documents)
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     verbosity = _VERBOSITY[args.verbosity]
     if getattr(args, 'report', 'machine') == 'human':
