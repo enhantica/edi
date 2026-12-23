@@ -126,6 +126,28 @@ bool copy_local_file(const QUrl& address, const std::string& url, std::uint64_t 
     }
     return true;
 }
+
+// Hands what `reply` holds now to `take`, `total` set to the length its host declares; `stopped` may change with each
+// piece. Of a refusal it counts the page's bytes in `error_page`, and sets `cut` when it ends a page that is too long.
+void drain_reply(QNetworkReply& reply, const TakePiece& take, const bool& stopped, qint64& total, qint64& error_page, bool& cut) {
+    const int status = reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    if (!success(status)) {
+        // An error page is read and dropped, never past its first part: its status decides the answer.
+        error_page += reply.read(kErrorBytes + 1 - std::min(error_page, kErrorBytes)).size();
+        if (error_page > kErrorBytes && !cut) {
+            cut = true;
+            reply.abort();
+        }
+        return;
+    }
+    if (const QVariant declared = reply.header(QNetworkRequest::ContentLengthHeader); declared.isValid())
+        total = declared.toLongLong();
+    while (!stopped && reply.bytesAvailable() > 0)
+        if (!take(reply.read(kChunkBytes))) {
+            reply.abort();
+            return;
+        }
+}
 }  // namespace
 
 edi::online::FileReply download_watched(const std::string& url, const std::string& path, std::uint64_t limit,
@@ -175,25 +197,7 @@ edi::online::FileReply download_watched(const std::string& url, const std::strin
         reply->setReadBufferSize(kChunkBytes);  // Qt holds at most this much before it is drained
         qint64 error_page = 0;
         bool cut = false;
-        const auto drain = [&] {
-            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-            if (!success(status)) {
-                // An error page is read and dropped, never past its first part: its status decides the answer.
-                error_page += reply->read(kErrorBytes + 1 - std::min(error_page, kErrorBytes)).size();
-                if (error_page > kErrorBytes && !cut) {
-                    cut = true;
-                    reply->abort();
-                }
-                return;
-            }
-            if (const QVariant declared = reply->header(QNetworkRequest::ContentLengthHeader); declared.isValid())
-                total = declared.toLongLong();
-            while (!stopped && reply->bytesAvailable() > 0)
-                if (!take(reply->read(kChunkBytes))) {
-                    reply->abort();
-                    return;
-                }
-        };
+        const auto drain = [&] { drain_reply(*reply, take, stopped, total, error_page, cut); };
         QEventLoop loop;
         QObject::connect(reply.get(), &QNetworkReply::readyRead, &loop, drain);
         QObject::connect(reply.get(), &QNetworkReply::finished, &loop, &QEventLoop::quit);
