@@ -290,6 +290,8 @@ class ScanViewModel : public QObject {
     // One file's points into `read`; throws where the pattern cannot be read or has no x range.
     static void readPattern(const std::string& directory, const std::string& file, edi::BeamModeEnum mode,
                             const edi::InstrumentPreset& known, Read& read);
+    // One file's scan value into `read`, or why it has none.
+    static void readValue(const edi::Project& source, const std::string& directory, const std::string& file, Read& read);
     void readNext();
     // A batch's units in the order read, each with whether only its scan value is read (a dataset no view shows,
     // whose value still places the rows).
