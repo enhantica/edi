@@ -8928,7 +8928,7 @@
     {
       "member": "FitResultRecord::fitted_here",
       "type": "bool",
-      "not_storage": "whether a fit of this session wrote the record"
+      "not_storage": "whether the record is of the values the project holds"
     },
     {
       "member": "FitResultRecord::table_row",
@@ -9035,6 +9035,11 @@
       "member": "Project::single_fit_experiment",
       "type": "std::string",
       "category": "project"
+    },
+    {
+      "member": "Project::shown_dataset",
+      "type": "bool",
+      "not_storage": "whether the values shown are a fitted scan dataset"
     },
     {
       "member": "Project::shown_not_physical",

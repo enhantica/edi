@@ -216,6 +216,10 @@ std::vector<std::string> experiment_names(const Project& project, const ScanData
     return names;
 }
 
+constexpr const char* kFitNotPhysical =
+    "The calculated pattern is not physical: its fit has a negative surface roughness factor. "
+    "Correct the surface roughness, fit again and save";
+
 }  // namespace
 
 std::string pattern_csv(const PatternSource& source, std::string_view axis) {
@@ -252,9 +256,7 @@ std::string pattern_axis_name(const Project& project, std::size_t index) {
 std::string shown_pattern_csv(const Project& project, std::size_t index, const PatternSource& source) {
     const ExperimentBase& experiment = *project.experiments[index];
     if (source.calc && fit_not_physical(project, experiment))
-        throw NotPhysicalPattern(
-            "The calculated pattern is not physical: its fit has a negative surface roughness factor. "
-            "Correct the surface roughness, fit again and save");
+        throw NotPhysicalPattern(kFitNotPhysical);
     return pattern_csv(source, axis_name(experiment));
 }
 
@@ -339,6 +341,7 @@ Edit::ScanValues scan_dataset_values(const Project& scan, const ScanResultIndex&
         if (slot.parameter->free.get()) free.insert(slot.unique_name);
     }
     if (row.empty()) return values;
+    values.fitted = true;
     const std::uint64_t digest = scan_row_digest(row);
     values.not_physical = std::any_of(index.rows.begin(), index.rows.end(), [digest](const ScanResultIndex::Row& each) {
         return each.offset >= 0 && each.digest == digest && each.termination == "not_physical";
@@ -616,14 +619,18 @@ void FittedPatternFiles::write(const std::string& name, const std::string& text)
     }
 }
 
-void FittedPatternFiles::fitted(const std::string& dataset, const std::vector<PatternSource>& patterns) {
+void FittedPatternFiles::fitted(std::vector<PatternSource> patterns) { patterns_ = std::move(patterns); }
+
+void FittedPatternFiles::ended(const std::string& dataset, bool not_physical) {
+    const std::vector<PatternSource> patterns = std::exchange(patterns_, {});
     const auto place = places_.find(dataset);
     if (place == places_.end()) return;
     const std::vector<std::string>& names = names_[place->second];
     std::vector<std::string> texts;
-    bool refused = false;
+    bool refused = patterns.empty();  // the dataset could not be fitted: an earlier fit's files are not this one's
     for (std::size_t e = 0; e < names.size() && e < patterns.size() && e < axes_.size(); ++e) {
         try {
+            if (not_physical && patterns[e].calc) throw NotPhysicalPattern(kFitNotPhysical);
             texts.push_back(pattern_csv(patterns[e], axes_[e]));
         } catch (const std::exception& refusal) {
             refused = true;
@@ -640,10 +647,16 @@ void FittedPatternFiles::fitted(const std::string& dataset, const std::vector<Pa
 }
 
 void FittedPatternFiles::remove(const std::string& name) {
-    // What an earlier fit saved under the name; the new file would have replaced it.
+    // What an earlier fit saved under the name, by the same writer; the new file would have replaced it.
+    const fs::path file = fs::path(root_) / kPatternsFolder / name;
     std::error_code error;
-    fs::remove(fs::path(root_) / kPatternsFolder / name, error);
-    if (error && problem_.empty()) problem_ = name + " of an earlier fit could not be removed: " + error.message();
+    const fs::file_status there = fs::symlink_status(file, error);
+    try {
+        if (fs::is_directory(there)) throw std::invalid_argument("it is a folder");
+        if (fs::exists(there)) crysta::output::remove_file(root_, file.string());
+    } catch (const std::exception& refusal) {
+        if (problem_.empty()) problem_ = name + " of an earlier fit could not be removed: " + refusal.what();
+    }
     written_.erase(name);
 }
 

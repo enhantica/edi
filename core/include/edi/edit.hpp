@@ -72,6 +72,7 @@ struct ScanViewValue {
 // them with that outcome.
 struct ScanViewValues {
     std::vector<ScanViewValue> each;
+    bool fitted = false;  // they come from the dataset's results row, not from the template
     bool not_physical = false;
     void push_back(ScanViewValue value) { each.push_back(std::move(value)); }
     auto begin() { return each.begin(); }
@@ -2770,6 +2771,7 @@ class Edit {
         return Edit(Footprint::none(), [&project, &experiment, values = std::move(values), shown, rows] {
             auto prepared = detail::prepare_scan_view(project, experiment, values.each, *shown);
             prepared.commit();
+            project.shown_dataset = values.fitted;
             project.shown_not_physical = values.not_physical;
             put_scan_intensities(project, *rows);
         });
@@ -2797,6 +2799,7 @@ class Edit {
             for (detail::PreparedScanView& point : prepared) {
                 point.commit();
             }
+            project.shown_dataset = values.fitted;
             project.shown_not_physical = values.not_physical;
             put_scan_intensities(project, *rows);
         });

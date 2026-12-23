@@ -134,13 +134,16 @@ void write_pattern_file(const std::string& root, const std::string& folder, cons
                         const std::string& text);
 
 /// Saves the patterns of a running sequential scan fit into `analysis/patterns` of the project at `root`, each file's
-/// pattern as its fit left it (`fitted`), each file replaced whole. A file that cannot be made or written never stops
+/// pattern as its fit left it, each file replaced whole. The patterns of a fitted dataset are handed over with
+/// `fitted` and saved once its row says how its fit ended (`ended`). A dataset that could not be fitted has none, and
+/// what an earlier fit saved for it is removed. A file that cannot be made or written never stops
 /// the fit: the first reason is kept in `problem`. So is each pattern that is refused, with its dataset and experiment;
 /// that dataset then has no file, an older one included, and the others are saved.
 class FittedPatternFiles {
    public:
     FittedPatternFiles(const Project& scan, std::string root);
-    void fitted(const std::string& dataset, const std::vector<PatternSource>& patterns);
+    void fitted(std::vector<PatternSource> patterns);
+    void ended(const std::string& dataset, bool not_physical);
     std::size_t files() const { return written_.size(); }
     std::string problem() const;
 
@@ -148,6 +151,7 @@ class FittedPatternFiles {
     void write(const std::string& name, const std::string& text);
     void remove(const std::string& name);
     std::string root_;
+    std::vector<PatternSource> patterns_;  // the dataset's being saved, until its row is written
     std::vector<std::string> axes_;
     std::vector<std::string> experiments_;
     std::vector<std::vector<std::string>> names_;

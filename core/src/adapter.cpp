@@ -15235,6 +15235,7 @@ void record_fit_result(Project& project, FitResultBase& outcome, std::size_t con
     }
     record.descent = outcome.descent;  // review-1 F3: the descent that produced it
     record.fitted_here = true;
+    project.shown_dataset = project.shown_not_physical = false;  // the values are this fit's now
     const std::size_t pooled = quality.pooled.n_points;
     record.prof_r_factor = factor_over(pooled, quality.pooled.rp);
     record.prof_wr_expected = factor_over(pooled, quality.pooled.rexp);
@@ -15299,9 +15300,9 @@ bool links_structure(const ExperimentBase& experiment, const LinkedStructure& li
 }
 
 bool fit_not_physical(const Project& project, const ExperimentBase& experiment) {
-    if (project.shown_not_physical) return true;
+    if (project.shown_dataset || project.shown_not_physical) return project.shown_not_physical;
     const FitResultRecord& record = project.fit_result;
-    if (record.exit_reason != "not_physical" || is_scan_fitting_mode(effective_fitting_mode(project))) return false;
+    if (record.exit_reason != "not_physical" || !record.fitted_here) return false;
     if (project.fitting_mode != "independent" || project.experiments.size() < 2) return true;
     // Each experiment fitted alone: the message names every one and how it ended.
     return ("; " + record.message).find("; " + experiment.name.value() + ": not_physical") != std::string::npos ||
@@ -15311,7 +15312,7 @@ bool fit_not_physical(const Project& project, const ExperimentBase& experiment) 
 bool take_saved_outcome(const Project& project, FitResultBase& outcome) {
     const FitResultRecord& record = project.fit_result;
     if (record.exit_reason != "not_physical" || outcome.status == FitStatus::NOT_PHYSICAL || outcome.scan_outcome ||
-        is_scan_fitting_mode(effective_fitting_mode(project)))
+        !outcome.values_of.empty() || !record.fitted_here)
         return false;
     FitResultRecord before;
     record_outcome(before, outcome);
@@ -15328,6 +15329,10 @@ bool take_saved_outcome(const Project& project, FitResultBase& outcome) {
         break;
     }
     return true;
+}
+
+std::size_t free_count(const FitResultBase& outcome) {
+    return outcome.n_free > 0 ? outcome.n_free : fitted_columns(outcome);
 }
 
 void record_outcome(FitResultRecord& record, const FitOutcome& outcome) {
@@ -16419,14 +16424,23 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 scan->read_rows.push_back(*pair);
             }
         }
+        // ADR-0145: each fitted pattern of a sequential fit saved as CSV, here, so the app, Python and the command line
+        // save the same files, each from the fit's own result. A parametric fit saves none: its patterns are saved with
+        // Save data after it.
+        const bool parametric = fit_kind(*this) == "parametric";
+        std::optional<FittedPatternFiles> pattern_files;
+        if (sequential_fit.save_patterns && !parametric) pattern_files.emplace(*this, working_root);
         // Each file's event carries its own fit result, so its correlations are crysta's from its covariance, as a
         // single fit's are, over the template project its labels name.
         // Where the termination cell sits in a row: by the header, since derived columns may follow the conditions.
         auto termination_at = std::make_shared<std::optional<std::size_t>>();
         const crysta::FileResultCallback engine_file_result =
-            [file_history, last_file_history, completed_files, scan, &on_file_complete, &cproject,
+            [file_history, last_file_history, completed_files, scan, &on_file_complete, &cproject, &pattern_files,
              termination_at](const std::vector<std::string>& row, const crysta::FitResultBase& file_result) {
                 ++*completed_files;
+                if (pattern_files && !row.empty())
+                    pattern_files->ended(scan_file_name(row[0]),
+                                         file_result.reason == crysta::TerminationReason::NOT_PHYSICAL);
                 std::swap(*last_file_history, *file_history);
                 file_history->clear();
                 std::optional<ScanFileRecord> record = scan_record_from_cells(row);
@@ -16456,12 +16470,6 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                     on_file_complete(*record);
                 }
             };
-        // ADR-0145: each fitted pattern of a sequential fit saved as CSV, here, so the app, Python and the command line
-        // save the same files, each from the fit's own result. A parametric fit saves none: its patterns are saved with
-        // Save data after it.
-        const bool parametric = fit_kind(*this) == "parametric";
-        std::optional<FittedPatternFiles> pattern_files;
-        if (sequential_fit.save_patterns && !parametric) pattern_files.emplace(*this, working_root);
         crysta::FileFittedCallback engine_file_fitted;
         if (on_file_fitted || pattern_files) {
             engine_file_fitted = [this, &on_file_fitted, &pattern_files, parametric](
@@ -16472,7 +16480,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 // The name the file's completion event carries, which the followed pattern is
                 // matched to.
                 const std::string file = scan_file_name(row[0]);
-                if (pattern_files) pattern_files->fitted(file, fitted_scan_patterns(*this, fitted));
+                if (pattern_files) pattern_files->fitted(fitted_scan_patterns(*this, fitted));
                 // A parametric fit's points are shown from its iterations; its solved patterns are only saved.
                 if (on_file_fitted && !parametric)
                     on_file_fitted(file, [this, &fitted] { return fitted_scan_patterns(*this, fitted); });

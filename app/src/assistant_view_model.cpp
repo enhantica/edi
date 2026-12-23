@@ -10427,11 +10427,14 @@ struct AssistantViewModel::State {
                 case edi::FitStatus::SUPERSEDED: status = "superseded"; break;
                 case edi::FitStatus::UNAVAILABLE: break;
             }
-            Object result{{"status", status}, {"adopted", report.adopted()}, {"converged", report.result && report.result->converged},
+            Object result{{"status", status}, {"adopted", report.adopted()}, {"converged", report.result && report.result->whole().converged},
                 {"presentation_complete", presented}};
             // The dataset or experiment the ending belongs to.
             if (report.result && !report.result->whole().where.empty())
                 result["where"] = QString::fromStdString(report.result->whole().where);
+            // The dataset whose values a parametric fit lists.
+            if (report.result && !report.result->whole().values_of.empty())
+                result["values_of"] = QString::fromStdString(report.result->whole().values_of);
             if (report.scan && completed_fit) {
                 const auto& counts = completed_fit->scanCounts();
                 result["scan"] = Object{{"outcome", counts.outcome}, {"files", counts.files}, {"fitted", counts.fitted},

@@ -6227,8 +6227,9 @@ struct FitResultRecord {
     // ADR-0034: a scan's results by file, each made once by that file's fit and shared, never rebuilt or copied. Not
     // saved: a save writes the template's rows above.
     std::map<std::string, std::shared_ptr<const ScanFileResult>> scan_results;
-    // Whether a fit of this session wrote the record for the values the project holds. A record read from a file does
-    // not say so: an older scan's holds its start file's factors. Never persisted.
+    // Whether the record is of the values the project holds: a fit of this session wrote it, or it was read from a
+    // project that declared no scan; an older scan's holds its start file's factors. Set where the record is written
+    // or read, so scan settings changed since do not change it. Never persisted.
     bool fitted_here = false;
     bool held() const { return !result_kind.empty(); }
     // ADR-0018: the row of this object's non-loop categories.
@@ -6238,13 +6239,17 @@ struct FitResultRecord {
 /// Writes how a fit ended into its record: success, exit reason, stopping rule with its values, and the message.
 void record_outcome(FitResultRecord& record, const FitOutcome& outcome);
 
-/// Whether the fit whose values `experiment` holds ended not physical: the shown scan dataset's, else the project's own
-/// fit. A curve or a structure of such a fit goes into no file that cannot say so, whatever its own sign.
+/// Whether the fit whose values `experiment` holds ended not physical: the shown scan dataset's, else the recorded fit
+/// when the record is of the project's values (FitResultRecord::fitted_here). A curve or a structure of such a fit goes
+/// into no file that cannot say so, whatever its own sign.
 bool fit_not_physical(const Project& project, const ExperimentBase& experiment);
 
 /// After a save that recorded the project's fit as not physical because of the values it rounded: `outcome` takes that
 /// ending and keeps its own in `status_before_save`. False when nothing changed.
 bool take_saved_outcome(const Project& project, FitResultBase& outcome);
+
+/// The parameters a fit freed, a Pawley fit's intensity columns and a series' points included; 0 when not known.
+std::size_t free_count(const FitResultBase& outcome);
 
 /// Whether `link`, one of `experiment`'s, names the structure `id`; a link without an id names it when it is the only
 /// one.
@@ -6519,8 +6524,10 @@ class Project : public detail::ProjectAnchor {
     // The experiment the single fitting mode fits in a project of several: the app's shown one, which is refused when it
     // has no measured data. Empty, or a name no experiment has, is the first with measured data. Never persisted.
     std::string single_fit_experiment;
-    // Whether the values shown are a scan dataset's whose fit ended not physical: Edit::scan_view and series_view put
-    // it with the values, and a structure file asks it. Never persisted.
+    // Whether the values shown are a fitted scan dataset's, not the ones the fit record is of, and whether that fit
+    // ended not physical: Edit::scan_view and series_view put both with the values, and an exported curve or structure
+    // asks them. A fit of the project's own values takes them back. Never persisted.
+    bool shown_dataset = false;
     bool shown_not_physical = false;
     // ADR-0130: the verified cache folder of a linked scan's files, set by prepare_scan; the scan's crysta
     // configuration reads its data there (scan_runtime_config) while `_sequential_fit.data_dir` keeps the saved
