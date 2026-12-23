@@ -6787,6 +6787,23 @@ struct AssistantViewModel::State {
         }
         return viewport;
     }
+    // Has the table bring the whole row into its view. False when the step ended there.
+    bool widget_reveal_row(const std::shared_ptr<NativeWidget>& run, const NativeWidget::ParameterEntry* entry,
+        const QPointer<QQuickItem>& wanted, const QPointer<QQuickItem>& wholeRow, QQuickItem* table, QPointer<QQuickItem>& viewport) {
+        const auto receiver=run->receiver;
+        const QPointer<QQuickItem> originalTable(table);
+        const QPointer<QObject> source(table->property("sourceModel").value<QObject*>());
+        bool revealed=false;
+        const bool invoked=QMetaObject::invokeMethod(table,"revealItem",Qt::DirectConnection,
+            Q_RETURN_ARG(bool,revealed),Q_ARG(QQuickItem*,wanted.data()));
+        if(!receiver || receiver->state_.get()!=this || !widget_entry_owned(run,entry))return false;
+        if(!invoked || !revealed || !wanted || !wholeRow || !originalTable || !source ||
+            originalTable->property("sourceModel").value<QObject*>()!=source || !widget_entry_current(run,entry)) {
+            widget_refuse(run,widget_outcome_error);return false;
+        }
+        viewport=widget_cutting_viewport(wholeRow);
+        return true;
+    }
     bool widget_reveal_parameter(const std::shared_ptr<NativeWidget>& run, QQuickItem* field) {
         const auto* entry=widget_parameter_entry(run);
         if (!widget_entry_current(run, entry) || !widget_input || !field || field->window() != run->window ||
@@ -6829,20 +6846,7 @@ struct AssistantViewModel::State {
         if(wanted==field && (!group || !group->property("collapsed").toBool())) {
             const auto [row,table]=widget_row_scope(wanted);
             wholeRow=row;
-            if(row && !widget_full_row_visible(wanted)) {
-                const auto receiver=run->receiver;
-                const QPointer<QQuickItem> originalTable(table);
-                const QPointer<QObject> source(table->property("sourceModel").value<QObject*>());
-                bool revealed=false;
-                const bool invoked=QMetaObject::invokeMethod(table,"revealItem",Qt::DirectConnection,
-                    Q_RETURN_ARG(bool,revealed),Q_ARG(QQuickItem*,wanted.data()));
-                if(!receiver || receiver->state_.get()!=this || !widget_entry_owned(run,entry))return false;
-                if(!invoked || !revealed || !wanted || !wholeRow || !originalTable || !source ||
-                    originalTable->property("sourceModel").value<QObject*>()!=source || !widget_entry_current(run,entry)) {
-                    widget_refuse(run,widget_outcome_error);return false;
-                }
-                viewport=widget_cutting_viewport(wholeRow);
-            }
+            if(row && !widget_full_row_visible(wanted) && !widget_reveal_row(run,entry,wanted,wholeRow,table,viewport))return false;
         }
         if (!viewport && widget_input->usableTarget(*wanted) && (!wholeRow || widget_full_row_visible(wanted))) {
             if (wanted == field) return true;
