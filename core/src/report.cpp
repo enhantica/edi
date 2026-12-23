@@ -1199,6 +1199,22 @@ std::pair<std::string, std::string> value_and_su_cells(const std::string& uid, d
     return {value_cell, su_cell};
 }
 
+// Why a row's s.u. is flagged, one plain line for all its reasons; empty for a row that is not.
+std::string su_reasons(const std::string& path, const std::string& uid, double value, double su,
+                       const ParameterLookup& lookup) {
+    std::string reasons;
+    const crysta::DictionaryItem* item = uid.empty() ? nullptr : crysta::find_dictionary_item(uid);
+    if (item != nullptr && !item->near_zero && std::isfinite(su) && su > 0.0 && std::fabs(su) > std::fabs(value)) {
+        reasons = su_poor_text();
+    }
+    if (const auto parameter = lookup.parameters.find(path); parameter != lookup.parameters.end()) {
+        if (const auto mark = lookup.marks.find(parameter->second); mark != lookup.marks.end() && !mark->second.partner.empty()) {
+            reasons += (reasons.empty() ? "" : "; ") + su_correlated_text(mark->second);
+        }
+    }
+    return reasons;
+}
+
 }  // namespace
 
 std::string parameter_table(const FitResultBase& outcome, const Project* project) {
@@ -1246,16 +1262,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         }
         name_width = std::max(name_width, shown_width(name) + 1);
         path_width = std::max(path_width, shown_width(path) + 1);
-        std::string reasons;
-        const crysta::DictionaryItem* item = uid.empty() ? nullptr : crysta::find_dictionary_item(uid);
-        if (item != nullptr && !item->near_zero && std::isfinite(su) && su > 0.0 && std::fabs(su) > std::fabs(value)) {
-            reasons = su_poor_text();
-        }
-        if (const auto parameter = lookup.parameters.find(path); parameter != lookup.parameters.end()) {
-            if (const auto mark = lookup.marks.find(parameter->second); mark != lookup.marks.end() && !mark->second.partner.empty()) {
-                reasons += (reasons.empty() ? "" : "; ") + su_correlated_text(mark->second);
-            }
-        }
+        const std::string reasons = su_reasons(path, uid, value, su, lookup);
         if (!reasons.empty()) flagged.push_back(std::string(path).append(": ").append(reasons));
         std::string line = in_decimal_range(start) ? number_of(uid, start, 13, variant)
                                                    : padded_left(table_number(start, {}, false), 13);
