@@ -6817,6 +6817,23 @@ struct AssistantViewModel::State {
         if(!receiver || receiver->state_.get()!=this || !widget_entry_owned(run,entry))return;
         widget_resume_later(run,entry,shown_settle_ms);
     }
+    // The whole row lies in the window and in this scrolling area, and nothing around it hides or cuts it.
+    static bool widget_shown_in_viewport(const std::shared_ptr<NativeWidget>& run, const QPointer<QQuickItem>& viewport,
+        const QPointer<QQuickItem>& rowItem) {
+        bool withinViewport=false;
+        const QRectF rowBounds(0,0,rowItem->width(),rowItem->height());
+        const auto scene=rowItem->mapRectToScene(rowBounds);
+        bool reachable=rowBounds.width()>0 && rowBounds.height()>0 && std::isfinite(scene.x()) && std::isfinite(scene.y()) &&
+            std::isfinite(scene.width()) && std::isfinite(scene.height()) &&
+            QRectF(0,0,run->window->width(),run->window->height()).contains(scene);
+        for(auto* a=rowItem.data();reachable && a;a=a->parentItem()) {
+            if(a==viewport)withinViewport=true;
+            if(!a->isVisible() || !a->isEnabled() || a->opacity()<=0 ||
+                (a->clip() && !a->clipRect().contains(rowItem->mapRectToItem(a,rowBounds))))reachable=false;
+        }
+        return reachable && withinViewport &&
+            QRectF(0,0,viewport->width(),viewport->height()).contains(rowItem->mapRectToItem(viewport,rowBounds));
+    }
     bool widget_reveal_parameter(const std::shared_ptr<NativeWidget>& run, QQuickItem* field) {
         const auto* entry=widget_parameter_entry(run);
         if (!widget_entry_current(run, entry) || !widget_input || !field || field->window() != run->window ||
@@ -6945,22 +6962,7 @@ struct AssistantViewModel::State {
                             }
                             if(reachable && wholeRow)reachable=widget_row_scope(original_field).first==wholeRow && widget_full_row_visible(original_field);
                             const QPointer<QQuickItem> rowItem(wholeRow?wholeRow.data():wanted.data());
-                            bool withinViewport=false;
-                            if(reachable) {
-                                const QRectF rowBounds(0,0,rowItem->width(),rowItem->height());
-                                const auto scene=rowItem->mapRectToScene(rowBounds);
-                                reachable=rowBounds.width()>0 && rowBounds.height()>0 && std::isfinite(scene.x()) && std::isfinite(scene.y()) &&
-                                    std::isfinite(scene.width()) && std::isfinite(scene.height()) &&
-                                    QRectF(0,0,run->window->width(),run->window->height()).contains(scene);
-                                for(auto* a=rowItem.data();reachable && a;a=a->parentItem()) {
-                                    if(a==viewport)withinViewport=true;
-                                    if(!a->isVisible() || !a->isEnabled() || a->opacity()<=0 ||
-                                        (a->clip() && !a->clipRect().contains(rowItem->mapRectToItem(a,rowBounds))))reachable=false;
-                                }
-                                reachable=reachable && withinViewport &&
-                                    QRectF(0,0,viewport->width(),viewport->height()).contains(rowItem->mapRectToItem(viewport,rowBounds)) &&
-                                    widget_input->usableTarget(*wanted);
-                            }
+                            if(reachable)reachable=widget_shown_in_viewport(run,viewport,rowItem) && widget_input->usableTarget(*wanted);
                             if(!run->receiver || run->receiver->state_.get()!=this || !widget_entry_owned(run,entry))return;
                             if(!widget_entry_current(run,entry)) {control_failure(run,ControlCause::Superseded);widget_refuse(run,QObject::tr("The visible action owner changed"));return;}
                             reachable=reachable && viewport && original_field && wanted && (!had_group || group) && (!had_row || wholeRow);
