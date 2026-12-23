@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.surface_roughness.project import specimen
+from tests.fixtures.surface_roughness.project import PHYSICAL_REASON, specimen
 from tests.integration.py.assistant_misfit_reference import (
     native_peaks,
     population,
@@ -339,5 +339,51 @@ def test_assistant_scan_settlement_names_both_fits_and_unknown_metrics(tmp_path)
         assert 'rwp' in outcome and outcome['rwp'] is None, (
             'The native assistant reports a null whole-series Rwp when it is unavailable'
         )
+    finally:
+        actor.close()
+
+
+def check_reported_curve_mark(payload):
+    assert payload, 'The assistant replies with the requested calculated-data object'
+    values = json.dumps(payload)
+    marked = payload.get('negative_roughness') is True or PHYSICAL_REASON.search(values)
+    assert marked, 'This calculated-data object carries its own physical qualification'
+
+
+def test_assistant_calculated_data_carries_its_own_physical_mark(tmp_path):
+    def prepare(root):
+        shutil.rmtree(root)
+        specimen(root, 'signed')
+
+    actor = actor_in(tmp_path / 'signed-read-actor', [[]], prepare=prepare)
+    try:
+        (dataset,) = json.loads(actor.last['ui']['context'])['datasets']
+        name = dataset['id']
+        actor.configure_turns([
+            [
+                base.tool_call('inspect_data', 'signed-rows', dataset_id=name, start=0, count=20),
+                base.tool_call(
+                    'inspect_data',
+                    'signed-summary',
+                    dataset_id=name,
+                    start=0,
+                    count=20,
+                    view='summary',
+                    partitions=2,
+                ),
+                base.tool_call('diagnostics', 'signed-misfit'),
+            ]
+        ])
+        send(actor, 1)
+        settled = replies(actor)
+        for label in ('signed-rows', 'signed-summary'):
+            assert settled[label]['success'], f'The named {label} query completes'
+            data = settled[label]['value']['data']
+            assert data['dataset_id'] == name, 'The read refers to the signed experiment'
+            check_reported_curve_mark(data)
+        assert settled['signed-misfit']['success'], 'The native misfit query completes'
+        (misfit,) = settled['signed-misfit']['value']['misfit']
+        assert misfit['dataset_id'] == name, 'The misfit refers to the signed experiment'
+        check_reported_curve_mark(misfit)
     finally:
         actor.close()

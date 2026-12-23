@@ -268,12 +268,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352441
-# inventory_cpp = 262
+# inventory_python = 352443
+# inventory_cpp = 263
 # inventory_measured = 223648
-# inventory_unmeasured = 129055
+# inventory_unmeasured = 129058
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40424
+# inventory_pr_python = 40425
 # The surface roughness cases added nine measured nodes and five declared holes, from serial runs.
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
@@ -340,6 +340,7 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_misfit_math.p
 UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_misfit_math.py::test_quiet_background_excludes_the_half_sigma_boundary
 UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_misfit_math.py::test_reflection_seed_stays_on_the_centres_side_of_an_unsampled_mask
 0.020	tests/integration/app/test_assistant_misfit_math.py::test_weighted_regions_and_background_use_the_same_array_population
+UNMEASURED:matching-test-host-not-built	tests/integration/app/test_assistant_misfit_workflow.py::test_assistant_calculated_data_carries_its_own_physical_mark
 UNMEASURED:matching-test-host-not-built	tests/integration/app/test_assistant_misfit_workflow.py::test_assistant_scan_settlement_names_both_fits_and_unknown_metrics
 UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_misfit_workflow.py::test_data_read_step_names_actual_dataset_and_rows_even_when_clamped
 0.003	tests/integration/app/test_assistant_misfit_workflow.py::test_every_adopted_powder_pattern_summary_matches_original_arrays
@@ -342292,6 +342293,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-as-folder-dirty]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-save-zip-clean]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-save-zip-dirty]
+UNMEASURED:matching-test-host-not-built	tests/system/py/test_project_transactions.py::test_recovery_keeps_original_fit_scope_through_two_opens
 0.970	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-experiments-NotAllowedError]
 0.820	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-experiments-UnknownError]
 0.770	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-structures-NotAllowedError]
@@ -349584,6 +349586,7 @@ UNMEASURED:not-completed-in-this-run	tests/test_threaded_project_lock.py::test_a
 UNMEASURED:scoped-native-replay-without-runner-timing	tests/unit/cpp/test_e04_t9_presentation.cpp::E04-T9 gate 1 every CLI presentation equals crysta's independently loaded categories
 UNMEASURED:scoped-native-replay-without-runner-timing	tests/unit/cpp/test_e04_t9_presentation.cpp::E04-T9 gate 2 independent pixel extrema over corpus and stress measurements
 UNMEASURED:scoped-native-replay-without-runner-timing	tests/unit/cpp/test_e04_t9_worker.cpp::E04-T9 I13a publication is byte-equivalent to the retained direct calculation
+UNMEASURED:matching-test-host-not-built	tests/unit/cpp/test_e11_t5_dev_boundaries.cpp::A declined ordinary assistant trial returns unavailable fit quantities as null
 0.000	tests/unit/cpp/test_online_link_protocol.cpp::GitHub file and folder links pin the resolved commit
 0.000	tests/unit/cpp/test_online_link_protocol.cpp::HTTP folder listing supplies only direct members when no index exists
 0.000	tests/unit/cpp/test_online_link_protocol.cpp::Online block table must bind both saved digests
