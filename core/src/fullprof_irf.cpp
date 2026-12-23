@@ -645,6 +645,20 @@ void check_tof_complete(const Source& file, const TofFields& fields, const Looku
     }
 }
 
+void check_tof_table(const Source& file, const LookupTable& table, bool listed, bool interrupted,
+                     const std::optional<double>& points, std::size_t list_line, std::size_t first_line) {
+    if (listed && table.empty()) file.fail("the look-up table holds no rows", list_line);
+    if (interrupted && !points) {
+        file.fail("the look-up table is broken by a report (D-spacing) and states no count, so where it ends is not "
+                  "stated",
+                  list_line);
+    }
+    if (points && *points != double(table.rows.size())) {
+        file.fail("the look-up table holds " + std::to_string(table.rows.size()) + " rows, not its stated " + number(*points),
+                  first_line);
+    }
+}
+
 Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_t from, std::size_t to, int res) {
     Bank bank;
     TofFields fields;
@@ -757,16 +771,7 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
             file.fail("unsupported directive " + record.word, i);
         }
     }
-    if (listed && table.empty()) file.fail("the look-up table holds no rows", list_line);
-    if (interrupted && !points) {
-        file.fail("the look-up table is broken by a report (D-spacing) and states no count, so where it ends is not "
-                  "stated",
-                  list_line);
-    }
-    if (points && *points != double(table.rows.size())) {
-        file.fail("the look-up table holds " + std::to_string(table.rows.size()) + " rows, not its stated " + number(*points),
-                  first_line);
-    }
+    check_tof_table(file, table, listed, interrupted, points, list_line, first_line);
     check_tof_complete(file, fields, table, res, first_line);
     write_tof_law(file, bank, fields, res, first_line);
     if (!table.empty()) {
