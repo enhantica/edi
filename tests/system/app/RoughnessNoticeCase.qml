@@ -154,6 +154,16 @@ TestCase {
         verify(Probe.appendNotes(SettingsProof.childUrl(mailbox, "earlier.jsonl"),
                                  JSON.stringify({name: dataset.name, outcome: dataset.fitOutcome}) + "\n"),
                "The app records the exact earlier dataset outcome for the reopen check");
+
+        const earlier = Probe.rows(project.datasets);
+        compare(earlier.length, 2, "The original data folder lists both datasets");
+        verify(project.setDataFolder(inputs.replacementData), "The replacement data folder is linked");
+        tryVerify(() => {
+            const rows = Probe.rows(project.datasets);
+            return project.readyForEdit() && rows.length === earlier.length
+                && rows.every((row, index) => row.name === earlier[index].name
+                                             && !row.fitted && row.fitOutcome === "");
+        }, 8000, "Neither identically named dataset in the second folder inherits an earlier fit");
     }
 
     function test_reopen_after_ordinary_fit() {

@@ -136,8 +136,14 @@ def check_dataset_fit_then_project_fit(folder):
     folder.mkdir()
     source = folder / 'dataset-then-project'
     specimen(source, 'mixed-outcome', route='sequential', alternate=0)
+    replacement_data = folder / 'other-data'
+    shutil.copytree(source / 'experiments/scan', replacement_data)
     (folder / 'input.json').write_text(
-        json.dumps({'fitOwnerHandoff': source.as_uri()}), encoding='utf-8'
+        json.dumps({
+            'fitOwnerHandoff': source.as_uri(),
+            'replacementData': str(replacement_data),
+        }),
+        encoding='utf-8',
     )
     (folder / 'earlier.jsonl').touch()
     run_notice_case(folder, 'test_save_single_dataset_fit')
@@ -164,10 +170,12 @@ def check_dataset_fit_then_project_fit(folder):
     assert 'negative-02.xye' not in message, (
         'The subsequent project fit does not save the earlier dataset as its owner'
     )
-    (folder / 'input.json').write_text(
+    reopen = folder / 'reopen'
+    reopen.mkdir()
+    (reopen / 'input.json').write_text(
         json.dumps({'fitOwnerHandoff': source.as_uri(), 'earlier': earlier}), encoding='utf-8'
     )
-    run_notice_case(folder, 'test_reopen_after_ordinary_fit')
+    run_notice_case(reopen, 'test_reopen_after_ordinary_fit')
 
 
 def check_scan_templates_do_not_claim_project_fit(folder):
