@@ -607,6 +607,17 @@ std::string dataset_text(const BraggPdExperiment& experiment, const Background& 
     return set;
 }
 
+// The phases of the pattern, in the project's order.
+std::vector<const Structure*> linked_structures(const Project& project, const BraggPdExperiment& experiment,
+                                                const std::string& name) {
+    std::vector<const Structure*> linked;
+    for (const auto& structure : project.structures) {
+        if (program_export::link_for(experiment, *structure)) linked.push_back(structure.get());
+    }
+    if (linked.empty()) unsupported(name + "no enabled phase");
+    return linked;
+}
+
 Analysis build(Project& project, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with one measured powder pattern and at least one structure");
@@ -640,11 +651,7 @@ Analysis build(Project& project, program_export::Notes& notes) {
 
     const std::string set = dataset_text(experiment, bkg, x, out, points, values);
 
-    std::vector<const Structure*> linked;
-    for (const auto& structure : project.structures) {
-        if (program_export::link_for(experiment, *structure)) linked.push_back(structure.get());
-    }
-    if (linked.empty()) unsupported(name + "no enabled phase");
+    const auto linked = linked_structures(project, experiment, name);
     std::vector<std::string> quantities(linked.size(), "1.0");
     std::string phases;
     for (const Structure* structure : linked) {
