@@ -20339,6 +20339,20 @@ struct AssistantViewModel::State {
         prepared.installed=true;prepared.installed_controller=controller.get();prepared.proof=file_projection();prepared.revision=controller->revision();
         return true;
     }
+    // Tells the new controller which connection it has and which models are available. False: `current` no longer holds.
+    template<class Current>
+    bool announce_connection(const Current& current) {
+        const auto state = generic_mode ? generic_native : object(connection->state());
+        if (!current()) return false;
+        connection_scope = state.value("connection_id").toString();
+        QJsonArray capabilities;
+        for (const auto& row : state.value("models").toArray()) {
+            auto item = row.toObject(); if (item.take("available").toBool()) capabilities.append(item);
+        }
+        if (state.value("status") == "ready") controller->provider_event(json(Object{{"schema", "edi.assistant/1"},
+            {"type", "connection"}, {"connection_id", state.value("connection_id")}, {"status", "ready"}, {"capabilities", capabilities}}));
+        return true;
+    }
 #endif
     bool bind(ProjectViewModel* next, bool managedResult = false, bool preserveNativeSettlement = false, bool ordinaryEmptyCreate = false
 #ifndef __EMSCRIPTEN__
@@ -20513,15 +20527,7 @@ struct AssistantViewModel::State {
 #ifndef __EMSCRIPTEN__
         if(preparedSession && !install_prepared_session(preparedSession))return false;
 
-        const auto state = generic_mode ? generic_native : object(connection->state());
-        if (!current()) return false;
-        connection_scope = state.value("connection_id").toString();
-        QJsonArray capabilities;
-        for (const auto& row : state.value("models").toArray()) {
-            auto item = row.toObject(); if (item.take("available").toBool()) capabilities.append(item);
-        }
-        if (state.value("status") == "ready") controller->provider_event(json(Object{{"schema", "edi.assistant/1"},
-            {"type", "connection"}, {"connection_id", state.value("connection_id")}, {"status", "ready"}, {"capabilities", capabilities}}));
+        if (!announce_connection(current)) return false;
 #endif
         if (!current()) return false;
         controller_project = target; controller_attached = true;
