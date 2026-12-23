@@ -1582,13 +1582,10 @@ ProjectSections find_sections(const Records& record, const Sequence& roots) {
     return out;
 }
 
-}  // namespace
-
-json::Value decode_project(std::string_view bytes, const std::string& filename) {
-    Records record(bytes);
-    const auto roots = record.read();
-    auto [phases, powders, constraints] = find_sections(record, roots);
-    // Histograms another one adds as its fixed background are read with it, not as patterns of their own.
+// Histograms another one adds as its fixed background are read with it, not as patterns of their own: they are
+// taken out of `powders`.
+std::vector<std::pair<std::string, const Sequence*>> take_background_patterns(
+    const Records& record, std::vector<std::pair<std::string, const Sequence*>>& powders) {
     std::vector<std::pair<std::string, const Sequence*>> backgrounds;
     for (const auto& [name, members] : powders) {
         const auto model = background_model(record, entry(record, *members, "Background"));
@@ -1609,6 +1606,16 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
                            [&](const auto& other) { return other.first == item.first; });
     });
     require(!powders.empty(), "expected a measured powder histogram");
+    return backgrounds;
+}
+
+}  // namespace
+
+json::Value decode_project(std::string_view bytes, const std::string& filename) {
+    Records record(bytes);
+    const auto roots = record.read();
+    auto [phases, powders, constraints] = find_sections(record, roots);
+    const auto backgrounds = take_background_patterns(record, powders);
     require(phases->size() <= 129 && powders.size() <= 128, "too many GPX phases or banks");
 
     json::Array structures, experiments;
