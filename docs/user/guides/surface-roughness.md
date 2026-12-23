@@ -37,18 +37,28 @@ In a scan the first pattern can be far from its fit, so take care there:
   With **Pitschke**, free a and b from the start. With **Suortti**, keep a at 0 and free b only: with both free, the fit
   can end near a = 1 and b = 0, where neither changes the pattern.
 
-If a fit with roughness ends at a higher reduced χ² than the one without, or says that it did not converge, do not use
-its a and b. Set them back to 0 and start again as above.
+Use a and b only from a fit that ended successfully. If it says that it did not converge or is not physical, or ends at
+a higher reduced χ² than the fit without roughness, do not use them: start again as above, or from the second start below.
 
-With **Pitschke**, a fit from 0 can also end with a near 0 and b far outside its range of 0 to 0.5. A message then names
-b. This happens when the pattern has peaks at such low angles that the loss turns round there: at a = 0, b has no effect
-yet, and the first step can move a the wrong way. Set a to 0 and b to 0.5, the upper end of its range, fit again and keep
-the result with the lower reduced χ².
+### The second start for Pitschke
+
+With **Pitschke**, a fit from 0 can end with a near 0 and b far outside its range of 0 to 0.3. A message then names b.
+This happens when the pattern has peaks at such low angles that the loss turns round there: at a = 0, b has no effect
+yet, and the first step can move a the wrong way. Starting from 0 again would end the same way. Set a to 0 and b to 0.3,
+the upper end of its range, and fit again.
+
+If both fits ended successfully with a and b in their ranges, keep the one with the lower reduced χ². A low χ² from a
+fit that did not converge, or with values outside the ranges, says nothing.
 
 ## Read the result with care
 
 - Roughness and B iso change the intensities in a similar way. Fit them together only when the pattern reaches low
   angles, and look at their correlation and uncertainties.
+- For a weak loss, fit without roughness. The authors of the Pitschke model found 0.092(9) for b on a rough sample and
+  0.019(160) on a smooth one: a value whose uncertainty is larger than itself.
+- With **Pitschke**, b is the depth of the rough layer over two thirds of the mean particle size. The authors expect less
+  than 0.3 for real powders and found 0.003 to 0.110. A larger b still describes the measured intensities, but not a
+  rough layer.
 - Read a and b together. With **Pitschke**, a near 0 within its uncertainty means no measurable loss, and b then
   describes nothing, however small its uncertainty. With **Suortti**, it is b near 0, or a near 1, that means no loss;
   a near 0 is an ordinary result, and b is still measured there.
@@ -58,7 +68,7 @@ the result with the lower reduced χ².
   The values are kept and the peak is drawn downwards, but a and b do not describe a surface. Set them back to 0 and fit
   as above, or fix one of them at another value.
 - Pitschke's loss is largest at s = 2b and shrinks again below that angle. A message says so when the pattern has peaks
-  there.
+  there. Below s = b the authors call the formula empirical: a and b have no geometrical meaning for such peaks.
 
 ## An example
 
@@ -66,6 +76,17 @@ the result with the lower reduced χ².
 roughness its B iso goes negative; with the Pitschke model it is positive and reduced χ² falls from 3.02 to 2.54. That
 holds for the full pattern, from 20°: fitted from 38°, without the two lowest peaks, B iso of Ce is −0.03(4) Å², which is not
 different from 0.
+
+## Sources
+
+- P. Suortti, *J. Appl. Cryst.* **5** (1972) 325–331, [doi:10.1107/S0021889872009707](https://doi.org/10.1107/S0021889872009707).
+- W. Pitschke, H. Hermann and N. Mattern, *Powder Diffr.* **8** (1993) 74–83,
+  [doi:10.1017/S0885715600017875](https://doi.org/10.1017/S0885715600017875).
+- W. Pitschke, N. Mattern and H. Hermann, *Powder Diffr.* **8** (1993) 223–228,
+  [doi:10.1017/S0885715600019412](https://doi.org/10.1017/S0885715600019412).
+
+Both formulas are written here so that the factor is 1 at 2θ = 180°, and the constant part of the papers' loss goes into
+the scale.
 
 ## In Python and in the project file
 
