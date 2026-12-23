@@ -12390,6 +12390,23 @@ struct AssistantViewModel::State {
         catch(...) {try{retain_failure(QObject::tr("Save raised an unclassified local exception; its write result is unconfirmed."));}catch(...) {}}
         return saved;
     }
+    // Optional navigation proof comes ONLY from this actual committed Save,
+    // never from provider text, a cached activity payload or a guessed path.
+    void native_save_keep_folder(const std::shared_ptr<NativeSave>& task) noexcept {
+        try {
+            const auto& record=task->call.record;const auto& receipt=task->call.receipt;
+            if(task->committed && task->active && record && receipt && !record->retired && !record->discarded &&
+                native_records.value(record->key)==record && record->thread==generic_thread && record->turn==generic_turn &&
+                receipt->generation==generation && receipt->disclosure && receipt->disclosure->account==usage_epoch && project==task->project) {
+                const QFileInfo folder(task->destination);
+                const auto canonical=folder.canonicalFilePath();
+                const auto identity=session_object_identity(canonical);
+                if(folder.isDir() && !folder.isSymLink() && !canonical.isEmpty() && !identity.isEmpty())
+                    record->saved_directory=std::make_shared<const SavedProjectDirectory>(SavedProjectDirectory{
+                        QDir::cleanPath(task->destination),canonical,identity});
+            }
+        }catch(...) {} // Losing optional link presentation never changes factual saved=true.
+    }
     bool native_execute_save(const std::shared_ptr<NativeSave>& task,const QUrl& destination={},bool zip=false,bool copy=false) {
         if(!native_save_current(task)){native_pending_save_cancelled(task);return false;}
         // Check the trial before the Save takes ownership of its publication notifications.
@@ -12427,21 +12444,7 @@ struct AssistantViewModel::State {
             saved?QObject::tr("Project saved."):QObject::tr("Save could not confirm its result. Inspect the current project before repeating.");
         const auto outcome=native_save_outcome(*task,message);
         if(task->call.record){task->call.record->outcome=outcome;task->call.record->outcome_ready=true;}
-        // Optional navigation proof comes ONLY from this actual committed Save,
-        // never from provider text, a cached activity payload or a guessed path.
-        try {
-            const auto& record=task->call.record;const auto& receipt=task->call.receipt;
-            if(task->committed && task->active && record && receipt && !record->retired && !record->discarded &&
-                native_records.value(record->key)==record && record->thread==generic_thread && record->turn==generic_turn &&
-                receipt->generation==generation && receipt->disclosure && receipt->disclosure->account==usage_epoch && project==task->project) {
-                const QFileInfo folder(task->destination);
-                const auto canonical=folder.canonicalFilePath();
-                const auto identity=session_object_identity(canonical);
-                if(folder.isDir() && !folder.isSymLink() && !canonical.isEmpty() && !identity.isEmpty())
-                    record->saved_directory=std::make_shared<const SavedProjectDirectory>(SavedProjectDirectory{
-                        QDir::cleanPath(task->destination),canonical,identity});
-            }
-        }catch(...) {} // Losing optional link presentation never changes factual saved=true.
+        native_save_keep_folder(task);
         end_own_edit(own);
         native_save_finished(task);
         return saved;
