@@ -1053,6 +1053,19 @@ struct AssistantViewModel::State {
                 {"native_settlement","unknown"},{"first_cause",work_report_missing()}}:actualTurn);
         }
     }
+    // Adds the skills and the inputs of one row, each of them once.
+    static void work_add_captures(const Object& row,QJsonArray& capturedSkills,QJsonArray& capturedInputs) {
+        for(const auto& captured:row.value("workSkills").toArray()) {
+            const auto skill=captured.toObject();bool seen=false;
+            for(const auto& previous:capturedSkills){const auto old=previous.toObject();if(old.value("capture_id")==skill.value("capture_id") && old.value("skill_id")==skill.value("skill_id")){seen=true;break;}}
+            if(!seen)capturedSkills.append(skill);
+        }
+        for(const auto& captured:row.value("workInputs").toArray()) {
+            const auto input=captured.toObject();bool seen=false;
+            for(const auto& previous:capturedInputs){const auto old=previous.toObject();if(old.value("file_id")==input.value("file_id") && old.value("generation")==input.value("generation")){seen=true;break;}}
+            if(!seen)capturedInputs.append(input);
+        }
+    }
     AssistantWorkReportSnapshot work_snapshot(quint64) {
         AssistantWorkReportSnapshot snapshot;snapshot.scope=work_reports.scope();snapshot.revision=work_reports.revision();
         const auto counts=work_counts();
@@ -1116,16 +1129,7 @@ struct AssistantViewModel::State {
                 {"attempt_id",attempt.isEmpty()?work_report_missing("not_observed"):work_report_observed(attempt)},
                 {"row",work_public_row(row)},{"work_evidence",supplement.isEmpty()?work_report_missing():work_report_observed(supplement)}};
             evidence.append(item);
-            for(const auto& captured:row.value("workSkills").toArray()) {
-                const auto skill=captured.toObject();bool seen=false;
-                for(const auto& previous:capturedSkills){const auto old=previous.toObject();if(old.value("capture_id")==skill.value("capture_id") && old.value("skill_id")==skill.value("skill_id")){seen=true;break;}}
-                if(!seen)capturedSkills.append(skill);
-            }
-            for(const auto& captured:row.value("workInputs").toArray()) {
-                const auto input=captured.toObject();bool seen=false;
-                for(const auto& previous:capturedInputs){const auto old=previous.toObject();if(old.value("file_id")==input.value("file_id") && old.value("generation")==input.value("generation")){seen=true;break;}}
-                if(!seen)capturedInputs.append(input);
-            }
+            work_add_captures(row,capturedSkills,capturedInputs);
             if(!row.value("workRuntime").toObject().isEmpty())identities["runtime"]=row.value("workRuntime");
             if(row.value("kind")=="user")objectives.append(Object{{"row_id",id},{"attempt_id",item.value("attempt_id")},{"text",row.value("text")}});
             else if(row.value("kind")=="assistant")assessment.append(Object{{"row_id",id},{"text",row.value("text")},
