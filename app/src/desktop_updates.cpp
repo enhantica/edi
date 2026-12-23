@@ -305,6 +305,16 @@ QString notes_text(const QJsonObject& notes, bool preview) {
     }
     return text;
 }
+// Whether a release's date is a day of the calendar, written YYYY-MM-DD.
+bool valid_date(const QString& date) {
+    return QDate::fromString(date, Qt::ISODate).isValid() &&
+           QDate::fromString(date, Qt::ISODate).toString(Qt::ISODate) == date;
+}
+// Whether a release's commit is a whole commit id.
+bool valid_commit(const QString& id) {
+    static const QRegularExpression commit(QStringLiteral("\\A[0-9a-f]{40}\\z"));
+    return commit.match(id).hasMatch();
+}
 }  // namespace
 
 QVariantList release_changes(const QByteArray& content, const QString& current, bool* valid, bool allow_preview) {
@@ -324,10 +334,10 @@ QVariantList release_changes(const QByteArray& content, const QString& current, 
         const QString version = release.value(QStringLiteral("version")).toString();
         const auto key = release_version_key(version);
         const auto date = release.value(QStringLiteral("date")).toString();
-        static const QRegularExpression commit(QStringLiteral("\\A[0-9a-f]{40}\\z"));
         const auto notes = release.value(QStringLiteral("notes")).toObject();
-        if (!key || seen.contains(version) || (!QDate::fromString(date, Qt::ISODate).isValid() || QDate::fromString(date, Qt::ISODate).toString(Qt::ISODate) != date) ||
-            !commit.match(release.value(QStringLiteral("commit")).toString()).hasMatch() || notes.size() != 3) return {};
+        if (!key || seen.contains(version) || !valid_date(date) ||
+            !valid_commit(release.value(QStringLiteral("commit")).toString()) || notes.size() != 3)
+            return {};
         seen.insert(version);
         const QString text = notes_text(notes, preview);
         if (text.isEmpty()) return {};
