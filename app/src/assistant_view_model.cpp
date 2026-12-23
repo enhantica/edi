@@ -11225,6 +11225,21 @@ struct AssistantViewModel::State {
         return !individual_app_action(name) && name != "set_parameters" && name != "set_free" && name != "run_fit" && name != "undo_fit" && name != "add_relations" && name != "edit_relation" && name != "create_cwl_project" && name != "create_project" && name != "show_report" && name != "edit_background" && name != "estimate_background" && name != "save_project" &&
             name != "run_fit_sequence";
     }
+    std::shared_ptr<NativeReceipt> native_inspection_receipt(const std::shared_ptr<NativeReceipt>& original_receipt) const {
+        auto inspection = std::make_shared<NativeReceipt>();
+        inspection->disclosure = original_receipt->disclosure;
+        inspection->objective = original_receipt->objective; inspection->thread = original_receipt->thread;
+        inspection->turn = original_receipt->turn; inspection->sources = original_receipt->sources;
+        inspection->selected_context = original_receipt->selected_context; inspection->selected_hashes = original_receipt->selected_hashes;
+        inspection->project = original_receipt->project; inspection->generation = original_receipt->generation; inspection->serial = original_receipt->serial;
+        if (project) {
+
+            // This overload admits canonical source buffers before growth.
+            inspection->stamps = edi::work_stamps(*project->assistantProject());
+
+        }
+        return inspection;
+    }
     void native_dispatch(const QJsonValue& rpc, const Object& params, const char*& save_stage, const QString& expectedThread, const QString& expectedTurn) {
         const auto publication=file_projection();
         if(account_confirmation_pending){(void)agent->deferServerRequest(rpc,agent->outputGeneration());return;}
@@ -11341,18 +11356,7 @@ struct AssistantViewModel::State {
 
             if (!inspect_current()) return;
 
-            inspection = std::make_shared<NativeReceipt>();
-            inspection->disclosure = original_receipt->disclosure;
-            inspection->objective = original_receipt->objective; inspection->thread = original_receipt->thread;
-            inspection->turn = original_receipt->turn; inspection->sources = original_receipt->sources;
-            inspection->selected_context = original_receipt->selected_context; inspection->selected_hashes = original_receipt->selected_hashes;
-            inspection->project = original_receipt->project; inspection->generation = original_receipt->generation; inspection->serial = original_receipt->serial;
-            if (project) {
-
-                // This overload admits canonical source buffers before growth.
-                inspection->stamps = edi::work_stamps(*project->assistantProject());
-
-            }
+            inspection = native_inspection_receipt(original_receipt);
         }
         if (readonly) {
             auto context = outgoing_context();
