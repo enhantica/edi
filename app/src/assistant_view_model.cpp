@@ -11861,6 +11861,46 @@ struct AssistantViewModel::State {
         }
         else native_finish(false, {{"status", "refused"}, {"adopted", false}, {"message", "The native input recipe or created-project attachment could not be completed; the original project was preserved."}});
     }
+    template<class OriginalCall,class ReleaseOriginal,class EffectCurrent>
+    void native_creation_adopt_new(const std::shared_ptr<NativeCreation>& creation,const QPointer<AssistantViewModel>& receiver,
+                                   NativeAttachment*& installed_attachment,const OriginalCall& original_call,
+                                   const ReleaseOriginal& release_original,const EffectCurrent& effect_current) {
+        auto* session = result_session();
+        const auto current = [this, receiver, creation] { return receiver && receiver->state_.get() == this && native_creation_current(creation); };
+        auto outcome = native_creation_outcome(*creation->candidate);
+        const auto* estimateMember=creation->candidate->project.experiments.empty()?nullptr:creation->candidate->project.experiments[0].get();
+        if(creation->estimate_default && !estimateMember)throw std::runtime_error("The required native Estimate experiment is unavailable before setup adoption");
+        auto nativeModel = session->prepareAssistantNativeModel(std::move(creation->candidate->project), creation->epoch, current);
+        creation->candidate.reset();
+        if (!nativeModel || !current()) throw std::runtime_error("Native creation owner changed before attachment");
+        installed_attachment = prepare_creation_attachment(creation, nativeModel.get(), outcome);
+        const QPointer<ProjectViewModel> created_target(nativeModel.get());
+        bool presented = false;
+        const bool adopted = session->commitAssistantNativeModel(std::move(nativeModel), creation->epoch, current, presented);
+        std::optional<ProjectViewModel::EditOutcome> estimated;
+        if(adopted && creation->estimate_default && effect_current(created_target)) {
+            const auto scope=begin_own_edit();
+            estimated=created_target->estimateBackgroundFor(estimateMember,creation->estimate_outcome.get());
+            if(receiver && receiver->state_.get()==this) {
+                end_own_edit(scope);
+                if(effect_current(created_target) && native_call)native_refresh(*native_call);
+            }
+        }
+        // Session observers can genuinely admit B before returning to A.
+        // A's committed outcome is already owned by A's record; neither
+        // success nor refusal may release or answer B's current owners.
+        release_original();
+        if (original_call()) {
+            if (!adopted) native_finish(false, {{"status", "refused"}, {"adopted", false}, {"message", "The original empty Session changed; no project was replaced."}});
+            else {
+                outcome["presentation_complete"] = presented;
+                const bool complete=!creation->estimate_default || (estimated && estimated->applied && estimated->published);
+                if(estimated)outcome["background_estimate"]=Object{{"applied",estimated->applied},{"published",estimated->published},{"message",bounded_error(estimated->message)}};
+                if(!complete){outcome["status"]="partial";outcome["complete"]=false;outcome["message"]="Setup was applied; the default native Estimate did not complete";}
+                native_finish(complete, outcome);
+            }
+        }
+    }
     void native_creation_finished(const std::shared_ptr<NativeCreation>& creation) noexcept {
         if (!publishing || native_creation != creation) return; // Permanently retired owner, never a replacement's action.
         const QPointer<AssistantViewModel> receiver(&owner);
@@ -11957,41 +11997,7 @@ struct AssistantViewModel::State {
                 release_original();
                 if (original_call()) native_finish(complete, outcome);
             } else {
-                auto* session = result_session();
-                const auto current = [this, receiver, creation] { return receiver && receiver->state_.get() == this && native_creation_current(creation); };
-                auto outcome = native_creation_outcome(*creation->candidate);
-                const auto* estimateMember=creation->candidate->project.experiments.empty()?nullptr:creation->candidate->project.experiments[0].get();
-                if(creation->estimate_default && !estimateMember)throw std::runtime_error("The required native Estimate experiment is unavailable before setup adoption");
-                auto nativeModel = session->prepareAssistantNativeModel(std::move(creation->candidate->project), creation->epoch, current);
-                creation->candidate.reset();
-                if (!nativeModel || !current()) throw std::runtime_error("Native creation owner changed before attachment");
-                installed_attachment = prepare_creation_attachment(creation, nativeModel.get(), outcome);
-                const QPointer<ProjectViewModel> created_target(nativeModel.get());
-                bool presented = false;
-                const bool adopted = session->commitAssistantNativeModel(std::move(nativeModel), creation->epoch, current, presented);
-                std::optional<ProjectViewModel::EditOutcome> estimated;
-                if(adopted && creation->estimate_default && effect_current(created_target)) {
-                    const auto scope=begin_own_edit();
-                    estimated=created_target->estimateBackgroundFor(estimateMember,creation->estimate_outcome.get());
-                    if(receiver && receiver->state_.get()==this) {
-                        end_own_edit(scope);
-                        if(effect_current(created_target) && native_call)native_refresh(*native_call);
-                    }
-                }
-                // Session observers can genuinely admit B before returning to A.
-                // A's committed outcome is already owned by A's record; neither
-                // success nor refusal may release or answer B's current owners.
-                release_original();
-                if (original_call()) {
-                    if (!adopted) native_finish(false, {{"status", "refused"}, {"adopted", false}, {"message", "The original empty Session changed; no project was replaced."}});
-                    else {
-                        outcome["presentation_complete"] = presented;
-                        const bool complete=!creation->estimate_default || (estimated && estimated->applied && estimated->published);
-                        if(estimated)outcome["background_estimate"]=Object{{"applied",estimated->applied},{"published",estimated->published},{"message",bounded_error(estimated->message)}};
-                        if(!complete){outcome["status"]="partial";outcome["complete"]=false;outcome["message"]="Setup was applied; the default native Estimate did not complete";}
-                        native_finish(complete, outcome);
-                    }
-                }
+                native_creation_adopt_new(creation,receiver,installed_attachment,original_call,release_original,effect_current);
             }
         } catch (...) {
             release_original();
