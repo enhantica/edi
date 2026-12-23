@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-22T23:39:01Z
+# measured_utc = 2026-12-23T04:11:07Z
 #
 # Recorded from: serial replay of the matrix checker tests
 # Recorded from: focused collection of shown fit history, recovery and aperture tests
@@ -292,6 +292,8 @@
 #
 # Recorded from: source inventory of staged-fit checks awaiting CI
 #
+# Recorded from: composed edit history cases queued for a focused Linux build
+#
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
 # the contract it is actually governed by, not a number that governs nothing.
@@ -306,9 +308,9 @@
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 352514
-# inventory_cpp = 259
+# inventory_cpp = 261
 # inventory_measured = 223695
-# inventory_unmeasured = 129078
+# inventory_unmeasured = 129080
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 40497
 
@@ -1927,6 +1929,8 @@ UNMEASURED:scoped-native-replay-without-per-case-timing	tests/integration/cpp/te
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The Birmingham ceria calibration transfers to the broadened measurement
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The ILL ceria calibration transfers to the broadened measurement
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The ISIS ceria calibration transfers to the broadened measurement
+UNMEASURED:awaiting-focused-native-build	tests/integration/cpp/test_composed_edit_history.cpp::Undo and Redo entering Manual magnetic reflection mode
+UNMEASURED:awaiting-focused-native-build	tests/integration/cpp/test_composed_edit_history.cpp::Undo and Redo loading a measured pattern with a common scale
 UNMEASURED:over-bound-in-focused-run	tests/integration/cpp/test_d1b_fullprof_modes.cpp::D1B high-temperature mode fit reaches the FullProf summary
 0.370	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories absorption/drop_cylinder_correction
 0.545	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories add_experiments/append_two_nonmeasured_banks

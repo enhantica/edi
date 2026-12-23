@@ -6561,9 +6561,9 @@ NB_MODULE(_edi, m) {
             view.x_max = x_max;
             view.parameters = found_set->second;
             if (x || reference || candidate) {
-                view.comparison = edi::ReportComparison{x.value_or(std::vector<double>{}),
-                                                        reference.value_or(std::vector<double>{}),
-                                                        candidate.value_or(std::vector<double>{}), reference_label,
+                view.comparison = edi::ReportComparison{std::move(x).value_or(std::vector<double>{}),
+                                                        std::move(reference).value_or(std::vector<double>{}),
+                                                        std::move(candidate).value_or(std::vector<double>{}), reference_label,
                                                         candidate_label};
             }
             return edi::report_view_html(model, view,

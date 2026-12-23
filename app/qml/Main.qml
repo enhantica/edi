@@ -868,7 +868,7 @@ EaComponents.ApplicationWindow {
         onActivated: Session.project.undo()
     }
     Shortcut {
-        sequences: [StandardKey.Redo, "Ctrl+Shift+Z"]
+        sequences: [StandardKey.Redo]
         enabled: !window.textFocused && window.undoBlocked === "" && Session.project !== null && Session.project.canRedo
         onActivated: Session.project.redo()
     }

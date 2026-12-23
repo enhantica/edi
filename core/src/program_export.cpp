@@ -20,6 +20,7 @@
 #include "edi/project_import.hpp"
 #include "edi/su_text.hpp"
 #include "identity_bridge.hpp"
+#include "joined_text.hpp"
 
 namespace edi::program_export {
 namespace fs = std::filesystem;
@@ -46,7 +47,7 @@ void require_listed_kinds(const std::string& tag, const fs::path& folder) {
         const std::string name = entry.path().filename().string();
         if (name == "export_notes.txt" || name == "fit_results.txt") continue;
         if (std::find(kinds.begin(), kinds.end(), ascii_lower(entry.path().extension().string())) == kinds.end()) {
-            throw std::logic_error(tag + " export: the file kind of " + name + " is not listed");
+            throw std::logic_error(detail::joined({tag, " export: the file kind of ", name, " is not listed"}));
         }
     }
 }
@@ -218,12 +219,12 @@ void beta_tensors_to_u(Project& project, const std::string& program, bool active
                   std::tuple{&beta_row.adp_13, 0U, 2U}, std::tuple{&beta_row.adp_23, 1U, 2U}}) {
                 const double value = parameter->value.get();
                 if (constraints.tied(*parameter)) {
-                    throw IoError(where + "a constraint uses its β tensor, which " + program +
-                                  " holds as U; use U tensors in the project to export it");
+                    throw IoError(detail::joined({where, "a constraint uses its β tensor, which ", program,
+                        " holds as U; use U tensors in the project to export it"}));
                 }
                 if (cell_moves && value != 0. && !ties.moves(*parameter)) {
-                    throw IoError(where + "its β tensor is fixed while the cell is free, and " + program +
-                                  " holds U, which would then change the β; free the tensor, or fix the cell");
+                    throw IoError(detail::joined({where, "its β tensor is fixed while the cell is free, and ",
+                        program, " holds U, which would then change the β; free the tensor, or fix the cell"}));
                 }
                 equivalent += (i == j ? 1. : 2. * cosine[3 - i - j]) * length[i] * length[j] * value;
                 parameter->value = value / (2. * std::numbers::pi * std::numbers::pi * reciprocal[i] * reciprocal[j]);

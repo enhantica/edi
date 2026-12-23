@@ -2276,7 +2276,7 @@ std::vector<QString> FitViewModel::keepReports(edi::Project& back) const {
         else rows.push_back(*row);
     }
     back.report_files = {};
-    for (edi::ReportFile& row : rows) back.report_files.push_back(std::move(row));
+    for (const edi::ReportFile& row : rows) back.report_files.push_back(row);
     return going;
 }
 
