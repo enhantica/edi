@@ -935,6 +935,58 @@ void add_measured_reflections(ReportExperiment& out, const Project& project, con
     out.categories.push_back(std::move(next));
 }
 
+// The reflections the calculation made, as the reference report lists them, each column by its dictionary format.
+void add_calculated_reflections(ReportExperiment& out, const BraggPdExperiment& experiment) {
+    const PowderReflnDataBase& refln = experiment.refln;
+    if (experiment.computed_current() && refln.size() > 0 && experiment.data.has_value()) {
+        ReportCategory next = category("refln");
+        const char* position_uid = experiment.data->two_theta.has_value() ? "refln.two_theta" : "refln.time_of_flight";
+        // A magnetic structure's |F_M⊥|² and total F² + |F_M⊥|² after F² calc, as the app's Reflections table shows
+        // them: crysta gives both only when some structure is magnetic (edi ADR-0078).
+        const bool magnetic =
+            refln.f_m_perp_squared_calc.size() == refln.size() && refln.f_squared_total_calc.size() == refln.size();
+        next.table.columns = {header("refln.structure_id"),   header("refln.d_spacing"),
+                              header("refln.sin_theta_over_lambda"), header("refln.index_h"),
+                              header("refln.index_k"),        header("refln.index_l"),
+                              header("refln.f_calc"),         header("refln.f_squared_calc")};
+        if (magnetic) {
+            next.table.columns.push_back(header("refln.f_m_perp_squared_calc"));
+            next.table.columns.push_back(header("refln.f_squared_total_calc"));
+        }
+        next.table.columns.push_back(header(position_uid));
+        // ADR-0129: a phase's apparent sizes and strain after the position, when some phase models them.
+        const bool sized = refln.size_lvol.size() == refln.size() && refln.size_larea.size() == refln.size() &&
+                           refln.strain.size() == refln.size();
+        if (sized) {
+            next.table.columns.push_back(header("refln.size_lvol"));
+            next.table.columns.push_back(header("refln.size_larea"));
+            next.table.columns.push_back(header("refln.strain"));
+        }
+        for (std::size_t row = 0; row < refln.size(); ++row) {
+            std::vector<std::string> cells{refln.structure_id[row],
+                                           formatted("refln.d_spacing", refln.d_spacing[row]),
+                                           formatted("refln.sin_theta_over_lambda", refln.sin_theta_over_lambda[row]),
+                                           formatted("refln.index_h", refln.index_h[row]),
+                                           formatted("refln.index_k", refln.index_k[row]),
+                                           formatted("refln.index_l", refln.index_l[row]),
+                                           formatted("refln.f_calc", refln.f_calc[row]),
+                                           formatted("refln.f_squared_calc", refln.f_squared_calc[row])};
+            if (magnetic) {
+                cells.push_back(formatted("refln.f_m_perp_squared_calc", refln.f_m_perp_squared_calc[row]));
+                cells.push_back(formatted("refln.f_squared_total_calc", refln.f_squared_total_calc[row]));
+            }
+            cells.push_back(formatted(position_uid, refln.position[row]));
+            if (sized) {
+                cells.push_back(formatted("refln.size_lvol", refln.size_lvol[row]));
+                cells.push_back(formatted("refln.size_larea", refln.size_larea[row]));
+                cells.push_back(formatted("refln.strain", refln.strain[row]));
+            }
+            next.table.rows.push_back(std::move(cells));
+        }
+        out.categories.push_back(std::move(next));
+    }
+}
+
 // An experiment's categories in its page's order, filled as the page shows them, and its calculated reflections when
 // they describe the model; a loop without rows is left out.
 ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& experiment, const std::string& rule) {
@@ -988,55 +1040,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
         add_measured_reflections(out, project, experiment);
         return out;
     }
-    // The reflections the calculation made, as the reference report lists them, each column by its dictionary format.
-    const PowderReflnDataBase& refln = experiment.refln;
-    if (experiment.computed_current() && refln.size() > 0 && experiment.data.has_value()) {
-        ReportCategory next = category("refln");
-        const char* position_uid = experiment.data->two_theta.has_value() ? "refln.two_theta" : "refln.time_of_flight";
-        // A magnetic structure's |F_M⊥|² and total F² + |F_M⊥|² after F² calc, as the app's Reflections table shows
-        // them: crysta gives both only when some structure is magnetic (edi ADR-0078).
-        const bool magnetic =
-            refln.f_m_perp_squared_calc.size() == refln.size() && refln.f_squared_total_calc.size() == refln.size();
-        next.table.columns = {header("refln.structure_id"),   header("refln.d_spacing"),
-                              header("refln.sin_theta_over_lambda"), header("refln.index_h"),
-                              header("refln.index_k"),        header("refln.index_l"),
-                              header("refln.f_calc"),         header("refln.f_squared_calc")};
-        if (magnetic) {
-            next.table.columns.push_back(header("refln.f_m_perp_squared_calc"));
-            next.table.columns.push_back(header("refln.f_squared_total_calc"));
-        }
-        next.table.columns.push_back(header(position_uid));
-        // ADR-0129: a phase's apparent sizes and strain after the position, when some phase models them.
-        const bool sized = refln.size_lvol.size() == refln.size() && refln.size_larea.size() == refln.size() &&
-                           refln.strain.size() == refln.size();
-        if (sized) {
-            next.table.columns.push_back(header("refln.size_lvol"));
-            next.table.columns.push_back(header("refln.size_larea"));
-            next.table.columns.push_back(header("refln.strain"));
-        }
-        for (std::size_t row = 0; row < refln.size(); ++row) {
-            std::vector<std::string> cells{refln.structure_id[row],
-                                           formatted("refln.d_spacing", refln.d_spacing[row]),
-                                           formatted("refln.sin_theta_over_lambda", refln.sin_theta_over_lambda[row]),
-                                           formatted("refln.index_h", refln.index_h[row]),
-                                           formatted("refln.index_k", refln.index_k[row]),
-                                           formatted("refln.index_l", refln.index_l[row]),
-                                           formatted("refln.f_calc", refln.f_calc[row]),
-                                           formatted("refln.f_squared_calc", refln.f_squared_calc[row])};
-            if (magnetic) {
-                cells.push_back(formatted("refln.f_m_perp_squared_calc", refln.f_m_perp_squared_calc[row]));
-                cells.push_back(formatted("refln.f_squared_total_calc", refln.f_squared_total_calc[row]));
-            }
-            cells.push_back(formatted(position_uid, refln.position[row]));
-            if (sized) {
-                cells.push_back(formatted("refln.size_lvol", refln.size_lvol[row]));
-                cells.push_back(formatted("refln.size_larea", refln.size_larea[row]));
-                cells.push_back(formatted("refln.strain", refln.strain[row]));
-            }
-            next.table.rows.push_back(std::move(cells));
-        }
-        out.categories.push_back(std::move(next));
-    }
+    add_calculated_reflections(out, experiment);
     return out;
 }
 
