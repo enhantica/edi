@@ -1068,6 +1068,20 @@ bool FitViewModel::prepareScanRun() {
     return true;
 }
 
+bool FitViewModel::showScanStarted() {
+    scan_index_refused_ = false;
+    // The job sends the first file's pattern unasked.
+    frame_requested_ = true;
+    frame_shown_ = true;
+    dropHandedFile();
+    setScanRefused(false);
+    if (owner_.retired_) return false;
+    setScanning(true);
+    if (owner_.retired_) return false;
+    setScanCounts(scan_, QString());
+    return !owner_.retired_;
+}
+
 void FitViewModel::showRunStarted(bool scan) {
     if (scan) {
         if (const QString error = owner_.scanAdmitted(); !error.isEmpty() && !owner_.retired_) emit refused(error);
@@ -1079,19 +1093,7 @@ void FitViewModel::showRunStarted(bool scan) {
         emit scanSummaryChanged();
         if (owner_.retired_) return;
     }
-    if (scan) {
-        scan_index_refused_ = false;
-        // The job sends the first file's pattern unasked.
-        frame_requested_ = true;
-        frame_shown_ = true;
-        dropHandedFile();
-        setScanRefused(false);
-        if (owner_.retired_) return;
-        setScanning(true);
-        if (owner_.retired_) return;
-        setScanCounts(scan_, QString());
-        if (owner_.retired_) return;
-    }
+    if (scan && !showScanStarted()) return;
     results_->clear();
     if (owner_.retired_) return;
     // The last run's iterations go before this one's first step shows.

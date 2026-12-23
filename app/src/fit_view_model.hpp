@@ -503,6 +503,8 @@ class FitViewModel : public QObject {
     void dropWaitingPatterns();
     // Readies the scan's results for a run; false when that was refused, with its reason.
     bool prepareScanRun();
+    // The scan part of showRunStarted; false once the project is replaced.
+    bool showScanStarted();
     // The run the job has just taken, in the status bar and the results; it ends early once the project is replaced.
     void showRunStarted(bool scan);
     void startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
