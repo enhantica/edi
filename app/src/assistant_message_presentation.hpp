@@ -45,6 +45,20 @@ inline QString activityOutcomeKey(const QString& state) {
         : state == "refused" || state == "declined" ? QStringLiteral("refused")
         : state == "interrupted" ? QStringLiteral("stopped") : QStringLiteral("notConverged");
 }
+inline QString activityExplanation(const ActivityInput& in, const QString& state) {
+    // Native explanation precedence also applies to a command's corroborated state.
+    if (in.nativeOutcomeStatus == "applied_unconfirmed")
+        return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Changes were made, but completion could not be confirmed."));
+    else if (in.nativeOutcomeStatus == "unconfirmed" || state == "unconfirmed")
+        return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "The result could not be confirmed. Inspect the project before continuing."));
+    else if (state == "completed") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Completed"));
+    else if (state == "failed") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Failed"));
+    else if (state == "refused") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Refused"));
+    else if (state == "declined") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Declined"));
+    else if (state == "interrupted") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Stopped"));
+    else if (state == "in_progress") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "In progress"));
+    else return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Result unavailable"));
+}
 inline ActivityPresentation presentActivity(const ActivityInput& in) {
     ActivityPresentation out;
     out.commandActivity = in.kind == "activity" && in.type == "commandExecution";
@@ -90,18 +104,7 @@ inline ActivityPresentation presentActivity(const ActivityInput& in) {
         out.state = in.rowStatus;
     else out.state = QStringLiteral("unconfirmed");
 
-    // Native explanation precedence also applies to a command's corroborated state.
-    if (in.nativeOutcomeStatus == "applied_unconfirmed")
-        out.explanation = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Changes were made, but completion could not be confirmed."));
-    else if (in.nativeOutcomeStatus == "unconfirmed" || out.state == "unconfirmed")
-        out.explanation = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "The result could not be confirmed. Inspect the project before continuing."));
-    else if (out.state == "completed") out.explanation = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Completed"));
-    else if (out.state == "failed") out.explanation = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Failed"));
-    else if (out.state == "refused") out.explanation = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Refused"));
-    else if (out.state == "declined") out.explanation = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Declined"));
-    else if (out.state == "interrupted") out.explanation = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Stopped"));
-    else if (out.state == "in_progress") out.explanation = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "In progress"));
-    else out.explanation = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Result unavailable"));
+    out.explanation = activityExplanation(in, out.state);
     out.outcomeKey = activityOutcomeKey(out.state);
     return out;
 }
