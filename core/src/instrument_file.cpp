@@ -617,12 +617,9 @@ std::string current_tag(const std::string& name, int schema_version) {
     return detail::project_item_spelling(lower(name), schema_version, true).name;
 }
 
-TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std::map<std::string, int>& code_count,
-                       const std::string& where, int schema_version) {
-    if (!block.error.empty()) throw IoError(block.error);
+// The one loop of the block holding `_pd_calib_d_to_tof` fields, or none. Such a field stands nowhere else.
+const CifLoop* calibration_loop(const CifDocument& doc, const CifBlock& block, const std::string& where) {
     const auto fail = [&](const std::string& what) { throw IoError(where + ": " + what); };
-    std::set<std::string> seen;
-    if (const auto duplicate = collect_names(doc, block, seen)) fail(*duplicate + " is given twice");
     for (const CifItem& item : doc.preamble) {
         if (is_diffractogram_id(item.name)) fail("the diffractogram id belongs in a data block (_pd_diffractogram.id)");
         if (is_calibration_field(item.name)) fail(item.name.text + " belongs in the _pd_calib_d_to_tof loop");
@@ -640,6 +637,16 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
         }
         calibration = &loop;
     }
+    return calibration;
+}
+
+TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std::map<std::string, int>& code_count,
+                       const std::string& where, int schema_version) {
+    if (!block.error.empty()) throw IoError(block.error);
+    const auto fail = [&](const std::string& what) { throw IoError(where + ": " + what); };
+    std::set<std::string> seen;
+    if (const auto duplicate = collect_names(doc, block, seen)) fail(*duplicate + " is given twice");
+    const CifLoop* calibration = calibration_loop(doc, block, where);
     const CifToken* local_key = diffractogram_key(block, where);
     const auto membership = dataset_membership(block);
     if (!membership.error.empty()) fail(membership.error);
