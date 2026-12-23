@@ -894,6 +894,45 @@ std::optional<Flag> pattern_flag(json::Value& source, const std::string& name) {
     return pair_flag(member(instrument, key));
 }
 
+// The flag of a value the phase `phase` has in the pattern `source`: its scale, or a size or strain term.
+std::optional<Flag> phase_link_flag(json::Value& source, const json::Value& phase, const std::string& name) {
+    const auto p = static_cast<std::size_t>(phase.number("phase"));
+    auto& links = std::get<json::Array>(member(source, "links").data);
+    const auto link = std::find_if(links.begin(), links.end(), [&](const json::Value& l) {
+        return static_cast<std::size_t>(l.at("phase_index").number("phase index")) == p;
+    });
+    if (link == links.end()) return std::nullopt;
+    if (name == "Scale") return pair_flag(member(*link, "phase_scale"));
+    for (const auto& [kind, mirror] : {std::pair{"Size", "size_refine"}, std::pair{"Mustrain", "strain_refine"}}) {
+        const std::string prefix = std::string(kind) + ";";
+        if (!name.starts_with(prefix)) continue;
+        auto& model = member(*link, kind == std::string("Size") ? "size" : "mustrain");
+        const auto suffix = name.substr(prefix.size());
+        json::Value* flag = nullptr;
+        json::Value* also = nullptr;
+        if (suffix == "i" || suffix == "a" || suffix == "mx") {
+            const std::size_t k = suffix == "i" ? 0 : suffix == "a" ? 1 : 2;
+            flag = &std::get<json::Array>(member(model, "refine").data).at(k);
+            if (k == 0) also = &member(*link, mirror);
+        } else {
+            auto& terms = std::get<json::Array>(member(model, "terms_refine").data);
+            if (suffix.empty() || !std::ranges::all_of(suffix, [](char c) { return c >= '0' && c <= '9'; }))
+                return std::nullopt;
+            const auto k = static_cast<std::size_t>(std::stoul(suffix));
+            if (k >= terms.size()) return std::nullopt;
+            flag = &terms[k];
+        }
+        return Flag{[flag] { return flag->boolean("refine flag"); },
+                    [flag, also] {
+                        *flag = false;
+                        if (also != nullptr) *also = false;
+                    },
+                    {},
+                    {}};
+    }
+    return std::nullopt;
+}
+
 // The refine flag of the value `term` names in the bundle's phases and histograms, or none when edi has no place
 // for that value.
 std::optional<Flag> flag_of(const Term& term, json::Array& phases, json::Array& histograms) {
@@ -906,41 +945,7 @@ std::optional<Flag> flag_of(const Term& term, json::Array& phases, json::Array& 
         if (phase.is_null()) {
             return pattern_flag(source, name);
         }
-        const auto p = static_cast<std::size_t>(phase.number("phase"));
-        auto& links = std::get<json::Array>(member(source, "links").data);
-        const auto link = std::find_if(links.begin(), links.end(), [&](const json::Value& l) {
-            return static_cast<std::size_t>(l.at("phase_index").number("phase index")) == p;
-        });
-        if (link == links.end()) return std::nullopt;
-        if (name == "Scale") return pair_flag(member(*link, "phase_scale"));
-        for (const auto& [kind, mirror] : {std::pair{"Size", "size_refine"}, std::pair{"Mustrain", "strain_refine"}}) {
-            const std::string prefix = std::string(kind) + ";";
-            if (!name.starts_with(prefix)) continue;
-            auto& model = member(*link, kind == std::string("Size") ? "size" : "mustrain");
-            const auto suffix = name.substr(prefix.size());
-            json::Value* flag = nullptr;
-            json::Value* also = nullptr;
-            if (suffix == "i" || suffix == "a" || suffix == "mx") {
-                const std::size_t k = suffix == "i" ? 0 : suffix == "a" ? 1 : 2;
-                flag = &std::get<json::Array>(member(model, "refine").data).at(k);
-                if (k == 0) also = &member(*link, mirror);
-            } else {
-                auto& terms = std::get<json::Array>(member(model, "terms_refine").data);
-                if (suffix.empty() || !std::ranges::all_of(suffix, [](char c) { return c >= '0' && c <= '9'; }))
-                    return std::nullopt;
-                const auto k = static_cast<std::size_t>(std::stoul(suffix));
-                if (k >= terms.size()) return std::nullopt;
-                flag = &terms[k];
-            }
-            return Flag{[flag] { return flag->boolean("refine flag"); },
-                        [flag, also] {
-                            *flag = false;
-                            if (also != nullptr) *also = false;
-                        },
-                        {},
-                        {}};
-        }
-        return std::nullopt;
+        return phase_link_flag(source, phase, name);
     }
     const double marked = phase.number("phase");
     auto& structure = phases.at(static_cast<std::size_t>(marked < 0 ? -marked - 1 : marked));
