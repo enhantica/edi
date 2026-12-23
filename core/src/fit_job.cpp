@@ -142,6 +142,32 @@ FitFrame frame_of(Project& preview, const std::map<std::string, double>& values)
     }
     return frame;
 }
+
+// The point starts a scan's fit took with its copy and no longer holds.
+std::vector<std::uint64_t> starts_used(const Project& fitted, const std::vector<std::uint64_t>& starts_before) {
+    std::vector<std::uint64_t> used;
+    std::set<std::uint64_t> left;
+    for (const auto& row : fitted.sequential_fit.starts) left.insert(row->serial);
+    for (const std::uint64_t start : starts_before) {
+        if (!left.contains(start)) used.push_back(start);
+    }
+    return used;
+}
+
+// A joint fit's progress that is not sent on: the same count again, or an unfinished one within 100 ms of the last.
+bool repeats_progress(const std::optional<FitWorkProgress>& last_progress, const FitWorkProgress& progress,
+                      std::chrono::steady_clock::time_point now,
+                      std::chrono::steady_clock::time_point last_delivery) {
+    if (last_progress && progress.stage == last_progress->stage && progress.total == last_progress->total &&
+        progress.done >= last_progress->done) {
+        const bool finished = progress.total != 0 && progress.done == progress.total;
+        if (progress.done == last_progress->done ||
+            (!finished && now - last_delivery < std::chrono::milliseconds(100))) {
+            return true;
+        }
+    }
+    return false;
+}
 }  // namespace
 
 // Shared with the job and the deliveries on their way, so a delivery that arrives after the FitJob is
@@ -236,6 +262,66 @@ struct FitJob::State {
         emit([self] {
             if (self->open && self->hooks.finishing) self->hooks.finishing();
         });
+    }
+
+    // Worker thread: the fit's start, for the owner's `started`. The callback keeps references to its arguments.
+    static PreambleCallback start_sender(const std::shared_ptr<State>& self, const work::Emit& emit) {
+        return [&self, &emit](const FitPreamble& preamble) {
+            // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+            emit([self, preamble] {
+                if (self->open && self->hooks.started) {
+                    self->hooks.started(preamble);
+                }
+            });
+        };
+    }
+
+    // Worker thread: a scan's start, for the owner's `scan_started`. The callback keeps references to its arguments.
+    static ScanStartCallback scan_start_sender(const std::shared_ptr<State>& self, const work::Emit& emit) {
+        return [&self, &emit](const ScanPreamble& preamble) {
+            // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+            emit([self, told = preamble, now = std::chrono::steady_clock::now()]() mutable {
+                if (self->open && self->hooks.scan_started) {
+                    told.started_at = now;
+                    self->hooks.scan_started(told);
+                }
+            });
+        };
+    }
+
+    // Worker thread: an accepted iteration, for the owner's `iterated`, and the frame that follows it. The callback keeps
+    // references to `self`, `emit` and `preview`.
+    static IterationCallback iteration_sender(const std::shared_ptr<State>& self, const work::Emit& emit,
+                                              const std::shared_ptr<Project>& preview, std::uint64_t fit,
+                                              bool offload, bool framed) {
+        return [&self, &emit, &preview, fit, offload, framed](const IterationRecord& record) {
+            // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+            emit([self, record] {
+                if (self->open && self->hooks.iterated) {
+                    self->hooks.iterated(record);
+                }
+            });
+            if (offload && framed && !record.values.empty()) {
+                // NOLINTNEXTLINE(bugprone-exception-escape): as above
+                emit([self, values = record.values, fit] {
+                    if (self->fit_number != fit) return;
+                    self->preview_values = values;  // the newest replaces any still waiting
+                    State::request_preview(self);
+                });
+                return;
+            }
+            if (preview && self->frame_wanted.load(std::memory_order_acquire)) {
+                FitFrame frame = frame_of(*preview, record.values);
+                if (!frame.empty()) {
+                    self->frame_wanted.store(false, std::memory_order_release);
+                    emit([self, frame = std::move(frame)] {
+                        if (self->open && self->hooks.frame) {
+                            self->hooks.frame(frame);
+                        }
+                    });
+                }
+            }
+        };
     }
 
     // Owner thread: the live project takes the fitted copy whole (its values, backgrounds, record and pattern) if nothing
@@ -408,53 +494,10 @@ bool FitJob::start(const Project* scan_template, bool save_patterns) {
                     preview.reset();
                 }
             }
-            const PreambleCallback on_start = [&self, &emit](const FitPreamble& preamble) {
-                // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-                emit([self, preamble] {
-                    if (self->open && self->hooks.started) {
-                        self->hooks.started(preamble);
-                    }
-                });
-            };
-            const IterationCallback on_iteration = [&self, &emit, &preview, fit, offload,
-                                                    framed = self->hooks.frame && !outcome->scan](
-                                                       const IterationRecord& record) {
-                // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-                emit([self, record] {
-                    if (self->open && self->hooks.iterated) {
-                        self->hooks.iterated(record);
-                    }
-                });
-                if (offload && framed && !record.values.empty()) {
-                    // NOLINTNEXTLINE(bugprone-exception-escape): as above
-                    emit([self, values = record.values, fit] {
-                        if (self->fit_number != fit) return;
-                        self->preview_values = values;  // the newest replaces any still waiting
-                        State::request_preview(self);
-                    });
-                    return;
-                }
-                if (preview && self->frame_wanted.load(std::memory_order_acquire)) {
-                    FitFrame frame = frame_of(*preview, record.values);
-                    if (!frame.empty()) {
-                        self->frame_wanted.store(false, std::memory_order_release);
-                        emit([self, frame = std::move(frame)] {
-                            if (self->open && self->hooks.frame) {
-                                self->hooks.frame(frame);
-                            }
-                        });
-                    }
-                }
-            };
-            const ScanStartCallback on_scan_start = [&self, &emit](const ScanPreamble& preamble) {
-                // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-                emit([self, told = preamble, now = std::chrono::steady_clock::now()]() mutable {
-                    if (self->open && self->hooks.scan_started) {
-                        told.started_at = now;
-                        self->hooks.scan_started(told);
-                    }
-                });
-            };
+            const PreambleCallback on_start = State::start_sender(self, emit);
+            const IterationCallback on_iteration =
+                State::iteration_sender(self, emit, preview, fit, offload, self->hooks.frame && !outcome->scan);
+            const ScanStartCallback on_scan_start = State::scan_start_sender(self, emit);
             // A followed file's pattern waits here for its completion event, and goes right after it.
             std::optional<std::pair<std::string, FitFrame>> file_frame;
             FileFittedCallback on_file_fitted;
@@ -602,17 +645,7 @@ bool FitJob::start(const Project* scan_template, bool save_patterns) {
                         unit(progress);
                         if (!self->hooks.work_progress) return;
                         const auto now = std::chrono::steady_clock::now();
-                        if (last_progress && progress.stage == last_progress->stage &&
-                            progress.total == last_progress->total &&
-                            progress.done >= last_progress->done) {
-                            const bool finished =
-                                progress.total != 0 && progress.done == progress.total;
-                            if (progress.done == last_progress->done ||
-                                (!finished &&
-                                 now - last_delivery < std::chrono::milliseconds(100))) {
-                                return;
-                            }
-                        }
+                        if (repeats_progress(last_progress, progress, now, last_delivery)) return;
                         last_progress = progress;
                         last_delivery = now;
                         emit([self, progress] {
@@ -640,13 +673,7 @@ bool FitJob::start(const Project* scan_template, bool save_patterns) {
             }
             self->end_work();
             if (fit_work) self->solver_clock.finish(std::chrono::steady_clock::now());
-            if (outcome->scan) {
-                std::set<std::uint64_t> left;
-                for (const auto& row : snapshot->project.sequential_fit.starts) left.insert(row->serial);
-                for (const std::uint64_t start : starts_before) {
-                    if (!left.contains(start)) outcome->used_starts.push_back(start);
-                }
-            }
+            if (outcome->scan) outcome->used_starts = starts_used(snapshot->project, starts_before);
             return [self, outcome] { State::finish(self, *outcome); };
         });
     return true;
