@@ -1066,12 +1066,8 @@ std::string stopping_text(const FitResultRecord& record) {
     return text;
 }
 
-// The analysis categories: the software, the minimizer, the fitting mode and the fit result (the reference report's
-// subsections). A scan's fit result is its dataset's, with the scan's counts.
-std::vector<ReportCategory> analysis_of(const Project& project, const std::optional<ScanTemplate>& scan, bool fitted) {
-    ReportCategory software{"software", "Software", {}, {}};
-    software.rows = {{"Framework", "edi " + core_version(), ""}, {category_label("calculator"), "crysta", ""}};
-    ReportCategory minimizer = category("minimizer");
+// The minimizer's rows: its type, its iteration limit, its stop rules with their tolerances and its rule for moments.
+void add_minimizer(ReportCategory& minimizer, const Project& project) {
     const std::string descent = current_descent_id(project.descent);
     // "Type" under the Minimizer heading: the item's label repeats the heading.
     minimizer.rows = {{"Type", descent.empty() ? "crysta" : "crysta (" + descent + ")", ""},
@@ -1105,78 +1101,106 @@ std::vector<ReportCategory> analysis_of(const Project& project, const std::optio
             {label("minimizer.moments_near_zero"),
              option_label("minimizer.moments_near_zero", project.minimizer_moments_near_zero), ""});
     }
+}
+
+// The fit result of a scan: its template dataset's row, then the scan's counts.
+void add_scan_result(ReportCategory& result, const ScanTemplate& scan, const ScanResultIndex::Row& row) {
+    result.rows = {{"Dataset", scan.file, ""},
+                   {"Overall status", row.converged ? "Success" : "Failed", ""},
+                   {label("fit_result.iterations"), std::to_string(row.iterations), ""},
+                   {label("fit_result.reduced_chi_square"),
+                    formatted("fit_result.reduced_chi_square", row.reduced_chi_square), ""},
+                   {"Files fitted", std::to_string(scan.fitted) + "/" + std::to_string(scan.files), ""},
+                   {"Converged", std::to_string(scan.converged), ""},
+                   {"Failed", std::to_string(scan.fitted - scan.converged), ""}};
+}
+
+// The status of a project without a fit result to show.
+void add_missing_result(ReportCategory& result, const Project& project) {
+    // A scan's saved run cannot be shown without its files, but it was fitted.
+    const std::string missing = missing_scan_folder(project);
+    std::error_code error;
+    const bool saved = !missing.empty() && std::filesystem::exists(
+                           std::filesystem::path(project.scan_data_root.empty() ? project.path : project.scan_data_root) /
+                               "analysis" / "results.csv", error);
+    result.rows = {{"Overall status", saved ? "Data not found: " + missing : std::string("Not fitted yet"), ""}};
+}
+
+// The R factors of a fit, then each powder experiment's own.
+void add_r_factors(ReportCategory& result, const Project& project, const FitResultRecord& record) {
+    // A single crystal's fit is over F²: crysta records its R(F²) and wR(F²) as the profile pair, which the
+    // dictionary names by the sample form.
+    const bool single_crystal =
+        !project.experiments.empty() &&
+        std::all_of(project.experiments.begin(), project.experiments.end(),
+                    [](const auto& experiment) { return experiment->reflections.has_value(); });
+    const std::string form = single_crystal ? token(SampleFormEnum::SINGLE_CRYSTAL) : std::string();
+    if (single_crystal && record.prof_r_factor) {
+        result.rows.push_back({label("fit_result.prof_r_factor", form),
+                               formatted("fit_result.prof_r_factor", *record.prof_r_factor, form),
+                               units_label("fit_result.prof_r_factor", form)});
+    }
+    if (record.prof_wr_factor) {
+        result.rows.push_back({label("fit_result.prof_wr_factor", form),
+                               formatted("fit_result.prof_wr_factor", *record.prof_wr_factor, form),
+                               units_label("fit_result.prof_wr_factor", form)});
+    }
+    for (const auto& experiment : project.experiments) {
+        if (!single_crystal && experiment->fit_prof_wr_factor.has_value()) {
+            result.rows.push_back(
+                {label("fit_result_bank.prof_wr_factor") + ", " + experiment->name.value(),
+                 formatted("fit_result_bank.prof_wr_factor", *experiment->fit_prof_wr_factor),
+                 units_label("fit_result_bank.prof_wr_factor")});
+        }
+    }
+}
+
+// The fit result of a single or joint fit: its status, its course and its agreement factors.
+void add_fit_result(ReportCategory& result, const Project& project, const FitResultRecord& record) {
+    result.rows = {{"Overall status", status_word(record), ""},
+                   {label("fit_result.fitting_time"), duration_text(record.fitting_time),
+                    units_label("fit_result.fitting_time")},
+                   {label("fit_result.iterations"), std::to_string(record.iterations), ""}};
+    // What stopped the fit, with its value, and the last step's largest shift/s.u..
+    if (!record.stopping_rule.empty()) {
+        result.rows.push_back({label("fit_result.stopping_rule"), stopping_text(record), ""});
+    }
+    if (record.last_shift_su) {
+        result.rows.push_back({label("fit_result.last_shift_su"),
+                               formatted("fit_result.last_shift_su", *record.last_shift_su), ""});
+    }
+    // The starting values the fit moved off zero, in one line instead of console notices (owner record
+    // 2026-11-08).
+    if (!record.start_adjustments.empty()) {
+        std::string joined;
+        for (const std::string& item : record.start_adjustments) joined += (joined.empty() ? "" : "; ") + item;
+        result.rows.push_back({"Starting values adjusted", joined, ""});
+    }
+    // An agreement factor that was not a number is none, and has no row.
+    if (record.reduced_chi_square) {
+        result.rows.push_back({label("fit_result.reduced_chi_square"),
+                               formatted("fit_result.reduced_chi_square", *record.reduced_chi_square), ""});
+    }
+    add_r_factors(result, project, record);
+}
+
+// The analysis categories: the software, the minimizer, the fitting mode and the fit result (the reference report's
+// subsections). A scan's fit result is its dataset's, with the scan's counts.
+std::vector<ReportCategory> analysis_of(const Project& project, const std::optional<ScanTemplate>& scan, bool fitted) {
+    ReportCategory software{"software", "Software", {}, {}};
+    software.rows = {{"Framework", "edi " + core_version(), ""}, {category_label("calculator"), "crysta", ""}};
+    ReportCategory minimizer = category("minimizer");
+    add_minimizer(minimizer, project);
     ReportCategory mode = category("fitting_mode");
     mode.rows = {{label("fitting_mode.type"), fitting_mode_name(project.fitting_mode), ""}};
     ReportCategory result = category("fit_result");
     const FitResultRecord& record = project.fit_result;
     if (scan && scan->row) {
-        const ScanResultIndex::Row& row = *scan->row;
-        result.rows = {{"Dataset", scan->file, ""},
-                       {"Overall status", row.converged ? "Success" : "Failed", ""},
-                       {label("fit_result.iterations"), std::to_string(row.iterations), ""},
-                       {label("fit_result.reduced_chi_square"),
-                        formatted("fit_result.reduced_chi_square", row.reduced_chi_square), ""},
-                       {"Files fitted", std::to_string(scan->fitted) + "/" + std::to_string(scan->files), ""},
-                       {"Converged", std::to_string(scan->converged), ""},
-                       {"Failed", std::to_string(scan->fitted - scan->converged), ""}};
+        add_scan_result(result, *scan, *scan->row);
     } else if (fitted) {
-        result.rows = {{"Overall status", status_word(record), ""},
-                       {label("fit_result.fitting_time"), duration_text(record.fitting_time),
-                        units_label("fit_result.fitting_time")},
-                       {label("fit_result.iterations"), std::to_string(record.iterations), ""}};
-        // What stopped the fit, with its value, and the last step's largest shift/s.u..
-        if (!record.stopping_rule.empty()) {
-            result.rows.push_back({label("fit_result.stopping_rule"), stopping_text(record), ""});
-        }
-        if (record.last_shift_su) {
-            result.rows.push_back({label("fit_result.last_shift_su"),
-                                   formatted("fit_result.last_shift_su", *record.last_shift_su), ""});
-        }
-        // The starting values the fit moved off zero, in one line instead of console notices (owner record
-        // 2026-11-08).
-        if (!record.start_adjustments.empty()) {
-            std::string joined;
-            for (const std::string& item : record.start_adjustments) joined += (joined.empty() ? "" : "; ") + item;
-            result.rows.push_back({"Starting values adjusted", joined, ""});
-        }
-        // An agreement factor that was not a number is none, and has no row.
-        if (record.reduced_chi_square) {
-            result.rows.push_back({label("fit_result.reduced_chi_square"),
-                                   formatted("fit_result.reduced_chi_square", *record.reduced_chi_square), ""});
-        }
-        // A single crystal's fit is over F²: crysta records its R(F²) and wR(F²) as the profile pair, which the
-        // dictionary names by the sample form.
-        const bool single_crystal =
-            !project.experiments.empty() &&
-            std::all_of(project.experiments.begin(), project.experiments.end(),
-                        [](const auto& experiment) { return experiment->reflections.has_value(); });
-        const std::string form = single_crystal ? token(SampleFormEnum::SINGLE_CRYSTAL) : std::string();
-        if (single_crystal && record.prof_r_factor) {
-            result.rows.push_back({label("fit_result.prof_r_factor", form),
-                                   formatted("fit_result.prof_r_factor", *record.prof_r_factor, form),
-                                   units_label("fit_result.prof_r_factor", form)});
-        }
-        if (record.prof_wr_factor) {
-            result.rows.push_back({label("fit_result.prof_wr_factor", form),
-                                   formatted("fit_result.prof_wr_factor", *record.prof_wr_factor, form),
-                                   units_label("fit_result.prof_wr_factor", form)});
-        }
-        for (const auto& experiment : project.experiments) {
-            if (!single_crystal && experiment->fit_prof_wr_factor.has_value()) {
-                result.rows.push_back(
-                    {label("fit_result_bank.prof_wr_factor") + ", " + experiment->name.value(),
-                     formatted("fit_result_bank.prof_wr_factor", *experiment->fit_prof_wr_factor),
-                     units_label("fit_result_bank.prof_wr_factor")});
-            }
-        }
+        add_fit_result(result, project, record);
     } else {
-        // A scan's saved run cannot be shown without its files, but it was fitted.
-        const std::string missing = missing_scan_folder(project);
-        std::error_code error;
-        const bool saved = !missing.empty() && std::filesystem::exists(
-                               std::filesystem::path(project.scan_data_root.empty() ? project.path : project.scan_data_root) /
-                                   "analysis" / "results.csv", error);
-        result.rows = {{"Overall status", saved ? "Data not found: " + missing : std::string("Not fitted yet"), ""}};
+        add_missing_result(result, project);
     }
     // Every key starts with a capital, as every label does: the minimizer's type read "minimizer".
     for (ReportCategory* each : {&software, &minimizer, &mode, &result})
