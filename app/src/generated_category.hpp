@@ -12,6 +12,8 @@
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
 
+#include <string>
+
 #include "block_text.hpp"
 #include "option_list_model.hpp"
 
@@ -124,6 +126,8 @@ class GeneratedCategory : public QObject {
     QVariantMap property_notifications_;
     quint64 notification_publication_ = 0;
     void read();
+    // The options of a selector, made at its first read and kept.
+    OptionListModel* selectorOptions(const std::string& uid);
 
     QPointer<BlockText> source_;
     QString id_;

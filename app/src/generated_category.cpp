@@ -185,6 +185,19 @@ QList<QStringList> shown_rows(const edi::TextCategory& category) {
 
 }  // namespace
 
+OptionListModel* GeneratedCategory::selectorOptions(const std::string& uid) {
+    OptionListModel*& held = options_by_uid_[QString::fromStdString(uid)];
+    if (held == nullptr) {
+        std::vector<std::string> tokens;
+        for (const edi::DisplayOption& option : edi::options(uid)) {
+            tokens.push_back(option.token);
+        }
+        held = new OptionListModel(this);
+        held->setItemOptions(uid, tokens);
+    }
+    return held;
+}
+
 void GeneratedCategory::read() {
     const QPointer<GeneratedCategory> receiver(this);
     // A value is signalled against the one last signalled, once the read is complete and only by the latest read, so
@@ -272,20 +285,7 @@ void GeneratedCategory::read() {
         descriptions_.append(QString::fromStdString(known ? edi::shown_description(uid) : std::string()));
         // The control the dictionary's type asks for: a selector shows its options, as every designed selector does.
         const std::string dtype = edi::item_dtype(uid);
-        OptionListModel* options = nullptr;
-        if (dtype == "enum") {
-            OptionListModel*& held = options_by_uid_[QString::fromStdString(uid)];
-            if (held == nullptr) {
-                std::vector<std::string> tokens;
-                for (const edi::DisplayOption& option : edi::options(uid)) {
-                    tokens.push_back(option.token);
-                }
-                held = new OptionListModel(this);
-                held->setItemOptions(uid, tokens);
-            }
-            options = held;
-        }
-        options_.append(options);
+        options_.append(dtype == "enum" ? selectorOptions(uid) : nullptr);
         kinds_.append(item_kind(uid, dtype, output_));
         if (edi::item_is_set_by_program("_" + uid)) {
             set_by_program_.append(QString::fromStdString(name));
