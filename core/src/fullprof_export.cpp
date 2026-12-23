@@ -1601,6 +1601,19 @@ std::vector<Field> shared_extinction(const Project& project, Codes& codes, bool 
     return extinction;
 }
 
+void write_single_crystal_options(std::ostream& out, const Project& project, const Codes& codes, int job,
+                                  std::size_t neutron_lengths) {
+    out << "COMM " << title_text(project.metadata.title.empty() ? project.metadata.name : project.metadata.title)
+        << "\n! Files => DAT-file: project.int, PCR-file: project\n"
+        << "!Job Npr Nph Nba Nex Nsc Nor Dum Iwg Ilo Ias Res Ste Nre Cry Uni Cor Opt Aut\n"
+        << job << " 0 1 0 0 " << neutron_lengths << " 0 0 0 0 0 0 0 0 1 0 0 0 1\n"
+        << "!Ipr Ppl Ioc Mat Pcr Ls1 Ls2 Ls3 NLI Prf Ins Rpa Sym Hkl Fou Sho Ana\n"
+        << "0 0 1 0 2 0 4 0 0 1 0 0 0 0 0 0 0\n"
+        << "!NCY Eps R_at R_an R_pr R_gl Thmin Step Thmax PSD Sent0\n"
+        << (codes.count() == 0 ? 1 : std::max(1, project.minimizer_max_iterations))
+        << " 0.05 0.2 0.2 0.2 0.2 0 0.1 89.9 0 0\n";
+}
+
 void write_single_crystal(Project& project, const fs::path& folder, Codes& codes) {
     if (project.experiments.size() > 6 || project.structures.size() != 1) {
         unsupported("one FullProf INT file requires one structure and at most six datasets");
@@ -1637,15 +1650,7 @@ void write_single_crystal(Project& project, const fs::path& folder, Codes& codes
     const std::vector<Field> extinction = shared_extinction(project, codes, isotropic, anisotropic);
     const int job = tof ? -1 : xray ? 0 : 1;
     auto out = output_file(folder / "project.pcr");
-    out << "COMM " << title_text(project.metadata.title.empty() ? project.metadata.name : project.metadata.title)
-        << "\n! Files => DAT-file: project.int, PCR-file: project\n"
-        << "!Job Npr Nph Nba Nex Nsc Nor Dum Iwg Ilo Ias Res Ste Nre Cry Uni Cor Opt Aut\n"
-        << job << " 0 1 0 0 " << neutron_lengths.size() << " 0 0 0 0 0 0 0 0 1 0 0 0 1\n"
-        << "!Ipr Ppl Ioc Mat Pcr Ls1 Ls2 Ls3 NLI Prf Ins Rpa Sym Hkl Fou Sho Ana\n"
-        << "0 0 1 0 2 0 4 0 0 1 0 0 0 0 0 0 0\n"
-        << "!NCY Eps R_at R_an R_pr R_gl Thmin Step Thmax PSD Sent0\n"
-        << (codes.count() == 0 ? 1 : std::max(1, project.minimizer_max_iterations))
-        << " 0.05 0.2 0.2 0.2 0.2 0 0.1 89.9 0 0\n";
+    write_single_crystal_options(out, project, codes, job, neutron_lengths.size());
     write_neutron_lengths(out, neutron_lengths, 1);
     out << codes.count() << " !Number of refined parameters\n"
         << "!-------------------------------------------------------------------------------\n"
