@@ -15327,7 +15327,7 @@ void ProjectViewModel::judgeRefusedFit() {
         const std::vector<std::string> widths = edi::fit_width_check(*project_);
         if (std::ranges::any_of(widths, [](const std::string& width) { return width.starts_with("width"); })) {
             judgeFit();
-            registry_->refreshDefiniteness(*project_);
+            registry_->publish(*project_);
         }
     } catch (const std::exception&) {
         return;  // a project the check cannot read: the refusal itself says what is wrong
