@@ -77,6 +77,7 @@ std::string marked_cell(const std::string& su_cell) {
     parameter.su_poor = true;
     edi::ReportModel model;
     model.name = "cells";
+    model.fitted = true;  // without fitted values there is no table
     model.parameters = {parameter};
     edi::ReportView view;
     view.kind = edi::ReportViewKind::FitResults;
