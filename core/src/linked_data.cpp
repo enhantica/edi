@@ -563,6 +563,31 @@ std::vector<std::string> collection_file_addresses(SharedCollection& shared, con
     return addresses;
 }
 
+// One member of the several-file entry `id`.
+MemberReply read_collection_member(SharedCollection& shared, const Transport& transport, const std::string& id,
+                                   const ListedFile& member) {
+    MemberReply reply;
+    const Entry& listed = entry_of(shared, transport, id);
+    const auto file = std::find_if(listed.files.begin(), listed.files.end(), [&](const File& f) {
+        return f.path == member.name || f.path.ends_with("/" + member.name);
+    });
+    if (file == listed.files.end()) {
+        reply.error = "the collection entry does not list it";
+        return reply;
+    }
+    try {
+        // Never more than the saved file list records for it.
+        reply.bytes = read_through(FileRead(*bases_of(shared), *file).at_most(body_bound(member.bytes)), transport);
+        reply.ok = true;
+    } catch (const Unreachable& error) {
+        reply.error = error.what();
+        reply.outage = true;
+    } catch (const std::exception& error) {
+        reply.error = error.what();
+    }
+    return reply;
+}
+
 }  // namespace
 
 CollectionReader collection_reader(const std::vector<std::string>& sources, const Transport& transport) {
@@ -579,26 +604,7 @@ CollectionReader collection_reader(const std::vector<std::string>& sources, cons
         return collection_file_addresses(*shared, transport, id, own);
     };
     reader.member = [shared, transport](const std::string& id, const ListedFile& member) {
-        MemberReply reply;
-        const Entry& listed = entry_of(*shared, transport, id);
-        const auto file = std::find_if(listed.files.begin(), listed.files.end(), [&](const File& f) {
-            return f.path == member.name || f.path.ends_with("/" + member.name);
-        });
-        if (file == listed.files.end()) {
-            reply.error = "the collection entry does not list it";
-            return reply;
-        }
-        try {
-            // Never more than the saved file list records for it.
-            reply.bytes = read_through(FileRead(*bases_of(*shared), *file).at_most(body_bound(member.bytes)), transport);
-            reply.ok = true;
-        } catch (const Unreachable& error) {
-            reply.error = error.what();
-            reply.outage = true;
-        } catch (const std::exception& error) {
-            reply.error = error.what();
-        }
-        return reply;
+        return read_collection_member(*shared, transport, id, member);
     };
     return reader;
 }
