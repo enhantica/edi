@@ -296,6 +296,30 @@ void namedItems(QQuickItem* item, const QString& name, QList<QQuickItem*>& found
         namedItems(child, name, found);
 }
 
+QStringList takeVisibleEditRefusals(QQuickWindow& window) {
+    QStringList messages;
+    for (const QString& name : {QStringLiteral("refusal.dialog"), QStringLiteral("change.error")}) {
+        auto* popup = window.findChild<QObject*>(name);
+        if (!popup || !popup->property("visible").toBool()) continue;
+        if (auto* label = namedItem(window.contentItem(), name + ".message"); label && label->isVisible())
+            messages.append(label->property("text").toString());
+        QMetaObject::invokeMethod(popup, "close");
+    }
+    return messages;
+}
+
+template <typename Action>
+QString shownFitRefusalFailure(QQuickWindow& window, edi_app::Session& session, const Action& act) {
+    QSignalSpy projectNotices(session.project(), &edi_app::ProjectViewModel::refused);
+    QSignalSpy pageNotices(&session, &edi_app::Session::refused);
+    act();
+    const auto messages = takeVisibleEditRefusals(window);
+    const auto deliveries = projectNotices.size() + pageNotices.size();
+    if (deliveries == 1 && messages.size() == 1 && messages.front().contains("Stop")) return {};
+    return QStringLiteral("Expected one visible reason naming Stop, got %1 deliveries and %2 messages [%3]")
+        .arg(deliveries).arg(messages.size()).arg(messages.join(" | "));
+}
+
 // The tooltip gui-components' ToolButton shows on hover: its child with `requested` and `text`.
 QObject* hoverToolTip(QObject* control) {
     for (auto* child : control->findChildren<QObject*>()) {
@@ -6198,10 +6222,11 @@ private slots:
         };
         const double length = 3.8912;  // a value no stage gives: the cell is fitted in a later stage
         QMap<QString, double> atEdit, began;
+        QString aliasRefusalFailure;
         int aliasesBefore = -1;
         bool edited = false;
         QObject observer;
-        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* model = session.project();
             auto* fit = model->fit();
             const auto relationsBefore = model->assistantProject()->aliases.size();
@@ -6218,10 +6243,12 @@ private slots:
                         QVERIFY(item);
                         item->setValue(length);
                     } else {
-                        const auto held = model->assistantProject()->aliases.size();
-                        model->analysis()->aliases()->append();
-                        QCOMPARE(model->assistantProject()->aliases.size(), held);
-                        QVERIFY2(model->lastError().contains("Stop"), qPrintable(model->lastError()));
+                        const auto held = stagedState(*model->assistantProject());
+                        aliasRefusalFailure = shownFitRefusalFailure(window, session, [&] {
+                            model->analysis()->aliases()->append();
+                        });
+                        const auto now = stagedState(*model->assistantProject());
+                        if (now != held) aliasRefusalFailure += " The refused alias changed the project: " + stagedDifference(held, now);
                     }
                     atEdit = values(*model->assistantProject());
                 });
@@ -6241,6 +6268,7 @@ private slots:
         toolAnswers(project, storage.filePath("visible"), tools, true, out, watch, settled, 300000);
         if (QTest::currentTestFailed()) return;
         QCOMPARE(out.size(), 1);
+        QVERIFY2(aliasRefusalFailure.isEmpty(), qPrintable(aliasRefusalFailure));
         qInfo().noquote() << "visible sequence after" << edit << "answered" << QJsonDocument(out.at(0)).toJson(QJsonDocument::Compact).left(600);
         QVERIFY2(edited && !atEdit.isEmpty(), "The user edited the project between stages");
         // Not adopted: the tool does not answer with an adopted, completed sequence.
@@ -6306,9 +6334,12 @@ private slots:
     // Every parameter's value and free flag, and the relations, as one list to compare.
     static QStringList stagedState(edi::Project& project, int precision = 17) {
         QStringList rows;
-        for (const auto& slot : edi::named_slots(project))
-            rows << QStringLiteral("%1 %2 %3").arg(QString::fromStdString(slot.unique_name)).arg(slot.parameter->value.get(), 0, 'g', precision)
-                        .arg(slot.parameter->free.get());
+        for (const auto& slot : edi::named_slots(project)) {
+            const double value = slot.parameter->value.get();
+            const QString text = precision == 17 ? QString::fromStdString(edi::edit_text(value))
+                                                 : QStringLiteral("%1").arg(value, 0, 'g', precision);
+            rows << QStringLiteral("%1 %2 %3").arg(QString::fromStdString(slot.unique_name), text).arg(slot.parameter->free.get());
+        }
         for (const auto& alias : project.aliases)
             rows << QString::fromStdString("alias " + std::string(alias->id.value()) + " " + std::string(alias->parameter_unique_name.value()));
         for (const auto& rule : project.constraints)
@@ -6434,7 +6465,7 @@ private slots:
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
                                            {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
-        QStringList before, after, undone, again;
+        QStringList before, after, undone, again, relationRefusalFailures;
         QString name = "lbco.cell.length_a", refusal;
         double typed = 3.8912, left = 0, restored = 0;
         bool edited = false, aside = true;
@@ -6462,12 +6493,18 @@ private slots:
                         QVERIFY2(!name.isEmpty(), "The first fit frees the scale");
                     }
                     const auto held = stagedState(*model->assistantProject());
-                    const auto refused = [&](const char* what, const auto& act) {
+                    const auto refusedHistory = [&](const char* what, const auto& act) {
                         model->forgetLastError();
                         act();
                         QVERIFY2(model->lastError().contains("Stop"), qPrintable(QString(what) + ": " + model->lastError()));
                         const auto now = stagedState(*model->assistantProject());
                         QVERIFY2(now == held, qPrintable(QString(what) + ": " + stagedDifference(held, now)));
+                    };
+                    const auto refusedRelation = [&](const char* what, const auto& act) {
+                        const QString failure = shownFitRefusalFailure(window, session, act);
+                        if (!failure.isEmpty()) relationRefusalFailures.append(QString(what) + ": " + failure);
+                        const auto now = stagedState(*model->assistantProject());
+                        if (now != held) relationRefusalFailures.append(QString(what) + " changed the project: " + stagedDifference(held, now));
                     };
                     QVERIFY2(model->undoBlocked().contains("Stop"), qPrintable(model->undoBlocked()));
                     for (const char* button : {"appBar.button.undo", "appBar.button.redo"}) {
@@ -6475,12 +6512,11 @@ private slots:
                         QVERIFY2(item && !item->isEnabled(), button);
                     }
                     const auto newest = int(model->assistantProject()->constraints.size()) - 1;
-                    refused("Undo", [&] { model->undo(); });
-                    refused("Redo", [&] { model->redo(); });
-                    refused("Switching a constraint", [&] { model->analysis()->constraints()->setEnabled(newest, false); });
-                    refused("Adding an alias", [&] { model->analysis()->aliases()->append(); });
-                    refused("Adding a constraint", [&] { model->analysis()->constraints()->append(); });
-                    if (QTest::currentTestFailed()) return;
+                    refusedHistory("Undo", [&] { model->undo(); });
+                    refusedHistory("Redo", [&] { model->redo(); });
+                    refusedRelation("Switching a constraint", [&] { model->analysis()->constraints()->setEnabled(newest, false); });
+                    refusedRelation("Adding an alias", [&] { model->analysis()->aliases()->append(); });
+                    refusedRelation("Adding a constraint", [&] { model->analysis()->constraints()->append(); });
                     if (change.isEmpty()) { session.assistant()->cancel(); return; }
                     if (change == "fitted") typed = model->parameterNamed(name)->value() * 1.01;
                     model->parameterNamed(name)->setValue(typed);
@@ -6509,6 +6545,7 @@ private slots:
                     tools, true, out, watch, settled, 300000);
         if (QTest::currentTestFailed()) return;
         QVERIFY(edited);
+        QVERIFY2(relationRefusalFailures.isEmpty(), qPrintable(relationRefusalFailures.join('\n')));
         QVERIFY(!aside);
         QVERIFY2(refusal.contains("standard fit"), qPrintable(refusal));
         if (change.isEmpty()) {
@@ -6804,8 +6841,9 @@ private slots:
             rows.append(QString::fromStdString(edi::background_estimate_mode(experiment)));
             rows.append(QString::number(qulonglong(experiment.background_estimate_inputs)));
             rows.append(QString::number(qulonglong(experiment.background_estimate_points)));
+            // The project writer stores fixed background positions at round-trip precision.
             for (const auto& point : experiment.background)
-                rows.append(QString::number(point->position.get(), 'g', precision));
+                rows.append(QString::fromStdString(edi::edit_text(point->position.get())));
             return rows;
         };
         const auto visibleItem = [](QQuickWindow& window, const QString& name) -> QQuickItem* {
@@ -6918,14 +6956,7 @@ private slots:
             QVERIFY2(presses->isValid(), "Count actual presses on the production Fit button");
             projectRefusals = std::make_unique<QSignalSpy>(model, &edi_app::ProjectViewModel::refused);
             pageRefusals = std::make_unique<QSignalSpy>(&session, &edi_app::Session::refused);
-            const auto recordVisible = [&](QObject* popup, const QString& name) {
-                auto* text = visibleItem(window, name + ".message");
-                if (!text) return;
-                const QString message = text->property("text").toString();
-                if (message.contains("Stop")) visibleReasons.append(message);
-                QMetaObject::invokeMethod(popup, "close");
-            };
-            const auto exercise = [&, model, fit, recordVisible] {
+            const auto exercise = [&, model, fit] {
                 if (tried || !started || fit->running() || model->calculating() || presses->size() != 1) return;
                 const QPointer<QQuickItem> stop = visibleItem(window, "assistant.stopVisibleAction");
                 if (!stop || !stop->isEnabled()) return;
@@ -6960,9 +6991,7 @@ private slots:
                                  qPrintable("Activate the production control " + control));
                     }
                     metadataUnchanged = metadata(*model->assistantProject()) == savedMetadata;
-                    for (const QString& name : {QStringLiteral("refusal.dialog"), QStringLiteral("change.error")})
-                        if (auto* popup = window.findChild<QObject*>(name); popup && popup->property("visible").toBool())
-                            recordVisible(popup, name);
+                    visibleReasons = takeVisibleEditRefusals(window);
                 }
                 afterAction = snapshot(*model->assistantProject(), 17);
                 QVERIFY2(model->fitHoldsProject(), "A refused edit leaves the shown fit for the user to Stop");
@@ -6991,12 +7020,12 @@ private slots:
             if (admitted) {
                 QStringList expected = before;
                 if (action != "admit-plain-setting") {
-                    const QString originalScale = QString::number(0.02, 'g', 17);
+                    const QString originalScale = QString::fromStdString(edi::edit_text(0.02));
                     const QString original = userParameter + " " + originalScale + " 0";
                     const auto at = expected.indexOf(original);
                     QVERIFY2(at >= 0, "The fixture starts with a fixed second-phase scale of 0.02");
                     expected[at] = userParameter + " " +
-                        (action == "admit-value" ? QString::number(userValue, 'g', 17) + " 0" : originalScale + " 1");
+                        (action == "admit-value" ? QString::fromStdString(edi::edit_text(userValue)) + " 0" : originalScale + " 1");
                 }
                 QCOMPARE(model->title(), action == "admit-plain-setting" ? editedTitle : userTitle);
                 QCOMPARE(snapshot(*model->assistantProject(), 17), expected);
@@ -7016,6 +7045,7 @@ private slots:
             } else {
                 QVERIFY2(!applied && metadataUnchanged, "The project must refuse the edit without writing the document");
                 QCOMPARE(visibleReasons.size(), 1);
+                QVERIFY2(visibleReasons.front().contains("Stop"), qPrintable(visibleReasons.front()));
                 // Repeated delivery can present an already open popup. Count the deliveries to both display routes.
                 QCOMPARE(projectRefusals->size() + pageRefusals->size(), 1);
                 QVERIFY2(afterAction == beforeAction, "The refused structural action must change no live project state");
