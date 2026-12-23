@@ -715,110 +715,86 @@ struct SizeModelLines {
     std::string lines;  // LINE 36
 };
 
-// A phase's size and strain models in FullProf's terms (ADR-0129): the harmonics as
-// Size-Model 15-22 with their coefficients as read, the axial model as Size-Model 1 or -1 with
-// LorSiz its width. Every other model is refused, naming it.
-SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, const SampleBroadening* broadening,
+// A phase's size coefficient of one label in a pattern, or null where the pattern has none.
+const SizeCoefficient* size_coefficient(const Bank& bank, const Structure& structure, const std::string& label) {
+    const auto key = datablock_key(structure.name.value(), "structure");
+    for (const auto& row : bank.model->size_coefficients) {
+        if (datablock_key(row->structure_id.value(), "structure") == key && row->label.value() == label) {
+            return row.get();
+        }
+    }
+    return nullptr;
+}
+
+// FullProf's quadratic size (Str=2) as LINE 37.
+SizeModelLines quadratic_size_lines(const Bank& bank, const Structure& structure, const SampleBroadening& broadening,
+                                    const std::string& where, Codes& codes) {
+    SizeModelLines out;
+    const auto key = datablock_key(structure.name.value(), "structure");
+    // SZ1-SZ6 are the h², k², l², kl, hl, hk terms of the form the native coefficients make, the cross terms
+    // halved as fp2k doubles them. A term that two free coefficients move cannot take one codeword.
+    static const std::array<std::array<int, 3>, 6> kPowers{
+        {{2, 0, 0}, {0, 2, 0}, {0, 0, 2}, {0, 1, 1}, {1, 0, 1}, {1, 1, 0}}};
+    std::vector<std::string> labels;
+    for (const auto& row : bank.model->size_coefficients) {
+        if (datablock_key(row->structure_id.value(), "structure") == key) labels.push_back(row->label.value());
+    }
+    const auto native = detail::sample_broadening_size_labels(structure, broadening);
+    std::array<Field, 6> fields{};
+    std::array<const Parameter*, 6> moved_by{};
+    for (std::size_t t = 0; t < native.size(); ++t) {
+        const SizeCoefficient* row = size_coefficient(bank, structure, native[t]);
+        if (row == nullptr) continue;
+        std::vector<double> one(native.size(), 0.);
+        one[t] = 1.;
+        for (const auto& term : detail::engine_broadening_form(structure, 2, one)) {
+            const auto at = std::find(kPowers.begin(), kPowers.end(), term.powers);
+            if (at == kPowers.end() || term.coefficient == 0.) continue;
+            const auto i = static_cast<std::size_t>(at - kPowers.begin());
+            const double weight = term.coefficient / (i < 3 ? 1. : 2.);
+            fields[i].value += weight * row->value.value.get();
+            const Field coded = codes.field(row->value, weight);
+            if (coded.code == 0.) continue;
+            if (moved_by[i] != nullptr && moved_by[i] != &row->value) {
+                unsupported("FullProf's quadratic size term SZ" + std::to_string(i + 1) + " of " + where +
+                            " would move with two free coefficients; it takes one codeword");
+            }
+            moved_by[i] = &row->value;
+            fields[i].code = coded.code;
+        }
+    }
+    for (const auto& label : labels) {
+        if (std::find(native.begin(), native.end(), label) == native.end()) {
+            unsupported(std::string("FullProf's quadratic size has no term ").append(label).append(" (").append(where).append(")"));
+        }
+    }
+    std::ostringstream sz;
+    pair_rows(sz, codes, "SZ1 SZ2 SZ3 SZ4 SZ5 SZ6", std::vector<Field>(fields.begin(), fields.end()));
+    out.quadratic = true;
+    out.quadratic_lines = sz.str();
+    return out;
+}
+
+// The axial size as Size-Model 1 (platelet) or -1 (needle): LorSiz is its width, LINE 36 its axis.
+SizeModelLines axial_size_lines(const Bank& bank, const Structure& structure, const SampleBroadening& broadening,
                                 Codes& codes) {
     SizeModelLines out;
-    if (broadening == nullptr) return out;
-    const std::string where = "structure '" + structure.name.value() + "'";
-    const std::string& model = broadening->size_model.value();
-    if (!crysta::microstructure::has_own_model(model)) return out;  // the isotropic terms go with the profile
-    // FullProf has a Uniaxial's platelet and needle; a spheroid is GSAS-II's. An Ellipsoid on FullProf's law is its
-    // quadratic size, as the import reads it.
-    const bool axial = model == "uniaxial" && broadening->axial_form.value() != "spheroid";
-    const bool quadratic = model == "ellipsoid" && broadening->ellipsoid_basis.value() == "quadratic_hkl";
-    if (model != "harmonic" && !axial && !quadratic) {
-        unsupported("FullProf has no " + model + " size model (" + where + ")");
-    }
-    const auto& mixing = broadening->size_mixing;
-    if (mixing.value.get() != 1. || mixing.free.get()) {
-        unsupported("FullProf's anisotropic size is wholly Lorentzian; " + where + " has a size mixing");
-    }
-    const auto key = datablock_key(structure.name.value(), "structure");
-    const auto coefficient = [&](const std::string& label) -> const SizeCoefficient* {
-        for (const auto& row : bank.model->size_coefficients) {
-            if (datablock_key(row->structure_id.value(), "structure") == key && row->label.value() == label) {
-                return row.get();
-            }
-        }
-        return nullptr;
-    };
     std::ostringstream lines;
-    if (quadratic) {
-        // SZ1-SZ6 are the h², k², l², kl, hl, hk terms of the form the native coefficients make, the cross terms
-        // halved as fp2k doubles them. A term that two free coefficients move cannot take one codeword.
-        static const std::array<std::array<int, 3>, 6> kPowers{
-            {{2, 0, 0}, {0, 2, 0}, {0, 0, 2}, {0, 1, 1}, {1, 0, 1}, {1, 1, 0}}};
-        std::vector<std::string> labels;
-        for (const auto& row : bank.model->size_coefficients) {
-            if (datablock_key(row->structure_id.value(), "structure") == key) labels.push_back(row->label.value());
-        }
-        const auto native = detail::sample_broadening_size_labels(structure, *broadening);
-        std::array<Field, 6> fields{};
-        std::array<const Parameter*, 6> moved_by{};
-        for (std::size_t t = 0; t < native.size(); ++t) {
-            const SizeCoefficient* row = coefficient(native[t]);
-            if (row == nullptr) continue;
-            std::vector<double> one(native.size(), 0.);
-            one[t] = 1.;
-            for (const auto& term : detail::engine_broadening_form(structure, 2, one)) {
-                const auto at = std::find(kPowers.begin(), kPowers.end(), term.powers);
-                if (at == kPowers.end() || term.coefficient == 0.) continue;
-                const auto i = static_cast<std::size_t>(at - kPowers.begin());
-                const double weight = term.coefficient / (i < 3 ? 1. : 2.);
-                fields[i].value += weight * row->value.value.get();
-                const Field coded = codes.field(row->value, weight);
-                if (coded.code == 0.) continue;
-                if (moved_by[i] != nullptr && moved_by[i] != &row->value) {
-                    unsupported("FullProf's quadratic size term SZ" + std::to_string(i + 1) + " of " + where +
-                                " would move with two free coefficients; it takes one codeword");
-                }
-                moved_by[i] = &row->value;
-                fields[i].code = coded.code;
-            }
-        }
-        for (const auto& label : labels) {
-            if (std::find(native.begin(), native.end(), label) == native.end()) {
-                unsupported(std::string("FullProf's quadratic size has no term ").append(label).append(" (").append(where).append(")"));
-            }
-        }
-        std::ostringstream sz;
-        pair_rows(sz, codes, "SZ1 SZ2 SZ3 SZ4 SZ5 SZ6", std::vector<Field>(fields.begin(), fields.end()));
-        out.quadratic = true;
-        out.quadratic_lines = sz.str();
-        return out;
+    out.number = broadening.axial_form.value() == "needle" ? -1 : 1;
+    // FullProf scales SZ by ks like the harmonic coefficients, so p is SZ as written.
+    const SizeCoefficient* p = size_coefficient(bank, structure, "p");
+    if (p != nullptr) {
+        out.lorentz = codes.field(p->value, 1.);
     }
-    if (axial) {
-        out.number = broadening->axial_form.value() == "needle" ? -1 : 1;
-        // FullProf scales SZ by ks like the harmonic coefficients, so p is SZ as written.
-        const SizeCoefficient* p = coefficient("p");
-        if (p != nullptr) {
-            out.lorentz = codes.field(p->value, 1.);
-        }
-        lines << "! Platelet-Needle vector (Size)\n"
-              << broadening->axis_h.get() << ' ' << broadening->axis_k.get() << ' ' << broadening->axis_l.get()
-              << '\n';
-        out.lines = lines.str();
-        return out;
-    }
-    const std::string laue = detail::laue_class_name_of(structure);
-    out.number = fullprof_broadening::harmonic_size_model(laue);
-    if (out.number == 0) unsupported("FullProf has no size harmonics for the Laue class " + laue + " (" + where + ")");
-    // fp2k applies the values in its own order (applied_harmonics) under the manual's headings.
-    const auto headings = fullprof_broadening::harmonic_lines(out.number);
-    const auto applied = fullprof_broadening::applied_harmonics(out.number);
-    std::map<std::string, Field> values;
-    std::vector<std::string> written;
-    for (const auto& names : applied) {
-        for (const auto& name : names) {
-            const SizeCoefficient* row = coefficient(name);
-            values[name] = row != nullptr ? codes.field(row->value) : Field{0.};
-            written.push_back(name);
-        }
-    }
-    // A monoclinic pair turns back into FullProf's frame (x along c*): exact when both terms or neither are free.
+    lines << "! Platelet-Needle vector (Size)\n"
+          << broadening.axis_h.get() << ' ' << broadening.axis_k.get() << ' ' << broadening.axis_l.get()
+          << '\n';
+    out.lines = lines.str();
+    return out;
+}
+
+// A monoclinic pair turns back into FullProf's frame (x along c*): exact when both terms or neither are free.
+void turn_harmonic_pairs(std::map<std::string, Field>& values, const Structure& structure, const std::string& where) {
     double turn = 0.;
     try {
         turn = detail::fullprof_harmonic_turn(structure);
@@ -842,6 +818,30 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
         minus.value = -s * plus.value + c * minus.value;
         plus.value = plus_value;
     }
+}
+
+// The harmonic size as the Size-Model 15-22 of the phase's Laue class, its coefficients on LINE 36.
+SizeModelLines harmonic_size_lines(const Bank& bank, const Structure& structure, const std::string& where,
+                                   Codes& codes) {
+    SizeModelLines out;
+    const auto key = datablock_key(structure.name.value(), "structure");
+    std::ostringstream lines;
+    const std::string laue = detail::laue_class_name_of(structure);
+    out.number = fullprof_broadening::harmonic_size_model(laue);
+    if (out.number == 0) unsupported("FullProf has no size harmonics for the Laue class " + laue + " (" + where + ")");
+    // fp2k applies the values in its own order (applied_harmonics) under the manual's headings.
+    const auto headings = fullprof_broadening::harmonic_lines(out.number);
+    const auto applied = fullprof_broadening::applied_harmonics(out.number);
+    std::map<std::string, Field> values;
+    std::vector<std::string> written;
+    for (const auto& names : applied) {
+        for (const auto& name : names) {
+            const SizeCoefficient* row = size_coefficient(bank, structure, name);
+            values[name] = row != nullptr ? codes.field(row->value) : Field{0.};
+            written.push_back(name);
+        }
+    }
+    turn_harmonic_pairs(values, structure, where);
     for (std::size_t line = 0; line < headings.size(); ++line) {
         std::vector<Field> fields;
         std::string header;
@@ -861,6 +861,32 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
     }
     out.lines = lines.str();
     return out;
+}
+
+// A phase's size and strain models in FullProf's terms (ADR-0129): the harmonics as
+// Size-Model 15-22 with their coefficients as read, the axial model as Size-Model 1 or -1 with
+// LorSiz its width. Every other model is refused, naming it.
+SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, const SampleBroadening* broadening,
+                                Codes& codes) {
+    SizeModelLines out;
+    if (broadening == nullptr) return out;
+    const std::string where = "structure '" + structure.name.value() + "'";
+    const std::string& model = broadening->size_model.value();
+    if (!crysta::microstructure::has_own_model(model)) return out;  // the isotropic terms go with the profile
+    // FullProf has a Uniaxial's platelet and needle; a spheroid is GSAS-II's. An Ellipsoid on FullProf's law is its
+    // quadratic size, as the import reads it.
+    const bool axial = model == "uniaxial" && broadening->axial_form.value() != "spheroid";
+    const bool quadratic = model == "ellipsoid" && broadening->ellipsoid_basis.value() == "quadratic_hkl";
+    if (model != "harmonic" && !axial && !quadratic) {
+        unsupported("FullProf has no " + model + " size model (" + where + ")");
+    }
+    const auto& mixing = broadening->size_mixing;
+    if (mixing.value.get() != 1. || mixing.free.get()) {
+        unsupported("FullProf's anisotropic size is wholly Lorentzian; " + where + " has a size mixing");
+    }
+    if (quadratic) return quadratic_size_lines(bank, structure, *broadening, where, codes);
+    if (axial) return axial_size_lines(bank, structure, *broadening, codes);
+    return harmonic_size_lines(bank, structure, where, codes);
 }
 
 const SampleBroadening* broadening_of(const Bank& bank, const Structure& structure) {
@@ -1437,20 +1463,9 @@ void write_reflection_list(const fs::path& path, const Structure& structure, con
     out.close();
 }
 
-void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank>& banks, std::size_t number,
-                 Codes& codes, const fs::path& folder) {
-    // FullProf's profile matching with a constant scale (Jbt=2) is Le Bail; it needs no atoms, and
-    // the atoms a structure has give its first cycle's intensities. FullProf has no Pawley mode.
-    const std::string method = calc_method_token(structure);
-    if (method == "pawley") {
-        unsupported(structure.name.value() + ": FullProf has no Pawley mode");
-    }
-    const bool le_bail = method == "le_bail";
-    require_structure(structure, !le_bail);
-    const bool magnetic = structure_magnetic(structure);
-    // A magnetic Le Bail phase is profile matching over its reflection list, without atoms: their moments have no
-    // place in a Jbt=2 phase, and atoms alone would start every magnetic reflection at zero.
-    const bool listed = le_bail && magnetic;
+// The phase's link in each pattern, null where the pattern does not have the phase.
+std::vector<const LinkedStructure*> phase_links(const std::vector<Bank>& banks, const Structure& structure, bool magnetic,
+                                                bool listed) {
     std::vector<const LinkedStructure*> links;
     for (const auto& bank : banks) {
         const auto* link = link_for(bank, structure);
@@ -1462,8 +1477,13 @@ void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank
     if (std::none_of(links.begin(), links.end(), [](const auto* link) { return link != nullptr; })) {
         unsupported(structure.name.value() + ": phase is unused");
     }
-    // Str is one per phase: Stephens strain in every pattern it contributes to, or in none.
-    // So is its quadratic size.
+    return links;
+}
+
+// Str is one per phase: Stephens strain in every pattern it contributes to, or in none.
+// So is its quadratic size.
+int strain_and_size_flag(const std::vector<Bank>& banks, const Structure& structure,
+                         const std::vector<const LinkedStructure*>& links) {
     std::size_t stephens_patterns = 0, quadratic_patterns = 0, patterns = 0;
     for (std::size_t i = 0; i < banks.size(); ++i) {
         if (!links[i]) continue;
@@ -1480,7 +1500,46 @@ void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank
     }
     const bool stephens = stephens_patterns != 0;
     const bool quadratic = quadratic_patterns != 0;
-    const int str = stephens && quadratic ? -1 : stephens ? 1 : quadratic ? 2 : 0;
+    return stephens && quadratic ? -1 : stephens ? 1 : quadratic ? 2 : 0;
+}
+
+// The options and the preferred orientation of the phase in each pattern it contributes to.
+void write_phase_patterns(std::ostream& out, const Structure& structure, const std::vector<Bank>& banks,
+                          const std::vector<const LinkedStructure*>& links, bool listed) {
+    for (std::size_t i = 0; i < banks.size(); ++i) {
+        if (!links[i]) {
+            continue;
+        }
+        const auto& bank = banks[i];
+        const auto* texture = texture_for(bank, structure);
+        out << "!Irf Npr Jtyp Nsp_Ref Ph_Shift for Pattern# " << i + 1 << '\n' << (listed ? 1 : 0) << ' ' << bank.npr
+            << ' ' << (bank.tof() ? -1 : bank.job) << " 0 0\n"
+            << "! Pr1 Pr2 Pr3 Brind Rmua Rmub Rmuc for Pattern# " << i + 1 << '\n';
+        if (texture) {
+            out << texture->index_h.get() << ' ' << texture->index_k.get() << ' ' << texture->index_l.get();
+        } else {
+            out << "0 0 1";
+        }
+        out << " 1 0 0 0\n";
+    }
+}
+
+void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank>& banks, std::size_t number,
+                 Codes& codes, const fs::path& folder) {
+    // FullProf's profile matching with a constant scale (Jbt=2) is Le Bail; it needs no atoms, and
+    // the atoms a structure has give its first cycle's intensities. FullProf has no Pawley mode.
+    const std::string method = calc_method_token(structure);
+    if (method == "pawley") {
+        unsupported(structure.name.value() + ": FullProf has no Pawley mode");
+    }
+    const bool le_bail = method == "le_bail";
+    require_structure(structure, !le_bail);
+    const bool magnetic = structure_magnetic(structure);
+    // A magnetic Le Bail phase is profile matching over its reflection list, without atoms: their moments have no
+    // place in a Jbt=2 phase, and atoms alone would start every magnetic reflection at zero.
+    const bool listed = le_bail && magnetic;
+    const std::vector<const LinkedStructure*> links = phase_links(banks, structure, magnetic, listed);
+    const int str = strain_and_size_flag(banks, structure, links);
     for (std::size_t i = 0; listed && i < banks.size(); ++i) {
         if (links[i]) {
             write_reflection_list(folder / std::format("project{}_{}.hkl", number, i + 1), structure, banks[i]);
@@ -1499,22 +1558,7 @@ void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank
         out << (link ? " 1" : " 0");
     }
     out << '\n';
-    for (std::size_t i = 0; i < banks.size(); ++i) {
-        if (!links[i]) {
-            continue;
-        }
-        const auto& bank = banks[i];
-        const auto* texture = texture_for(bank, structure);
-        out << "!Irf Npr Jtyp Nsp_Ref Ph_Shift for Pattern# " << i + 1 << '\n' << (listed ? 1 : 0) << ' ' << bank.npr
-            << ' ' << (bank.tof() ? -1 : bank.job) << " 0 0\n"
-            << "! Pr1 Pr2 Pr3 Brind Rmua Rmub Rmuc for Pattern# " << i + 1 << '\n';
-        if (texture) {
-            out << texture->index_h.get() << ' ' << texture->index_k.get() << ' ' << texture->index_l.get();
-        } else {
-            out << "0 0 1";
-        }
-        out << " 1 0 0 0\n";
-    }
+    write_phase_patterns(out, structure, banks, links, listed);
     write_atoms(out, structure, codes, magnetic && !listed, !listed);
     if (listed) {
         // The family space group alone cannot say which reflections the magnetic group adds, so

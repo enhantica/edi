@@ -199,7 +199,7 @@ TEST_CASE("experiment encoding: the sections after the phases' names keep their 
         e.peak.lorentz_law = "second";
         e.peak.resolution_kind = "table";
         e.instrument.calib_d_to_tof_law = "crossover";
-        e.peak_table.push_back(edi::PeakTableRow{});
+        e.peak_table.push_back(edi::PeakTableRow());
         edi::PeakTableRow& knot = *e.peak_table[0];
         knot.id = "knot";
         knot.two_theta = 1.0;

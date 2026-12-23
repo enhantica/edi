@@ -173,12 +173,43 @@ std::string iteration_header(const std::string& variant) {
            right_aligned(metric_header("fit_result.reduced_chi_square"), kChiWidth) + "   change";
 }
 
+// Whether a shown scan dataset's stored fit gave the parameter's value and s.u.
+bool shown_fitted(const FitResultRecord& record, std::string_view name) {
+    return std::ranges::find(record.shown_fitted_names, name) != record.shown_fitted_names.end();
+}
+
 }  // namespace
 
 // The seam-S18 presentation contract; see report.hpp for the rule. This is its ONE implementation,
 // shared by the streaming progress line and the `full` parameter table — and it is public so the
 // contract can be exercised on constructed values rather than only on whatever a live fit happens
 // to produce.
+bool su_rank_undetermined(std::optional<double> su, std::string_view name, const std::vector<std::string>& undetermined) {
+    if (su.has_value() && std::isnan(*su)) return true;
+    return std::find(undetermined.begin(), undetermined.end(), name) != undetermined.end();
+}
+
+bool su_rank_undetermined(const Parameter& parameter, std::string_view name, const std::vector<std::string>& undetermined) {
+    return parameter.free.get() && su_rank_undetermined(parameter.uncertainty.get(), name, undetermined);
+}
+
+bool su_undetermined(std::optional<double> su, std::string_view name, const std::vector<std::string>& undetermined,
+                     bool fitted) {
+    if (fitted && (!su.has_value() || *su == 0.0)) return true;
+    return su_rank_undetermined(su, name, undetermined);
+}
+
+bool su_rank_undetermined_in(const FitResultRecord& record, const Parameter& parameter, std::string_view name) {
+    return su_rank_undetermined(parameter, name,
+                                record.shown_undefined_su_names ? *record.shown_undefined_su_names : record.undefined_su_names);
+}
+
+bool su_undetermined(const Parameter& parameter, std::string_view name, const FitResultRecord& record) {
+    const bool fitted = parameter.fitted.get() || shown_fitted(record, name);
+    return parameter.free.get() && (su_rank_undetermined_in(record, parameter, name) ||
+                                    su_undetermined(parameter.uncertainty.get(), name, {}, fitted));
+}
+
 std::string change_percent(double current, double previous) {
     // A percentage of zero is undefined, not infinite, and a non-finite operand cannot yield a
     // meaningful one either. Both blank rather than rendering a number a reader would trust.
@@ -542,6 +573,11 @@ std::string machine_report(const Project& /*project*/, const FitResultBase& outc
     // boundary-limited convergence from an interior optimum.
     report.unevaluable_trials = outcome.unevaluable_trials;
     report.terminal_unevaluable_trials = outcome.terminal_unevaluable_trials;
+    // The parameters with a zero derivative, the dropped directions and the parameters they leave undetermined, by
+    // engine label like `param.*`.
+    report.zero_jacobian_columns = outcome.engine_zero_jacobian_columns;
+    report.rank_deficiency = outcome.rank_deficiency;
+    report.undetermined_columns = outcome.engine_undetermined_columns;
     report.elapsed_ms = outcome.elapsed_ms;
     for (const IterationRecord& record : outcome.iterations_history) {
         report.history.push_back(to_engine(record));
@@ -550,6 +586,14 @@ std::string machine_report(const Project& /*project*/, const FitResultBase& outc
     // parameter identity on every surface, or the per-parameter rows could never be compared.
     report.values = outcome.engine_values;
     report.uncertainty = outcome.engine_uncertainty;
+    // A parametric series lists every point's own parameters under its point and counts them all, as crysta does.
+    std::vector<crysta::FitResultBase::SeriesPoint> points;
+    points.reserve(outcome.series_points.size());
+    for (const SeriesPointResult& point : outcome.series_points) {
+        points.push_back({point.point, point.engine_values, point.engine_uncertainty, point.engine_undetermined_columns,
+                          point.rank_deficiency, point.engine_zero_jacobian_columns});
+    }
+    crysta::apply_series_points(report, std::move(points), outcome.n_free);
     for (const BankMetric& bank : outcome.banks) {
         report.banks.push_back({bank.name, bank.n_points, bank.rwp, bank.chi_square});
     }
@@ -1099,11 +1143,11 @@ std::string sample_broadening_summary(const Project& project) {
     return out.str();
 }
 
-namespace {
-
-// Per-bank metrics exist for a joint refinement only — the engine reports no per-bank block for
-// a single-bank fit, so there is nothing truthful to print there.
-void append_bank_metrics(std::ostringstream& out, const FitResultBase& outcome, const Project* project) {
+std::string parameter_table(const FitResultBase& outcome, const Project* project) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    // Per-bank metrics exist for a joint refinement only — the engine reports no per-bank block for
+    // a single-bank fit, so there is nothing truthful to print there.
     if (!outcome.banks.empty()) {
         const std::string variant = project != nullptr ? metric_variant(*project) : std::string();
         out << "\n  per-bank " << metric_header("fit_result_bank.prof_wr_factor", variant) << ":";
@@ -1112,11 +1156,8 @@ void append_bank_metrics(std::ostringstream& out, const FitResultBase& outcome, 
         }
         out << '\n';
     }
-}
-
-// The structures whose intensities come from the pattern, by name and method (edi ADR-0114); a project whose
-// structures are all Rietveld prints what it always printed.
-void append_calculation_methods(std::ostringstream& out, const Project* project) {
+    // The structures whose intensities come from the pattern, by name and method (edi ADR-0114); a project whose
+    // structures are all Rietveld prints what it always printed.
     if (project != nullptr) {
         std::string methods;
         for (const auto& structure : project->structures) {
@@ -1135,206 +1176,195 @@ void append_calculation_methods(std::ostringstream& out, const Project* project)
             out << "\n  calculation: " << methods << '\n';
         }
     }
-}
-
-// The paths a fit result may name `entry` by; `first_block` is each block kind's first block. A result names a block's
-// parameter under either root, by the fit that made it: `experiment.` for the one block a single-bank fit builds (the
-// first), `experiments[<name>].` for a joint fit even with one bank. Each entry answers to the walk's own path first,
-// then to both roots. The root is cut off as the string the walk spelled it, since a block's name may hold brackets and
-// dots.
-std::vector<std::string> result_paths(const ParameterEntry& entry,
-                                      const std::map<std::string, std::string>& first_block) {
-    std::vector<std::string> keys{entry.path};
-    // A structure's named root is its datablock key, as structure_root spells it; an experiment's its name.
-    const std::string named =
-        entry.block_kind + "s[" +
-        (entry.block_kind == "structure" ? datablock_key(entry.block_name, "structure") : entry.block_name) +
-        "]";
-    std::optional<std::string> rest;
-    if (entry.path.starts_with(named + ".")) {
-        rest = entry.path.substr(named.size());
-    } else if (entry.path.starts_with(entry.block_kind + ".")) {
-        rest = entry.path.substr(entry.block_kind.size());
+    // Pawley intensities are counted with the rest but not listed: they stay in the experiment's extracted rows.
+    const std::size_t intensities = outcome.intensity_columns;
+    // A parametric series counts as the solver does: the shared parameters and every point's own.
+    const std::size_t free = outcome.series_points.empty() ? outcome.values.size() + intensities : outcome.n_free;
+    out << "\n  refined parameters (" << free << " free";
+    if (intensities > 0) {
+        out << ", " << intensities << " of them Pawley intensities, not listed";
     }
-    if (rest.has_value()) {
-        keys.push_back(named + *rest);
-        if (first_block.at(entry.block_kind) == entry.block_name) {
-            keys.push_back(entry.block_kind + *rest);
-        }
-    }
-    return keys;
-}
-
-// With the project, each row is its parameter's, found by the result path (parameter_entries walks the paths a fit
-// result carries): its item, an ADP labelled and rounded by its site's type, and a value and its s.u. by the
-// project's rule. Without it, the item is read off the path, with the default rule and the items' base entries.
-struct ParameterLookup {
+    out << "):\n";
+    // With the project, each row is its parameter's, found by the result path (parameter_entries walks the paths a fit
+    // result carries): its item, an ADP labelled and rounded by its site's type, and a value and its s.u. by the
+    // project's rule. Without it, the item is read off the path, with the default rule and the items' base entries.
     std::map<std::string, std::string> variants;
     std::map<std::string, std::string> uids;
     // Each result path's parameter, for its correlation mark (su_marks).
     std::map<std::string, const Parameter*> parameters;
     std::unordered_map<const Parameter*, SuMarks> marks;
     std::string rule = kDefaultSuRule;
-};
-
-ParameterLookup parameter_lookup(const Project* project) {
-    ParameterLookup lookup;
     if (project != nullptr) {
-        lookup.rule = project->su_rule;
+        rule = project->su_rule;
         const std::unordered_map<const Parameter*, std::string> by_parameter = parameter_variants(*project);
-        // The walk only reads; it hands out writable parameters for the app's editors.
+        // The walk only reads; it hands out writable parameters for the app's editors. A result names a block's
+        // parameter under either root, by the fit that made it: `experiment.` for the one block a single-bank fit
+        // builds (the first), `experiments[<name>].` for a joint fit even with one bank. Each entry answers to the
+        // walk's own path first, then to both roots. The root is cut off as the string the walk spelled it, since a
+        // block's name may hold brackets and dots.
         const std::vector<ParameterEntry> entries = parameter_entries(const_cast<Project&>(*project));
         std::map<std::string, std::string> first_block;  // block kind -> its first block's name
         for (const ParameterEntry& entry : entries) {
             first_block.emplace(entry.block_kind, entry.block_name);
         }
-        lookup.marks = su_marks(*project);
+        const auto keys_of = [&first_block](const ParameterEntry& entry) {
+            std::vector<std::string> keys{entry.path};
+            // A structure's named root is its datablock key, as structure_root spells it; an experiment's its name.
+            const std::string named =
+                entry.block_kind + "s[" +
+                (entry.block_kind == "structure" ? datablock_key(entry.block_name, "structure") : entry.block_name) +
+                "]";
+            std::optional<std::string> rest;
+            if (entry.path.starts_with(named + ".")) {
+                rest = entry.path.substr(named.size());
+            } else if (entry.path.starts_with(entry.block_kind + ".")) {
+                rest = entry.path.substr(entry.block_kind.size());
+            }
+            if (rest.has_value()) {
+                keys.push_back(named + *rest);
+                if (first_block.at(entry.block_kind) == entry.block_name) {
+                    keys.push_back(entry.block_kind + *rest);
+                }
+            }
+            return keys;
+        };
+        marks = su_marks(*project);
         for (const ParameterEntry& entry : entries) {
-            for (const std::string& key : result_paths(entry, first_block)) {
-                lookup.parameters.emplace(key, entry.parameter);
+            for (const std::string& key : keys_of(entry)) {
+                parameters.emplace(key, entry.parameter);
                 if (const auto found = by_parameter.find(entry.parameter); found != by_parameter.end()) {
-                    lookup.variants.emplace(key, found->second);
+                    variants.emplace(key, found->second);
                 }
                 if (const std::string uid = entry.category + "." + entry.name; has_item(uid)) {
-                    lookup.uids.emplace(key, uid);
+                    uids.emplace(key, uid);
                 }
             }
         }
     }
-    return lookup;
-}
-
-// A value with an s.u. is rounded by it, as a file writes it, and the s.u. by the uncertainty rule, never by
-// the value's own format.
-std::pair<std::string, std::string> value_and_su_cells(const std::string& uid, double value, double su,
-                                                       const std::string& variant, const std::string& rule) {
-    std::string value_cell = number_of(uid, value, 13, variant);
-    std::string su_cell = number_of(uid, su, 10, variant);
-    if (!uid.empty() && std::isfinite(su) && su > 0.0 && std::isfinite(value)) {
-        const FileText fitted = fitted_text(uid, value, su, rule);
-        const auto [value_text, su_text] = table_value_su(value, fitted.value, fitted.su, false);
-        value_cell = padded_left(value_text, 13);
-        su_cell = padded_left(su_text, 10);
-    } else if (!in_decimal_range(value)) {
-        value_cell = padded_left(table_number(value, {}, false), 13);
-    }
-    return {value_cell, su_cell};
-}
-
-// Why a row's s.u. is flagged, one plain line for all its reasons; empty for a row that is not.
-std::string su_reasons(const std::string& path, const std::string& uid, double value, double su,
-                       const ParameterLookup& lookup) {
-    std::string reasons;
-    const crysta::DictionaryItem* item = uid.empty() ? nullptr : crysta::find_dictionary_item(uid);
-    if (item != nullptr && !item->near_zero && std::isfinite(su) && su > 0.0 && std::fabs(su) > std::fabs(value)) {
-        reasons = su_poor_text();
-    }
-    if (const auto parameter = lookup.parameters.find(path); parameter != lookup.parameters.end()) {
-        if (const auto mark = lookup.marks.find(parameter->second);
-            mark != lookup.marks.end() && !mark->second.partner.empty()) {
-            reasons += (reasons.empty() ? "" : "; ") + su_correlated_text(mark->second);
-        }
-    }
-    return reasons;
-}
-
-struct FittedRow {
-    std::string name, path, rest;
-};
-
-// The rows are made first so that a name or path as long as its column widens it.
-struct FittedRows {
-    std::vector<FittedRow> rows;
+    // The rows are made first so that a name or path as long as its column widens it.
+    struct Row {
+        std::string name, path, rest;
+    };
+    std::vector<Row> rows;
     bool any_undefined = false;
+    bool any_rank = false;
     // The flagged rows' reasons, as notes under the table: the app shows these s.u. values red (edi ADR-0085).
     std::vector<std::string> flagged;
     int name_width = kNameWidth;
     int path_width = kLabelWidth;
-};
-
-FittedRows fitted_rows(const FitResultBase& outcome, const ParameterLookup& lookup) {
-    FittedRows table;
+    // The s.u. column widens to hold "undetermined" when a row reads it.
+    int su_width = 10;
+    // The rows: the result's own parameters, then a series' earlier points' own ones, under their point.
+    // Every row is a fitted parameter, so a missing s.u. is an undetermined one.
+    struct RowInput {
+        std::string shown, path;
+        double value;
+        std::optional<double> start, su;
+        const std::vector<std::string>* undetermined;
+    };
+    const auto su_in = [](const std::map<std::string, double>& map, const std::string& path) {
+        const auto found = map.find(path);
+        return found == map.end() ? std::nullopt : std::optional<double>(found->second);
+    };
+    std::vector<RowInput> inputs;
+    inputs.reserve(outcome.values.size());
     // std::map iterates sorted by identity path, which is the stable display order.
     for (const auto& [path, value] : outcome.values) {
-        const auto start_it = outcome.start.find(path);
-        const double start = start_it == outcome.start.end() ? value : start_it->second;
-        const auto esd_it = outcome.uncertainty.find(path);
-        const double su = esd_it == outcome.uncertainty.end() ? 0.0 : esd_it->second;
+        inputs.push_back({path, path, value, su_in(outcome.start, path), su_in(outcome.uncertainty, path),
+                          &outcome.undetermined_columns});
+    }
+    // An earlier point shows only its undetermined parameters; the rest are in its results row.
+    for (std::size_t k = 0; k + 1 < outcome.series_points.size(); ++k) {
+        const SeriesPointResult& point = outcome.series_points[k];
+        for (const auto& [path, value] : point.values) {
+            if (std::ranges::find(point.undetermined_columns, path) == point.undetermined_columns.end()) continue;
+            inputs.push_back({point.point + ":" + path, path, value, std::nullopt, su_in(point.uncertainty, path),
+                              &point.undetermined_columns});
+        }
+    }
+    for (const RowInput& input : inputs) {
+        if (su_undetermined(input.su, input.path, *input.undetermined, true)) {
+            su_width = std::max(su_width, static_cast<int>(kUndefinedSu.size()) + 2);
+        }
+    }
+    for (const RowInput& input : inputs) {
+        const std::string& path = input.path;
+        const double value = input.value;
+        // A start only where the fit recorded one (a scan's is not, an earlier point's never): else Start and Change
+        // are blank, never the fitted value.
+        const double start = input.start.value_or(std::numeric_limits<double>::quiet_NaN());
+        const std::optional<double> su_held = input.su;
+        const double su = su_held.value_or(std::numeric_limits<double>::quiet_NaN());
         // The dictionary's label and units name the row; the identity path stays its identity.
-        const auto uid_it = lookup.uids.find(path);
-        const std::string uid = uid_it != lookup.uids.end() ? uid_it->second : item_of(path);
-        const auto variant_it = lookup.variants.find(path);
-        const std::string variant = variant_it == lookup.variants.end() ? std::string() : variant_it->second;
+        const auto uid_it = uids.find(path);
+        const std::string uid = uid_it != uids.end() ? uid_it->second : item_of(path);
+        const auto variant_it = variants.find(path);
+        const std::string variant = variant_it == variants.end() ? std::string() : variant_it->second;
         std::string name = uid.empty() ? std::string() : label(uid, variant);
         if (const std::string units = uid.empty() ? std::string() : units_label(uid, variant); !units.empty()) {
             name += ", " + units;
         }
-        auto [value_cell, su_cell] = value_and_su_cells(uid, value, su, variant, lookup.rule);
-        if (std::isnan(su)) {
-            su_cell = padded_left(std::string(kUndefinedSu), 10);
-            table.any_undefined = true;
+        // A value with an s.u. is rounded by it, as a file writes it, and the s.u. by the uncertainty rule, never by
+        // the value's own format.
+        std::string value_cell = number_of(uid, value, 13, variant);
+        std::string su_cell = number_of(uid, su, su_width, variant);
+        if (!uid.empty() && std::isfinite(su) && su > 0.0 && std::isfinite(value)) {
+            const FileText fitted = fitted_text(uid, value, su, rule);
+            const auto [value_text, su_text] = table_value_su(value, fitted.value, fitted.su, false);
+            value_cell = padded_left(value_text, 13);
+            su_cell = padded_left(su_text, su_width);
+        } else if (!in_decimal_range(value)) {
+            value_cell = padded_left(table_number(value, {}, false), 13);
         }
-        table.name_width = std::max(table.name_width, shown_width(name) + 1);
-        table.path_width = std::max(table.path_width, shown_width(path) + 1);
-        const std::string reasons = su_reasons(path, uid, value, su, lookup);
-        if (!reasons.empty()) table.flagged.push_back(std::string(path).append(": ").append(reasons));
-        std::string line = in_decimal_range(start) ? number_of(uid, start, 13, variant)
-                                                   : padded_left(table_number(start, {}, false), 13);
-        line.append(value_cell).append(su_cell).append(reasons.empty() ? "   " : " ! ").append(format_change(value, start));
-        table.rows.push_back({name, path, line});
+        if (su_undetermined(su_held, path, *input.undetermined, true)) {
+            su_cell = padded_left(std::string(kUndefinedSu), su_width);
+            any_undefined = true;
+            any_rank = any_rank || su_rank_undetermined(su_held, path, *input.undetermined);
+        }
+        name_width = std::max(name_width, shown_width(name) + 1);
+        path_width = std::max(path_width, shown_width(input.shown) + 1);
+        std::string reasons;
+        const crysta::DictionaryItem* item = uid.empty() ? nullptr : crysta::find_dictionary_item(uid);
+        if (item != nullptr && !item->near_zero && std::isfinite(su) && su > 0.0 && std::fabs(su) > std::fabs(value)) {
+            reasons = su_poor_text();
+        }
+        if (const auto parameter = parameters.find(path); parameter != parameters.end()) {
+            if (const auto mark = marks.find(parameter->second); mark != marks.end() && !mark->second.partner.empty()) {
+                reasons += (reasons.empty() ? "" : "; ") + su_correlated_text(mark->second);
+            }
+        }
+        if (!reasons.empty()) flagged.push_back(std::string(input.shown).append(": ").append(reasons));
+        std::string line = !input.start              ? padded_left("", 13)
+                           : in_decimal_range(start) ? number_of(uid, start, 13, variant)
+                                                     : padded_left(table_number(start, {}, false), 13);
+        line.append(value_cell).append(su_cell).append(reasons.empty() ? "   " : " ! ");
+        if (input.start) line.append(format_change(value, start));
+        rows.push_back({name, input.shown, line});
     }
-    return table;
-}
-
-// The heading and the rows, at the widths the rows need.
-void append_fitted_rows(std::ostringstream& out, const FittedRows& table) {
     out << "  ";
-    append_padded(out, "name", table.name_width);
-    append_padded(out, "parameter", table.path_width);
-    out << std::setw(13) << "start" << std::setw(13) << "value" << std::setw(10) << "s.u." << "   change\n";
-    for (const FittedRow& row : table.rows) {
+    append_padded(out, "name", name_width);
+    append_padded(out, "parameter", path_width);
+    out << std::setw(13) << "start" << std::setw(13) << "value" << std::setw(su_width) << "s.u." << "   change\n";
+    for (const Row& row : rows) {
         out << "  ";
-        append_padded(out, row.name, table.name_width);
-        append_padded(out, row.path, table.path_width);
+        append_padded(out, row.name, name_width);
+        append_padded(out, row.path, path_width);
         out << row.rest << '\n';
     }
-}
-
-// What the columns say, then the notes on undefined and flagged uncertainties.
-void append_table_notes(std::ostringstream& out, const FittedRows& table) {
+    out << '\n';
     for (const auto& [term, meaning] : fitted_columns()) {
         out << "  ";
         append_padded(out, "- " + term, 10);
         out << meaning << '\n';
     }
-    if (table.any_undefined) {
-        out << "  - " << kUndefinedSu << ' ' << kUndefinedSuNote << '\n';
+    if (any_undefined) {
+        out << "  - " << kUndefinedSu << ' ' << kUndefinedSuNote << (any_rank ? "; " : "")
+            << (any_rank ? kRankSuNote : std::string_view()) << '\n';
     }
-    if (!table.flagged.empty()) {
+    if (!flagged.empty()) {
         out << "  - !       a poorly determined or strongly correlated parameter:\n";
-        for (const std::string& line : table.flagged) out << "      " << line << '\n';
+        for (const std::string& line : flagged) out << "      " << line << '\n';
     }
-}
-
-}  // namespace
-
-std::string parameter_table(const FitResultBase& outcome, const Project* project) {
-    std::ostringstream out;
-    out.imbue(std::locale::classic());
-    append_bank_metrics(out, outcome, project);
-    append_calculation_methods(out, project);
-    // Pawley intensities are counted with the rest but not listed: they stay in the experiment's extracted rows.
-    const std::size_t intensities = outcome.intensity_columns;
-    out << "\n  refined parameters (" << outcome.values.size() + intensities << " free";
-    if (intensities > 0) {
-        out << ", " << intensities << " of them Pawley intensities, not listed";
-    }
-    out << "):\n";
-    const ParameterLookup lookup = parameter_lookup(project);
-    const FittedRows table = fitted_rows(outcome, lookup);
-    append_fitted_rows(out, table);
-    out << '\n';
-    append_table_notes(out, table);
     return out.str();
 }
 

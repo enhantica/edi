@@ -13,7 +13,7 @@
 #include "generated_category.hpp"
 #include "option_list_model.hpp"
 
-class GeneratedCategoryReader final : public QObject {
+class GeneratedCategoryReader : public QObject {
     Q_OBJECT
 
     static QString options(edi_app::GeneratedCategory& category) {

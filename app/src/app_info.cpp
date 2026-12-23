@@ -1333,6 +1333,69 @@ QJSValue ApplicationInfo::assistantHistoryInputFiles(const QString& kind, const 
 #endif  // EDI_APP_ASSISTANT
 
 #if EDI_APP_ASSISTANT
+namespace {
+// A field of a step's script value; undefined when the value is not an object.
+QJSValue activityField(const QPointer<QJSEngine>& engine, const QJSValue& from, const QString& name) {
+    return from.isObject() ? messageScriptProperty(engine, from, name) : QJSValue();
+}
+QString activityText(const QJSValue& value) {
+    return value.isString() ? value.toString() : QString();
+}
+// Reads what kind of step it is and whether it asks for a decision; false when a script threw.
+bool readActivityType(const QPointer<QJSEngine>& engine, const QJSValue& payload, bool fixedCaption,
+                      edi_app::assistant_presentation::ActivityInput& input) {
+    if (input.kind == "activity") {
+        input.type = activityText(activityField(engine, payload, QStringLiteral("type")));
+        if (!messageScriptReady(engine)) return false;
+        input.decisionIsString = activityField(engine, payload, QStringLiteral("decision")).isString();
+        if (!messageScriptReady(engine)) return false;
+        if (input.decisionIsString) {
+            input.itemIdIsString = activityField(engine, payload, QStringLiteral("item_id")).isString();
+            if (!messageScriptReady(engine)) return false;
+        }
+    } else if (!fixedCaption) {
+        input.type = activityText(activityField(engine, payload, QStringLiteral("type")));
+        if (!messageScriptReady(engine)) return false;
+    }
+    return true;
+}
+// Reads what a command did, such as reading files; false when a script threw.
+bool readCommandCategory(const QPointer<QJSEngine>& engine, const QJSValue& payload,
+                         edi_app::assistant_presentation::ActivityInput& input) {
+    QJSValue category = activityField(engine, payload, QStringLiteral("commandCategory"));
+    if (!messageScriptReady(engine)) return false;
+    if (category.isString()) {
+        category = activityField(engine, payload, QStringLiteral("commandCategory"));
+        if (!messageScriptReady(engine)) return false;
+        input.commandCategory = activityText(category);
+    }
+    return true;
+}
+// Reads the command's own status, apart from the status of its row; false when a script threw.
+bool readCommandStatus(const QPointer<QJSEngine>& engine, const QJSValue& payload,
+                       edi_app::assistant_presentation::ActivityInput& input) {
+    QJSValue actual = activityField(engine, payload, QStringLiteral("status"));
+    if (!messageScriptReady(engine)) return false;
+    if (actual.isString()) {
+        actual = activityField(engine, payload, QStringLiteral("status"));
+        if (!messageScriptReady(engine)) return false;
+        input.payloadStatus = activityText(actual);
+    }
+    return true;
+}
+// Reads how the project action behind a step ended; false when a script threw.
+bool readNativeOutcome(const QPointer<QJSEngine>& engine, const QJSValue& payload,
+                       edi_app::assistant_presentation::ActivityInput& input) {
+    const QJSValue outcome = activityField(engine, payload, QStringLiteral("nativeOutcome"));
+    if (!messageScriptReady(engine)) return false;
+    if (outcome.toBool()) {
+        input.nativeOutcomeStatus = activityText(activityField(engine, outcome, QStringLiteral("status")));
+        if (!messageScriptReady(engine)) return false;
+    }
+    return true;
+}
+}  // namespace
+
 edi_app::assistant_presentation::ActivityPresentation ApplicationInfo::assistantActivityPresentation(
     const QString& kind, const QString& status, const QJSValue& payload, QObject* assistant) const {
     const QPointer<QJSEngine> engine(qjsEngine(this));
@@ -1340,69 +1403,30 @@ edi_app::assistant_presentation::ActivityPresentation ApplicationInfo::assistant
     if (auto* qml = qobject_cast<QQmlEngine*>(engine.data()))
         qml->markCurrentFunctionAsTranslationBinding();
     const QPointer<edi_app::AssistantViewModel> original(qobject_cast<edi_app::AssistantViewModel*>(assistant));
-    const auto field = [&](const QJSValue& from, const QString& name) {
-        return from.isObject() ? messageScriptProperty(engine, from, name) : QJSValue();
-    };
-    const auto text = [](const QJSValue& value) { return value.isString() ? value.toString() : QString(); };
     edi_app::assistant_presentation::ActivityInput input;
     input.kind = kind; input.rowStatus = status;
     const bool hasPayload = payload.toBool();
     const bool fixedCaption = kind == "error" || kind == "plan" || kind == "question" ||
         kind == "tool" || kind == "trial";
-    if (kind == "activity" && hasPayload) {
-        input.type = text(field(payload, QStringLiteral("type")));
-        if (!messageScriptReady(engine)) return {};
-        input.decisionIsString = field(payload, QStringLiteral("decision")).isString();
-        if (!messageScriptReady(engine)) return {};
-        if (input.decisionIsString) {
-            input.itemIdIsString = field(payload, QStringLiteral("item_id")).isString();
-            if (!messageScriptReady(engine)) return {};
-        }
-    } else if (!fixedCaption && hasPayload) {
-        input.type = text(field(payload, QStringLiteral("type")));
-        if (!messageScriptReady(engine)) return {};
-    }
+    if (hasPayload && !readActivityType(engine, payload, fixedCaption, input)) return {};
     // Capture requirements follow the FIRST consumed branches; the helper still owns
     // classification, wording and result composition, not this property adapter.
     const bool command = kind == "activity" && input.type == "commandExecution";
     const bool decision = kind == "activity" && input.decisionIsString && input.itemIdIsString;
-    if (command && !decision) {
-        QJSValue category = field(payload, QStringLiteral("commandCategory"));
-        if (!messageScriptReady(engine)) return {};
-        if (category.isString()) {
-            category = field(payload, QStringLiteral("commandCategory"));
-            if (!messageScriptReady(engine)) return {};
-            input.commandCategory = text(category);
-        }
-    }
+    if (command && !decision && !readCommandCategory(engine, payload, input)) return {};
     if (!fixedCaption && !decision && !command && input.type == "dynamicToolCall") {
         const auto caption = messageNativeCaption(engine, payload, original);
         if (!messageScriptReady(engine) || !caption) return {};
         input.nativeLabel = *caption; // An actually empty caption is still an observed value.
     }
     if (kind == "activity" && input.type == "dynamicToolCall") {
-        const auto steps = field(payload, QStringLiteral("steps"));
+        const auto steps = activityField(engine, payload, QStringLiteral("steps"));
         if (!messageScriptReady(engine)) return {};
         if (steps.isNumber()) input.steps = steps.toInt();
     }
-    if (command) {
-        QJSValue actual = field(payload, QStringLiteral("status"));
-        if (!messageScriptReady(engine)) return {};
-        if (actual.isString()) {
-            actual = field(payload, QStringLiteral("status"));
-            if (!messageScriptReady(engine)) return {};
-            input.payloadStatus = text(actual);
-        }
-    }
+    if (command && !readCommandStatus(engine, payload, input)) return {};
     // Explanation consumes native outcome independently of the command-caption branch.
-    if (hasPayload) {
-        const QJSValue outcome = field(payload, QStringLiteral("nativeOutcome"));
-        if (!messageScriptReady(engine)) return {};
-        if (outcome.toBool()) {
-            input.nativeOutcomeStatus = text(field(outcome, QStringLiteral("status")));
-            if (!messageScriptReady(engine)) return {};
-        }
-    }
+    if (hasPayload && !readNativeOutcome(engine, payload, input)) return {};
     auto shown = edi_app::assistant_presentation::presentActivity(input);
     if (!messageScriptReady(engine)) return {};
     return shown;

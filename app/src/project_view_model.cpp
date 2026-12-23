@@ -6585,6 +6585,47 @@ bool ProjectViewModel::loadDatasets(ExperimentViewModel* experiment, const QList
     return startDatasets(experiment, files, asScan, copy, origins, joining, false, copy);
 }
 
+bool ProjectViewModel::refusedMixedFolder(const QList<QUrl>& files) {
+    // A whole folder's files, on this computer or on the web, are one kind of file.
+    std::vector<std::string> paths;
+    for (const QUrl& file : files) paths.push_back(file.toLocalFile().toStdString());
+    if (const std::string refusal = edi::scan_folder_refusal(paths); !refusal.empty()) {
+        setLastError(QString::fromStdString(refusal));
+        announceRefused(last_error_);
+        return true;
+    }
+    return false;
+}
+
+std::optional<ProjectViewModel::PreparedScan> ProjectViewModel::makeScanFolder(const edi::Project& project,
+                                                                               const QList<QUrl>& files) {
+    QStringList names;
+    for (const QUrl& file : files) {
+        const QString name = QFileInfo(file.toLocalFile()).fileName();
+        if (names.contains(name)) return std::nullopt;
+        names.append(name);
+    }
+    PreparedScan scan;
+    scan.directory = QString::fromStdString(project.path.empty() ? project.scan_data_root : project.path);
+    if (scan.directory.isEmpty()) {
+        try {
+            scan.fresh_root = QString::fromStdString(edi::fresh_archive_directory("scan-data"));
+        } catch (const std::exception&) {
+            return std::nullopt;
+        }
+        scan.directory = scan.fresh_root;
+    }
+    const QDir root(scan.directory);
+    const QString name = QString::fromStdString(project.experiments.front()->name.value());
+    scan.folder = QStringLiteral("scans/") + name;
+    for (int n = 2; root.exists(scan.folder); ++n) scan.folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
+    if (!QFileInfo(scan.directory).isDir() || !root.mkpath(scan.folder)) {
+        if (!scan.fresh_root.isEmpty()) edi::remove_archive_directory(scan.fresh_root.toStdString());
+        return std::nullopt;
+    }
+    return scan;
+}
+
 bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
                                      const QList<CollectionOrigin>& origins, bool joining, bool firstPattern,
                                      std::optional<bool> stored) {
@@ -6602,14 +6643,7 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
     if (!editReadinessRefusal(false).isEmpty()) return now();
     if (asScan && files.size() > 1 &&
         (files == listed_folder_files_ || (!origins.isEmpty() && !origins.front().folder.isEmpty()))) {
-        // A whole folder's files, on this computer or on the web, are one kind of file.
-        std::vector<std::string> paths;
-        for (const QUrl& file : files) paths.push_back(file.toLocalFile().toStdString());
-        if (const std::string refusal = edi::scan_folder_refusal(paths); !refusal.empty()) {
-            setLastError(QString::fromStdString(refusal));
-            announceRefused(last_error_);
-            return false;
-        }
+        if (refusedMixedFolder(files)) return false;
     }
     const edi::Project& project = *project_;
     const edi::BraggPdExperiment& source = *project.experiments[static_cast<std::size_t>(index)];
@@ -6656,30 +6690,8 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
         read(QDir(QFileInfo(files.front().toLocalFile()).absolutePath()).filePath(names.front()), false);
     } else {
         // A copied scan: its folder is made here, the job copies every file into it, then reads the first.
-        QStringList names;
-        for (const QUrl& file : files) {
-            const QString name = QFileInfo(file.toLocalFile()).fileName();
-            if (names.contains(name)) return now();
-            names.append(name);
-        }
-        PreparedScan scan;
-        scan.directory = QString::fromStdString(project.path.empty() ? project.scan_data_root : project.path);
-        if (scan.directory.isEmpty()) {
-            try {
-                scan.fresh_root = QString::fromStdString(edi::fresh_archive_directory("scan-data"));
-            } catch (const std::exception&) {
-                return now();
-            }
-            scan.directory = scan.fresh_root;
-        }
-        const QDir root(scan.directory);
-        const QString name = QString::fromStdString(project.experiments.front()->name.value());
-        scan.folder = QStringLiteral("scans/") + name;
-        for (int n = 2; root.exists(scan.folder); ++n) scan.folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
-        if (!QFileInfo(scan.directory).isDir() || !root.mkpath(scan.folder)) {
-            if (!scan.fresh_root.isEmpty()) edi::remove_archive_directory(scan.fresh_root.toStdString());
-            return now();
-        }
+        const std::optional<PreparedScan> scan = makeScanFolder(project, files);
+        if (!scan) return now();
         read(files.front().toLocalFile(), false);
         order.scan = scan;
     }
@@ -9987,105 +9999,15 @@ void ProjectViewModel::syncDataset(int index) {
     }
 }
 
-int ProjectViewModel::startDataset(const edi::Project& from, const edi::ScanResultIndex& index, int dataset) {
-    if (from.fitting_mode != "sequential" || dataset < 0 || dataset >= static_cast<int>(index.rows.size()) ||
-        index.rows[static_cast<std::size_t>(dataset)].offset < 0) {
-        return -1;
-    }
-    // A run fits the points in order, each from the last success before it; a Continue starts from the last
-    // stored success and may fill earlier points after later ones. The saved rows prove a start only where both
-    // readings agree: every row written before this one is of an earlier point, and the success written last
-    // among them is also the latest earlier point's. Elsewhere the start is not known.
-    const std::int64_t own = index.rows[static_cast<std::size_t>(dataset)].offset;
-    int by_order = -1, by_place = -1;
-    std::int64_t latest = -1;
-    for (std::size_t place = 0; place < index.rows.size(); ++place) {
-        const edi::ScanResultIndex::Row& row = index.rows[place];
-        if (row.offset < 0 || row.offset >= own) {
-            continue;
-        }
-        if (static_cast<int>(place) > dataset) {
-            return kStartUnknown;  // a later point was written first: a Continue filled this one in
-        }
-        if (row.converged) {
-            by_place = static_cast<int>(place);
-            if (row.offset > latest) {
-                latest = row.offset;
-                by_order = static_cast<int>(place);
-            }
-        }
-    }
-    return by_order == by_place ? by_order : kStartUnknown;
-}
-
-namespace {
-
-// A shown point's values with its pending starts over them, as the next Fit starts it: its
-// own, and a shared name's start, the whole series' one, on every copy of the group. Applied last in every read of a
-// point's values, after the series overlay, so a bank row never covers an edit.
-void overlay_starts(std::vector<edi::Edit::ScanValue>& values, const edi::Project& project,
-                    const std::vector<std::string>& files, int dataset) {
-    const auto& starts = project.sequential_fit.starts;
-    if (starts.empty() || dataset < 0 || dataset >= static_cast<int>(files.size())) return;
-    const std::string& shown = files[static_cast<std::size_t>(dataset)];
-    // As the fit uses them (crysta apply_point_starts): the point's own, by exact name, and in a Joint fit of the scan, where
-    // sharing is in effect, a shared name's start at every point.
-    const bool series_shared = edi::fit_kind(project) == "parametric";
-    std::set<std::string> shared;
-    for (const auto& row : project.sequential_fit.shared) shared.insert(row->parameter_unique_name.value());
-    for (const auto& start : starts) {
-        const std::string& name = start->parameter_unique_name.value();
-        const bool common = series_shared && shared.contains(name);
-        if (!common && start->point.value() != shown) continue;
-        for (edi::Edit::ScanValue& each : values) {
-            if (each.unique_name != name) continue;
-            each.value = start->value.get();
-            each.uncertainty.reset();
-        }
-    }
-}
-
-}  // namespace
-
 std::vector<edi::Edit::ScanValue> ProjectViewModel::pointValues(int index) const {
-    const edi::Project& from = scanTemplateOrModel();
-    const int start = startDataset(from, scan_session_->index(), index);
-    std::vector<edi::Edit::ScanValue> values =
-        datasetValues(scan_session_->row(*project_, index), from, scan_session_->index(),
-                      scan_session_->row(*project_, start), start != kStartUnknown);
-    overlaySeriesPoint(values, *project_, scan_session_->datasets(), index, start,
-                       scan_session_->pointCheck(*project_, index), scan_session_->pointCheck(*project_, start));
-    overlay_starts(values, *project_, scan_session_->datasets().files, index);
-    return values;
+    return edi::scan_point_values(scanTemplateOrModel(), scan_session_->datasets(), scan_session_->index(), index,
+                                  scan_session_->row(*project_, index), scan_session_->pointCheck(*project_, index));
 }
 
 edi::Edit::ScanIntensities ProjectViewModel::pointIntensities(const edi::Project& from,
                                                              const std::vector<std::string>& row) {
     // crysta names a point's intensity rows by its results.csv point cell.
     return edi::scan_point_intensities(from, row.empty() ? std::string() : row.front(), !row.empty());
-}
-
-void ProjectViewModel::overlaySeriesPoint(std::vector<edi::Edit::ScanValue>& values, const edi::Project& project,
-                                          const edi::ScanDatasets& datasets, int index, int start,
-                                          const edi::SeriesPointCheck& own_check, const edi::SeriesPointCheck& from) {
-    if (!datasets.joint() || index < 0 || index >= static_cast<int>(datasets.files.size())) {
-        return;
-    }
-    const auto own = edi::series_point_values(project, datasets.files[static_cast<std::size_t>(index)], own_check);
-    // A sequential point's per-experiment values started from its predecessor's rows, as its shared ones did.
-    const auto started = start >= 0 && start < static_cast<int>(datasets.files.size())
-                             ? edi::series_point_values(project, datasets.files[static_cast<std::size_t>(start)], from)
-                             : std::map<std::string, edi::SeriesPointValue>{};
-    for (edi::Edit::ScanValue& value : values) {
-        if (const auto found = own.find(value.unique_name); found != own.end()) {
-            const auto startedAt = started.find(value.unique_name);
-            if (start != kStartUnknown) {
-                value.start = startedAt != started.end() ? startedAt->second.value : value.value;
-            }
-            value.value = found->second.value;
-            value.uncertainty = found->second.uncertainty;
-        }
-    }
 }
 
 std::pair<std::string, std::uint64_t> ProjectViewModel::seriesServing() const {
@@ -10175,14 +10097,6 @@ std::vector<edi::BeamModeEnum> ProjectViewModel::beamModes() const {
         modes.push_back(experiment->effective_beam_mode());
     }
     return modes;
-}
-
-std::vector<edi::Edit::ScanValue> ProjectViewModel::datasetValues(const std::vector<std::string>& row,
-                                                                  const edi::Project& template_project,
-                                                                  const edi::ScanResultIndex& index,
-                                                                  const std::vector<std::string>& start_row,
-                                                                  bool start_known) const {
-    return edi::scan_dataset_values(template_project, index, row, start_row, start_known);
 }
 
 bool ProjectViewModel::viewDataset(int index, bool refresh) {
@@ -10382,18 +10296,15 @@ void ProjectViewModel::startViewRead() {
     bool live_values = false;  // the values are a running fit's latest iterate, not the published rows
     std::optional<edi::ParametricIterate::IteratePoint> live_point;  // that iterate's point: its own patterns
     const bool overlaid = scan_session_->datasets().joint();
-    const int start = startDataset(scanTemplateOrModel(), scan_session_->index(), index);
-    edi::SeriesPointCheck own_check, from_check;
+    edi::SeriesPointCheck own_check;
     std::vector<std::string> own_row;
     try {
         if (overlaid) {
             own_check = scan_session_->pointCheck(*project_, index);
-            from_check = scan_session_->pointCheck(*project_, start);
         }
         own_row = scan_session_->row(*project_, index);
-        values = datasetValues(own_row, scanTemplateOrModel(), scan_session_->index(),
-                               scan_session_->row(*project_, start), start != kStartUnknown);
-        overlay_starts(values, *project_, scan_session_->datasets().files, index);
+        values = edi::scan_dataset_values(scanTemplateOrModel(), scan_session_->index(), own_row);
+        edi::overlay_point_starts(values, *project_, scan_session_->datasets().files, index);
         // A running parametric fit: the point's latest iterate values over its row's (ADR-0116), without s.u.
         if (live_iterate_ && (fit_ == nullptr || !fit_->running())) {
             live_iterate_.reset();
@@ -10406,14 +10317,7 @@ void ProjectViewModel::startViewRead() {
                 live_point = point;
                 // Only the values the view already holds: a name it does not know would make the view refuse,
                 // leaving the pattern without its calculated curve.
-                // The iterate names each value by its results column, as results.csv does.
-                for (edi::Edit::ScanValue& each : values) {
-                    if (const auto found = point.values.find(edi::scan_results_column(each.unique_name));
-                        found != point.values.end()) {
-                        each.value = found->second;
-                        each.uncertainty.reset();
-                    }
-                }
+                edi::overlay_live_values(values, point.values);
             }
         }
     } catch (const std::exception& refusal) {
@@ -10451,8 +10355,12 @@ void ProjectViewModel::startViewRead() {
         DatasetView view;
         view.values = std::move(values);
         try {
-            overlaySeriesPoint(view.values, *project_, datasets, index, start, own_check, from_check);
-            overlay_starts(view.values, *project_, datasets.files, index);
+            // A running fit's iterate already holds the point's values: the published rows would put older ones back.
+            if (!live_values) {
+                // A dataset without values of its own (unfitted, refused) reads no bank rows either.
+                if (!own_row.empty()) edi::overlay_series_point(view.values, *project_, datasets, index, own_check);
+                edi::overlay_point_starts(view.values, *project_, datasets.files, index);
+            }
             view.intensities = pointIntensities(scanTemplateOrModel(), own_row);
             readDataset(view, datasets, index, modes, known, serving, recorded);
         } catch (const std::exception& refusal) {
@@ -10478,7 +10386,7 @@ void ProjectViewModel::startViewRead() {
         overlaid || extracting ? (scan_template_ ? templateSnapshot() : std::make_shared<const edi::Project>(*project_))
                                : nullptr;
     // The listing shared, not copied: 43 802 file names were copied on the GUI thread at every view read.
-    run_in_background([self, request, index, start, own_check, from_check, live_values, live_point = std::move(live_point), shared = scan_session_->sharedDatasets(), modes = modes, known = known, serving = serving, recorded = recorded, serving_hold, d_spacing,
+    run_in_background([self, request, index, own_check, live_values, live_point = std::move(live_point), shared = scan_session_->sharedDatasets(), modes = modes, known = known, serving = serving, recorded = recorded, serving_hold, d_spacing,
                        values = std::move(values), own_row = std::move(own_row), overlaid,
                        shown_from = std::move(shown_from), source = std::move(source)
 #if EDI_UI_INSTRUMENTATION
@@ -10497,8 +10405,8 @@ void ProjectViewModel::startViewRead() {
             if (source) {
                 // A running fit's iterate already holds the point's values: the published rows would put older ones back.
                 if (overlaid && !live_values) {
-                    overlaySeriesPoint(view.values, *source, datasets, index, start, own_check, from_check);
-                    overlay_starts(view.values, *source, datasets.files, index);
+                    if (!own_row.empty()) edi::overlay_series_point(view.values, *source, datasets, index, own_check);
+                    edi::overlay_point_starts(view.values, *source, datasets.files, index);
                 }
                 view.intensities = pointIntensities(*source, own_row);
             }
@@ -10844,7 +10752,8 @@ edi::Project ProjectViewModel::promotedTemplate() {
         now[slot.unique_name] = {row, before.value.get() != is.value.get() || before.free.get() != is.free.get() ||
                                           before.uncertainty.get() != is.uncertainty.get() ||
                                           before.start_value.get() != is.start_value.get() ||
-                                          before.start_uncertainty.get() != is.start_uncertainty.get()};
+                                          before.start_uncertainty.get() != is.start_uncertainty.get() ||
+                                          before.fitted.get() != is.fitted.get()};
     }
     const bool points = scanProcessed();
     for (const edi::NamedSlot& slot : edi::named_slots(promoted)) {
@@ -10861,6 +10770,7 @@ edi::Project ProjectViewModel::promotedTemplate() {
             own.uncertainty = its.uncertainty.get();
             own.start_value = its.start_value.get();
             own.start_uncertainty = its.start_uncertainty.get();
+            own.fitted = its.fitted.get();
         }
     }
     // Every experiment keeps the template's own file: a series point showed one file of each.
@@ -14066,15 +13976,139 @@ void ProjectViewModel::keepStructureView() {
     syncUndo();
 }
 
-QString ProjectViewModel::applyText(const QString& file, const QString& text) {
-    text_asked_ = false;
+namespace {
+// Why `text` is not applied when it names a category edi does not know.
+std::optional<QString> unknown_category_refusal(const QString& file, const QString& text) {
     // The structure reader also holds imported ISODISTORT loops. The readback below checks those items.
     const bool structure_file = file.startsWith(QStringLiteral("structures/"));
     for (const std::string& id : edi::text_category_ids(text.toStdString())) {
         if (!(structure_file && id.starts_with("iso_")) && edi::category_label(id).empty()) {
-            return tr("Unknown category '_%1'").arg(QString::fromStdString(id));
+            return ProjectViewModel::tr("Unknown category '_%1'").arg(QString::fromStdString(id));
         }
     }
+    return std::nullopt;
+}
+
+// Why the project does not take the text's blocks: a changed name, or a changed type of a measured experiment.
+std::optional<QString> changed_block_refusal(const edi::Project& project, const edi::Project& read) {
+    // A block keeps its name: a rename is made on its page, where its references follow it.
+    const auto names = [](const auto& blocks) {
+        QStringList out;
+        for (const auto& block : blocks) {
+            out.append(QString::fromStdString(block->name.value()));
+        }
+        return out;
+    };
+    if (names(read.structures) != names(project.structures) || names(read.experiments) != names(project.experiments)) {
+        return ProjectViewModel::tr("A block's name is changed on its page, not in the text");
+    }
+    // An experiment's fixed categories keep their values, whichever surface wrote the text (edi::fixed_categories).
+    for (std::size_t index = 0; index < project.experiments.size(); ++index) {
+        const edi::ExperimentBase& held = *project.experiments[index];
+        const edi::ExperimentType& was = held.experiment_type;
+        const edi::ExperimentType& now = read.experiments[index]->experiment_type;
+        const bool fixed = !edi::fixed_categories(held).empty();
+        if (fixed && (was.effective_sample_form() != now.effective_sample_form() ||
+                      was.effective_beam_mode() != now.effective_beam_mode() ||
+                      was.effective_radiation_probe() != now.effective_radiation_probe() ||
+                      was.effective_scattering_type() != now.effective_scattering_type())) {
+            return ProjectViewModel::tr("The type of experiment '%1' is fixed once it holds measured data")
+                .arg(QString::fromStdString(held.name.value()));
+        }
+    }
+    return std::nullopt;
+}
+}  // namespace
+
+std::optional<QString> ProjectViewModel::unappliedItemsRefusal(const edi::Project& read, const QString& file,
+                                                               const QString& text,
+                                                               const edi::ModeFamilyTextResult& mode_families) const {
+    // An item the read project does not write back (one no reader takes, in any category) is refused, not lost.
+    // An item given twice is refused too: which one would apply is not the user's to guess.
+    try {
+        const edi::UnappliedItems refused =
+            edi::unapplied_items(read, file.toStdString(), text.toStdString(),
+                                 file == QLatin1String("reports/report.edi") ? edi::report_settings_text(*project_)
+                                                                             : savedFile(file.toStdString()),
+                                 mode_families);
+        const auto listed = [](const std::vector<std::string>& names) {
+            QStringList list;
+            for (const std::string& name : names) {
+                list.append(QString::fromStdString(name));
+            }
+            return list.join(QStringLiteral(", "));
+        };
+        if (!refused.unknown.empty()) {
+            return tr("Not an item this file holds: %1").arg(listed(refused.unknown));
+        }
+        if (!refused.repeated.empty()) {
+            return tr("An item given more than once: %1").arg(listed(refused.repeated));
+        }
+    } catch (const std::exception& refusal) {
+        return QString::fromUtf8(refusal.what());
+    }
+    return std::nullopt;
+}
+
+bool ProjectViewModel::agreedToChangeData(const QString& file, const QString& text,
+                                          const std::vector<std::string>& changed_data) {
+    const auto target = [this, changed_data, file, text] {
+        std::vector<std::size_t> blocks;
+        for (std::size_t at = 0; at < project_->experiments.size(); ++at)
+            if (std::ranges::find(changed_data, project_->experiments[at]->name.value()) != changed_data.end())
+                blocks.push_back(at);
+        return measuredTarget(blocks) + file.toUtf8() + '\n' +
+               QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256);
+    };
+    // Who asked for the text goes on, or stays, with the outcome (whenTextSettled).
+    const auto settled = std::make_shared<QJSValue>();
+    const auto tell = [settled](const QString& outcome) {
+        if (!settled->isCallable()) return false;
+        (void)QJSValue(*settled).call({QJSValue(outcome)});
+        return true;
+    };
+    const auto again = [this, file, text, settled, tell] {
+        const QPointer<ProjectViewModel> self(this);
+        // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): the analyzer takes this object for null; it is the one running
+        const QString refusal = applyText(file, text);
+        if (!self || retired_) return;
+        if (text_asked_) {  // the data changed since and it asks anew, or its calculation is due
+            if (text_settled_) *text_settled_ = *settled;
+            return;
+        }
+        if (tell(refusal) || refusal.isEmpty() || !self || retired_) return;
+        setLastError(refusal);
+        announceRefused(refusal);
+    };
+    const auto declined = [this, settled, tell] {
+        if (text_settled_ == settled) text_asked_ = false;
+        (void)tell(tr("The measured data were kept, so the text is not applied"));
+    };
+    if (!agreedOneWay({QStringLiteral("text.replaceData"), tr("Change the measured data"),
+                       tr("The text changes or removes measured data."), target, again, declined})) {
+        text_settled_ = settled;
+        text_asked_ = true;
+        return false;
+    }
+    return true;
+}
+
+void ProjectViewModel::tellTextOnceCalculated() {
+    if (edit_calculation_ && edit_calculation_->from == action_from_) {
+        // The text stands once its calculation is accepted: who applied it is told then (whenTextSettled).
+        const auto settled = std::make_shared<QJSValue>();
+        edit_calculation_->told.push_back([this, settled](const QString& refusal) {
+            if (text_settled_ == settled) text_asked_ = false;
+            if (settled->isCallable()) (void)QJSValue(*settled).call({QJSValue(refusal)});
+        });
+        text_settled_ = settled;
+        text_asked_ = true;
+    }
+}
+
+QString ProjectViewModel::applyText(const QString& file, const QString& text) {
+    text_asked_ = false;
+    if (const auto refusal = unknown_category_refusal(file, text)) return *refusal;
     // What the reader only warns about in this file (an item it does not know, a value it reads in another way) is
     // not applied either: the text is applied only as it is read. A warning about another file (a value of another
     // block outside its range, say) does not block this one: it goes to Messages, once, and leaves when it no longer
@@ -14104,96 +14138,13 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
     if (!warnings.isEmpty()) {
         return warnings.join(QLatin1Char('\n'));
     }
-    // An item the read project does not write back (one no reader takes, in any category) is refused, not lost.
-    // An item given twice is refused too: which one would apply is not the user's to guess.
-    try {
-        const edi::UnappliedItems refused =
-            edi::unapplied_items(*read, file.toStdString(), text.toStdString(),
-                                 file == QLatin1String("reports/report.edi") ? edi::report_settings_text(*project_)
-                                                                             : savedFile(file.toStdString()),
-                                 mode_families);
-        const auto listed = [](const std::vector<std::string>& names) {
-            QStringList list;
-            for (const std::string& name : names) {
-                list.append(QString::fromStdString(name));
-            }
-            return list.join(QStringLiteral(", "));
-        };
-        if (!refused.unknown.empty()) {
-            return tr("Not an item this file holds: %1").arg(listed(refused.unknown));
-        }
-        if (!refused.repeated.empty()) {
-            return tr("An item given more than once: %1").arg(listed(refused.repeated));
-        }
-    } catch (const std::exception& refusal) {
-        return QString::fromUtf8(refusal.what());
-    }
-    // A block keeps its name: a rename is made on its page, where its references follow it.
-    const auto names = [](const auto& blocks) {
-        QStringList out;
-        for (const auto& block : blocks) {
-            out.append(QString::fromStdString(block->name.value()));
-        }
-        return out;
-    };
-    if (names(read->structures) != names(project_->structures) || names(read->experiments) != names(project_->experiments)) {
-        return tr("A block's name is changed on its page, not in the text");
-    }
-    // An experiment's fixed categories keep their values, whichever surface wrote the text (edi::fixed_categories).
-    for (std::size_t index = 0; index < project_->experiments.size(); ++index) {
-        const edi::ExperimentBase& held = *project_->experiments[index];
-        const edi::ExperimentType& was = held.experiment_type;
-        const edi::ExperimentType& now = read->experiments[index]->experiment_type;
-        const bool fixed = !edi::fixed_categories(held).empty();
-        if (fixed && (was.effective_sample_form() != now.effective_sample_form() ||
-                      was.effective_beam_mode() != now.effective_beam_mode() ||
-                      was.effective_radiation_probe() != now.effective_radiation_probe() ||
-                      was.effective_scattering_type() != now.effective_scattering_type())) {
-            return tr("The type of experiment '%1' is fixed once it holds measured data")
-                .arg(QString::fromStdString(held.name.value()));
-        }
-    }
+    if (const auto refusal = unappliedItemsRefusal(*read, file, text, mode_families)) return *refusal;
+    if (const auto refusal = changed_block_refusal(*project_, *read)) return *refusal;
     auto extra = std::make_shared<StepExtra>();
     extra->file = file;
     if (!changed_data.empty()) {
-        const auto target = [this, changed_data, file, text] {
-            std::vector<std::size_t> blocks;
-            for (std::size_t at = 0; at < project_->experiments.size(); ++at)
-                if (std::ranges::find(changed_data, project_->experiments[at]->name.value()) != changed_data.end())
-                    blocks.push_back(at);
-            return measuredTarget(blocks) + file.toUtf8() + '\n' +
-                   QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256);
-        };
-        // Who asked for the text goes on, or stays, with the outcome (whenTextSettled).
-        const auto settled = std::make_shared<QJSValue>();
-        const auto tell = [settled](const QString& outcome) {
-            if (!settled->isCallable()) return false;
-            (void)QJSValue(*settled).call({QJSValue(outcome)});
-            return true;
-        };
-        const auto again = [this, file, text, settled, tell] {
-            const QPointer<ProjectViewModel> self(this);
-            // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): the analyzer takes this object for null; it is the one running
-            const QString refusal = applyText(file, text);
-            if (!self || retired_) return;
-            if (text_asked_) {  // the data changed since and it asks anew, or its calculation is due
-                if (text_settled_) *text_settled_ = *settled;
-                return;
-            }
-            if (tell(refusal) || refusal.isEmpty() || !self || retired_) return;
-            setLastError(refusal);
-            announceRefused(refusal);
-        };
-        const auto declined = [this, settled, tell] {
-            if (text_settled_ == settled) text_asked_ = false;
-            (void)tell(tr("The measured data were kept, so the text is not applied"));
-        };
-        if (!agreedOneWay({QStringLiteral("text.replaceData"), tr("Change the measured data"),
-                           tr("The text changes or removes measured data."), target, again, declined})) {
-            text_settled_ = settled;
-            text_asked_ = true;
+        if (!agreedToChangeData(file, text, changed_data))
             return tr("Confirm the change of the measured data to apply this text");
-        }
         edi::clear_fit_result(*read);  // it described the data as they were
     }
     const StepRecorder step(*this, edi::Footprint::loaded(), extra);
@@ -14202,16 +14153,7 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
         return error;
     }
     if (file == QLatin1String("project.edi")) extra->metadata = project_->metadata;
-    if (edit_calculation_ && edit_calculation_->from == action_from_) {
-        // The text stands once its calculation is accepted: who applied it is told then (whenTextSettled).
-        const auto settled = std::make_shared<QJSValue>();
-        edit_calculation_->told.push_back([this, settled](const QString& refusal) {
-            if (text_settled_ == settled) text_asked_ = false;
-            if (settled->isCallable()) (void)QJSValue(*settled).call({QJSValue(refusal)});
-        });
-        text_settled_ = settled;
-        text_asked_ = true;
-    }
+    tellTextOnceCalculated();
     syncUndo();
     if (retired_) return {};
     // Messages follow the state the project took, never a refused one.
@@ -14590,14 +14532,11 @@ QString ProjectViewModel::stageScan(const edi::Project& staged, StagedScan& scan
     }
     if (scan_template_ && current_dataset_ >= 0 && project_->experiment().data && scan.refusal.isEmpty()) {
         try {
-            const int start = startDataset(staged, scan.listing->index(), current_dataset_);
             const std::vector<std::string> own_row = scan.listing->row(staged, current_dataset_);
-            scan.shown = datasetValues(own_row, staged, scan.listing->index(), scan.listing->row(staged, start),
-                                       start != kStartUnknown);
+            scan.shown = edi::scan_point_values(staged, scan.listing->datasets(), scan.listing->index(),
+                                                current_dataset_, own_row,
+                                                scan.listing->pointCheck(staged, current_dataset_));
             scan.shownIntensities = pointIntensities(staged, own_row);
-            overlaySeriesPoint(*scan.shown, staged, scan.listing->datasets(), current_dataset_, start,
-                               scan.listing->pointCheck(staged, current_dataset_), scan.listing->pointCheck(staged, start));
-            overlay_starts(*scan.shown, staged, scan.listing->datasets().files, current_dataset_);
         } catch (const std::exception& refusal) {
             return QString::fromUtf8(refusal.what());
         }

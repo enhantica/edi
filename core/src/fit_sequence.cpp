@@ -138,10 +138,32 @@ bool contains(const std::vector<std::string>& list, const std::string& value) {
     return std::find(list.begin(), list.end(), value) != list.end();
 }
 
+// The stage of a peak profile parameter, by its name.
+std::string peak_stage_of(const std::string& name) {
+    if (name.starts_with("asym_") && name != "asym_bb_limit") return "asymmetry";
+    if (name.starts_with("rise_") || name.starts_with("decay_")) return "asymmetry";
+    if (name.starts_with("broad_") || name.starts_with("mixing_")) return "profile";
+    return {};
+}
+
+// The stage of a parameter that only a powder fit frees: the cell, background, instrument and peak shape.
+std::string powder_stage_of(bool xray, const ParameterEntry& entry) {
+    const auto item = item_of(entry);
+    const auto& category = entry.category;
+    const auto& name = entry.name;
+    if (category == "cell") return "scale";
+    if (category == "background") return "background";
+    if (item == "instrument.calib_twotheta_offset" || item == "instrument.calib_d_to_tof_offset") return "scale";
+    if (category == "instrument" && name.starts_with("calib_d_to_tof_")) return "calibration";
+    if (category == "peak_profile" || category == "instrument_profile") return peak_stage_of(name);
+    if (xray && item == "instrument.setup_wavelength_2_to_1_ratio") return "wavelength_ratio";
+    if (xray && category == "absorption") return "absorption";
+    return {};
+}
+
 // The stage a parameter belongs to in its family, or empty when the standard sequence never frees it (occupancy,
 // texture, wavelength, sample displacement and the like need an explicit request).
 std::string stage_of(FitSequenceFamily family, bool xray, const ParameterEntry& entry) {
-    const auto item = item_of(entry);
     const auto& category = entry.category;
     const auto& name = entry.name;
     const bool single = family == FitSequenceFamily::SingleCrystalCw || family == FitSequenceFamily::SingleCrystalTof;
@@ -154,19 +176,7 @@ std::string stage_of(FitSequenceFamily family, bool xray, const ParameterEntry& 
     if (category == "atom_site_moment" || category == "iso_magneticmode" || category == "magnetic_form_factor")
         return "magnetic";
     if (single) return category == "extinction" ? "extinction" : std::string();
-    if (category == "cell") return "scale";
-    if (category == "background") return "background";
-    if (item == "instrument.calib_twotheta_offset" || item == "instrument.calib_d_to_tof_offset") return "scale";
-    if (category == "instrument" && name.starts_with("calib_d_to_tof_")) return "calibration";
-    if (category == "peak_profile" || category == "instrument_profile") {
-        if (name.starts_with("asym_") && name != "asym_bb_limit") return "asymmetry";
-        if (name.starts_with("rise_") || name.starts_with("decay_")) return "asymmetry";
-        if (name.starts_with("broad_") || name.starts_with("mixing_")) return "profile";
-        return {};
-    }
-    if (xray && item == "instrument.setup_wavelength_2_to_1_ratio") return "wavelength_ratio";
-    if (xray && category == "absorption") return "absorption";
-    return {};
+    return powder_stage_of(xray, entry);
 }
 
 std::vector<std::string> stage_order(FitSequenceFamily family, bool xray) {
@@ -1206,9 +1216,11 @@ struct SequenceAdoption {
     }
 
     // The start one Undo returns to is the live value, whichever stage's fit the published result came from; a
-    // parameter the sequence left as it was carries no start.
+    // parameter the sequence left as it was carries no start. One the accepted fit refined carries one even where its
+    // numbers came back unchanged: its flag is saved with the start.
     static void start_from(Parameter& fitted, const Parameter& was) {
-        if (fitted.value.get() != was.value.get() || fitted.uncertainty.get() != was.uncertainty.get()) {
+        if (fitted.fitted.get() || fitted.value.get() != was.value.get() ||
+            fitted.uncertainty.get() != was.uncertainty.get()) {
             fitted.start_value = was.value.get();
             fitted.start_uncertainty = was.uncertainty.get();
         } else {
@@ -1237,6 +1249,7 @@ struct SequenceAdoption {
                 rows.push_back(*row);
                 rows.back().f_squared.start_value.reset();
                 rows.back().f_squared.start_uncertainty.reset();
+                rows.back().f_squared.fitted = false;
             }
             return;
         }
@@ -1261,6 +1274,7 @@ struct SequenceAdoption {
             exchange_written(target->uncertainty, source->uncertainty);
             exchange_written(target->start_value, source->start_value);
             exchange_written(target->start_uncertainty, source->start_uncertainty);
+            exchange_written(target->fitted, source->fitted);
             exchange_written(target->free, source->free);
             std::swap(target->dependence, source->dependence);
         }
@@ -2266,26 +2280,31 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
     return json::write(result);
 }
 
-std::string fit_sequence_report_text(const FitSequenceReport& report) {
-    std::ostringstream out;
-    const auto number = [](double value) { return std::isfinite(value) ? std::to_string(value) : std::string("—"); };
-    const auto percent = [](const std::optional<double>& value) {
-        if (!value || !std::isfinite(*value)) return std::string("—");
-        std::ostringstream text;
-        text.setf(std::ios::fixed);
-        text.precision(2);
-        text << *value * 100.0 << " %";
-        return text.str();
-    };
-    const auto list = [&](const std::vector<std::string>& values) {
-        for (std::size_t i = 0; i < values.size(); ++i) out << (i == 0 ? "" : ", ") << values[i];
-    };
+namespace {
+
+std::string report_number(double value) { return std::isfinite(value) ? std::to_string(value) : std::string("—"); }
+
+std::string report_percent(const std::optional<double>& value) {
+    if (!value || !std::isfinite(*value)) return std::string("—");
+    std::ostringstream text;
+    text.setf(std::ios::fixed);
+    text.precision(2);
+    text << *value * 100.0 << " %";
+    return text.str();
+}
+
+void write_list(std::ostream& out, const std::vector<std::string>& values) {
+    for (std::size_t i = 0; i < values.size(); ++i) out << (i == 0 ? "" : ", ") << values[i];
+}
+
+// The status, the datasets and the figures of the whole fit.
+void write_report_figures(std::ostream& out, const FitSequenceReport& report) {
     out << "Fit: " << report.status;
     if (!report.reason.empty()) out << " (" << report.reason << ")";
     out << "\n";
     if (!report.experiments.empty()) {
         out << "Datasets ";
-        list(report.experiments);
+        write_list(out, report.experiments);
         out << "\n";
     }
     out << "Reduced chi-square: ";
@@ -2299,96 +2318,119 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
     }
     const double dof = static_cast<double>(report.n_points) - static_cast<double>(report.n_free);
     out << "  N " << report.n_points << "  P " << report.n_free << "  N − P " << dof << "\n";
-    out << "Weighted sum of squares " << number(report.weighted_sum_of_squares) << "\n";
-    if (single_crystal(report)) out << "R(F²) " << percent(report.rp) << "  wR(F²) " << percent(report.rwp) << "\n";
-    else out << "Rp " << percent(report.rp) << "  Rwp " << percent(report.rwp) << "  Rexp " << percent(report.rexp) << "\n";
+    out << "Weighted sum of squares " << report_number(report.weighted_sum_of_squares) << "\n";
+    if (single_crystal(report)) out << "R(F²) " << report_percent(report.rp) << "  wR(F²) " << report_percent(report.rwp) << "\n";
+    else out << "Rp " << report_percent(report.rp) << "  Rwp " << report_percent(report.rwp) << "  Rexp " << report_percent(report.rexp) << "\n";
+}
+
+// One line of figures for each dataset.
+void write_report_banks(std::ostream& out, const FitSequenceReport& report) {
     for (const auto& bank : report.banks) {
         out << "  " << bank.name << "  ";
         if (single_crystal(report))
-            out << "R(F²) " << percent(bank.rp) << "  wR(F²) " << percent(bank.rwp);
+            out << "R(F²) " << report_percent(bank.rp) << "  wR(F²) " << report_percent(bank.rwp);
         else
-            out << "Rp " << percent(bank.rp) << "  Rwp " << percent(bank.rwp) << "  Rexp " << percent(bank.rexp);
-        out << "  WSS " << number(bank.chi_square) << "  N " << bank.n_points << "\n";
+            out << "Rp " << report_percent(bank.rp) << "  Rwp " << report_percent(bank.rwp) << "  Rexp " << report_percent(bank.rexp);
+        out << "  WSS " << report_number(bank.chi_square) << "  N " << bank.n_points << "\n";
     }
+}
+
+// The fitted parameters; a value without an uncertainty is followed by a dash.
+void write_report_parameters(std::ostream& out, const FitSequenceReport& report) {
+    out << "\nParameter | Start | Value | Unit | Stage\n";
+    for (const auto& row : report.parameters) {
+        std::string value;
+        try {
+            value = row.su ? value_su_text(row.value, *row.su, kReportSuRule) : report_number(row.value);
+        } catch (const std::invalid_argument&) {
+            value = report_number(row.value);
+        }
+        if (!row.su) value += " (—)";
+        out << row.name << " | " << row.start << " | " << value << " | " << row.unit << " | " << row.stage << "\n";
+    }
+}
+
+void write_undone_trial(std::ostream& out, const FitSequenceStageOutcome& stage) {
+    // The cause comes first and only from the retry record: the check the reason names, the strongest pair
+    // when the retry removed one of its members. A reader took the trial's stopping rule for the cause.
+    std::vector<std::string> causes;
+    if (stage.reason.find("physical_check:") != std::string::npos) causes.push_back("the check its reason names");
+    if (contains(stage.retry_removed, stage.pair_first) || contains(stage.retry_removed, stage.pair_second))
+        causes.push_back("the strongest pair above");
+    out << "  Undid trial " << report_number(stage.chi_square_trial);
+    if (!causes.empty()) out << " for " << causes.front() << (causes.size() > 1 ? " and " + causes.back() : "");
+    out << " (trial stopped by " << stage.first_stopping_rule << "), retry held ";
+    write_list(out, stage.retry_removed);
+    out << "\n";
+}
+
+// The residual figures of one dataset, kept as JSON text, with a line for each of its worst peaks.
+void write_residual_window(std::ostream& out, const std::string& window) {
+    const auto summary = json::parse(window);
+    const auto& background = summary.get("background");
+    const auto& peaks = summary.get("worst_peaks");
+    out << "  " << summary.at("dataset_id").string("dataset") << " residual RMS "
+        << report_number(summary.get("weighted_rms").number("residual RMS"));
+    if (!background.is_null()) out << "  quiet RMS " << report_number(background.get("weighted_rms").number("quiet RMS"));
+    out << "\n";
+    if (!peaks.is_null())
+        for (const auto& peak : peaks.array("worst peaks"))
+            out << "    peak shift " << report_number(peak.get("centroid_shift").number("shift"))
+                << "  width " << report_number(peak.get("width_ratio").number("width"))
+                << "  intensity " << report_number(peak.get("intensity_ratio").number("intensity")) << "\n";
+}
+
+// One row per stage, terminal trial and the closing one fit, so the text carries what the JSON carries.
+void write_stage_row(std::ostream& out, const FitSequenceStageOutcome& stage) {
+    out << stage.name;
+    if (!stage.scope.empty()) out << " (" << stage.scope << ")";
+    out << " | " << stage.status << " | " << report_number(stage.chi_square_before) << " → "
+        << report_number(stage.chi_square_after) << " | " << stage.reason;
+    if (!stage.stopping_rule.empty()) out << " " << stage.stopping_rule;
+    out << "\n";
+    if (!stage.tried.empty()) {
+        out << "  Tried "; write_list(out, stage.tried); out << "\n";
+    }
+    for (const auto& anchor : stage.cell_anchors) {
+        out << (anchor.skipped.empty() ? "  Cell seeded on " : "  Cell seed skipped (" + anchor.skipped + ") on ")
+            << anchor.bank << " for ";
+        write_list(out, anchor.paths);
+        out << "\n";
+    }
+    if (!stage.accepted.empty()) {
+        out << "  Accepted "; write_list(out, stage.accepted); out << "\n";
+    }
+    if (!stage.pair_first.empty())
+        out << "  Strongest pair " << stage.pair_first << " / " << stage.pair_second
+            << " (" << report_number(stage.pair_correlation) << ")\n";
+    if (stage.undone) write_undone_trial(out, stage);
+    for (const auto& window : stage.residual_windows) write_residual_window(out, window);
+}
+
+}  // namespace
+
+std::string fit_sequence_report_text(const FitSequenceReport& report) {
+    std::ostringstream out;
+    write_report_figures(out, report);
+    write_report_banks(out, report);
     if (report.status == "handed_back") out << suggested_action(report).second << "\n";
     if (!report.relations.empty()) {
         out << "\nRelations\n";
         for (const auto& rule : report.relations)
             out << rule.id << " | " << rule.expression << (rule.enabled ? "" : " (disabled)") << "\n";
     }
-    out << "\nParameter | Start | Value | Unit | Stage\n";
-    for (const auto& row : report.parameters) {
-        std::string value;
-        try {
-            value = row.su ? value_su_text(row.value, *row.su, kReportSuRule) : number(row.value);
-        } catch (const std::invalid_argument&) {
-            value = number(row.value);
-        }
-        if (!row.su) value += " (—)";
-        out << row.name << " | " << row.start << " | " << value << " | " << row.unit << " | " << row.stage << "\n";
-    }
+    write_report_parameters(out, report);
     if (!report.held.empty()) {
         out << "\nHeld by a rule | Rule\n";
-        for (const auto& row : report.held) out << row.path << " | " << row.rule << " | " << number(row.value) << "\n";
+        for (const auto& row : report.held) out << row.path << " | " << row.rule << " | " << report_number(row.value) << "\n";
     }
     if (!report.moments.empty()) {
         out << "\nMoment set by the magnetic modes | Value | Unit\n";
-        for (const auto& row : report.moments) out << row.name << " | " << number(row.value) << " | " << row.unit << "\n";
+        for (const auto& row : report.moments) out << row.name << " | " << report_number(row.value) << " | " << row.unit << "\n";
     }
-    // One row per stage, terminal trial and the closing one fit, so the text carries what the JSON carries.
-    const auto row = [&](const FitSequenceStageOutcome& stage) {
-        out << stage.name;
-        if (!stage.scope.empty()) out << " (" << stage.scope << ")";
-        out << " | " << stage.status << " | " << number(stage.chi_square_before) << " → "
-            << number(stage.chi_square_after) << " | " << stage.reason;
-        if (!stage.stopping_rule.empty()) out << " " << stage.stopping_rule;
-        out << "\n";
-        if (!stage.tried.empty()) {
-            out << "  Tried "; list(stage.tried); out << "\n";
-        }
-        for (const auto& anchor : stage.cell_anchors) {
-            out << (anchor.skipped.empty() ? "  Cell seeded on " : "  Cell seed skipped (" + anchor.skipped + ") on ")
-                << anchor.bank << " for ";
-            list(anchor.paths);
-            out << "\n";
-        }
-        if (!stage.accepted.empty()) {
-            out << "  Accepted "; list(stage.accepted); out << "\n";
-        }
-        if (!stage.pair_first.empty())
-            out << "  Strongest pair " << stage.pair_first << " / " << stage.pair_second
-                << " (" << number(stage.pair_correlation) << ")\n";
-        if (stage.undone) {
-            // The cause comes first and only from the retry record: the check the reason names, the strongest pair
-            // when the retry removed one of its members. A reader took the trial's stopping rule for the cause.
-            std::vector<std::string> causes;
-            if (stage.reason.find("physical_check:") != std::string::npos) causes.push_back("the check its reason names");
-            if (contains(stage.retry_removed, stage.pair_first) || contains(stage.retry_removed, stage.pair_second))
-                causes.push_back("the strongest pair above");
-            out << "  Undid trial " << number(stage.chi_square_trial);
-            if (!causes.empty()) out << " for " << causes.front() << (causes.size() > 1 ? " and " + causes.back() : "");
-            out << " (trial stopped by " << stage.first_stopping_rule << "), retry held ";
-            list(stage.retry_removed);
-            out << "\n";
-        }
-        for (const auto& window : stage.residual_windows) {
-            const auto summary = json::parse(window);
-            const auto& background = summary.get("background");
-            const auto& peaks = summary.get("worst_peaks");
-            out << "  " << summary.at("dataset_id").string("dataset") << " residual RMS "
-                << number(summary.get("weighted_rms").number("residual RMS"));
-            if (!background.is_null()) out << "  quiet RMS " << number(background.get("weighted_rms").number("quiet RMS"));
-            out << "\n";
-            if (!peaks.is_null())
-                for (const auto& peak : peaks.array("worst peaks"))
-                    out << "    peak shift " << number(peak.get("centroid_shift").number("shift"))
-                        << "  width " << number(peak.get("width_ratio").number("width"))
-                        << "  intensity " << number(peak.get("intensity_ratio").number("intensity")) << "\n";
-        }
-    };
     out << "\nStage | Status | Chi-square before → after | Note\n";
-    for (const auto& stage : report.stages) row(stage);
-    if (report.one_fit) row(*report.one_fit);
+    for (const auto& stage : report.stages) write_stage_row(out, stage);
+    if (report.one_fit) write_stage_row(out, *report.one_fit);
     return out.str();
 }
 

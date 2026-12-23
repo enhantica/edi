@@ -687,6 +687,55 @@ void CodexAgent::resumeDeferredRequests(quint64 originalGeneration) {
         if(found!=server_requests_.end() && found->order==entry.first && found->deferred)return;
     }
 }
+void CodexAgent::receiveLines(QProcess* process, quint64 scope) {
+    const QPointer<CodexAgent> receiver(this);
+    const QPointer<QProcess> original(process);
+    const auto current = [&] { return receiver && original && process_ == original.data() && generation_ == scope; };
+    qsizetype newline;
+    while(current() && !failed_ && (newline=incoming_.indexOf('\n'))>=0) {
+        const auto record=incoming_.left(newline);
+        incoming_.remove(0,newline+1);
+        const bool blank=std::all_of(record.cbegin(),record.cend(),[](char c){return c==' ' || c=='\t' || c=='\r' || c=='\n' || c=='\v' || c=='\f';});
+        if (!blank) {
+            ++event_count_; // Observation only; valid work has no event quota.
+            receive(record);
+            if (!current()) return;
+        }
+    }
+}
+void CodexAgent::readRecords(QProcess* process, quint64 scope) {
+    const QPointer<CodexAgent> receiver(this);
+    const QPointer<QProcess> original(process);
+    const auto current = [&] { return receiver && original && process_ == original.data() && generation_ == scope; };
+    if (!current() || failed_) return;
+    try {
+        process->setReadChannel(QProcess::StandardOutput);
+        while (current() && !failed_ && original->bytesAvailable() > 0) {
+            checkDeadline(); if (!current() || failed_) return;
+            const auto requested=static_cast<quint64>(Limits::http_chunk_bytes);
+            const auto bytes=process->read(static_cast<qint64>(requested));
+            if(!current() || failed_)return;
+            if(bytes.isEmpty())return;
+            if(static_cast<quint64>(bytes.size())>requested)throw std::logic_error("Agent read exceeded requested bytes");
+            wire_bytes_+=static_cast<quint64>(bytes.size());
+            incoming_.append(bytes);
+            receiveLines(process, scope);
+        }
+    } catch (...) { if (current()) fail("The official agent response could not be retained."); }
+}
+void CodexAgent::failAtEnd() {
+    // How the guard reports the runtime's end: assistant_guard_end.
+    const auto end = assistant_guard_end(exit_code_);
+    if (end.kind == AssistantGuardExit::NotStarted) fail("The official agent could not be started by the system.");
+    else if (end.kind == AssistantGuardExit::Signal) {
+        exit_detail_ = QString::number(end.number);
+        fail("The official agent was stopped by the system (signal %1).");
+    } else if (end.kind == AssistantGuardExit::Refused) fail("The assistant lifetime guard refused to start the official agent.");
+    else if (end.kind == AssistantGuardExit::ExitCode) {
+        exit_detail_ = QString::number(end.number);
+        fail("The official agent process ended with exit code %1. Unfinished work was interrupted.");
+    } else fail("The official agent process ended. Unfinished work was interrupted.");
+}
 void CodexAgent::read(QProcess* process, quint64 scope, bool finished) {
     if (!process || process_ != process || generation_ != scope) return;
     // A nested finished notification records only this original process's EOF.
@@ -699,98 +748,36 @@ void CodexAgent::read(QProcess* process, quint64 scope, bool finished) {
     ++active_frames_;reading_=true;
     const auto frame=qScopeGuard([receiver]{if(receiver){receiver->reading_=false;--receiver->active_frames_;receiver->maybeOwnersReleased();}});
     const auto current = [&] { return receiver && original && process_ == original.data() && generation_ == scope; };
-    const auto drain=[&] {
-        if (!current() || failed_) return;
-        try {
-            process->setReadChannel(QProcess::StandardOutput);
-            while (current() && !failed_ && original->bytesAvailable() > 0) {
-                checkDeadline(); if (!current() || failed_) return;
-                const auto requested=static_cast<quint64>(Limits::http_chunk_bytes);
-                const auto bytes=process->read(static_cast<qint64>(requested));
-                if(!current() || failed_)return;
-                if(bytes.isEmpty())return;
-                if(static_cast<quint64>(bytes.size())>requested)throw std::logic_error("Agent read exceeded requested bytes");
-                wire_bytes_+=static_cast<quint64>(bytes.size());
-                incoming_.append(bytes);
-                qsizetype newline;
-                while(current() && !failed_ && (newline=incoming_.indexOf('\n'))>=0) {
-                    const auto record=incoming_.left(newline);
-                    incoming_.remove(0,newline+1);
-                    const bool blank=std::all_of(record.cbegin(),record.cend(),[](char c){return c==' ' || c=='\t' || c=='\r' || c=='\n' || c=='\v' || c=='\f';});
-                    if (!blank) {
-                        ++event_count_; // Observation only; valid work has no event quota.
-                        receive(record);
-                        if (!current()) return;
-                    }
-                }
-            }
-        } catch (...) { if (current()) fail("The official agent response could not be retained."); }
-    };
-    drain(); // All local record/parse/assembly owners settle before EOF effects.
+    readRecords(process, scope); // All local record/parse/assembly owners settle before EOF effects.
     if (!current() || !eof_pending_) return;
     eof_pending_=false;
-    if (!failed_) {
-        // How the guard reports the runtime's end: assistant_guard_end.
-        const auto end = assistant_guard_end(exit_code_);
-        if (end.kind == AssistantGuardExit::NotStarted) fail("The official agent could not be started by the system.");
-        else if (end.kind == AssistantGuardExit::Signal) {
-            exit_detail_ = QString::number(end.number);
-            fail("The official agent was stopped by the system (signal %1).");
-        } else if (end.kind == AssistantGuardExit::Refused) fail("The assistant lifetime guard refused to start the official agent.");
-        else if (end.kind == AssistantGuardExit::ExitCode) {
-            exit_detail_ = QString::number(end.number);
-            fail("The official agent process ended with exit code %1. Unfinished work was interrupted.");
-        } else fail("The official agent process ended. Unfinished work was interrupted.");
-    }
+    if (!failed_) failAtEnd();
     if (!current()) return;
     retired_process_=original;
     process_=nullptr;
     original->deleteLater();
 }
-void CodexAgent::receive(const QByteArray& record) {
-    const QPointer<CodexAgent> receiver(this);
-    const QPointer<QProcess> original(process_);
-    const auto scope = generation_;
-    const auto current = [&] { return receiver && original && process_ == original.data() && generation_ == scope; };
-    if (!current() || failed_) return;
-    quint64 depth = 0; bool quoted = false, escaped = false;
-    for (const char c : record) {
-        if (quoted) {
-            if (escaped) escaped = false;
-            else if (c == '\\') escaped = true;
-            else if (c == '"') quoted = false;
-        } else if (c == '"') quoted = true;
-        else if (c == '{' || c == '[') {
-            if (++depth > Limits::json_depth) { fail("The official agent response has unsupported JSON nesting."); return; }
-        } else if ((c == '}' || c == ']') && depth) --depth;
+void CodexAgent::receiveMethod(const QJsonObject& envelope) {
+    if (!envelope.value(QStringLiteral("method")).isString() || (envelope.contains(QStringLiteral("params")) && !envelope.value(QStringLiteral("params")).isObject())) {
+        fail("The official agent event has an invalid shape."); return;
     }
-    QJsonParseError error;
-    const auto document = QJsonDocument::fromJson(record, &error);
-    if (error.error != QJsonParseError::NoError || !document.isObject()) {
-        fail("The official agent response is not a valid protocol object."); return;
-    }
-    const auto envelope = document.object();
-    if (envelope.contains(QStringLiteral("method"))) {
-        if (!envelope.value(QStringLiteral("method")).isString() || (envelope.contains(QStringLiteral("params")) && !envelope.value(QStringLiteral("params")).isObject())) {
-            fail("The official agent event has an invalid shape."); return;
+    const auto method = envelope.value(QStringLiteral("method")).toString();
+    const auto params = envelope.value(QStringLiteral("params")).toObject();
+    if (envelope.contains(QStringLiteral("id"))) {
+        const auto id = envelope.value(QStringLiteral("id")); const auto key = idKey(id);
+        if (key.isEmpty() || server_requests_.contains(key)) {
+            fail("The official agent request identity is invalid or duplicated."); return;
         }
-        const auto method = envelope.value(QStringLiteral("method")).toString();
-        const auto params = envelope.value(QStringLiteral("params")).toObject();
-        if (envelope.contains(QStringLiteral("id"))) {
-            const auto id = envelope.value(QStringLiteral("id")); const auto key = idKey(id);
-            if (key.isEmpty() || server_requests_.contains(key)) {
-                fail("The official agent request identity is invalid or duplicated."); return;
-            }
-            quint64 bytes = 0;
-            if (!encodedSize(envelope, std::nullopt, bytes)) {
-                fail("The official agent request has invalid Unicode, number or nesting."); return;
-            }
-            if(server_sequence_==std::numeric_limits<quint64>::max())throw std::length_error("Server request identity is exhausted");
-            server_requests_.insert(key,ServerRequest{id,method,params,++server_sequence_,false});server_sizes_.insert(key,bytes);pending_bytes_+=bytes;
-            emit serverRequest(id, method, params);
-        } else emit event(method, params);
-        return;
-    }
+        quint64 bytes = 0;
+        if (!encodedSize(envelope, std::nullopt, bytes)) {
+            fail("The official agent request has invalid Unicode, number or nesting."); return;
+        }
+        if(server_sequence_==std::numeric_limits<quint64>::max())throw std::length_error("Server request identity is exhausted");
+        server_requests_.insert(key,ServerRequest{id,method,params,++server_sequence_,false});server_sizes_.insert(key,bytes);pending_bytes_+=bytes;
+        emit serverRequest(id, method, params);
+    } else emit event(method, params);
+}
+void CodexAgent::receiveReply(const QJsonObject& envelope) {
     const auto idValue = envelope.value(QStringLiteral("id"));
     if (idValue.isString() && optional_usage_ids_.contains(idValue.toString()) && !pending_.contains(idValue.toString())) {
         if (envelope.contains("result") == envelope.contains("error")) { fail("The official agent late optional reply is malformed."); return; }
@@ -804,6 +791,39 @@ void CodexAgent::receive(const QByteArray& record) {
     pending_deadlines_.remove(id); pending_bytes_ -= pending_sizes_.take(id);
     optional_usage_ids_.remove(id);
     emit response(id, method, envelope);
+}
+namespace {
+// Whether the objects and lists of a line lie deeper inside each other than the limit; brackets in a text do not count.
+bool nestedTooDeep(const QByteArray& record) {
+    quint64 depth = 0; bool quoted = false, escaped = false;
+    for (const char c : record) {
+        if (quoted) {
+            if (escaped) escaped = false;
+            else if (c == '\\') escaped = true;
+            else if (c == '"') quoted = false;
+        } else if (c == '"') quoted = true;
+        else if (c == '{' || c == '[') {
+            if (++depth > edi::assistant::Limits::json_depth) return true;
+        } else if ((c == '}' || c == ']') && depth) --depth;
+    }
+    return false;
+}
+} // namespace
+void CodexAgent::receive(const QByteArray& record) {
+    const QPointer<CodexAgent> receiver(this);
+    const QPointer<QProcess> original(process_);
+    const auto scope = generation_;
+    const auto current = [&] { return receiver && original && process_ == original.data() && generation_ == scope; };
+    if (!current() || failed_) return;
+    if (nestedTooDeep(record)) { fail("The official agent response has unsupported JSON nesting."); return; }
+    QJsonParseError error;
+    const auto document = QJsonDocument::fromJson(record, &error);
+    if (error.error != QJsonParseError::NoError || !document.isObject()) {
+        fail("The official agent response is not a valid protocol object."); return;
+    }
+    const auto envelope = document.object();
+    if (envelope.contains(QStringLiteral("method"))) { receiveMethod(envelope); return; }
+    receiveReply(envelope);
 }
 void CodexAgent::fail(const char* explanation, FailureKind kind) noexcept {
     if (failed_) return;

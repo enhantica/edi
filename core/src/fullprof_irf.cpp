@@ -53,57 +53,83 @@ struct Values {
     std::string error;
 };
 
+bool list_blank(char c) { return c == ' ' || c == '\t'; }
+
+// Moves `at` past the blanks that stand there.
+void skip_blanks(const std::string& text, std::size_t& at) {
+    while (at < text.size() && list_blank(text[at])) ++at;
+}
+
+// Splits `r*c` into its count and its value; a token without a star leaves both as they are. False, with the reason
+// in `error`, when the count is no count or no value follows it.
+bool split_repeat(const std::string& token, std::size_t& count, std::string& constant, std::string& error) {
+    if (const auto star = token.find('*'); star != std::string::npos) {
+        const auto repeat = integer_word(token.substr(0, star), Grammar::fortran);
+        if (!repeat || *repeat < 1 || token[0] == '+' || token[0] == '-' || *repeat > 1000) {
+            error = "'" + token + "' is not a repeat count and a value";
+            return false;
+        }
+        constant = token.substr(star + 1);
+        if (constant.empty()) {
+            error = "'" + token + "' gives null values, no numbers";
+            return false;
+        }
+        count = static_cast<std::size_t>(*repeat);
+    }
+    return true;
+}
+
+// Adds the number `token` gives, as many times as it says. False, with the reason in `out.error`, when it gives none.
+bool add_value(const std::string& token, Values& out) {
+    std::size_t count = 1;
+    std::string constant = token;
+    if (!split_repeat(token, count, constant, out.error)) return false;
+    const auto read = scan_number(constant, Grammar::fortran);
+    if (!read) {
+        out.error = "'" + constant + "' is not a number";
+        return false;
+    }
+    for (std::size_t k = 0; k < count; ++k) {
+        out.numbers.push_back(read->value);
+        out.spelled.push_back(constant);
+    }
+    return true;
+}
+
+// Moves `at` past what separates two values. False when no value may follow: at a slash, at the record's end after a
+// comma, and at a second comma, which `error` then names.
+bool pass_separator(const std::string& text, std::size_t& at, std::string& error) {
+    skip_blanks(text, at);
+    if (at < text.size() && text[at] == '/') return false;
+    if (at < text.size() && text[at] == ',') {
+        ++at;
+        skip_blanks(text, at);
+        // A comma at the record's end separates nothing.
+        if (at >= text.size()) return false;
+        if (text[at] == ',') {
+            error = "a null value (an empty field between commas) is no number";
+            return false;
+        }
+    }
+    return true;
+}
+
 Values list_directed(const std::string& text) {
     Values out;
-    const auto blank = [](char c) { return c == ' ' || c == '\t'; };
     std::size_t at = 0;
-    while (at < text.size() && blank(text[at])) ++at;
+    skip_blanks(text, at);
     bool expect = true;  // a value may begin here
     while (at < text.size() && expect) {
         std::size_t end = at;
-        while (end < text.size() && !blank(text[end]) && text[end] != ',' && text[end] != '/') ++end;
+        while (end < text.size() && !list_blank(text[end]) && text[end] != ',' && text[end] != '/') ++end;
         const std::string token = text.substr(at, end - at);
         if (token.empty()) {
             out.error = "a null value (an empty field between commas) is no number";
             return out;
         }
-        std::size_t count = 1;
-        std::string constant = token;
-        if (const auto star = token.find('*'); star != std::string::npos) {
-            const auto repeat = integer_word(token.substr(0, star), Grammar::fortran);
-            if (!repeat || *repeat < 1 || token[0] == '+' || token[0] == '-' || *repeat > 1000) {
-                out.error = "'" + token + "' is not a repeat count and a value";
-                return out;
-            }
-            constant = token.substr(star + 1);
-            if (constant.empty()) {
-                out.error = "'" + token + "' gives null values, no numbers";
-                return out;
-            }
-            count = static_cast<std::size_t>(*repeat);
-        }
-        const auto read = scan_number(constant, Grammar::fortran);
-        if (!read) {
-            out.error = "'" + constant + "' is not a number";
-            return out;
-        }
-        for (std::size_t k = 0; k < count; ++k) {
-            out.numbers.push_back(read->value);
-            out.spelled.push_back(constant);
-        }
+        if (!add_value(token, out)) return out;
         at = end;
-        while (at < text.size() && blank(text[at])) ++at;
-        if (at < text.size() && text[at] == '/') break;
-        if (at < text.size() && text[at] == ',') {
-            ++at;
-            while (at < text.size() && blank(text[at])) ++at;
-            // A comma at the record's end separates nothing.
-            expect = at < text.size();
-            if (expect && text[at] == ',') {
-                out.error = "a null value (an empty field between commas) is no number";
-                return out;
-            }
-        }
+        expect = pass_separator(text, at, out.error);
     }
     return out;
 }

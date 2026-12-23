@@ -112,8 +112,11 @@ class AssistantWidgetInput final : public QObject {
     // A press names the item that must receive it; anything else that took it loses its grab again.
     bool mouse(QEvent::Type type, Qt::MouseButton button, QQuickItem* receiver = nullptr);
     bool scroll();
+    bool keyMayDropFocus(int code, Kind kind) const;
     bool key(int code, Qt::KeyboardModifiers modifiers = Qt::NoModifier, const QString& text = {});
     void fail(const std::shared_ptr<Request>& expected, std::uint64_t expectedId, ControlCause cause, const char* diagnostic, bool restoreDraft);
+    void releaseHeldButton(const QPointer<AssistantWidgetInput>& self, Kind kind, bool& delivered) noexcept;
+    void announceEnd(const QPointer<AssistantWidgetInput>& self, std::uint64_t id, bool& delivered) noexcept;
     void stop(const std::shared_ptr<Request>& expected, std::uint64_t expectedId, bool delivered, const QString& diagnostic,
               bool restoreDraft, ControlCause cause = ControlCause::None) noexcept;
     void restoreDraft() noexcept;

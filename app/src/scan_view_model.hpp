@@ -321,6 +321,16 @@ class ScanViewModel : public QObject {
     std::deque<std::size_t> value_queue_;  // the files whose scan value the rows' placement still needs
     std::vector<bool> value_reading_;  // a value-only read under way: a coordinate is tracked apart from its pattern
     QTimer plan_;           // requests made while a view draws are planned after it
+    // Whether what was read is of these datasets, under the same extract rules and title.
+    bool holdsListing(const ScanSession* session, const edi::Project* project, const QString& extracted_title) const;
+    // Whether the scan is a series of joint fits, and its experiments' names.
+    void nameSeriesExperiments(const edi::ScanDatasets& datasets, bool series);
+    // The scan's files and what they are read with, from its session and a copy of its project.
+    void takeListing(const ScanSession* session, const edi::Project* project);
+    // Dataset `i`'s label for its row; `decimals` and `unit` are those of the scan values.
+    QString rowLabel(std::size_t i, bool by_value, int decimals, const QString& unit) const;
+    // The rows' labels, with rowTextsRevision counted up before a changed list is told.
+    void publishRowTexts(const QStringList& texts);
     void placeRows();
     void placeAxis();
     // One dataset's x and excluded ranges on the axis shown.

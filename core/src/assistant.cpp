@@ -626,8 +626,8 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         return result;
     }
 
-    Reply update_files(std::string collection_id, std::uint64_t expected_generation,
-                       std::vector<SelectedFile> added, const std::vector<std::string>& removed) {
+    void check_files_request(const std::string& collection_id, std::uint64_t expected_generation,
+                             const std::vector<SelectedFile>& added, const std::vector<std::string>& removed) const {
         selected_id(collection_id);
         if (!turn.empty() || !active_job.empty() || !question_call.empty() ||
             (plan && plan->approved) || !holds.empty() || !retentions.empty() || trial)
@@ -638,6 +638,9 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
             refuse("stale_revision", "Selected collection changed");
         if (added.size() > SelectedFileLimits::files || removed.size() > SelectedFileLimits::files)
             refuse("resource_exhausted", "Selected-file count exceeds limit");
+    }
+    /// The positions of the selected files that stay, once the whole change is allowed.
+    std::vector<std::size_t> kept_files(const std::vector<SelectedFile>& added, const std::vector<std::string>& removed) const {
         std::set<std::string> old_ids, remove_ids, final_names, new_ids;
         for (const auto& file : selected.files) old_ids.insert(file.id);
         for (const auto& id : removed) {
@@ -668,7 +671,11 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
                 refuse("invalid_argument", "Conflicting selected-file identity or name");
             add_bytes(file);
         }
-        std::size_t pending = added.size();
+        return kept;
+    }
+    /// The files that stay and were already sent; the others wait for the next message together with the new ones.
+    std::set<std::string> kept_consumption(const std::vector<std::size_t>& kept, std::size_t added) const {
+        std::size_t pending = added;
         std::set<std::string> next_consumed;
         for (const auto index : kept) {
             const auto& id = selected.files[index].id;
@@ -677,15 +684,27 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         }
         if (pending > SelectedFileLimits::message_files)
             refuse("invalid_argument", "A message can include at most six pending attachments");
-        if (added.empty() && removed.empty()) return success(selection());
-        if (selected.generation == UINT64_MAX) refuse("resource_exhausted", "Selected-file generation exhausted");
-        const auto generation = selected.generation + 1;
+        return next_consumed;
+    }
+    J changed_manifest(const std::string& collection_id, std::uint64_t generation,
+                       const std::vector<std::size_t>& kept, const std::vector<SelectedFile>& added) const {
         A rows; rows.reserve(kept.size() + added.size());
         for (const auto index : kept) rows.push_back(selected_descriptor(selected.files[index]));
         for (const auto& file : added) rows.push_back(selected_descriptor(file));
         J next_manifest = O{{"collection_id", collection_id}, {"generation", std::to_string(generation)}, {"files", std::move(rows)}};
         // Only the files themselves decide whether they fit, whatever the open project holds.
         (void)payload_size(next_manifest, Limits::context_bytes);
+        return next_manifest;
+    }
+    Reply update_files(std::string collection_id, std::uint64_t expected_generation,
+                       std::vector<SelectedFile> added, const std::vector<std::string>& removed) {
+        check_files_request(collection_id, expected_generation, added, removed);
+        const auto kept = kept_files(added, removed);
+        auto next_consumed = kept_consumption(kept, added.size());
+        if (added.empty() && removed.empty()) return success(selection());
+        if (selected.generation == UINT64_MAX) refuse("resource_exhausted", "Selected-file generation exhausted");
+        const auto generation = selected.generation + 1;
+        J next_manifest = changed_manifest(collection_id, generation, kept, added);
         auto reply = success(next_manifest);
         SelectedFiles next{std::move(collection_id), generation, {}};
         next.files.reserve(kept.size() + added.size());
