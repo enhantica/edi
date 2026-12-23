@@ -269,41 +269,49 @@ std::string copy_gsas_point(const std::string& from, const std::string& director
 }
 
 bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& before) {
-    // Only channels that both files measured tell the unit, each by the ratio of its two intensities: per ms it is 1000
-    // times the one per µs. FullProf's positions are the bins' lower edges and the other files' their centres (ADR-0096,
-    // ADR-0136), so one channel can stand half a channel apart in the two; the rest of `reach` is for rounded positions.
-    constexpr double fullprof = 1000., reach = .51;
-    struct Channel {
-        double x, y, step;  // the step to the nearer neighbour
+    // The rule is ADR-0135's point 8. FullProf's positions are the bins' lower edges and the other files' are the edges or
+    // the centres (ADR-0096, ADR-0136), so the new grid is the old one or stands half a bin above it.
+    constexpr double fullprof = 1000., rounding = .1;  // the second of a bin's width
+    if (!experiment.data || !before.time_of_flight.get() || !experiment.data->time_of_flight.get()) return false;
+    struct Grid {
+        const std::vector<double>&x, &y;
+        std::vector<PointExclusion> rows;
+        std::size_t size;
+        double width(std::size_t i) const { return i + 1 < size ? x[i + 1] - x[i] : x[i] - x[i - 1]; }
+        bool measured(std::size_t i) const { return !rows[i].unmeasured && y[i] > 0.; }
     };
-    const auto measured = [](const PdDataBase& data) {
-        std::vector<Channel> kept;
-        if (!data.time_of_flight.get()) return kept;
-        const std::vector<double>& x = *data.time_of_flight.get();
-        const std::vector<double>& y = data.intensity_meas.get();
-        if (!std::is_sorted(x.begin(), x.end())) return kept;
-        const std::vector<PointExclusion> rows = point_exclusions(x, data.intensity_meas_su.get());
-        for (std::size_t i = 0; i < std::min(x.size(), y.size()); ++i) {
-            double step = std::numeric_limits<double>::infinity();
-            if (i > 0) step = x[i] - x[i - 1];
-            if (i + 1 < x.size()) step = std::min(step, x[i + 1] - x[i]);
-            if (!rows[i].unmeasured && y[i] > 0. && std::isfinite(step)) kept.push_back({x[i], y[i], step});
+    const auto grid = [](const PdDataBase& data) {
+        const std::vector<double>&x = *data.time_of_flight.get(), &y = data.intensity_meas.get();
+        return Grid{x, y, point_exclusions(x, data.intensity_meas_su.get()), std::min(x.size(), y.size())};
+    };
+    const Grid held = grid(before), loaded = grid(*experiment.data);
+    if (held.size < 2 || loaded.size < 2) return false;
+    // The same bins in both files, measured or not, each once.
+    const auto pairs_at = [&](double offset) {
+        std::vector<std::pair<std::size_t, std::size_t>> pairs;
+        for (std::size_t i = 0, j = 0; i < held.size && j < loaded.size;) {
+            const double width = held.width(i), room = rounding * std::min(width, loaded.width(j));
+            const double apart = loaded.x[j] - (held.x[i] + offset * width);
+            if (std::abs(apart) <= room && std::abs(loaded.width(j) - width) <= 2. * room) pairs.emplace_back(i++, j++);
+            else if (apart < 0.) ++j;
+            else ++i;
         }
-        return kept;
+        return pairs;
     };
-    if (!experiment.data) return false;
-    const std::vector<Channel> held = measured(before), loaded = measured(*experiment.data);
-    std::size_t matched = 0, thousands = 0, at = 0;
-    for (const Channel& channel : loaded) {
-        const auto distance = [&](std::size_t k) { return std::abs(held[k].x - channel.x); };
-        while (at + 1 < held.size() && (held[at + 1].x <= channel.x || distance(at + 1) < distance(at))) ++at;
-        if (held.empty() || distance(at) > reach * std::min(held[at].step, channel.step)) continue;
-        ++matched;
-        if (std::abs(std::log10(held[at].y / channel.y / fullprof)) <= .5) ++thousands;
+    const auto edges = pairs_at(0.), centres = pairs_at(.5);
+    std::ptrdiff_t both = 0, thousands = 0;
+    for (const auto& [i, j] : centres.size() > edges.size() ? centres : edges) {
+        if (!held.measured(i) || !loaded.measured(j)) continue;
+        ++both;
+        if (std::abs(std::log10(held.y[i] / loaded.y[j] / fullprof)) <= .5) ++thousands;
     }
-    // Enough of them: half of the channels of the file with fewer. And agreed: three in four, the others for counts
-    // that scatter and peaks that moved.
-    if (matched < 2 || 2 * matched < std::min(held.size(), loaded.size()) || 4 * thousands < 3 * matched) return false;
+    const auto live = [](const Grid& file) {
+        std::ptrdiff_t count = 0;
+        for (std::size_t i = 0; i < file.size; ++i) count += file.measured(i) ? 1 : 0;
+        return count;
+    };
+    // Enough pairs, and three in four agree: counts scatter and a peak can move.
+    if (both < 2 || 2 * both < std::min(live(held), live(loaded)) || 4 * thousands < 3 * both) return false;
     const auto divide = [](Parameter& parameter) {
         parameter.value = parameter.value.get() / fullprof;
         if (const auto su = parameter.uncertainty.get()) parameter.uncertainty = *su / fullprof;

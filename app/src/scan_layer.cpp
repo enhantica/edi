@@ -795,8 +795,10 @@ void ScanLayer::reduce() {
         }
     }
     model_->request(this, std::move(shown));
+    const int changes_before = reduction_changes_;
     if (!(key == reduced_for_) || reduced_mode_ != mode_) {
         reductions_.clear();
+        ++reduction_changes_;
         lines_fed_generations_.clear();
         reduced_for_ = key;
         reduced_mode_ = mode_;
@@ -895,6 +897,7 @@ void ScanLayer::reduce() {
         reduction_changes_ += built;
         emit traceBuildCountChanged();
     }
+    if (reduction_changes_ != changes_before) emit drawnRevisionChanged();
     // One completed drawing per view refresh, however many passes its rows took to arrive.
     partial_build_ = partial_build_ || built > 0;
     if (partial_build_ && !pending) {
@@ -1015,10 +1018,25 @@ double ScanLayer::valueAt(int dataset, double x) const {
     // The readout is what this view draws (ADR-0102 rule 6): a dataset it does not draw has no value here, whatever is
     // loaded (a click still selects it by its place).
     if (!drawsDataset(dataset)) return kNaN;
-    // On the line as it is drawn: nothing in a gap, and a point beside one over the pixel it takes.
-    const double pixel = width() > 0.0 ? std::abs(x_max_ - x_min_) / static_cast<double>(reductionKey().columns) : 0.0;
-    return edi::scan_line_value(drawn_line(model_->patterns()[static_cast<std::size_t>(dataset)], included_only_,
-                                           subtract_background_), x, pixel);
+    if (!(x_max_ > x_min_) || width() <= 0.0 || x < x_min_ || x > x_max_) return kNaN;
+    const edi::ScanLine drawn = drawn_line(model_->patterns()[static_cast<std::size_t>(dataset)], included_only_, subtract_background_);
+    const auto columns = static_cast<std::size_t>(reductionKey().columns);
+    const double pixel = (x_max_ - x_min_) / static_cast<double>(columns);
+    // The Map's pixel column, by the values that colour it.
+    if (mode_ == QLatin1String("map")) {
+        return static_cast<double>(edi::scan_pixel_values(drawn.x, drawn.intensity, x_min_, x_max_,
+                                                          columns)[std::min(columns - 1, static_cast<std::size_t>((x - x_min_) / pixel))]);
+    }
+    // The Stacked line as it is traced, straight on the y scale shown; its ends reach over half a pixel (reduce()).
+    const edi::YScale scale = scale_of(scale_);
+    edi::ScanTrace trace = edi::scan_polyline(drawn.x, drawn.intensity, x_min_, x_max_, columns);
+    edi::ScanLine line{std::move(trace.x), {}};
+    line.intensity.reserve(line.x.size());
+    for (std::size_t k = 0; k < line.x.size(); ++k) {
+        const std::size_t point = trace.point[k];
+        line.intensity.push_back(point < drawn.intensity.size() ? edi::to_display(drawn.intensity[point], scale) : kNaN);
+    }
+    return edi::from_display(edi::scan_line_value(line, x, pixel / 2.0), scale);
 }
 
 double ScanLayer::curveAt(int dataset, double x) const {

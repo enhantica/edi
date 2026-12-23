@@ -523,11 +523,15 @@ class ScanRefreshTests : public QObject {
         const std::vector<double> per_ms{1000, 2000, 5000, 2000, 1000}, per_us{1, 2, 5, 2, 1};
         QVERIFY(follows(per_ms, all, per_us, all, scale, 1500));
         QVERIFY(follows(per_ms, all, per_us, all, scale, 1000.4));
+        QVERIFY(follows({1000, 1.0e7, 1000}, {1, 1, 1}, {1, 1.0e4, 1}, {1, 1, 1}, scale, 1505));
         // Too few channels in both, or positions of another binning, tell nothing.
         QVERIFY(!follows(per_ms, all, per_us, all, scale, 4000));
         QVERIFY(!follows(per_ms, all, per_us, all, scale, 1300, 40));
         // A peak in one of the patterns alone is no evidence, however the areas compare.
         QVERIFY(!follows({7997, 1, 1, 1}, {1, 1, 1, 1}, {1, 1, 1}, {1, 1, 1}, scale, 1500));
+        // One measured channel is one piece of evidence, and its neighbours do not stand for a channel that is dead.
+        QVERIFY(!follows({1, 1000, 1}, {0, 1, 0}, {1, 1}, {1, 1}, scale, 1500));
+        QVERIFY(!follows({1000, 1, 1000, 1}, {1, 0, 1, 0}, {1, 1, 1, 1}, {0, 1, 0, 1}, scale, 1500));
         QVERIFY(!follows({1, 1, 9.0e3, 1, 1}, all, {1, 1, 1, 1, 1}, all, scale));
         QCOMPARE(scale, 1.0);
     }

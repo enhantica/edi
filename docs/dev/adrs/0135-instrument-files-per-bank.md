@@ -45,12 +45,15 @@ picking a bank from a menu, once per bank. The numbers do not help: Bank 1 of th
    time-of-flight experiments, each a bank, are grouped by name (ADR-0088) and each group goes to the bank at the
    angle its GSAS headers state. The groups of no bank are named in the dialog, and again after loading, and left out.
    A bank without files, or an unclear match, refuses the load. The experiments keep their model: nothing is
-   estimated again. The GSAS files are converted into the project, per µs, as the fit of a series reads
-   plain columns; the temperature a file states is read into each point's results. A FullProf import holds its ISIS intensities per ms (ADR-0096) and other files are per µs,
-   so then the scales and the background are divided by 1000. The project does not record which unit its data have, so the
-   intensities must show it: at least half of the channels of the file with fewer are measured in both files, no more
-   than half a channel apart, and three in four of these are about 1000 times higher in the old data. In every other
-   case, such as another binning that gives no matching channels or a small overlap, the model stays as it is.
+   estimated again. The GSAS files are converted into the project, per µs, as the fit of a series reads plain columns;
+   the temperature a file states is read into each point's results.
+
+   A FullProf import holds its ISIS intensities per ms (ADR-0096) and other files are per µs, so then the scales and the
+   background are divided by 1000. The project does not record the unit, so the two files must show it. Their bins are
+   paired on the full grids, measured or not and each at most once, with one offset for the whole file: none, or half a
+   bin for FullProf's lower edges beside centres. The model changes only when at least half of the measured bins of the
+   file with fewer are in pairs measured in both, and three in four of these pairs are about 1000 times higher in the
+   old data; otherwise it stays as it is.
 
 ## Consequences
 

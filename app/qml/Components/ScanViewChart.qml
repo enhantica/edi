@@ -445,8 +445,8 @@ Item {
 
                 readonly property int dataset: pointer.hovered
                 readonly property real atX: axisX.min + pointer.mouseX / pointer.width * (axisX.max - axisX.min)
-                readonly property real value: dataset >= 0 ? layer.valueAt(dataset, atX) : NaN
-                readonly property real curve: chart.mode === "stacked" && !isNaN(value) ? layer.curveAt(dataset, atX) : NaN
+                readonly property real value: dataset >= 0 && layer.drawnRevision >= 0 ? layer.valueAt(dataset, atX) : NaN
+                readonly property real curve: chart.mode === "stacked" && layer.drawnRevision >= 0 && !isNaN(value) ? layer.curveAt(dataset, atX) : NaN
                 readonly property real anchorY: isNaN(curve) ? pointer.mouseY : Math.max(0, Math.min(pointer.height, (axisY.max - curve) / (axisY.max - axisY.min) * pointer.height))
 
                 objectName: "scanView." + chart.mode + ".hover"

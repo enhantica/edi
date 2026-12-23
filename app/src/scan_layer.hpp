@@ -116,6 +116,8 @@ class ScanLayer : public QQuickPaintedItem {
     // Diagnostics, never inputs: how many datasets were reduced (a stacked trace or a map's pixel columns), and how
     // many times the drawing was rendered.
     Q_PROPERTY(int drawnDatasetCount READ drawnDatasetCount NOTIFY drawnDatasetCountChanged)
+    // Changes whenever what is drawn of any dataset does, for a read-out under a pointer that stays (valueAt, curveAt).
+    Q_PROPERTY(int drawnRevision READ drawnRevision NOTIFY drawnRevisionChanged)
     Q_PROPERTY(int traceBuildCount READ traceBuildCount NOTIFY traceBuildCountChanged)
     Q_PROPERTY(int redrawCount READ redrawCount NOTIFY redrawCountChanged)
 
@@ -187,8 +189,9 @@ class ScanLayer : public QQuickPaintedItem {
     // The colour the stacked view draws a dataset's line in, by the colour choice: what its row label takes.
     Q_INVOKABLE QColor colourOf(int dataset) const;
     // For the hover read-out (the owner, 2026-10-27): a dataset's intensity at `x` on the axis shown, as drawn (less its
-    // background when subtracting), linear between its points and NaN beyond them; where its line is drawn there on the
-    // vertical axis (on the Map, its row); and an intensity as the pattern chart's read-out writes it.
+    // background when subtracting): the Map's pixel column there or the Stacked line, NaN where neither draws anything;
+    // where its line is drawn there on the vertical axis (on the Map, its row); and an intensity as the pattern chart's
+    // read-out writes it.
     Q_INVOKABLE double valueAt(int dataset, double x) const;
     Q_INVOKABLE double curveAt(int dataset, double x) const;
     Q_INVOKABLE QString intensityText(double value) const;
@@ -199,6 +202,7 @@ class ScanLayer : public QQuickPaintedItem {
     double displayMin() const { return display_min_; }
     double displayMax() const { return display_max_; }
     int coloursRevision() const { return colours_revision_; }
+    int drawnRevision() const { return reduction_changes_; }
     int traceBuildCount() const { return trace_builds_; }
     // Completed drawings (every dataset the view draws reduced) and the times one reached the screen, the lines or the
     // painted image: the series check's refreshes and uploads.
@@ -259,6 +263,7 @@ class ScanLayer : public QQuickPaintedItem {
     void displayMaxChanged();
     void coloursRevisionChanged();
     void traceBuildCountChanged();
+    void drawnRevisionChanged();
     void drawnDatasetCountChanged();
     void drawingRowsChanged();
     void redrawCountChanged();
