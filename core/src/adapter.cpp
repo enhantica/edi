@@ -6485,6 +6485,43 @@ void name_after_file(BraggPdExperiment& experiment, const std::string& source_pa
         experiment.name = stem;
     }
 }
+
+// Puts the reflections read from a file on the loaded experiment, one experiment for each dataset of the file.
+void take_reflections(PlainDataLoad& load, const DataFileRead& read, bool take_file_name) {
+    const bool cw = read.kind.beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH;
+    const crysta::ReflectionFile& file = read.reflection->file;
+    load.unweighted = file.skipped_unweighted;
+    load.skipped_lines = file.skipped_lines;
+    load.skipped = file.skipped_lines.size();
+    // One experiment per dataset of the file, in the order of their codes.
+    std::vector<std::int32_t> codes(file.dataset.begin(), file.dataset.end());
+    std::sort(codes.begin(), codes.end());
+    codes.erase(std::unique(codes.begin(), codes.end()), codes.end());
+    load.dataset_codes = codes;
+    const bool split = codes.size() > 1;
+    load.points = file.index_h.size();
+    load.experiment.reflections = reflection_rows(file, split ? std::optional<std::int32_t>(codes.front()) : std::nullopt);
+    // Measured once it holds a reflection, as crysta's setter has it.
+    load.experiment.calculation_only = load.experiment.reflections->size() == 0;
+    if (cw && file.file_wavelength > 0.0 && load.experiment.instrument.setup_wavelength) {
+        load.experiment.instrument.setup_wavelength->value = file.file_wavelength;
+        load.experiment.instrument.setup_wavelength->placeholder = false;  // the file supplied it
+    }
+    load.experiment.data_file = load.file_name;
+    if (take_file_name) {
+        name_after_file(load.experiment, read.source_path);
+    }
+    if (split) {
+        const std::string base = load.experiment.name.value();
+        load.experiment.name = base + "_" + std::to_string(codes.front());
+        for (std::size_t c = 1; c < codes.size(); ++c) {
+            BraggPdExperiment next(load.experiment);
+            next.name = base + "_" + std::to_string(codes[c]);
+            next.reflections = reflection_rows(file, codes[c]);
+            load.more.push_back(std::move(next));
+        }
+    }
+}
 }  // namespace
 
 PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name,
@@ -6495,39 +6532,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     PlainDataLoad load{BraggPdExperiment(experiment), std::filesystem::path(source_path).filename().string()};
     forget_old_data(load.experiment);
     if (read.kind.reflections) {
-        const bool cw = read.kind.beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH;
-        const crysta::ReflectionFile& file = read.reflection->file;
-        load.unweighted = file.skipped_unweighted;
-        load.skipped_lines = file.skipped_lines;
-        load.skipped = file.skipped_lines.size();
-        // One experiment per dataset of the file, in the order of their codes.
-        std::vector<std::int32_t> codes(file.dataset.begin(), file.dataset.end());
-        std::sort(codes.begin(), codes.end());
-        codes.erase(std::unique(codes.begin(), codes.end()), codes.end());
-        load.dataset_codes = codes;
-        const bool split = codes.size() > 1;
-        load.points = file.index_h.size();
-        load.experiment.reflections = reflection_rows(file, split ? std::optional<std::int32_t>(codes.front()) : std::nullopt);
-        // Measured once it holds a reflection, as crysta's setter has it.
-        load.experiment.calculation_only = load.experiment.reflections->size() == 0;
-        if (cw && file.file_wavelength > 0.0 && load.experiment.instrument.setup_wavelength) {
-            load.experiment.instrument.setup_wavelength->value = file.file_wavelength;
-            load.experiment.instrument.setup_wavelength->placeholder = false;  // the file supplied it
-        }
-        load.experiment.data_file = load.file_name;
-        if (take_file_name) {
-            name_after_file(load.experiment, source_path);
-        }
-        if (split) {
-            const std::string base = load.experiment.name.value();
-            load.experiment.name = base + "_" + std::to_string(codes.front());
-            for (std::size_t c = 1; c < codes.size(); ++c) {
-                BraggPdExperiment next(load.experiment);
-                next.name = base + "_" + std::to_string(codes[c]);
-                next.reflections = reflection_rows(file, codes[c]);
-                load.more.push_back(std::move(next));
-            }
-        }
+        take_reflections(load, read, take_file_name);
         return load;
     }
     PlainDataRows& rows = read.pattern;
