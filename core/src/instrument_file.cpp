@@ -654,6 +654,23 @@ void check_row_keys(const CifLoop& loop, std::size_t c, const std::string& name,
     }
 }
 
+// The term's id is the rest of the row's key, typed Code (pdCIF; DDLm: a case-insensitive sequence with no
+// ASCII white space, two equal under canonical caseless matching): under one diffractogram it names one
+// term. The diffractogram's id is Text, compared as written (check_diffractogram_link).
+void check_term_ids(const CifLoop& loop, std::size_t c, const std::string& where) {
+    const auto fail = [&](const std::string& what) { throw IoError(where + ": " + what); };
+    std::set<std::string> ids;
+    for (std::size_t v = c; v < loop.values.size(); v += loop.columns.size()) {
+        const CifToken& id = loop.values[v];
+        if (id.text.empty() || id.text.find_first_of(" \t\n\r") != std::string::npos) {
+            fail("_pd_calib_d_to_tof term '" + id.text + "' is no Code: a code is one word");
+        }
+        if (!ids.insert(unicode_text::caseless(id.text)).second) {
+            fail("_pd_calib_d_to_tof term " + id.text + " is given twice (codes match without regard to case)");
+        }
+    }
+}
+
 TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std::map<std::string, int>& code_count,
                        const std::string& where, int schema_version) {
     if (!block.error.empty()) throw IoError(block.error);
@@ -728,21 +745,7 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
                     }
                 }
             }
-            // The term's id is the rest of the row's key, typed Code (pdCIF; DDLm: a case-insensitive sequence with no
-            // ASCII white space, two equal under canonical caseless matching): under one diffractogram it names one
-            // term. The diffractogram's id is Text, compared as written (above).
-            if (term_id) {
-                std::set<std::string> ids;
-                for (std::size_t v = c; v < loop.values.size(); v += columns.size()) {
-                    const CifToken& id = loop.values[v];
-                    if (id.text.empty() || id.text.find_first_of(" \t\n\r") != std::string::npos) {
-                        fail("_pd_calib_d_to_tof term '" + id.text + "' is no Code: a code is one word");
-                    }
-                    if (!ids.insert(unicode_text::caseless(id.text)).second) {
-                        fail("_pd_calib_d_to_tof term " + id.text + " is given twice (codes match without regard to case)");
-                    }
-                }
-            }
+            if (term_id) check_term_ids(loop, c, where);
             if (!su) continue;
             for (std::size_t v = c; v < loop.values.size(); v += columns.size()) {
                 if (const auto refusal = number_refusal(loop.columns[c], loop.values[v])) fail(*refusal);
