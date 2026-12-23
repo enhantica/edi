@@ -459,6 +459,14 @@ auto offlinePeer(const QJsonArray& sequence, const QString& receipt = {}) {
 // Each of the tools' answers, after `project` was opened and one message sent; EDI_UI_RECORD_RESULTS must be set.
 // `watch` runs before the message is sent and `settled` once the assistant is idle again, with the app still open.
 using ToolRunHook = std::function<void(QQuickWindow&, edi_app::Session&)>;
+
+// These fixtures intentionally leave work untitled. Mark its recovery copy for deletion at session teardown.
+auto discardUntitledRecoveryOnExit(edi_app::Session& session) {
+    return qScopeGuard([&session] {
+        if (session.untitled()) session.discardKeptChanges();
+    });
+}
+
 void toolAnswers(const QString& project, const QString& receipt, const QJsonArray& tools, bool shown, QList<QJsonObject>& out,
                  const ToolRunHook& watch = {}, const ToolRunHook& settled = {}, int timeout = 90000,
                  const QStringList& ends = {QStringLiteral("idle")}, const std::function<bool()>& closed = {}) {
@@ -3531,6 +3539,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session);
+        const auto discardRecovery = discardUntitledRecoveryOnExit(*session);
         if (!session->hasProject()) QVERIFY(session->startUntitledProject());
         auto* project = session->project();
         QVERIFY(project->loadStructure(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/assistant_save_replay/lbco.cif")));
@@ -3658,6 +3667,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session);
+        const auto discardRecovery = discardUntitledRecoveryOnExit(*session);
         if (handBack) {
             if (!session->hasProject()) QVERIFY(session->startUntitledProject());
             auto* tiny = session->project();
@@ -3805,6 +3815,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session);
+        const auto discardRecovery = discardUntitledRecoveryOnExit(*session);
         if (!session->hasProject()) QVERIFY(session->startUntitledProject());
         auto* project = session->project();
         QVERIFY(project->loadStructure(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/assistant_save_replay/lbco.cif")));
@@ -3941,6 +3952,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session);
+        const auto discardRecovery = discardUntitledRecoveryOnExit(*session);
         if (!session->hasProject()) QVERIFY(session->startUntitledProject());
         auto* project = session->project();
         QVERIFY(project->loadStructure(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/assistant_save_replay/lbco.cif")));
