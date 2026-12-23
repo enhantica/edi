@@ -194,6 +194,20 @@ void put_single_crystal(Output& out, const ExperimentBase& experiment, Scope sco
     }
 }
 
+// The preferred-orientation rows — key, fit pair and fixed axis all move P.
+template<class Output>
+void put_preferred_orientation(Output& out, const ExperimentBase& experiment, Scope scope) {
+    put_u64(out, experiment.preferred_orientation.size());
+    for (const auto& row : experiment.preferred_orientation) {
+        put_text(out, row->structure_id.value());
+        put_parameter(out, row->march_r, scope);
+        put_parameter(out, row->march_random_fract, scope);
+        put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_h)));
+        put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_k)));
+        put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_l)));
+    }
+}
+
 template<class Output>
 void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) {
     for (const auto& slot : detail::kPeakSlots) {
@@ -211,16 +225,7 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_optional_parameter(out, experiment.absorption.abscor1, scope);
     put_optional_parameter(out, experiment.absorption.mu_r, scope);  // The CW body
     put_single_crystal(out, experiment, scope);
-    // The preferred-orientation rows — key, fit pair and fixed axis all move P.
-    put_u64(out, experiment.preferred_orientation.size());
-    for (const auto& row : experiment.preferred_orientation) {
-        put_text(out, row->structure_id.value());
-        put_parameter(out, row->march_r, scope);
-        put_parameter(out, row->march_random_fract, scope);
-        put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_h)));
-        put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_k)));
-        put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_l)));
-    }
+    put_preferred_orientation(out, experiment, scope);
     // ADR-0129: each phase's broadening row, its model tokens and axis select the model; then the
     // coefficients by structure and label.
     put_u64(out, experiment.sample_broadening.size());
