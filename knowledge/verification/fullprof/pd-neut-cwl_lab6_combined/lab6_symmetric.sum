@@ -1,0 +1,44 @@
+
+
+        **********************************************************
+        ** PROGRAM FullProf.2k (Version 8.40 - Feb2026-ILL JRC) **
+        **********************************************************
+                       M U L T I -- P A T T E R N                 
+            Rietveld, Profile Matching & Integrated Intensity     
+                 Refinement of X-ray and/or Neutron Data
+
+
+    Date: 22/12/2026  Time: 21:12:29.991                              
+
+ => PCR file code: lab6_symmetric
+ => DAT file code: lab6_symmetric       -> Relative contribution: 1.0000                                                            
+ => Title: LaB6 11B, all corrections in one calculated pattern
+
+ ==> CONDITIONS OF THIS RUN FOR PATTERN No.:  1
+
+ => The    7th default profile function was selected
+
+ => Data supplied in free format for pattern:  1
+ => Analysis of refinement at the end
+ => Wavelengths:  1.62254 1.62254
+ => Cos(Monochromator angle)=   0.0000
+ => Absorption correction (AC), muR-eff =   0.7000  0.0000
+ => AC : Cylinder Debye-Scherrer (Hewat formula)
+ => Base of peaks: 2.0*HW*   30.00
+ =>-------> Pattern#  1
+ => Crystal Structure Refinement for phase: 1
+ => The density (volumic mass) of phase 1 is:    4.711 g/cm3
+
+     -----------------------------------------------------
+     BRAGG R-Factors and weight fractions for Pattern #  1
+     -----------------------------------------------------
+
+ => Phase:  1     LaB6
+ => Bragg R-factor:   0.00       Vol:   71.830( 0.000)  Fract(%):  100.00( 0.00)
+ => Rf-factor=  0.00             ATZ:         203.711   Brindley:  1.0000
+
+ 
+              CPU Time:     0.109 seconds
+                            0.002 minutes
+
+ => Run finished at:     Date: 22/12/2026  Time: 21:12:30.100                              

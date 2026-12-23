@@ -76,6 +76,7 @@ extend-ignore = [
 # no module docstring (D100), one-import-per-line (I001), and bare expression echo
 # cells (B018) are the ported page convention, kept diffable against the reference sources.
 "docs/dev/verification/*" = ["N999", "D100", "I001", "B018"]
+"docs/user/verification/*" = ["N999", "D100", "I001", "B018"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "numpy"   # canonical

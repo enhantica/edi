@@ -34,6 +34,8 @@ _IGOR_ICALC_COLUMN = 2
 _IGOR_MIN_COLUMNS = 3
 _IGOR_FIELD_WIDTH = 12
 _IGOR_FIELDS = 4
+# A pattern calculation (``Job`` 3, no data file) names two waves and writes two columns.
+_IGOR_CALCULATED_WAVES = 2
 
 # A FullProf ``.prf`` tab-separated (Prf=-3) profile data row has exactly these columns:
 # 2Theta/TOF, Yobs, Ycal, Yobs-Ycal, Backg. Reflection-marker rows carry a trailing ``(h k l)``
@@ -141,15 +143,19 @@ def _parse_igor_profile(lines: list[str]) -> tuple[list[float], list[float]]:
     x_values: list[float] = []
     icalc: list[float] = []
     started = False
-    width = _IGOR_FIELD_WIDTH * _IGOR_FIELDS
+    icalc_column, columns = _IGOR_ICALC_COLUMN, _IGOR_FIELDS
     for line in lines:
         text = line.strip()
+        if text.startswith('WAVES') and text.count(',') + 1 == _IGOR_CALCULATED_WAVES:
+            icalc_column, columns = 1, _IGOR_CALCULATED_WAVES
+            continue
         if text == 'BEGIN':
             started = True
             continue
         if text == 'END':
             break
         row_text = line.rstrip('\r\n')
+        width = _IGOR_FIELD_WIDTH * columns
         if len(row_text) >= width and not row_text[width:].strip():
             fields = [
                 row_text[index : index + _IGOR_FIELD_WIDTH]
@@ -157,10 +163,10 @@ def _parse_igor_profile(lines: list[str]) -> tuple[list[float], list[float]]:
             ]
         else:
             fields = text.split()
-        if not started or len(fields) < _IGOR_MIN_COLUMNS:
+        if not started or len(fields) < min(columns, _IGOR_MIN_COLUMNS):
             continue
         try:
-            row = (float(fields[0]), float(fields[_IGOR_ICALC_COLUMN]))
+            row = (float(fields[0]), float(fields[icalc_column]))
         except ValueError:
             continue
         x_values.append(row[0])
@@ -302,7 +308,7 @@ def _parse_fullprof_background(path: str) -> tuple[np.ndarray, np.ndarray]:
 def load_fullprof_calc_profile(
     project_dir: str,
     profile_file: str,
-    background_file: str,
+    background_file: str | None,
     zero_shift: float,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Load the Bragg-only profile from FullProf calculated + background files.
@@ -320,8 +326,9 @@ def load_fullprof_calc_profile(
         Reference sub-folder name (under the committed reference directory).
     profile_file : str
         File name of the FullProf calculated-profile ``.prf`` file.
-    background_file : str
-        File name of the FullProf ``.bac`` background file.
+    background_file : str | None
+        File name of the FullProf ``.bac`` background file, or ``None`` for a pattern FullProf
+        calculated with no background.
     zero_shift : float
         The FullProf ``Zero`` offset that realigns the ``.bac`` axis onto the profile axis.
 
@@ -332,9 +339,55 @@ def load_fullprof_calc_profile(
     """
     base = bundled_reference_dir() / project_dir
     x, icalc = _parse_fullprof_calc_profile(str(base / profile_file))
-    background_x, background_y = _parse_fullprof_background(str(base / background_file))
+    if background_file is None:
+        background_x, background_y = x, np.zeros_like(x)
+    else:
+        background_x, background_y = _parse_fullprof_background(str(base / background_file))
     background = np.interp(x, background_x + zero_shift, background_y)
-    return x, icalc - background
+    tolerance = (_printed_step(icalc) + _printed_step(background_y)) / 2
+    grid = x.view(ReferenceGrid)
+    grid.background_only = np.abs(icalc - background) <= tolerance
+    return grid, icalc - background
+
+
+class ReferenceGrid(np.ndarray):
+    """A reference's x grid, with the points where FullProf wrote only its background.
+
+    ``background_only`` marks the points where Icalc equals the background within the precision
+    both files print. It belongs to one reference: two references can share a grid.
+    """
+
+    background_only: np.ndarray | None = None
+
+
+# The experiments given a reference's grid, by identity, each with that grid and its
+# background-only points. The experiment is kept so that its identity stays its own.
+_REFERENCE_GRIDS: dict[int, tuple[object, np.ndarray, np.ndarray]] = {}
+
+
+def _remember_reference(experiment: object, x: np.ndarray) -> None:
+    """Keep the background-only points of the reference this experiment now follows."""
+    _REFERENCE_GRIDS.pop(id(experiment), None)
+    flags = getattr(x, 'background_only', None)
+    if flags is not None:
+        _REFERENCE_GRIDS[id(experiment)] = (experiment, np.array(x, dtype=float), flags)
+
+
+def _background_only(experiment: object, grid: np.ndarray) -> np.ndarray | None:
+    """The background-only points of the experiment's reference, if its grid is unchanged."""
+    kept = _REFERENCE_GRIDS.get(id(experiment))
+    if kept is None or kept[0] is not experiment or not np.array_equal(kept[1], grid):
+        return None
+    return kept[2]
+
+
+def _printed_step(values: np.ndarray) -> float:
+    """The last printed digit's unit for numbers read from text, e.g. 0.01 for 174.56."""
+    for decimals in range(7):
+        scaled = np.asarray(values, dtype=float) * 10**decimals
+        if np.allclose(scaled, np.round(scaled), rtol=0, atol=1e-6):
+            return 10.0**-decimals
+    return 0.0
 
 
 def load_corpus_fullprof_profile(case_dir: str | Path) -> tuple[np.ndarray, np.ndarray]:
@@ -585,6 +638,7 @@ def set_reference_as_measured(experiment: object, x: np.ndarray, y: np.ndarray) 
     Stores ``x`` as the experiment grid and ``y`` as the measured intensities, so the engine
     calculates on exactly the reference grid. Standard uncertainties default to ones.
     """
+    _remember_reference(experiment, x)
     x = np.asarray(x, dtype=float)
     y = np.asarray(y, dtype=float)
     su = list(np.ones_like(y))
@@ -598,31 +652,87 @@ def set_reference_as_measured(experiment: object, x: np.ndarray, y: np.ndarray) 
         )
 
 
+def use_reference_grid(experiment: object, x: np.ndarray) -> None:
+    """Give an experiment the reference's grid and no measured pattern.
+
+    The engine then calculates on exactly the points FullProf calculated. The intensities are
+    zero and the uncertainties one: they only fill the data block, nothing reads them.
+    """
+    _remember_reference(experiment, x)
+    x = np.asarray(x, dtype=float)
+    zeros = [0.0] * x.size
+    ones = [1.0] * x.size
+    if experiment.experiment_type.beam_mode == edi.BeamModeEnum.CONSTANT_WAVELENGTH:
+        experiment.data = edi.PdCwlData(
+            two_theta=list(x), intensity_meas=zeros, intensity_meas_su=ones
+        )
+    else:
+        experiment.data = edi.PdTofData(
+            time_of_flight=list(x), intensity_meas=zeros, intensity_meas_su=ones
+        )
+
+
 def _included_mask(experiment: object, size: int) -> np.ndarray:
-    """Boolean mask of the experiment grid points a fit takes."""
+    """Boolean mask of the grid points FullProf calculated.
+
+    That is the grid less the points no fit takes, and less the end point of an included stretch
+    where FullProf's Icalc is its background alone while the point before it is not. FullProf
+    writes only the background at the end of a constant-wavelength range, even on a peak's
+    tail; this is decided per point from FullProf's own files (``load_fullprof_calc_profile``),
+    so a reference that calculates its end keeps it.
+    """
     grid = np.asarray(experiment.data.axis(), dtype=float)
     if grid.size != size:
         msg = f'grid has {grid.size} points, expected {size}.'
         raise ValueError(msg)
+    mask = _not_excluded(experiment)
+    background_only = _background_only(experiment, grid)
+    if background_only is not None:
+        for index in _background_only_ends(mask, background_only):
+            mask[index] = False
+    return mask
+
+
+def _background_only_ends(mask: np.ndarray, background_only: np.ndarray) -> list[int]:
+    """Ends of the included stretches where only the background was written."""
+    ends = []
+    for index in np.flatnonzero(mask):
+        last = index + 1 == mask.size or not mask[index + 1]
+        if (
+            last
+            and index > 0
+            and mask[index - 1]
+            and background_only[index]
+            and not background_only[index - 1]
+        ):
+            ends.append(int(index))
+    return ends
+
+
+def background_only_points(experiment: object) -> np.ndarray:
+    """The grid points left out because FullProf wrote only its background there."""
+    grid = np.asarray(experiment.data.axis(), dtype=float)
+    return grid[~_included_mask(experiment, grid.size) & _not_excluded(experiment)]
+
+
+def _not_excluded(experiment: object) -> np.ndarray:
+    """The points a fit takes: measured, and outside every excluded region."""
     return np.asarray(experiment._included_points(), dtype=bool)
 
 
 def restrict_to_included(experiment: object, values: np.ndarray) -> np.ndarray:
-    """Restrict a full-grid array to the experiment's included points.
+    """Restrict a full-grid array to the points FullProf calculated (``_included_mask``).
 
-    An excluded region drops points from the fit, but an external reference loaded onto the full
-    grid still spans every point. This filters such a full-length array down to the included
-    points. Arrays that are not full-length (already restricted) and the no-exclusion case are
-    returned unchanged, so the call is safe to apply unconditionally.
+    A reference loaded onto the full grid spans every point, the excluded ones included. This
+    filters such a full-length array down to the compared points. Arrays that are not
+    full-length (already restricted) are returned unchanged, so the call is safe to apply
+    unconditionally.
     """
     array = np.asarray(values)
     grid = np.asarray(experiment.data.axis(), dtype=float)
     if array.shape[:1] != grid.shape:
         return array
-    mask = _included_mask(experiment, grid.size)
-    if bool(mask.all()):
-        return array
-    return array[mask]
+    return array[_included_mask(experiment, grid.size)]
 
 
 # ----------------------------------------------------------------------
@@ -640,13 +750,38 @@ class ClosenessMetrics:
     correlation: float
 
 
-def pattern_closeness(reference: np.ndarray, candidate: np.ndarray) -> ClosenessMetrics:
+def _areas(experiment: object, *patterns: np.ndarray) -> list[float]:
+    """Each pattern's area over the experiment's axis, within its included stretches.
+
+    The trapezoid rule between neighbouring points, with nothing added across a gap: neither
+    where grid points were left out nor where an excluded region lies between two points.
+    """
+    grid = np.asarray(experiment.data.axis(), dtype=float)
+    kept = np.flatnonzero(_included_mask(experiment, grid.size))
+    x = grid[kept]
+    widths = np.where(np.diff(kept) == 1, np.diff(x), 0.0)
+    for start, end in experiment.excluded_regions:
+        widths[(x[:-1] < start) & (x[1:] > end)] = 0.0
+    areas = []
+    for pattern in patterns:
+        y = restrict_to_included(experiment, pattern)
+        if y.shape != x.shape:
+            msg = f'pattern has {y.size} points, expected the {x.size} included ones.'
+            raise ValueError(msg)
+        areas.append(float(np.sum(widths * (y[1:] + y[:-1]) / 2)))
+    return areas
+
+
+def pattern_closeness(
+    reference: np.ndarray, candidate: np.ndarray, experiment: object | None = None
+) -> ClosenessMetrics:
     """Score how closely a candidate pattern matches a reference.
 
     Metrics are computed on the **absolute** intensities: the RMS and maximum differences are
     expressed as a percentage of the reference (its RMS and its peak), so the tolerances are
     dataset-independent; the integrated-intensity ratio is one only when the calculated areas
-    agree.
+    agree. With ``experiment`` the areas are integrated over its axis (``_areas``), which an
+    uneven grid needs; without it they are sums over the points.
 
     Raises
     ------
@@ -662,8 +797,11 @@ def pattern_closeness(reference: np.ndarray, candidate: np.ndarray) -> Closeness
         )
         raise ValueError(msg)
 
-    reference_area = float(np.sum(reference))
-    intensity_ratio = float(np.sum(candidate) / reference_area) if reference_area else float('nan')
+    if experiment is None:
+        reference_area, candidate_area = float(np.sum(reference)), float(np.sum(candidate))
+    else:
+        reference_area, candidate_area = _areas(experiment, reference, candidate)
+    intensity_ratio = candidate_area / reference_area if reference_area else float('nan')
 
     difference = reference - candidate
     rms_reference = float(np.sqrt(np.mean(reference**2)))
@@ -818,6 +956,8 @@ def assert_patterns_agree(
     tolerances: AgreementTolerances | None = None,
     known_discrepancy: bool = False,
     reason: str | None = None,
+    pins: AgreementTolerances | None = None,
+    experiment: object | None = None,
 ) -> bool:
     """Assert one or more pattern pairs meet their documented expectation.
 
@@ -832,12 +972,17 @@ def assert_patterns_agree(
       the documented known-bad state. If any comparison has started agreeing within tolerance it
       raises ``AssertionError`` so the now-fixed comparison fails CI and must be re-gated by
       hand. A known-bad comparison cannot mask a regression in an expected-good one: keep
-      expected-good comparisons in their own default (gated) call.
+      expected-good comparisons in their own default (gated) call. ``pins`` bounds how far a
+      known discrepancy may go: outside them it is no longer the one the reason explains, and
+      the call raises.
+
+    ``experiment`` gives the axis the areas are integrated over (:func:`pattern_closeness`).
 
     Raises
     ------
     ValueError
-        If ``known_discrepancy=True`` is given without a non-empty ``reason``.
+        If ``known_discrepancy=True`` is given without a non-empty ``reason``, or ``pins``
+        without ``known_discrepancy``.
     AssertionError
         If the expectation is not met.
     """
@@ -847,13 +992,24 @@ def assert_patterns_agree(
             'explaining the known-bad state (shown on the page).'
         )
         raise ValueError(msg)
+    if pins is not None and not known_discrepancy:
+        msg = '`pins` bounds a known discrepancy; use `tolerances` for patterns that agree.'
+        raise ValueError(msg)
 
     tolerances = tolerances or AgreementTolerances()
     rows: list[list[str]] = []
     failures: list[str] = []
+    changed: list[str] = []
     agreeing: list[str] = []
     for label, reference, candidate in comparisons:
-        checks = _agreement_checks(pattern_closeness(reference, candidate), tolerances)
+        metrics = pattern_closeness(reference, candidate, experiment)
+        checks = _agreement_checks(metrics, tolerances)
+        if pins is not None:
+            changed += [
+                f'{label} · {check.metric} = {check.actual}, pinned {check.expected}'
+                for check in _agreement_checks(metrics, pins)
+                if not check.passed
+            ]
         comparison_failed = False
         for index, check in enumerate(checks):
             rows.append([
@@ -882,6 +1038,9 @@ def assert_patterns_agree(
                 '`assert_patterns_agree(...)` call (without `known_discrepancy`), or tighten '
                 'the tolerance if the match is spurious.'
             )
+            raise AssertionError(msg)
+        if changed:
+            msg = f'The known discrepancy changed: {"; ".join(changed)}.'
             raise AssertionError(msg)
         return True
 
@@ -1071,3 +1230,31 @@ def plot_pattern_comparison(
             col=1,
         )
     fig.show(renderer=_PLOTLY_RENDERER)
+
+
+def show_pattern_comparison(
+    project: object,
+    experiment: object,
+    *,
+    reference: np.ndarray,
+    candidate: np.ndarray,
+    reference_label: str,
+    candidate_label: str = 'EasyDiffraction',
+) -> object:
+    """Show a reference and a candidate calculated pattern with edi's comparison chart.
+
+    The reference is drawn as a solid line named ``'<reference_label> (reference)'``, the
+    candidate as a dashed line, and their difference (candidate minus reference) below, on the
+    experiment's included points (``project.display.pattern_comparison``, edi ADR-0079).
+    """
+    for point in background_only_points(experiment):
+        print(f"FullProf's point at {point:g} holds its background alone; it is left out.")
+    x = restrict_to_included(experiment, np.asarray(experiment.data.axis(), dtype=float))
+    return project.display.pattern_comparison(
+        experiment.name,
+        reference=restrict_to_included(experiment, np.asarray(reference, dtype=float)),
+        candidate=restrict_to_included(experiment, np.asarray(candidate, dtype=float)),
+        reference_label=f'{reference_label} (reference)',
+        candidate_label=candidate_label,
+        x=x,
+    )

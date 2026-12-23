@@ -25,12 +25,18 @@ def stage(destination, root=ROOT):
             'node_modules',
         ),
     )
-    for relative in ('app', 'data', 'docs/user/lessons', 'tools'):
+    for relative in ('app', 'data', 'docs/user/lessons', 'docs/user/verification', 'tools'):
         shutil.copytree(
             root / relative,
             destination / relative,
             ignore=shutil.ignore_patterns('.pixi', '__pycache__'),
         )
+    # The renderer stages the notebook's committed reference inputs and archives.
+    (destination / 'knowledge').symlink_to(root / 'knowledge', target_is_directory=True)
+    metadata = subprocess.check_output(
+        ['git', '-C', str(root), 'rev-parse', '--absolute-git-dir'], text=True
+    ).strip()
+    (destination / '.git').write_text(f'gitdir: {metadata}\n')
     (destination / 'docs/user/tutorials').mkdir(parents=True)
     Path(destination / 'docs/user/cli').symlink_to(
         root / 'docs/user/cli', target_is_directory=True
