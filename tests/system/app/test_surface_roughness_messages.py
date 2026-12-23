@@ -173,6 +173,8 @@ def test_desktop_signed_calculation_and_fit_exports_are_refused(tmp_path):
         'batch': mixed_batch.as_uri(),
         'structure': destinations['mixed-structure'].as_uri(),
     })
+    add_hidden_inversion_export(tmp_path, inputs, destinations, 'masked')
+    add_hidden_inversion_export(tmp_path, inputs, destinations, 'rounded')
     live = tmp_path / 'live'
     specimen(live, 'mixed-outcome', route='sequential', alternate=1)
     edi.Project.load(live).fit()
@@ -199,6 +201,40 @@ def test_desktop_signed_calculation_and_fit_exports_are_refused(tmp_path):
     )
     run_qt(driver, 'RoughnessNotice::test_signed_pattern_and_structure_handoff', tmp_path)
     check_app_handoffs(tmp_path, destinations)
+
+
+def add_hidden_inversion_export(folder, cases, destinations, label):
+    root = folder / label
+    specimen(root, 'signed' if label == 'masked' else 'rounding-hides-line')
+    bank = root / 'experiments/bank.edi'
+    if label == 'masked':
+        bank.write_text(
+            bank.read_text().replace(
+                '_peak_profile.cutoff_widths 5', '_peak_profile.cutoff_widths 2'
+            )
+        )
+    project = edi.Project.load(root)
+    assert not project.fit().success, 'The independently inverted line first produces a failed fit'
+    project.save()
+    if label == 'masked':
+        bank.write_text(
+            bank.read_text() + '\nloop_\n_excluded_region.id\n_excluded_region.start\n'
+            '_excluded_region.end\nhide-inversion 58.0 59.4\n'
+        )
+    else:
+        assert file_coefficient(root) == 0.489998, (
+            'The saved coefficient now falls below the independently placed Bragg sine'
+        )
+    destinations[label + '-shown'] = folder / f'{label}.csv'
+    destinations[label + '-structure'] = folder / f'{label}.cif'
+    cases.append({
+        'location': root.as_uri(),
+        'label': label,
+        'scan': False,
+        'fitted': True,
+        'pattern': destinations[label + '-shown'].as_uri(),
+        'structure': destinations[label + '-structure'].as_uri(),
+    })
 
 
 def check_app_handoffs(tmp_path, destinations):

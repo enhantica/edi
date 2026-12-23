@@ -164,6 +164,15 @@ TestCase {
                 tryVerify(() => Session.project.readyForEdit(), 8000,
                           "The actual scan dataset finishes its shown calculation");
             }
+            if (["masked", "rounded"].includes(input.label)) {
+                compare(Session.project.fit.outcome, "notPhysical",
+                        "The original fit failure remains available to the exporter");
+                verify(signedWarnings().length === 0,
+                       "The shown calculation no longer has the inverted reflection");
+                const rows = Probe.rows(Session.project.currentExperiment.pattern);
+                verify(rows.some(row => Number.isFinite(row.intensityCalc)),
+                       "The masked calculation still has samples available for export");
+            }
             captureExport(writer => {
                 if (writer.captureShown() !== "")
                     writer.saveShown(input.pattern);

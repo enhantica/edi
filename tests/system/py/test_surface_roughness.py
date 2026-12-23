@@ -16,6 +16,7 @@ import pytest
 
 from tests.fixtures.surface_roughness.project import (
     PHYSICAL_REASON,
+    check_refused_handoff,
     coefficient,
     file_coefficient,
     remove_result_point,
@@ -266,16 +267,31 @@ def check_signed_scan(root):
         'The signed fit has no unqualified calculated CSV on disk'
     )
     check_previous_pass_pattern(root.parent / 'previous-pass', root)
+    check_previous_pass_pattern(root.parent / 'blocked-removal', root, blocked=True)
 
 
-def check_previous_pass_pattern(root, signed_source):
+def check_previous_pass_pattern(root, signed_source, *, blocked=False):
     specimen(root, 'mixed-outcome', route='sequential', alternate=1)
+    scan = root / 'experiments/scan'
+    first = scan / 'negative-01.xye'
+    second_pattern = scan / 'negative-02.xye'
+    first.write_bytes(second_pattern.read_bytes())
     project = edi.Project.load(root)
     project.analysis.sequential_fit.save_patterns = True
     good_pass = project.fit()
-    assert good_pass.patterns_saved == 1, 'The earlier pass wrote its physical second point'
+    assert good_pass.patterns_saved == 2, 'The earlier pass wrote both physical points'
     (earlier,) = (root / 'analysis/patterns').glob('*negative-02*.csv')
+    (other,) = (root / 'analysis/patterns').glob('*negative-01*.csv')
+    other_bytes = other.read_bytes()
     assert earlier.stat().st_size > 0, 'The earlier pattern is a real calculated export'
+    unrelated = root / 'reports' / earlier.name
+    unrelated.parent.mkdir(exist_ok=True)
+    original = earlier.read_bytes()
+    unrelated.write_bytes(original)
+    if blocked:
+        earlier.unlink()
+        earlier.mkdir()
+        (earlier / 'obstruction.txt').write_text('A nonempty directory blocks removal.\n')
     relative = 'experiments/scan/negative-02.xye'
     (root / relative).write_bytes((signed_source / relative).read_bytes())
     with (root / 'analysis/results.csv').open() as stream:
@@ -292,9 +308,23 @@ def check_previous_pass_pattern(root, signed_source):
     assert PHYSICAL_REASON.search(result.patterns_problem), (
         'The refused curve gives its physical cause'
     )
-    assert not earlier.exists(), (
-        'The canonical current-pass filename cannot deliver an earlier pass after refusal'
+    assert unrelated.read_bytes() == original, (
+        'Publication never removes or changes an unrelated file with the same basename'
     )
+    assert other.read_bytes() == other_bytes, (
+        'Refusing the new second point keeps the managed pattern of the retained first point'
+    )
+    if blocked:
+        assert (earlier / 'obstruction.txt').is_file(), (
+            'Removal never recurses into an obstruction'
+        )
+        assert re.search(r'remov|delet|unlink', result.patterns_problem, re.IGNORECASE), (
+            'The refused point also reports that its managed artifact could not be removed'
+        )
+    else:
+        assert not earlier.exists(), (
+            'The canonical current-pass filename cannot deliver an earlier pass after refusal'
+        )
 
 
 def test_python_reports_fit_completion_and_reopen(tmp_path, capfd):
@@ -335,6 +365,71 @@ def test_python_reports_fit_completion_and_reopen(tmp_path, capfd):
     check_notice(line, coefficient(reopened).value, reopened=True)
     check_signed_python(tmp_path / 'signed', tmp_path / 'signed-saved', capfd)
     check_signed_scan(tmp_path / 'signed-scan')
+    check_unfitted_signed_project_cif(tmp_path / 'signed-calc')
+    for mode in ('single', 'joint'):
+        check_refused_rounded_save(tmp_path / f'refused-{mode}', mode)
+
+
+def check_refused_rounded_save(root, mode):
+    specimen(root, 'rounding-sign', route=mode)
+    project = edi.Project.load(root)
+    fit = project.fit()
+    assert fit.success, 'The first fit of the unrounded curve really succeeds'
+    before = (root / 'analysis/analysis.edi').read_bytes()
+    occupied = root.parent / f'file-{mode}'
+    occupied.write_text('The Save As parent is a regular file.\n')
+    with pytest.raises((OSError, RuntimeError, ValueError)):
+        project.save_as(occupied / 'cannot-be-created')
+    parked = root.with_name(root.name + '-parked')
+    root.rename(parked)
+    root.write_text('The current Save destination is obstructed.\n')
+    try:
+        with pytest.raises((OSError, RuntimeError, ValueError)):
+            project.save()
+    finally:
+        root.unlink()
+        parked.rename(root)
+    assert (root / 'analysis/analysis.edi').read_bytes() == before, (
+        'The source analysis retains its original outcome after the saves fail'
+    )
+    assert coefficient(project).value == pytest.approx(0.4899966, rel=0, abs=1e-14), (
+        'A refused save cannot adopt the rounded coefficient'
+    )
+    destination = root / 'reports/still-live.cif'
+    project.report.save_cif(destination)
+    (record,) = [
+        block
+        for block in gemmi.cif.read_file(str(destination))
+        if block.find_value('_edi_fit_result.success') is not None
+    ]
+    assert record.find_value('_edi_fit_result.success') == 'true', (
+        'Reporting the held project after failure still shows the successful unrounded fit'
+    )
+
+
+def check_unfitted_signed_project_cif(root):
+    specimen(root, 'signed')
+    project = edi.Project.load(root)
+    project.analysis.calculate()
+    destination = root / 'reports/signed-calculation.cif'
+    problem = None
+    try:
+        project.report.save_cif(destination)
+    except (RuntimeError, ValueError) as refusal:
+        problem = str(refusal)
+    if problem is not None:
+        check_refused_handoff(problem, destination)
+        return
+    text = destination.read_text()
+    calculated = re.search(
+        r'^_(?:edi_)?data\.intensity_calc|^_pd_(?:calc|proc)\.intensity_(?:calc|total)',
+        text,
+        re.MULTILINE,
+    )
+    if calculated:
+        assert PHYSICAL_REASON.search(text), (
+            'A project CIF that contains signed calculated samples must qualify them'
+        )
 
 
 def test_cli_reports_fit_completion_and_reopen(tmp_path):
@@ -390,6 +485,21 @@ def test_cli_reports_fit_completion_and_reopen(tmp_path):
         reason = re.search(r'not.physical|negative.surface.roughness', human.stdout, re.IGNORECASE)
         assert reason, f'{label} explains the physical outcome in its human fit summary'
 
+    for mode in ('single', 'joint'):
+        crossing = tmp_path / f'rounded-{mode}'
+        specimen(crossing, 'rounding-sign', route=mode)
+        dry = command('fit', '--report', 'machine', '--dry', project=crossing)
+        assert 'converged=true' in dry.stdout, 'The unrounded command reports a successful fit'
+        saved = command('fit', '--report', 'machine', project=crossing)
+        assert re.search(
+            r'negative.*roughness|roughness.*negative', saved.stderr, re.IGNORECASE
+        ), 'The saving command reports the newly inverted rounded line'
+        if 'status=not_physical' not in saved.stdout:
+            assert re.search(
+                r'pre.rounding|before (?:save )?rounding', saved.stdout, re.IGNORECASE
+            ), 'A reported success explicitly belongs to the pre-rounding solve'
+        check_saved_signed_fit(crossing)
+
 
 @pytest.mark.parametrize('route', ['sequential', 'joint-series'])
 @pytest.mark.parametrize('signed_point', [1, 2], ids=['early-signed', 'terminal-signed'])
@@ -442,6 +552,105 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
     check_python_resume_and_exports(
         root, tmp_path / 'save-as', early, terminal, points, deciding, signed_point
     )
+
+    if signed_point == 1:
+        check_legacy_and_new_scan_factors(tmp_path / 'legacy', route)
+        if route == 'sequential':
+            check_series_scopes(tmp_path / 'series')
+
+
+def scan_record(root):
+    return gemmi.cif.read_string(
+        'data_analysis\n' + (root / 'analysis/analysis.edi').read_text()
+    ).sole_block()
+
+
+def check_legacy_and_new_scan_factors(root, route):
+    legacy = specimen(root, 'legacy-factors', route=route)
+    project = edi.Project.load(root)
+    project.save()
+    assert_legacy_qualities(scan_record(root), legacy)
+    project.analysis.fitting_mode = 'single'
+    moved = root.parent / 'mode-changed'
+    project.save_as(moved)
+    assert_legacy_qualities(scan_record(moved), legacy)
+    new = edi.Project.load(root)
+    new.fit()
+    new.save()
+    check_unscoped_factors_are_gone(scan_record(root))
+
+
+def assert_legacy_qualities(record, legacy):
+    for tag, expected in legacy.items():
+        assert list(record.find_values(tag)) == [expected], (
+            f'Save preserves legacy scan field {tag} through a mode change'
+        )
+
+
+def check_unscoped_factors_are_gone(record):
+    for tag in (
+        '_fit_result.prof_wr_factor',
+        '_fit_result_bank.prof_wr_factor',
+        '_fit_result_phase.bragg_r_factor',
+        '_fit_result_phase.f_r_factor',
+    ):
+        assert not list(record.find_values(tag)), (
+            f'Writing a new scan or series record clears prior unscoped field {tag}'
+        )
+
+
+def check_series_scopes(root):
+    specimen(root, 'parametric-factors')
+    p = edi.Project.load(root)
+    series = p.fit()
+    p.save()
+    record = scan_record(root)
+    check_unscoped_factors_are_gone(record)
+    assert at_written_precision(
+        series.reduced_chi_square, record.find_value('_fit_result.reduced_chi_square')
+    ), 'The saved chi-square belongs to the joint series solve'
+    assert '01' in (record.find_value('_fit_result.message') or ''), (
+        'The series outcome identifies the independently signed first point'
+    )
+    check_series_parameter_scope(root)
+
+
+def check_series_parameter_scope(root):
+    result = subprocess.run(
+        [
+            sys.executable,
+            '-m',
+            'edi',
+            'fit',
+            str(root),
+            '--dry',
+            '--report',
+            'machine',
+            '--verbosity',
+            'full',
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, 'The machine route reports the series outcome'
+    fields = dict(line.split('=', 1) for line in result.stdout.splitlines() if '=' in line)
+    deciding = fields.get('x-edi.where', '')
+    assert '01' in deciding, 'The machine record identifies the failed first point'
+    for label, value in fields.items():
+        if label.endswith('background[constant].intensity.value'):
+            show = float(value)
+            if abs(show - 9) > 0.005:
+                assert any(
+                    '02' in text
+                    for key, text in fields.items()
+                    if re.search(r'parameter|coefficient|value', key)
+                    and re.search(r'point|dataset|file', key)
+                ), 'The series separately names the terminal point whose background it shows'
+                assert show == pytest.approx(10, abs=0.005), (
+                    'The explicitly named terminal point has its independently authored background'
+                )
 
 
 def observe_point_histories(project):
