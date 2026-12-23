@@ -118,6 +118,7 @@ void admit_structure(const Structure& structure) {
         unsupported(where + "anisotropic displacements are not part of the cryspy export");
     }
     if (structure.atom_sites.empty()) unsupported(where + "it has no atom sites");
+    program_export::require_counted_sites(structure, "cryspy");
     // cryspy has no Le Bail or Pawley mode (edi ADR-0114).
     if (extracts_intensities(structure)) {
         unsupported(where + "cryspy calculates intensities from the atoms only, not by Le Bail or Pawley");

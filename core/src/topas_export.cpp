@@ -405,6 +405,7 @@ std::string phase_job(const BraggPdExperiment& experiment, const Structure& stru
     }
     out += peak_lines(widths);
 
+    program_export::require_counted_sites(structure, "TOPAS");
     for (const auto& site : structure.atom_sites) {
         const std::string label = site->id.value();
         const std::string stem = phase + "_" + identifier(label);

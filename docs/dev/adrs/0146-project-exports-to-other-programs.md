@@ -41,6 +41,10 @@ is a run of Python pickles, but edi already reads those records as plain data, s
   date and a due automatic background is estimated again. Otherwise a constrained value that no calculation has touched
   since loading would be written as an offset of its constraint. The FullProf and cryspy exports came first and keep
   writing the project as it stands, so their files stay the same.
+- **How many atoms.** A site counts as its Wyckoff letter says. FullProf's `Occ` and Jana2020's `ai` hold the occupancy
+  times the site's share of the general position, so they are written from the letter. GSAS-II, TOPAS, MAUD and cryspy
+  find the number of atoms from the coordinates. An atom whose coordinates lie on another position than its letter's
+  is refused there by name, since the program would count it differently.
 - **β tensors.** The GSAS-II, TOPAS and Jana2020 files hold U, so a β tensor is written as U = β/(2π² a*ᵢ a*ⱼ),
   component by component: a free β is a free U. A fixed β whose cell is free, and one in a constraint of the project's
   own, are refused, since U would then move differently. MAUD's export takes isotropic displacements only.

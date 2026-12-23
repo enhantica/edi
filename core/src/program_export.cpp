@@ -621,6 +621,13 @@ SegmentSeries segment_series(const BraggPdExperiment& experiment, const std::vec
     return {};
 }
 
+void require_counted_sites(const Structure& structure, const std::string& program) {
+    if (const std::string site = detail::miscounted_site(structure); !site.empty()) {
+        throw IoError(detail::joined({program, " export: ", site, "; ", program, " counts atoms by their coordinates, so "
+                                      "the letter and the coordinates must agree"}));
+    }
+}
+
 std::string ion_name(const std::string& symbol) {
     const auto charge = symbol.find_first_of("0123456789+-");
     if (charge == std::string::npos) return symbol;

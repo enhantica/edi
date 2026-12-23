@@ -1234,11 +1234,6 @@ void write_atoms(std::ostream& out, Structure& structure, Codes& codes, bool mag
         return;
     }
 
-    const auto positions = wyckoff_positions(structure);
-    int general = 0;
-    for (const auto& position : positions) {
-        general = std::max(general, position.multiplicity);
-    }
     for (const auto& site : structure.atom_sites) {
         const auto label = site->id.value();
         const std::string& native_type = site->type_symbol.value();
@@ -1256,29 +1251,14 @@ void write_atoms(std::ostream& out, Structure& structure, Codes& codes, bool mag
             (adp != "Biso" && adp != "Uiso" && adp != "beta")) {
             unsupported(structure.name.value() + ": unsupported atom label, scattering type or ADP for " + label);
         }
-        int multiplicity = 0;
-        int general_multiplicity = general;
-        if (magnetic && positions.empty()) {
-            const auto geometry = detail::fullprof_site_geometry(structure, *site);
-            multiplicity = geometry.site_multiplicity;
-            general_multiplicity = geometry.general_multiplicity;
-        } else {
-            const auto letter = site->wyckoff_letter.empty() ? detail::inferred_wyckoff_letter(structure, *site)
-                                                            : site->wyckoff_letter.value();
-            const auto site_position = std::find_if(positions.begin(), positions.end(), [&](const auto& position) {
-                return position.letter == letter;
-            });
-            if (site_position != positions.end()) {
-                multiplicity = site_position->multiplicity;
-            }
-        }
-        if (multiplicity <= 0 || general_multiplicity <= 0) {
+        const auto geometry = detail::fullprof_site_geometry(structure, *site);
+        if (geometry.site_multiplicity <= 0 || geometry.general_multiplicity <= 0) {
             unsupported(structure.name.value() + ": cannot establish site multiplicity for " + label);
         }
         const bool tensor = adp == "beta";
         const std::vector<Field> row{codes.field(site->fract_x), codes.field(site->fract_y), codes.field(site->fract_z),
                                      tensor ? Field{0.} : codes.field(site->adp_iso, adp == "Uiso" ? 8. * std::numbers::pi * std::numbers::pi : 1.),
-                                     codes.field(site->occupancy, static_cast<double>(multiplicity) / general_multiplicity)};
+                                     codes.field(site->occupancy, static_cast<double>(geometry.site_multiplicity) / geometry.general_multiplicity)};
         out << label << ' ' << type;
         if (magnetic) {
             out << (moment_present ? " 1 0" : " 0 0");

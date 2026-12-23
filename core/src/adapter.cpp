@@ -1850,8 +1850,17 @@ void detail::place_sites(Project& project) {
 
 detail::FullProfSiteGeometry detail::fullprof_site_geometry(const Structure& structure, const AtomSite& site) {
     if (letter_source(structure) == LetterSource::Table) {
+        // The position the calculation uses: the written letter's, or the one the coordinates lie on without a letter
+        // or where they do not fit it.
         const auto group = resolve_group(structure);
-        const auto match = native_wyckoff_match(structure, site, group);
+        crysta::WyckoffMatch match = native_wyckoff_match(structure, site, group);
+        if (!site.wyckoff_letter.empty()) {
+            const std::array<double, 3> fract{site.fract_x.value.get(), site.fract_y.value.get(), site.fract_z.value.get()};
+            if (auto written = crysta::position_on(group, site.wyckoff_letter.value(), fract,
+                                                   crysta::wyckoff_tolerance(completed_cell(structure)))) {
+                match = written->match;
+            }
+        }
         int general = 0;
         for (const auto& [letter, position] : group.wyckoff) {
             general = std::max(general, position.multiplicity);
@@ -1918,6 +1927,23 @@ detail::FullProfSiteGeometry detail::fullprof_site_geometry(const Structure& str
         }
     }
     return {"", projected, {1, 0, 0, 0, 1, 0, 0, 0, 1}, static_cast<int>(spatial.size()), static_cast<int>(images.size())};
+}
+
+std::string detail::miscounted_site(const Structure& structure) {
+    if (letter_source(structure) != LetterSource::Table) return {};
+    const auto group = resolve_group(structure);
+    for (const auto& site : structure.atom_sites) {
+        const std::array<double, 3> fract{site->fract_x.value.get(), site->fract_y.value.get(), site->fract_z.value.get()};
+        // The programs take two images for one atom within about 2e-4 of the cell.
+        const std::string at = crysta::wyckoff_position_of(group, fract, {2e-4, 2e-4, 2e-4}).letter;
+        const auto geometry = fullprof_site_geometry(structure, *site);
+        const int counted = group.wyckoff.at(at).multiplicity;
+        if (counted != geometry.site_multiplicity) {
+            return std::format("{}: atom {} is on Wyckoff position {}{}, but its coordinates lie on {}{}", structure.name.value(),
+                               site->id.value(), geometry.site_multiplicity, geometry.letter, counted, at);
+        }
+    }
+    return {};
 }
 
 std::array<double, 6> detail::fullprof_rotated_beta(const std::array<double, 6>& beta,

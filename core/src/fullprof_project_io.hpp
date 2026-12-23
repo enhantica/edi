@@ -46,6 +46,9 @@ struct FullProfSiteGeometry {
     int site_multiplicity = 0;
 };
 FullProfSiteGeometry fullprof_site_geometry(const Structure& structure, const AtomSite& site);
+// The first atom whose coordinates lie on another position than its Wyckoff letter, in words; empty for none. A program
+// that finds the number of atoms from the coordinates alone would count it otherwise than the calculation does.
+std::string miscounted_site(const Structure& structure);
 std::array<double, 6> fullprof_rotated_beta(const std::array<double, 6>& beta, const std::array<int, 9>& rotation);
 struct FullProfEnumeratedMoment {
     std::string ion;

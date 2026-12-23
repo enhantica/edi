@@ -418,6 +418,7 @@ std::string phase_text(const BraggPdExperiment& experiment, const Structure& str
     out += object("Isotropic", "_riet_sizestrain_sym_model 'Isotropic'\n_riet_par_cryst_size " + sizes.size +
                                    "\n_riet_par_rs_microstrain " + sizes.strain + "\n");
 
+    program_export::require_counted_sites(structure, "MAUD");
     std::string atoms;
     const double b = 8 * std::numbers::pi * std::numbers::pi;
     for (const auto& site : structure.atom_sites) {
