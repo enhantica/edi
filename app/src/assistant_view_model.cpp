@@ -17572,6 +17572,24 @@ struct AssistantViewModel::State {
         diagnostic.stage = "QUESTION_NOTIFY";
         notify();
     }
+    void generic_approval_request(const QJsonValue& id, const Object& params, ServerRequestFailure& diagnostic, const FileProjection& publication) {
+        // on-request approval can mean a sandbox escape. First prototype
+        // never grants broader writes/network merely because it is once.
+        diagnostic.stage = "APPROVAL_ID";
+        const auto item = generic_id(params.value("itemId"));
+        if (!generic_items.contains(item)) { diagnostic.stage = "APPROVAL_REJECT"; agent->reject(id); return; }
+        diagnostic.stage = "APPROVAL_ROW";
+        const auto row = public_row("activity", QObject::tr("The agent requested authority beyond the admitted conversation. Edi declined it."),
+            {{"item_id", item}, {"decision", "decline"}}, "refused");
+        diagnostic.stage = "APPROVAL_PRESENT";
+        if (!generic_present(row)) { generic_fail(storage_error); return; }
+        if (!publication.input_current()) return;
+        diagnostic.stage = "APPROVAL_ANSWER";
+        const bool delivered = agent->answer(id, {{"decision", "decline"}});
+        if (!publication.input_current()) return;
+        diagnostic.stage = "APPROVAL_DELIVERY";
+        if (!delivered) generic_fail(QObject::tr("The agent refusal could not be delivered."));
+    }
     void generic_server_request(const QJsonValue& id, const QString& method, const Object& params, ServerRequestFailure& diagnostic) {
         const auto publication = file_projection();
         if (!generic_bound(params) || generic_revoke_pending) { diagnostic.stage = "BOUND_REJECT"; agent->reject(id); return; }
@@ -17701,22 +17719,7 @@ struct AssistantViewModel::State {
             return;
         }
         if (method == "item/commandExecution/requestApproval" || method == "item/fileChange/requestApproval") {
-            // on-request approval can mean a sandbox escape. First prototype
-            // never grants broader writes/network merely because it is once.
-            diagnostic.stage = "APPROVAL_ID";
-            const auto item = generic_id(params.value("itemId"));
-            if (!generic_items.contains(item)) { diagnostic.stage = "APPROVAL_REJECT"; agent->reject(id); return; }
-            diagnostic.stage = "APPROVAL_ROW";
-            const auto row = public_row("activity", QObject::tr("The agent requested authority beyond the admitted conversation. Edi declined it."),
-                {{"item_id", item}, {"decision", "decline"}}, "refused");
-            diagnostic.stage = "APPROVAL_PRESENT";
-            if (!generic_present(row)) { generic_fail(storage_error); return; }
-            if (!publication.input_current()) return;
-            diagnostic.stage = "APPROVAL_ANSWER";
-            const bool delivered = agent->answer(id, {{"decision", "decline"}});
-            if (!publication.input_current()) return;
-            diagnostic.stage = "APPROVAL_DELIVERY";
-            if (!delivered) generic_fail(QObject::tr("The agent refusal could not be delivered."));
+            generic_approval_request(id, params, diagnostic, publication);
         } else if (method == "item/tool/requestUserInput") {
             generic_question_request(id, params, diagnostic, publication);
         } else { diagnostic.stage = "UNSUPPORTED_REJECT"; agent->reject(id); } // No fabricated result for unsupported callbacks.
