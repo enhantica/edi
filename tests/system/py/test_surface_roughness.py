@@ -270,6 +270,79 @@ def check_signed_scan(root):
     check_previous_pass_pattern(root.parent / 'blocked-removal', root, obstruction='nonempty')
     check_previous_pass_pattern(root.parent / 'empty-directory', root, obstruction='empty')
     check_previous_pass_pattern(root.parent / 'refused-fit-row', root, refused_fit=True)
+    check_notes_only_point_retires_its_patterns(root.parent / 'notes-only')
+    check_unavailable_patterns_directory(root.parent / 'inaccessible-patterns')
+
+
+def notes_only_scan(root):
+    specimen(root, 'mixed-outcome', route='joint-series', alternate=1)
+    scan = root / 'experiments/scan'
+    (scan / 'negative-01.xye').write_bytes((scan / 'negative-02.xye').read_bytes())
+    project = edi.Project.load(root)
+    project.analysis.sequential_fit.save_patterns = True
+    assert project.fit().patterns_saved == 4, (
+        'The earlier pass publishes both banks of both points'
+    )
+    with (root / 'analysis/results.csv').open() as stream:
+        (_, second) = [row['point'] for row in csv.DictReader(stream)]
+    companion = scan / 'positive-02.xye'
+    rows = np.loadtxt(companion)
+    rows[:, 1] = 0
+    np.savetxt(companion, rows, fmt='%.12g')
+    remove_result_point(root, second)
+    return second
+
+
+def check_notes_only_point_retires_its_patterns(root):
+    second = notes_only_scan(root)
+    folder = root / 'analysis/patterns'
+    earlier = list(folder.glob(f'{second}_*.csv'))
+    assert len(earlier) == 2, 'The failing point owns two real earlier CSVs'
+    retained = {file: file.read_bytes() for file in folder.glob('*.csv') if file not in earlier}
+    project = edi.Project.load(root)
+    project.analysis.sequential_fit.save_patterns = True
+    project.fit()
+    check_notes_only_scan_point(root, second)
+    for artifact in earlier:
+        assert not artifact.exists(), 'A finalized notes-only point retires its own previous CSV'
+    for artifact, contents in retained.items():
+        assert artifact.read_bytes() == contents, 'The other point keeps each of its original CSVs'
+
+
+def check_notes_only_scan_point(root, second):
+    with (root / 'analysis/results.csv').open() as stream:
+        points = {row['point'] for row in csv.DictReader(stream)}
+    assert second not in points, 'The pre-step refusal has no fitted result row'
+    with (root / 'analysis/scan-notes.csv').open() as stream:
+        refusal = [
+            row['refusal']
+            for row in csv.DictReader(stream)
+            if 'positive-02' in row['file_path'] and row['refusal']
+        ]
+    assert refusal, 'The bad companion is finalized with a named diagnostic note'
+
+
+def check_unavailable_patterns_directory(root):
+    second = notes_only_scan(root)
+    folder = root / 'analysis/patterns'
+    held = folder.with_name('outside-managed-path')
+    folder.rename(held)
+    folder.write_text('The configured patterns directory is inaccessible.\n')
+    earlier = list(held.glob(f'{second}_*.csv'))
+    assert len(earlier) == 2, 'The inaccessible path stands in front of two prior files'
+    for file in earlier:
+        with pytest.raises((NotADirectoryError, FileNotFoundError)):
+            (folder / file.name).stat()
+    project = edi.Project.load(root)
+    project.analysis.sequential_fit.save_patterns = True
+    result = project.fit()
+    check_notes_only_scan_point(root, second)
+    assert re.search(
+        r'director|folder|check|lookup|inspect', result.patterns_problem, re.IGNORECASE
+    ), 'An uninspectable managed patterns directory is reported as an error'
+    assert all(file.is_file() for file in earlier), (
+        'The displaced files outside the managed patterns path stay intact'
+    )
 
 
 def check_previous_pass_pattern(root, signed_source, *, obstruction=None, refused_fit=False):
