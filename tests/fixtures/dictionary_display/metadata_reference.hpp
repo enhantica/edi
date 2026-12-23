@@ -447,6 +447,7 @@ inline constexpr MetadataCase kMetadataCases[] = {
     {"fit_parameter.start_value", "start value", "", "_fit_parameter.start_value"},
     {"fit_parameter.start_uncertainty", "start error", "", "_fit_parameter.start_uncertainty"},
     {"fit_parameter.start_tied", "start tied", "", "_fit_parameter.start_tied"},
+    {"fit_parameter.fitted", "fitted", "", "_fit_parameter.fitted"},
     {"fit_result.result_kind", "kind", "", "_fit_result.result_kind"},
     {"fit_result.success", "success", "", "_fit_result.success"},
     {"fit_result.message", "message", "", "_fit_result.message"},

@@ -23,12 +23,14 @@ from tests.fixtures.fittability.calculated_bytes import (
     restore_calculated_reflections,
 )
 from tests.fixtures.fittability.saved_reference import (
+    FITTED_START_SLOTS,
     fingerprints,
     fit_snapshot,
     historical_solver_record,
     snapshot,
     staged,
 )
+from tests.fixtures.loop_parameter_ids.historical_bytes import historical_fit_membership
 from tests.fixtures.project_categories.historical_bytes import (
     check_project_spacing,
     native_edi_bytes,
@@ -255,7 +257,11 @@ def test_main_fitted_descriptor_bytes_regression_pin(tmp_path, case, rule):
         return [token.encode() for token in matches[0]]
 
     analysis = historical_solver_record(
-        native_edi_bytes((tmp_path / 'saved/analysis/analysis.edi').read_bytes()), observed
+        historical_fit_membership(
+            native_edi_bytes((tmp_path / 'saved/analysis/analysis.edi').read_bytes()),
+            fitted_ids=FITTED_START_SLOTS,
+        ),
+        observed,
     )
     for name in (
         'reduced_chi_square',

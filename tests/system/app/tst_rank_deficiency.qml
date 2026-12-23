@@ -23,7 +23,7 @@ Item {
             Session.closeProject();
             Probe.releaseScratchProjects();
         }
-        function displayTable(category, name) {
+        function displayTable(category, name, label) {
             const group = createTemporaryObject(parameters, surface, {project: Session.project});
             verify(group !== null && waitForPolish(group), "The production Analysis table lays out");
             const table = Ui.find(group, "parameters.list", true);
@@ -33,7 +33,8 @@ Item {
             for (let reason = 1; reason <= 4; ++reason)
                 table.sourceModel.setShownGroup(reason, true);
             return () => {
-                const index = Probe.rows(table.sourceModel).findIndex(row => row.name === name);
+                const index = Probe.rows(table.sourceModel).findIndex(row =>
+                    row.name === name && (label === undefined || row.rowLabel === label));
                 verify(index >= 0, "The authored free field is present in Analysis");
                 table.positionViewAtIndex(index, ListView.Contain);
                 tryVerify(() => table.itemAtIndex(index) !== null, 1000,
@@ -304,6 +305,51 @@ Item {
         function test_parallel_start_later_linked() { parallelStarts("later", "linked"); }
         function test_parallel_start_own_linked() { parallelStarts("own", "linked"); }
         function test_parallel_start_refit_linked() { parallelStarts("refit", "linked"); }
+
+        function endpoint(label) {
+            return Probe.rows(Session.project.parameters).find(row =>
+                row.blockName === "bank" && row.category === "background"
+                && row.rowLabel === label && row.name === "intensity").parameter;
+        }
+
+        function checkEndpointMarks() {
+            const held = endpoint("pA");
+            const fitted = endpoint("pB");
+            verify(held.free, "The held endpoint has been released for the next fit");
+            compare(held.value, 7, "Analysis retains the authored held value");
+            compare(fitted.value, 4, "Analysis retains the independently observed fitted endpoint");
+            const fittedError = displayTable("background", "intensity", "pB");
+            compare(fittedError().text.toLowerCase(), "undetermined",
+                    "The genuine zero-s.u. fit keeps its mark in the Analysis row");
+            verify(fitted.suUndefined, "The fitted item carries the zero-s.u. warning");
+            const heldError = displayTable("background", "intensity", "pA");
+            verify(!held.suUndefined, "The released item did not participate in this fit");
+            verify(heldError().text.toLowerCase() !== "undetermined",
+                   "The Analysis row leaves the Undo-only value unmarked");
+        }
+
+        function test_held_endpoint_live() {
+            openDisplayWitness("held-endpoint");
+            const held = endpoint("pA");
+            held.free = false;
+            verify(!held.free && held.hasUncertainty,
+                   "The authored coefficient is fixed with an earlier uncertainty");
+            fitDisplayWitness();
+            endpoint("pA").free = true;
+            checkEndpointMarks();
+        }
+
+        function test_held_endpoint_reopened() {
+            openDisplayWitness("saved-endpoint");
+            checkEndpointMarks();
+        }
+
+        function test_held_endpoint_scan() {
+            openDisplayWitness("saved-endpoint");
+            tryCompare(Session.project, "currentDatasetIndex", 0, 1500,
+                       "The reopened scan shows its actual saved point");
+            checkEndpointMarks();
+        }
 
         function test_zero_scan_result() {
             openDisplayWitness("unfitted");

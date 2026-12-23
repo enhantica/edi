@@ -789,6 +789,11 @@ jobs:
           tests/system/py/test_rank_result_identity.py
           tests/system/py/test_rank_selected_report.py
           tests/system/py/test_rank_fit_legend.py
+          tests/system/py/test_rank_uncertainty_lifecycle.py::test_live_near_fit_labels_absent_named_uncertainties
+          tests/system/py/test_rank_uncertainty_lifecycle.py::test_only_fitted_endpoint_is_marked_after_release
+          tests/system/py/test_rank_uncertainty_lifecycle.py::test_reopened_undo_restores_the_held_endpoints_earlier_uncertainty
+          tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form
+          tests/integration/py/test_parameter_table_notation.py::test_fitted_zero_uncertainty_keeps_plain_value_and_mark
       - name: Keep this shard's test times
         if: ${{ (needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true') && !cancelled() && steps.build.outcome == 'success' }}
         uses: ./.github/actions/store

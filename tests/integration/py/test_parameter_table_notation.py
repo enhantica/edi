@@ -19,6 +19,7 @@ from tests.fixtures.parameter_notation.reference import (
     expected_plain,
     parse,
 )
+from tests.fixtures.rank_deficiency import fit_participation
 from tests.system.py.test_tutorial_display_tables import document, named_table
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -45,7 +46,6 @@ def project(tmp_path, value, su, rule):
     parameter = loaded.experiments['bank'].background[0].intensity
     parameter.value = value
     parameter.uncertainty = su
-    parameter.start_value = value
     parameter.free = True
     return loaded, parameter
 
@@ -56,7 +56,7 @@ def cells(loaded, surface):
             'parameters'
         ]
         row = next(row for row in rows if row['unique_name'] == 'bank.background.pA.intensity')
-        return row['value_cell'], row.get('su_cell', ''), row.get('start_cell', '')
+        return row['value_cell'], row.get('su_cell') or '', row.get('start_cell') or ''
     if surface == 'notebook':
         loaded.report.html_offline = False
         soup = document(loaded.display.parameters.all())
@@ -108,23 +108,44 @@ def check_plain(text, value):
 @pytest.mark.parametrize('surface', ['model', 'report', 'notebook'])
 @pytest.mark.parametrize('value', VALUES)
 def test_plain_value_and_start_use_the_shorter_form(tmp_path, surface, value):
-    loaded, parameter = project(tmp_path, value, 0.0, 'iucr_19')
+    case = 'held-endpoint'
+    loaded = edi.Project.load(fit_participation.materialize(tmp_path / case, case))
+    parameter = loaded.experiments['bank'].background[0].intensity
+    parameter.value = value
+    parameter.free = False
     before = parameter.value.hex()
-    shown, uncertainty, start = cells(loaded, surface)
+    result = loaded.analysis.fit()
+    assert result.uncertainty == {'experiment.background[pB].intensity': 0.0}, (
+        'Only the other endpoint participated in the real fit'
+    )
+    assert parameter.start_value == value and parameter.start_uncertainty == 0.25, (
+        'The actual fit saves the fixed endpoint and its earlier s.u. for Undo'
+    )
+    parameter.free = True
+    shown, uncertainty, _ = cells(loaded, surface)
     check_plain(shown, value)
-    if surface == 'model':
-        check_plain(start, value)
-    if surface == 'report':
-        assert uncertainty == 'undetermined', (
-            'A saved Start and zero s.u. mark the fitted value as undetermined'
-        )
-        parameter.start_value = None
-        shown, uncertainty, _ = cells(loaded, surface)
-        check_plain(shown, value)
-        assert not uncertainty, 'An unfitted value with zero s.u. stays unmarked'
+    assert not uncertainty, 'A real Undo-only Start does not mark the released value'
     assert parameter.value.hex() == before, (
         'Parameter notation: rendering cannot replace the stored double '
         'with its displayed rounding'
+    )
+
+
+@pytest.mark.parametrize('surface', ['model', 'report', 'notebook'])
+def test_fitted_zero_uncertainty_keeps_plain_value_and_mark(tmp_path, surface):
+    case = 'fitted-endpoint'
+    loaded = edi.Project.load(fit_participation.materialize(tmp_path / case, case))
+    result = loaded.analysis.fit()
+    path = 'experiment.background[pA].intensity'
+    assert result.values == {path: 4.0} and result.uncertainty == {path: 0.0}, (
+        'The authored constant tail measures pA exactly with fitted zero s.u.'
+    )
+    shown, uncertainty, start = cells(loaded, surface)
+    check_plain(shown, 4.0)
+    if surface == 'model':
+        check_plain(start, 4.0)
+    assert uncertainty.casefold() == 'undetermined', (
+        'Only the genuinely fitted zero uncertainty earns the undetermined mark'
     )
 
 

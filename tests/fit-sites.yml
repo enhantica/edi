@@ -43,6 +43,10 @@ sites:
     generated_projects: rank_deficiency/project.py
     why: A real fit provides the published CIF. The Python result assertions share each fit on the controlled null space.
     assertion_feed: Analytic null vector (1,-1) and a declared near-singular linear design.
+  - file: tests/integration/py/test_parameter_table_notation.py
+    generated_projects: rank_deficiency/fit_participation.py
+    why: Real fits supply both the fitted zero s.u. and the fixed endpoint's Undo-only start.
+    assertion_feed: The constant tails of the authored line segment isolate their corresponding endpoints.
   - file: tests/integration/py/test_rank_deficiency.py
     generated_projects: rank_deficiency/project.py
     assertion_feed: Analytic null vector (1,-1), a declared near-singular linear design, and closed-form full-rank covariance.

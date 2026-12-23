@@ -7,7 +7,10 @@ import math
 import edi
 import pytest
 
+from tests.fixtures.loop_parameter_ids.historical_bytes import historical_fit_membership
+from tests.fixtures.rank_deficiency import fit_participation
 from tests.fixtures.rank_deficiency.lifecycles import materialize
+from tests.system.py.test_tutorial_display_tables import document, named_table
 
 COEF = 'experiment.background[1].coef'
 ROW = 'experiment.background.1.coef'
@@ -207,3 +210,151 @@ def test_stage_determination_commits_equality_or_restores_the_start(tmp_path, ca
         assert COEF in held and not coefficient.free and coefficient.value == start, (
             'A coefficient below twice its s.u. is held and restored to its actual start value'
         )
+
+
+def fit_with_held_endpoint(tmp_path, *, scan):
+    case = 'scan-endpoint' if scan else 'held-endpoint'
+    root = fit_participation.materialize(tmp_path / case, case)
+    project = edi.Project.load(root)
+    held = project.experiments['bank'].background[0].intensity
+    held.free = False
+    assert (held.value, held.uncertainty, held.free) == (7.0, 0.25, False), (
+        'The authored manual endpoint starts fixed with a finite earlier uncertainty'
+    )
+    result = project.analysis.fit()
+    if scan:
+        project.analysis.fitting_mode = 'sequential'
+        result = project.analysis.fit()
+        with (root / 'analysis/results.csv').open(newline='') as stream:
+            [point] = csv.DictReader(stream)
+        assert point['file_path'] == 'scan/one.xy' and point['fit_result.success'] == 'True', (
+            'The selected measured point has an actual saved successful fit'
+        )
+        column = 'bank.background.pB.intensity'
+        assert (point[column], point[column + '.uncertainty']) == ('4', '0'), (
+            'The saved point includes the measured constant endpoint and its zero uncertainty'
+        )
+        assert 'bank.background.pA.intensity' not in point, (
+            'The real saved row omits the held endpoint from its fitted columns'
+        )
+    path = 'experiment.background[pB].intensity'
+    assert result.values == {path: 4.0} and result.uncertainty == {path: 0.0}, (
+        'Only pB participated and the exact observed constant supplies zero residual variance'
+    )
+    assert (held.value, held.uncertainty, held.start_value, held.start_uncertainty) == (
+        7.0,
+        None,
+        7.0,
+        0.25,
+    ), 'The live pA has a missing current s.u. and its independent Undo value and s.u.'
+    held.free = True
+    return project
+
+
+@pytest.mark.parametrize('scan', [False, True], ids=['single', 'scan'])
+@pytest.mark.parametrize('state', ['live', 'reopened'])
+@pytest.mark.parametrize('surface', ['detail', 'parameters', 'python'])
+def test_only_fitted_endpoint_is_marked_after_release(tmp_path, scan, state, surface):
+    project = fit_with_held_endpoint(tmp_path, scan=scan)
+    if state == 'reopened':
+        project.report.html = False
+        project.save_as(tmp_path / 'saved-endpoint')
+        project = edi.Project.load(tmp_path / 'saved-endpoint')
+    held, fitted_parameter = [point.intensity for point in project.experiments['bank'].background]
+    assert not held.fitted, 'Python keeps the released Undo-only endpoint outside the fit'
+    if not scan:
+        assert fitted_parameter.fitted, 'Python retains the actual single-fit membership'
+    assert (held.free, held.value, held.uncertainty) == (True, 7.0, None), (
+        'The released pA is still the unfitted manual value with no current uncertainty'
+    )
+    if surface == 'detail':
+        model = json.loads(project.report.model(excluded=['data', 'reflections']).to_json())
+        background = next(
+            group for group in model['experiments'][0]['categories'] if group['id'] == 'background'
+        )
+        rows = dict(background['table']['rows'])
+        held_cell, fitted_cell = rows['10.011'], rows['30']
+        assert (held_cell.partition('(')[0].strip(), fitted_cell.partition('(')[0].strip()) == (
+            '7',
+            '4',
+        ), 'The detail report binds the authored pA and pB coordinates to their values'
+    elif surface == 'parameters':
+        rows = report_rows(
+            project, {'bank.background.pA.intensity', 'bank.background.pB.intensity'}
+        )
+        held_cell = rows['bank.background.pA.intensity'].get('su_cell') or ''
+        fitted_cell = rows['bank.background.pB.intensity'].get('su_cell') or ''
+    else:
+        project.report.html_offline = False
+        soup = document(project.display.parameters.all())
+        table = named_table(
+            soup,
+            [
+                '#',
+                'datablock',
+                'category',
+                'entry',
+                'parameter',
+                'value',
+                's.u.',
+                'min',
+                'max',
+                'units',
+                'free',
+            ],
+        )
+        rows = {}
+        for row in table.select('tbody tr'):
+            cells = [cell.get_text('', strip=True) for cell in row.find_all('td', recursive=False)]
+            if cells[1:3] == ['bank', 'background'] and cells[4] == 'intensity':
+                rows[cells[3]] = cells[6]
+        held_cell, fitted_cell = rows['pA'], rows['pB']
+    assert 'undetermined' in fitted_cell.casefold(), (
+        'The actual fitted endpoint retains its zero-s.u. warning on the chosen surface'
+    )
+    assert 'undetermined' not in held_cell.casefold(), (
+        'An Undo-only Start does not mark the released endpoint as undetermined'
+    )
+
+
+def test_reopened_undo_restores_the_held_endpoints_earlier_uncertainty(tmp_path):
+    project = fit_with_held_endpoint(tmp_path, scan=False)
+    project.report.html = False
+    saved = tmp_path / 'saved-endpoint'
+    project.save_as(saved)
+    analysis = saved / 'analysis/analysis.edi'
+    new = analysis.read_bytes()
+    old = historical_fit_membership(new, fitted_ids={'bank.background.pB'})
+    assert b'_fit_parameter.fitted' in new, (
+        'The current saved row names whether each endpoint participated'
+    )
+    assert b'_fit_parameter.fitted' not in old, (
+        'The legacy record retains only the original Start columns'
+    )
+    # Simulate the archived format by removing the validated column only.
+    analysis.write_bytes(old)
+    legacy = edi.Project.load(saved)
+    assert legacy.experiments['bank'].background[1].intensity.uncertainty == 0.0, (
+        'Removing membership leaves the fitted value and its recorded zero uncertainty intact'
+    )
+    assert not any(point.intensity.fitted for point in legacy.experiments['bank'].background), (
+        'Reading legacy Start rows does not invent fitted membership'
+    )
+    rows = report_rows(legacy, {'bank.background.pA.intensity', 'bank.background.pB.intensity'})
+    assert all(
+        'undetermined' not in (row.get('su_cell') or '').casefold() for row in rows.values()
+    ), 'A legacy Start-only file cannot attribute an uncertainty warning to either endpoint'
+    analysis.write_bytes(new)
+    reopened = edi.Project.load(saved)
+    held = reopened.experiments['bank'].background[0].intensity
+    assert (held.start_value, held.start_uncertainty) == (7.0, 0.25), (
+        'Reopening preserves the original fixed value and uncertainty for Undo'
+    )
+    held.value = 8.0
+    _, was_no_op = reopened._undo_fit()
+    assert not was_no_op and (held.value, held.uncertainty) == (7.0, 0.25), (
+        'Undo restores the independently authored fixed value and its earlier finite uncertainty'
+    )
+    assert not any(point.intensity.fitted for point in reopened.experiments['bank'].background), (
+        'Undo clears membership alongside the consumed Start snapshots'
+    )

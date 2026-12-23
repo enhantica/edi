@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from tests.fixtures.c13_t6_background.project import materialize as background_project
+from tests.fixtures.rank_deficiency import fit_participation
 from tests.fixtures.rank_deficiency.project import materialize as rank_project
 
 CASES = {
@@ -145,6 +146,8 @@ def materialize(root, case):
 
 
 def project_files(case):
+    if case in fit_participation.CASES:
+        return fit_participation.project_files(case)
     if case not in CASES:
         return {}
     with TemporaryDirectory() as work:

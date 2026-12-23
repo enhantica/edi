@@ -5,6 +5,7 @@ import csv
 import edi
 import pytest
 
+from tests.fixtures.rank_deficiency import fit_participation
 from tests.fixtures.rank_deficiency.lifecycles import materialize
 from tests.system.app.test_release_application_behavior import run_release_case
 
@@ -113,3 +114,27 @@ def test_fitted_zero_scan_moment_agrees_between_tooltip_and_analysis(tmp_path):
             ['scan/only.xy', 0, 'True', 1, 1, 0],
         ])
     run_release_case(tmp_path, 'rank_deficiency', 'RankDeficiency', 'test_zero_scan_moment')
+
+
+@pytest.mark.parametrize('state', ['live', 'reopened', 'scan'])
+def test_analysis_marks_only_the_endpoint_that_was_fitted(tmp_path, state):
+    case = 'scan-endpoint' if state == 'scan' else 'held-endpoint'
+    root = fit_participation.materialize(tmp_path / case, case)
+    if state != 'live':
+        project = edi.Project.load(root)
+        held = project.experiments['bank'].background[0].intensity
+        held.free = False
+        result = project.analysis.fit()
+        if state == 'scan':
+            project.analysis.fitting_mode = 'sequential'
+            result = project.analysis.fit()
+        assert result.uncertainty == {'experiment.background[pB].intensity': 0.0}, (
+            'Only the endpoint measured by the real fit supplies a zero uncertainty'
+        )
+        assert (held.start_value, held.start_uncertainty) == (7.0, 0.25), (
+            'The fixed endpoint has a real Undo snapshot before it is released'
+        )
+        held.free = True
+        project.report.html = False
+        project.save_as(tmp_path / 'saved-endpoint')
+    run_release_case(tmp_path, 'rank_deficiency', 'RankDeficiency', f'test_held_endpoint_{state}')

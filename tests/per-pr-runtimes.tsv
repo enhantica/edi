@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-23T03:11:18Z
+# measured_utc = 2026-12-23T05:55:32Z
 #
+# Recorded from: fit participation collection and retained-binding red gates; exact-head timings pending
 # Recorded from: two draft Python report boundary gates prepared against edi 98492533f
 # Recorded from: merge of runtime banks d79f1906d and 732b2e830 (dev); existing measurements retained
 # Recorded from: timed scoped native report gate for due scan-template backgrounds
@@ -282,12 +283,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352606
+# inventory_python = 352625
 # inventory_cpp = 261
-# inventory_measured = 223779
-# inventory_unmeasured = 129088
+# inventory_measured = 223746
+# inventory_unmeasured = 129140
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40580
+# inventory_pr_python = 40599
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -240295,6 +240296,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_correlations.p
 0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_use_the_same_power[1000.0-iucr_99]
 0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_use_the_same_power[999.9-iucr_19]
 0.000	tests/integration/py/test_parameter_table_notation.py::test_actual_app_value_and_su_use_the_same_power[999.9-iucr_99]
+UNMEASURED:not-completed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_fitted_zero_uncertainty_keeps_plain_value_and_mark[model]
+UNMEASURED:not-completed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_fitted_zero_uncertainty_keeps_plain_value_and_mark[notebook]
+UNMEASURED:not-completed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_fitted_zero_uncertainty_keeps_plain_value_and_mark[report]
 0.010	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[-0.000999-model]
 0.050	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[-0.000999-notebook]
 0.090	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[-0.000999-report]
@@ -240328,39 +240332,39 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_correlations.p
 0.010	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[999.9-model]
 0.040	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[999.9-notebook]
 0.090	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_obey_exact_owner_magnitude_boundaries[999.9-report]
-0.700	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-0.000999-model]
-0.746	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-0.000999-notebook]
-0.087	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-0.000999-report]
-0.010	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-0.001-model]
-0.018	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-0.001-notebook]
-0.913	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-0.001-report]
-0.731	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-1000.0-model]
-0.760	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-1000.0-notebook]
-0.817	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-1000.0-report]
-0.740	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-999.9-model]
-0.966	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-999.9-notebook]
-0.775	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-999.9-report]
-0.724	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[0.0-model]
-0.982	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[0.0-notebook]
-0.766	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[0.0-report]
-0.995	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[0.000999-model]
-0.854	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[0.000999-notebook]
-1.057	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[0.000999-report]
-0.890	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[0.001-model]
-0.743	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[0.001-notebook]
-1.337	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[0.001-report]
-0.799	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[1.86515e-10-model]
-0.877	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[1.86515e-10-notebook]
-0.855	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[1.86515e-10-report]
-0.723	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[1000.0-model]
-0.754	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[1000.0-notebook]
-0.783	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[1000.0-report]
-0.727	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[7453675696.0-model]
-0.027	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[7453675696.0-notebook]
-0.057	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[7453675696.0-report]
-1.009	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[999.9-model]
-0.746	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[999.9-notebook]
-0.666	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[999.9-report]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-0.000999-model]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-0.000999-notebook]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-0.000999-report]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-0.001-model]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-0.001-notebook]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-0.001-report]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-1000.0-model]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-1000.0-notebook]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-1000.0-report]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-999.9-model]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-999.9-notebook]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[-999.9-report]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[0.0-model]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[0.0-notebook]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[0.0-report]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[0.000999-model]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[0.000999-notebook]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[0.000999-report]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[0.001-model]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[0.001-notebook]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[0.001-report]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[1.86515e-10-model]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[1.86515e-10-notebook]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[1.86515e-10-report]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[1000.0-model]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[1000.0-notebook]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[1000.0-report]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[7453675696.0-model]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[7453675696.0-notebook]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[7453675696.0-report]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[999.9-model]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[999.9-notebook]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form[999.9-report]
 0.010	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-0.000999-iucr_19-model]
 0.040	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-0.000999-iucr_19-notebook]
 0.100	tests/integration/py/test_parameter_table_notation.py::test_value_and_su_keep_iucr_rounding_and_share_the_value_power[-0.000999-iucr_19-report]
@@ -245498,6 +245502,9 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_post_release_stabilit
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_post_release_stability.py::test_user_stability[d_asymmetric_unit_keeps_cobalt_sites]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_post_release_stability.py::test_user_stability[e_magnetic_cif_menu_and_drop:0-menu]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_post_release_stability.py::test_user_stability[e_magnetic_cif_menu_and_drop:1-drop]
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_rank_deficiency_display.py::test_analysis_marks_only_the_endpoint_that_was_fitted[live]
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_rank_deficiency_display.py::test_analysis_marks_only_the_endpoint_that_was_fitted[reopened]
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_rank_deficiency_display.py::test_analysis_marks_only_the_endpoint_that_was_fitted[scan]
 1.340	tests/system/app/test_rank_deficiency_display.py::test_exact_fit_has_no_rank_advice[summary]
 1.260	tests/system/app/test_rank_deficiency_display.py::test_exact_fit_has_no_rank_advice[tooltip]
 1.390	tests/system/app/test_rank_deficiency_display.py::test_fitted_uncertainty_at_the_app_boundary[moment]
@@ -342739,6 +342746,19 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_rank_selected_report.py::test
 0.600	tests/system/py/test_rank_uncertainty_lifecycle.py::test_multibank_result_displays_each_dropped_coefficient[joint]
 0.560	tests/system/py/test_rank_uncertainty_lifecycle.py::test_multibank_result_displays_each_dropped_coefficient[pooled-zero]
 0.520	tests/system/py/test_rank_uncertainty_lifecycle.py::test_multibank_result_displays_each_dropped_coefficient[pooled]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_rank_uncertainty_lifecycle.py::test_only_fitted_endpoint_is_marked_after_release[detail-live-scan]
+UNMEASURED:failed-in-this-run	tests/system/py/test_rank_uncertainty_lifecycle.py::test_only_fitted_endpoint_is_marked_after_release[detail-live-single]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_rank_uncertainty_lifecycle.py::test_only_fitted_endpoint_is_marked_after_release[detail-reopened-scan]
+UNMEASURED:failed-in-this-run	tests/system/py/test_rank_uncertainty_lifecycle.py::test_only_fitted_endpoint_is_marked_after_release[detail-reopened-single]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_rank_uncertainty_lifecycle.py::test_only_fitted_endpoint_is_marked_after_release[parameters-live-scan]
+UNMEASURED:failed-in-this-run	tests/system/py/test_rank_uncertainty_lifecycle.py::test_only_fitted_endpoint_is_marked_after_release[parameters-live-single]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_rank_uncertainty_lifecycle.py::test_only_fitted_endpoint_is_marked_after_release[parameters-reopened-scan]
+UNMEASURED:failed-in-this-run	tests/system/py/test_rank_uncertainty_lifecycle.py::test_only_fitted_endpoint_is_marked_after_release[parameters-reopened-single]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_rank_uncertainty_lifecycle.py::test_only_fitted_endpoint_is_marked_after_release[python-live-scan]
+UNMEASURED:failed-in-this-run	tests/system/py/test_rank_uncertainty_lifecycle.py::test_only_fitted_endpoint_is_marked_after_release[python-live-single]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_rank_uncertainty_lifecycle.py::test_only_fitted_endpoint_is_marked_after_release[python-reopened-scan]
+UNMEASURED:failed-in-this-run	tests/system/py/test_rank_uncertainty_lifecycle.py::test_only_fitted_endpoint_is_marked_after_release[python-reopened-single]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_rank_uncertainty_lifecycle.py::test_reopened_undo_restores_the_held_endpoints_earlier_uncertainty
 1.020	tests/system/py/test_rank_uncertainty_lifecycle.py::test_saved_fitted_coefficient_keeps_its_uncertainty_warning[joint]
 0.960	tests/system/py/test_rank_uncertainty_lifecycle.py::test_saved_fitted_coefficient_keeps_its_uncertainty_warning[near]
 0.710	tests/system/py/test_rank_uncertainty_lifecycle.py::test_saved_fitted_coefficient_keeps_its_uncertainty_warning[perfect]
