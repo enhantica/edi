@@ -292,6 +292,37 @@ struct Atoms {
     std::string restrictions;         // the .m50's refine commands
 };
 
+// The .m50's refine commands, one for each group of atoms whose Uiso the project keeps equal. `uiso` holds the atom a
+// Uiso belongs to, and its U per unit.
+std::string equal_uiso_lines(const Values& values,
+                             const std::map<const Parameter*, std::pair<std::string, double>>& uiso) {
+    std::string restrictions;
+    std::vector<std::pair<std::string, std::vector<std::string>>> groups;
+    for (const auto& relation : values.own()) {
+        const auto target = uiso.find(relation.target), source = uiso.find(relation.source);
+        if (target == uiso.end() || source == uiso.end()) {
+            unsupported(relation.name + " follows another value, and the only tie written to Jana2020 is an equal Uiso "
+                                        "of two atoms; remove the constraint or export to another program");
+        }
+        const auto& [label, unit] = target->second;
+        const auto& [leader, leader_unit] = source->second;
+        const double own = relation.target->value.get() * unit, led = relation.source->value.get() * leader_unit;
+        if (std::abs(relation.slope * unit / leader_unit - 1.) > 1e-9 ||
+            std::abs(own - led) > 1e-9 * std::max(std::abs(led), 1e-3)) {
+            unsupported(relation.name + " follows another Uiso with a factor or an offset; Jana2020 keeps them equal");
+        }
+        auto group = std::find_if(groups.begin(), groups.end(), [&](const auto& one) { return one.first == leader; });
+        if (group == groups.end()) group = groups.insert(groups.end(), {leader, {}});
+        group->second.push_back(label);
+    }
+    for (const auto& [leader, followers] : groups) {
+        restrictions += "  restric " + leader + " 12";
+        for (const auto& label : followers) restrictions += " " + label;
+        restrictions += "\n";
+    }
+    return restrictions;
+}
+
 Atoms atoms(const Structure& structure, Values& values) {
     const auto name = structure.name.value() + ": ";
     Atoms out;
@@ -356,29 +387,7 @@ Atoms atoms(const Structure& structure, Values& values) {
     }
     if (out.lines.empty()) unsupported(name + "the structure has no atoms");
 
-    std::vector<std::pair<std::string, std::vector<std::string>>> groups;
-    for (const auto& relation : values.own()) {
-        const auto target = uiso.find(relation.target), source = uiso.find(relation.source);
-        if (target == uiso.end() || source == uiso.end()) {
-            unsupported(relation.name + " follows another value, and the only tie written to Jana2020 is an equal Uiso "
-                                        "of two atoms; remove the constraint or export to another program");
-        }
-        const auto& [label, unit] = target->second;
-        const auto& [leader, leader_unit] = source->second;
-        const double own = relation.target->value.get() * unit, led = relation.source->value.get() * leader_unit;
-        if (std::abs(relation.slope * unit / leader_unit - 1.) > 1e-9 ||
-            std::abs(own - led) > 1e-9 * std::max(std::abs(led), 1e-3)) {
-            unsupported(relation.name + " follows another Uiso with a factor or an offset; Jana2020 keeps them equal");
-        }
-        auto group = std::find_if(groups.begin(), groups.end(), [&](const auto& one) { return one.first == leader; });
-        if (group == groups.end()) group = groups.insert(groups.end(), {leader, {}});
-        group->second.push_back(label);
-    }
-    for (const auto& [leader, followers] : groups) {
-        out.restrictions += "  restric " + leader + " 12";
-        for (const auto& label : followers) out.restrictions += " " + label;
-        out.restrictions += "\n";
-    }
+    out.restrictions = equal_uiso_lines(values, uiso);
     return out;
 }
 
