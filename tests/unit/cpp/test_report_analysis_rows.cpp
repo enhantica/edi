@@ -14,6 +14,8 @@
 // The analysis rows of a report, written out by hand: a label is the dictionary's with its first
 // letter made a capital, and each number has its dictionary format (two decimals for the reduced
 // χ², a percentage with two decimals for an R factor, three significant digits for a tolerance).
+// A tolerance drops the zeros at its end (0.1), but a number below 0.001 keeps all three digits,
+// written as a plain decimal unless a power of ten is shorter (0.000100, not 1.00×10⁻⁴).
 
 namespace {
 const std::filesystem::path kRoot =
@@ -67,7 +69,7 @@ TEST_CASE("A report's minimizer rows name the default stop rules and tolerances"
         "Type | crysta | ",
         "Max iterations | 50 | ",
         "Stop rules | χ² change or Shift/s.u. | ",
-        "χ² change tolerance | 0.0001 | ",
+        "χ² change tolerance | 0.000100 | ",
         "Shift/s.u. tolerance | 0.1 | ",
     };
     CHECK(analysis_rows(project, "minimizer") == expected);
