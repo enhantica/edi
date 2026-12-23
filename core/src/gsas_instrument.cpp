@@ -430,15 +430,7 @@ void check_incident_spectrum(const Source& file, const Records& records, int ind
     }
 }
 
-// `sample_shifts` reads a CW profile's trns and shft as the sample's own line shifts, as a project (.EXP) holds them;
-// an instrument file has no place for them, so there each must be zero.
-Bank prm_bank(const Source& file, const Records& records, const std::string& htype, int index, bool sample_shifts = false) {
-    const auto* icons = records.find(index, " ICONS");
-    if (icons == nullptr) file.fail("bank " + std::to_string(index) + " has no ICONS record", 0);
-    records.check(file, index);
-    // Every record GSAS-II reads is read here (GSASIIfiles.SetPowderInstParms): IRAD is int(), INAME free text, the
-    // TOF FPATH1's first value a number. A record it never reads (I HEAD, FPATH2, a second profile set)
-    // states nothing to either reader.
+void check_radiation(const Source& file, const Records& records, const std::string& htype, int index) {
     if (const auto* irad = records.find(index, " IRAD ")) {
         const auto read = scan_number(irad->first, Grammar::python, true);
         if (!read) file.fail("IRAD '" + python_strip(irad->first) + "' is not a whole number", irad->second);
@@ -448,6 +440,18 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
             file.fail("IRAD " + python_strip(irad->first) + " names no source (GSAS-II's are 0 to 7)", irad->second);
         }
     }
+}
+
+// `sample_shifts` reads a CW profile's trns and shft as the sample's own line shifts, as a project (.EXP) holds them;
+// an instrument file has no place for them, so there each must be zero.
+Bank prm_bank(const Source& file, const Records& records, const std::string& htype, int index, bool sample_shifts = false) {
+    const auto* icons = records.find(index, " ICONS");
+    if (icons == nullptr) file.fail("bank " + std::to_string(index) + " has no ICONS record", 0);
+    records.check(file, index);
+    // Every record GSAS-II reads is read here (GSASIIfiles.SetPowderInstParms): IRAD is int(), INAME free text, the
+    // TOF FPATH1's first value a number. A record it never reads (I HEAD, FPATH2, a second profile set)
+    // states nothing to either reader.
+    check_radiation(file, records, htype, index);
     if (htype[2] == 'T') {
         check_incident_spectrum(file, records, index);
         if (const auto* fpath = records.find(0, "FPATH1")) {
