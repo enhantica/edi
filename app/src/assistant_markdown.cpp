@@ -114,6 +114,11 @@ qsizetype unfinishedMathEnd(QStringView source,qsizetype i) {
     }
     return unfinishedEnd;
 }
+qsizetype closingMathAt(QStringView source,qsizetype i,qsizetype opening,const QString& closing) {
+    qsizetype end=source.indexOf(closing,i+opening);
+    while(end>=0 && (escapedAt(source,end) || (opening==1 && (source[end-1].isSpace() || (end+1<source.size() && source[end+1].isDigit())))))end=source.indexOf(closing,end+closing.size());
+    return end;
+}
 MathSource captureMath(QStringView source) {
     MathSource result;const auto nonce=QUuid::createUuid().toString(QUuid::Id128);
     QChar fence;qsizetype fenceLength=0;
@@ -189,8 +194,7 @@ MathSource captureMath(QStringView source) {
             if(!display && source[i+1].isSpace()){result.markdown+=source[i++];continue;}
         }
         if(!opening){result.markdown+=source[i++];continue;}
-        qsizetype end=source.indexOf(closing,i+opening);
-        while(end>=0 && (escapedAt(source,end) || (opening==1 && (source[end-1].isSpace() || (end+1<source.size() && source[end+1].isDigit())))))end=source.indexOf(closing,end+closing.size());
+        const auto end=closingMathAt(source,i,opening,closing);
         if(end<0 && opening==1){result.markdown+=source[i++];continue;}
         const auto unfinishedEnd=end<0?unfinishedMathEnd(source,i):source.size();
         const auto consumed=end<0?unfinishedEnd-i:end+closing.size()-i;
