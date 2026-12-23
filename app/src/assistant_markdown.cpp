@@ -130,6 +130,21 @@ qsizetype mathOpening(QStringView source,qsizetype i,QString& closing,bool& disp
     }
     return opening;
 }
+// The length of the code span that opens at `i`, or of its backticks alone when nothing closes them.
+qsizetype codeSpanLength(QStringView source,qsizetype i) {
+    qsizetype count=1;while(i+count<source.size() && source[i+count]==u'`')++count;
+    // An unmatched opener is literal, not ownership of every later paragraph.
+    qsizetype close=i+count;
+    for(;close<source.size();) {
+        if(source[close]==u'\n') {auto next=close+1;while(next<source.size() && (source[next]==u' ' || source[next]==u'\t'))++next;
+            if(next==source.size() || source[next]==u'\n')break;
+        }
+        if(source[close]!=u'`'){++close;continue;}
+        qsizetype run=1;while(close+run<source.size() && source[close+run]==u'`')++run;
+        if(run==count){break;}close+=run;
+    }
+    return close<source.size() && source[close]==u'`'?close+count-i:count;
+}
 MathSource captureMath(QStringView source) {
     MathSource result;const auto nonce=QUuid::createUuid().toString(QUuid::Id128);
     QChar fence;qsizetype fenceLength=0;
@@ -180,21 +195,7 @@ MathSource captureMath(QStringView source) {
             result.markdown+=source.mid(i,lineEnd-i);i=lineEnd;continue;
         }
         if(source[i]==u'`' && !escapedAt(source,i)) {
-            qsizetype count=1;while(i+count<source.size() && source[i+count]==u'`')++count;
-            // An unmatched opener is literal, not ownership of every later paragraph.
-            qsizetype close=i+count;
-            for(;close<source.size();) {
-                if(source[close]==u'\n') {auto next=close+1;while(next<source.size() && (source[next]==u' ' || source[next]==u'\t'))++next;
-                    if(next==source.size() || source[next]==u'\n')break;
-                }
-                if(source[close]!=u'`'){++close;continue;}
-                qsizetype run=1;while(close+run<source.size() && source[close+run]==u'`')++run;
-                if(run==count){break;}close+=run;
-            }
-            if(close<source.size() && source[close]==u'`') {
-                result.markdown+=source.mid(i,close+count-i);i=close+count;continue;
-            }
-            result.markdown+=source.mid(i,count);i+=count;continue;
+            const auto length=codeSpanLength(source,i);result.markdown+=source.mid(i,length);i+=length;continue;
         }
         if(escapedAt(source,i)){result.markdown+=source[i++];continue;}
         QString closing;bool display=false;
