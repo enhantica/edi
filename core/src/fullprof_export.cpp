@@ -1577,6 +1577,30 @@ void check_single_crystal_dataset(const BraggPdExperiment& exp, const BraggPdExp
     }
 }
 
+std::vector<Field> shared_extinction(const Project& project, Codes& codes, bool isotropic, bool anisotropic) {
+    const auto& first = *project.experiments[0];
+    const auto common_extinction = [&](auto field) {
+        const auto common = codes.field(first.extinction.*field);
+        for (const auto& exp : project.experiments) {
+            const auto other = codes.field(exp->extinction.*field);
+            if (other.value != common.value || other.code != common.code) {
+                unsupported("FullProf INT datasets share one extinction coefficient tensor");
+            }
+        }
+        return common;
+    };
+    std::vector<Field> extinction;
+    if (isotropic) {
+        extinction.push_back(common_extinction(&ExtinctionBase::coefficient));
+    } else if (anisotropic) {
+        for (const auto field : extinction_fields) {
+            extinction.push_back(common_extinction(field));
+        }
+    }
+    extinction.resize(7, Field{0.});
+    return extinction;
+}
+
 void write_single_crystal(Project& project, const fs::path& folder, Codes& codes) {
     if (project.experiments.size() > 6 || project.structures.size() != 1) {
         unsupported("one FullProf INT file requires one structure and at most six datasets");
@@ -1610,25 +1634,7 @@ void write_single_crystal(Project& project, const fs::path& folder, Codes& codes
     if (!xray && needs_neutron_lengths(structure)) {
         add_neutron_lengths(neutron_lengths, structure);
     }
-    const auto common_extinction = [&](auto field) {
-        const auto common = codes.field(first.extinction.*field);
-        for (const auto& exp : project.experiments) {
-            const auto other = codes.field(exp->extinction.*field);
-            if (other.value != common.value || other.code != common.code) {
-                unsupported("FullProf INT datasets share one extinction coefficient tensor");
-            }
-        }
-        return common;
-    };
-    std::vector<Field> extinction;
-    if (isotropic) {
-        extinction.push_back(common_extinction(&ExtinctionBase::coefficient));
-    } else if (anisotropic) {
-        for (const auto field : extinction_fields) {
-            extinction.push_back(common_extinction(field));
-        }
-    }
-    extinction.resize(7, Field{0.});
+    const std::vector<Field> extinction = shared_extinction(project, codes, isotropic, anisotropic);
     const int job = tof ? -1 : xray ? 0 : 1;
     auto out = output_file(folder / "project.pcr");
     out << "COMM " << title_text(project.metadata.title.empty() ? project.metadata.name : project.metadata.title)
