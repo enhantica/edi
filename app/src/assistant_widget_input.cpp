@@ -393,18 +393,22 @@ std::uint64_t AssistantWidgetInput::start(Request request) {
     choice_popup_.clear(); choice_content_.clear(); choice_row_.clear(); search_header_.clear(); search_editor_.clear(); choice_text_=std::move(optionText);
     center_ = center; step_ = Step::Move; draft_ = false; commit_prepared_ = false; tooltip_waits_ = 0; choice_open_waits_ = 0;
     shown_moves_ = 0;
-    emit activeChanged(true);
-    if (!self) return id;
-    const bool ready = self->current(id);
-    if (!self) return id;
-    if (!ready) { if (serial_ == id && request_ == original) self->fail(original,id,ControlCause::Superseded, QT_TR_NOOP("Visible input ownership changed"), false); return id; }
-    emit pointerShown();
-    if (!self) return id;
-    const bool shown = self->current(id);
-    if (!self) return id;
-    if (!shown) { if (serial_ == id && request_ == original) self->fail(original,id,ControlCause::Superseded, QT_TR_NOOP("Visible input ownership changed"), false); return id; }
-    timer_.start(0);
+    announceStart(original, id);
     return id;
+}
+void AssistantWidgetInput::announceStart(const std::shared_ptr<Request>& original, std::uint64_t id) {
+    const QPointer<AssistantWidgetInput> self(this);
+    emit activeChanged(true);
+    if (!self) return;
+    const bool ready = self->current(id);
+    if (!self) return;
+    if (!ready) { if (serial_ == id && request_ == original) self->fail(original,id,ControlCause::Superseded, QT_TR_NOOP("Visible input ownership changed"), false); return; }
+    emit pointerShown();
+    if (!self) return;
+    const bool shown = self->current(id);
+    if (!self) return;
+    if (!shown) { if (serial_ == id && request_ == original) self->fail(original,id,ControlCause::Superseded, QT_TR_NOOP("Visible input ownership changed"), false); return; }
+    timer_.start(0);
 }
 namespace {
 QQuickItem* grabberItem(QObject* grabber) {
