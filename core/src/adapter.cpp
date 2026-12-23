@@ -13395,6 +13395,20 @@ std::function<void()> admit_dropped_terms(const ExperimentBase& experiment, cons
     return follow;
 }
 
+// The sphere in the ellipsoid's terms: the diagonal of the inverse-squared size tensor, whose diagonal terms
+// together are its trace in every Laue class (crysta's invariant_tensor_basis).
+void set_sphere_coefficients(ExperimentBase& experiment, const std::string& key_of_phase, double sphere) {
+    for (const auto& coefficient : experiment.size_coefficients) {
+        if (datablock_key(coefficient->structure_id.value(), "structure") != key_of_phase) continue;
+        const std::string& label = coefficient->label.value();
+        const bool diagonal = label == "S11" || label == "S22" || label == "S33";
+        coefficient->value.value = label == "D_perp" || label == "D_par" ? sphere
+                                   : diagonal                           ? 1. / (sphere * sphere)
+                                                                        : 0.;
+        coefficient->value.free = false;
+    }
+}
+
 }  // namespace
 
 void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
@@ -13530,18 +13544,8 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     }
     conform_coefficients(experiment.size_coefficients, structure.name, size_labels);
     conform_coefficients(experiment.strain_coefficients, structure.name, strain_labels);
-    // The sphere in the ellipsoid's terms: the diagonal of the inverse-squared size tensor, whose diagonal terms
-    // together are its trace in every Laue class (crysta's invariant_tensor_basis).
     if (sphere) {
-        for (const auto& coefficient : experiment.size_coefficients) {
-            if (datablock_key(coefficient->structure_id.value(), "structure") != key_of_phase) continue;
-            const std::string& label = coefficient->label.value();
-            const bool diagonal = label == "S11" || label == "S22" || label == "S33";
-            coefficient->value.value = label == "D_perp" || label == "D_par" ? *sphere
-                                       : diagonal                           ? 1. / (*sphere * *sphere)
-                                                                            : 0.;
-            coefficient->value.free = false;
-        }
+        set_sphere_coefficients(experiment, key_of_phase, *sphere);
     }
     if (follow) follow();
 }
