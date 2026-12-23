@@ -561,6 +561,46 @@ std::string profile_lines(const BraggPdExperiment& experiment, const std::string
     return body;
 }
 
+// One xdd block: the pattern's range, background, instrument and peak, then its phases.
+std::string pattern_job(const Project& project, const BraggPdExperiment& experiment, const std::string& file,
+                        const std::string& prefix, Values& values) {
+    const auto name = experiment.name.value() + ": ";
+    const auto& x = experiment.data->axis();
+    std::string body;
+    const bool xray = experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
+    const auto range = program_export::fitted_range(x, experiment, "TOPAS");
+    const auto lp = polarisation(experiment, xray, values);
+    const auto& peak = experiment.peak;
+
+    body += "\nxdd " + in_quotes(file) + " xye_format\n";
+    const double weight = experiment.dataset_weight;
+    body += "  weighting = " + (weight == 1. ? std::string("1") : number(weight)) + " / SigmaYobs^2;\n";
+    body += "  start_X " + number(range.low) + "\n";
+    body += "  finish_X " + number(range.high) + "\n";
+    for (const auto& [a, b] : range.excluded) body += "  exclude " + number(a) + " " + number(b) + "\n";
+    body += "  Rp " + number(kRadius) + " Rs " + number(kRadius) + "\n";
+
+    body += background_lines(experiment, range, prefix, values);
+
+    body += instrument_lines(experiment, xray, lp, prefix, values);
+    body += profile_lines(experiment, prefix, values);
+    const std::string g = values.name(*peak.broad_gauss_u) + "*Tan(Th)^2 + " + values.name(*peak.broad_gauss_v) +
+                          "*Tan(Th) + " + values.name(*peak.broad_gauss_w);
+    const std::string l =
+        values.name(*peak.broad_lorentz_x) + "*Tan(Th) + " + values.name(*peak.broad_lorentz_y) + "/Cos(Th)";
+    body += "  convolution_step " + std::to_string(convolution_step(experiment, x, range)) + "\n";
+
+    bool linked = false;
+    for (const auto& structure : project.structures) {
+        const auto* link = program_export::link_for(experiment, *structure);
+        if (link == nullptr) continue;
+        linked = true;
+        body += phase_job(experiment, *structure, *link, lp, prefix, g, l, values);
+    }
+    if (!linked) unsupported(name + "no enabled phase");
+    return body;
+}
+
 Job build(Project& project, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with measured powder patterns and at least one structure");
@@ -580,46 +620,14 @@ Job build(Project& project, program_export::Notes& notes) {
     std::string body;
     std::set<std::string> files;
     for (const auto& experiment : project.experiments) {
-        const auto name = experiment->name.value() + ": ";
         std::string points = pattern_points(*experiment);
-        const auto& x = experiment->data->axis();
         const std::string prefix = identifier(experiment->name.value());
         std::string file = prefix + ".xye";
         for (int n = 2; files.contains(file); ++n) file = prefix + "_" + std::to_string(n) + ".xye";
         files.insert(file);
         job.data.emplace_back(file, std::move(points));
 
-        const bool xray = experiment->experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
-        const auto range = program_export::fitted_range(x, *experiment, "TOPAS");
-        const auto lp = polarisation(*experiment, xray, values);
-        const auto& peak = experiment->peak;
-
-        body += "\nxdd " + in_quotes(file) + " xye_format\n";
-        const double weight = experiment->dataset_weight;
-        body += "  weighting = " + (weight == 1. ? std::string("1") : number(weight)) + " / SigmaYobs^2;\n";
-        body += "  start_X " + number(range.low) + "\n";
-        body += "  finish_X " + number(range.high) + "\n";
-        for (const auto& [a, b] : range.excluded) body += "  exclude " + number(a) + " " + number(b) + "\n";
-        body += "  Rp " + number(kRadius) + " Rs " + number(kRadius) + "\n";
-
-        body += background_lines(*experiment, range, prefix, values);
-
-        body += instrument_lines(*experiment, xray, lp, prefix, values);
-        body += profile_lines(*experiment, prefix, values);
-        const std::string g = values.name(*peak.broad_gauss_u) + "*Tan(Th)^2 + " + values.name(*peak.broad_gauss_v) +
-                              "*Tan(Th) + " + values.name(*peak.broad_gauss_w);
-        const std::string l =
-            values.name(*peak.broad_lorentz_x) + "*Tan(Th) + " + values.name(*peak.broad_lorentz_y) + "/Cos(Th)";
-        body += "  convolution_step " + std::to_string(convolution_step(*experiment, x, range)) + "\n";
-
-        bool linked = false;
-        for (const auto& structure : project.structures) {
-            const auto* link = program_export::link_for(*experiment, *structure);
-            if (link == nullptr) continue;
-            linked = true;
-            body += phase_job(*experiment, *structure, *link, lp, prefix, g, l, values);
-        }
-        if (!linked) unsupported(name + "no enabled phase");
+        body += pattern_job(project, *experiment, file, prefix, values);
     }
     values.require_placed(project);
 
