@@ -3,6 +3,8 @@
 #define EDI_APP_REPORT_VIEW_MODEL_HPP
 
 #include <QAbstractListModel>
+#include <QByteArray>
+#include <QDir>
 #include <QHash>
 #include <QImage>
 #include <QList>
@@ -255,6 +257,9 @@ class ReportViewModel : public QObject {
 
     // The images setFigure gave since the last save, handed over to this one; their names become lastSavedFigures.
     QHash<QString, QImage> takeFigures();
+    // Writes `bytes` as the file `name` of the reports folder; whether it was written. Empty bytes are not.
+    bool storeReportFile(const edi::Project& project, const QDir& reports, const QString& name,
+                         const QByteArray& bytes);
 
     ProjectViewModel& project_;
     // What the hidden, embedLibraries, writes and fileStem properties last announced.

@@ -706,6 +706,21 @@ QHash<QString, QImage> ReportViewModel::takeFigures() {
     return images;
 }
 
+bool ReportViewModel::storeReportFile(const edi::Project& project, const QDir& reports, const QString& name,
+                                      const QByteArray& bytes) {
+    // Through the core's writer, as the command line writes: nothing behind a link in reports/ is written.
+    bool stored = !bytes.isEmpty();
+    if (stored && project_.fit() != nullptr) project_.fit()->noteTrialFile(reports.filePath(name));
+    if (stored) {
+        try {
+            edi::write_report_file(project.path, name.toStdString(), bytes.toStdString());
+        } catch (const std::exception&) {
+            stored = false;
+        }
+    }
+    return stored;
+}
+
 void ReportViewModel::saveReport(const QString& fontFamily) {
     const ProjectViewModel::PublicationScope publication(project_);
     if (const auto refusal = project_.criticalEditRefusal(); !refusal.isEmpty()) { emit saveFailed(refusal); return; }
@@ -740,17 +755,7 @@ void ReportViewModel::saveReport(const QString& fontFamily) {
     std::vector<edi::ReportFile> rows;
     const auto write = [&](const char* format, const QByteArray& bytes, const std::string& digest) {
         const QString name = base + QLatin1Char('.') + QLatin1String(format);
-        // Through the core's writer, as the command line writes: nothing behind a link in reports/ is written.
-        bool stored = !bytes.isEmpty();
-        if (stored && project_.fit() != nullptr) project_.fit()->noteTrialFile(reports.filePath(name));
-        if (stored) {
-            try {
-                edi::write_report_file(project.path, name.toStdString(), bytes.toStdString());
-            } catch (const std::exception&) {
-                stored = false;
-            }
-        }
-        if (!stored) {
+        if (!storeReportFile(project, reports, name, bytes)) {
             emit saveFailed(tr("The report could not be written to %1").arg(reports.filePath(name)));
             return false;
         }
