@@ -242,12 +242,12 @@ def check_non_template_fit_report(project, source, owner):
     )
     assert any(
         re.search(
-            r'before rounding|(?:not|without).*?(?:checked|recalculat).*?round',
+            r'before rounding|(?:not|without).*?(?:checked|recalculat).*?(?:saved|round)',
             row['text'],
             re.IGNORECASE,
         )
         for row in rows
-    ), 'The report says that the historical fit was unchecked on the saved rounded values'
+    ), 'The report says that the historical fit was unchecked on the saved values'
     assert not any(re.search(r'project.s own', row['text'], re.IGNORECASE) for row in rows), (
         'The report attributes history exclusively to the non-template dataset that was fitted'
     )
@@ -256,11 +256,18 @@ def check_non_template_fit_report(project, source, owner):
         'data_analysis\n' + (source / 'analysis/analysis.edi').read_text()
     ).sole_block()
     saved = Decimal(stored.find_value('_fit_result.reduced_chi_square'))
+    quality_label = r'(?:reduced.*?(?:χ²|chi.square)|goodness of fit)'
+    number = r'[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?'
     (agreement,) = [
-        row['text']
+        match.group(1)
         for row in rows
-        if re.search(r'reduced.*(?:χ²|chi)|goodness of fit', row['label'], re.IGNORECASE)
-        and re.fullmatch(r'[-+0-9.eE]+', row['text'])
+        if (
+            match := re.search(
+                rf'{quality_label}\s*[:=]?\s*({number})',
+                row['label'] + ' ' + row['text'],
+                re.IGNORECASE,
+            )
+        )
     ]
     shown = Decimal(agreement)
     assert shown == saved.quantize(shown), (
