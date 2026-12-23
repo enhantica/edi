@@ -376,6 +376,19 @@ QImage alignedMathImage(const MathSpan& span,bool centeredBlock,const PassiveDoc
     painter.drawImage(QRectF(span.display && !centeredBlock?(size.width()-logical.width()*scale)/2:0,top,logical.width()*scale,logical.height()*scale),picture.image);painter.end();
     return aligned;
 }
+// Gives a display formula inside a sentence a line of its own; false when a newer render took over.
+template<typename Current>
+bool isolateDisplayMath(const QPointer<QTextDocument>& document,int imagePosition,const QTextCharFormat& originalFormat,const Current& current) {
+    QTextCursor display(document);display.setPosition(imagePosition);
+    if(display.position()>display.block().position()) {
+        display.insertText(QString(QChar::LineSeparator),originalFormat);if(!current())return false;
+    }
+    display.setPosition(display.position()+1);
+    if(display.position()<display.block().position()+display.block().length()-1) {
+        display.insertText(QString(QChar::LineSeparator),originalFormat);if(!current())return false;
+    }
+    return true;
+}
 }
 AssistantMarkdown::AssistantMarkdown(QQuickItem* parent)
     : QQuickItem(parent), callback_context_(std::make_unique<QObject>()) {
@@ -1014,14 +1027,7 @@ void AssistantMarkdown::render() noexcept {
                     // Soft line boundaries preserve ONE original paragraph/list
                     // item/heading/cell/quote. Centering is inside the image's
                     // original line-width canvas, not cloned semantic blocks.
-                    QTextCursor display(document);display.setPosition(imagePosition);
-                    if(display.position()>display.block().position()) {
-                        display.insertText(QString(QChar::LineSeparator),originalFormat);if(!current())return;
-                    }
-                    display.setPosition(display.position()+1);
-                    if(display.position()<display.block().position()+display.block().length()-1) {
-                        display.insertText(QString(QChar::LineSeparator),originalFormat);if(!current())return;
-                    }
+                    if(!isolateDisplayMath(document,imagePosition,originalFormat,current))return;
                 }
             }
             } catch (...) {
