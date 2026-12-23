@@ -4,7 +4,9 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import "SaveOutcome.js" as SaveOutcome
 import "UiInteraction.js" as Ui
+import "SaveOutcome.js" as SaveOutcome
 
 TestCase {
     id: test
@@ -201,7 +203,7 @@ TestCase {
         awaitAutomatic(data.tag);
         const calculatedPoints = points();
         const destination = Probe.scratchProjectUrl();
-        verify(Session.saveAs(destination), "The automatic app calculation must save its settings and points");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination), "The automatic app calculation must save its settings and points");
         const settings = savedSettings(destination);
         const expected = cases()[data.tag].settings;
         Object.keys(expected).forEach(name => compare(settings[name], expected[name],
@@ -245,7 +247,7 @@ TestCase {
                 "The three-way selector must use the public Calculated peaks label");
         choose(modelControl, "subtract");
         const destination = Probe.scratchProjectUrl();
-        verify(Session.saveAs(destination), "Actual Main and Tools inputs must save to the project category");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination), "Actual Main and Tools inputs must save to the project category");
         const expected = {mode: "manual", method: "fabc", width: 7.25, smoothness: 2468.5, n_points: 9, tolerance: 0.75, in_peaks: "drop", use_model: "subtract"};
         const actual = savedSettings(destination);
         Object.keys(expected).forEach(name => compare(actual[name], expected[name],
@@ -270,7 +272,7 @@ TestCase {
             compare(String(tolerance.placeholderText), "2", "Tools must show the twice-noise default as the whole-number hint 2");
             compare(String(modelChoice().token), "auto", "Blank projects must select automatic calculated-peak handling");
             const destination = Probe.scratchProjectUrl();
-            verify(Session.saveAs(destination), "Blank estimate defaults must save through the actual app");
+            SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination), "Blank estimate defaults must save through the actual app");
             const stored = savedSettings(destination);
             verify(stored.tolerance === undefined || stored.tolerance === null,
                    "Saving a blank tolerance must retain the blank override with effective default 2");
@@ -314,7 +316,8 @@ TestCase {
                   2000, "The policy workflow must use the real app calculation");
         choose(control, chosen);
         const destination = Probe.scratchProjectUrl();
-        verify(Session.saveAs(destination), "An actual calculated-peaks selection must save");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination),
+                               "An actual calculated-peaks selection must save");
         const stored = SettingsProof.text(destination, "experiments/bank.edi");
         const tokens = stored.match(/^_background_estimate\.use_model\s+(\S+)/gm) || [];
         compare(tokens.length, 1, "Every app save must write exactly one calculated-peaks policy");
@@ -400,7 +403,7 @@ TestCase {
         verify(SettingsProof.key(editor, Qt.Key_Return), "Return must commit the manual background point edit");
         popup.close();
         const destination = Probe.scratchProjectUrl();
-        verify(Session.saveAs(destination), "The hand-edited automatic background must save");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination), "The hand-edited automatic background must save");
         compare(savedSettings(destination).mode, "manual", "A real point edit must persist manual estimate mode");
         compare(points()[0][1], 8.125, "The Manual background must retain the committed keyboard height");
         Session.closeProject();
@@ -486,10 +489,10 @@ TestCase {
         verify(/^Auto /.test(String(method.displayText)) && /·.*arpls/.test(String(method.displayText)),
                "The baseline-method selector displays Auto followed by its resolved arpls choice");
         const destination = Probe.scratchProjectUrl();
-        verify(Session.saveAs(destination), "All background types must save their shared and own estimate controls");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination), "All background types must save their shared and own estimate controls");
         if (kind !== "line-segment") {
             type(valueField([], "background_estimate.max_terms"), "2");
-            verify(Session.save(), "Ordinary Save writes the edited max_terms in the project already open");
+            SaveOutcome.verifySave(this, Session, () => Session.save(), "Ordinary Save writes the edited max_terms in the project already open");
             compare(savedSettings(destination).max_terms, 2, "The actual app count override must remain two on save");
             Session.closeProject();
             verify(Session.openProject(destination), "The saved max_terms override must reload through the actual app");
@@ -517,7 +520,8 @@ TestCase {
         compare(Probe.rows(Session.project.currentExperiment.backgroundTerms).length, 2,
                 "The actual Estimate action must stop a known cubic exactly at its two-term cap");
         const destination = Probe.scratchProjectUrl();
-        verify(Session.saveAs(destination), "Estimated capped series must save through the actual app");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination),
+                               "Estimated capped series must save through the actual app");
         compare(savedSettings(destination).max_terms, 2, "The app action must preserve the saved term cap");
         const coefficients = savedTerms(destination);
         const estimated = estimatedTerms();

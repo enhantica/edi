@@ -37,7 +37,7 @@ def test_progress_work_per_file_stays_flat_through_5184_events(monkeypatch):
                 before = accesses[0]
                 on_file_complete(Row())
                 work.append(accesses[0] - before)
-            return SimpleNamespace()
+            return SimpleNamespace(patterns_saved=0, patterns_problem='')
 
     monkeypatch.setattr(cli.sys, 'stdout', io.StringIO())
     monkeypatch.setattr(cli.edi._edi, '_metric_variant', lambda _project: 'powder')
