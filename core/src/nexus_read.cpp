@@ -461,6 +461,16 @@ std::string x_axis_name(const HighFive::Group& data_group) {
     return axis;
 }
 
+// azint divides each bin by the pixels it collected (`norm`); a bin no pixel reached holds nothing. The path
+// of that dataset, empty when the group has none.
+std::string norm_dataset(const HighFive::Group& data_group, const std::string& base, const Layout& found) {
+    if (!has_dataset(data_group, "norm")) return {};
+    const std::vector<std::size_t> norm = dimensions(data_group.getDataSet("norm"));
+    if (norm != std::vector<std::size_t>{found.shape.back()} && norm != found.shape)
+        throw std::invalid_argument(base + "/norm does not match the length of " + found.signal);
+    return base + "/norm";
+}
+
 }  // namespace
 
 static Layout read_layout(const std::string& path, const std::string& wanted = {}) {
@@ -508,13 +518,7 @@ static Layout read_layout(const std::string& path, const std::string& wanted = {
                         }
                     }
                 }
-                // azint divides each bin by the pixels it collected (`norm`); a bin no pixel reached holds nothing.
-                if (has_dataset(data_group, "norm")) {
-                    const std::vector<std::size_t> norm = dimensions(data_group.getDataSet("norm"));
-                    if (norm != std::vector<std::size_t>{found.shape.back()} && norm != found.shape)
-                        throw std::invalid_argument(base + "/norm does not match the length of " + found.signal);
-                    found.norm = base + "/norm";
-                }
+                found.norm = norm_dataset(data_group, base, found);
             }
             return found;
         } catch (const HighFive::Exception& error) {
