@@ -110,7 +110,7 @@ jobs:
         with:
           sha: ${{ needs.pin.outputs.sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
       - name: Check independent publication
         env:
           EDI_DOCS_TAG: ''
@@ -210,7 +210,7 @@ jobs:
         with:
           sha: ${{ needs.pin.outputs.sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
       - name: Fetch the pinned crysta source
         run: pixi run crysta-sdk
       - name: Reset browser compiler-cache statistics
@@ -286,10 +286,10 @@ jobs:
           python3 tools/ci/docs_release.py check documentation/docs-version.json
       - name: Mint a token for edi-sites
         id: sites-token
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349  # v2.2.2
         with:
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.EDI_APP_KEY }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
           owner: enhantica
           repositories: edi-sites
       - name: Preserve the deployed web app and assemble the site
@@ -308,7 +308,7 @@ jobs:
         with:
           sha: ${{ steps.crysta.outputs.sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
           history: 'true'
           site: site
       - name: Check every file that is published
@@ -346,10 +346,10 @@ jobs:
           path: webapp
       - name: Mint a token for edi-sites
         id: sites-token
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349  # v2.2.2
         with:
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.EDI_APP_KEY }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
           owner: enhantica
           repositories: edi-sites
       - name: Preserve the deployed documentation and assemble the site
@@ -368,7 +368,7 @@ jobs:
         with:
           sha: ${{ steps.crysta.outputs.sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
           history: 'true'
           site: site
       - name: Check every file that is published

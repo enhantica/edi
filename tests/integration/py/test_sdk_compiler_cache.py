@@ -220,6 +220,9 @@ def sdk_pixi_install_boundary(job):
         if step.get('uses', '').startswith('prefix-dev/setup-pixi@')
     ]
     assert len(upstream) == 1, 'One upstream Pixi action owns the wrapper installation'
+    assert upstream[0]['uses'] == (
+        'prefix-dev/setup-pixi@5185adfbffb4bd703da3010310260805d89ebb11'
+    ), 'The Pixi wrapper uses the reviewed fixed installer commit'
     forwarded = upstream[0]['with']
     assert forwarded['manifest-path'] == (
         "${{ inputs.install == 'true' && inputs.manifest-path "

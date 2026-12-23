@@ -41,6 +41,7 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <numbers>
 #include "edi/display.hpp"
 #include "edi/project_archive.hpp"
 #ifndef __EMSCRIPTEN__
@@ -91,7 +92,7 @@ static QString neutronLabel() {
     return QString::fromStdString(edi::option_label("experiment_type.radiation_probe", "neutron"));
 }
 static QString powderLabel() { return QString::fromStdString(edi::option_label("experiment_type.sample_form", "powder")); }
-#if defined(Q_OS_LINUX)  // only the Linux question card test asks for it
+#ifndef __EMSCRIPTEN__  // the browser build runs none of the tests that ask for it
 static QString wavelengthLabel() { return QString::fromStdString(edi::label("instrument.setup_wavelength")); }
 #endif
 
@@ -7623,10 +7624,10 @@ private slots:
         QVERIFY(*std::min_element(still.begin(), still.end()) >= std::max(dot, std::floor(0.12 * height)));
         QVERIFY(highest() <= std::ceil(0.28 * height));
         // The crest moves towards the first dot as the phase grows.
-        constexpr double quarter = 1.5707963267948966;
-        meter->setProperty("phase", quarter - 8 * 0.55 + 2 * 3.141592653589793);
+        constexpr double quarter = std::numbers::pi / 2.0;
+        meter->setProperty("phase", quarter - 8 * 0.55 + 2 * std::numbers::pi);
         QCOMPARE(crest(), 8);
-        meter->setProperty("phase", quarter - 4 * 0.55 + 2 * 3.141592653589793);
+        meter->setProperty("phase", quarter - 4 * 0.55 + 2 * std::numbers::pi);
         QCOMPARE(crest(), 4);
         // The voice raises the newest dot into a bar above the ripple.
         meter->setProperty("level", 1.0);

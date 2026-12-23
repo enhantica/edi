@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -407,7 +408,7 @@ _data.intensity_meas_su
                            [d](double value) { return std::abs(value - d) < 1e-10; });
     };
     REQUIRE_MESSAGE(containsSpacing(2.0), "The special 100 reflection has its authored two-angstrom spacing");
-    REQUIRE_MESSAGE(containsSpacing(std::sqrt(2.0)), "The same bank has the ordinary 110 Gaussian control");
+    REQUIRE_MESSAGE(containsSpacing(std::numbers::sqrt2), "The same bank has the ordinary 110 Gaussian control");
     measured.intensity_meas = bank.data->intensity_calc.values();
     bank.data = measured;
     const auto entries = edi::parameter_entries(sample);
