@@ -764,12 +764,16 @@ def check_calc_experiment_handoff(folder, command, prefix):
     written = bank.read_text()
     assert '_data.intensity_meas' in written, 'Writing preserves the authored observations'
     if '_data_calc.intensity_calc' in written:
-        marked = PHYSICAL_REASON.search(written) or re.search(
-            r'_data_calc[.\w]*(?:not_physical|negative_roughness)\s+(?:true|yes)',
+        mark = re.search(
+            r'(?<![\w.])negative_surface_roughness(?![\w.])|'
+            r'negative surface roughness|not physical|'
+            r'^_data_calc[.\w]*(?:not_physical|negative_roughness)\s+(?:true|yes)\s*$',
             written,
-            re.IGNORECASE,
+            re.IGNORECASE | re.MULTILINE,
         )
-        assert marked, 'A written calculated series carries its own physical qualification'
+        assert mark is not None, (
+            'A written calculated series carries its own physical qualification'
+        )
 
 
 def check_module_save_reports_rounded_status(crossing, mode, command):

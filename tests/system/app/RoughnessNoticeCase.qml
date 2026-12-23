@@ -374,8 +374,11 @@ TestCase {
             verify(part && (part.table.row_count ?? part.table.rows.length) > 0
                    && part.table.columns.some(label => /calc/i.test(label)),
                    "The Data-only HTML publishes the named bank's calculated numbers");
-            const qualified = /not.physical|negative.surface.roughness|"negative_roughness":true/i;
-            verify(qualified.test(JSON.stringify(part)), "The Data category carries its own physical qualification");
+            const qualified = /not physical|negative surface roughness/i;
+            const dataMark = /"(?:(?:calculated_)?not_physical|negative_roughness)":true/;
+            const dataModel = JSON.stringify(part);
+            verify(qualified.test(dataModel) || dataMark.test(dataModel),
+                   "The Data category carries its own physical qualification");
             verify(!pdf.error && pdf.pages.some(page => /\bcalc(?:ulated)?\b/i.test(page.text)
                    && qualified.test(page.text.replace(/\s+/g, " "))),
                    "The Data-only PDF qualifies its calculated numbers on the same page");
