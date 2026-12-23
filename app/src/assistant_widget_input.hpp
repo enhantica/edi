@@ -77,6 +77,9 @@ class AssistantWidgetInput final : public QObject {
     struct MouseOwnership;
     enum class Step { Move, Press, Release, ChoiceOpenWait, SearchReveal, SearchPress, SearchRelease, Select, Commit, ChoiceReveal, ChoicePress, ChoiceRelease, ChoiceSettle, ChooseCommit };
     void advance() noexcept;
+    void advancePressFileCue(const std::shared_ptr<Request>& request, std::uint64_t id);
+    void advancePressDismissMenu(const std::shared_ptr<Request>& request, std::uint64_t id);
+    void advancePressScroll(const std::shared_ptr<Request>& request, std::uint64_t id);
     void advanceRelease(const std::shared_ptr<Request>& request, std::uint64_t id);
     void advanceChoiceOpenWait(const std::shared_ptr<Request>& request, std::uint64_t id);
     void advanceSearchReveal(const std::shared_ptr<Request>& request, std::uint64_t id);

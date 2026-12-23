@@ -740,30 +740,9 @@ void AssistantWidgetInput::advance() noexcept {
                 if (!self || serial_ != id || request_ != request) return;
                 pace(move_ms); return;
             }
-            if (request->kind == Kind::FileLoadCue) {
-                // Presentation only: no device event, focus change or button handler.
-                emit pointerPressed();
-                // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-                if (!self || serial_ != id || request_ != request) return;
-                const bool stillValid = current(id);
-                // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-                if (!self || serial_ != id || request_ != request) return;
-                if (!stillValid) { if(self)self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible file cue ownership changed"), false); return; }
-                step_ = Step::Release; pace(press_ms); return;
-            }
-            if (request->kind == Kind::DismissMenu) {
-                choice_popup_ = request->target->property("contextMenu").value<QObject*>();
-                choice_content_ = choice_popup_ ? choice_popup_->property("contentItem").value<QQuickItem*>() : nullptr;
-                if (!choice_popup_ || !choice_popup_->property("visible").toBool() || !choiceKeyboardOwned() || !watchChoicePopup()) { if(self)self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The original parameter menu lost keyboard ownership"), false); return; }
-                step_ = Step::ChooseCommit; timer_.start(0); return;
-            }
-            if (request->kind == Kind::Scroll) {
-                // Wheel movement changes only the actual existing viewport; it
-                // never focuses/blurs an editor or synthesizes a button click.
-                if (!scroll()) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The viewport did not receive its wheel input"), false); return; }
-                if (self && serial_ == id && request_ == request) self->stop(request,id,true, {}, false);
-                return;
-            }
+            if (request->kind == Kind::FileLoadCue) { advancePressFileCue(request, id); return; }
+            if (request->kind == Kind::DismissMenu) { advancePressDismissMenu(request, id); return; }
+            if (request->kind == Kind::Scroll) { advancePressScroll(request, id); return; }
             if (!mouse(QEvent::MouseMove, Qt::NoButton)) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The target did not receive pointer movement"), false); return; }
             // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
             if (!self) return;
@@ -802,6 +781,33 @@ void AssistantWidgetInput::advance() noexcept {
         case Step::Commit: advanceCommit(request, id); return;
         }
     } catch (...) { if (self && serial_ == id && request_ == request) self->stop(request,id,false, failed_, true); }
+}
+void AssistantWidgetInput::advancePressFileCue(const std::shared_ptr<Request>& request, std::uint64_t id) {
+    const QPointer<AssistantWidgetInput> self(this);
+    // Presentation only: no device event, focus change or button handler.
+    emit pointerPressed();
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+    if (!self || serial_ != id || request_ != request) return;
+    const bool stillValid = current(id);
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+    if (!self || serial_ != id || request_ != request) return;
+    if (!stillValid) { if(self)self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible file cue ownership changed"), false); return; }
+    step_ = Step::Release; pace(press_ms); return;
+}
+void AssistantWidgetInput::advancePressDismissMenu(const std::shared_ptr<Request>& request, std::uint64_t id) {
+    const QPointer<AssistantWidgetInput> self(this);
+    choice_popup_ = request->target->property("contextMenu").value<QObject*>();
+    choice_content_ = choice_popup_ ? choice_popup_->property("contentItem").value<QQuickItem*>() : nullptr;
+    if (!choice_popup_ || !choice_popup_->property("visible").toBool() || !choiceKeyboardOwned() || !watchChoicePopup()) { if(self)self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The original parameter menu lost keyboard ownership"), false); return; }
+    step_ = Step::ChooseCommit; timer_.start(0); return;
+}
+void AssistantWidgetInput::advancePressScroll(const std::shared_ptr<Request>& request, std::uint64_t id) {
+    const QPointer<AssistantWidgetInput> self(this);
+    // Wheel movement changes only the actual existing viewport; it
+    // never focuses/blurs an editor or synthesizes a button click.
+    if (!scroll()) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The viewport did not receive its wheel input"), false); return; }
+    if (self && serial_ == id && request_ == request) self->stop(request,id,true, {}, false);
+    return;
 }
 void AssistantWidgetInput::advanceRelease(const std::shared_ptr<Request>& request, std::uint64_t id) {
     const QPointer<AssistantWidgetInput> self(this);
