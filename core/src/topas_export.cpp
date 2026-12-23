@@ -447,6 +447,25 @@ struct Job {
     std::vector<std::pair<std::string, std::string>> data;  // file name, text
 };
 
+void check_structure(const Project& project, const Structure& structure) {
+    const auto name = structure.name.value() + ": ";
+    const bool neutrons = std::any_of(
+        project.experiments.begin(), project.experiments.end(), [&](const auto& experiment) {
+            return experiment->experiment_type.effective_radiation_probe() != RadiationProbeEnum::XRAY &&
+                   program_export::link_for(*experiment, structure);
+        });
+    if (!structure.atom_site_moment.empty()) unsupported(name + "magnetic scattering is not written to TOPAS");
+    if (extracts_intensities(structure)) {
+        unsupported(name + "a " + calc_method_token(structure) +
+                    " phase extracts its intensities, which is not written to TOPAS");
+    }
+    // TOPAS calculates with its own scattering tables; a length the project sets itself has no place there.
+    if (neutrons && !structure.scattering_lengths_fm.empty()) {
+        unsupported(name + "TOPAS uses its own neutron scattering lengths; remove the structure's own lengths to "
+                           "export it");
+    }
+}
+
 Job build(Project& project, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with measured powder patterns and at least one structure");
@@ -459,22 +478,7 @@ Job build(Project& project, program_export::Notes& notes) {
     }
     for (const auto& structure : project.structures) {
         if (!program_export::active(project, *structure)) continue;
-        const auto name = structure->name.value() + ": ";
-        const bool neutrons = std::any_of(
-            project.experiments.begin(), project.experiments.end(), [&](const auto& experiment) {
-                return experiment->experiment_type.effective_radiation_probe() != RadiationProbeEnum::XRAY &&
-                       program_export::link_for(*experiment, *structure);
-            });
-        if (!structure->atom_site_moment.empty()) unsupported(name + "magnetic scattering is not written to TOPAS");
-        if (extracts_intensities(*structure)) {
-            unsupported(name + "a " + calc_method_token(*structure) +
-                        " phase extracts its intensities, which is not written to TOPAS");
-        }
-        // TOPAS calculates with its own scattering tables; a length the project sets itself has no place there.
-        if (neutrons && !structure->scattering_lengths_fm.empty()) {
-            unsupported(name + "TOPAS uses its own neutron scattering lengths; remove the structure's own lengths to "
-                               "export it");
-        }
+        check_structure(project, *structure);
     }
 
     Job job;
