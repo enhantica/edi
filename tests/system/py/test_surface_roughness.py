@@ -3,6 +3,7 @@
 import csv
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -327,6 +328,9 @@ def check_notes_only_scan_point(root, second):
 def check_unavailable_patterns_directory(root):
     second = notes_only_scan(root)
     folder = root / 'analysis/patterns'
+    if os.name == 'posix' and os.geteuid() != 0:
+        check_denied_patterns_directory(root, folder, second)
+        return
     held = folder.with_name('outside-managed-path')
     folder.rename(held)
     folder.write_text('The configured patterns directory is inaccessible.\n')
@@ -335,16 +339,37 @@ def check_unavailable_patterns_directory(root):
     for file in earlier:
         with pytest.raises((NotADirectoryError, FileNotFoundError)):
             (folder / file.name).stat()
+    require_patterns_lookup_problem(root, second)
+    assert all(file.is_file() for file in earlier), (
+        'The displaced files outside the managed patterns path stay intact'
+    )
+
+
+def check_denied_patterns_directory(root, folder, second):
+    earlier = list(folder.glob(f'{second}_*.csv'))
+    assert len(earlier) == 2, 'The directory starts with both files of the earlier point'
+    permissions = folder.stat().st_mode
+    contents = {file: file.read_bytes() for file in earlier}
+    folder.chmod(0)
+    try:
+        for file in earlier:
+            with pytest.raises(PermissionError):
+                file.stat()
+        require_patterns_lookup_problem(root, second)
+    finally:
+        folder.chmod(permissions)
+    for file, original in contents.items():
+        assert file.read_bytes() == original, 'The inaccessible earlier file stays intact'
+
+
+def require_patterns_lookup_problem(root, second):
     project = edi.Project.load(root)
     project.analysis.sequential_fit.save_patterns = True
     result = project.fit()
     check_notes_only_scan_point(root, second)
     assert re.search(
-        r'director|folder|check|lookup|inspect', result.patterns_problem, re.IGNORECASE
+        r'director|folder|check|lookup|inspect|permission', result.patterns_problem, re.IGNORECASE
     ), 'An uninspectable managed patterns directory is reported as an error'
-    assert all(file.is_file() for file in earlier), (
-        'The displaced files outside the managed patterns path stay intact'
-    )
 
 
 def check_previous_pass_pattern(root, signed_source, *, obstruction=None, refused_fit=False):
