@@ -154,23 +154,9 @@ void put_background(Output& out, const ExperimentBase& experiment, Scope scope) 
     }
 }
 
+// A single crystal's extinction and the Miller indices (and wavelengths) it is calculated for.
 template<class Output>
-void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) {
-    for (const auto& slot : detail::kPeakSlots) {
-        put_text(out, slot.first);
-        put_parameter(out, slot.second(const_cast<ExperimentBase&>(experiment)), scope);
-    }
-    put_parameter(out, experiment.instrument.calib_d_to_tof_offset, scope);
-    put_parameter(out, experiment.instrument.calib_d_to_tof_linear, scope);
-    put_parameter(out, experiment.instrument.calib_d_to_tof_quadratic, scope);
-    put_parameter(out, experiment.instrument.calib_d_to_tof_reciprocal, scope);
-    put_phase_scales(out, experiment, scope);
-    put_background(out, experiment, scope);
-    put_parameter(out, experiment.instrument.setup_twotheta_bank, scope);
-    put_double(out, experiment.peak.cutoff_fwhm);
-    put_optional_parameter(out, experiment.absorption.abscor1, scope);
-    put_optional_parameter(out, experiment.absorption.mu_r, scope);  // The CW body
-    // A single crystal's extinction and the Miller indices (and wavelengths) it is calculated for.
+void put_single_crystal(Output& out, const ExperimentBase& experiment, Scope scope) {
     put_optional_parameter(out, experiment.extinction.domain_radius, scope);
     put_optional_parameter(out, experiment.extinction.mosaic_spread, scope);
     put_optional_parameter(out, experiment.extinction.crystal_radius, scope);
@@ -206,6 +192,25 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
             put_double(out, wavelength);
         }
     }
+}
+
+template<class Output>
+void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) {
+    for (const auto& slot : detail::kPeakSlots) {
+        put_text(out, slot.first);
+        put_parameter(out, slot.second(const_cast<ExperimentBase&>(experiment)), scope);
+    }
+    put_parameter(out, experiment.instrument.calib_d_to_tof_offset, scope);
+    put_parameter(out, experiment.instrument.calib_d_to_tof_linear, scope);
+    put_parameter(out, experiment.instrument.calib_d_to_tof_quadratic, scope);
+    put_parameter(out, experiment.instrument.calib_d_to_tof_reciprocal, scope);
+    put_phase_scales(out, experiment, scope);
+    put_background(out, experiment, scope);
+    put_parameter(out, experiment.instrument.setup_twotheta_bank, scope);
+    put_double(out, experiment.peak.cutoff_fwhm);
+    put_optional_parameter(out, experiment.absorption.abscor1, scope);
+    put_optional_parameter(out, experiment.absorption.mu_r, scope);  // The CW body
+    put_single_crystal(out, experiment, scope);
     // The preferred-orientation rows — key, fit pair and fixed axis all move P.
     put_u64(out, experiment.preferred_orientation.size());
     for (const auto& row : experiment.preferred_orientation) {
