@@ -142,6 +142,24 @@ inline std::string digit_run(std::string_view text, std::size_t& at, bool unders
     return run;
 }
 
+// The exponent at `at`, if one stands there: its digits go to `power`, and `down` says it is negative. False when it
+// has a letter or a sign but no digits.
+inline bool scan_exponent(std::string_view text, std::size_t& at, Grammar grammar, std::string& power, bool& down,
+                          bool& broken) {
+    const char letter = ascii_lower(text[at]);
+    const bool marker = letter == 'e' || (grammar == Grammar::fortran && letter == 'd');
+    if (marker) {
+        ++at;
+    }
+    if (marker || (grammar == Grammar::fortran && (letter == '+' || letter == '-'))) {
+        down = at < text.size() && text[at] == '-';
+        if (at < text.size() && (text[at] == '+' || text[at] == '-')) ++at;
+        power = digit_run(text, at, grammar == Grammar::python, broken);
+        if (power.empty()) return false;
+    }
+    return true;
+}
+
 inline std::optional<Written> scan_number(std::string_view raw, Grammar grammar, bool integer = false) {
     std::string ascii;
     if (grammar == Grammar::python) {
@@ -171,19 +189,7 @@ inline std::optional<Written> scan_number(std::string_view raw, Grammar grammar,
     if (whole.empty() && fraction.empty()) return std::nullopt;
     std::string power;
     bool down = false;
-    if (!integer && at < text.size()) {
-        const char letter = ascii_lower(text[at]);
-        const bool marker = letter == 'e' || (grammar == Grammar::fortran && letter == 'd');
-        if (marker) {
-            ++at;
-        }
-        if (marker || (grammar == Grammar::fortran && (letter == '+' || letter == '-'))) {
-            down = at < text.size() && text[at] == '-';
-            if (at < text.size() && (text[at] == '+' || text[at] == '-')) ++at;
-            power = digit_run(text, at, underscores, broken);
-            if (power.empty()) return std::nullopt;
-        }
-    }
+    if (!integer && at < text.size() && !scan_exponent(text, at, grammar, power, down, broken)) return std::nullopt;
     if (broken || at != text.size()) return std::nullopt;
     std::string mantissa = whole + fraction;
     const std::size_t first = mantissa.find_first_not_of('0');
