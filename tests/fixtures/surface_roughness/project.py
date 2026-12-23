@@ -12,6 +12,7 @@ from conftest import crysta_reference_source
 STAGE = """
 import json
 import sys
+from pathlib import Path
 
 from tests.fixtures.surface_roughness.specimens import FIXTURE, write_fit
 
