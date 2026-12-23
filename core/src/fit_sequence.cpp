@@ -2350,6 +2350,22 @@ void write_undone_trial(std::ostream& out, const FitSequenceStageOutcome& stage)
     out << "\n";
 }
 
+// The residual figures of one dataset, kept as JSON text, with a line for each of its worst peaks.
+void write_residual_window(std::ostream& out, const std::string& window) {
+    const auto summary = json::parse(window);
+    const auto& background = summary.get("background");
+    const auto& peaks = summary.get("worst_peaks");
+    out << "  " << summary.at("dataset_id").string("dataset") << " residual RMS "
+        << report_number(summary.get("weighted_rms").number("residual RMS"));
+    if (!background.is_null()) out << "  quiet RMS " << report_number(background.get("weighted_rms").number("quiet RMS"));
+    out << "\n";
+    if (!peaks.is_null())
+        for (const auto& peak : peaks.array("worst peaks"))
+            out << "    peak shift " << report_number(peak.get("centroid_shift").number("shift"))
+                << "  width " << report_number(peak.get("width_ratio").number("width"))
+                << "  intensity " << report_number(peak.get("intensity_ratio").number("intensity")) << "\n";
+}
+
 }  // namespace
 
 std::string fit_sequence_report_text(const FitSequenceReport& report) {
@@ -2395,20 +2411,7 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
             out << "  Strongest pair " << stage.pair_first << " / " << stage.pair_second
                 << " (" << report_number(stage.pair_correlation) << ")\n";
         if (stage.undone) write_undone_trial(out, stage);
-        for (const auto& window : stage.residual_windows) {
-            const auto summary = json::parse(window);
-            const auto& background = summary.get("background");
-            const auto& peaks = summary.get("worst_peaks");
-            out << "  " << summary.at("dataset_id").string("dataset") << " residual RMS "
-                << report_number(summary.get("weighted_rms").number("residual RMS"));
-            if (!background.is_null()) out << "  quiet RMS " << report_number(background.get("weighted_rms").number("quiet RMS"));
-            out << "\n";
-            if (!peaks.is_null())
-                for (const auto& peak : peaks.array("worst peaks"))
-                    out << "    peak shift " << report_number(peak.get("centroid_shift").number("shift"))
-                        << "  width " << report_number(peak.get("width_ratio").number("width"))
-                        << "  intensity " << report_number(peak.get("intensity_ratio").number("intensity")) << "\n";
-        }
+        for (const auto& window : stage.residual_windows) write_residual_window(out, window);
     };
     out << "\nStage | Status | Chi-square before → after | Note\n";
     for (const auto& stage : report.stages) row(stage);
