@@ -3889,6 +3889,122 @@ Rectangle {
             }
         }
 
+        function test_fullprof_xydata_zero_weight_banked_data() {
+            return [
+                {tag: "excluded-import", exclude: true, reopen: false},
+                {tag: "excluded-reopen", exclude: true, reopen: true},
+                {tag: "outside-exclusion", exclude: false, positive: false},
+                {tag: "all-positive", positive: true}
+            ];
+        }
+
+        function test_fullprof_xydata_zero_weight_banked(data) {
+            const root = SettingsProof.emptyDirectory();
+            let control = SettingsProof.repoText("knowledge/verification/fullprof/pd-neut-tof_ncaf-wish/fixed.pcr");
+            verify(control.includes("37.07941"), "The authored first-bank scale is based on the real PCR field");
+            control = control.replace("37.07941", "40.00000");
+            if (data.exclude) {
+                verify(control.includes("-1   9  36   0") && control.includes("0 !Number of refined parameters"),
+                    "The real WISH control has no first-bank exclusion before adding the authored interval");
+                control = control.replace("-1   9  36   0", "-1   9  36   1")
+                    .replace("0 !Number of refined parameters", "! Excluded regions for Pattern# 1\n12009.75 12010.25\n0 !Number of refined parameters");
+            }
+            verify(SettingsProof.write(root, "fixed.pcr", control), "A real TOF PCR uses its five XYDATA companions");
+            const grid = Array.from({length: 21}, (_, i) => 12000 + i);
+            const angles = [27.081, 58.330, 90, 121.660, 152.827];
+            const expected = grid.map(x => x === 12010 && !data.positive ? [x, 19981, 0] : [x, 1, data.positive ? 2 : 1]);
+            const heldText = expected.map(([x, count, sigma]) =>
+                data.positive || x === 12010 ? [x, count, sigma].join(" ") : [x, count].join(" ")
+            ).join("\n") + "\n";
+            const incoming = grid.map(x => [x, 1, 1]);
+            const records = incoming.map(([x, count, sigma]) => [x - 0.5, count, sigma].join(" "));
+            records.push("12020.5 0 0");
+            const files = [];
+            for (const [bank, angle] of angles.entries()) {
+                const companion = bank === 0 ? heldText : incoming.map(row => row.join(" ")).join("\n") + "\n";
+                verify(SettingsProof.write(root, "fixed_" + (bank + 1) + ".dat", "XYDATA\n" + companion),
+                    "Each companion contains actual XYDATA with the independently authored column counts");
+                for (const run of [1001, 1002]) {
+                    const path = run + "-" + (bank + 1) + ".gss";
+                    verify(SettingsProof.write(root, path,
+                        "Title\n# Total flight path 42.0m, tth " + angle.toFixed(3) + "deg, DIFC 1000.0\n"
+                        + "BANK 1 22 22 RALF 383984 32 383984 0.0000833 FXYE\n" + records.join("\n") + "\n"),
+                        "The same-unit GSAS replacement has fully measured one-microsecond bins");
+                    files.push(Qt.resolvedUrl(root + "/" + path));
+                }
+            }
+            verify(Session.openProject(Qt.resolvedUrl(root + "/fixed.pcr")),
+                "The production FullProf importer retains an explicit zero beside measured rows: " + Session.lastError);
+            let project = Session.project;
+            const held = [];
+            const rows = () => Probe.rows(project.currentExperiment.pattern);
+            const observations = () => rows().map(row => [row.x, row.intensityMeas, row.intensityMeasSu]);
+            const model = () => {
+                const values = [project.currentExperiment.linkedStructures.item(0, "scale")?.value,
+                    project.currentExperiment.background.item(0, "intensity")?.value];
+                verify(values.every(value => Number.isFinite(value) && value > 0), "The bank has finite nonzero scale and manual background");
+                return values;
+            };
+            function capture(phase) {
+                compare(project.experiments.count, angles.length, "All five calibrated banks are present at " + phase);
+                project.currentExperimentIndex = 0;
+                tryVerify(() => !project.calculating && project.readyForEdit() && rows().some(row => row.calcStatus === "incl"),
+                    8000, "The imported bank publishes its observations and calculation at " + phase);
+                const dead = rows().find(row => row.x === 12010);
+                const next = rows().find(row => row.x === 12011);
+                verify(dead !== undefined && next !== undefined, "The target and its measured neighbour reach the pattern at " + phase);
+                const regions = Probe.rows(project.currentExperiment.excludedRegions);
+                verify(regions.every(row => typeof row.unmeasured === "boolean"),
+                    "The region list identifies authored and unmeasured rows at " + phase);
+                const authored = regions.filter(row => row.unmeasured === false);
+                if (data.exclude)
+                    verify(authored.some(row => row.start <= 12010 && row.end >= 12010), "The authored PCR interval covers the held channel at " + phase);
+                else
+                    compare(authored.length, 0, "The input without a PCR interval has no authored exclusion at " + phase);
+                held.push([phase, observations(), [dead.calcStatus, Number.isFinite(dead.intensityCalc), Number.isFinite(dead.residual)],
+                    [next.calcStatus, Number.isFinite(next.intensityCalc)], model(),
+                    regions.filter(row => row.unmeasured === true).map(row => [row.start, row.end])]);
+            }
+            capture("FullProf import");
+            compare(model(), [40, 210], "The first bank starts with the authored scale and manual background");
+            if (data.reopen) {
+                const native = Qt.resolvedUrl(root + "/saved-native");
+                verify(Session.saveAs(native), "The ordinary Save As writes a native project: " + Session.lastError);
+                Session.closeProject();
+                verify(SettingsProof.remove(root, "fixed_1.dat"), "Native reopen must use its saved observations after the original companion is removed");
+                verify(Session.openProject(native), "The saved native project opens through the ordinary entry point: " + Session.lastError);
+                project = Session.project;
+                capture("native reopen");
+            }
+            const before = model();
+            project.askDataLoadOptions = true;
+            seriesLoadSettled.target = project;
+            seriesLoadSettled.clear();
+            verify(project.loadSeriesOfJointFits(project.currentExperiment, files, true), "The banked Load data path accepts the same-unit GSAS files");
+            tryVerify(() => project.dataLoadQuestion.active || seriesLoadSettled.count > 0, 8000,
+                "The replacement settles or presents its optional estimates");
+            if (project.dataLoadQuestion.active) {
+                const essentials = project.dataLoadQuestion.essentials.filter(value => value.source === "" && value.present)
+                    .map(value => project.dataLoadAnswer(value.item, value.value));
+                verify(project.applyDataLoad(essentials, false, false, false, true), "The banked replacement keeps manual model settings");
+            }
+            tryCompare(seriesLoadSettled, "count", 1, 8000, "The banked replacement settles once");
+            compare(seriesLoadSettled.signalArguments[0][1], true, "The replacement files are admitted: " + project.lastError);
+            verify(project.series, "The same-unit data are installed as a banked series");
+            project.currentBank = 0;
+            compare(observations(), incoming, "The replacement contains every authored measured GSAS row");
+            compare(model(), before, "The same-unit replacement leaves scale and manual background unchanged");
+            for (const [phase, measured, status, neighbour, savedModel, unmeasured] of held) {
+                compare(measured, expected, "The original counts and supplied uncertainties are preserved at " + phase);
+                compare(unmeasured, data.positive || data.exclude ? [] : [[12010, 12010]],
+                    "A supplied zero gets a read-only region where an authored region does not already cover it at " + phase);
+                compare(status, data.positive ? ["incl", true, true] : ["excl", false, false],
+                    "Only a measured target publishes a calculation and residual at " + phase);
+                compare(neighbour, ["incl", true], "The measured neighbour remains in the fitted pattern at " + phase);
+                compare(savedModel, before, "Import and native persistence keep the same scale and background at " + phase);
+            }
+        }
+
         function test_held_unmeasured_gap_does_not_change_banked_series_units_data() {
             return [
                 {tag: "positive-count-window", window: [10001, 11999], band: [10001, 11999], count: 1},

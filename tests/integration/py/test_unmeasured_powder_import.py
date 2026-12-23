@@ -238,8 +238,8 @@ def test_fullprof_xydata_classifies_only_supplied_uncertainties(tmp_path, suppli
     exported = Path(project.export('FullProf', tmp_path / 'fullprof', fixed=True))
     path = exported.parent / 'pattern_1.dat'
     original = path.read_text(encoding='ascii')
-    # All rows except two are two-column. Their derived weights cannot establish
-    # that the supplied third-column weights contain a positive value.
+    # All rows except two derive their positive uncertainties. Only the two
+    # explicitly supplied rows can mark a channel as unmeasured.
     rows = powder.observations('tof')
     target, positive = (rows[i][0] for i in [31, 83])
     for x, y, su in rows:
@@ -264,23 +264,19 @@ def test_fullprof_xydata_classifies_only_supplied_uncertainties(tmp_path, suppli
     assert list(data.axis()) == [x for x, _, _ in rows], (
         'Import retains every authored observation'
     )
-    if supplied_positive:
-        expected_dead = [target]
-        expected_sigma = [
-            0 if x == target else su if x == positive else np.sqrt(y) for x, y, su in rows
-        ]
-    else:
-        expected_dead = []
-        expected_sigma = [1 if x in {target, positive} else np.sqrt(y) for x, y, _ in rows]
+    expected_dead = [target] if supplied_positive else [target, positive]
+    expected_sigma = [
+        0 if x in expected_dead else su if x == positive else np.sqrt(y) for x, y, su in rows
+    ]
     np.testing.assert_allclose(
         data.intensity_meas_su,
         expected_sigma,
-        err_msg='Only supplied uncertainties participate in the all-zero fallback decision',
+        err_msg='The reader keeps explicit zeros beside both derived and supplied positive uncertainties',
     )
     assert [
         x for x, status in zip(data.axis(), data.calc_status, strict=True) if status == 'excl'
-    ] == (expected_dead), (
-        'The calculated status marks only rows with a mixed-column supplied zero as dead'
+    ] == expected_dead, (
+        'The calculated status marks only the supplied zeros as dead'
     )
 
 

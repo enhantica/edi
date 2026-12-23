@@ -84,6 +84,10 @@ CASES = (
         'test_held_duplicate_keeps_the_banked_model:copy-reopen',
         'test_held_duplicate_keeps_the_banked_model:zero-first',
         'test_held_duplicate_keeps_the_banked_model:measured-first',
+        'test_fullprof_xydata_zero_weight_banked:excluded-import',
+        'test_fullprof_xydata_zero_weight_banked:excluded-reopen',
+        'test_fullprof_xydata_zero_weight_banked:outside-exclusion',
+        'test_fullprof_xydata_zero_weight_banked:all-positive',
         'test_map_interpolation_default',
         *[
             f'test_map_reverse_and_key:{direction}-{theme}'

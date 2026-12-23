@@ -330,6 +330,33 @@ ExperimentWorkflowSession {
         observations(project, fixture.rows);
     }
 
+    function check_powder_reader_weights() {
+        const fixture = JSON.parse(SettingsProof.fileObservation(mailbox, "powder-reader.json").text);
+        Session.closeProject();
+        verify(Session.openProject(fixture.direct ? fixture.source : fixture.project),
+            "The ordinary project reader opens the authored source or the calibrated template: " + Session.lastError);
+        const project = Session.project;
+        if (!fixture.direct) {
+            tryVerify(() => !project.calculating && project.readyForEdit(), 8000,
+                "The template is ready for the powder reader's actual Load data route");
+            loadWithoutAdjusting(project, () => project.loadDataInto(project.currentExperiment, fixture.source));
+        }
+        project.currentExperimentIndex = 0;
+        observations(project, fixture.rows);
+        const pattern = project.currentExperiment.pattern;
+        tryVerify(() => Probe.rows(pattern).some(row => row.calcStatus === "incl"), 8000,
+            "The measured observations reach the calculated pattern");
+        const fitted = Probe.rows(pattern).filter(row => row.calcStatus === "incl" && Number.isFinite(row.intensityCalc))
+            .map(row => row.x);
+        compare(fitted, fixture.rows.filter(row => row[0] !== fixture.dead).map(row => row[0]),
+            "Every measured neighbour enters the calculation and the authored dead detector row stays out");
+        if (fixture.zeroWeightRegion) {
+            const ranges = Probe.rows(project.currentExperiment.excludedRegions);
+            verify(ranges.some(row => row.unmeasured === false && row.start <= fixture.dead && row.end >= fixture.dead),
+                "The GSAS-II inverse-weight mask remains a reversible region with its specified positive placeholder");
+        }
+    }
+
     function check_dialog_default_copies() {
         const project = prepare();
         verify(Session.saveAs(gsasInput.project), "The large selection has a native project to hold its copies");

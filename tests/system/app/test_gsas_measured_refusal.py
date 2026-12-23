@@ -12,6 +12,7 @@ import pytest
 
 from tests.fixtures.gsas_measured.patterns import manual_pattern
 from tests.fixtures.gsas_measured.refusal_projects import PLAIN, bank_file, columns, stage
+from tests.fixtures.powder_reader_weights import FORMATS, source_for
 from tests.integration.app.online_load_host import run_online_host
 from tests.integration.app.test_gsas_measured_app import fit_inputs, inputs
 from tests.system.app.test_release_application_behavior import ROOT, run_release_case
@@ -410,3 +411,27 @@ def test_plain_duplicate_fit_uses_only_the_measured_retained_rows(tmp_path):
         mailbox, load_groups_only=True, session_type='GsasMeasuredSession', failure_entries=False
     ) as host:
         host.check('plain_duplicate_fit')
+
+
+@pytest.mark.parametrize('reader', FORMATS)
+def test_powder_reader_preserves_unmeasured_membership(tmp_path, reader):
+    mailbox, project = tmp_path / 'host', tmp_path / 'project'
+    mailbox.mkdir()
+    source, rows, dead, direct = source_for(mailbox, reader)
+    if not direct:
+        fit_inputs(mailbox, project)
+    (mailbox / 'powder-reader.json').write_text(
+        json.dumps({
+            'project': project.as_uri(),
+            'source': source.as_uri(),
+            'direct': direct,
+            'rows': rows,
+            'dead': dead,
+            'zeroWeightRegion': reader == 'gsas-ii',
+        }),
+        encoding='ascii',
+    )
+    with run_online_host(
+        mailbox, load_groups_only=True, session_type='GsasMeasuredSession', failure_entries=False
+    ) as host:
+        host.check('powder_reader_weights')
