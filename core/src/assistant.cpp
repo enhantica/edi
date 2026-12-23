@@ -1648,6 +1648,21 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         if (!continue_turn()) return output_refusal();
         return success();
     }
+    Reply stale_tool_call(const J& event, const std::string& call, std::uint64_t captured_revision) {
+        // A later call from this exact authenticated request remains an
+        // invocation even when an earlier call advanced the live revision.
+        // Record a correlated refusal; never execute it under a fresh stamp.
+        // Foreign/arbitrary stale inputs keep their ordinary hard refusal.
+        if (captured_revision != request_version.revision || string(event, "project_id", true) != request_version.project_id)
+            refuse("stale_revision", "Project revision changed");
+        event.at("arguments").object("arguments");
+        auto result = failure("stale_revision", "An earlier action changed the project; inspect the current context before proposing another edit");
+        admitting_call = call; admitting_event = event; admission.reset();
+        preflight(result); commit_admission(); admitting_call.clear(); had_tools = true;
+        if (!safe_emit("tool_result", [&] { return O{{"call_id", call}, {"ok", result.ok}, {"code", result.code}, {"result", parse(result.value)}, {"pending", false}}; }, &event))
+            return output_refusal();
+        return result;
+    }
     Reply provider_tool_call(const J& event) {
         const auto call = string(event, "call_id");
         const auto binding = json::write(canonical(event));
@@ -1661,19 +1676,7 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         if (!no_project_question && (!live || string(event, "project_id") != version.project_id)) refuse("stale_project", "Project changed");
         const auto captured_revision = detail::revision(event);
         if (captured_revision != version.revision) {
-            // A later call from this exact authenticated request remains an
-            // invocation even when an earlier call advanced the live revision.
-            // Record a correlated refusal; never execute it under a fresh stamp.
-            // Foreign/arbitrary stale inputs keep their ordinary hard refusal.
-            if (captured_revision != request_version.revision || string(event, "project_id", true) != request_version.project_id)
-                refuse("stale_revision", "Project revision changed");
-            event.at("arguments").object("arguments");
-            auto result = failure("stale_revision", "An earlier action changed the project; inspect the current context before proposing another edit");
-            admitting_call = call; admitting_event = event; admission.reset();
-            preflight(result); commit_admission(); admitting_call.clear(); had_tools = true;
-            if (!safe_emit("tool_result", [&] { return O{{"call_id", call}, {"ok", result.ok}, {"code", result.code}, {"result", parse(result.value)}, {"pending", false}}; }, &event))
-                return output_refusal();
-            return result;
+            return stale_tool_call(event, call, captured_revision);
         }
         const auto name = string(event, "name");
         admitting_call = call; admitting_event = event; admission.reset();
