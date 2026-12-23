@@ -20322,6 +20322,13 @@ struct AssistantViewModel::State {
         // Keep only the actual managed process/account/catalog. No old thread/call/context authority survives.
         return true;
     }
+    // Takes over the attached files a Reset keeps.
+    void install_reset_inputs(SessionInputs* resetInputs) {
+        *resetInputs->active=true;generic_input_paths.swap(resetInputs->stage->paths);generic_input_hashes.swap(resetInputs->stage->hashes);
+        generic_input_physical.swap(resetInputs->stage->physical);generic_input_origins.swap(resetInputs->stage->origins);generic_input_cache.swap(resetInputs->cache);
+        resetInputs->stage->fresh.clear();selected_reply.swap(resetInputs->reply);selected_rows_dirty=true;
+        restored_consumed_inputs.unite(resetInputs->consumed);reset_restored_inputs=resetInputs->consumed;
+    }
 #endif
     bool bind(ProjectViewModel* next, bool managedResult = false, bool preserveNativeSettlement = false, bool ordinaryEmptyCreate = false
 #ifndef __EMSCRIPTEN__
@@ -20486,12 +20493,7 @@ struct AssistantViewModel::State {
         controller = std::move(attached);
         if(setupActive)*setupActive=true;
 #ifndef __EMSCRIPTEN__
-        if(resetInputs) {
-            *resetInputs->active=true;generic_input_paths.swap(resetInputs->stage->paths);generic_input_hashes.swap(resetInputs->stage->hashes);
-            generic_input_physical.swap(resetInputs->stage->physical);generic_input_origins.swap(resetInputs->stage->origins);generic_input_cache.swap(resetInputs->cache);
-            resetInputs->stage->fresh.clear();selected_reply.swap(resetInputs->reply);selected_rows_dirty=true;
-            restored_consumed_inputs.unite(resetInputs->consumed);reset_restored_inputs=resetInputs->consumed;
-        }
+        if(resetInputs)install_reset_inputs(resetInputs);
 #endif
         connect_project(target,binding,
 #ifndef __EMSCRIPTEN__
