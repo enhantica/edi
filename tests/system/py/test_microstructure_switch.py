@@ -19,7 +19,7 @@ from tests.fixtures.model_switch.generate import (
     materialize,
 )
 from tests.fixtures.shape_freedom.cif_readback import microstructure_loops
-from tests.fixtures.shape_freedom.generate import TERMS
+from tests.fixtures.shape_freedom.generate import TERMS, structure_document
 from tests.system.py.test_powder_calculation_cli import cli
 
 DOMAIN_REASON = r'tau.*(?:outside|must be|bound)'
@@ -328,3 +328,109 @@ def test_doublet_allows_a_representable_zero_width_conversion(tmp_path, directio
         _change_selector(project, 'size', model)
         _invariant(before, _components(project), LIMIT)
         assert _free_names(project) == flags, 'An exact doublet conversion preserves the free set.'
+
+
+def _seeded(root, case_id):
+    project = edi.Project.load(materialize(root, case_id, 'seeded'))
+    return project, project.experiments[0].microstructure['phase']
+
+
+def test_new_shape_starts_as_the_sphere_of_the_isotropic_width(tmp_path):
+    _, row = _seeded(tmp_path / 'sphere', 'cw--cubic-m3m--1--size--carry-shape')
+    row.size_model = 'shape'
+    # A width of y / cos(theta) degrees is a Lorentzian of FWHM (pi / 180) y / wavelength in
+    # 1/angstrom, whose integral breadth is pi / 2 times the FWHM. A sphere of diameter D has the
+    # area-weighted size 2 D / 3 and the volume-weighted size 3 D / 4. The breadth
+    # 1 / (2 * 2 D / 3) gives D = 270 wavelength / (pi^2 y) angstrom, and equal Lorentzian and
+    # total breadths give tau = 2 (2 / 3) / (3 / 4) = 16 / 9.
+    diameter = 27 * 1.54056 / (np.pi**2 * 0.14)
+    lengths = [row.length_1.value, row.length_2.value, row.length_3.value]
+    np.testing.assert_allclose(
+        lengths, [diameter] * 3, rtol=1e-6, err_msg='The new shape is the equal sphere, in nm.'
+    )
+    assert row.size_tau.value == pytest.approx(16 / 9, rel=1e-6), (
+        'A purely Lorentzian size is a sphere at its largest distribution parameter.'
+    )
+    assert [row.angle_1.value, row.angle_2.value, row.angle_3.value] == [0, 0, 0], (
+        'A sphere starts without a tilt.'
+    )
+    assert (row.size_gauss.value, row.size_lorentz.value) == (0, 0), (
+        'The width moves to the shape and is not counted twice.'
+    )
+
+
+def test_gaussian_size_starts_a_shape_at_the_smallest_tau(tmp_path):
+    lengths = []
+    for name, variance in (('narrow', 90), ('wide', 360)):
+        _, row = _seeded(tmp_path / name, 'tof--cubic-m3m--1--size--carry-shape')
+        row.size_lorentz.value = 0
+        row.size_gauss.value = variance
+        row.size_model = 'shape'
+        assert row.size_tau.value == 1, 'No crystallite shape has a tau below 1.'
+        lengths.append(row.length_1.value)
+    # Four times the variance is twice the width, and a size is the inverse of its width.
+    assert lengths[0] == pytest.approx(2 * lengths[1], rel=1e-6), (
+        'A Gaussian size keeps its integral breadth in the new shape.'
+    )
+
+
+def test_prism_takes_no_larger_tau_than_a_cube_allows(tmp_path):
+    _, row = _seeded(tmp_path / 'prism', 'cw--cubic-m3m--1--size--carry-shape')
+    row.size_model = 'shape'
+    length = row.length_1.value
+    row.shape = 'prism'
+    # Along its body diagonal T a cube overlaps its own copy moved by t in the fraction
+    # (1 - t / T)^3, so the area-weighted size is T / 3, the volume-weighted size T / 2 and
+    # tau = 2 (1 / 3) / (1 / 2) = 4 / 3.
+    assert row.size_tau.value == pytest.approx(4 / 3, rel=1e-9), (
+        'The tau of a sphere, 16 / 9, moves to the largest one of a cube.'
+    )
+    assert [row.length_1.value, row.length_2.value, row.length_3.value] == [length] * 3, (
+        'The three edges of a cube stay one length.'
+    )
+
+
+def test_new_ellipsoid_starts_as_the_sphere_of_the_isotropic_width(tmp_path):
+    project, row = _seeded(tmp_path / 'tensor', 'cw--triclinic--1--size--carry-ellipsoid')
+    row.size_model = 'ellipsoid'
+    # The GSAS-II size D in micrometres gives a width of 0.018 wavelength / (pi D cos(theta))
+    # degrees. The tensor of a sphere is 1 / D^2 on its diagonal and 0 elsewhere.
+    size = 0.018 * 1.54056 / (np.pi * 0.14)
+    values = {
+        item.basis_label: item.value.value
+        for item in project.experiments[0].microstructure_size_coefficients
+        if item.structure_id == 'phase'
+    }
+    diagonal = {'S11', 'S22', 'S33'}
+    assert len(values) == 6 and diagonal < values.keys(), (
+        'A triclinic size tensor has six independent terms.'
+    )
+    for label, value in values.items():
+        expected = 1 / size**2 if label in diagonal else 0
+        assert value == pytest.approx(expected, rel=1e-6), f'{label} is the term of a sphere.'
+    assert row.size_mixing.value == pytest.approx(1, rel=1e-9), (
+        'A purely Lorentzian size stays purely Lorentzian.'
+    )
+
+
+def test_model_change_keeps_a_shape_that_an_alias_reads(tmp_path):
+    project, row = _seeded(tmp_path / 'alias', 'cw--cubic-m3m--1--size--carry-shape')
+    row.size_model = 'shape'
+    length = row.length_1.value
+    project.analysis.aliases.create(id='edge', param=row.length_1)
+    with pytest.raises(ValueError, match='alias'):
+        row.size_model = 'none'
+    assert (row.size_model, row.length_1.value) == ('shape', length), (
+        'A refused change leaves the model and its length as they were.'
+    )
+
+
+def test_size_model_needs_a_linked_structure(tmp_path):
+    root = materialize(tmp_path / 'unlinked', 'cw--cubic-m3m--1--size--none')
+    (root / 'structures/other.edi').write_text(structure_document('cubic-m3m', 'other'))
+    project = edi.Project.load(root)
+    rows = project.experiments[0].microstructure
+    rows.create(structure_id='other')
+    with pytest.raises(ValueError, match="does not link structure 'other'"):
+        rows['other'].size_model = 'isotropic'
+    assert rows['other'].size_model == 'none', 'A refused choice leaves the model as it was.'
