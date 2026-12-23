@@ -10,10 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-23T19:24:42Z
-#
-# Nine new named publication cases were collected in a focused Pytest pass.
-# Their runtimes are declared holes until the paired product runs.
+# measured_utc = 2026-12-23T13:35:54Z
 #
 # Recorded from: CI outcome records from run 51284541607 for 18 dev audit nodes
 # measured_utc = 2026-12-22T08:20:52Z
@@ -173,9 +170,9 @@
 # Task bank rendered 2026-12-09T16:21:46Z.
 # Rows merged by node id from two records, both kept:
 # Recorded from: scoped linked-scan red-first replay
-# Collected tests: 287554; with a reported duration: 95817; Module-scoped fixture costs recorded: 247
+#   Collected tests: 287554; with a reported duration: 95817; Module-scoped fixture costs recorded: 247
 # Recorded from: focused Linux deferred NeXus and retained collection replay (final-edi-native.log, final-existing-collection.log)
-# Collected tests: 288075; with a reported duration: 96030; Module-scoped fixture costs recorded: 248
+#   Collected tests: 288075; with a reported duration: 96030; Module-scoped fixture costs recorded: 248
 # Then merged with development rows (measured_utc 2026-12-09T05:03:03Z, "Merged task and development runtime inventories").
 # Magnetic structure actor rows reconciled to the merged native cases.
 # Development bank rendered 2026-12-09T06:37:29Z.
@@ -267,17 +264,19 @@
 # tier_threshold_seconds.integration = 1.0
 # tier_threshold_seconds.system = 5.0
 #
+# Added 640 generated CIF holes, from a collection diff against Crysta dev d576a0db6.
 # The inventory this file declares, GENERATED here and validated by the loader.
 # Counted over what this render is ABOUT TO WRITE - measured rows AND declared holes -
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 353111
+# inventory_python = 353102
 # inventory_cpp = 263
 # inventory_measured = 223658
-# inventory_unmeasured = 129716
+# inventory_unmeasured = 129707
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40453
+# inventory_pr_python = 40444
+# The surface roughness cases added nine measured nodes and five declared holes, from serial runs.
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -338213,15 +338212,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_in_place_publication.py::test
 UNMEASURED:matching-test-host-not-built	tests/system/py/test_in_place_publication.py::test_refused_adopting_fit_write_preserves_the_original_project
 0.630	tests/system/py/test_in_place_publication.py::test_refused_python_calc_preserves_the_whole_project[linked]
 0.754	tests/system/py/test_in_place_publication.py::test_refused_python_calc_preserves_the_whole_project[ordinary]
-UNMEASURED:red-first-pending-paired-build	tests/system/py/test_in_place_publication.py::test_saving_fit_does_not_leave_earlier_success_current[early-crysta]
-UNMEASURED:red-first-pending-paired-build	tests/system/py/test_in_place_publication.py::test_saving_fit_does_not_leave_earlier_success_current[early-edi]
-UNMEASURED:red-first-pending-paired-build	tests/system/py/test_in_place_publication.py::test_saving_fit_does_not_leave_earlier_success_current[early-module]
-UNMEASURED:red-first-pending-paired-build	tests/system/py/test_in_place_publication.py::test_saving_fit_does_not_leave_earlier_success_current[late-crysta]
-UNMEASURED:red-first-pending-paired-build	tests/system/py/test_in_place_publication.py::test_saving_fit_does_not_leave_earlier_success_current[late-edi]
-UNMEASURED:red-first-pending-paired-build	tests/system/py/test_in_place_publication.py::test_saving_fit_does_not_leave_earlier_success_current[late-module]
-UNMEASURED:red-first-pending-paired-build	tests/system/py/test_in_place_publication.py::test_saving_fit_does_not_leave_earlier_success_current[normal-crysta]
-UNMEASURED:red-first-pending-paired-build	tests/system/py/test_in_place_publication.py::test_saving_fit_does_not_leave_earlier_success_current[normal-edi]
-UNMEASURED:red-first-pending-paired-build	tests/system/py/test_in_place_publication.py::test_saving_fit_does_not_leave_earlier_success_current[normal-module]
 UNMEASURED:Windows held-file replay pending	tests/system/py/test_in_place_publication.py::test_windows_calc_rolls_back_after_refused_second_document
 UNMEASURED:Windows held-file replay pending	tests/system/py/test_in_place_publication.py::test_windows_retries_recovery_of_linked_project_after_held_destination
 UNMEASURED:failed-in-this-run	tests/system/py/test_independent_experiments_app.py::test_actual_app_independent_value_and_su_match_each_dataset[amber]

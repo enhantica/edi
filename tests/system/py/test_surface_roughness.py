@@ -3,11 +3,13 @@
 import csv
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
 import sys
 import warnings
+from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
 
@@ -17,6 +19,7 @@ import numpy as np
 import pytest
 
 from tests.fixtures.online_links.hdf5 import h5dump
+from tests.fixtures.read_access import deny_windows_replacement
 from tests.fixtures.surface_roughness.project import (
     PHYSICAL_REASON,
     alter_pattern_input,
@@ -305,6 +308,52 @@ def check_signed_refit_with_patterns_off(root):
     )
     assert not first.exists(), 'With Save patterns off the signed refit removes its old CSV'
     assert second.read_bytes() == retained, 'The other fitted point keeps its own earlier CSV'
+
+
+@contextmanager
+def deny_pattern_removal(file):
+    if os.name == 'nt':
+        with deny_windows_replacement(file):
+            with pytest.raises(PermissionError):
+                file.unlink()
+            yield
+        return
+    folder = file.parent
+    mode = folder.stat().st_mode
+    folder.chmod(mode & ~0o222)
+    try:
+        with pytest.raises(PermissionError):
+            file.unlink()
+        yield
+    finally:
+        folder.chmod(mode)
+
+
+def check_machine_names_refused_pattern_removal(root, command, prefix):
+    pattern_specimen(root)
+    project = edi.Project.load(root)
+    project.analysis.sequential_fit.save_patterns = True
+    assert project.fit_sequential().patterns_saved == 2, 'The physical pass writes both files'
+    folder = root / 'analysis/patterns'
+    first, second = folder / 'negative-01.csv', folder / 'negative-02.csv'
+    original, retained = first.read_bytes(), second.read_bytes()
+    identity = 'experiments/scan/negative-01.xye'
+    alter_pattern_input(root, 'signed-first')
+    remove_result_point(root, identity)
+    register_pattern_checkpoint(root, (first, second), stage='signed-first')
+    with deny_pattern_removal(first):
+        result = command(
+            'fit', '--report', 'machine', '--verbosity', 'full', project=root, prefix=prefix
+        )
+    fields = dict(line.split('=', 1) for line in result.stdout.splitlines() if '=' in line)
+    assert fields.get('status') == 'not_physical', 'The resumed scan reports the actual signed fit'
+    problem = fields.get('x-edi.patterns_problem', '')
+    assert first.name in problem and 'could not be removed' in problem, (
+        'The machine record names the earlier CSV and the removal refusal'
+    )
+    assert first.read_bytes() == original and second.read_bytes() == retained, (
+        'The earlier CSV and the CSV of the other point both survive the real removal refusal'
+    )
 
 
 def notes_only_scan(root, *, missing=False, keep_rows=False):
@@ -678,6 +727,11 @@ def test_cli_reports_fit_completion_and_reopen(tmp_path):
     for tag in ('_pd_calc.intensity_total', '_pd_calc_intensity_total'):
         check_calc_inline_handoff(tmp_path / tag, command, module, cif_tag=tag)
     check_program_export_keeps_failed_fit_refusal(tmp_path / 'other-program')
+
+    for label, prefix in [('module', module), ('standalone', standalone_command())]:
+        check_machine_names_refused_pattern_removal(
+            tmp_path / 'pattern-refusal' / label / 'signed-patterns-off', command, prefix
+        )
 
 
 def check_calc_experiment_handoff(folder, command, prefix):
