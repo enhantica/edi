@@ -2398,14 +2398,15 @@ private slots:
         elapsed.start();
         assistant->send("Create two new experiments with two separate ordinary actions.");
         const int loggedWaitLimit = shownControlLimit + shownObservationMargin;
-        // The watchdog's 500 ms look period can elapse before it notices a stuck control.
-        // The unrelated-motion effect must also reach the observer after ordinary fallback.
+        // These effects are timed from reveal through ordinary fallback. Allow one watchdog
+        // sampling interval on that wall clock, with the logged wait checked separately.
         constexpr int shownLookPeriod = 500;
+        const bool observesWatchdogFallback = fault == "late" || fault == "unrelated-motion";
         const bool waitForOwnControl = fault == "absent" || fault == "mute";
         const int firstEffectLimit =
             fault == "working" || waitForOwnControl
                 ? shownItemLimit + shownObservationMargin
-                : loggedWaitLimit + (fault == "unrelated-motion" ? shownLookPeriod : 0);
+                : loggedWaitLimit + (observesWatchdogFallback ? shownLookPeriod : 0);
         constexpr int nextLimit = shownItemLimit + shownObservationMargin;
         QTRY_VERIFY2_WITH_TIMEOUT(firstRevealAt >= 0, "The local peer's first item reaches the app's shown-control route", 10000);
         QTRY_VERIFY2_WITH_TIMEOUT(!effectTimes.isEmpty(), "The initial effect must arrive within the shown step's limit", firstEffectLimit);
