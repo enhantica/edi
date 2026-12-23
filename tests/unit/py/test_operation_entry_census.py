@@ -67,17 +67,45 @@ def test_writable_properties_cannot_bypass_the_ownership_inventory(name):
 
 # The ownership domains include read jobs, transient window state and consent
 # plumbing. Classify them separately so a new writer needs a shown-fit decision.
-PROJECT_WINDOW_OR_READ_WORK = frozenset('''
-    countFilePatterns checkFilesTogether listDatasetFolder cancelDataLoad
-    setScanViewShown setExperimentListShown watchExperimentRow setNewExperimentType
-    previewSeriesGroups clearKMarks removeKMark toggleKMarkAt setKSearchActive
-    showKRoles cancelMagneticAdd planInstrumentLoad selectExperimentGroup
-    readDownloads forgetReadDownloads setDataJoin cancelFilePatterns
-    holdRefusals releaseRefusals refuseStartedLoadInWindow noteDownloaded
-    forgetReplacing whenTextSettled discardUnappliedFit setAdjusting
-    setAskDataLoadOptions setColourScheme setCurrentExperimentIndex
-    setCurrentStructureIndex setCurrentBank setIncludeDataOnSave setMapDirection setStackedSpacing
-'''.split())
+PROJECT_WINDOW_OR_READ_WORK = frozenset([
+    'countFilePatterns',
+    'checkFilesTogether',
+    'listDatasetFolder',
+    'cancelDataLoad',
+    'setScanViewShown',
+    'setExperimentListShown',
+    'watchExperimentRow',
+    'setNewExperimentType',
+    'previewSeriesGroups',
+    'clearKMarks',
+    'removeKMark',
+    'toggleKMarkAt',
+    'setKSearchActive',
+    'showKRoles',
+    'cancelMagneticAdd',
+    'planInstrumentLoad',
+    'selectExperimentGroup',
+    'readDownloads',
+    'forgetReadDownloads',
+    'setDataJoin',
+    'cancelFilePatterns',
+    'holdRefusals',
+    'releaseRefusals',
+    'refuseStartedLoadInWindow',
+    'noteDownloaded',
+    'forgetReplacing',
+    'whenTextSettled',
+    'discardUnappliedFit',
+    'setAdjusting',
+    'setAskDataLoadOptions',
+    'setColourScheme',
+    'setCurrentExperimentIndex',
+    'setCurrentStructureIndex',
+    'setCurrentBank',
+    'setIncludeDataOnSave',
+    'setMapDirection',
+    'setStackedSpacing',
+])
 
 # A write can be delegated after a consent or a read. The check is on the
 # initiating route, because a late rejection can be hidden behind its own work.
@@ -93,39 +121,81 @@ PROJECT_PREFLIGHT = {
     'downloadCollectionData': ('downloadCollectionData', 'fetchCollectionData'),
     **{
         name: (name, None)
-        for name in '''
-            loadFirstPattern loadStructure loadExperiments loadExperimentWithStructures
-            loadData loadDataInto loadDatasets loadDataIntoNewExperiment
-            locateDataFolder locateDataFile createStructure
-            duplicateStructure createExperiment duplicateExperiment useAsTemplate
-            applyText loadSeriesOfJointFits loadInstrumentBanks loadDataStored
-        '''.split()
+        for name in [
+            'loadFirstPattern',
+            'loadStructure',
+            'loadExperiments',
+            'loadExperimentWithStructures',
+            'loadData',
+            'loadDataInto',
+            'loadDatasets',
+            'loadDataIntoNewExperiment',
+            'locateDataFolder',
+            'locateDataFile',
+            'createStructure',
+            'duplicateStructure',
+            'createExperiment',
+            'duplicateExperiment',
+            'useAsTemplate',
+            'applyText',
+            'loadSeriesOfJointFits',
+            'loadInstrumentBanks',
+            'loadDataStored',
+        ]
     },
     'loadStructures': ('loadStructure', None),
 }
 
 # Synchronous typed edits go through the ordinary Project writer. History
 # takeover and an answer to a previously owned question have separate owners.
-PROJECT_TYPED_EDITS = frozenset('''
-    setParametersShared setParametersFree namePointsByPosition nameTermsByOrder
-    removeStructure setExperimentType setDataFolder setScanFilePattern
-    setScanReverse setScanBankPattern setPhaseRatiosShared setSameForAllExperiments
-    setSameForAll setAuthors setDescription setName setPatternDSpacing
-    setSuRule setTitle setEvolutionErrorBars setEvolutionRangeWithSu
-    setPatternXAxis
-'''.split())
-PROJECT_HISTORY_OR_ANSWER = frozenset('undo redo applyUnappliedFit answerOneWay askReplacing'.split())
+PROJECT_TYPED_EDITS = frozenset([
+    'setParametersShared',
+    'setParametersFree',
+    'namePointsByPosition',
+    'nameTermsByOrder',
+    'removeStructure',
+    'setExperimentType',
+    'setDataFolder',
+    'setScanFilePattern',
+    'setScanReverse',
+    'setScanBankPattern',
+    'setPhaseRatiosShared',
+    'setSameForAllExperiments',
+    'setSameForAll',
+    'setAuthors',
+    'setDescription',
+    'setName',
+    'setPatternDSpacing',
+    'setSuRule',
+    'setTitle',
+    'setEvolutionErrorBars',
+    'setEvolutionRangeWithSu',
+    'setPatternXAxis',
+])
+PROJECT_HISTORY_OR_ANSWER = frozenset([
+    'undo',
+    'redo',
+    'applyUnappliedFit',
+    'answerOneWay',
+    'askReplacing',
+])
 
 
 def test_project_entry_census_requires_a_shown_fit_disposition():
     project = CENSUS['classes']['ProjectViewModel']
     entries = {
-        name for name, row in project['entries'].items()
+        name
+        for name, row in project['entries'].items()
         if row['domain'] not in {'read-only query', 'query-generation'}
     } | project['property_writers'].keys()
     dispositions = Counter(
         name
-        for group in (PROJECT_WINDOW_OR_READ_WORK, PROJECT_PREFLIGHT, PROJECT_TYPED_EDITS, PROJECT_HISTORY_OR_ANSWER)
+        for group in (
+            PROJECT_WINDOW_OR_READ_WORK,
+            PROJECT_PREFLIGHT,
+            PROJECT_TYPED_EDITS,
+            PROJECT_HISTORY_OR_ANSWER,
+        )
         for name in group
     )
     assert dispositions == Counter(entries), (
@@ -141,10 +211,12 @@ def _project_method_bodies():
     headers = r'^.*?\bProjectViewModel::(\w+)\([^;{}]*?\)\s*(?:const\s*)?(?:noexcept\s*)?\{'
     for header in re.finditer(headers, tokens, re.MULTILINE):
         depth = 1
-        for brace in re.finditer(r'[{}]', tokens[header.end():]):
+        for brace in re.finditer(r'[{}]', tokens[header.end() :]):
             depth += 1 if brace[0] == '{' else -1
             if not depth:
-                bodies.setdefault(header[1], []).append(tokens[header.end():header.end() + brace.start()])
+                bodies.setdefault(header[1], []).append(
+                    tokens[header.end() : header.end() + brace.start()]
+                )
                 break
     return bodies
 
@@ -156,11 +228,13 @@ def test_project_preparations_have_a_visible_shown_fit_refusal_before_work():
     for entry, (route, work) in PROJECT_PREFLIGHT.items():
         # When a public overload delegates, the non-delegating body owns the work.
         candidates = [
-            body for body in bodies.get(route, ())
+            body
+            for body in bodies.get(route, ())
             if not re.fullmatch(r'\s*return\s+' + route + r'\([^;]*;\s*', body)
         ]
-        if not candidates or any(not admission.search(body.split(work, 1)[0] if work else body)
-                                 for body in candidates):
+        if not candidates or any(
+            not admission.search(body.split(work, 1)[0] if work else body) for body in candidates
+        ):
             missing.append(entry)
     assert not missing, (
         'A write preparation must reach shown-fit admission before work or asking the user: '
@@ -170,7 +244,10 @@ def test_project_preparations_have_a_visible_shown_fit_refusal_before_work():
 
 def test_synchronous_public_edits_reach_an_announcing_project_writer():
     bodies = _project_method_bodies()
-    calls = {name: set(re.findall(r'\b(\w+)\s*\(', ' '.join(methods))) for name, methods in bodies.items()}
+    calls = {
+        name: set(re.findall(r'\b(\w+)\s*\(', ' '.join(methods)))
+        for name, methods in bodies.items()
+    }
 
     def reaches(start, targets):
         pending = [start]
@@ -186,8 +263,10 @@ def test_synchronous_public_edits_reach_an_announcing_project_writer():
 
     writers = {'writeEdit', 'write_report_settings'}
     missing = {name for name in PROJECT_TYPED_EDITS if not reaches(name, writers)}
-    assert not missing, 'Public typed edits must reach a Project-owned writer: ' + ', '.join(sorted(missing))
+    assert not missing, 'Public typed edits must reach a Project-owned writer: ' + ', '.join(
+        sorted(missing)
+    )
     for writer in writers:
-        assert reaches(writer, {'holdForShownFit'}) and reaches('holdForShownFit', {'announceRefusal'}), (
-            f'{writer} must go through the Project admission decision that presents the shown-fit refusal'
-        )
+        assert reaches(writer, {'holdForShownFit'}) and reaches(
+            'holdForShownFit', {'announceRefusal'}
+        ), f'{writer} must use the Project admission decision that presents the shown-fit refusal'

@@ -19,8 +19,7 @@ def source(path):
 
 def test_each_pointer_click_is_emitted_after_a_checked_press():
     producers = {
-        path.name: source(path.relative_to(APP))
-        for path in (APP / 'src').glob('assistant*.cpp')
+        path.name: source(path.relative_to(APP)) for path in (APP / 'src').glob('assistant*.cpp')
     }
     cue = r'\bemit\s+(?:\w+[.>])?pointerPressed\s*\('
     owners = {name for name, body in producers.items() if re.search(cue, body)}
@@ -28,19 +27,19 @@ def test_each_pointer_click_is_emitted_after_a_checked_press():
         'All shown click cues must come from the component that observes target delivery'
     )
     phases = re.split(r'\bcase\s+Step::\w+\s*:', producers['assistant_widget_input.cpp'])
-    unchecked = []
-    for phase_number, phase in enumerate(phases):
-        before_cue = re.split(cue, phase)[:-1]
-        for prefix in before_cue:
-            if not re.search(
-                r'if\s*\(\s*!mouse\(QEvent::MouseButtonPress,[^;{}]*?\)\s*\{[^{}]*\breturn\s*;\s*\}'
-                r'\s*(?:if\s*\([^{};]*\)\s*return\s*;\s*)?\Z',
-                prefix,
-            ):
-                unchecked.append(phase_number)
+    checked_press = re.compile(
+        r'if\s*\(\s*!mouse\(QEvent::MouseButtonPress,[^;{}]*?\)\s*\{[^{}]*\breturn\s*;\s*\}'
+        r'\s*(?:if\s*\([^{};]*\)\s*return\s*;\s*)?\Z'
+    )
+    unchecked = [
+        phase_number
+        for phase_number, phase in enumerate(phases)
+        for prefix in re.split(cue, phase)[:-1]
+        if not checked_press.search(prefix)
+    ]
     assert not unchecked, (
-        'Every click cue needs its own successful checked mouse press, including motion-only request branches: '
-        f'{unchecked}'
+        'Each click cue requires a successful checked mouse press. '
+        f'Cue phases without one: {unchecked}'
     )
 
 

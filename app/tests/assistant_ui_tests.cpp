@@ -2501,12 +2501,14 @@ private slots:
         QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
         QPointF pointer;
         int lostCues = 0, lostPresses = 0, intactPresses = 0;
+        bool intactMoved = false;
         QObject observer;
         connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& position) {
             pointer = position;
+            if (intact && intact->isVisible() && sceneBox(*intact).contains(pointer)) intactMoved = true;
             if (lostCues != 0 || !lost || !sceneBox(*lost).contains(pointer)) return;
             ++lostCues;
-            // Lose the visual target between movement and press while the underlying Save/Report action remains valid.
+            // Lose the visual target after movement starts while the underlying Save/Report action remains valid.
             lost->setOpacity(0);
         });
         connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&] {
@@ -2521,7 +2523,8 @@ private slots:
         QVERIFY2(project && session->project() == project && !project->modified(), "The ordinary Save settles on the original project");
         QCOMPARE(diskTitle(), title);
         QCOMPARE(lostPresses, 0);
-        QCOMPARE(intactPresses, 1);
+        QVERIFY2(intactMoved, "The other action still shows movement to its control");
+        QCOMPARE(intactPresses, 0);
         QQuickItem* preview = nullptr;
         QTRY_VERIFY2(report->property("checked").toBool() && take(preview, find("report.preview")) &&
                          preview->isVisible() && preview->property("drawn").toBool() &&
@@ -3271,6 +3274,12 @@ private slots:
         QElapsedTimer elapsed;
         qint64 firstEffect = -1, secondEffect = -1, groupShown = -1, cellShown = -1, editorShown = -1;
         bool editorRestored = false;
+        const auto onEditor = [&] {
+            auto* editor = find("atomSiteAdp.iso.0.popup.value");
+            return editorRestored && editor && editor->isVisible() && editor->isEnabled() &&
+                   sceneBox(*editor).contains(point);
+        };
+        int editorPresses = 0;
         QObject observer;
         connect(project, &edi_app::ProjectViewModel::edited, &observer, [&] {
             if (firstEffect < 0 && a->value() == length) {
@@ -3284,6 +3293,7 @@ private slots:
         connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& position) {
             point = position;
             if (firstEffect < 0 || b->value() == adp) return;
+            if (editorShown < 0 && onEditor()) editorShown = elapsed.elapsed();
             QPointer<QQuickItem> cell(find("atomSiteAdp.iso.0"));
             if (cellShown < 0 && cell && cell->isVisible() && sceneBox(*cell).contains(point)) {
                 const auto editorComponent = cell->property("editorComponent");
@@ -3302,11 +3312,7 @@ private slots:
             auto* title = heldGroup ? heldGroup->property("titleArea").value<QQuickItem*>() : nullptr;
             if (groupShown < 0 && title && title->isVisible() && sceneBox(*title).contains(point))
                 groupShown = elapsed.elapsed();
-            // Shown input cues the actual popup's editor after its own staged availability.
-            if (auto* editor = find("atomSiteAdp.iso.0.popup.value"); editor &&
-                editorRestored && editor->isVisible() && editor->isEnabled() &&
-                sceneBox(*editor).contains(point))
-                editorShown = elapsed.elapsed();
+            if (onEditor()) ++editorPresses;
         });
         constexpr int itemLimit = shownItemLimit + shownObservationMargin;
         elapsed.start();
@@ -3324,6 +3330,7 @@ private slots:
                  "The batched operation really took the first field's diagnosed fallback");
         QVERIFY2(firstEffect < groupShown && groupShown <= cellShown && cellShown < editorShown && editorShown <= secondEffect,
                  "After fallback the genuine group, cell, and popup-editor cues precede the second model effect");
+        QCOMPARE(editorPresses, 0);
         QVERIFY2(editorShown - firstEffect > shownControlLimit,
                  "The working second item genuinely progresses past the stuck-control limit without another fallback");
     }
@@ -3835,15 +3842,19 @@ private slots:
         QStringList observed;
         QPointF pointer;
         QObject observer;
-        connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& point) { pointer = point; });
+        const auto hits = [&](QQuickItem* item) {
+            return item && item->isVisible() && sceneBox(*item).contains(pointer);
+        };
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& point) {
+            pointer = point;
+            if (observed.contains("load-data") && !observed.contains("local-files") &&
+                hits(find("experiments.load.dataFiles"))) observed << "local-files";
+        });
         connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&] {
-            const auto hits = [&](QQuickItem* item) {
-                return item && item->isVisible() && item->mapRectToScene(item->boundingRect()).contains(pointer);
-            };
             auto* title = qobject_cast<QQuickItem*>(group->property("titleArea").value<QObject*>());
             if (hits(title)) observed << "unfold";
             else if (hits(find("experiments.loadData.0"))) observed << "load-data";
-            else if (hits(find("experiments.load.dataFiles"))) observed << "local-files";
+            else if (hits(find("experiments.load.dataFiles"))) observed << "local-files-press";
         });
         const auto loaded = [&] {
             return !project->assistantProject()->experiments[0]->calculation_only;
