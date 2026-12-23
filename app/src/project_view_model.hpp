@@ -2569,6 +2569,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     static void prepareSeriesJob(SeriesJob& job, const std::shared_ptr<const edi::Project>& base, const QString& folder,
                                  std::vector<std::string>& names, const std::vector<edi::SeriesBank>& banks, bool copy,
                                  const std::shared_ptr<std::atomic<bool>>& cancelled);
+    // Removes the folder the series' files were copied into, if any.
+    static void discardSeriesCopy(const SeriesJob& job);
     // The worker's answer on the window thread: the series goes on as a load's plan, or is refused and its copies removed.
     static void finishSeriesLoad(const QPointer<ProjectViewModel>& self, SeriesJob job,
                                  const std::shared_ptr<const edi::Project>& base, quint64 revision, int id, bool copy,

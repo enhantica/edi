@@ -4513,6 +4513,11 @@ void ProjectViewModel::prepareSeriesJob(SeriesJob& job, const std::shared_ptr<co
     }
 }
 
+void ProjectViewModel::discardSeriesCopy(const SeriesJob& job) {
+    if (!job.freshRoot.isEmpty()) edi::remove_archive_directory(job.freshRoot.toStdString());
+    else if (!job.target.isEmpty()) QDir(job.target).removeRecursively();
+}
+
 void ProjectViewModel::finishSeriesLoad(const QPointer<ProjectViewModel>& self, SeriesJob job,
                                         const std::shared_ptr<const edi::Project>& base, quint64 revision, int id, bool copy,
                                         bool on_banks) {
@@ -4523,12 +4528,8 @@ void ProjectViewModel::finishSeriesLoad(const QPointer<ProjectViewModel>& self, 
     auto& rereads = job.rereads;
     auto& previews = job.previews;
     GsasNotes& gsas = job.gsas;
-    const auto discardCopy = [&] {
-        if (!freshRoot.isEmpty()) edi::remove_archive_directory(freshRoot.toStdString());
-        else if (!target.isEmpty()) QDir(target).removeRecursively();
-    };
     if (!self || self->retired_) {
-        if (error.isEmpty()) discardCopy();
+        if (error.isEmpty()) discardSeriesCopy(job);
         return;
     }
     // Every notification below may retire or delete the project: after each, nothing more is published,
@@ -4536,13 +4537,13 @@ void ProjectViewModel::finishSeriesLoad(const QPointer<ProjectViewModel>& self, 
     self->listing_dataset_folder_ = false;
     emit self->listingDatasetFolderChanged();
     if (!self || self->retired_) {
-        if (error.isEmpty()) discardCopy();
+        if (error.isEmpty()) discardSeriesCopy(job);
         return;
     }
     // Cancelled, replaced by a newer load or its experiment removed: a copying load settles as not loaded
     // here, once its folder is gone; dropping one that copies nothing settled it then.
     if (!self->pending_load_ || self->pending_load_->id != id) {
-        if (error.isEmpty()) discardCopy();
+        if (error.isEmpty()) discardSeriesCopy(job);
         if (copy) emit self->dataLoadSettled(id, false);
         return;
     }
@@ -4620,10 +4621,10 @@ void ProjectViewModel::finishSeriesLoad(const QPointer<ProjectViewModel>& self, 
     emit self->loadingDataChanged();
     if (auto* live = self.data(); live && !live->retired_) live->endLoadWork();
     if (!self || self->retired_) {
-        if (error.isEmpty()) discardCopy();
+        if (error.isEmpty()) discardSeriesCopy(job);
         return;
     }
-    if (error.isEmpty()) discardCopy();
+    if (error.isEmpty()) discardSeriesCopy(job);
     // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
     self->setLastError(refusal);
     if (!self || self->retired_) return;
@@ -4705,14 +4706,9 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     run_in_background([self, base, revision, folder, names = std::move(names), banks, copy, id, cancelled, uploads]() mutable {
         SeriesJob job;
         job.next = std::make_shared<edi::Project>(*base);
-        QString &error = job.error, &freshRoot = job.freshRoot, &target = job.target;
-        const auto discard = [&] {
-            if (!freshRoot.isEmpty()) edi::remove_archive_directory(freshRoot.toStdString());
-            else if (!target.isEmpty()) QDir(target).removeRecursively();
-        };
         job.gsas.experiment = QString::fromStdString(base->experiments.front()->name.value());
         prepareSeriesJob(job, base, folder, names, banks, copy, cancelled);
-        if (!error.isEmpty()) discard();
+        if (!job.error.isEmpty()) discardSeriesCopy(job);
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
             [self, job, base, revision, id, copy, on_banks = !banks.empty()]() mutable {
