@@ -141,5 +141,6 @@ TEST_CASE("A joint fit sequence plan fits a shared cell on one anchored dataset 
     CHECK_MESSAGE((!scale.paths.empty() && scale.paths.back() == ferrite), "The cell must follow the scales");
     Paths scopes;
     for (const auto& stage : stages_named(plan, "background")) scopes.push_back(stage.scope);
-    CHECK_MESSAGE(scopes == Paths{"expt_n2", "expt_s2"}, "Each dataset must have its background, in the file's order");
+    CHECK_MESSAGE((scopes == Paths{"expt_n2", "expt_s2"}),
+                  "Each dataset must have its background, in the file's order");
 }
