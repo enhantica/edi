@@ -582,13 +582,13 @@ def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, e
             if _exit_code(outcome):
                 return
             if args.dry:
-                record.write()
+                record.write(outcome)
                 return
             if args.report == 'human':
                 where = args.output if args.staged is not None else project.location
                 print(f"Saving project to '{where}'")
             project._save_fitted(outcome)
-            record.write()
+            record.write(outcome)
 
         with _CancelOnSigint():
             held = _HELD.set(terminal)

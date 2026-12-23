@@ -91,12 +91,14 @@ class FitRecordLater {
     FitRecordLater& operator=(const FitRecordLater&) = delete;
     static bool active();
     // Into the innermost live one; the latest kept replaces an earlier one.
-    static void keep(std::function<void()> write);
-    std::function<void()> take() { return std::exchange(write_, {}); }
+    // The writer takes the outcome the caller reports: a save can have changed how the fit ended.
+    using Write = std::function<void(const FitResultBase&)>;
+    static void keep(Write write);
+    Write take() { return std::exchange(write_, {}); }
 
    private:
     FitRecordLater* before_;
-    std::function<void()> write_;
+    Write write_;
 };
 
 // How an experiment agrees with its model as it stands, over the points a fit of it would use: calculated, never

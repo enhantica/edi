@@ -15527,7 +15527,13 @@ void write_engine_fit_record(const Project& model, crysta::Project& engine, cons
     engine.minimizer_max_iterations = model.minimizer_max_iterations;
     if (detail::FitRecordLater::active()) {
         auto kept = std::make_shared<std::pair<crysta::Project, crysta::FitResultBase>>(std::move(engine), result);
-        detail::FitRecordLater::keep([kept] { crysta::write_fit_record(kept->first, kept->second); });
+        detail::FitRecordLater::keep([kept](const FitResultBase& outcome) {
+            if (outcome.status == FitStatus::NOT_PHYSICAL) {
+                kept->second.mark_not_physical();
+                kept->second.where = outcome.where;
+            }
+            crysta::write_fit_record(kept->first, kept->second);
+        });
         return;
     }
     crysta::write_fit_record(engine, result);

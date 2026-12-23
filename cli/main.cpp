@@ -351,7 +351,7 @@ void fit(const std::string& source, const std::string& output, bool dry,
             auto fitted = run();
             // Saved before it is reported: the values the files round can change how the fit ended.
             if (!dry) edi::save_fitted_project(project, fitted);
-            if (const auto write_record = record_later.take()) write_record();
+            if (const auto write_record = record_later.take()) write_record(fitted);
             return fitted;
         } catch (...) {
             if (!stage.empty()) {

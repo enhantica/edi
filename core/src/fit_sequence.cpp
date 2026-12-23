@@ -539,7 +539,7 @@ struct StageFit {
     FitResultBase result;
     double wss = std::numeric_limits<double>::quiet_NaN();
     std::size_t parameter_count = 0;
-    std::function<void()> write_record;  // its results files, written once the project takes it
+    detail::FitRecordLater::Write write_record;  // its results files, written once the project takes it
 };
 
 // `start_only` asks for the fit's starting record alone, over the whole scope, and takes no descent step.
@@ -1275,7 +1275,7 @@ struct FitSequenceRun::State {
     // parameters: a retry may make the other member of a mixed site the independent one.
     std::vector<std::string> stage_tried_initial, stage_independents;
     std::optional<FitResultBase> accepted_result;
-    std::function<void()> write_record;  // the accepted fit's results files
+    detail::FitRecordLater::Write write_record;  // the accepted fit's results files
     std::set<std::string> accepted_population;
     double accepted_wss = std::numeric_limits<double>::infinity();
     std::map<std::string, std::string> released_in;
@@ -1478,9 +1478,9 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         }
         if (detail::FitRecordLater::active()) {
             detail::FitRecordLater::keep(std::move(write_record));
-        } else if (write_record) {
+        } else if (write_record && report.result) {
             try {
-                write_record();
+                write_record(*report.result);
             } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the record never undoes the fit
             }
         }

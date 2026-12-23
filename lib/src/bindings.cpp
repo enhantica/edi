@@ -3309,14 +3309,16 @@ NB_MODULE(_edi, m) {
              nb::rv_policy::reference)
         .def("__exit__", [](HeldFitRecord& self, const nb::args&) { self.later.reset(); })
         .def("write",
-             [](HeldFitRecord& self) {
+             [](HeldFitRecord& self, const edi::FitResultBase& outcome) {
                  if (!self.later) return;
                  if (const auto write = self.later->take()) {
                      const nb::gil_scoped_release unlocked;
-                     write();
+                     write(outcome);
                  }
              },
-             "Internal: write the results files of the last fit, once its project is saved.");
+             "outcome"_a,
+             "Internal: write the results files of the last fit, once its project is saved, with the outcome the save "
+             "left.");
 
     nb::class_<CoresForFit>(m, "_cores_for_fit")
         .def(nb::init<const std::string&>(), "mode"_a)
