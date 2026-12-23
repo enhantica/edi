@@ -520,6 +520,24 @@ void read_tag(std::string_view html, const std::string& lower_html, std::size_t 
     out.push_back(blocks.contains(name) ? '\n' : ' ');
 }
 
+// Appends the UTF-8 bytes of a character.
+void append_utf8(std::string& decoded, unsigned code) {
+    if (code < 0x80) decoded.push_back(static_cast<char>(code));
+    else if (code < 0x800) {
+        decoded.push_back(static_cast<char>(0xc0 | (code >> 6)));
+        decoded.push_back(static_cast<char>(0x80 | (code & 0x3f)));
+    } else if (code < 0x10000) {
+        decoded.push_back(static_cast<char>(0xe0 | (code >> 12)));
+        decoded.push_back(static_cast<char>(0x80 | ((code >> 6) & 0x3f)));
+        decoded.push_back(static_cast<char>(0x80 | (code & 0x3f)));
+    } else {
+        decoded.push_back(static_cast<char>(0xf0 | (code >> 18)));
+        decoded.push_back(static_cast<char>(0x80 | ((code >> 12) & 0x3f)));
+        decoded.push_back(static_cast<char>(0x80 | ((code >> 6) & 0x3f)));
+        decoded.push_back(static_cast<char>(0x80 | (code & 0x3f)));
+    }
+}
+
 }  // namespace
 
 std::string text_from_html(std::string_view html) {
@@ -555,20 +573,7 @@ std::string text_from_html(std::string_view html) {
                         std::from_chars(digits.data(), digits.data() + digits.size(), code, hex ? 16 : 10);
                     if (error == std::errc{} && ptr == digits.data() + digits.size() && code > 0 && code <= 0x10ffff &&
                         (code < 0xd800 || code > 0xdfff)) {
-                        if (code < 0x80) decoded.push_back(static_cast<char>(code));
-                        else if (code < 0x800) {
-                            decoded.push_back(static_cast<char>(0xc0 | (code >> 6)));
-                            decoded.push_back(static_cast<char>(0x80 | (code & 0x3f)));
-                        } else if (code < 0x10000) {
-                            decoded.push_back(static_cast<char>(0xe0 | (code >> 12)));
-                            decoded.push_back(static_cast<char>(0x80 | ((code >> 6) & 0x3f)));
-                            decoded.push_back(static_cast<char>(0x80 | (code & 0x3f)));
-                        } else {
-                            decoded.push_back(static_cast<char>(0xf0 | (code >> 18)));
-                            decoded.push_back(static_cast<char>(0x80 | ((code >> 12) & 0x3f)));
-                            decoded.push_back(static_cast<char>(0x80 | ((code >> 6) & 0x3f)));
-                            decoded.push_back(static_cast<char>(0x80 | (code & 0x3f)));
-                        }
+                        append_utf8(decoded, code);
                     }
                 }
                 if (!decoded.empty()) {
