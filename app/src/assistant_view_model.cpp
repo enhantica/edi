@@ -19748,19 +19748,23 @@ struct AssistantViewModel::State {
             (bound_project && bound_project->assistantProject()!=prepared_model))throw std::runtime_error("Native project attachment was superseded");
         return prepared;
     }
+    void project_path_changed(const QPointer<AssistantViewModel>& receiver, const QPointer<ProjectViewModel>& bound_project,
+                              std::uint64_t binding) {
+        try {
+            if(!work_reports.bindStorageRoot(bound_project->path()))return;
+            if(work_reports.automatic())work_capture_pending=true;
+            emit owner.workReportReceiptChanged();
+            if(receiver && receiver->state_.get()==this && generation==binding && bound_project && project==bound_project)
+                work_settled_step();
+        }catch(...){if(receiver && receiver->state_.get()==this)work_reports.missEvidence();}
+    }
     void connect_project(ProjectViewModel* target, std::uint64_t binding, const std::shared_ptr<bool>& active = {}) {
         const QPointer<AssistantViewModel> receiver(&owner);
         const QPointer<ProjectViewModel> bound_project(target);
         if (target) {
             QObject::connect(target,&ProjectViewModel::pathChanged,&owner,[this,receiver,binding,bound_project,active] {
                 if(!receiver || receiver->state_.get()!=this || generation!=binding || (active && !*active) || !bound_project || project!=bound_project)return;
-                try {
-                    if(!work_reports.bindStorageRoot(bound_project->path()))return;
-                    if(work_reports.automatic())work_capture_pending=true;
-                    emit owner.workReportReceiptChanged();
-                    if(receiver && receiver->state_.get()==this && generation==binding && bound_project && project==bound_project)
-                        work_settled_step();
-                }catch(...){if(receiver && receiver->state_.get()==this)work_reports.missEvidence();}
+                project_path_changed(receiver, bound_project, binding);
             });
             QObject::connect(target, &ProjectViewModel::projectEdited, &owner, [this, receiver, binding, bound_project, active] {
                 if (!receiver || receiver->state_.get() != this || generation != binding || (active && !*active) || !bound_project || project != bound_project) return;
