@@ -540,6 +540,12 @@ bool CodexAgent::encodeLine(const QJsonObject& envelope, quint64 encoded, bool n
     line.append('\n');
     return true;
 }
+bool CodexAgent::holdLine(QByteArray& heldWire, const QProcess* process, quint64 epoch) {
+    const QPointer<CodexAgent> receiver(this);
+    deferred_required_.swap(heldWire);
+    if(deferred_deadline_<0)deferred_deadline_=clock_.elapsed()+static_cast<qint64>(Limits::http_json_ms);
+    flushRequired();return receiver && process_==process && generation_==epoch && !failed_;
+}
 bool CodexAgent::write(const QJsonObject& envelope, const std::function<bool()>& prepare, bool nonfatalPreflight, bool optionalUsage,
                        void* preparation, bool (*handoff)(void*) noexcept) {
     const QPointer<CodexAgent> receiver(this);
@@ -569,11 +575,7 @@ bool CodexAgent::write(const QJsonObject& envelope, const std::function<bool()>&
     if(!receiver || failed_ || process_!=process || generation_!=epoch || priorHeld!=deferred_required_.size())return false;
     if(handoff && !handoff(preparation))return false;
     if(!receiver || failed_ || process_!=process || generation_!=epoch || priorHeld!=deferred_required_.size())return false;
-    if(deferred) {
-        deferred_required_.swap(heldWire);
-        if(deferred_deadline_<0)deferred_deadline_=clock_.elapsed()+static_cast<qint64>(Limits::http_json_ms);
-        flushRequired();return receiver && process_==process && generation_==epoch && !failed_;
-    }
+    if(deferred)return holdLine(heldWire,process,epoch);
     if(optionalUsage)optional_queued_bytes_=lineSize;
     if(process->write(line)!=line.size()) {
         if(receiver && process_==process && generation_==epoch){fail("The official agent request could not be delivered.");}return false;

@@ -134,6 +134,8 @@ private:
     quint64 total_ms_ = 0, idle_ms_ = 0, wire_bytes_ = 0, event_count_ = 0;
     // One compact JSON line with its newline; false when its size differs from `encoded`.
     bool encodeLine(const QJsonObject& envelope, quint64 encoded, bool nonfatalPreflight, QByteArray& line);
+    // Keeps the lines that wait for the process to take earlier ones, and sends them if it already has.
+    bool holdLine(QByteArray& heldWire, const QProcess* process, quint64 epoch);
     bool write(const QJsonObject& envelope, const std::function<bool()>& prepare = {}, bool nonfatalPreflight = false, bool optionalUsage = false,
                void* preparation = nullptr, bool (*handoff)(void*) noexcept = nullptr);
     void read(QProcess* process, quint64 generation, bool finished = false);
