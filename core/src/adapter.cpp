@@ -16497,7 +16497,9 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         if (pattern_files) {
             engine_point_end = [&pattern_files](const std::string& point, const crysta::FitResultBase* ended) {
                 pattern_files->ended(scan_file_name(point),
-                                     ended != nullptr && ended->reason == crysta::TerminationReason::NOT_PHYSICAL);
+                                     ended != nullptr && ended->reason == crysta::TerminationReason::NOT_PHYSICAL,
+                                     ended != nullptr ? ended->reduced_chi_square : 0.0,
+                                     ended != nullptr ? static_cast<int>(ended->iterations) : -1);
             };
         }
         crysta::FileFittedCallback engine_file_fitted;
@@ -16560,6 +16562,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         const crysta::FitResultBase result = crysta::fit_project(
             cproject, engine_callback, should_cancel, crysta::FileCompleteCallback{}, engine_file_fitted,
             engine_file_result, engine_point_end);
+        if (pattern_files) pattern_files->finish();
         const double elapsed_ms = std::chrono::duration<double, std::milli>(
                                       std::chrono::steady_clock::now() - fit_start)
                                       .count();

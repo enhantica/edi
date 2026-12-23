@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -133,31 +134,57 @@ PatternsWritten export_scan_patterns(const ScanPatterns& patterns,
 void write_pattern_file(const std::string& root, const std::string& folder, const std::string& name,
                         const std::string& text);
 
+namespace detail {
+struct PatternEntry;
+struct PatternFit;
+}  // namespace detail
+
 /// Saves the patterns of a running sequential scan fit into `analysis/patterns` of the project at `root`, each file's
 /// pattern as its fit left it, each file replaced whole. The patterns of a fitted dataset are handed over with
 /// `fitted` and saved once its row says how its fit ended (`ended`). A dataset that could not be fitted has none, and
 /// what an earlier fit saved for it is removed. A file that cannot be made or written never stops
 /// the fit: the first reason is kept in `problem`. So is each pattern that is refused, with its dataset and experiment;
 /// that dataset then has no file, an older one included, and the others are saved.
+///
+/// Whose pattern a file holds is recorded in `analysis/patterns-index.csv`, never read off its name: a dataset keeps
+/// the name it got, whatever the folder lists later. A file whose fit the results no longer hold, or that could not be
+/// removed before, is removed at the first dataset that ends and at `finish`.
 class FittedPatternFiles {
    public:
     FittedPatternFiles(const Project& scan, std::string root);
+    ~FittedPatternFiles();
+    FittedPatternFiles(const FittedPatternFiles&) = delete;
+    FittedPatternFiles& operator=(const FittedPatternFiles&) = delete;
+    FittedPatternFiles(FittedPatternFiles&&) = delete;
+    FittedPatternFiles& operator=(FittedPatternFiles&&) = delete;
     void fitted(std::vector<PatternSource> patterns);
-    void ended(const std::string& dataset, bool not_physical);
+    /// `reduced_chi_square` and `iterations` as the dataset's row has them: they tell its fit from a later one. Without
+    /// them (negative iterations) its files are held to be of whatever fit the row records.
+    void ended(const std::string& dataset, bool not_physical, double reduced_chi_square = 0.0, int iterations = -1);
+    /// The run is over.
+    void finish();
     std::size_t files() const { return written_.size(); }
     std::string problem() const;
 
    private:
-    void write(const std::string& name, const std::string& text);
+    using Entries = std::vector<detail::PatternEntry>;
+    detail::PatternEntry* entry_of(const std::string& name);
+    void name_datasets(const ScanDatasets& listing);
+    void adopt_unlisted_files();
+    void settle();
+    void record(const detail::PatternEntry& entry, bool gone);
+    void write(const detail::PatternEntry& entry, const std::string& text);
     void remove(const std::string& name);
-    std::vector<std::string> names_of_unlisted(const std::string& dataset) const;
     std::string root_;
     std::vector<PatternSource> patterns_;  // the dataset's being saved, until its row is written
     std::vector<std::string> axes_;
     std::vector<std::string> experiments_;
     std::vector<std::string> experiment_names_;  // those the file names carry: none for a scan of one experiment
-    std::vector<std::vector<std::string>> names_;
-    std::unordered_map<std::string, std::size_t> places_;
+    std::vector<std::string> datasets_;          // the scan's, those with a file missing after the others
+    std::map<std::string, std::vector<std::string>> names_;  // each dataset's files, one per experiment
+    std::unique_ptr<Entries> entries_;                       // the index as it stands
+    bool indexed_ = false;                                   // the project had an index when the run began
+    bool settled_ = false;
     std::set<std::string> written_;
     std::string problem_;  // a file could not be written
     std::string refused_;  // patterns that no file takes
