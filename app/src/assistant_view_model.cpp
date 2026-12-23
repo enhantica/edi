@@ -19540,6 +19540,66 @@ struct AssistantViewModel::State {
         QObject::connect(&owner, &AssistantViewModel::sessionsChanged, &owner, [this] { publish_related_properties(1); });
         QObject::connect(&owner, &AssistantViewModel::cachedHistoryChanged, &owner, [this] { publish_related_properties(2); });
     }
+#ifndef __EMSCRIPTEN__
+    // Ends a question, a visible action or its showing state when what it belonged to is gone. False when the caller must stop.
+    template <typename Current>
+    bool notify_actions(const Current& current) {
+        reconcile_action_mode();
+        if(!generic_question_id.isEmpty() && (!generic_question_proof.input_current() ||
+            (generic_question_had_window && (!generic_question_window || generic_question_window!=action_window)))) {
+            if(!generic_retire_question() || !current())return false;
+        }
+        if (native_widget && !question.isEmpty()) {
+            const auto run = native_widget;
+            widget_refuse(run, QObject::tr("The visible action was interrupted by a question; inspect its actual outcome"));
+            if (!current()) return false;
+        }
+        if (showing_actions && (!show_actions || !generic_busy || generic_revoke_pending || generic_clear_pending ||
+            generic_context_pending || !generic_authenticated || generic_retiring || !question.isEmpty())) {
+            widget_showing(false); // One terminal/question restoration; never per successful tool.
+            if (!current()) return false;
+        }
+        return true;
+    }
+#endif
+    // Announces the context properties, the costly ones only while something listens. False when the caller must stop.
+    template <typename Property>
+    bool notify_context(const FileProjection& projection, const Property& property) {
+        // The context text, and the consent identity made from it, serialise the whole project. Their readers ask
+        // for them when they need them, so they are worked out here only while something listens for a change (an
+        // open connection dialog, a send waiting for consent): a closed panel costs nothing per change (ADR-0102
+        // rule 1).
+        const auto listened = [&](void (AssistantViewModel::*signal)()) {
+            return projection.receiver->isSignalConnected(QMetaMethod::fromSignal(signal));
+        };
+        const bool preview_listened = listened(&AssistantViewModel::contextPreviewChanged);
+        const bool context_listened = preview_listened || listened(&AssistantViewModel::contextConsentIdentityChanged)
+                                      || listened(&AssistantViewModel::contextConsentRequiredChanged)
+                                      || listened(&AssistantViewModel::contextApprovalBlockedChanged);
+        if (preview_listened
+            && !property("contextPreview", &AssistantViewModel::contextPreview, &AssistantViewModel::contextPreviewChanged)) return false;
+        if (!property("draftAdmissionReady", &AssistantViewModel::draftAdmissionReady, &AssistantViewModel::draftAdmissionReadyChanged)) return false;
+        if (context_listened) {
+            if (!property("contextConsentIdentity", &AssistantViewModel::contextConsentIdentity, &AssistantViewModel::contextConsentIdentityChanged, true)) return false;
+            if (!property("contextConsentRequired", &AssistantViewModel::contextConsentRequired, &AssistantViewModel::contextConsentRequiredChanged, true)) return false;
+            if (!property("contextApprovalBlocked", &AssistantViewModel::contextApprovalBlocked, &AssistantViewModel::contextApprovalBlockedChanged, true)) return false;
+        }
+        return true;
+    }
+    // Announces the properties of the skill sources and of the saved conversations. False when the caller must stop.
+    template <typename Property>
+    bool notify_sources_and_sessions(const Property& property) {
+        if (!property("skillSourceRevision", &AssistantViewModel::skillSourceRevision, &AssistantViewModel::skillSourceRevisionChanged)) return false;
+        if (!property("skillSourceError", &AssistantViewModel::skillSourceError, &AssistantViewModel::skillSourceErrorChanged)) return false;
+        if (!property("skillSourceImporting", &AssistantViewModel::skillSourceImporting, &AssistantViewModel::skillSourceImportingChanged)) return false;
+        if (!property("sessionsLoading", &AssistantViewModel::sessionsLoading, &AssistantViewModel::sessionsLoadingChanged)) return false;
+        if (!property("sessionsHaveMore", &AssistantViewModel::sessionsHaveMore, &AssistantViewModel::sessionsHaveMoreChanged)) return false;
+        if (!property("sessionsError", &AssistantViewModel::sessionsError, &AssistantViewModel::sessionsErrorChanged)) return false;
+        if (!property("sessionSelection", &AssistantViewModel::sessionSelection, &AssistantViewModel::sessionSelectionChanged)) return false;
+        if (!property("cachedHistoryClearing", &AssistantViewModel::cachedHistoryClearing, &AssistantViewModel::cachedHistoryClearingChanged)) return false;
+        if (!property("cachedHistoryError", &AssistantViewModel::cachedHistoryError, &AssistantViewModel::cachedHistoryErrorChanged)) return false;
+        return true;
+    }
     void notify() {
         // The trial lock holds while the assistant works a turn (FitViewModel::trialOpen).
 #ifndef __EMSCRIPTEN__
@@ -19561,21 +19621,7 @@ struct AssistantViewModel::State {
         if (!current()) return;
         try {
 #ifndef __EMSCRIPTEN__
-            reconcile_action_mode();
-            if(!generic_question_id.isEmpty() && (!generic_question_proof.input_current() ||
-                (generic_question_had_window && (!generic_question_window || generic_question_window!=action_window)))) {
-                if(!generic_retire_question() || !current())return;
-            }
-            if (native_widget && !question.isEmpty()) {
-                const auto run = native_widget;
-                widget_refuse(run, QObject::tr("The visible action was interrupted by a question; inspect its actual outcome"));
-                if (!current()) return;
-            }
-            if (showing_actions && (!show_actions || !generic_busy || generic_revoke_pending || generic_clear_pending ||
-                generic_context_pending || !generic_authenticated || generic_retiring || !question.isEmpty())) {
-                widget_showing(false); // One terminal/question restoration; never per successful tool.
-                if (!current()) return;
-            }
+            if (!notify_actions(current)) return;
 #endif
 #ifndef __EMSCRIPTEN__
             // Pending protocol/UI continuations cannot acknowledge a failed archive
@@ -19615,34 +19661,8 @@ struct AssistantViewModel::State {
             if (!property("canCancel", &AssistantViewModel::canCancel, &AssistantViewModel::canCancelChanged)) return;
             if (!property("lastError", &AssistantViewModel::lastError, &AssistantViewModel::lastErrorChanged)) return;
             if (!property("signInDetails", &AssistantViewModel::signInDetails, &AssistantViewModel::signInDetailsChanged)) return;
-            // The context text, and the consent identity made from it, serialise the whole project. Their readers ask
-            // for them when they need them, so they are worked out here only while something listens for a change (an
-            // open connection dialog, a send waiting for consent): a closed panel costs nothing per change (ADR-0102
-            // rule 1).
-            const auto listened = [&](void (AssistantViewModel::*signal)()) {
-                return projection.receiver->isSignalConnected(QMetaMethod::fromSignal(signal));
-            };
-            const bool preview_listened = listened(&AssistantViewModel::contextPreviewChanged);
-            const bool context_listened = preview_listened || listened(&AssistantViewModel::contextConsentIdentityChanged)
-                                          || listened(&AssistantViewModel::contextConsentRequiredChanged)
-                                          || listened(&AssistantViewModel::contextApprovalBlockedChanged);
-            if (preview_listened
-                && !property("contextPreview", &AssistantViewModel::contextPreview, &AssistantViewModel::contextPreviewChanged)) return;
-            if (!property("draftAdmissionReady", &AssistantViewModel::draftAdmissionReady, &AssistantViewModel::draftAdmissionReadyChanged)) return;
-            if (context_listened) {
-                if (!property("contextConsentIdentity", &AssistantViewModel::contextConsentIdentity, &AssistantViewModel::contextConsentIdentityChanged, true)) return;
-                if (!property("contextConsentRequired", &AssistantViewModel::contextConsentRequired, &AssistantViewModel::contextConsentRequiredChanged, true)) return;
-                if (!property("contextApprovalBlocked", &AssistantViewModel::contextApprovalBlocked, &AssistantViewModel::contextApprovalBlockedChanged, true)) return;
-            }
-            if (!property("skillSourceRevision", &AssistantViewModel::skillSourceRevision, &AssistantViewModel::skillSourceRevisionChanged)) return;
-            if (!property("skillSourceError", &AssistantViewModel::skillSourceError, &AssistantViewModel::skillSourceErrorChanged)) return;
-            if (!property("skillSourceImporting", &AssistantViewModel::skillSourceImporting, &AssistantViewModel::skillSourceImportingChanged)) return;
-            if (!property("sessionsLoading", &AssistantViewModel::sessionsLoading, &AssistantViewModel::sessionsLoadingChanged)) return;
-            if (!property("sessionsHaveMore", &AssistantViewModel::sessionsHaveMore, &AssistantViewModel::sessionsHaveMoreChanged)) return;
-            if (!property("sessionsError", &AssistantViewModel::sessionsError, &AssistantViewModel::sessionsErrorChanged)) return;
-            if (!property("sessionSelection", &AssistantViewModel::sessionSelection, &AssistantViewModel::sessionSelectionChanged)) return;
-            if (!property("cachedHistoryClearing", &AssistantViewModel::cachedHistoryClearing, &AssistantViewModel::cachedHistoryClearingChanged)) return;
-            if (!property("cachedHistoryError", &AssistantViewModel::cachedHistoryError, &AssistantViewModel::cachedHistoryErrorChanged)) return;
+            if (!notify_context(projection, property)) return;
+            if (!notify_sources_and_sessions(property)) return;
         } catch (...) {
             if (current()) throw; // Never unwind into an old caller after deletion/rebind.
         }
