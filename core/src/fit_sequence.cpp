@@ -2321,6 +2321,21 @@ void write_report_banks(std::ostream& out, const FitSequenceReport& report) {
     }
 }
 
+// The fitted parameters; a value without an uncertainty is followed by a dash.
+void write_report_parameters(std::ostream& out, const FitSequenceReport& report) {
+    out << "\nParameter | Start | Value | Unit | Stage\n";
+    for (const auto& row : report.parameters) {
+        std::string value;
+        try {
+            value = row.su ? value_su_text(row.value, *row.su, kReportSuRule) : report_number(row.value);
+        } catch (const std::invalid_argument&) {
+            value = report_number(row.value);
+        }
+        if (!row.su) value += " (—)";
+        out << row.name << " | " << row.start << " | " << value << " | " << row.unit << " | " << row.stage << "\n";
+    }
+}
+
 }  // namespace
 
 std::string fit_sequence_report_text(const FitSequenceReport& report) {
@@ -2333,17 +2348,7 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
         for (const auto& rule : report.relations)
             out << rule.id << " | " << rule.expression << (rule.enabled ? "" : " (disabled)") << "\n";
     }
-    out << "\nParameter | Start | Value | Unit | Stage\n";
-    for (const auto& row : report.parameters) {
-        std::string value;
-        try {
-            value = row.su ? value_su_text(row.value, *row.su, kReportSuRule) : report_number(row.value);
-        } catch (const std::invalid_argument&) {
-            value = report_number(row.value);
-        }
-        if (!row.su) value += " (—)";
-        out << row.name << " | " << row.start << " | " << value << " | " << row.unit << " | " << row.stage << "\n";
-    }
+    write_report_parameters(out, report);
     if (!report.held.empty()) {
         out << "\nHeld by a rule | Rule\n";
         for (const auto& row : report.held) out << row.path << " | " << row.rule << " | " << report_number(row.value) << "\n";
