@@ -287,10 +287,10 @@ void ParameterItem::refreshStart() {
             if (!change.isEmpty()) direction = value > *before ? 1 : -1;
         }
     }
-    // The s.u.'s red and its reasons, after a fit of a free parameter.
+    // The s.u.'s red and its reasons, after a fit of the parameter.
     QStringList reasons;
     const std::optional<double> su = parameter_->uncertainty.get();
-    if (own_ == nullptr && parameter_->spec != nullptr && isFree() && su.has_value() && std::isfinite(*su) &&
+    if (own_ == nullptr && parameter_->spec != nullptr && isFitted() && su.has_value() && std::isfinite(*su) &&
         *su != 0.0) {
         const crysta::DictionaryItem* item = crysta::find_dictionary_item(uid_.toStdString());
         if (item != nullptr && !item->near_zero && std::fabs(*su) > std::fabs(parameter_->value.get())) {
@@ -637,8 +637,14 @@ QString parameter_short_name(const edi::Parameter& parameter) {
     return names != nullptr ? QString(names->table).replace(QLatin1String("%1"), base) : base;
 }
 
+bool ParameterItem::isFitted() const {
+    if (isFree()) return true;
+    const edi::Project* project = editor_.currentProject();
+    return project != nullptr && edi::shown_fitted(project->fit_result, full_name_.toStdString());
+}
+
 bool ParameterItem::suUndefined() const {
-    if (own_ != nullptr || parameter_ == nullptr || !isFree()) return false;
+    if (own_ != nullptr || parameter_ == nullptr || !isFitted()) return false;
     const edi::Project* project = editor_.currentProject();
     static const edi::FitResultRecord none;
     return edi::su_undetermined(*parameter_, full_name_.toStdString(), project != nullptr ? project->fit_result : none);
