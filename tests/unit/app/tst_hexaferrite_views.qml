@@ -493,6 +493,91 @@ TestCase {
         }
     }
 
+    // Review 13 F5 — a retained bank can lose the exact category the reader was viewing.
+    function test_report_removed_category_returns_to_its_bank_heading_data() {
+        return [{tag: "data", contents: "data", category: "data", title: /Data$/},
+                {tag: "reflections", contents: "reflections", category: "refln", title: /Reflections$/i}];
+    }
+
+    function test_report_removed_category_returns_to_its_bank_heading(data) {
+        const bank = "ninety_degree";
+        const report = Session.project.report;
+        report.setIncluded(data.contents, true);
+        Ui.click(test, Probe, app, "appBar.tab.report");
+        Ui.expandGroup(test, Probe, app, "group.reportContents");
+        const preview = Ui.control(Probe, app, "report.preview");
+        verify(preview, "The category anchor is read in the actual preview");
+        const heading = bankHeading(preview, bank);
+        let slot;
+        tryVerify(() => {
+            slot = Render.descendants(heading.parent).find(item => item.modelData?.id === data.category);
+            return report.complete && slot;
+        }, 30000, "The measured bank has its independently selected Report category");
+        preview.contentY = slot.mapToItem(preview.contentItem, 0, 0).y;
+        tryVerify(() => slot.item && Render.texts(slot.item).some(item =>
+            Ui.rendered(item) && data.title.test(item.text)), 10000,
+                  "The actual category heading is in view before turning it off");
+        verify(Math.abs(heading.mapToItem(preview, 0, 0).y) > 2,
+               "The category's scroll position differs from the bank heading");
+        const oldOrder = preview.model.experiments.map(record => record.id);
+        const checkbox = "report.contents." + data.contents;
+        verify(Ui.control(Probe, app, checkbox)?.checked, "Contents initially includes the category in view");
+        Ui.click(test, Probe, app, checkbox);
+        tryVerify(() => report.hidden.includes(data.contents) &&
+                  preview.model.experiments.length === oldOrder.length &&
+                  preview.model.experiments.every(record => record.categories.every(category =>
+                      category.id !== data.category)), 30000,
+                  "A new generation leaves the excluded category out of every measured bank");
+        compare(preview.model.experiments.map(record => record.id), oldOrder,
+                "The banks stay in their independently established order when only Contents changes");
+        tryVerify(() => {
+            const current = Render.texts(preview).find(item =>
+                /^\d+\.\d+\./.test(item.text) && item.text.trim().endsWith(" " + bank));
+            const record = current?.parent;
+            return current && record && Ui.rendered(current) && Math.abs(record.mapToItem(preview, 0, 0).y) <= 2 &&
+                !Render.descendants(record).some(item => item.modelData?.id === data.category);
+        }, 10000, "Removing a viewed table returns to the start of the same named bank");
+    }
+
+    function test_report_falls_back_when_the_viewed_structure_loses_its_only_enabled_link() {
+        const phase = "CoFe2O4_Synchrotron_0";
+        const project = Session.project;
+        const report = project.report;
+        Ui.click(test, Probe, app, "appBar.tab.report");
+        const preview = Ui.control(Probe, app, "report.preview");
+        verify(preview, "The Report preview is available before disabling a phase link");
+        const heading = bankHeading(preview, phase);
+        preview.contentY = heading.mapToItem(preview.contentItem, 0, 0).y;
+        tryVerify(() => report.complete && preview.contentY > 1 && Ui.rendered(heading) &&
+                  preview.model.structures.some(record => record.id === phase), 30000,
+                  "The named synchrotron structure is the visible Report section before the edit");
+        Ui.click(test, Probe, app, "appBar.tab.experiment");
+        tryCompare(report, "active", false, 5000, "Leaving Report retains its currently viewed structure");
+        const banks = Probe.rows(project.experiments);
+        const active = name => banks.filter(bank => Probe.rows(bank.experiment.linkedStructures).some(link =>
+            link.structureId === name && link.enabled));
+        const owners = active(phase);
+        compare(owners.map(bank => bank.name), ["sxrd"],
+                "The tutorial's synchrotron bank is the only enabled link to this structure");
+        project.currentExperimentIndex = banks.indexOf(owners[0]);
+        const links = project.currentExperiment.linkedStructures;
+        const row = Probe.rows(links).findIndex(link => link.structureId === phase);
+        verify(row >= 0 && links.setEnabled(row, false), "The ordinary experiment link disables the named phase");
+        tryVerify(() => !project.calculating && project.readyForEdit() &&
+                  !Probe.rows(links).some(link => link.structureId === phase && link.enabled), 15000,
+                  "The calculation settles with the link disabled and the structure still in the project");
+        verify(Probe.rows(project.structures).some(structure => structure.name === phase || structure.blockName === phase),
+               "Disabling the phase link leaves its editable structure in the project");
+        const tab = Ui.control(Probe, app, "appBar.tab.report");
+        verify(tab && tab.enabled, "The real Report tab can be reopened after disabling the link");
+        tab.click();
+        tryVerify(() => report.active && preview.model.structures?.length === 3 &&
+                  preview.model.structures.every(record => record.id !== phase), 30000,
+                  "The active Report no longer contains the structure with no enabled link");
+        tryVerify(() => preview.contentY <= 1 && Ui.rendered(findChild(preview, "report.preview.title")),
+                  10000, "A removed structure in view falls back to the start of the actual Report");
+    }
+
     function test_wide_stack_keeps_clearance_at_both_extremes() {
         Ui.click(test, Probe, app, "appBar.tab.experiment");
         const page = Ui.page(app).item;

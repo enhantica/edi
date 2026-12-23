@@ -341,12 +341,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352644
+# inventory_python = 352645
 # inventory_cpp = 264
 # inventory_measured = 223731
-# inventory_unmeasured = 129177
+# inventory_unmeasured = 129178
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40616
+# inventory_pr_python = 40617
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -233057,6 +233057,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_source_closur
 UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_source_closure.py::test_out_of_range_relation_refuses_before_any_dependent_write[window]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_source_closure.py::test_wyckoff_letter_change_renews_completed_coordinates[stored]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_source_closure.py::test_wyckoff_letter_change_renews_completed_coordinates[window]
+UNMEASURED:Seq 38 forbids builds and the checkout has no compiled edi Python extension.	tests/integration/py/test_constraint_transitions.py::test_adapter_python_save_keeps_three_uncertainty_states
 UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_transitions.py::test_declaration_only_change_renews_held_computed_category[data]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_transitions.py::test_declaration_only_change_renews_held_computed_category[refln]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_transitions.py::test_invalid_alias_save_refuses_before_disk_publication[alias-only-dangling]

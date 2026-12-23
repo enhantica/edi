@@ -303,24 +303,28 @@ TestCase {
         checkGaussianFinding(widthControls(before.folder));
     }
 
-    function zeroLorentzWitness(fittedZero, scan) {
+    function zeroLorentzWitness(fittedZero, scan, fittedGaussian = !fittedZero, pawley = false) {
         const folder = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"));
         const phase = SettingsProof.text(folder, "structures/phase.edi")
             .replace(/(_cell\.length_[abc] )4\.1/g, (_, key) => key + "2");
-        verify(SettingsProof.write(folder, "structures/phase.edi", phase),
+        verify(SettingsProof.write(folder, "structures/phase.edi",
+                                   phase + (pawley ? "\n_structure.calc_method pawley\n" : "")),
                "The cubic two-angstrom witness gives one shell in the authored TOF range");
         const path = "experiments/bank.edi";
         const model = "data_bank\n_edi.schema_version 3\n_calculator.type crysta\n_experiment_type.sample_form powder\n" +
             "_experiment_type.radiation_probe neutron\n_experiment_type.scattering_type bragg\n" +
             "_experiment_type.beam_mode \"time-of-flight\"\n_peak_profile.function tof_pseudo_voigt\n" +
             "_peak_profile.cutoff_widths 8\n_instrument_profile.broad_gauss_sigma_0 " +
-            (fittedZero ? "25" : "25()") + "\n_instrument_profile.broad_gauss_sigma_1 0\n" +
+            (fittedGaussian ? "25()" : "25") + "\n_instrument_profile.broad_gauss_sigma_1 0\n" +
             "_instrument_profile.broad_gauss_sigma_2 0\n_instrument_profile.broad_lorentz_gamma_0 " +
             (fittedZero ? "0()" : "0") + "\n_instrument.calib_d_to_tof_offset 0\n" +
             "_instrument.calib_d_to_tof_linear 1000\n_instrument.calib_d_to_tof_quadratic 0\n" +
             "_instrument.setup_twotheta_bank 90\n_background.type polynomial\n_background.origin 2000\n" +
             "loop_\n_background.id\n_background.order\n_background.coef\nc0 0 0\n" +
             "loop_\n_linked_structure.structure_id\n_linked_structure.scale\nphase 1\n" +
+            (pawley ? "loop_\n_extracted_intensity.structure_id\n_extracted_intensity.index_h\n" +
+                      "_extracted_intensity.index_k\n_extracted_intensity.index_l\n" +
+                      "_extracted_intensity.f_squared\nphase 1 0 0 1\n" : "") +
             "loop_\n_data.time_of_flight\n_data.intensity_meas\n_data.intensity_meas_su\n";
         const grid = Array.from({length: 21}, (_, row) => 1990 + row);
         verify(SettingsProof.write(folder, path, model + grid.map(x => x + " 0 1").join("\n") + "\n"),
@@ -359,6 +363,80 @@ TestCase {
         verify(String(witness.w.color) !== String(Style.Colors.red), "The positive Gaussian remains unmarked " + where);
     }
 
+    // Review 13 F4: neither a fixed earlier candidate nor extracted intensities
+    // identify the ordinary parameters varied by the held result.
+    function test_exact_zero_refit_keeps_its_width_verdict_data() {
+        return [{tag: "from-solution", pawley: false}, {tag: "with-pawley-extraction", pawley: true}];
+    }
+
+    function test_exact_zero_refit_keeps_its_width_verdict(data) {
+        const names = ["broad_lorentz_gamma_0", "broad_gauss_sigma_0"];
+        const folder = zeroLorentzWitness(true, false, true, data.pawley);
+        verify(Session.openProject(folder), "The authored matched-reflection input opens for the two fits");
+        let witness = widthControls(folder, names);
+        verify(witness.u.item.free && witness.w.item.free, "The first fit varies both width candidates");
+        waitForWidthFit(witness.project);
+        verify(["success", "noStep", "maxIterations"].includes(witness.project.fit.outcome),
+               "The first fit leaves an adopted solution for the refit");
+        checkLorentzFinding(witness, true, "at the first exact solution");
+        witness.w.item.free = false;
+        tryVerify(() => witness.project.readyForEdit() && !witness.w.item.free && witness.u.item.free, 10000,
+                  "The Gaussian candidate is fixed before only the Lorentzian ordinary term is refitted");
+        compare(witness.u.item.value, 0, "The refit actually starts at the authored zero boundary");
+        waitForWidthFit(witness.project);
+        verify(["success", "noStep", "maxIterations"].includes(witness.project.fit.outcome),
+               "The refit from the existing solution publishes a completed result");
+        checkLorentzFinding(witness, true, "after the refit with the other candidate fixed");
+        witness.u.item.free = false;
+        tryVerify(() => witness.project.readyForEdit(), 10000, "The next-fit hold settles without refitting");
+        let saveRequested = false;
+        tryVerify(() => {
+            if (!saveRequested)
+                saveRequested = Session.save() || !/while a fit is being finished|still being published/i.test(Session.lastError);
+            return saveRequested && !witness.project.modified &&
+                fitRecord(folder).includes("_fit_result.result_kind");
+        }, 15000, "The later Free choice and actual second fit reach the ordinary saved file");
+        const analysis = SettingsProof.text(folder, "analysis/analysis.edi");
+        const memberLoop = analysis.split(/\n(?:\s*\n)+/).find(block =>
+            /^_fit_result_parameter\.id$/m.test(block));
+        verify(memberLoop, "The solver's varied identities are filed separately from the Undo start rows");
+        verify(memberLoop.split("\n").some(row => /\bbroad_lorentz_gamma_0\b/.test(row) &&
+            Number(row.trim().split(/\s+/)[1]) === 0),
+               "The last fit declares its Lorentzian member even though it ends at its start");
+        verify(!/\bbroad_gauss_sigma_0\b/.test(memberLoop),
+               "The fixed second candidate is absent from the last fit's member list");
+        if (data.pawley)
+            verify(/_extracted_intensity\.f_squared/.test(SettingsProof.text(folder, "experiments/bank.edi")),
+                   "The Pawley route keeps extracted intensity rows in the saved bank");
+        checkLorentzFinding(witness, true, "after saving the refit with both next-fit boxes fixed");
+        Session.closeProject();
+        verify(Session.openProject(folder), "The ordinary reader reopens the refit and its chosen Free flags");
+        witness = widthControls(folder, names);
+        verify(!witness.u.item.free && !witness.w.item.free, "Neither next-fit box can explain the reopened mark");
+        checkLorentzFinding(witness, true, "after reopening the exact-zero refit");
+    }
+
+    function test_old_zero_width_project_explains_the_missing_fit_members() {
+        const names = ["broad_lorentz_gamma_0", "broad_gauss_sigma_0"];
+        const folder = zeroLorentzWitness(false, false);
+        const file = "analysis/analysis.edi";
+        const legacy = "_edi.schema_version 3\n_fitting_mode.type single\n" +
+            "_fit_result.result_kind deterministic\n_fit_result.success true\n" +
+            "_fit_result.n_parameters 1\n_fit_result.n_free_parameters 1\n" +
+            "_fit_result.covariance_available false\nloop_\n_fit_parameter.id\n" +
+            "_fit_parameter.start_value\n_fit_parameter.start_uncertainty\n_fit_parameter.start_tied\n" +
+            "bank.broad_lorentz_gamma_0 0 . .\n";
+        verify(SettingsProof.write(folder, file, legacy), "An authored old fit has a plausible start row and no member list");
+        verify(Session.openProject(folder), "The ordinary reader can reopen the old project without its fit members");
+        const witness = widthControls(folder, names);
+        verify(!witness.u.item.free && !witness.u.item.hasUncertainty && !witness.u.item.suUndefined,
+               "The old bare fixed width gains neither a numerical uncertainty nor a fitted-unknown label");
+        checkLorentzFinding(witness, false, "when the old fit cannot say if it varied that zero width");
+        tryVerify(() => Probe.rows(Session.loadWarnings).filter(entry =>
+            /does not record.*(?:varied|fitted)/i.test(entry.message) && /new fit/i.test(entry.message)).length === 1,
+                  6000, "One visible Messages entry explains what the old fit cannot establish and how a new fit supplies it");
+    }
+
     function test_held_zero_width_is_independent_of_the_next_free_box_data() {
         const cases = [];
         for (const scan of [false, true])
@@ -392,12 +470,22 @@ TestCase {
             tryVerify(() => {
                 if (!requested && witness.project.readyForEdit())
                     requested = Session.save() || !/while a fit is being finished/i.test(Session.lastError);
-                return requested && fitRecord(folder).includes("_fit_parameter.id") && witness.project.readyForEdit();
-            }, 15000, "The fitted member list reaches disk before changing the next Free selection");
+                return requested && fitRecord(folder).includes("_fit_result_parameter.id") && witness.project.readyForEdit();
+            }, 15000, "The solver's fitted member loop reaches disk independently of the Undo start rows");
         }
-        const membership = data.scan ? SettingsProof.text(folder, "analysis/results.csv").split("\n")[0]
-                                    : fitRecord(folder);
-        compare(/\bbroad_lorentz_gamma_0\b/.test(membership), data.fitted,
+        let varied;
+        if (data.scan) {
+            const [header, row] = SettingsProof.text(folder, "analysis/results.csv").trim().split("\n");
+            verify(header && row, "The scan result includes the header and its one actual point row");
+            const column = header.split(",").findIndex(name => /\bbroad_lorentz_gamma_0\.uncertainty$/.test(name));
+            varied = column >= 0 && (row.split(",")[column] ?? "") !== "";
+        } else {
+            const membership = fitRecord(folder).split(/\n(?:\s*\n)+/).find(block =>
+                /^_fit_result_parameter\.id$/m.test(block));
+            verify(membership, "The ordinary result provides a member loop before the next-fit choice changes");
+            varied = /\bbroad_lorentz_gamma_0\b/.test(membership);
+        }
+        compare(varied, data.fitted,
                 "The saved fit or point row proves whether the held fit varied the zero Lorentzian");
         checkLorentzFinding(witness, data.fitted, "before changing Free");
         const popup = Ui.parameterPopup(test, witness.u);

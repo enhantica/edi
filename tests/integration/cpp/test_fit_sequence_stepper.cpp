@@ -374,6 +374,37 @@ phase 1
         CHECK_MESSAGE(
             marked == (scenario != "pure"),
             "ADR-0152 judges the stage at the same Gaussian and exact-zero boundary as plain Fit");
+        if (scenario == "pure") {
+            // Review 13 F4: the adopted last stage can leave a varied member
+            // at its exact start, where the difference-only Undo rows omit it.
+            const auto& outcome = run.finish(project);
+            REQUIRE_MESSAGE(outcome.status == "completed",
+                            "The physical Gaussian stage completes and is actually adopted");
+            auto parameters = edi::parameter_entries(project);
+            const auto sigma = find_parameter(parameters, sigmaPath);
+            REQUIRE_MESSAGE(sigma != parameters.end(), "The adopted stage exposes its Gaussian coordinate");
+            CHECK_MESSAGE(sigma->parameter->value.get() == 25.0,
+                          "The matched observations leave the varied Gaussian at its exact authored start");
+            CHECK_MESSAGE(edi::fit_width_check(project).empty(),
+                          "An adopted Gaussian stage does not mark its fixed zero Lorentzian");
+            const Example scratch(false);
+            const auto folder = scratch.directory / "adopted";
+            edi::save_project(project, folder.string());
+            std::ifstream input_file(folder / "analysis/analysis.edi");
+            const std::string saved{std::istreambuf_iterator<char>{input_file}, {}};
+            const auto header = saved.find("_fit_result_parameter.id");
+            REQUIRE_MESSAGE(header != std::string::npos,
+                            "The staged result persists its member identities independently of Undo");
+            const auto end = saved.find("\n\n", header);
+            const auto members = saved.substr(header, end == std::string::npos ? end : end - header);
+            CHECK_MESSAGE(members.find("broad_gauss_sigma_0") != std::string::npos,
+                          "The exact-start Gaussian remains a recorded member of the adopted final stage");
+            CHECK_MESSAGE(members.find("broad_lorentz_gamma_0") == std::string::npos,
+                          "The final staged member list excludes the fixed Lorentzian");
+            auto reopened = edi::load_project(folder.string());
+            CHECK_MESSAGE(edi::fit_width_check(reopened).empty(),
+                          "The reopened adopted Gaussian still has no false width verdict");
+        }
     }
 
     // Review 10 F4 and the 11:46 decision: only (100) has a free Lorentzian term.

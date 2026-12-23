@@ -14,6 +14,72 @@ MATERIALIZE = runpy.run_path(str(ROOT / 'tests/fixtures/constraint_expressions/p
 ALIASES = [('a', 'phase.atom_site.A.adp_iso'), ('b', 'phase.atom_site.B.adp_iso')]
 
 
+def test_adapter_python_save_keeps_three_uncertainty_states(tmp_path):
+    offset_alias = ('offset', 'bank.instrument.calib_twotheta_offset')
+    width_alias = ('width', 'bank.instrument_profile.broad_gauss_w')
+    root = MATERIALIZE(
+        tmp_path / 'input',
+        [*ALIASES, offset_alias, width_alias],
+        ['b = 2*a + 1', 'offset = width/10'],
+    )
+    structure = root / 'structures/phase.edi'
+    text = structure.read_text()
+    assert '0.7 0.3' in text and '0.3 0.8' in text, (
+        'The authored atomic rows expose the independent A and constrained B to the reader'
+    )
+    structure.write_text(text.replace('0.7 0.3', '0.7 0.3(0)').replace('0.3 0.8', '0.3 1.6(0)'))
+    experiment = root / 'experiments/bank.edi'
+    measured = experiment.read_text()
+    assert '_peak.broad_gauss_w 0.15' in measured, (
+        'The measured fixture has the fixed bank width that becomes the explicitly unknown source'
+    )
+    experiment.write_text(
+        measured.replace('_peak.broad_gauss_w 0.15', '_peak.broad_gauss_w 0.3()').replace(
+            '_instrument.calib_twotheta_offset 0', '_instrument.calib_twotheta_offset 0.03()'
+        )
+    )
+    analysis = root / 'analysis/analysis.edi'
+    with analysis.open('a') as output:
+        output.write(
+            '\n_fit_result.result_kind deterministic\n_fit_result.success true\n'
+            '_fit_result.n_parameters 2\n_fit_result.n_free_parameters 2\n'
+            '_fit_result.covariance_available true\nloop_\n'
+            '_fit_result_parameter.id\n_fit_result_parameter.value\n_fit_result_parameter.uncertainty\n'
+            'phase.atom_site.A.adp_iso 0.3 0\n'
+            'bank.instrument_profile.broad_gauss_w 0.3 ?\n'
+        )
+    project = engine.Project.load(root)
+
+    def assert_states(held):
+        zero = held.structure.atom_sites[1].adp_iso
+        unknown = held.experiment.instrument.calib_twotheta_offset
+        untouched = held.structure.cell.length_b
+        assert zero.user_constrained and zero.value == pytest.approx(1.6), (
+            'The one-input structure relation really writes 2(0.3)+1 to its target'
+        )
+        assert unknown.user_constrained and unknown.value == pytest.approx(0.03), (
+            'The one-input instrument relation really writes the authored width divided by ten'
+        )
+        assert (getattr(zero, 'uncertainty_state', None), zero.uncertainty) == ('known', 0), (
+            'The adapter and Python preserve a constrained known-zero uncertainty'
+        )
+        assert (unknown.uncertainty_state, unknown.uncertainty) == ('unknown', None), (
+            'The adapter and Python preserve a constrained unknown as a separate state'
+        )
+        assert untouched.uncertainty_state == 'none', (
+            'The same calculation cannot turn an unfitted independent length into a known zero'
+        )
+
+    project.analysis.calculate()
+    assert_states(project)
+    target = tmp_path / 'saved'
+    project.save_as(target)
+    assert_states(project)
+    reopened = engine.Project.load(target)
+    reopened.analysis.calculate()
+    assert_states(reopened)
+
+
 @pytest.mark.parametrize('category', ['data', 'refln'])
 def test_declaration_only_change_renews_held_computed_category(tmp_path, category):
     project = engine.Project.load(MATERIALIZE(tmp_path / 'input', ALIASES, ['b = 2*a + 1']))
