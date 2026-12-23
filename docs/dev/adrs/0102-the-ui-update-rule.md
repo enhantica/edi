@@ -84,7 +84,8 @@ instances.
    scan's other readers are separate and bounded the same way: the selected dataset is read for its own pattern; a
    list of the experiments reads the scan values of the rows it shows, only while it is shown; the template's values
    are read for the template alone. A desk check counts the file reads per scenario: none while every scan view is
-   hidden, and on a Map zoom only the newly demanded rows.
+   hidden, and on a Map zoom only the newly demanded rows. A file that cannot be read leaves its row empty and counted
+   as such, also where an earlier read of it was drawn, and is read again when a view next asks for it.
 
 **The budget (rules R1-R4, the owner's numbers of 2026-11-23).**
 

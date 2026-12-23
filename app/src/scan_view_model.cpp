@@ -37,9 +37,14 @@ constexpr std::size_t kBatch = 8;
 // Map, after which each view asks for what it shows.
 constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
 
-// What every series row together may hold, in bytes (edi ADR-0089 point 5): a row keeps a summary of its pattern, never
-// the pattern itself, at a resolution the series' size leaves room for.
-constexpr std::size_t kSeriesBudget = std::size_t{64} << 20;
+// What a series row takes of the budget of all of them (edi ADR-0089 point 5), in bytes: a row keeps a summary of its
+// pattern, never the pattern itself, at a resolution the series' size leaves room for.
+std::size_t held_bytes(const ScanViewModel::Pattern& pattern) {
+    return (pattern.x.capacity() + pattern.intensity.capacity() + pattern.shown.capacity() + pattern.background.capacity()) *
+               sizeof(double) +
+           pattern.out.capacity() + pattern.breaks.capacity() +
+           (pattern.excluded.capacity() + pattern.excluded_shown.capacity()) * sizeof(std::pair<double, double>);
+}
 
 // A series row's pattern on d as the lowest and highest intensity of each of `buckets` buckets spaced evenly in log d
 // (the same relative resolution over the whole range, so a peak at small d stays as sharp as one at large d), in the
@@ -91,6 +96,10 @@ void summarise_series_row(edi::SeriesRowPattern& row, std::size_t buckets) {
     kept.erase(std::unique(kept.begin(), kept.end()), kept.end());
     edi::SeriesRowPattern reduced;
     reduced.excluded = std::move(row.excluded);
+    reduced.d.reserve(kept.size());
+    reduced.intensity.reserve(kept.size());
+    reduced.out.reserve(kept.size());
+    reduced.breaks.reserve(kept.size());
     std::size_t next = 0;
     char broken = 0;  // whether a break came since the last fitted point kept
     for (const std::size_t i : kept) {
@@ -600,6 +609,7 @@ void ScanViewModel::resetReads() {
     state_.assign(units(), State::Unread);
     value_seen_.assign(units(), false);
     value_reading_.assign(units(), false);
+    failures_.clear();
     requests_.clear();
     queue_.clear();
     reading_ = false;
@@ -615,13 +625,87 @@ void ScanViewModel::request(const void* who, std::vector<std::size_t> datasets) 
     if (datasets.empty() ? at == requests_.end() : at != requests_.end() && at->second == datasets) {
         return;
     }
+    std::vector<std::size_t> before = at == requests_.end() ? std::vector<std::size_t>() : at->second;
     if (datasets.empty()) {
         requests_.erase(at);
     } else {
         requests_[who] = std::move(datasets);
+        std::sort(before.begin(), before.end());
+        readAgain(requests_[who], before);
     }
     placeRange();
     plan_.start();
+}
+
+void ScanViewModel::readAgain(const std::vector<std::size_t>& datasets, const std::vector<std::size_t>& before) {
+    const std::size_t share = series_budget_ / static_cast<std::size_t>(std::max(1, demandSize()));
+    bool again = false, failure = false;
+    for (const std::size_t unit : datasets) {
+        if (unit >= state_.size() || state_[unit] != State::Read) continue;
+        const bool failed = failures_.contains(unit) && !std::binary_search(before.begin(), before.end(), unit);
+        if (!failed && !(patterns_[unit].share > 0 && share / 2 >= patterns_[unit].share)) continue;
+        if (failed) failures_.erase(unit);
+        failure = failure || failed;
+        state_[unit] = State::Unread;
+        --loaded_;
+        again = true;
+    }
+    if (failure) publishFailures();
+    if (again) emit loadedChanged();
+}
+
+void ScanViewModel::publishFailures() {
+    publish(failed_, static_cast<int>(failures_.size()), &ScanViewModel::failedChanged);
+    publish(error_, failures_.empty() ? QString() : failures_.begin()->second, &ScanViewModel::errorChanged);
+}
+
+std::size_t ScanViewModel::seriesBytes() const {
+    std::size_t bytes = 0;
+    for (const Pattern& pattern : patterns_) bytes += held_bytes(pattern);
+    return bytes;
+}
+
+void ScanViewModel::boundSeries() {
+    std::size_t bytes = seriesBytes();
+    if (bytes <= series_budget_) return;
+    std::set<std::size_t> asked;
+    for (const auto& [who, datasets] : requests_) asked.insert(datasets.begin(), datasets.end());
+    std::vector<std::size_t> idle;
+    for (std::size_t unit = 0; unit < patterns_.size(); ++unit)
+        if (!asked.contains(unit) && held_bytes(patterns_[unit]) > 0) idle.push_back(unit);
+    std::sort(idle.begin(), idle.end(),
+              [this](std::size_t a, std::size_t b) { return patterns_[a].generation < patterns_[b].generation; });
+    for (const std::size_t unit : idle) {
+        if (bytes <= series_budget_) return;
+        bytes -= held_bytes(patterns_[unit]);
+        patterns_[unit] = Pattern{};
+        if (state_[unit] == State::Read) {
+            state_[unit] = State::Unread;
+            --loaded_;
+        }
+    }
+    if (bytes <= series_budget_) return;
+    const std::size_t share = series_budget_ / std::max<std::size_t>(1, asked.size());
+    for (const std::size_t unit : asked) {
+        if (unit >= patterns_.size()) continue;
+        Pattern& pattern = patterns_[unit];
+        const std::size_t held = held_bytes(pattern);
+        if (held <= share || pattern.excluded.empty()) continue;
+        auto& ranges = pattern.excluded;
+        // Each is held twice: on d and on the axis shown.
+        const std::size_t each = 2 * sizeof(ranges.front());
+        const std::size_t points =
+            held - (pattern.excluded.capacity() + pattern.excluded_shown.capacity()) * sizeof(ranges.front());
+        const std::size_t kept = std::min(ranges.size(), share > points ? (share - points) / each : 0);
+        std::nth_element(ranges.begin(), ranges.begin() + static_cast<std::ptrdiff_t>(kept), ranges.end(),
+                         [](const auto& a, const auto& b) { return a.second - a.first > b.second - b.first; });
+        ranges.resize(kept);
+        ranges.shrink_to_fit();
+        std::sort(ranges.begin(), ranges.end());
+        pattern.share = share;
+        placePattern(pattern);
+        pattern.excluded_shown.shrink_to_fit();
+    }
 }
 
 std::atomic<long long>& scanFileReads() {
@@ -788,7 +872,7 @@ void ScanViewModel::readNext() {
     run_in_background([self, generation, stop, chosen_units, batch = std::move(batch), source = source_, directory = directory_,
                        mode = mode_, known = known_, serving = serving_, values = has_values_, datasets = datasets_, index, rule = rule_,
                        chosen = rows_experiment_, by_bank,
-                       at_point] {
+                       at_point, budget = series_budget_] {
         std::vector<Read> done;
         const edi::nexus::ServingScope pin(serving.first, serving.second);  // the project's own series registration
         for (std::size_t k = 0; k < batch.size(); ++k) {
@@ -825,8 +909,13 @@ void ScanViewModel::readNext() {
                     // in one more.
                     const std::size_t rows = std::max<std::size_t>(1, by_bank ? datasets->experiments.size() : datasets->files.size());
                     const std::size_t kept = std::find(row.out.begin(), row.out.end(), 1) == row.out.end() ? 2 : 4;
-                    const std::size_t buckets = std::clamp<std::size_t>(kSeriesBudget / (rows * kept * 5 * sizeof(double)), 64, 4096);
+                    const std::size_t buckets = std::clamp<std::size_t>(budget / (rows * kept * 5 * sizeof(double)), 64, 4096);
                     summarise_series_row(row, buckets);
+                    row.d.shrink_to_fit();
+                    row.intensity.shrink_to_fit();
+                    row.out.shrink_to_fit();
+                    row.breaks.shrink_to_fit();
+                    row.excluded.shrink_to_fit();
                     read.x = std::move(row.d);
                     read.intensity = std::move(row.intensity);
                     read.out = std::move(row.out);
@@ -914,16 +1003,18 @@ void ScanViewModel::deliver(const std::vector<Unit>& units, std::vector<Read>& d
         state_[dataset] = State::Read;
         ++loaded_;
         if (!read.error.isEmpty()) {
-            if (error_.isEmpty()) {
-                publish(error_, read.error, &ScanViewModel::errorChanged);
-            }
-            publish(failed_, failed_ + 1, &ScanViewModel::failedChanged);
+            // Nothing read before stands for it: that can be of regions edited since. It is read when next asked for.
+            patterns_[dataset] = Pattern{};
+            placePattern(patterns_[dataset]);
+            failures_[dataset] = read.error;
+            publishFailures();
             continue;
         }
         if (!read.value_problem.isEmpty() && value_problem_.isEmpty()) {
             value_problem_ = read.value_problem;
         }
         Pattern& pattern = patterns_[dataset];
+        pattern.share = 0;
         pattern.x = std::move(read.x);
         pattern.intensity = std::move(read.intensity);
         // A series' point is read on d: its x is its d (placePattern takes it as such, with no copy), with what its banks
@@ -952,6 +1043,7 @@ void ScanViewModel::deliver(const std::vector<Unit>& units, std::vector<Read>& d
         if (state_[units[i].index] == State::Reading) state_[units[i].index] = State::Unread;
         if (units[i].value_only) value_reading_[units[i].index] = false;
     }
+    if (series_) boundSeries();
     placeRange();
     if (series_) publishBackground();
     planReads();
@@ -1148,8 +1240,8 @@ bool ScanViewModel::rereadEditedSeries(const edi::Project* project) {
         if (state == State::Read) --loaded_;
         if (state == State::Read || state == State::Reading) state = State::Unread;
     }
-    publish(failed_, 0, &ScanViewModel::failedChanged);
-    publish(error_, QString(), &ScanViewModel::errorChanged);
+    failures_.clear();
+    publishFailures();
     emit loadedChanged();
     if (started_) {
         planReads();

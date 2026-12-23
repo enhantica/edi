@@ -324,7 +324,7 @@ std::string copy_gsas_point(const std::string& from, const std::string& director
 SequentialExtractRule temperature_rule(const std::string& id);
 
 /// After measured data replaced `before` in `experiment`: the scales and the background follow when the new intensities
-/// are per µs and the old ones were FullProf's, per ms (ADR-0096), as the measured points of both tell. Returns whether
+/// are per µs and the old ones were FullProf's, per ms (ADR-0096), as the channels both measured tell. Returns whether
 /// they did.
 bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& before);
 

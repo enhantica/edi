@@ -127,7 +127,9 @@ asked for the same views for a joint fit, where the WISH banks line up on the d 
    toolbars too, with the same app setting, so the three charts switch together (the owner, 2026-10-22; the setting is
    `Charts/includedOnly`): on, x runs from the first to the last point
    outside every excluded region and the points inside them are not drawn, which leaves their tint as empty gaps, the
-   pattern chart's tint on the Map too; off, the full range with the marks. The colours and the Map's switches are app
+   pattern chart's tint on the Map too; off, the full range with the marks. A break prevents Stacked lines and Map
+   interpolation from crossing an excluded interval. A break pixel with no fitted sample stays empty. A fitted sample
+   in that pixel is drawn at its own intensity. The colours and the Map's switches are app
    settings (ADR-0031 §7, `ScanViews`, with the Map's smooth or stepped choice).
    The x axis takes as many ticks as its widest label leaves room for, so long values such as TOF never run into
    each other. Every axis's tick labels and titles, and the colour bar's, take the app's label font and size, as the pattern

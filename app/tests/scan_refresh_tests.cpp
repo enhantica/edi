@@ -217,8 +217,9 @@ class ScanRefreshTests : public QObject {
                                          edi::ProjectLoadMode::Construction);
         auto& experiment = *project.experiments.front();
         experiment.excluded_regions.clear();
-        std::vector<double> x = experiment.data->axis(), y = experiment.data->intensity_meas.get(),
-                            su = experiment.data->intensity_meas_su.get();
+        const auto& loaded = experiment.data;
+        if (!loaded) QFAIL("the example has data");
+        std::vector<double> x = loaded->axis(), y = loaded->intensity_meas.get(), su = loaded->intensity_meas_su.get();
         x.insert(x.begin(), {-20.0, -10.0, 0.0});
         y.insert(y.begin(), 3, 9.0e4);
         su.insert(su.begin(), 3, 0.0);
@@ -244,6 +245,86 @@ class ScanRefreshTests : public QObject {
             QVERIFY2(first == model.xMin() || first == model.xMax(), axis);
         }
         QVERIFY(model.patterns()[0].excluded_shown.empty());
+    }
+
+    // A file that cannot be read after an edit leaves no earlier row standing, and is read when next asked for.
+    void failedRereadEmptiesTheRowUntilItIsAskedForAgain() {
+        const QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const std::string copy = folder.filePath(QStringLiteral("project")).toStdString();
+        std::filesystem::copy(kSeries, copy, std::filesystem::copy_options::recursive);
+        auto project = seriesOfBanks(copy);
+        edi_app::ScanSession session(nullptr);
+        QVERIFY2(session.load(project).isEmpty(), "the series must load");
+        edi_app::ScanViewModel model(nullptr);
+        show(model, session, project);
+        const auto points = model.patterns()[0].x.size();
+        QVERIFY(points > 0);
+        const auto file = std::filesystem::path(session.datasets().directory) / session.datasets().point_files[0][0];
+        const auto away = std::filesystem::path(file.string() + ".away");
+        std::filesystem::rename(file, away);
+        project.experiments[0]->excluded_regions.push_back(edi::ExcludedRegion(20000, 40000));
+        model.followRegions(&project);
+        QTRY_COMPARE_WITH_TIMEOUT(model.failed(), 1, 10000);
+        QVERIFY(model.patterns()[0].x.empty() && model.patterns()[0].excluded_shown.empty());
+        QVERIFY(!model.error().isEmpty());
+        std::filesystem::rename(away, file);
+        model.request(this, {});
+        model.request(this, {0});
+        QTRY_VERIFY_WITH_TIMEOUT(model.failed() == 0 && !model.patterns()[0].x.empty(), 10000);
+        QCOMPARE(model.loaded(), 1);
+        QVERIFY(model.error().isEmpty());
+        QVERIFY(std::count(model.patterns()[0].out.begin(), model.patterns()[0].out.end(), 1) > 0);
+    }
+
+    // Rows with many excluded ranges stay within the budget: the ones no view asks for go first and come back, and a
+    // shown row gives up its narrowest ranges but no break.
+    void seriesRowsStayWithinTheirBudget() {
+        auto project = seriesOfBanks();
+        auto& regions = project.experiments[0]->excluded_regions;
+        regions.clear();
+        const auto& loaded = project.experiments[0]->data;
+        if (!loaded) QFAIL("the example has data");
+        const std::vector<double> x = loaded->axis();
+        // One of every four points of the first half for itself, and one wide range.
+        for (std::size_t i = 5; i + 5 < x.size() / 2; i += 4) regions.push_back(edi::ExcludedRegion(x[i], x[i]));
+        regions.push_back(edi::ExcludedRegion(x[x.size() * 3 / 4], x[x.size() * 4 / 5]));
+        edi_app::ScanSession session(nullptr);
+        QVERIFY2(session.load(project).isEmpty(), "the series must load");
+        QVERIFY(session.datasets().files.size() >= 3);
+        edi_app::ScanViewModel model(nullptr);
+        // Room for one row with all of its ranges, not for two.
+        constexpr std::size_t budget = 40000;
+        model.setSeriesBudget(budget);
+        show(model, session, project);
+        model.setRowsExperiment(0);
+        const auto ask = [&](const std::vector<std::size_t>& rows) {
+            model.request(this, rows);
+            QTRY_VERIFY_WITH_TIMEOUT(model.unreadDemanded() == 0 && model.pending() == 0, 10000);
+            for (const std::size_t row : rows) QVERIFY(!model.patterns()[row].x.empty());
+            QVERIFY2(model.seriesBytes() <= budget, qPrintable(QString::number(model.seriesBytes())));
+        };
+        const auto breaks = [&] {
+            return std::count(model.patterns()[0].breaks.begin(), model.patterns()[0].breaks.end(), 1);
+        };
+        ask({0});
+        const auto whole = model.patterns()[0].excluded;
+        const auto parted = breaks();
+        QVERIFY(whole.size() > 400 && parted > 40);
+        ask({1});
+        QVERIFY(model.patterns()[0].x.empty());
+        ask({0});
+        QCOMPARE(model.patterns()[0].excluded, whole);
+        ask({0, 1});
+        const auto& less = model.patterns()[0].excluded;
+        QVERIFY(!less.empty() && less.size() < whole.size());
+        const auto widest = *std::max_element(whole.begin(), whole.end(), [](const auto& a, const auto& b) {
+            return a.second - a.first < b.second - b.first;
+        });
+        QVERIFY(std::find(less.begin(), less.end(), widest) != less.end());
+        QCOMPARE(breaks(), parted);
+        ask({0});
+        QCOMPARE(model.patterns()[0].excluded, whole);
     }
 
     // Every bank of a series point in one row: each point is left out by its own bank's regions, and thinning a long row,
@@ -318,7 +399,9 @@ class ScanRefreshTests : public QObject {
         auto project = seriesOfBanks();
         for (const std::size_t bank : {0U, 2U, 3U, 4U})
             project.experiments[bank]->excluded_regions.push_back(edi::ExcludedRegion(0, 1.0e9));
-        const std::vector<double> x = project.experiments[1]->data->axis();
+        const auto& loaded = project.experiments[1]->data;
+        if (!loaded) QFAIL("the example has data");
+        const std::vector<double> x = loaded->axis();
         const double between = 0.5 * (x[x.size() / 2] + x[x.size() / 2 + 1]);
         const std::size_t third = x.size() / 3;
         // Every point of the bank that its file measured.
@@ -369,34 +452,46 @@ class ScanRefreshTests : public QObject {
 
     // Counts beside an uncertainty of zero neither change the unit of the scale and background nor hide a change of it.
     void unmeasuredCountsDoNotDecideTheIntensityUnit() {
-        const auto follows = [](const std::vector<double>& held, const std::vector<double>& loaded, double& scale) {
-            const auto data = [](const std::vector<double>& y) {
+        const std::vector<double> all{1, 1, 1, 1, 1}, dead{1, 0, 1, 1, 1};
+        const auto follows = [](const std::vector<double>& held, const std::vector<double>& held_su,
+                                const std::vector<double>& loaded, const std::vector<double>& loaded_su, double& scale) {
+            const auto data = [](const std::vector<double>& y, const std::vector<double>& su) {
                 edi::PdDataBase out;
-                out.time_of_flight = std::vector<double>{1000, 2000, 3000};
+                out.time_of_flight = std::vector<double>{1000, 2000, 3000, 4000, 5000};
                 out.intensity_meas = y;
-                out.intensity_meas_su = std::vector<double>{1, 0, 1};
+                out.intensity_meas_su = su;
                 return out;
             };
             auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project",
                                              edi::ProjectLoadMode::Construction);
             auto& experiment = *project.experiments.front();
             const double before = experiment.linked_structures.front()->scale.value.get();
-            experiment.data = data(loaded);
-            const bool changed = edi::follow_intensity_unit(experiment, data(held));
+            experiment.data = data(loaded, loaded_su);
+            const bool changed = edi::follow_intensity_unit(experiment, data(held, held_su));
             scale = experiment.linked_structures.front()->scale.value.get() / before;
             return changed;
         };
         double scale = 0.0;
-        QVERIFY(!follows({1, 1999, 1}, {1, 1, 1}, scale));
+        QVERIFY(!follows({1, 1999, 1, 1, 1}, dead, {1, 1, 1, 1, 1}, dead, scale));
         QCOMPARE(scale, 1.0);
-        QVERIFY(follows({1000, 1, 1000}, {1, 1.0e6, 1}, scale));
+        // A peak that only one of the files measured, whichever it is.
+        QVERIFY(!follows({1, 3999, 1, 1, 1}, all, {1, 3999, 1, 1, 1}, dead, scale));
+        QVERIFY(!follows({1, 3999, 1, 1, 1}, dead, {1, 3999, 1, 1, 1}, all, scale));
+        QCOMPARE(scale, 1.0);
+        // Also with no two neighbouring channels measured.
+        const std::vector<double> apart{1, 0, 1, 0, 1};
+        QVERIFY(!follows({1, 1999, 1, 1999, 1}, apart, {1, 1, 1, 1, 1}, apart, scale));
+        QCOMPARE(scale, 1.0);
+        QVERIFY(follows({1000, 1, 1000, 1, 1000}, apart, {1, 1.0e6, 1, 1.0e6, 1}, apart, scale));
+        QCOMPARE(scale, 1.0 / 1000.0);
+        QVERIFY(follows({1000, 1, 1000, 1000, 1000}, dead, {1, 1.0e6, 1, 1, 1}, all, scale));
         QCOMPARE(scale, 1.0 / 1000.0);
     }
 
    private:
-    static edi::Project seriesOfBanks() {
-        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project",
-                                         edi::ProjectLoadMode::Construction);
+    static constexpr const char* kSeries = EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project";
+    static edi::Project seriesOfBanks(const std::string& path = kSeries) {
+        auto project = edi::load_project(path, edi::ProjectLoadMode::Construction);
         for (const auto& experiment : project.experiments) experiment->excluded_regions.clear();
         return project;
     }

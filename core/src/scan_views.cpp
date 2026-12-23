@@ -310,17 +310,19 @@ std::vector<float> scan_pixel_values(std::span<const double> x, std::span<const 
             out[static_cast<std::size_t>(c)] = static_cast<float>(ya + (yb - ya) * (centre - xa) / (xb - xa));
         }
     }
-    // A point whose column no segment coloured colours it itself. Beside a break it does so also where the segment past
-    // the break holds the column's centre and is lower: a break takes no point away.
+    // A point whose column no segment coloured colours it itself. Beside a break it does so in any case, at its own
+    // intensity, the highest of several: a break takes no point away.
     const auto drawn = [&](std::size_t i) { return std::isfinite(x[i]) && std::isfinite(intensity[i]); };
+    std::vector<char> own(columns, 0);  // 1 where a point beside a break coloured the column
     for (std::size_t i = 0; i < points; ++i) {
         if (drawn(i) && x[i] >= x_min && x[i] <= x_max) {
             const auto c = std::min(columns - 1, static_cast<std::size_t>((x[i] - x_min) / width));
             const bool at_break = (i > 0 && !drawn(i - 1)) || (i + 1 < points && !drawn(i + 1));
             const auto value = static_cast<float>(intensity[i]);
-            if (std::isnan(out[c]) || (at_break && value > out[c])) {
+            if (std::isnan(out[c]) || (at_break && (own[c] == 0 || value > out[c]))) {
                 out[c] = value;
             }
+            if (at_break) own[c] = 1;
         }
     }
     return out;

@@ -269,11 +269,12 @@ std::string copy_gsas_point(const std::string& from, const std::string& director
 }
 
 bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& before) {
-    // The areas over the range both cover: a pattern per ms has 1000 times the area of one per µs. Only measured points
-    // count: the value beside an uncertainty of zero can be anything.
+    // The areas under the channels both measured: a pattern per ms has 1000 times the area of one per µs. What only one of
+    // them measured, whose peak could be most of its area, is left out of both.
     constexpr double fullprof = 1000.;
     struct Measured {
         std::vector<double> x, y;
+        std::vector<std::pair<double, double>> gaps;  // from the measured channel before unmeasured ones to the next
     };
     const auto measured = [](const PdDataBase& data) {
         Measured kept;
@@ -281,27 +282,53 @@ bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& befo
         const std::vector<double>& x = *data.time_of_flight.get();
         const std::vector<double>& y = data.intensity_meas.get();
         const std::vector<PointExclusion> rows = point_exclusions(x, data.intensity_meas_su.get());
+        double last = -std::numeric_limits<double>::infinity();
+        bool gap = false;
         for (std::size_t i = 0; i < std::min(x.size(), y.size()); ++i) {
-            if (rows[i].unmeasured) continue;
+            if (rows[i].unmeasured) {
+                gap = true;
+                continue;
+            }
+            if (gap) kept.gaps.emplace_back(last, x[i]);
+            gap = false;
+            last = x[i];
             kept.x.push_back(x[i]);
             kept.y.push_back(y[i]);
         }
+        if (gap) kept.gaps.emplace_back(last, std::numeric_limits<double>::infinity());
         return kept;
     };
-    if (!experiment.data) return false;
-    const Measured old_rows = measured(before), new_rows = measured(*experiment.data);
-    if (old_rows.x.size() < 2 || new_rows.x.size() < 2) return false;
-    const double low = std::max(old_rows.x.front(), new_rows.x.front());
-    const double high = std::min(old_rows.x.back(), new_rows.x.back());
-    const auto area = [low, high](const std::vector<double>& x, const std::vector<double>& y) {
-        double sum = 0.;
-        for (std::size_t i = 1; i < x.size(); ++i) {
-            if (x[i - 1] >= low && x[i] <= high) sum += .5 * (y[i] + y[i - 1]) * (x[i] - x[i - 1]);
-        }
-        return sum;
+    struct Stretch {
+        double from, to, at_from, at_to;
+        double value(double x) const { return at_from + (at_to - at_from) * (x - from) / (to - from); }
     };
-    const double held = area(old_rows.x, old_rows.y);
-    const double loaded = area(new_rows.x, new_rows.y);
+    // Between each two channels left of `rows` once those in the other's gaps are out.
+    const auto stretches = [](const Measured& rows, const std::vector<std::pair<double, double>>& gaps) {
+        std::vector<Stretch> out;
+        std::optional<std::size_t> before;
+        auto gap = gaps.begin();
+        for (std::size_t i = 0; i < rows.x.size(); ++i) {
+            while (gap != gaps.end() && gap->second <= rows.x[i]) ++gap;
+            if (gap != gaps.end() && gap->first < rows.x[i]) continue;
+            if (before && rows.x[i] > rows.x[*before])
+                out.push_back({rows.x[*before], rows.x[i], rows.y[*before], rows.y[i]});
+            before = i;
+        }
+        return out;
+    };
+    if (!experiment.data) return false;
+    const Measured old_data = measured(before), new_data = measured(*experiment.data);
+    const std::vector<Stretch> old_rows = stretches(old_data, new_data.gaps), new_rows = stretches(new_data, old_data.gaps);
+    double held = 0., loaded = 0.;
+    for (auto a = old_rows.begin(), b = new_rows.begin(); a != old_rows.end() && b != new_rows.end();) {
+        const double from = std::max(a->from, b->from), to = std::min(a->to, b->to);
+        if (to > from) {
+            held += .5 * (a->value(from) + a->value(to)) * (to - from);
+            loaded += .5 * (b->value(from) + b->value(to)) * (to - from);
+        }
+        if (a->to < b->to) ++a;
+        else ++b;
+    }
     if (!(held > 0.) || !(loaded > 0.) || std::abs(std::log10(held / loaded / fullprof)) > .5) return false;
     const auto divide = [](Parameter& parameter) {
         parameter.value = parameter.value.get() / fullprof;

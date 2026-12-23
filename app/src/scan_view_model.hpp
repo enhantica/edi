@@ -235,6 +235,8 @@ class ScanViewModel : public QObject {
         // intensity was divided by.
         int bank = -1;
         double scale = 1.0;
+        // The bytes a series row was held to when its narrowest excluded ranges were left out (boundSeries); 0 with all.
+        std::size_t share = 0;
         // Changes whenever the points or their place on the axis shown change: a view's cached reduction of the
         // pattern holds while it is the same.
         std::uint64_t generation = 0;
@@ -244,6 +246,9 @@ class ScanViewModel : public QObject {
         double range_high = -std::numeric_limits<double>::infinity();
     };
     const std::vector<Pattern>& patterns() const { return patterns_; }
+    // What the rows of a series hold together, and the most they may (edi ADR-0089 point 5).
+    std::size_t seriesBytes() const;
+    void setSeriesBudget(std::size_t bytes) { series_budget_ = bytes; }
     const std::vector<double>& rows() const { return rows_; }
     const std::vector<edi::ScanRowSpan>& spans() const { return spans_; }
 
@@ -317,6 +322,15 @@ class ScanViewModel : public QObject {
     // What is read next: the views' requests, or before any the even sample; then, for an extract rule, the other
     // datasets' values alone.
     void planReads();
+    // Of the datasets a view asks for: one whose file could not be read is read again when the view did not ask for it
+    // before, and one held to half the share of the budget it has now, or less.
+    void readAgain(const std::vector<std::size_t>& datasets, const std::vector<std::size_t>& before);
+    std::map<std::size_t, QString> failures_;  // why a pattern could not be read
+    void publishFailures();
+    // Keeps a series' rows within their budget: those no view asks for go first, the longest held before the others.
+    // When the rows shown alone exceed it, each keeps its widest excluded ranges only, and every break of its line.
+    void boundSeries();
+    std::size_t series_budget_ = std::size_t{64} << 20;
     bool takeKnownValue(std::size_t unit, bool setState = true);
     void resetReads();
     enum class State : std::uint8_t { Unread, Reading, Read, ValueOnly };

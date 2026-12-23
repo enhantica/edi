@@ -685,12 +685,15 @@ def _included_mask(experiment: object, size: int) -> np.ndarray:
     if grid.size != size:
         msg = f'grid has {grid.size} points, expected {size}.'
         raise ValueError(msg)
-    mask = _not_excluded(experiment)
+    # FullProf's own range: a point that was not measured ends none of its stretches.
+    mask = np.ones(size, dtype=bool)
+    for start, end in experiment.excluded_regions:
+        mask &= ~((grid >= start) & (grid <= end))
     background_only = _background_only(experiment, grid)
     if background_only is not None:
         for index in _background_only_ends(mask, background_only):
             mask[index] = False
-    return mask
+    return mask & _not_excluded(experiment)
 
 
 def _background_only_ends(mask: np.ndarray, background_only: np.ndarray) -> list[int]:
