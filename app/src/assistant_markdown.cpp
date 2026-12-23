@@ -389,6 +389,15 @@ bool isolateDisplayMath(const QPointer<QTextDocument>& document,int imagePositio
     }
     return true;
 }
+// Puts the source back for every formula word still in the document; false when a newer render took over.
+template<typename Current>
+bool restoreEveryMathToken(const QPointer<QTextDocument>& document,const MathSource& captured,const Current& current) {
+    for(const auto& span:captured.spans)for(;;) {
+        auto slot=document->find(span.token);if(slot.isNull())break;
+        slot.insertText(span.literal,slot.charFormat());if(!current())return false;
+    }
+    return true;
+}
 }
 AssistantMarkdown::AssistantMarkdown(QQuickItem* parent)
     : QQuickItem(parent), callback_context_(std::make_unique<QObject>()) {
@@ -1047,10 +1056,7 @@ void AssistantMarkdown::render() noexcept {
             // A wider optional-stage failure must resolve every remaining token,
             // while keeping already admitted images and unrelated Qt Markdown.
             restoreMetadata();if(!current())return;
-            for(const auto& span:captured.spans)for(;;) {
-                auto slot=document->find(span.token);if(slot.isNull())break;
-                slot.insertText(span.literal,slot.charFormat());if(!current())return;
-            }
+            if(!restoreEveryMathToken(document,captured,current))return;
             static_cast<PassiveDocument*>(document.data())->endMath();
             try {formatPresentation();}catch(...) {}
             return;
