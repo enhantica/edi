@@ -920,6 +920,23 @@ void ScanViewModel::publishDelivery() {
     emit revisionChanged();
 }
 
+namespace {
+// Values share one number of decimals: one digit past the smallest gap between neighbouring values, so neighbours
+// read apart and no label carries the file's trailing zeros ("93.4840" beside "497.379").
+int shared_decimals(const std::vector<double>& values) {
+    int decimals = 0;
+    std::vector<double> sorted;
+    for (const double value : values)
+        if (std::isfinite(value)) sorted.push_back(value);
+    std::sort(sorted.begin(), sorted.end());
+    double gap = 0;
+    for (std::size_t i = 1; i < sorted.size(); ++i)
+        if (const double step = sorted[i] - sorted[i - 1]; step > 0 && (gap == 0 || step < gap)) gap = step;
+    if (gap > 0) decimals = std::clamp(1 - static_cast<int>(std::floor(std::log10(gap))), 0, 4);
+    return decimals;
+}
+}  // namespace
+
 void ScanViewModel::placeRows() {
     // By value once every dataset has one; until then, and without an extract rule (a joint fit has none), by place.
     const bool by_value = has_values_ && !rows_by_index_ && values_known_ == count() &&
@@ -945,19 +962,7 @@ void ScanViewModel::placeRows() {
     const QString unit = bracket >= 0 && extracted_title_.endsWith(QLatin1Char(')'))
                              ? extracted_title_.mid(bracket + 1, extracted_title_.size() - bracket - 2).trimmed()
                              : QString();
-    // Values share one number of decimals: one digit past the smallest gap between neighbouring values, so neighbours
-    // read apart and no label carries the file's trailing zeros ("93.4840" beside "497.379").
-    int decimals = 0;
-    if (by_value) {
-        std::vector<double> sorted;
-        for (const double value : values_)
-            if (std::isfinite(value)) sorted.push_back(value);
-        std::sort(sorted.begin(), sorted.end());
-        double gap = 0;
-        for (std::size_t i = 1; i < sorted.size(); ++i)
-            if (const double step = sorted[i] - sorted[i - 1]; step > 0 && (gap == 0 || step < gap)) gap = step;
-        if (gap > 0) decimals = std::clamp(1 - static_cast<int>(std::floor(std::log10(gap))), 0, 4);
-    }
+    const int decimals = by_value ? shared_decimals(values_) : 0;
     QStringList texts;
     for (std::size_t i = 0; i < patterns_.size(); ++i) {
         if (by_value) {
