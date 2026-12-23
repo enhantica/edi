@@ -447,6 +447,49 @@ void replace_excluded_regions(ExperimentBase& experiment, const DataLoadOptions&
     }
 }
 
+// One background estimate for the data now held, made on a copy of the project.
+void estimate_loaded_background(const Project& project, std::size_t index, ExperimentBase& experiment,
+                                DataLoadOutcome& outcome) {
+    // The whole state as it was: an estimate that is refused, or that has nothing to estimate from, gives it back,
+    // the mode and the record included, so the live project is not left with a stale record that the next edit's
+    // refresh would retry on the GUI thread.
+    const BackgroundState kept = capture_background(experiment);
+    set_background_estimate_mode(experiment, "auto");
+    invalidate_background_estimate(experiment);
+    try {
+        Project probe(project);
+        for (std::size_t i = 0; i < probe.experiments.size(); ++i)
+            if (i != index) retain_background_estimate(*probe.experiments[i]);
+        std::vector<std::pair<std::string, std::string>> reasons;
+        std::string reason;
+        if (refresh_background_estimates(probe, &reasons)) {
+            BackgroundState estimated = capture_background(*probe.experiments[index]);
+            if (kept.mode != std::optional<std::string>("auto")) {
+                estimated.mode = kept.mode;
+                estimated.inputs = kept.inputs;
+                estimated.written = kept.written;
+            }
+            restore_background(experiment, estimated);
+            outcome.background_estimated = true;
+        } else {
+            // Nothing to estimate from (every point excluded): the background stays as it was, retained against
+            // the data now held (the unchecked step's rule), and the line says why.
+            restore_background(experiment, kept);
+            retain_background_estimate(experiment);
+            reason = "the background was not estimated: the excluded regions leave no measured point";
+        }
+        for (const auto& [name, said] : reasons)
+            if (name == experiment.name.value()) reason = said;
+        outcome.background_note = reason;
+    } catch (const std::exception& refusal) {
+        // An estimate the engine refuses leaves the background as it was, said in Messages, and retained against
+        // the data now held: the next live edit does not retry what was refused on the same input.
+        restore_background(experiment, kept);
+        retain_background_estimate(experiment);
+        outcome.background_note = refusal.what();
+    }
+}
+
 }  // namespace
 
 DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options) {
@@ -475,44 +518,7 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
     // points or terms come back, as plain values. The mode stays as it was: a manual experiment stays manual (the
     // owner, 2026-12-10).
     if (options.background && pattern) {
-        // The whole state as it was: an estimate that is refused, or that has nothing to estimate from, gives it back,
-        // the mode and the record included, so the live project is not left with a stale record that the next edit's
-        // refresh would retry on the GUI thread.
-        const BackgroundState kept = capture_background(experiment);
-        set_background_estimate_mode(experiment, "auto");
-        invalidate_background_estimate(experiment);
-        try {
-            Project probe(project);
-            for (std::size_t i = 0; i < probe.experiments.size(); ++i)
-                if (i != index) retain_background_estimate(*probe.experiments[i]);
-            std::vector<std::pair<std::string, std::string>> reasons;
-            std::string reason;
-            if (refresh_background_estimates(probe, &reasons)) {
-                BackgroundState estimated = capture_background(*probe.experiments[index]);
-                if (kept.mode != std::optional<std::string>("auto")) {
-                    estimated.mode = kept.mode;
-                    estimated.inputs = kept.inputs;
-                    estimated.written = kept.written;
-                }
-                restore_background(experiment, estimated);
-                outcome.background_estimated = true;
-            } else {
-                // Nothing to estimate from (every point excluded): the background stays as it was, retained against
-                // the data now held (the unchecked step's rule), and the line says why.
-                restore_background(experiment, kept);
-                retain_background_estimate(experiment);
-                reason = "the background was not estimated: the excluded regions leave no measured point";
-            }
-            for (const auto& [name, said] : reasons)
-                if (name == experiment.name.value()) reason = said;
-            outcome.background_note = reason;
-        } catch (const std::exception& refusal) {
-            // An estimate the engine refuses leaves the background as it was, said in Messages, and retained against
-            // the data now held: the next live edit does not retry what was refused on the same input.
-            restore_background(experiment, kept);
-            retain_background_estimate(experiment);
-            outcome.background_note = refusal.what();
-        }
+        estimate_loaded_background(project, index, experiment, outcome);
     } else if (options.background && powder) {
         outcome.background_note = "the background is not estimated for reflections";
     } else if (background_estimate_mode(experiment) == "auto") {
