@@ -420,23 +420,9 @@ Item {
 
             property point start
 
-            // The dataset under the pointer, named while it hovers (the owner, 2026-10-24); -1 for none. A move
-            // names it. A change of the drawing names it again for a pointer that stays, but only after a move did. While
-            // the left button draws a box the name stays, and a change of the drawing waits for the button's release.
+            // The dataset under the pointer, named while it hovers (the owner, 2026-10-24); -1 for none.
             property int hovered: -1
-            property bool named: false
-            property bool outdated: false
-            readonly property var drawing: [layer.drawnRevision, layer.xMin, layer.xMax, layer.yMin, layer.yMax, width, height]
-            readonly property real atX: layer.xMin + mouseX / width * (layer.xMax - layer.xMin)
-            readonly property real atY: layer.yMax - mouseY / height * (layer.yMax - layer.yMin)
-
-            function nameAgain() {
-                if (!named)
-                    return;
-                outdated = (pressedButtons & Qt.LeftButton) !== 0;
-                if (!outdated)
-                    hovered = layer.datasetNear(atX, atY);
-            }
+            readonly property real atX: axisX.min + mouseX / width * (axisX.max - axisX.min)
 
             objectName: "scanView." + chart.mode + ".pointer"
             anchors.fill: parent
@@ -446,25 +432,10 @@ Item {
             onWheel: wheel => ApplicationInfo.scanPointer(wheel, 0)
             hoverEnabled: true
             cursorShape: Qt.CrossCursor
+            onExited: hovered = -1
             onPressed: mouse => ApplicationInfo.scanPointer(mouse, 1)
-            onExited: {
-                named = false;
-                hovered = -1;
-            }
-            onPositionChanged: mouse => {
-                if (!(mouse.buttons & Qt.LeftButton)) {
-                    hovered = layer.datasetNear(atX, atY);
-                    named = hovered >= 0;
-                    outdated = false;
-                }
-                ApplicationInfo.scanPointer(mouse, 2);
-            }
+            onPositionChanged: mouse => ApplicationInfo.scanPointer(mouse, 2)
             onReleased: mouse => ApplicationInfo.scanPointer(mouse, 3)
-            onPressedButtonsChanged: {
-                if (outdated)
-                    nameAgain();
-            }
-            onDrawingChanged: nameAgain()
 
             // The hovered dataset's read-out (the owner, 2026-10-27), as the pattern chart's: its icon and name in its
             // colour, then the intensity there; on Stacked by its curve, on the Map at the pointer. Right of and above
@@ -474,8 +445,9 @@ Item {
                 id: hoverTip
 
                 readonly property int dataset: pointer.hovered
+                // Read again with each new drawing and, for the curve, each new placement; only a move changes the dataset.
                 readonly property real value: dataset >= 0 && layer.drawnRevision >= 0 ? layer.valueAt(dataset, pointer.atX) : NaN
-                readonly property real curve: chart.mode === "stacked" && layer.drawnRevision >= 0 && !isNaN(value) ? layer.curveAt(dataset, pointer.atX) : NaN
+                readonly property real curve: chart.mode === "stacked" && layer.drawnRevision >= 0 && layer.patternHeight >= 0 && !isNaN(value) ? layer.curveAt(dataset, pointer.atX) : NaN
                 readonly property real anchorY: isNaN(curve) ? pointer.mouseY : Math.max(0, Math.min(pointer.height, (axisY.max - curve) / (axisY.max - axisY.min) * pointer.height))
 
                 objectName: "scanView." + chart.mode + ".hover"

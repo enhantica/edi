@@ -11047,7 +11047,14 @@ void ApplicationInfo::scanPointer(const QJSValue& mouse, int event) const {
     }
     if (event == 2) {
         const auto buttons = panelUsageRead(f, mouse, "buttons"), left = assistantContextField(f, "Qt", "LeftButton");
-        if (!panelUsageTruth(chartBinary(f, buttons, left, false))) return;
+        if (!panelUsageTruth(chartBinary(f, buttons, left, false))) {
+            QJSValue hovered(-1);
+            if (!assistantContextField(f, "chart", "scan").isNull()) {
+                const auto layer = panelUsageContextRead(f, "layer"); const auto x = chartCoordinateValue(f, [&] { return panelUsageRead(f, mouse, "x"); }, false);
+                const auto y = chartCoordinateValue(f, [&] { return panelUsageRead(f, mouse, "y"); }, true); hovered = panelUsageMemberCall(f, layer, "datasetNear", {x, y});
+            }
+            panelUsageContextWrite(f, "hovered", hovered); return;
+        }
         const auto x = numberMath(f, "max", [&] { return QJSValueList{QJSValue(0), numberMath(f, "min", [&] { return QJSValueList{panelUsageContextRead(f, "width"), panelUsageRead(f, mouse, "x")}; })}; });
         const auto y = numberMath(f, "max", [&] { return QJSValueList{QJSValue(0), numberMath(f, "min", [&] { return QJSValueList{panelUsageContextRead(f, "height"), panelUsageRead(f, mouse, "y")}; })}; });
         const auto horizontal = panelUsageContextRead(f, "zoomBox");

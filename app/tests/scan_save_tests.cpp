@@ -3424,10 +3424,19 @@ private slots:
         QTest::mouseMove(&window, at(place(1)));
         QTRY_COMPARE(named(), 1);
 
-        // A pointer that stays is named again when the drawing changes under it.
-        const QPointF stays = place(1);
-        chart->setHeight(chart->height() / 2);
-        QTRY_COMPARE(named(), under(pointer->mapFromScene(at(stays))));
+        // A pointer that stays keeps its dataset when another is drawn there; the read-out follows that dataset's curve.
+        const auto* tip = chart->findChild<QQuickItem*>(QStringLiteral("scanView.%1.hover").arg(mode));
+        QVERIFY(tip);
+        const int lower = place(0).y() > place(1).y() ? 0 : 1;  // stretching the chart brings the upper one here
+        const QPointF stays = pointer->mapFromScene(at(place(lower)));
+        QTest::mouseMove(&window, at(stays));
+        QTRY_COMPARE(named(), lower);
+        chart->setHeight(chart->height() * 2);
+        QTRY_COMPARE(under(stays), 1 - lower);
+        QCoreApplication::processEvents();
+        QCOMPARE(named(), lower);
+        if (mode == QLatin1String("stacked"))
+            QTRY_COMPARE(tip->property("curve").toDouble(), layer->curveAt(lower, pointer->property("atX").toDouble()));
     }
     void hiddenChartsCreateNoDatasetLabels() {
         QTemporaryDir root;

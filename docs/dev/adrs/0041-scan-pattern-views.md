@@ -145,6 +145,7 @@ asked for the same views for a joint fit, where the WISH banks line up on the d 
    marks the shown one by that bold label beside its row, highlighting on or off. The open rectangle that marked it
    before is retired. Hovering a line or band shows a read-out as the pattern chart's, by the hovered Stacked curve or
    at the pointer on the Map: the dataset's icon and name in its colour, then its intensity there (`meas: 1,192.23`).
+   Only a move of the pointer chooses the dataset: a redraw under a pointer at rest keeps it and updates its intensity.
    The toolbar's read-out button, the pattern chart's, shows or hides it on all three charts (the owner, 2026-10-27).
    A click on a line or band
    shows that dataset, here and on the Pattern tab. With Follow on, a running scan moves the shown dataset to each
