@@ -508,6 +508,11 @@ def skill_state(tmp_path, monkeypatch, *, guides=None, only_guide=None, disabled
             if DRIVER._unique_input_control(actor.last, 'home.start') is not None:
                 guide_click(actor, 'home.start', receipts)
                 actor.until(lambda row: DRIVER._unique_input_control(row, 'home.start') is None)
+            actor.until(
+                lambda _row, actor=actor: DRIVER.qml(
+                    actor, 'assistantWorkflowPage !== null && assistantPanel !== null'
+                )
+            )
             if DRIVER.qml(actor, 'assistantPanelShown'):
                 guide_click(actor, 'assistant.toggle', receipts)
                 actor.until(
