@@ -1076,7 +1076,7 @@ QString staged_reason(QString rule) {
     const auto head = rule.section(QLatin1Char(':'), 0, 0), rest = rule.section(QLatin1Char(':'), 1).trimmed();
     // not_converged:max_iterations, calibration:no_anchor
     if (const auto inner = text(rest); !inner.isEmpty()) return inner;
-    if (const auto said = text(head); !said.isEmpty() && !rest.isEmpty()) {
+    if (auto said = text(head); !said.isEmpty() && !rest.isEmpty()) {
         if (head == QLatin1String("not_converged")) return said;
         if (head == QLatin1String("engine_refusal")) return said + QStringLiteral(": ") + rest;
         // An atom by its label, a dataset or a structure by its name.

@@ -1020,7 +1020,7 @@ std::vector<std::string> parameters_checked(const std::string& failure, const Pa
                                                  {"check_failed:cell:", "structure", ".cell."}}) {
         if (!failure.starts_with(check)) continue;
         take(block + category);  // a project's only block has no name in its paths
-        take(block + "s[" + failure.substr(check.size()) + "]" + category);
+        take(std::string(block).append("s[").append(failure, check.size()).append("]").append(category));
     }
     if (!held.empty()) return held;
     for (const std::string prefix : {"check_failed:scale:", "check_failed:adp_iso:", "check_failed:occupancy:", "check_failed:extinction:",
@@ -1901,7 +1901,9 @@ public:
     bool done() const { return handle_.done(); }
     T take() {
         if (handle_.promise().error) std::rethrow_exception(handle_.promise().error);
-        return std::move(*handle_.promise().value);
+        auto& value = handle_.promise().value;
+        if (!value) throw std::logic_error("a part of the fit sequence was read before it ended");
+        return std::move(*value);
     }
 
     bool await_ready() const noexcept { return false; }
@@ -1970,6 +1972,7 @@ struct FitSequenceRun::State {
     void note_trial(const std::string& stage, const FitOutcome& fitted, const Project& fitted_project) {
         if (!std::isfinite(fitted.wss) || !(fitted.result.rwp > 0)) return;
         std::vector<std::string> scope;
+        scope.reserve(scope.size() + fitted.result.banks.size());
         for (const auto& bank : fitted.result.banks) scope.push_back(bank.name);
         if (scope.empty())
             for (const auto* experiment : fitted_experiments(fitted_project)) scope.emplace_back(experiment->name.value());
@@ -2021,19 +2024,19 @@ struct FitSequenceRun::State {
         bool await_ready() const noexcept { return false; }
         void await_suspend(std::coroutine_handle<> at) {
             note_sequence_rules(state.added_rules, *state.origin, candidate);
-            state.waiting = Waiting{&candidate, std::move(name), std::move(kind), std::move(mode), at, {}};
+            auto& waiting = state.waiting.emplace(Waiting{&candidate, std::move(name), std::move(kind), std::move(mode), at, {}});
             state.note_added(candidate);
             // Each press shows the counts of the fit it starts: a one-bank seed's counts never reach the full press.
             if (state.options.shown) {
                 Project counted(candidate);
                 state.report_counts(counted);
             }
-            if (!state.options.shown || state.waiting->mode != "independent") return;
+            if (!state.options.shown || waiting.mode != "independent") return;
             try {
                 Project scope(candidate);
                 hold_outside_scope(scope);
                 for (const auto& bank : detail::fit_experiments_independently(scope, {}, {}, {}, {}, detail::IndependentProgress::Scope).banks)
-                    state.waiting->fitted.push_back(bank.name);
+                    waiting.fitted.push_back(bank.name);
             } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the fit itself says what is wrong
             }
         }
@@ -2279,7 +2282,9 @@ std::optional<BankMetric> FitSequenceRun::State::measure_bank(const Project& pro
 FitSequenceRun::State::BankChange FitSequenceRun::State::bank_change(const FitResultBase& fitted, Project& candidate) {
     BankChange change;
     if (mode != "independent") {
-        change.before = accepted_result ? accepted_result->banks : start_record->pre_fit_banks;
+        // Without a starting record the check has nothing to compare with, and says so.
+        if (accepted_result) change.before = accepted_result->banks;
+        else if (start_record) change.before = start_record->pre_fit_banks;
         change.after = fitted.banks;
         change.names = bank_names;
         return change;
@@ -3501,7 +3506,8 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         if (failure == "cancelled") leave_last_fit_out(outcome);
         report.one_fit = outcome;
         ended.push_back(outcome);
-        co_return failure.empty();
+        const bool passed = failure.empty();
+        co_return passed;
     };
     close = [this]() -> Part<FitSequenceReport> {
         // The relation may be all that was asked for: it is kept, with no fit.
@@ -3601,6 +3607,7 @@ void FitSequenceRun::State::begin_next() {
 }
 
 void FitSequenceRun::State::go_on() {
+    if (!waiting) return;
     // The caller's counters show the fit that runs now.
     if (const auto counts = std::exchange(shown_counts, std::nullopt); counts && callbacks->on_counts) callbacks->on_counts(*counts);
     trial.reset();
@@ -3649,8 +3656,10 @@ FitSequenceReport FitSequenceRun::stopped_report() const {
         auto& last = stopped.fits.back();
         stopped.iterations = std::max(0, stopped.iterations - last.iterations);
         for (const auto& [bank, count] : last.bank_iterations)
-            if (const auto spent = stopped.bank_iterations.find(bank); spent != stopped.bank_iterations.end() && (spent->second -= count) <= 0)
-                stopped.bank_iterations.erase(spent);
+            if (const auto spent = stopped.bank_iterations.find(bank); spent != stopped.bank_iterations.end()) {
+                spent->second -= count;
+                if (spent->second <= 0) stopped.bank_iterations.erase(spent);
+            }
         stopped.many_iterations = many_iterations(stopped);
         last.iterations = 0;
         last.bank_iterations.clear();
