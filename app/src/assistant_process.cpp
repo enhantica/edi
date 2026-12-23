@@ -55,6 +55,50 @@ void AssistantProcess::resetRun() {
     diagnostics_.clear();
 }
 
+void AssistantProcess::watchOutput(const QPointer<QProcess>& prepared, quint64 scope) {
+    const auto* process = prepared.data();
+    connect(process, &QProcess::started, this, [this, original = prepared, scope] {
+        const QPointer<AssistantProcess> alive(this);
+        const auto stillCurrent = [&] {
+            return alive && original && process_ == original.data() && generation_ == scope;
+        };
+        try {
+            if (stillCurrent() && !failed_) emit started();
+        } catch (...) {
+            if (stillCurrent()) failWith("The assistant handshake could not be prepared.");
+        }
+    });
+    connect(process, &QProcess::readyReadStandardOutput, this, [this, original = prepared, scope] {
+        if (original) read(original.data(), scope);
+    });
+    connect(process, &QProcess::readyReadStandardError, this, [this, original = prepared, scope] {
+        if (original) readStderr(original.data(), scope);
+    });
+}
+
+void AssistantProcess::watchEnd(const QPointer<QProcess>& prepared, quint64 scope) {
+    const auto* process = prepared.data();
+    connect(process, &QProcess::errorOccurred, this,
+            [this, original = prepared, scope](QProcess::ProcessError error) {
+        if (!original || process_ != original.data() || generation_ != scope || failed_) return;
+        // A write fails when the guard has already exited; its exit code, read at finished, says why.
+        if (error == QProcess::WriteError) return;
+        try {
+            exit_detail_ = QString::fromLatin1(assistant_process_error_kind(error)) + QStringLiteral(": ") +
+                           original->errorString();
+        } catch (...) {
+        }
+        failWith("The assistant process could not continue (%1).");
+    });
+    connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
+            [this, original = prepared, scope](int code, QProcess::ExitStatus status) {
+        if (original && process_ == original.data() && generation_ == scope)
+            exit_code_ = status == QProcess::NormalExit ? code : -1;
+        if (original) readStderr(original.data(), scope, true);
+        if (original) read(original.data(), scope, true);
+    });
+}
+
 bool AssistantProcess::start(const QString& guard, const QString& executable, const QStringList& args,
                              const QString& workspace, const QProcessEnvironment& environment) {
     if (guard.isEmpty() || executable.isEmpty() || !QFileInfo(workspace).isAbsolute() ||
@@ -72,42 +116,8 @@ bool AssistantProcess::start(const QString& guard, const QString& executable, co
         prepared = process;
         process_ = process;
         assistant_guard_prepare(*process, guard, executable, args, workspace, &environment);
-        connect(process, &QProcess::started, this, [this, original = prepared, scope] {
-            const QPointer<AssistantProcess> alive(this);
-            const auto stillCurrent = [&] {
-                return alive && original && process_ == original.data() && generation_ == scope;
-            };
-            try {
-                if (stillCurrent() && !failed_) emit started();
-            } catch (...) {
-                if (stillCurrent()) failWith("The assistant handshake could not be prepared.");
-            }
-        });
-        connect(process, &QProcess::readyReadStandardOutput, this, [this, original = prepared, scope] {
-            if (original) read(original.data(), scope);
-        });
-        connect(process, &QProcess::readyReadStandardError, this, [this, original = prepared, scope] {
-            if (original) readStderr(original.data(), scope);
-        });
-        connect(process, &QProcess::errorOccurred, this,
-                [this, original = prepared, scope](QProcess::ProcessError error) {
-            if (!original || process_ != original.data() || generation_ != scope || failed_) return;
-            // A write fails when the guard has already exited; its exit code, read at finished, says why.
-            if (error == QProcess::WriteError) return;
-            try {
-                exit_detail_ = QString::fromLatin1(assistant_process_error_kind(error)) + QStringLiteral(": ") +
-                               original->errorString();
-            } catch (...) {
-            }
-            failWith("The assistant process could not continue (%1).");
-        });
-        connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
-                [this, original = prepared, scope](int code, QProcess::ExitStatus status) {
-            if (original && process_ == original.data() && generation_ == scope)
-                exit_code_ = status == QProcess::NormalExit ? code : -1;
-            if (original) readStderr(original.data(), scope, true);
-            if (original) read(original.data(), scope, true);
-        });
+        watchOutput(prepared, scope);
+        watchEnd(prepared, scope);
         process->start();
         return current() && !failed_;
     } catch (...) {

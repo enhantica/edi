@@ -87,6 +87,10 @@ private:
     bool readRecords(const Current& current);
     /// Clear what an earlier process left.
     void resetRun();
+    /// Connect the start and both output channels of a process that is not started yet.
+    void watchOutput(const QPointer<QProcess>& prepared, quint64 generation);
+    /// Connect the errors and the end of that process.
+    void watchEnd(const QPointer<QProcess>& prepared, quint64 generation);
     void read(QProcess* process, quint64 generation, bool finished = false);
     void readStderr(QProcess* process, quint64 generation, bool finished = false);
     void receive(const QByteArray& line);
