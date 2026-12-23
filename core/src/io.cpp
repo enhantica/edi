@@ -7365,6 +7365,52 @@ static void read_report_settings(Project& project, const fs::path& root, bool as
     }
 }
 
+// Each value outside its admissible range — a fit may leave one there — is loaded and named in one
+// warning; the app marks it red. Its source is the file of the datablock that holds it.
+static void warn_values_outside_range(Project& project, const std::map<std::string, std::string>& structure_source,
+                                      const std::map<std::string, std::string>& experiment_source,
+                                      std::string& source, const WarningSink& warn) {
+    for (const ParameterEntry& entry : parameter_entries(project)) {
+        const ParameterSpec* spec = entry.parameter != nullptr ? entry.parameter->spec : nullptr;
+        if (spec == nullptr) {
+            continue;
+        }
+        const auto& sources = entry.block_kind == "structure" ? structure_source : experiment_source;
+        const auto held = sources.find(datablock_key(entry.block_name, entry.block_kind));
+        source = held != sources.end() ? held->second : std::string();
+        const double value = entry.parameter->value;
+        if (value < spec->range.min || value > spec->range.max) {
+            std::ostringstream message;
+            message.imbue(std::locale::classic());
+            message << edi_name_of(entry) << " = " << value << " is outside its admissible range [" << spec->range.min
+                    << ", " << spec->range.max << "]; loaded as saved (a fit may leave a value there)";
+            warn(message.str());
+        }
+    }
+}
+
+// A structure whose magnetic operators form no table setting takes no Wyckoff letter; each one a
+// file supplies is said, as crysta says it (edi ADR-0078).
+static void warn_letters_not_taken(const Project& project, const std::map<std::string, std::string>& structure_source,
+                                   std::string& source, const WarningSink& warn) {
+    for (const auto& structure : project.structures) {
+        // A type IV structure's letters are crysta's, which warns only on a differing one.
+        if (letter_source(*structure) != LetterSource::None) {
+            continue;
+        }
+        const auto held = structure_source.find(datablock_key(structure->name, "structure"));
+        source = held != structure_source.end() ? held->second : std::string();
+        for (const auto& site : structure->atom_sites) {
+            const std::string& letter = site->wyckoff_letter.value();
+            if (!letter.empty() && letter != "." && letter != "?") {
+                warn("crysta.domain.wyckoff_letter_not_taken: site '" + site->id.value() + "': Wyckoff letter '" +
+                     letter + "' is not taken: the structure's symmetry comes from its magnetic operators, which "
+                     "form no table setting");
+            }
+        }
+    }
+}
+
 static Project load_project_folder(const std::string& directory, const WarningSink& on_warning,
                                    ProjectLoadPolicy policy=ProjectLoadPolicy::Complete, bool assistant_result=false,
                                    const std::string& data_root = {}, const PreparedTextEdit* prepared = nullptr) {
@@ -7464,25 +7510,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         const bool open_without = prepared != nullptr && !missing_scan_folder(prepared->live).empty();
         check_scan_template_file(project, project.sequential_fit.template_file, !whole || open_without);
     }
-    // Each value outside its admissible range — a fit may leave one there — is loaded and named in one
-    // warning; the app marks it red. Its source is the file of the datablock that holds it.
-    for (const ParameterEntry& entry : parameter_entries(project)) {
-        const ParameterSpec* spec = entry.parameter != nullptr ? entry.parameter->spec : nullptr;
-        if (spec == nullptr) {
-            continue;
-        }
-        const auto& sources = entry.block_kind == "structure" ? structure_source : experiment_source;
-        const auto held = sources.find(datablock_key(entry.block_name, entry.block_kind));
-        source = held != sources.end() ? held->second : std::string();
-        const double value = entry.parameter->value;
-        if (value < spec->range.min || value > spec->range.max) {
-            std::ostringstream message;
-            message.imbue(std::locale::classic());
-            message << edi_name_of(entry) << " = " << value << " is outside its admissible range [" << spec->range.min
-                    << ", " << spec->range.max << "]; loaded as saved (a fit may leave a value there)";
-            warn(message.str());
-        }
-    }
+    warn_values_outside_range(project, structure_source, experiment_source, source, file_warning);
     // The declared and symmetry relations, as crysta reads them: refused when they cannot hold,
     // every parameter marked, a dependent's free flag cleared with a warning (not for the bracket of a
     // dependent saved with its s.u.). No one file is their warnings' source.
@@ -7519,24 +7547,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     if (relations_hold) {
         restore_dependent_uncertainties(project);
     }
-    // A structure whose magnetic operators form no table setting takes no Wyckoff letter; each one a
-    // file supplies is said, as crysta says it (edi ADR-0078).
-    for (const auto& structure : project.structures) {
-        // A type IV structure's letters are crysta's, which warns only on a differing one.
-        if (letter_source(*structure) != LetterSource::None) {
-            continue;
-        }
-        const auto held = structure_source.find(datablock_key(structure->name, "structure"));
-        source = held != structure_source.end() ? held->second : std::string();
-        for (const auto& site : structure->atom_sites) {
-            const std::string& letter = site->wyckoff_letter.value();
-            if (!letter.empty() && letter != "." && letter != "?") {
-                warn("crysta.domain.wyckoff_letter_not_taken: site '" + site->id.value() + "': Wyckoff letter '" +
-                     letter + "' is not taken: the structure's symmetry comes from its magnetic operators, which "
-                     "form no table setting");
-            }
-        }
-    }
+    warn_letters_not_taken(project, structure_source, source, file_warning);
     // A free mark a fit could not honour (a descriptor, a value this fit's data cannot determine, one crysta cannot
     // differentiate) loads fixed, its value and s.u. kept, and is said (ADR-0053).
     // ADR-0116: a shared parameter counts as free; a name that cannot be shared is dropped. Settled first, so the
