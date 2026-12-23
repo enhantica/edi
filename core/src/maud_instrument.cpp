@@ -796,6 +796,28 @@ std::pair<std::optional<double>, std::optional<double>> declared_range(const Sou
     return {low, high};
 }
 
+// The step as the file means it: the difference of two printed positions carries rounding noise. Every
+// step must agree with it, within that noise, in one direction.
+void set_scan(const Source& file, const Row& positions,
+              const std::vector<std::pair<const CifToken*, std::size_t>>& values, std::size_t column,
+              std::size_t columns, Span& out) {
+    const double first = positions[1] - positions[0];
+    const double step = std::abs(first);
+    if (step == 0.) file.fail("the first two measured 2θ positions are equal", values[column].second);
+    for (std::size_t point = 1; point < positions.size(); ++point) {
+        const double d = positions[point] - positions[point - 1];
+        if ((d > 0.) != (first > 0.) || std::abs(std::abs(d) - step) > 0.01 * step + 1e-9)
+            file.fail("the measured 2θ positions are not evenly spaced: " + fixed(positions[point - 1], 6) + "° to " +
+                          fixed(positions[point], 6) + "° after a step of " + fixed(step, 6) + "°",
+                      values[column + point * columns].second);
+    }
+    const double rounded = std::round(step * 1e6) / 1e6;
+    out.step = rounded > 0. ? rounded : step;
+    out.increasing = first > 0.;
+    out.low = std::min(positions.front(), positions.back());
+    out.high = std::max(positions.front(), positions.back());
+}
+
 Span data_span(const Source& file, const MaudBlock& block, const Instrument& instrument) {
     Span out;
     const auto start = instrument.start;
@@ -854,23 +876,7 @@ Span data_span(const Source& file, const MaudBlock& block, const Instrument& ins
             positions.push_back(value->number);
         }
         if (positions.size() < 2) file.fail("the measured loop needs two positions to give its 2θ step", i);
-        // The step as the file means it: the difference of two printed positions carries rounding noise. Every
-        // step must agree with it, within that noise, in one direction.
-        const double first = positions[1] - positions[0];
-        const double step = std::abs(first);
-        if (step == 0.) file.fail("the first two measured 2θ positions are equal", values[column].second);
-        for (std::size_t point = 1; point < positions.size(); ++point) {
-            const double d = positions[point] - positions[point - 1];
-            if ((d > 0.) != (first > 0.) || std::abs(std::abs(d) - step) > 0.01 * step + 1e-9)
-                file.fail("the measured 2θ positions are not evenly spaced: " + fixed(positions[point - 1], 6) + "° to " +
-                              fixed(positions[point], 6) + "° after a step of " + fixed(step, 6) + "°",
-                          values[column + point * tags.size()].second);
-        }
-        const double rounded = std::round(step * 1e6) / 1e6;
-        out.step = rounded > 0. ? rounded : step;
-        out.increasing = first > 0.;
-        out.low = std::min(positions.front(), positions.back());
-        out.high = std::max(positions.front(), positions.back());
+        set_scan(file, positions, values, column, tags.size(), out);
         out.from_file = true;
         break;
     }
