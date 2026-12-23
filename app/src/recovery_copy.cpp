@@ -139,6 +139,25 @@ bool put_earlier_back(const fs::path& entry, const fs::path& project) {
     return true;
 }
 
+// Deleted only when all it holds is what writes left before they put a copy in place. `ec` is that of the search for
+// its copy. True once nothing is left at its place, so the lock file can go.
+bool remove_without_copy(const fs::path& base, const fs::path& path, const fs::path& entry, std::error_code& ec,
+                         std::vector<fs::path>& gone) {
+    bool parts = !ec;
+    for (fs::directory_iterator item(entry, ec), end; parts && !ec && item != end; item.increment(ec))
+        parts = item->path().filename().string().rfind(".part-", 0) == 0;
+    if (fs::exists(entry) && (!parts || ec)) {
+        qCWarning(lcApp, "recovery entry %s kept: it holds no copy, but more than unfinished writes",
+                  entry.string().c_str());
+        return false;
+    }
+    const fs::path away = base / (path.stem().string() + ".gone");
+    if (fs::exists(entry, ec)) fs::rename(entry, away, ec);
+    if (ec) return false;
+    if (fs::exists(away)) gone.push_back(away);
+    return true;
+}
+
 }  // namespace
 
 std::vector<std::shared_ptr<RecoveryEntry>> RecoveryEntry::claimLeft() {
@@ -182,21 +201,7 @@ std::vector<std::shared_ptr<RecoveryEntry>> RecoveryEntry::claimLeft() {
             }
         };
         if (!fs::exists(project, ec)) {
-            // Deleted only when all it holds is what writes left before they put a copy in place.
-            bool parts = !ec;
-            for (fs::directory_iterator item(entry, ec), end; parts && !ec && item != end; item.increment(ec))
-                parts = item->path().filename().string().rfind(".part-", 0) == 0;
-            if (fs::exists(entry) && (!parts || ec)) {
-                qCWarning(lcApp, "recovery entry %s kept: it holds no copy, but more than unfinished writes",
-                          entry.string().c_str());
-                continue;
-            }
-            const fs::path away = base / (path.stem().string() + ".gone");
-            if (fs::exists(entry, ec)) fs::rename(entry, away, ec);
-            if (!ec) {
-                if (fs::exists(away)) gone.push_back(away);
-                lock->release(true);
-            }
+            if (remove_without_copy(base, path, entry, ec, gone)) lock->release(true);
             continue;
         }
         partsAway();
