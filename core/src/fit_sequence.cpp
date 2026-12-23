@@ -1286,6 +1286,7 @@ struct FitSequenceRun::State {
 
     FitSequenceReport restore(const std::string& status, const std::string& reason);
     FitSequenceReport finish(const std::string& given_status, const std::string& given_reason);
+    void fill_report(const std::string& status, const std::string& reason);
     void record(const FitSequenceStageOutcome& outcome);
     void adopt(std::unique_ptr<Project> candidate, FitOutcome fit, Covariance covariance,
                const std::vector<std::string>& released, const std::string& stage);
@@ -1363,6 +1364,42 @@ FitSequenceReport FitSequenceRun::State::finish(const std::string& given_status,
                 report.held.push_back({path, rule, value == held_values.end() ? std::numeric_limits<double>::quiet_NaN() : value->second});
             }
     }
+    fill_report(status, reason);
+    try {
+        adopt_fit_sequence(*live, *accepted);
+    } catch (const std::exception& error) {
+        report.result.reset();
+        report.parameters.clear();
+        report.moments.clear();
+        report.n_points = report.n_free = 0;
+        report.rp.reset();
+        report.rwp.reset();
+        report.rexp.reset();
+        report.banks.clear();
+        report.relations_added.clear();
+        report.relations.clear();
+        report.weighted_sum_of_squares = std::numeric_limits<double>::quiet_NaN();
+        report.reduced_chi_square = std::numeric_limits<double>::quiet_NaN();
+        return restore("refused", std::string("internal_error: ") + error.what());
+    }
+    // Taken after the project has the result, so that the time covers everything the run did for it.
+    if (report.result) {
+        report.result->elapsed_ms =
+            std::chrono::duration<double, std::milli>(spent + (std::chrono::steady_clock::now() - entered)).count();
+        accepted->fit_result.fitting_time = live->fit_result.fitting_time = report.result->elapsed_ms / 1000.0;
+    }
+    if (detail::FitRecordLater::active()) {
+        detail::FitRecordLater::keep(std::move(write_record));
+    } else if (write_record) {
+        try {
+            write_record();
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the record never undoes the fit
+        }
+    }
+    return report;
+}
+
+void FitSequenceRun::State::fill_report(const std::string& status, const std::string& reason) {
     // The record is the last accepted fit's; its iterations are the whole run's, and so is its time, set at the end.
     if (accepted_result) {
         accepted_result->iterations = iterations;
@@ -1458,38 +1495,6 @@ FitSequenceReport FitSequenceRun::State::finish(const std::string& given_status,
         row.label = entry.row_label + "." + entry.name;
         report.moments.push_back(std::move(row));
     }
-    try {
-        adopt_fit_sequence(*live, *accepted);
-    } catch (const std::exception& error) {
-        report.result.reset();
-        report.parameters.clear();
-        report.moments.clear();
-        report.n_points = report.n_free = 0;
-        report.rp.reset();
-        report.rwp.reset();
-        report.rexp.reset();
-        report.banks.clear();
-        report.relations_added.clear();
-        report.relations.clear();
-        report.weighted_sum_of_squares = std::numeric_limits<double>::quiet_NaN();
-        report.reduced_chi_square = std::numeric_limits<double>::quiet_NaN();
-        return restore("refused", std::string("internal_error: ") + error.what());
-    }
-    // Taken after the project has the result, so that the time covers everything the run did for it.
-    if (report.result) {
-        report.result->elapsed_ms =
-            std::chrono::duration<double, std::milli>(spent + (std::chrono::steady_clock::now() - entered)).count();
-        accepted->fit_result.fitting_time = live->fit_result.fitting_time = report.result->elapsed_ms / 1000.0;
-    }
-    if (detail::FitRecordLater::active()) {
-        detail::FitRecordLater::keep(std::move(write_record));
-    } else if (write_record) {
-        try {
-            write_record();
-        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the record never undoes the fit
-        }
-    }
-    return report;
 }
 
 void FitSequenceRun::State::record(const FitSequenceStageOutcome& outcome) {
