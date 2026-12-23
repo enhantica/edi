@@ -3148,6 +3148,63 @@ double occupancy_scale(const PCR& pcr, std::size_t phase,
     return occupancy_factor;
 }
 
+// The scales, extinction and weights of a phase in a pattern of single-crystal intensities.
+void single_crystal_phase(const PCR& pcr, Pattern& pattern, std::size_t begin, std::size_t limit, bool le_bail,
+                          bool fixed_intensities, double occupancy_factor, bool multi, const Row& options,
+                          std::size_t phase, std::size_t atom_header) {
+    if (le_bail || fixed_intensities) {
+        pcr.fail("FullProf profile matching (Jbt=2 or 3) needs a powder pattern", begin);
+    }
+    const auto harmonic = pcr.header("x-lambda/2", begin, limit);
+    if (harmonic != limit) {
+        const auto correction = pair_after(pcr, harmonic, limit, 1).at(0);
+        if (correction.value != 0. || correction.code != 0.) {
+            pcr.fail("FullProf single-crystal lambda/2 contamination needs a harmonic correction", harmonic);
+        }
+    }
+    const auto scale = pair_after(pcr, pcr.require("sc1 ", begin, limit), limit, 6);
+    const auto ext = pair_after(pcr, pcr.require("ext1 ", begin, limit), limit, 7);
+    pcr.zero(ext.values, 6, 7, "seventh single-crystal extinction coefficient");
+    pcr.zero(ext.codes, 6, 7, "seventh single-crystal extinction code");
+    const auto nonzero = [](const Row& values) {
+        return std::any_of(values.begin(), values.begin() + 6, [](double value) { return value != 0.; });
+    };
+    if (nonzero(ext.values) || nonzero(ext.codes)) {
+        if (ext.values.size() < 8 || (ext.values[7] != 1. && ext.values[7] != 4.)) {
+            pcr.fail("Unsupported FullProf single-crystal extinction law", begin);
+        }
+        pattern.reflection_extinction_model = static_cast<int>(ext.values[7]);
+        const std::size_t size = pattern.reflection_extinction_model == 1 ? 1 : 6;
+        // The isotropic Larson selector uses only Ext1. Older projects
+        // can retain fixed coefficients from a prior anisotropic model.
+        pcr.zero(ext.codes, size, 7, "extra single-crystal extinction codes");
+        for (std::size_t coefficient = 0; coefficient < size; ++coefficient) {
+            pattern.reflection_extinction.push_back(ext.at(coefficient, occupancy_factor * occupancy_factor));
+        }
+    }
+    if (pattern.model->linked_structures.size() != 1) {
+        pcr.fail("A FullProf INT dataset requires one linked structure", begin);
+    }
+    for (std::size_t r = 0; r < 6; ++r) {
+        pattern.reflection_scales.push_back(scale.at(r, occupancy_factor * occupancy_factor));
+    }
+    if (!multi && options[14] != 0.) {
+        const auto extra = pcr.header("jvi ", phase + 1, atom_header);
+        if (extra != atom_header) {
+            const auto values = pcr.after(extra, atom_header, 10);
+            if (values[7] > 0.) {
+                pattern.model->dataset_weight = values[7];
+            }
+            if (values[8] > 0.) {
+                pattern.model->reflns_threshold_sigma = values[8];
+            }
+            if (values[9] > 0.9) {
+                pcr.fail("Unsupported FullProf chi-squared weighting of single-crystal datasets", extra);
+            }
+        }
+    }
+}
+
 void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& patterns,
                      Refinement& refine, std::size_t start, std::size_t end, bool multi,
                      std::size_t ordinal, std::vector<ReflectionList>& lists) {
@@ -3633,57 +3690,8 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         }
         pattern.model->linked_structures.push_back(link);
         if (pattern.single_crystal()) {
-            if (le_bail || fixed_intensities) {
-                pcr.fail("FullProf profile matching (Jbt=2 or 3) needs a powder pattern", begin);
-            }
-            const auto harmonic = pcr.header("x-lambda/2", begin, limit);
-            if (harmonic != limit) {
-                const auto correction = pair_after(pcr, harmonic, limit, 1).at(0);
-                if (correction.value != 0. || correction.code != 0.) {
-                    pcr.fail("FullProf single-crystal lambda/2 contamination needs a harmonic correction", harmonic);
-                }
-            }
-            const auto scale = pair_after(pcr, pcr.require("sc1 ", begin, limit), limit, 6);
-            const auto ext = pair_after(pcr, pcr.require("ext1 ", begin, limit), limit, 7);
-            pcr.zero(ext.values, 6, 7, "seventh single-crystal extinction coefficient");
-            pcr.zero(ext.codes, 6, 7, "seventh single-crystal extinction code");
-            const auto nonzero = [](const Row& values) {
-                return std::any_of(values.begin(), values.begin() + 6, [](double value) { return value != 0.; });
-            };
-            if (nonzero(ext.values) || nonzero(ext.codes)) {
-                if (ext.values.size() < 8 || (ext.values[7] != 1. && ext.values[7] != 4.)) {
-                    pcr.fail("Unsupported FullProf single-crystal extinction law", begin);
-                }
-                pattern.reflection_extinction_model = static_cast<int>(ext.values[7]);
-                const std::size_t size = pattern.reflection_extinction_model == 1 ? 1 : 6;
-                // The isotropic Larson selector uses only Ext1. Older projects
-                // can retain fixed coefficients from a prior anisotropic model.
-                pcr.zero(ext.codes, size, 7, "extra single-crystal extinction codes");
-                for (std::size_t coefficient = 0; coefficient < size; ++coefficient) {
-                    pattern.reflection_extinction.push_back(ext.at(coefficient, occupancy_factor * occupancy_factor));
-                }
-            }
-            if (pattern.model->linked_structures.size() != 1) {
-                pcr.fail("A FullProf INT dataset requires one linked structure", begin);
-            }
-            for (std::size_t r = 0; r < 6; ++r) {
-                pattern.reflection_scales.push_back(scale.at(r, occupancy_factor * occupancy_factor));
-            }
-            if (!multi && options[14] != 0.) {
-                const auto extra = pcr.header("jvi ", phase + 1, atom_header);
-                if (extra != atom_header) {
-                    const auto values = pcr.after(extra, atom_header, 10);
-                    if (values[7] > 0.) {
-                        pattern.model->dataset_weight = values[7];
-                    }
-                    if (values[8] > 0.) {
-                        pattern.model->reflns_threshold_sigma = values[8];
-                    }
-                    if (values[9] > 0.9) {
-                        pcr.fail("Unsupported FullProf chi-squared weighting of single-crystal datasets", extra);
-                    }
-                }
-            }
+            single_crystal_phase(pcr, pattern, begin, limit, le_bail, fixed_intensities, occupancy_factor, multi,
+                                 options, phase, atom_header);
             continue;
         }
         const auto scale = pair_after(pcr, pcr.require("scale ", begin, limit), limit, 6, 5);
