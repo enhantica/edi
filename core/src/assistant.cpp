@@ -1155,6 +1155,35 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         catch (const std::length_error&) { publication_failed(OutputFailure::resource); }
         catch (...) { publication_failed(OutputFailure::interrupted); }
     }
+    Reply tool_begin_trial(const J& args, Plan& active_plan) {
+        shape(args, {"group_id"}); const auto group = string(args, "group_id");
+        if (trial || !active_job.empty()) refuse("busy", "A trial already exists");
+        if (!active_plan.groups.count(group)) refuse("out_of_scope", "Unknown parameter group");
+        if (active_plan.trials >= active_plan.max_trials) refuse("out_of_scope", "Trial budget exhausted");
+        auto next = std::make_shared<Trial>();
+        next->id = id("trial"); next->group = group; next->project = std::make_shared<Project>(*live);
+        refresh_relations(*next->project);
+        refresh_fittability(*next->project);
+        const auto candidate_paths = paths(*next->project);
+        const auto group_paths = active_plan.groups.at(group);
+        std::map<std::string, ParameterEntry> metadata;
+        for (const auto& row : parameter_entries(*next->project)) metadata.emplace(row.path, row);
+        for (auto* parameter : next->project->parameters()) parameter->free = false;
+        for (const auto& path : group_paths) {
+            const auto& row = metadata.at(path);
+            if (row.parameter->dependence != Dependence::Independent)
+                refuse("out_of_scope", "The selected group contains a dependent parameter");
+            // Editable approved setup values need not be optimizer variables.
+            if (row.refinable && row.parameter->fit_blocker == FitBlocker::None)
+                candidate_paths.at(path).first->free = true;
+        }
+        next->accepted = std::make_shared<Project>(*live);
+        next->accepted_stamps = work_stamps(*live); next->accepted_inputs = edi::detail::inputs_of(*live);
+        preflight(success(O{{"trial_id", next->id}}));
+        auto next_trial = next->id;
+        trial = std::move(next); request_trial = std::move(next_trial); ++active_plan.trials;
+        return admitted();
+    }
     Reply tool(const J& event) {
         const auto name = string(event, "name");
         const J& args = event.at("arguments"); args.object("arguments");
@@ -1267,35 +1296,7 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
             else apply(change);
             return admitted();
         }
-        if (name == "begin_trial") {
-            shape(args, {"group_id"}); const auto group = string(args, "group_id");
-            if (trial || !active_job.empty()) refuse("busy", "A trial already exists");
-            if (!active_plan.groups.count(group)) refuse("out_of_scope", "Unknown parameter group");
-            if (active_plan.trials >= active_plan.max_trials) refuse("out_of_scope", "Trial budget exhausted");
-            auto next = std::make_shared<Trial>();
-            next->id = id("trial"); next->group = group; next->project = std::make_shared<Project>(*live);
-            refresh_relations(*next->project);
-            refresh_fittability(*next->project);
-            const auto candidate_paths = paths(*next->project);
-            const auto group_paths = active_plan.groups.at(group);
-            std::map<std::string, ParameterEntry> metadata;
-            for (const auto& row : parameter_entries(*next->project)) metadata.emplace(row.path, row);
-            for (auto* parameter : next->project->parameters()) parameter->free = false;
-            for (const auto& path : group_paths) {
-                const auto& row = metadata.at(path);
-                if (row.parameter->dependence != Dependence::Independent)
-                    refuse("out_of_scope", "The selected group contains a dependent parameter");
-                // Editable approved setup values need not be optimizer variables.
-                if (row.refinable && row.parameter->fit_blocker == FitBlocker::None)
-                    candidate_paths.at(path).first->free = true;
-            }
-            next->accepted = std::make_shared<Project>(*live);
-            next->accepted_stamps = work_stamps(*live); next->accepted_inputs = edi::detail::inputs_of(*live);
-            preflight(success(O{{"trial_id", next->id}}));
-            auto next_trial = next->id;
-            trial = std::move(next); request_trial = std::move(next_trial); ++active_plan.trials;
-            return admitted();
-        }
+        if (name == "begin_trial") return tool_begin_trial(args, active_plan);
         shape(args, {"trial_id"});
         if (!trial || string(args, "trial_id") != trial->id) refuse("unknown_trial", "Unknown trial");
         if (!active_job.empty()) refuse("busy", "Wait for the fit to settle");
