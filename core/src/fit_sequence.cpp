@@ -1300,7 +1300,7 @@ struct FitSequenceRun::State {
                             FitSequenceStageOutcome& outcome);
     double prior_chi_square();
     static bool strong_pair(const Covariance& covariance);
-    std::function<FitSequenceStageOutcome(const std::string&, const std::vector<std::string>&)> final_attempt;
+    FitSequenceStageOutcome final_attempt(const std::string& name, const std::vector<std::string>& group);
     std::function<std::optional<FitSequenceReport>(std::size_t, FitSequenceStageOutcome&)> step;
     std::function<FitSequenceReport()> close;
     std::function<bool()> one_fit;
@@ -1612,64 +1612,6 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         record(outcome);
         return std::nullopt;
     };
-    final_attempt = [this](const std::string& name, const std::vector<std::string>& group) {
-        FitSequenceStageOutcome outcome;
-        outcome.name = name;
-        outcome.tried = group;
-        stage_tried_initial = outcome.tried;
-        stage_independents.clear();
-        outcome.chi_square_before = prior_chi_square();
-        FitOutcome fitted;
-        Covariance covariance;
-        std::unique_ptr<Project> candidate;
-        std::vector<std::string> ties;
-        auto members = group;
-        auto failure = attempt({name, {}, members, {}}, members, fitted, covariance, candidate, outcome, ties);
-        // A reintroduced parameter that fails its check again (a tensor still not positive definite) is held once
-        // more, and the rest are fitted without it.
-        const auto held_again = [&](const std::string& why) {
-            const std::string tensor = "check_failed:adp_tensor:";
-            std::vector<std::string> held;
-            if (why.starts_with(tensor)) {
-                const auto prefix = why.substr(tensor.size()) + ".";
-                for (const auto& path : members)
-                    if (path.starts_with(prefix)) held.push_back(path);
-            } else {
-                for (const auto& path : out_of_range_parameters(why))
-                    if (contains(members, path)) held.push_back(path);
-            }
-            return held;
-        };
-        // The check that held a member again stays in the reason, as a stage keeps a physical hold's, so the row
-        // names why the trial was undone even when the retry succeeds.
-        std::string held_for;
-        if (name == "reintroduction")
-            for (auto held = held_again(failure); !held.empty() && held.size() < members.size(); held = held_again(failure)) {
-                if (!outcome.undone) {
-                    outcome.undone = true;
-                    outcome.chi_square_trial = outcome.chi_square_after;
-                    outcome.first_stopping_rule = outcome.stopping_rule;
-                }
-                held_for += (held_for.empty() ? "physical_check:" : "; physical_check:") +
-                            failure.substr(failure.find(':') + 1);
-                outcome.retry_removed.insert(outcome.retry_removed.end(), held.begin(), held.end());
-                std::erase_if(members, [&](const std::string& path) { return contains(held, path); });
-                failure = attempt({name, {}, members, {}}, members, fitted, covariance, candidate, outcome, ties);
-            }
-        if (failure.empty() && strong_pair(covariance)) failure = "correlation_after_retry";
-        if (failure.empty() && name == "plateau" && covariance.population != accepted_population)
-            failure = "fitted_population_changed";
-        outcome.reason = held_for.empty() || failure.empty() ? held_for + failure : held_for + "; " + failure;
-        outcome.status = failure.empty() ? "accepted" : "rejected";
-        if (failure.empty()) {
-            auto released = members;
-            std::erase_if(released, [&](const std::string& path) { return !covariance.population.contains(path); });
-            outcome.accepted = released;
-            adopt(std::move(candidate), std::move(fitted), std::move(covariance), released, name);
-        }
-        record(outcome);
-        return outcome;
-    };
     one_fit = [this]() -> bool {
         FitSequenceStageOutcome outcome;
         outcome.name = "one_fit";
@@ -1976,6 +1918,66 @@ double FitSequenceRun::State::prior_chi_square() {
 bool FitSequenceRun::State::strong_pair(const Covariance& covariance) {
     return std::any_of(covariance.pairs.begin(), covariance.pairs.end(),
                        [](const Pair& pair) { return std::abs(pair.correlation) > 0.99; });
+}
+
+FitSequenceStageOutcome FitSequenceRun::State::final_attempt(const std::string& name,
+                                                             const std::vector<std::string>& group) {
+    FitSequenceStageOutcome outcome;
+    outcome.name = name;
+    outcome.tried = group;
+    stage_tried_initial = outcome.tried;
+    stage_independents.clear();
+    outcome.chi_square_before = prior_chi_square();
+    FitOutcome fitted;
+    Covariance covariance;
+    std::unique_ptr<Project> candidate;
+    std::vector<std::string> ties;
+    auto members = group;
+    auto failure = attempt({name, {}, members, {}}, members, fitted, covariance, candidate, outcome, ties);
+    // A reintroduced parameter that fails its check again (a tensor still not positive definite) is held once
+    // more, and the rest are fitted without it.
+    const auto held_again = [&](const std::string& why) {
+        const std::string tensor = "check_failed:adp_tensor:";
+        std::vector<std::string> held;
+        if (why.starts_with(tensor)) {
+            const auto prefix = why.substr(tensor.size()) + ".";
+            for (const auto& path : members)
+                if (path.starts_with(prefix)) held.push_back(path);
+        } else {
+            for (const auto& path : out_of_range_parameters(why))
+                if (contains(members, path)) held.push_back(path);
+        }
+        return held;
+    };
+    // The check that held a member again stays in the reason, as a stage keeps a physical hold's, so the row
+    // names why the trial was undone even when the retry succeeds.
+    std::string held_for;
+    if (name == "reintroduction")
+        for (auto held = held_again(failure); !held.empty() && held.size() < members.size(); held = held_again(failure)) {
+            if (!outcome.undone) {
+                outcome.undone = true;
+                outcome.chi_square_trial = outcome.chi_square_after;
+                outcome.first_stopping_rule = outcome.stopping_rule;
+            }
+            held_for += (held_for.empty() ? "physical_check:" : "; physical_check:") +
+                        failure.substr(failure.find(':') + 1);
+            outcome.retry_removed.insert(outcome.retry_removed.end(), held.begin(), held.end());
+            std::erase_if(members, [&](const std::string& path) { return contains(held, path); });
+            failure = attempt({name, {}, members, {}}, members, fitted, covariance, candidate, outcome, ties);
+        }
+    if (failure.empty() && strong_pair(covariance)) failure = "correlation_after_retry";
+    if (failure.empty() && name == "plateau" && covariance.population != accepted_population)
+        failure = "fitted_population_changed";
+    outcome.reason = held_for.empty() || failure.empty() ? held_for + failure : held_for + "; " + failure;
+    outcome.status = failure.empty() ? "accepted" : "rejected";
+    if (failure.empty()) {
+        auto released = members;
+        std::erase_if(released, [&](const std::string& path) { return !covariance.population.contains(path); });
+        outcome.accepted = released;
+        adopt(std::move(candidate), std::move(fitted), std::move(covariance), released, name);
+    }
+    record(outcome);
+    return outcome;
 }
 
 FitSequenceRun::FitSequenceRun(Project& project, const FitSequenceOptions& options)
