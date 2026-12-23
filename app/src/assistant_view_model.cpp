@@ -17590,6 +17590,62 @@ struct AssistantViewModel::State {
         diagnostic.stage = "APPROVAL_DELIVERY";
         if (!delivered) generic_fail(QObject::tr("The agent refusal could not be delivered."));
     }
+    Object native_refusal_outcome(const std::exception& failure, const Object& params, const char* dispatch_stage, const QString& save_diagnostic, ServerRequestFailure& diagnostic) {
+        diagnostic.stage = "NATIVE_REFUSAL";
+        const auto* recipe=dynamic_cast<const RecipeRefusal*>(&failure);
+        const bool recipe_failure=recipe && params.value("tool")=="create_cwl_project";
+        Object outcome{{"status", "refused"}, {"message", QStringLiteral("Native arguments are invalid or exceed scope/capacity.") + save_diagnostic}};
+        bool typed_refusal=false;
+        // Recipe parsing is before native admission in both modes.
+        // Only closed app-owned identifiers may explain that refusal.
+        diagnostic.stage = "NATIVE_REFUSAL_MAPPING";
+        if (recipe_failure) {
+            typed_refusal=true;
+            native_recipe_refusal(outcome,recipe->field(),recipe->reason(),recipe->bound());
+        }
+        if(const auto* action=dynamic_cast<const ActionRefusal*>(&failure); action &&
+            ((std::string_view(action->error)=="purpose_too_long" && std::string_view(action->field)=="purpose") ||
+             individual_app_action(params.value("tool").toString()) || params.value("tool")=="read_selected_file" ||
+             (params.value("tool")=="create_cwl_project" && std::string_view(action->error)=="input_unavailable" && std::string_view(action->field)=="file_id"))) {
+            typed_refusal=true;
+            outcome["action_error"]=action->error;outcome["action_field"]=action->field;
+        }
+        const auto tool=params.value("tool").toString();
+        // The common required-field validator is pure and runs
+        // before native admission. Reuse its exact rules instead
+        // of flattening a missing purpose into scope/capacity or
+        // exposing arbitrary exception text from other stages.
+        if(!typed_refusal && assistant_native_tool(tool) && std::string_view(dispatch_stage)=="ARGUMENTS" &&
+            dynamic_cast<const std::invalid_argument*>(&failure)) {
+            try {(void)assistant_native_purpose(params.value("arguments").toObject());}
+            catch(const std::invalid_argument&) {
+                typed_refusal=true;outcome["code"]="invalid_arguments";
+                outcome["action_error"]="unsupported_input";outcome["action_field"]="purpose";
+                outcome["target"]="purpose";outcome["stage"]="ARGUMENT_VALIDATION";
+                outcome["message"]="When supplied, purpose must be a nonempty string without control characters. No native action was admitted.";
+            }
+        }
+        const auto* core_refusal=dynamic_cast<const edi::assistant::detail::Refusal*>(&failure);
+        const bool parameter_preparation=tool=="set_parameters" || tool=="set_free";
+        if(!typed_refusal && core_refusal && (parameter_preparation || tool=="add_relations" || tool=="inspect_data") &&
+            (core_refusal->code=="invalid_argument" || core_refusal->code=="out_of_scope" ||
+             core_refusal->code=="unsupported_model" || core_refusal->code=="resource_exhausted")) {
+            const auto refusal=edi::assistant::detail::failure(core_refusal->code,core_refusal->what());
+            const auto message=object(refusal.value).value("message").toString();
+            outcome["code"]=core_refusal->code=="invalid_argument"?"invalid_arguments":
+                core_refusal->code=="unsupported_model"?"unavailable":core_refusal->code=="resource_exhausted"?"resource_exhausted":"refused";
+            if(core_refusal->code=="unsupported_model")outcome["status"]="unavailable";
+            outcome["message"]=message;outcome["target"]=parameter_preparation?"parameter":tool=="inspect_data"?"dataset":"relation";
+            outcome["diagnostics"]=QJsonArray{Object{{"code",QString::fromStdString(core_refusal->code)},
+                {"message",message},{"severity","error"},{"actionable",true}}};
+            typed_refusal=true;
+        }
+        if(!typed_refusal) {
+            outcome["code"]=dynamic_cast<const std::bad_alloc*>(&failure) || dynamic_cast<const std::length_error*>(&failure)
+                ? "resource_exhausted" : dynamic_cast<const std::invalid_argument*>(&failure) ? "invalid_arguments" : "unclassified";
+        }
+        return outcome;
+    }
     void generic_server_request(const QJsonValue& id, const QString& method, const Object& params, ServerRequestFailure& diagnostic) {
         const auto publication = file_projection();
         if (!generic_bound(params) || generic_revoke_pending) { diagnostic.stage = "BOUND_REJECT"; agent->reject(id); return; }
@@ -17659,59 +17715,7 @@ struct AssistantViewModel::State {
                     if (uncertain && original_scope()) native_fence();
                 }
                 else {
-                    diagnostic.stage = "NATIVE_REFUSAL";
-                    const auto* recipe=dynamic_cast<const RecipeRefusal*>(&failure);
-                    const bool recipe_failure=recipe && params.value("tool")=="create_cwl_project";
-                    Object outcome{{"status", "refused"}, {"message", QStringLiteral("Native arguments are invalid or exceed scope/capacity.") + save_diagnostic}};
-                    bool typed_refusal=false;
-                    // Recipe parsing is before native admission in both modes.
-                    // Only closed app-owned identifiers may explain that refusal.
-                    diagnostic.stage = "NATIVE_REFUSAL_MAPPING";
-                    if (recipe_failure) {
-                        typed_refusal=true;
-                        native_recipe_refusal(outcome,recipe->field(),recipe->reason(),recipe->bound());
-                    }
-                    if(const auto* action=dynamic_cast<const ActionRefusal*>(&failure); action &&
-                        ((std::string_view(action->error)=="purpose_too_long" && std::string_view(action->field)=="purpose") ||
-                         individual_app_action(params.value("tool").toString()) || params.value("tool")=="read_selected_file" ||
-                         (params.value("tool")=="create_cwl_project" && std::string_view(action->error)=="input_unavailable" && std::string_view(action->field)=="file_id"))) {
-                        typed_refusal=true;
-                        outcome["action_error"]=action->error;outcome["action_field"]=action->field;
-                    }
-                    const auto tool=params.value("tool").toString();
-                    // The common required-field validator is pure and runs
-                    // before native admission. Reuse its exact rules instead
-                    // of flattening a missing purpose into scope/capacity or
-                    // exposing arbitrary exception text from other stages.
-                    if(!typed_refusal && assistant_native_tool(tool) && std::string_view(dispatch_stage)=="ARGUMENTS" &&
-                        dynamic_cast<const std::invalid_argument*>(&failure)) {
-                        try {(void)assistant_native_purpose(params.value("arguments").toObject());}
-                        catch(const std::invalid_argument&) {
-                            typed_refusal=true;outcome["code"]="invalid_arguments";
-                            outcome["action_error"]="unsupported_input";outcome["action_field"]="purpose";
-                            outcome["target"]="purpose";outcome["stage"]="ARGUMENT_VALIDATION";
-                            outcome["message"]="When supplied, purpose must be a nonempty string without control characters. No native action was admitted.";
-                        }
-                    }
-                    const auto* core_refusal=dynamic_cast<const edi::assistant::detail::Refusal*>(&failure);
-                    const bool parameter_preparation=tool=="set_parameters" || tool=="set_free";
-                    if(!typed_refusal && core_refusal && (parameter_preparation || tool=="add_relations" || tool=="inspect_data") &&
-                        (core_refusal->code=="invalid_argument" || core_refusal->code=="out_of_scope" ||
-                         core_refusal->code=="unsupported_model" || core_refusal->code=="resource_exhausted")) {
-                        const auto refusal=edi::assistant::detail::failure(core_refusal->code,core_refusal->what());
-                        const auto message=object(refusal.value).value("message").toString();
-                        outcome["code"]=core_refusal->code=="invalid_argument"?"invalid_arguments":
-                            core_refusal->code=="unsupported_model"?"unavailable":core_refusal->code=="resource_exhausted"?"resource_exhausted":"refused";
-                        if(core_refusal->code=="unsupported_model")outcome["status"]="unavailable";
-                        outcome["message"]=message;outcome["target"]=parameter_preparation?"parameter":tool=="inspect_data"?"dataset":"relation";
-                        outcome["diagnostics"]=QJsonArray{Object{{"code",QString::fromStdString(core_refusal->code)},
-                            {"message",message},{"severity","error"},{"actionable",true}}};
-                        typed_refusal=true;
-                    }
-                    if(!typed_refusal) {
-                        outcome["code"]=dynamic_cast<const std::bad_alloc*>(&failure) || dynamic_cast<const std::length_error*>(&failure)
-                            ? "resource_exhausted" : dynamic_cast<const std::invalid_argument*>(&failure) ? "invalid_arguments" : "unclassified";
-                    }
+                    const Object outcome = native_refusal_outcome(failure, params, dispatch_stage, save_diagnostic, diagnostic);
                     diagnostic.stage = "NATIVE_REPLY";
                     native_reply(id, false, outcome,params.value("callId").toString(),params,thread,turn);
                 }
