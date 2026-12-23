@@ -483,7 +483,8 @@ static Layout read_layout(const std::string& path, const std::string& wanted = {
             const HighFive::Group entry_group = root.getGroup(entry);
             const bool azint = definition_of(entry_group) == "nxazint1d";
             if (wanted.empty() && !azint) {
-                if (std::optional<Layout> older = older_danmax_layout(entry_group, entry, path)) return *std::move(older);
+                if (std::optional<Layout> older = older_danmax_layout(entry_group, entry, path))
+                    return *std::move(older);
             }
             const std::string data = wanted.empty() ? child_of_class(entry_group, "NXdata", "/" + entry) : wanted;
             const HighFive::Group data_group = entry_group.getGroup(data);
