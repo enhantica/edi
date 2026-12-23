@@ -6228,6 +6228,17 @@ struct PreparedTextEdit {
     const Structure* edited;
 };
 
+// A flag of the analysis file: `true` or `false`, any other token is refused.
+static bool strict_bool(const std::string& token, const char* tag, const std::string& where) {
+    if (token == "true") {
+        return true;
+    }
+    if (token == "false") {
+        return false;
+    }
+    throw IoError(std::string("malformed ") + tag + " '" + token + "' (need true or false): " + where);
+}
+
 static Project load_project_folder(const std::string& directory, const WarningSink& on_warning,
                                    ProjectLoadPolicy policy=ProjectLoadPolicy::Complete, bool assistant_result=false,
                                    const std::string& data_root = {}, const PreparedTextEdit* prepared = nullptr) {
@@ -6644,16 +6655,6 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         // mirrored). Boolean tokens are strict ("true"/"false" only) — a token that silently
         // parsed as false would run the scan in the wrong order, the iteration bound's own
         // fail-closed rule.
-        const auto strict_bool = [&analysis_file](const std::string& token, const char* tag) {
-            if (token == "true") {
-                return true;
-            }
-            if (token == "false") {
-                return false;
-            }
-            throw IoError(std::string("malformed ") + tag + " '" + token +
-                          "' (need true or false): " + analysis_file.string());
-        };
         if (const std::string* data_dir = block.find("_sequential_fit.data_dir")) {
             // Review-1 F5: refuse an escaping spelling before it can cross into the engine.
             validate_sequential_data_dir(*data_dir, ": " + analysis_file.string());
@@ -6663,7 +6664,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             project.sequential_fit.file_pattern = *pattern;
         }
         if (const std::string* reverse = block.find("_sequential_fit.reverse")) {
-            project.sequential_fit.reverse = strict_bool(*reverse, "_sequential_fit.reverse");
+            project.sequential_fit.reverse = strict_bool(*reverse, "_sequential_fit.reverse", analysis_file.string());
         }
         if (const std::string* parallel = block.find("_sequential_fit.parallel_fits")) {
             std::size_t used = 0;
@@ -6680,7 +6681,8 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             project.sequential_fit.parallel_fits = static_cast<int>(count);
         }
         if (const std::string* save = block.find("_sequential_fit.save_patterns")) {
-            project.sequential_fit.save_patterns = strict_bool(*save, "_sequential_fit.save_patterns");
+            project.sequential_fit.save_patterns =
+                strict_bool(*save, "_sequential_fit.save_patterns", analysis_file.string());
         }
         if (const std::string* file = block.find("_sequential_fit.template_file")) {
             project.sequential_fit.template_file = *file;
@@ -6697,7 +6699,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                 rule.required = strict_bool(loop_cell(*extract, row,
                                                       "_sequential_fit_extract.required",
                                                       analysis_file.string()),
-                                            "_sequential_fit_extract.required");
+                                            "_sequential_fit_extract.required", analysis_file.string());
                 project.sequential_fit.extract.push_back(rule);
             }
         }
@@ -6803,7 +6805,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                 if (constraints->column("_constraint.enabled") >= 0) {  // absent: every constraint applies
                     constraint.enabled = strict_bool(
                         loop_cell(*constraints, row, "_constraint.enabled", analysis_file.string()),
-                        "_constraint.enabled");
+                        "_constraint.enabled", analysis_file.string());
                 }
                 project.constraints.push_back(constraint);
             }
@@ -6856,9 +6858,9 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                 }
                 return static_cast<int>(value);
             };
-            const auto flag = [&block, &strict_bool](const char* tag) {
+            const auto flag = [&block, &where](const char* tag) {
                 const std::string* value = block.find(tag);
-                return value != nullptr && strict_bool(*value, tag);
+                return value != nullptr && strict_bool(*value, tag, where);
             };
             FitResultRecord& result = project.fit_result;
             result.result_kind = *kind;
