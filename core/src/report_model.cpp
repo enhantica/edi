@@ -739,9 +739,9 @@ void add_experiment_type(ReportCategory& next, const BraggPdExperiment& experime
 }
 
 // The measured data, or the declared range of a calculation: the points and the ends of their axis, and the points
-// table of measured data. The experiment has data.
-void add_data(ReportCategory& next, const Category& listed, const Project& project, const BraggPdExperiment& experiment) {
-    const PdDataBase& data = *experiment.data;
+// table of measured data.
+void add_data(ReportCategory& next, const Category& listed, const Project& project,
+              const BraggPdExperiment& experiment, const PdDataBase& data) {
     const std::vector<double>& axis = data.axis();
     const auto [name, units] = axis_of(data);
     // Where the observations are: their data file, or the experiment's own file that holds them.
@@ -908,8 +908,8 @@ void add_scattering_source(ReportCategory& next, const BraggPdExperiment& experi
 // A single crystal's measured reflections: where they were read from and how many, after the experiment type;
 // then each reflection with its calculated F² and normalised residual, as the app's reflection group writes them
 // (edi ADR-0049).
-void add_measured_reflections(ReportExperiment& out, const Project& project, const BraggPdExperiment& experiment) {
-    const ReflnDataBase& reflections = *experiment.reflections;
+void add_measured_reflections(ReportExperiment& out, const Project& project, const BraggPdExperiment& experiment,
+                              const ReflnDataBase& reflections) {
     ReportCategory measured{"measured_reflections", "Measured reflections", {}, {}};
     measured.rows = {{"File", experiment.data_file.empty() ? own_file(project, experiment) : experiment.data_file, ""},
                      {category_label("refln"), std::to_string(reflections.size()), ""}};
@@ -1001,7 +1001,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
         if (listed.id == "experiment_type") {
             add_experiment_type(next, experiment);
         } else if ((listed.id == "data" || listed.id == "data_range") && experiment.data.has_value()) {
-            add_data(next, listed, project, experiment);
+            add_data(next, listed, project, experiment, *experiment.data);
         } else if (listed.id == "instrument" || listed.id == "absorption") {
             add_fields(next.rows, listed.fields, rule);
         } else if (listed.id == "extinction") {
@@ -1037,7 +1037,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
         }
     }
     if (experiment.reflections.has_value()) {
-        add_measured_reflections(out, project, experiment);
+        add_measured_reflections(out, project, experiment, *experiment.reflections);
         return out;
     }
     add_calculated_reflections(out, experiment);
