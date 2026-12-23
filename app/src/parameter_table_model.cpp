@@ -269,6 +269,80 @@ FilterEntries datablock_entries(const QList<FilterRow>& rows) {
     return entries;
 }
 
+// The categories of the selected datablocks' rows: all, then each block kind with its own.
+FilterEntries category_entries(const QList<FilterRow>& rows) {
+    FilterEntries entries;
+    const auto countGroup = [&](const QString& key, bool only_listed = false) {
+        int count = 0;
+        for (const FilterRow& row : rows) {
+            count += (!only_listed || row.listed) && matches_group(key, row.kind, row.category, row.name) ? 1 : 0;
+        }
+        return count;
+    };
+    const auto add = [&](const QString& key, const QString& title, const QString& icon, bool datablock = false) {
+        if (countGroup(key) == 0 && !key.isEmpty()) return;
+        const int count = countGroup(key, true);
+        entries.keys.append(key);
+        entries.groups.append(CategoryGroup{key, title + QStringLiteral(" (%1)").arg(count), icon, datablock, count, {}, {}});
+    };
+    // A subset must narrow its category; otherwise its second menu entry adds no choice.
+    const auto addSubset = [&](const QString& parent, const QString& key, const QString& title, const QString& icon) {
+        if (countGroup(key) < countGroup(parent)) add(key, title, icon);
+    };
+    add({}, ParameterFilterModel::tr("All categories"), {});
+    for (const QString& kind : {QStringLiteral("structure"), QStringLiteral("experiment")}) {
+        add(QLatin1Char('@') + kind, kind == QLatin1String("structure") ? ParameterFilterModel::tr("Structure") : ParameterFilterModel::tr("Experiment"),
+            kind == QLatin1String("structure") ? QStringLiteral("ed:structure") : QStringLiteral("ed:experiment"), true);
+        QStringList seen;
+        for (const FilterRow& row : rows) {
+            if (row.kind != kind || seen.contains(row.category)) continue;
+            seen.append(row.category);
+            if (std::ranges::any_of(kModeCategoryOrder,
+                                    [&](std::string_view id) { return row.category == QLatin1StringView(id.data(), static_cast<qsizetype>(id.size())); })) {
+                continue;
+            }
+            if (row.category == QLatin1String("atom_site") || row.category == QLatin1String("atom_site_aniso")) {
+                if (seen.contains(QStringLiteral("@atoms"))) continue;
+                seen.append(QStringLiteral("@atoms"));
+                add(QStringLiteral("@atoms"), category_presentation(QStringLiteral("atom_site")).title,
+                    category_presentation(QStringLiteral("atom_site")).icon);
+                addSubset(QStringLiteral("@atoms"), QStringLiteral("@coordinates"), ParameterFilterModel::tr("Atomic coordinates"), QStringLiteral("map-marker-alt"));
+                addSubset(QStringLiteral("@atoms"), QStringLiteral("@occupancies"), ParameterFilterModel::tr("Atomic occupancies"), QStringLiteral("fill"));
+                addSubset(QStringLiteral("@atoms"), QStringLiteral("@displacement"),
+                          category_presentation(QStringLiteral("atom_site_aniso")).title,
+                          category_presentation(QStringLiteral("atom_site_aniso")).icon);
+                continue;
+            }
+            const auto presentation = category_presentation(row.category);
+            QString title = presentation.title;
+            if (title.isEmpty()) { title = row.category; title.replace(QLatin1Char('_'), QLatin1Char(' ')); }
+            add(row.category, title, presentation.icon);
+            if (row.category == QLatin1String("instrument_profile")) {
+                addSubset(row.category, QStringLiteral("@peakBroadening"), ParameterFilterModel::tr("Peak broadening"), QStringLiteral("arrows-alt-h"));
+                addSubset(row.category, QStringLiteral("@peakAsymmetry"), ParameterFilterModel::tr("Peak asymmetry"), QStringLiteral("balance-scale-left"));
+            } else if (row.category == QLatin1String("peak_profile")) {
+                addSubset(row.category, QStringLiteral("@peakMixing"), ParameterFilterModel::tr("Peak mixing"), QStringLiteral("shapes"));
+            }
+        }
+        if (kind == QLatin1String("structure")) {
+            for (const std::string_view id : kModeCategoryOrder) {
+                const QString key = QString::fromLatin1(id.data(), static_cast<qsizetype>(id.size()));
+                const auto presentation = category_presentation(key);
+                add(key, presentation.title, presentation.icon);
+            }
+        }
+    }
+    // Any additional block kind remains selectable when the parameter walk grows.
+    for (const FilterRow& row : rows) {
+        if (row.kind == QLatin1String("structure") || row.kind == QLatin1String("experiment") || entries.keys.contains(row.category)) continue;
+        const auto presentation = category_presentation(row.category);
+        QString title = presentation.title;
+        if (title.isEmpty()) { title = row.category; title.replace(QLatin1Char('_'), QLatin1Char(' ')); }
+        add(row.category, title, presentation.icon);
+    }
+    return entries;
+}
+
 }  // namespace
 
 void ParameterFilterModel::refresh() {
@@ -286,77 +360,7 @@ void ParameterFilterModel::refresh() {
         if (matches_datablock(datablock_filter_, row.kind, row.block)) scoped.append(row);
     }
 
-    // The categories of the selected datablocks.
-    QStringList categories;
-    QList<CategoryGroup> groups;
-    const auto countGroup = [&](const QString& key, bool only_listed = false) {
-        int count = 0;
-        for (const FilterRow& row : scoped) {
-            count += (!only_listed || row.listed) && matches_group(key, row.kind, row.category, row.name) ? 1 : 0;
-        }
-        return count;
-    };
-    const auto add = [&](const QString& key, const QString& title, const QString& icon, bool datablock = false) {
-        if (countGroup(key) == 0 && !key.isEmpty()) return;
-        const int count = countGroup(key, true);
-        categories.append(key);
-        groups.append(CategoryGroup{key, title + QStringLiteral(" (%1)").arg(count), icon, datablock, count, {}, {}});
-    };
-    // A subset must narrow its category; otherwise its second menu entry adds no choice.
-    const auto addSubset = [&](const QString& parent, const QString& key, const QString& title, const QString& icon) {
-        if (countGroup(key) < countGroup(parent)) add(key, title, icon);
-    };
-    add({}, tr("All categories"), {});
-    for (const QString& kind : {QStringLiteral("structure"), QStringLiteral("experiment")}) {
-        add(QLatin1Char('@') + kind, kind == QLatin1String("structure") ? tr("Structure") : tr("Experiment"),
-            kind == QLatin1String("structure") ? QStringLiteral("ed:structure") : QStringLiteral("ed:experiment"), true);
-        QStringList seen;
-        for (const FilterRow& row : scoped) {
-            if (row.kind != kind || seen.contains(row.category)) continue;
-            seen.append(row.category);
-            if (std::ranges::any_of(kModeCategoryOrder,
-                                    [&](std::string_view id) { return row.category == QLatin1StringView(id.data(), static_cast<qsizetype>(id.size())); })) {
-                continue;
-            }
-            if (row.category == QLatin1String("atom_site") || row.category == QLatin1String("atom_site_aniso")) {
-                if (seen.contains(QStringLiteral("@atoms"))) continue;
-                seen.append(QStringLiteral("@atoms"));
-                add(QStringLiteral("@atoms"), category_presentation(QStringLiteral("atom_site")).title,
-                    category_presentation(QStringLiteral("atom_site")).icon);
-                addSubset(QStringLiteral("@atoms"), QStringLiteral("@coordinates"), tr("Atomic coordinates"), QStringLiteral("map-marker-alt"));
-                addSubset(QStringLiteral("@atoms"), QStringLiteral("@occupancies"), tr("Atomic occupancies"), QStringLiteral("fill"));
-                addSubset(QStringLiteral("@atoms"), QStringLiteral("@displacement"),
-                          category_presentation(QStringLiteral("atom_site_aniso")).title,
-                          category_presentation(QStringLiteral("atom_site_aniso")).icon);
-                continue;
-            }
-            const auto presentation = category_presentation(row.category);
-            QString title = presentation.title;
-            if (title.isEmpty()) { title = row.category; title.replace(QLatin1Char('_'), QLatin1Char(' ')); }
-            add(row.category, title, presentation.icon);
-            if (row.category == QLatin1String("instrument_profile")) {
-                addSubset(row.category, QStringLiteral("@peakBroadening"), tr("Peak broadening"), QStringLiteral("arrows-alt-h"));
-                addSubset(row.category, QStringLiteral("@peakAsymmetry"), tr("Peak asymmetry"), QStringLiteral("balance-scale-left"));
-            } else if (row.category == QLatin1String("peak_profile")) {
-                addSubset(row.category, QStringLiteral("@peakMixing"), tr("Peak mixing"), QStringLiteral("shapes"));
-            }
-        }
-        if (kind == QLatin1String("structure")) {
-            for (const std::string_view id : kModeCategoryOrder) {
-                const QString key = QString::fromLatin1(id.data(), static_cast<qsizetype>(id.size()));
-                const auto presentation = category_presentation(key);
-                add(key, presentation.title, presentation.icon);
-            }
-        }
-    }
-    // Any additional block kind remains selectable when the parameter walk grows.
-    for (const FilterRow& row : scoped) {
-        if (row.kind == QLatin1String("structure") || row.kind == QLatin1String("experiment") || categories.contains(row.category)) continue;
-        const auto presentation = category_presentation(row.category);
-        QString title = presentation.title;
-        if (title.isEmpty()) { title = row.category; title.replace(QLatin1Char('_'), QLatin1Char(' ')); }
-        add(row.category, title, presentation.icon);
-    }
+    auto [categories, groups] = category_entries(scoped);
     if (!categories.contains(category_filter_)) {
         beginFilterChange();
         category_filter_.clear();
