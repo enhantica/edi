@@ -538,6 +538,31 @@ CollectionFile read_collection_file(SharedCollection& shared, const Transport& t
     return out;
 }
 
+// The web addresses entry `id`'s file `own` is read from by range, in the order to try them.
+std::vector<std::string> collection_file_addresses(SharedCollection& shared, const Transport& transport,
+                                                   const std::string& id, const std::string& own) {
+    try {
+        entry_of(shared, transport, id);
+    } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): asked below, location by location
+    }
+    const auto bases = bases_of(shared);
+    const auto web = [](const std::string& url) { return url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0; };
+    // Every web location whose own index lists the file, at the path that index gives, the one that served the
+    // first index first; a folder location has no ranges.
+    std::vector<std::string> addresses;
+    bool listed = false;
+    for (std::size_t at = 0; at < bases->size(); ++at) {
+        if (!web(location_url((*bases)[at], "index.json"))) continue;
+        bool reached = true;
+        if (const std::optional<File> found = own_listing(shared, transport, *bases, at, id, own, reached)) {
+            listed = true;
+            addresses.push_back(location_url((*bases)[at], found->path));
+        }
+    }
+    if (!listed) throw std::invalid_argument("which does not list its file '" + own + "'");
+    return addresses;
+}
+
 }  // namespace
 
 CollectionReader collection_reader(const std::vector<std::string>& sources, const Transport& transport) {
@@ -551,26 +576,7 @@ CollectionReader collection_reader(const std::vector<std::string>& sources, cons
         return entry_members(entry_of(*shared, transport, id));
     };
     reader.address = [shared, transport](const std::string& id, const std::string& own) {
-        try {
-            entry_of(*shared, transport, id);
-        } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): asked below, location by location
-        }
-        const auto bases = bases_of(*shared);
-        const auto web = [](const std::string& url) { return url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0; };
-        // Every web location whose own index lists the file, at the path that index gives, the one that served the
-        // first index first; a folder location has no ranges.
-        std::vector<std::string> addresses;
-        bool listed = false;
-        for (std::size_t at = 0; at < bases->size(); ++at) {
-            if (!web(location_url((*bases)[at], "index.json"))) continue;
-            bool reached = true;
-            if (const std::optional<File> found = own_listing(*shared, transport, *bases, at, id, own, reached)) {
-                listed = true;
-                addresses.push_back(location_url((*bases)[at], found->path));
-            }
-        }
-        if (!listed) throw std::invalid_argument("which does not list its file '" + own + "'");
-        return addresses;
+        return collection_file_addresses(*shared, transport, id, own);
     };
     reader.member = [shared, transport](const std::string& id, const ListedFile& member) {
         MemberReply reply;
