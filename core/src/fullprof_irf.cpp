@@ -79,6 +79,23 @@ bool split_repeat(const std::string& token, std::size_t& count, std::string& con
     return true;
 }
 
+// Adds the number `token` gives, as many times as it says. False, with the reason in `out.error`, when it gives none.
+bool add_value(const std::string& token, Values& out) {
+    std::size_t count = 1;
+    std::string constant = token;
+    if (!split_repeat(token, count, constant, out.error)) return false;
+    const auto read = scan_number(constant, Grammar::fortran);
+    if (!read) {
+        out.error = "'" + constant + "' is not a number";
+        return false;
+    }
+    for (std::size_t k = 0; k < count; ++k) {
+        out.numbers.push_back(read->value);
+        out.spelled.push_back(constant);
+    }
+    return true;
+}
+
 Values list_directed(const std::string& text) {
     Values out;
     std::size_t at = 0;
@@ -92,18 +109,7 @@ Values list_directed(const std::string& text) {
             out.error = "a null value (an empty field between commas) is no number";
             return out;
         }
-        std::size_t count = 1;
-        std::string constant = token;
-        if (!split_repeat(token, count, constant, out.error)) return out;
-        const auto read = scan_number(constant, Grammar::fortran);
-        if (!read) {
-            out.error = "'" + constant + "' is not a number";
-            return out;
-        }
-        for (std::size_t k = 0; k < count; ++k) {
-            out.numbers.push_back(read->value);
-            out.spelled.push_back(constant);
-        }
+        if (!add_value(token, out)) return out;
         at = end;
         skip_blanks(text, at);
         if (at < text.size() && text[at] == '/') break;
