@@ -187,6 +187,12 @@ bool beforePublicationStands(int stageParent,const QByteArray& candidateName,con
     }catch(...){original=false;}
     return original;
 }
+// After the exchange the earlier report has the name of the new file; it is removed there.
+void removeOldReport(int stageParent,const QByteArray& candidateName,const std::optional<Identity>& oldId) {
+    if(oldId){auto prior=below(stageParent,QString::fromLatin1(candidateName));if(!oldId->object(prior.n))throw std::runtime_error("Work report old exchange unverified");}
+    if(work_report_test_fault(WorkReportFaultPoint::OldCandidateCleanup))throw std::runtime_error("Work report test cleanup fault");
+    if(oldId && ::unlinkat(stageParent,candidateName.constData(),0))throw std::runtime_error("Work report old cleanup refused");
+}
 FileResult publishFile(const QString& projectRoot,const QByteArray& bytes,const QByteArray& digest,const QString& serializationRoot={},const ReportMirror* expected=nullptr) {
     FileResult result;
     bool locked=false,created=false,changed=false,indeterminate=false,verified=false,oldPresent=false;
@@ -238,9 +244,7 @@ FileResult publishFile(const QString& projectRoot,const QByteArray& bytes,const 
         if(work_report_test_fault(WorkReportFaultPoint::AfterAtomicPublishReadback))throw std::runtime_error("Work report test readback fault");
         auto installed=below(folder.n,"work-report.json");
         if(!candidateId->object(installed.n) || fileHash(installed.n,static_cast<quint64>(bytes.size()))!=digest)throw std::runtime_error("Work report installed changed");
-        if(oldPresent){auto prior=below(stageParent,QString::fromLatin1(candidateName));if(!oldId->object(prior.n))throw std::runtime_error("Work report old exchange unverified");}
-        if(work_report_test_fault(WorkReportFaultPoint::OldCandidateCleanup))throw std::runtime_error("Work report test cleanup fault");
-        if(oldPresent && ::unlinkat(stageParent,candidateName.constData(),0))throw std::runtime_error("Work report old cleanup refused");
+        removeOldReport(stageParent,candidateName,oldId);
         auto sameLock=below(lockFolder.n,QString::fromLatin1(lockName),true);
         if(!lockId->object(sameLock.n) || ::unlinkat(lockFolder.n,lockName.constData(),AT_REMOVEDIR))throw std::runtime_error("Work report lock cleanup refused");
         currentNamespace();
