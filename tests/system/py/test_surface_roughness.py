@@ -7,6 +7,7 @@ import sys
 import warnings
 
 import edi
+import gemmi
 import numpy as np
 import pytest
 
@@ -156,6 +157,20 @@ def check_signed_warning(output):
     )
 
 
+def check_saved_signed_fit(root):
+    analysis = (root / 'analysis/analysis.edi').read_text()
+    record = gemmi.cif.read_string('data_analysis\n' + analysis).sole_block()
+    assert record.find_value('_fit_result.success') == 'false', (
+        'The saved analysis preserves the unsuccessful physical outcome'
+    )
+    assert record.find_value('_fit_result.exit_reason') == 'not_physical', (
+        'The saved analysis preserves the physical fit status before calculating'
+    )
+    assert record.find_value('_fit_result.stopping_rule') == 'negative_surface_roughness', (
+        'The saved analysis preserves the specific terminal reason'
+    )
+
+
 def check_signed_python(root, saved, capfd):
     specimen(root, 'signed')
     loaded = edi.Project.load(root)
@@ -171,6 +186,7 @@ def check_signed_python(root, saved, capfd):
     )
     check_signed_warning(observed_messages(capfd, caught))
     loaded.save_as(saved)
+    check_saved_signed_fit(saved)
     reopened = edi.Project.load(saved)
     capfd.readouterr()
     with warnings.catch_warnings(record=True) as caught:
@@ -267,5 +283,6 @@ def test_cli_reports_fit_completion_and_reopen(tmp_path):
         'The Edi CLI gives the dedicated signed fit reason'
     )
     check_signed_warning(fit.stderr)
+    check_saved_signed_fit(signed)
     reopened = command('calc', '--dry', project=signed)
     check_signed_warning(reopened.stderr)
