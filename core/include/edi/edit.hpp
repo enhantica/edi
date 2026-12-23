@@ -835,6 +835,34 @@ class Edit {
         return Edit(Footprint::document(), [&point, position] { point.position = position; });
     }
 
+    // The bank of a prepared change. Refuses a change already made or taken back, and a bank, pattern, relation or
+    // row that is not as the change left it.
+    static BraggPdExperiment& require_current_background_change(
+        const Project& project, const std::shared_ptr<BackgroundPointChange>& prepared, bool undo) {
+        if (!prepared || !prepared->experiment || (undo ? !prepared->committed || prepared->undone : prepared->committed))
+            throw std::invalid_argument("the background operation is no longer current");
+        const auto owner = std::find_if(project.experiments.begin(), project.experiments.end(),
+            [&](const auto& e) { return e.get() == prepared->experiment; });
+        if (owner == project.experiments.end()) throw std::invalid_argument("the background experiment was replaced");
+        require_background_edit(**owner);
+        const auto& rows = (*owner)->background;
+        if (!prepared->same_source(**owner) || (!undo && (rows.category_stamp() != prepared->stamp ||
+            project.aliases.category_stamp() != prepared->alias_stamp || project.constraints.category_stamp() != prepared->constraint_stamp)))
+            throw std::invalid_argument("the prepared background input changed before its edit");
+        const auto& expected = undo ? prepared->after : prepared->before;
+        if (rows.size() != expected.size() || !std::equal(rows.begin(), rows.end(), expected.begin()))
+            throw std::invalid_argument("the exact background rows were replaced");
+        // The affected detached/live row must still have the exact prepared state;
+        // unrelated surviving rows are shared and never copied back by Undo.
+        const auto matches = [](const auto& held, const auto& state) {
+            if (!state) return true;
+            const auto row = std::find_if(held.begin(), held.end(), [&](const auto& p) { return p->id.value() == state->id.value(); });
+            return row != held.end() && BackgroundPointChange::same_point(**row, *state);
+        };
+        if (!matches(prepared->before, prepared->original) || !matches(prepared->after, prepared->replacement))
+            throw std::invalid_argument("the affected background row changed outside its prepared edit");
+        return **owner;
+    }
     /// Commit one exact preparation, or restore its shared-row Undo, on the owner thread.
     /// Project and its original bank are borrowed and must outlive execution.
     /// The Edit owns prepared; no callbacks run inside its closed model mutation.
@@ -842,30 +870,10 @@ class Edit {
     /// before ItemVec's all-or-none commit. A committed latch precedes publication.
     static Edit background_point(Project& project, std::shared_ptr<BackgroundPointChange> prepared, bool undo = false) {
         return Edit(Footprint::document(), [&project, prepared = std::move(prepared), undo] {
-            if (!prepared || !prepared->experiment || (undo ? !prepared->committed || prepared->undone : prepared->committed))
-                throw std::invalid_argument("the background operation is no longer current");
-            const auto owner = std::find_if(project.experiments.begin(), project.experiments.end(),
-                [&](const auto& e) { return e.get() == prepared->experiment; });
-            if (owner == project.experiments.end()) throw std::invalid_argument("the background experiment was replaced");
-            require_background_edit(**owner);
-            auto& rows = (*owner)->background;
-            if (!prepared->same_source(**owner) || (!undo && (rows.category_stamp() != prepared->stamp ||
-                project.aliases.category_stamp() != prepared->alias_stamp || project.constraints.category_stamp() != prepared->constraint_stamp)))
-                throw std::invalid_argument("the prepared background input changed before its edit");
-            const auto& expected = undo ? prepared->after : prepared->before;
-            if (rows.size() != expected.size() || !std::equal(rows.begin(), rows.end(), expected.begin()))
-                throw std::invalid_argument("the exact background rows were replaced");
-            // The affected detached/live row must still have the exact prepared state;
-            // unrelated surviving rows are shared and never copied back by Undo.
-            const auto matches = [](const auto& held, const auto& state) {
-                if (!state) return true;
-                const auto row = std::find_if(held.begin(), held.end(), [&](const auto& p) { return p->id.value() == state->id.value(); });
-                return row != held.end() && BackgroundPointChange::same_point(**row, *state);
-            };
-            if (!matches(prepared->before, prepared->original) || !matches(prepared->after, prepared->replacement))
-                throw std::invalid_argument("the affected background row changed outside its prepared edit");
+            auto& bank = require_current_background_change(project, prepared, undo);
+            auto& rows = bank.background;
             if (undo && !prepared->original && prepared->replacement) {
-                const auto name = detail::background_parameter_name(**owner, prepared->replacement->id.value());
+                const auto name = detail::background_parameter_name(bank, prepared->replacement->id.value());
                 for (const auto& alias : project.aliases) if (alias->parameter_unique_name.value() == name)
                     throw std::invalid_argument("a current alias still names the added background point");
             }
