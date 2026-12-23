@@ -1215,31 +1215,22 @@ std::string su_reasons(const std::string& path, const std::string& uid, double v
     return reasons;
 }
 
-}  // namespace
+struct FittedRow {
+    std::string name, path, rest;
+};
 
-std::string parameter_table(const FitResultBase& outcome, const Project* project) {
-    std::ostringstream out;
-    out.imbue(std::locale::classic());
-    append_bank_metrics(out, outcome, project);
-    append_calculation_methods(out, project);
-    // Pawley intensities are counted with the rest but not listed: they stay in the experiment's extracted rows.
-    const std::size_t intensities = outcome.intensity_columns;
-    out << "\n  refined parameters (" << outcome.values.size() + intensities << " free";
-    if (intensities > 0) {
-        out << ", " << intensities << " of them Pawley intensities, not listed";
-    }
-    out << "):\n";
-    const ParameterLookup lookup = parameter_lookup(project);
-    // The rows are made first so that a name or path as long as its column widens it.
-    struct Row {
-        std::string name, path, rest;
-    };
-    std::vector<Row> rows;
+// The rows are made first so that a name or path as long as its column widens it.
+struct FittedRows {
+    std::vector<FittedRow> rows;
     bool any_undefined = false;
     // The flagged rows' reasons, as notes under the table: the app shows these s.u. values red (edi ADR-0085).
     std::vector<std::string> flagged;
     int name_width = kNameWidth;
     int path_width = kLabelWidth;
+};
+
+FittedRows fitted_rows(const FitResultBase& outcome, const ParameterLookup& lookup) {
+    FittedRows table;
     // std::map iterates sorted by identity path, which is the stable display order.
     for (const auto& [path, value] : outcome.values) {
         const auto start_it = outcome.start.find(path);
@@ -1258,25 +1249,44 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         auto [value_cell, su_cell] = value_and_su_cells(uid, value, su, variant, lookup.rule);
         if (std::isnan(su)) {
             su_cell = padded_left(std::string(kUndefinedSu), 10);
-            any_undefined = true;
+            table.any_undefined = true;
         }
-        name_width = std::max(name_width, shown_width(name) + 1);
-        path_width = std::max(path_width, shown_width(path) + 1);
+        table.name_width = std::max(table.name_width, shown_width(name) + 1);
+        table.path_width = std::max(table.path_width, shown_width(path) + 1);
         const std::string reasons = su_reasons(path, uid, value, su, lookup);
-        if (!reasons.empty()) flagged.push_back(std::string(path).append(": ").append(reasons));
+        if (!reasons.empty()) table.flagged.push_back(std::string(path).append(": ").append(reasons));
         std::string line = in_decimal_range(start) ? number_of(uid, start, 13, variant)
                                                    : padded_left(table_number(start, {}, false), 13);
         line.append(value_cell).append(su_cell).append(reasons.empty() ? "   " : " ! ").append(format_change(value, start));
-        rows.push_back({name, path, line});
+        table.rows.push_back({name, path, line});
     }
+    return table;
+}
+
+}  // namespace
+
+std::string parameter_table(const FitResultBase& outcome, const Project* project) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    append_bank_metrics(out, outcome, project);
+    append_calculation_methods(out, project);
+    // Pawley intensities are counted with the rest but not listed: they stay in the experiment's extracted rows.
+    const std::size_t intensities = outcome.intensity_columns;
+    out << "\n  refined parameters (" << outcome.values.size() + intensities << " free";
+    if (intensities > 0) {
+        out << ", " << intensities << " of them Pawley intensities, not listed";
+    }
+    out << "):\n";
+    const ParameterLookup lookup = parameter_lookup(project);
+    const FittedRows table = fitted_rows(outcome, lookup);
     out << "  ";
-    append_padded(out, "name", name_width);
-    append_padded(out, "parameter", path_width);
+    append_padded(out, "name", table.name_width);
+    append_padded(out, "parameter", table.path_width);
     out << std::setw(13) << "start" << std::setw(13) << "value" << std::setw(10) << "s.u." << "   change\n";
-    for (const Row& row : rows) {
+    for (const FittedRow& row : table.rows) {
         out << "  ";
-        append_padded(out, row.name, name_width);
-        append_padded(out, row.path, path_width);
+        append_padded(out, row.name, table.name_width);
+        append_padded(out, row.path, table.path_width);
         out << row.rest << '\n';
     }
     out << '\n';
@@ -1285,12 +1295,12 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         append_padded(out, "- " + term, 10);
         out << meaning << '\n';
     }
-    if (any_undefined) {
+    if (table.any_undefined) {
         out << "  - " << kUndefinedSu << ' ' << kUndefinedSuNote << '\n';
     }
-    if (!flagged.empty()) {
+    if (!table.flagged.empty()) {
         out << "  - !       a poorly determined or strongly correlated parameter:\n";
-        for (const std::string& line : flagged) out << "      " << line << '\n';
+        for (const std::string& line : table.flagged) out << "      " << line << '\n';
     }
     return out.str();
 }
