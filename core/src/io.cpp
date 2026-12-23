@@ -6977,6 +6977,105 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
     }
 }
 
+// The last fit's correlations and the values its parameters started from, in the analysis file `where`.
+static void read_fit_parameter_state(const Block& block, const std::string& where, Project& project,
+                                     const std::map<std::string, std::string>& legacy_names,
+                                     const std::map<std::string, std::string>& legacy_ids,
+                                     const std::map<std::string, int>& experiment_versions) {
+    // The fit's parameter correlations (diffraction-lib's `_fit_parameter_correlation`), crysta's read mirrored:
+    // read whether or not a result is held, as a scan keeps each file's pairs with none. `file_path` is optional;
+    // a coefficient outside [-1, 1] fails closed.
+    if (const Loop* correlations = block.loop_with("_fit_parameter_correlation.id")) {
+        const bool per_file = correlations->column("_fit_parameter_correlation.file_path") >= 0;
+        std::vector<ItemVec<FitParameterCorrelation>::Ptr> rows;
+        rows.reserve(correlations->rows.size());
+        for (const auto& row : correlations->rows) {
+            auto pair = std::make_shared<FitParameterCorrelation>();
+            pair->id = loop_cell(*correlations, row, "_fit_parameter_correlation.id", where);
+            pair->source_kind = loop_cell(*correlations, row, "_fit_parameter_correlation.source_kind", where);
+            pair->parameter_unique_name_i = detail::current_parameter_reference(
+                legacy_names, experiment_versions, loop_cell(*correlations, row, "_fit_parameter_correlation.parameter_unique_name_i", where));
+            pair->parameter_unique_name_j = detail::current_parameter_reference(
+                legacy_names, experiment_versions, loop_cell(*correlations, row, "_fit_parameter_correlation.parameter_unique_name_j", where));
+            refuse_older_correlation_name(pair->parameter_unique_name_i.value());
+            refuse_older_correlation_name(pair->parameter_unique_name_j.value());
+            const std::string text = loop_cell(*correlations, row, "_fit_parameter_correlation.correlation", where);
+            const double value = to_double(text, where);
+            if (std::isnan(value) || value < -1.0 || value > 1.0) {
+                throw IoError(std::string("_fit_parameter_correlation row '").append(pair->id.value()).append("' has correlation '")
+                                  .append(text).append("' outside [-1, 1]: ").append(where));
+            }
+            pair->correlation = value;
+            if (per_file) {
+                pair->file_path = loop_cell(*correlations, row, "_fit_parameter_correlation.file_path", where);
+            }
+            rows.push_back(std::move(pair));
+        }
+        project.fit_result.correlations.assign(std::move(rows));
+    }
+    // Read the persisted pre-fit snapshot back onto the model. Each row's id resolves
+    // through the SAME slot walk the writer emits from, so the two cannot drift; an
+    // unresolvable or duplicate id fails closed — a start state silently dropped would make
+    // undo restore less than the file promised. `.` = disengaged uncertainty.
+    const Loop* fit_rows = block.loop_with("_fit_parameter.id");
+    if (fit_rows != nullptr) {
+        // ADR-0016: the composed ids pass the one predicate, so a collision refuses by name
+        // here rather than resolving first-wins.
+        std::map<std::string, Parameter*> slot_map;
+        std::vector<std::string> composed;
+        for (const auto& [slot_id, parameter] : fit_state_slots(project)) {
+            slot_map.emplace(slot_id, parameter);
+            composed.push_back(slot_id);
+        }
+        try {
+            require_unique_ids(composed, "fit-state row", "fit-state composition");
+        } catch (const std::invalid_argument& error) {
+            throw IoError(std::string(error.what()) + ": " + where);
+        }
+        // Review-9 (the start_tied mirror): the optional _fit_parameter.start_tied column
+        // carries a tied basic's free-companion priors. Its per-row tokens are collected
+        // here and resolved by the adapter (the constraint knowledge is crysta's, ADR-0003);
+        // a file without the column seeds companions from their own coordinate su — under
+        // the keep-prior rule that IS the prior.
+        const bool has_tied = fit_rows->column("_fit_parameter.start_tied") >= 0;
+        std::vector<std::pair<Parameter*, std::optional<std::string>>> tied_rows;
+        for (const auto& row : fit_rows->rows) {
+            // An older file's position name is refused, never guessed.
+            const std::string id = detail::current_parameter_reference(
+                legacy_ids, experiment_versions,
+                loop_cell(*fit_rows, row, "_fit_parameter.id", where));
+            refuse_older_parameter_name(project, id);
+            const auto slot = slot_map.find(id);
+            if (slot == slot_map.end()) {
+                throw IoError("analysis.edi: _fit_parameter row '" + id +
+                              "' does not resolve to a model parameter: " +
+                              where);
+            }
+            if (slot->second->start_value.has_value()) {
+                throw IoError("analysis.edi: _fit_parameter declares '" + id +
+                              "' more than once: " + where);
+            }
+            slot->second->start_value = to_double(
+                loop_cell(*fit_rows, row, "_fit_parameter.start_value",
+                          where),
+                where);
+            const std::string su = loop_cell(*fit_rows, row,
+                                              "_fit_parameter.start_uncertainty",
+                                              where);
+            slot->second->start_uncertainty =
+                su == "." ? std::optional<double>()
+                          : std::optional<double>(to_double(su, where));
+            tied_rows.emplace_back(
+                slot->second,
+                has_tied ? std::optional<std::string>(loop_cell(
+                               *fit_rows, row, "_fit_parameter.start_tied",
+                               where))
+                         : std::optional<std::string>());
+        }
+        seed_positional_start_companions(project, tied_rows, where);
+    }
+}
+
 // analysis/analysis.edi: the fit's settings, the relations and the last fit's result, onto a project whose structures
 // and experiments are read.
 static void read_analysis_file(Project& project, const fs::path& analysis_file, bool assistant_result,
@@ -7050,99 +7149,7 @@ static void read_analysis_file(Project& project, const fs::path& analysis_file, 
         }
     }
     read_fit_result(block, analysis_file.string(), project);
-    // The fit's parameter correlations (diffraction-lib's `_fit_parameter_correlation`), crysta's read mirrored:
-    // read whether or not a result is held, as a scan keeps each file's pairs with none. `file_path` is optional;
-    // a coefficient outside [-1, 1] fails closed.
-    if (const Loop* correlations = block.loop_with("_fit_parameter_correlation.id")) {
-        const std::string where = analysis_file.string();
-        const bool per_file = correlations->column("_fit_parameter_correlation.file_path") >= 0;
-        std::vector<ItemVec<FitParameterCorrelation>::Ptr> rows;
-        rows.reserve(correlations->rows.size());
-        for (const auto& row : correlations->rows) {
-            auto pair = std::make_shared<FitParameterCorrelation>();
-            pair->id = loop_cell(*correlations, row, "_fit_parameter_correlation.id", where);
-            pair->source_kind = loop_cell(*correlations, row, "_fit_parameter_correlation.source_kind", where);
-            pair->parameter_unique_name_i = detail::current_parameter_reference(
-                legacy_names, experiment_versions, loop_cell(*correlations, row, "_fit_parameter_correlation.parameter_unique_name_i", where));
-            pair->parameter_unique_name_j = detail::current_parameter_reference(
-                legacy_names, experiment_versions, loop_cell(*correlations, row, "_fit_parameter_correlation.parameter_unique_name_j", where));
-            refuse_older_correlation_name(pair->parameter_unique_name_i.value());
-            refuse_older_correlation_name(pair->parameter_unique_name_j.value());
-            const std::string text = loop_cell(*correlations, row, "_fit_parameter_correlation.correlation", where);
-            const double value = to_double(text, where);
-            if (std::isnan(value) || value < -1.0 || value > 1.0) {
-                throw IoError(std::string("_fit_parameter_correlation row '").append(pair->id.value()).append("' has correlation '")
-                                  .append(text).append("' outside [-1, 1]: ").append(where));
-            }
-            pair->correlation = value;
-            if (per_file) {
-                pair->file_path = loop_cell(*correlations, row, "_fit_parameter_correlation.file_path", where);
-            }
-            rows.push_back(std::move(pair));
-        }
-        project.fit_result.correlations.assign(std::move(rows));
-    }
-    // Read the persisted pre-fit snapshot back onto the model. Each row's id resolves
-    // through the SAME slot walk the writer emits from, so the two cannot drift; an
-    // unresolvable or duplicate id fails closed — a start state silently dropped would make
-    // undo restore less than the file promised. `.` = disengaged uncertainty.
-    const Loop* fit_rows = block.loop_with("_fit_parameter.id");
-    if (fit_rows != nullptr) {
-        // ADR-0016: the composed ids pass the one predicate, so a collision refuses by name
-        // here rather than resolving first-wins.
-        std::map<std::string, Parameter*> slot_map;
-        std::vector<std::string> composed;
-        for (const auto& [slot_id, parameter] : fit_state_slots(project)) {
-            slot_map.emplace(slot_id, parameter);
-            composed.push_back(slot_id);
-        }
-        try {
-            require_unique_ids(composed, "fit-state row", "fit-state composition");
-        } catch (const std::invalid_argument& error) {
-            throw IoError(std::string(error.what()) + ": " + analysis_file.string());
-        }
-        // Review-9 (the start_tied mirror): the optional _fit_parameter.start_tied column
-        // carries a tied basic's free-companion priors. Its per-row tokens are collected
-        // here and resolved by the adapter (the constraint knowledge is crysta's, ADR-0003);
-        // a file without the column seeds companions from their own coordinate su — under
-        // the keep-prior rule that IS the prior.
-        const bool has_tied = fit_rows->column("_fit_parameter.start_tied") >= 0;
-        std::vector<std::pair<Parameter*, std::optional<std::string>>> tied_rows;
-        for (const auto& row : fit_rows->rows) {
-            // An older file's position name is refused, never guessed.
-            const std::string id = detail::current_parameter_reference(
-                legacy_ids, experiment_versions,
-                loop_cell(*fit_rows, row, "_fit_parameter.id", analysis_file.string()));
-            refuse_older_parameter_name(project, id);
-            const auto slot = slot_map.find(id);
-            if (slot == slot_map.end()) {
-                throw IoError("analysis.edi: _fit_parameter row '" + id +
-                              "' does not resolve to a model parameter: " +
-                              analysis_file.string());
-            }
-            if (slot->second->start_value.has_value()) {
-                throw IoError("analysis.edi: _fit_parameter declares '" + id +
-                              "' more than once: " + analysis_file.string());
-            }
-            slot->second->start_value = to_double(
-                loop_cell(*fit_rows, row, "_fit_parameter.start_value",
-                          analysis_file.string()),
-                analysis_file.string());
-            const std::string su = loop_cell(*fit_rows, row,
-                                              "_fit_parameter.start_uncertainty",
-                                              analysis_file.string());
-            slot->second->start_uncertainty =
-                su == "." ? std::optional<double>()
-                          : std::optional<double>(to_double(su, analysis_file.string()));
-            tied_rows.emplace_back(
-                slot->second,
-                has_tied ? std::optional<std::string>(loop_cell(
-                               *fit_rows, row, "_fit_parameter.start_tied",
-                               analysis_file.string()))
-                         : std::optional<std::string>());
-        }
-        seed_positional_start_companions(project, tied_rows, analysis_file.string());
-    }
+    read_fit_parameter_state(block, analysis_file.string(), project, legacy_names, legacy_ids, experiment_versions);
 }
 
 static Project load_project_folder(const std::string& directory, const WarningSink& on_warning,
