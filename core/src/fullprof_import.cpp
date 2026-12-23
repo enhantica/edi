@@ -4327,6 +4327,23 @@ void read_data_file_names(const PCR& pcr, std::vector<Pattern>& patterns, std::s
     }
 }
 
+// The data file of a single pattern, named in a comment above its job row.
+void read_data_file_comment(const PCR& pcr, Pattern& pattern, std::size_t job_header) {
+    for (std::size_t i = 0; i < job_header; ++i) {
+        const auto comment = lower(pcr.lines[i].original_comment);
+        const auto marker = comment.find("dat-file:");
+        if (marker != std::string::npos) {
+            const auto offset = marker + 9;
+            // The single-pattern comment is saved by FullProf as a record of the last run.
+            // Its basename is useful for the installed suite examples, which share data files.
+            auto code = std::string_view(pcr.lines[i].original_comment)
+                            .substr(offset, comment.find(',', offset) - offset);
+            code = code.substr(0, code.find('\0'));
+            pattern.file = trim(code);
+        }
+    }
+}
+
 std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std::size_t>& phases,
                                          bool multi, bool integrated,
                                          Project& project, Refinement& refine) {
@@ -4350,19 +4367,7 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
         read_data_file_names(pcr, patterns, job_line, output_header);
     } else {
         patterns.front().default_companion = true;
-        for (std::size_t i = 0; i < job_header; ++i) {
-            const auto comment = lower(pcr.lines[i].original_comment);
-            const auto marker = comment.find("dat-file:");
-            if (marker != std::string::npos) {
-                const auto offset = marker + 9;
-                // The single-pattern comment is saved by FullProf as a record of the last run.
-                // Its basename is useful for the installed suite examples, which share data files.
-                auto code = std::string_view(pcr.lines[i].original_comment)
-                                .substr(offset, comment.find(',', offset) - offset);
-                code = code.substr(0, code.find('\0'));
-                patterns.front().file = trim(code);
-            }
-        }
+        read_data_file_comment(pcr, patterns.front(), job_header);
         const auto phase = pcr.require("nat ", end, pcr.lines.size());
         const auto phase_flags = pcr.after(phase, pcr.lines.size(), 15);
         if (phase_flags[7] == 4. && patterns.front().profile == 0) {
