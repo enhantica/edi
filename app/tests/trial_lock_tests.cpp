@@ -3327,6 +3327,63 @@ private slots:
         QCOMPARE(project.assistantProject()->structures[0]->cell.length_a.value.get(), 1.0);
         QCOMPARE(project.assistantProject()->fit_result.fitting_time, 1.0);
     }
+    // A fit that ends shows how it ended before it says so. The user's own fit then asks for its results or says why
+    // it was refused; the assistant's fit has both in its report.
+    void endedFitShowsHowItEnded_data() {
+        QTest::addColumn<bool>("adopted");
+        QTest::addColumn<bool>("assistant");
+        QTest::addColumn<QString>("iterations");
+        QTest::addColumn<QString>("status");
+        QTest::addColumn<QString>("outcome");
+        QTest::addColumn<QStringList>("announced");
+        // Three counted iterations after two trial ones.
+        const QString steps = QStringLiteral("3 + 2 trial");
+        const QString success = QStringLiteral("Success"), failed = QStringLiteral("Failed");
+        QTest::newRow("adopted-user") << true << false << steps << success << QStringLiteral("success")
+                                      << QStringList{QStringLiteral("finished: Success"), QStringLiteral("results")};
+        QTest::newRow("adopted-assistant") << true << true << steps << success << QStringLiteral("success")
+                                           << QStringList{QStringLiteral("finished: Success")};
+        QTest::newRow("refused-user") << false << false << QString() << failed << QStringLiteral("failed")
+                                      << QStringList{QStringLiteral("refused: The fit has no data")};
+        QTest::newRow("refused-assistant") << false << true << QString() << failed << QStringLiteral("failed") << QStringList{};
+    }
+    void endedFitShowsHowItEnded() {
+        QFETCH(bool, adopted);
+        QFETCH(bool, assistant);
+        QFETCH(QString, iterations);
+        QFETCH(QString, status);
+        QFETCH(QString, outcome);
+        QFETCH(QStringList, announced);
+        ProjectViewModel project(model(), nullptr);
+        auto* fit = project.fit();
+        fit->running_ = true;
+        if (assistant) fit->native_completion_ = [](const edi::FitReport&, bool) {};
+        QStringList heard;
+        connect(fit, &FitViewModel::finished, this, [&] { heard << QStringLiteral("finished: ") + fit->status(); });
+        connect(fit, &FitViewModel::automaticResultsRequested, this, [&] { heard << QStringLiteral("results"); });
+        connect(fit, &FitViewModel::refused, this, [&](const QString& why) { heard << QStringLiteral("refused: ") + why; });
+        edi::FitReport report;  // refused until it says otherwise
+        if (adopted) {
+            report.status = edi::FitStatus::DONE;
+            auto& result = report.result.emplace();
+            result.iterations = 3;
+            result.multistart_probe_iterations = 2;
+            result.pre_fit.reduced_chi_square = 4.0;
+            result.reduced_chi_square = 2.0;
+        } else {
+            report.refusal = "The fit has no data";
+        }
+        fit->ended(report);
+        const auto shown = [](double value) {
+            return QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", value));
+        };
+        QVERIFY(!fit->running());
+        QCOMPARE(heard, announced);
+        QCOMPARE(fit->iterations(), iterations);
+        QCOMPARE(fit->goodnessOfFit(), adopted ? QStringLiteral("%1 → %2").arg(shown(4.0), shown(2.0)) : QString());
+        QCOMPARE(fit->status(), status);
+        QCOMPARE(fit->outcome(), outcome);
+    }
     void restoredAcceptedFitStaysInTheStatusBar() {
         ProjectViewModel project(model(), nullptr);
         auto& record = project.assistantProject()->fit_result;
