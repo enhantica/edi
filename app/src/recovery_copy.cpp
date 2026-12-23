@@ -98,6 +98,20 @@ std::shared_ptr<RecoveryEntry> RecoveryEntry::create() {
     return std::shared_ptr<RecoveryEntry>(new RecoveryEntry(id, std::move(lock)));
 }
 
+namespace {
+
+// What a start finds in the recovery folder: the locks of its entries, and the deletions a stop left part way.
+void list_left(const fs::path& base, std::vector<fs::path>& locks, std::vector<fs::path>& gone) {
+    std::error_code ec;
+    for (const auto& item : fs::directory_iterator(base, ec)) {
+        const fs::path& path = item.path();
+        if (path.extension() == ".gone") gone.push_back(path);  // a deletion a stop left part way
+        else if (path.extension() == ".lock") locks.push_back(path);
+    }
+}
+
+}  // namespace
+
 std::vector<std::shared_ptr<RecoveryEntry>> RecoveryEntry::claimLeft() {
     std::vector<std::shared_ptr<RecoveryEntry>> left;
     const QString folder = root();
@@ -106,11 +120,7 @@ std::vector<std::shared_ptr<RecoveryEntry>> RecoveryEntry::claimLeft() {
     std::error_code ec;
     if (!fs::is_directory(base, ec)) return left;
     std::vector<fs::path> locks, gone;
-    for (const auto& item : fs::directory_iterator(base, ec)) {
-        const fs::path& path = item.path();
-        if (path.extension() == ".gone") gone.push_back(path);  // a deletion a stop left part way
-        else if (path.extension() == ".lock") locks.push_back(path);
-    }
+    list_left(base, locks, gone);
     // Deleted folders may be large: they go on a thread of their own, and the start waits for none of them.
     const auto removeGone = qScopeGuard([&gone] {
         if (!gone.empty()) std::thread([gone] {
