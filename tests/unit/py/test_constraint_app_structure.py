@@ -232,11 +232,11 @@ def assert_shared_preview_route(apply_edit, write_edit):
         and re.findall(r'\breturn\b\s*([^;]*);', refusals)
         == [
             'result',  # Inside the refusal callback.
+            'refuse(held)',
             'refuse(fit)',
             'refuse(critical)',
             'refuse(pending)',
             'refuse(full)',
-            'refuse(held)',
         ]
         and all(
             guard in guards
@@ -253,8 +253,8 @@ def assert_shared_preview_route(apply_edit, write_edit):
         )
         and not re.search(r'\b(?:goto|throw)\b', before_preview)
     ), (
-        'The writer checks fit, publication, readiness, capacity and shown-fit admission in order '
-        'before forwarding the same edit to preview'
+        'The writer checks shown-fit admission before the running stage can mask its refusal, '
+        'then checks the ordinary guards before forwarding the same edit to preview'
     )
 
 

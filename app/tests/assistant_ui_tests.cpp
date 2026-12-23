@@ -340,6 +340,17 @@ QRectF sceneBox(const QQuickItem& item) {
     return item.mapRectToScene(QRectF(0, 0, item.width(), item.height()));
 }
 
+// Send ordinary window input without draining the fit worker's queued completion between press and release.
+void clickWindowAt(QQuickWindow& window, const QPointF& point, quint64& stamp) {
+    stamp += 600;
+    for (const auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+        QMouseEvent event(type, point, window.mapToGlobal(point), Qt::LeftButton,
+                          type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, Qt::NoModifier);
+        event.setTimestamp(stamp++);
+        QCoreApplication::sendEvent(&window, &event);
+    }
+}
+
 // Owner's limits for a stuck control and all controls of one shown item.
 constexpr int shownControlLimit = 10000;
 constexpr int shownItemLimit = 45000;
@@ -446,6 +457,24 @@ public:
             press.reset(mouse->clone());
         }
         if (event->type() == QEvent::MouseButtonRelease && press && !release) release.reset(mouse->clone());
+        return false;
+    }
+};
+
+// Qt can forward copies of one press to several items. A device stamp identifies the single delivered press.
+class AssistantPressDeliveries : public QObject {
+public:
+    QPointer<QQuickWindow> window;
+    QPointer<QQuickItem> target;
+    std::set<quint64> stamps;
+
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (event->type() != QEvent::MouseButtonPress || !target) return false;
+        const auto* item = qobject_cast<QQuickItem*>(watched);
+        const auto* mouse = static_cast<QMouseEvent*>(event);
+        if (item && item->window() == window && (item == target || target->isAncestorOf(item)) &&
+            mouse->pointingDevice()->name() == QStringLiteral("EDI assistant input"))
+            stamps.insert(mouse->timestamp());
         return false;
     }
 };
@@ -6764,6 +6793,363 @@ private slots:
         if (QTest::currentTestFailed()) return;
         QCOMPARE(out.size(), 1);
         QVERIFY2(!out.front().value("adopted").toBool(), "The interrupted playback must not adopt a fit");
+    }
+
+    void shownPointerCuesMatchDeliveredPresses_data() {
+        QTest::addColumn<QString>("control");
+        QTest::addColumn<QString>("fault");
+        for (const auto* control : {"Fit", "Undo", "search", "choice"}) {
+            for (const auto* fault : {"short-cover", "lasting-cover"})
+                QTest::addRow("%s-%s", control, fault) << QString::fromLatin1(control) << QString::fromLatin1(fault);
+        }
+        QTest::newRow("choice-late-list") << "choice" << "late";
+        QTest::newRow("search-late-list") << "search" << "late";
+        QTest::newRow("Fit-cover-then-dialog") << "Fit" << "dialog";
+    }
+    void shownPointerCuesMatchDeliveredPresses() {
+        QFETCH(QString, control);
+        QFETCH(QString, fault);
+        const bool search = control == "search";
+        const bool picker = search || control == "choice";
+        const bool lasting = fault == "lasting-cover";
+        const bool withDialog = fault == "dialog";
+        const bool late = fault == "late";
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent shell(&engine);
+        if (picker) {
+            // Use the app's ComboBox and popup rows. Start the searchable popup in its list so focus needs a press.
+            shell.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
+                          "ApplicationWindow { id: fixture; width: 800; height: 600; visible: true\n"
+                          "property bool searchCueReached: false\n"
+                          "SearchableComboBox { id: box; objectName: 'picker'; x: 60; y: 60; width: 300\n"
+                          "model: ['one', 'two', 'three']; currentIndex: 0; searchThreshold: " +
+                          QByteArray(search ? "0" : "10") + " }\n"
+                          "Timer { interval: 20; repeat: true; running: box.searchable && box.popup.opened && !fixture.searchCueReached;"
+                          " onTriggered: if (box.searchField && box.searchField.activeFocus) box.popup.contentItem.forceActiveFocus() } }", QUrl());
+        } else {
+            shell.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
+                          "Main { width: 1400; height: 1000; visible: true\n"
+                          "Shortcut { sequence: 'F12'; onActivated: pause.open() }\n"
+                          "Dialog { id: pause; objectName: 'pause.pointer'; modal: true; width: 300; height: 100;"
+                          " property bool pointerWaits: visible; contentItem: Label { text: 'Close this message to continue' } } }", QUrl());
+        }
+        QScopedPointer<QObject> root(shell.create());
+        QVERIFY2(root, qPrintable(shell.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY2(window, "Create the visible window that receives the shown input");
+        window->requestActivate();
+        QVERIFY2(QTest::qWaitForWindowActive(window), "The shown input needs an active window");
+        const auto find = [&](const QString& name) { return namedItem(window->contentItem(), name); };
+        if (!picker) {
+            auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+            QVERIFY2(session && session->openProject(QUrl::fromLocalFile(
+                EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project")), "Load the project for the real toolbar");
+            auto* project = session->project();
+            QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 30000);
+            if (control == "Undo") {
+                QQuickItem* tab = nullptr;
+                QTRY_VERIFY(take(tab, find("appBar.tab.project")) && tab->isEnabled());
+                QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*tab).center().toPoint());
+                QQuickItem* title = nullptr;
+                QTRY_VERIFY(take(title, find("project.title")) && title->isVisible());
+                QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*title).center().toPoint());
+                QTest::keySequence(window, QKeySequence::SelectAll);
+                QTest::keyClick(window, 'T');
+                QTest::keyClick(window, Qt::Key_Return);
+                QTRY_VERIFY2(project->canUndo(), "The real title edit must arm the user's Undo button");
+            }
+        }
+        QQuickItem* target = nullptr;
+        QTRY_VERIFY2(take(target, find(picker ? "picker" : control == "Fit" ? "statusBar.fit.button" : "appBar.button.undo"))
+                     && target->isVisible() && target->isEnabled(), "The real input target must be available before the fault");
+        QSignalSpy activation(target, picker ? SIGNAL(activated(int)) : SIGNAL(clicked()));
+        edi_app::AssistantWidgetInput input(*window);
+        QSignalSpy cues(&input, &edi_app::AssistantWidgetInput::pointerPressed);
+        AssistantPressDeliveries received;
+        received.window = window;
+        received.target = target;
+        qApp->installEventFilter(&received);
+        const auto unwatch = qScopeGuard([&] { qApp->removeEventFilter(&received); });
+        QQmlComponent blocker(&engine);
+        blocker.setData("import QtQuick\nMouseArea { acceptedButtons: Qt.AllButtons }", QUrl());
+        QScopedPointer<QObject> coverObject(blocker.create());
+        auto* cover = qobject_cast<QQuickItem*>(coverObject.data());
+        QVERIFY2(cover, qPrintable(blocker.errorString()));
+        cover->setVisible(false);
+        cover->setSize(QSizeF(56, 32));
+        cover->setZ(100000);
+        bool done = false, delivered = false, covered = false, paused = false;
+        QString diagnostic;
+        int shifted = 0;
+        connect(&input, &edi_app::AssistantWidgetInput::pointerMoved, window, [&](const QPointF& point) {
+            QQuickItem* layer = window->contentItem();
+            if (picker) {
+                auto* popup = target->property("popup").value<QObject*>();
+                auto* list = popup ? popup->property("contentItem").value<QQuickItem*>() : nullptr;
+                if (!popup || !list || !popup->property("opened").toBool()) return;
+                auto* editor = find("comboBox.search");
+                const bool onSearch = search && editor && sceneBox(*editor).contains(point);
+                QQuickItem* option = nullptr;
+                if (!onSearch)
+                    QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, option), Q_ARG(int, 2));
+                if (!onSearch && (!option || !sceneBox(*option).contains(point))) return;
+                received.target = onSearch ? editor : option;
+                if (onSearch) root->setProperty("searchCueReached", true);
+                if (late) {
+                    if (onSearch) return;  // Let typing finish before moving the list's offered row.
+                    if (shifted++ < 3)
+                        popup->setProperty("y", popup->property("y").toReal() + (shifted % 2 ? 18 : -18));
+                    return;
+                }
+                if (search && !onSearch) return;  // For covered search, obstruct the editor's own press.
+                layer = list->parentItem();
+            }
+            if (covered) return;
+            covered = true;
+            cover->setParentItem(layer);
+            cover->setPosition(layer->mapFromScene(point) - QPointF(28, 16));
+            cover->setVisible(true);
+            if (withDialog) {
+                // The cover has already consumed part of the ordinary wait when the modal message opens.
+                QTimer::singleShot(1400, Qt::PreciseTimer, window, [&] {
+                    if (done) return;
+                    QTest::keyClick(window, Qt::Key_F12);
+                    const QPointer<QObject> dialog = window->findChild<QObject*>("pause.pointer");
+                    if (!dialog || !dialog->property("visible").toBool()) return;
+                    const auto before = cues.size();
+                    QTimer::singleShot(6500, Qt::PreciseTimer, window, [&, dialog, before] {
+                        paused = !done && dialog && dialog->property("visible").toBool() && cues.size() == before &&
+                                 received.stamps.empty();
+                        QTest::keyClick(window, Qt::Key_Escape);
+                        QTimer::singleShot(500, cover, [cover] { cover->setVisible(false); });
+                    });
+                });
+            } else if (!lasting) {
+                QTimer::singleShot(1300, Qt::PreciseTimer, cover, [cover] { cover->setVisible(false); });
+            }
+        });
+        edi_app::AssistantWidgetInput::Request request;
+        request.kind = search ? edi_app::AssistantWidgetInput::Kind::SearchChoice :
+                       picker ? edi_app::AssistantWidgetInput::Kind::Choose : edi_app::AssistantWidgetInput::Kind::Navigate;
+        request.target = target;
+        request.option = picker ? 2 : -1;
+        if (search) request.value = QStringLiteral("three");
+        request.current = [target, window] { return target->window() == window; };
+        request.restoreCurrent = request.current;
+        request.prepareCommit = [] { return true; };
+        request.finishCommit = [] {};
+        request.completed = [&](bool ok, const QString& reason, edi_app::ControlCause) {
+            delivered = ok;
+            diagnostic = reason;
+            done = true;
+        };
+        input.start(std::move(request));
+        QTRY_VERIFY2_WITH_TIMEOUT(done, "The original shown step must settle", 25000);
+        QVERIFY2(late ? shifted >= 3 : covered, "The specified obstruction must be exercised");
+        QVERIFY2(!withDialog || paused, "The open message must suspend the partially used cover timeout");
+        QCOMPARE(cues.size(), static_cast<qsizetype>(received.stamps.size()));
+        const qsizetype expectedPresses = lasting ? (picker ? 1 : 0) : search ? 3 : picker ? 2 : 1;
+        QCOMPARE(cues.size(), expectedPresses);
+        QVERIFY2(delivered == !lasting, qPrintable(diagnostic));
+        QCOMPARE(activation.size(), lasting ? 0 : 1);
+        if (picker) QCOMPARE(target->property("currentIndex").toInt(), lasting ? 0 : 2);
+    }
+
+    void shownFitArbitratesDeliveredUserInput_data() {
+        QTest::addColumn<QString>("action");
+        QTest::addColumn<bool>("duringFit");
+        for (const auto* action : {"append", "duplicate", "remove", "structure", "focus", "outside"}) {
+            QTest::addRow("%s-between-stages", action) << QString::fromLatin1(action) << false;
+            QTest::addRow("%s-running-stage", action) << QString::fromLatin1(action) << true;
+        }
+        for (const auto* action : {"title", "background-position", "background-add", "background-remove"})
+            QTest::newRow(action) << QString::fromLatin1(action) << false;
+    }
+    void shownFitArbitratesDeliveredUserInput() {
+        QFETCH(QString, action);
+        QFETCH(bool, duringFit);
+        const bool position = action == "background-position";
+        const bool commits = position || action == "title";
+        const bool focuses = action == "focus" || commits;
+        const bool outside = action == "outside";
+        const bool refused = !focuses && !outside;
+        const bool background = action.startsWith("background-") || action == "focus";
+        const QString page = background ? "experiment" : action == "structure" ? "structure" :
+                             action == "title" ? "project" : "analysis";
+        const QString group = background ? "group.background" : action == "duplicate" ? "group.alias" :
+                              page == "analysis" && !outside ? "group.constraint" : "";
+        const QMap<QString, QString> controls{
+            {"append", "constraints.append"}, {"duplicate", "aliases.duplicate"}, {"remove", "constraint.remove.0"},
+            {"structure", "structures.duplicate"}, {"focus", "background.position.1"}, {"title", "project.title"},
+            {"background-position", "background.position.1"}, {"background-add", "background.append"},
+            {"background-remove", "background.remove.1"},
+        };
+        const QString control = controls.value(action);
+        const QString newTitle = QStringLiteral("User title during shown fit");
+        constexpr double newPosition = 31.0;  // Fixture's point 2 is at 30, between points at 10 and 50.
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QString project = storage.filePath("project");
+        auto fixture = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        auto& experiment = fixture.experiment();
+        QCOMPARE(edi::background_estimate_mode(experiment), std::string("manual"));
+        QVERIFY2(experiment.background.size() > 2, "The fixture has neighbours on both sides of the edited point");
+        QCOMPARE(experiment.background[1]->id.value(), std::string("2"));
+        QCOMPARE(experiment.background[1]->position.get(), 30.0);
+        auto& scale = experiment.linked_structures.front()->scale;
+        scale.value = 4;
+        edi::ParameterAlias alias;
+        alias.id = "user_scale";
+        const auto parameters = edi::named_slots(fixture);
+        const auto namedScale = std::ranges::find_if(parameters, [&](const auto& slot) { return slot.parameter == &scale; });
+        QVERIFY2(namedScale != parameters.end(), "The authored alias names the fitted scale");
+        alias.parameter_unique_name = namedScale->unique_name;
+        fixture.aliases.push_back(std::move(alias));
+        for (const auto& slot : edi::named_slots(fixture)) slot.parameter->free = false;
+        edi::ParameterConstraint rule;
+        rule.id = "user_rule";
+        rule.expression = "user_scale = 4";
+        rule.enabled = false;
+        fixture.constraints.push_back(std::move(rule));
+        edi::clear_fit_result(fixture);
+        edi::save_project_as(fixture, project.toStdString());
+        const QJsonArray subset{"experiment.linked_structures[lbco].scale", "experiment.background[3].intensity"};
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"givens", QJsonObject{{"subset", subset}}}}}}};
+        const auto snapshot = [](edi::Project& live) {
+            auto state = stagedState(live);
+            state << QString::fromStdString(live.metadata.title);
+            for (const auto& structure : live.structures) state << QString::fromStdString(structure->name.value());
+            for (const auto& point : live.experiment().background)
+                state << QString::fromStdString(point->id.value() + " " + edi::edit_text(point->position.get()));
+            return state;
+        };
+        edi::Project expected;
+        QStringList before, after, problems;
+        bool tried = false, started = false, heldDialog = false;
+        qsizetype fitPressesAtEdit = -1;
+        std::unique_ptr<QSignalSpy> fitPresses;
+        quint64 mouseStamp = 0;
+        const QString receipt = storage.filePath("user-input");
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            auto* fit = model->fit();
+            before = snapshot(*model->assistantProject());
+            // Use an oracle based on the actual opened inputs, with only the authored user change applied to a copy.
+            expected = *model->assistantProject();
+            if (position) expected.experiment().background[1]->position = newPosition;
+            if (action == "title") expected.metadata.title = newTitle.toStdString();
+            const auto openControl = [&, content = window.contentItem()]() -> QQuickItem* {
+                const auto target = [content](const QString& name) -> QQuickItem* {
+                    QList<QQuickItem*> candidates;
+                    namedItems(content, name, candidates);
+                    for (auto* item : candidates)
+                        if (item->isVisible() && item->isEnabled()) return item;
+                    return nullptr;
+                };
+                const auto click = [&](QQuickItem* item) { clickWindowAt(window, sceneBox(*item).center(), mouseStamp); };
+                auto* tab = target("appBar.tab." + page);
+                if (!tab) return nullptr;
+                if (!tab->property("checked").toBool()) click(tab);
+                if (auto* sidebar = target(page == "analysis" && !outside ? "sideBar.tab.extras" : "sideBar.tab.basic");
+                    sidebar && !sidebar->property("checked").toBool()) click(sidebar);
+                if (!group.isEmpty())
+                    if (auto* section = target(group); section && section->property("collapsed").toBool())
+                        if (auto* heading = section->property("titleArea").value<QQuickItem*>()) click(heading);
+                return outside ? content : target(control);
+            };
+            QTRY_VERIFY2_WITH_TIMEOUT(openControl(), qPrintable("Materialize the production control " + control), 10000);
+            auto* fitButton = namedItem(window.contentItem(), "statusBar.fit.button");
+            QVERIFY2(fitButton, "Observe the actual Fit button throughout playback");
+            fitPresses = std::make_unique<QSignalSpy>(fitButton, SIGNAL(clicked()));
+            QVERIFY2(fitPresses->isValid(), "Count Fit button presses");
+            if (duringFit)
+                connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerMoved, &window,
+                        [&, fitButton, openControl](const QPointF& point) {
+                    if (!tried && sceneBox(*fitButton).contains(point)) openControl();
+                });
+            const auto exercise = [&, model, fit, openControl] {
+                if (tried || !started || fit->running() != duringFit ||
+                    (!duringFit && model->calculating()) || !model->fitHoldsProject() || fitPresses->isEmpty()) return;
+                auto* stop = namedItem(window.contentItem(), "assistant.stopVisibleAction");
+                if (!stop || !stop->isVisible()) return;
+                auto* item = openControl();
+                if (!item || fit->running() != duringFit) return;
+                const QPointF hit = outside ? QPointF(3, 3) : sceneBox(*item).center();
+                if (!QRectF(window.contentItem()->boundingRect()).contains(hit)) return;
+                tried = true;
+                fitPressesAtEdit = fitPresses->size();
+                const auto held = snapshot(*model->assistantProject());
+                QSignalSpy notices(model, &edi_app::ProjectViewModel::refused);
+                QSignalSpy pageNotices(&session, &edi_app::Session::refused);
+                const QPointer<QQuickItem> field(item);
+                clickWindowAt(window, hit, mouseStamp);
+                if (snapshot(*model->assistantProject()) != held)
+                    problems << "The press changed the live project before any admitted commit";
+                if (focuses) {
+                    if (!field || !field->hasActiveFocus()) problems << "The mouse did not focus the intended value field";
+                    if (commits && field && field->hasActiveFocus()) {
+                        QTest::keySequence(&window, QKeySequence::SelectAll);
+                        for (const char key : (position ? QStringLiteral("31") : newTitle).toLatin1())
+                            QTest::keyClick(&window, key);
+                        if (snapshot(*model->assistantProject()) != held)
+                            problems << "Typing changed the project before Return";
+                        if (!model->fitHoldsProject() || fitPresses->size() != fitPressesAtEdit)
+                            problems << "The uncommitted value did not leave the original shown fit in place";
+                        QTest::keyClick(&window, Qt::Key_Return);
+                    }
+                }
+                const auto deliveries = notices.size() + pageNotices.size();
+                if (!refused) {
+                    if (deliveries) problems << "Focusing, clicking outside or committing an admitted edit displayed a refusal";
+                    return;
+                }
+                const QPointer<QObject> popup = window.findChild<QObject*>("refusal.dialog");
+                const auto* label = namedItem(window.contentItem(), "refusal.dialog.message");
+                if (deliveries != 1 || !popup || !popup->property("visible").toBool() ||
+                    !label || !label->isVisible() || !label->property("text").toString().contains("Stop")) {
+                    problems << "The refused control must display exactly one reason naming Stop";
+                    return;
+                }
+                QTimer::singleShot(1500, Qt::PreciseTimer, &window, [&, popup, model] {
+                    heldDialog = popup && popup->property("visible").toBool() && model->fitHoldsProject() &&
+                                 fitPresses->size() == fitPressesAtEdit && fileText(receipt + ".results").isEmpty();
+                    QTest::keyClick(&window, Qt::Key_Escape);
+                });
+            };
+            connect(fit, &edi_app::FitViewModel::runningChanged, &window, [&, fit, exercise] {
+                if (fit->running()) started = true;
+                QTimer::singleShot(0, &window, exercise);
+            });
+            connect(model, &edi_app::ProjectViewModel::recalculated, &window, [&, exercise] {
+                QTimer::singleShot(0, &window, exercise);
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fitHoldsProject() && !model->calculating(), 30000);
+            after = snapshot(*model->assistantProject());
+        };
+        QList<QJsonObject> answers;
+        toolAnswers(project, receipt, tools, true, answers, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY2(tried, "Deliver the named ordinary input in the specified fit phase");
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+        QCOMPARE(answers.size(), 1);
+        if (commits) {
+            QVERIFY2(!answers.front().value("adopted").toBool(), "An admitted edit ends the shown sequence");
+            QCOMPARE(fitPresses->size(), fitPressesAtEdit);
+            QCOMPARE(after, snapshot(expected));
+        } else {
+            QVERIFY2(!refused || heldDialog, "Before dismissal the open message must keep the fit live without another press");
+            QVERIFY2(answers.front().value("status").toString() == "done" && answers.front().value("adopted").toBool(),
+                     QJsonDocument(answers.front()).toJson(QJsonDocument::Compact).constData());
+            QVERIFY2(fitPresses->size() > fitPressesAtEdit && after != before, "Playback continues and keeps its accepted result");
+        }
     }
 
     void shownFitStopPreservesRelationsAndBackground_data() {
