@@ -763,41 +763,45 @@ std::vector<std::pair<const CifToken*, std::size_t>> scope_tokens(const Source& 
     return stream;
 }
 
+// Each end of the data set's range on its own: the nearest before the instrument (a MAUD analysis lists the range
+// there), else the first after it (an instrument file of its own lists it after).
+std::pair<std::optional<double>, std::optional<double>> declared_range(const Source& file, const Scope& scope,
+                                                                       std::size_t start) {
+    std::optional<double> low, high;
+    std::optional<double> low_after, high_after;
+    int seen_min = 0, seen_max = 0;
+    // The instrument's own line is read too: a bound written after the device name is the data set's.
+    std::size_t device = 0;
+    for (const CifToken& token : file.line_tokens[start]) {
+        if (is_word(token, "_diffrn_measurement_device")) {
+            device = token.offset;
+            break;
+        }
+    }
+    const auto stream = scope_tokens(file, scope);
+    const std::vector<Declared> declared = declared_items(stream);
+    for (const Declared& entry : declared) {
+        const bool min = is_word(*entry.name, "_pd_proc_2theta_range_min");
+        if (!min && !is_word(*entry.name, "_pd_proc_2theta_range_max")) continue;
+        const std::size_t i = entry.line;
+        // The data set declares each bound once: of two, neither is its range.
+        if (++(min ? seen_min : seen_max) > 1) file.fail(entry.name->text + " is declared twice in the data set", i);
+        const Decoded value = bound_value(file, entry);
+        if (!value.known()) continue;
+        if (i < start || (i == start && entry.name->offset < device)) (min ? low : high) = value.number;
+        else if (!(min ? low_after : high_after)) (min ? low_after : high_after) = value.number;
+    }
+    if (!low) low = low_after;
+    if (!high) high = high_after;
+    return {low, high};
+}
+
 Span data_span(const Source& file, const MaudBlock& block, const Instrument& instrument) {
     Span out;
-    std::optional<double> low, high;
     const auto start = instrument.start;
     const Scope scope = owner_scope(block, instrument);
     const std::size_t scope_from = scope.from, scope_to = scope.to;
-    // Each end of the data set's range on its own: the nearest before the instrument (a MAUD analysis lists the range
-    // there), else the first after it (an instrument file of its own lists it after).
-    {
-        std::optional<double> low_after, high_after;
-        int seen_min = 0, seen_max = 0;
-        // The instrument's own line is read too: a bound written after the device name is the data set's.
-        std::size_t device = 0;
-        for (const CifToken& token : file.line_tokens[start]) {
-            if (is_word(token, "_diffrn_measurement_device")) {
-                device = token.offset;
-                break;
-            }
-        }
-        const auto stream = scope_tokens(file, scope);
-        const std::vector<Declared> declared = declared_items(stream);
-        for (const Declared& entry : declared) {
-            const bool min = is_word(*entry.name, "_pd_proc_2theta_range_min");
-            if (!min && !is_word(*entry.name, "_pd_proc_2theta_range_max")) continue;
-            const std::size_t i = entry.line;
-            // The data set declares each bound once: of two, neither is its range.
-            if (++(min ? seen_min : seen_max) > 1) file.fail(entry.name->text + " is declared twice in the data set", i);
-            const Decoded value = bound_value(file, entry);
-            if (!value.known()) continue;
-            if (i < start || (i == start && entry.name->offset < device)) (min ? low : high) = value.number;
-            else if (!(min ? low_after : high_after)) (min ? low_after : high_after) = value.number;
-        }
-        if (!low) low = low_after;
-        if (!high) high = high_after;
-    }
+    const auto [low, high] = declared_range(file, scope, start);
     // The data set's first measured loop, its positions read from their own column, wherever the loop lies in the
     // data set. Its header is the tags after `loop_`, its values every token after them, on the same line or the
     // next ones, up to the next tag, loop or block. An object marker ends it: MAUD writes one as a comment, and the
