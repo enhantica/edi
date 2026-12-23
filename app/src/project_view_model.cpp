@@ -14078,6 +14078,36 @@ std::optional<QString> unknown_category_refusal(const QString& file, const QStri
     }
     return std::nullopt;
 }
+
+// Why the project does not take the text's blocks: a changed name, or a changed type of a measured experiment.
+std::optional<QString> changed_block_refusal(const edi::Project& project, const edi::Project& read) {
+    // A block keeps its name: a rename is made on its page, where its references follow it.
+    const auto names = [](const auto& blocks) {
+        QStringList out;
+        for (const auto& block : blocks) {
+            out.append(QString::fromStdString(block->name.value()));
+        }
+        return out;
+    };
+    if (names(read.structures) != names(project.structures) || names(read.experiments) != names(project.experiments)) {
+        return ProjectViewModel::tr("A block's name is changed on its page, not in the text");
+    }
+    // An experiment's fixed categories keep their values, whichever surface wrote the text (edi::fixed_categories).
+    for (std::size_t index = 0; index < project.experiments.size(); ++index) {
+        const edi::ExperimentBase& held = *project.experiments[index];
+        const edi::ExperimentType& was = held.experiment_type;
+        const edi::ExperimentType& now = read.experiments[index]->experiment_type;
+        const bool fixed = !edi::fixed_categories(held).empty();
+        if (fixed && (was.effective_sample_form() != now.effective_sample_form() ||
+                      was.effective_beam_mode() != now.effective_beam_mode() ||
+                      was.effective_radiation_probe() != now.effective_radiation_probe() ||
+                      was.effective_scattering_type() != now.effective_scattering_type())) {
+            return ProjectViewModel::tr("The type of experiment '%1' is fixed once it holds measured data")
+                .arg(QString::fromStdString(held.name.value()));
+        }
+    }
+    return std::nullopt;
+}
 }  // namespace
 
 std::optional<QString> ProjectViewModel::unappliedItemsRefusal(const edi::Project& read, const QString& file,
@@ -14143,31 +14173,7 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
         return warnings.join(QLatin1Char('\n'));
     }
     if (const auto refusal = unappliedItemsRefusal(*read, file, text, mode_families)) return *refusal;
-    // A block keeps its name: a rename is made on its page, where its references follow it.
-    const auto names = [](const auto& blocks) {
-        QStringList out;
-        for (const auto& block : blocks) {
-            out.append(QString::fromStdString(block->name.value()));
-        }
-        return out;
-    };
-    if (names(read->structures) != names(project_->structures) || names(read->experiments) != names(project_->experiments)) {
-        return tr("A block's name is changed on its page, not in the text");
-    }
-    // An experiment's fixed categories keep their values, whichever surface wrote the text (edi::fixed_categories).
-    for (std::size_t index = 0; index < project_->experiments.size(); ++index) {
-        const edi::ExperimentBase& held = *project_->experiments[index];
-        const edi::ExperimentType& was = held.experiment_type;
-        const edi::ExperimentType& now = read->experiments[index]->experiment_type;
-        const bool fixed = !edi::fixed_categories(held).empty();
-        if (fixed && (was.effective_sample_form() != now.effective_sample_form() ||
-                      was.effective_beam_mode() != now.effective_beam_mode() ||
-                      was.effective_radiation_probe() != now.effective_radiation_probe() ||
-                      was.effective_scattering_type() != now.effective_scattering_type())) {
-            return tr("The type of experiment '%1' is fixed once it holds measured data")
-                .arg(QString::fromStdString(held.name.value()));
-        }
-    }
+    if (const auto refusal = changed_block_refusal(*project_, *read)) return *refusal;
     auto extra = std::make_shared<StepExtra>();
     extra->file = file;
     if (!changed_data.empty()) {
