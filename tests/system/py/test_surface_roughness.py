@@ -231,9 +231,15 @@ def check_signed_python(root, saved, capfd):
     reopened.report.save_cif(report)
     blocks = gemmi.cif.read_file(str(report))
     (record,) = [block for block in blocks if block.find_value('_edi_fit_result.exit_reason')]
-    assert record.find_value('_edi_fit_result.success') == 'false'
-    assert record.find_value('_edi_fit_result.exit_reason') == 'not_physical'
-    assert record.find_value('_edi_fit_result.stopping_rule') == 'negative_surface_roughness'
+    assert record.find_value('_edi_fit_result.success') == 'false', (
+        'The project CIF records the unsuccessful fit'
+    )
+    assert record.find_value('_edi_fit_result.exit_reason') == 'not_physical', (
+        'The project CIF records that the fit is not physical'
+    )
+    assert record.find_value('_edi_fit_result.stopping_rule') == 'negative_surface_roughness', (
+        'The project CIF names the reason for the physical failure'
+    )
     bank = reopened.experiments['bank']
     signed = np.asarray(bank.data.intensity_calc).copy()
     baseline = bank.background[0].intensity.value
@@ -251,15 +257,23 @@ def check_signed_scan(root):
     project = edi.Project.load(root)
     project.analysis.sequential_fit.save_patterns = True
     result = project.fit_sequential()
-    assert result.status == edi.FitStatus.NOT_PHYSICAL
-    assert result.stopping_rule == 'negative_surface_roughness'
+    assert result.status == edi.FitStatus.NOT_PHYSICAL, 'The signed scan ends as not physical'
+    assert result.stopping_rule == 'negative_surface_roughness', (
+        'The signed scan names the reason for its physical failure'
+    )
     with (root / 'analysis/results.csv').open() as stream:
         points = list(csv.DictReader(stream))
-    assert [row['fit_result.termination'] for row in points] == ['not_physical'] * 2
+    assert [row['fit_result.termination'] for row in points] == ['not_physical'] * 2, (
+        'Both scan rows record the physical failure'
+    )
     register_pattern_checkpoint(root, ())
-    resumed = edi.Project.load(root).fit()
-    assert resumed.status == edi.FitStatus.NOT_PHYSICAL
-    assert resumed.stopping_rule == 'negative_surface_roughness'
+    resumed = edi.Project.load(root).analysis.fit()
+    assert resumed.status == edi.FitStatus.NOT_PHYSICAL, (
+        'Resuming the finished scan keeps its physical failure'
+    )
+    assert resumed.stopping_rule == 'negative_surface_roughness', (
+        'The resumed scan keeps the reason for its physical failure'
+    )
     saved = root / 'reports/scan.html'
     project.report.save_html(saved, offline=False)
     embedded = re.search(
@@ -483,9 +497,14 @@ def test_python_reports_fit_completion_and_reopen(tmp_path, capfd):
     check_new_scan_settings_keep_the_failed_fit(tmp_path / 'fit-then-declare-scan')
     check_bank_export_after_switching_fit_mode(tmp_path / 'bank-scope')
     single = tmp_path / 'named-single'
-    specimen(single, 'signed')
-    result = edi.Project.load(single).analysis.fit()
-    assert result.status == edi.FitStatus.NOT_PHYSICAL
+    specimen(single, 'rounding-hides-line', route='joint')
+    project = edi.Project.load(single)
+    assert len(project.experiments) == 2, 'The Single fit chooses one of two experiments'
+    project.analysis.fitting_mode = 'single'
+    result = project.analysis.fit()
+    assert result.status == edi.FitStatus.NOT_PHYSICAL, (
+        'The Single fit of the signed experiment ends as not physical'
+    )
     assert result.where == 'bank', 'The immediate Python Single fit names its owning experiment'
     for mode in ('single', 'joint'):
         check_refused_rounded_save(tmp_path / f'refused-{mode}', mode)
@@ -535,10 +554,10 @@ def check_archive_scope_twice(project, folder, check):
 def check_bank_export_after_switching_fit_mode(folder):
     for fitted_mode, changed_mode in [('joint', 'independent'), ('independent', 'joint')]:
         root = folder / fitted_mode
-        specimen(root, 'rounding-hides-line', route='joint')
+        specimen(root, 'rounding-hides-line', route=fitted_mode)
         project = edi.Project.load(root)
         project.analysis.fitting_mode = fitted_mode
-        assert project.fit().status == edi.FitStatus.NOT_PHYSICAL, (
+        assert project.analysis.fit().status == edi.FitStatus.NOT_PHYSICAL, (
             'The originally selected mode produces a real unsuccessful physical outcome'
         )
         project.save()
@@ -567,7 +586,7 @@ def check_ordinary_fit_export_refusal(project):
 def check_refused_rounded_save(root, mode):
     specimen(root, 'rounding-sign', route=mode)
     project = edi.Project.load(root)
-    fit = project.fit()
+    fit = project.analysis.fit()
     assert fit.success, 'The first fit of the unrounded curve really succeeds'
     before = (root / 'analysis/analysis.edi').read_bytes()
     occupied = root.parent / f'file-{mode}'
@@ -609,7 +628,9 @@ def check_nexus_keeps_only_the_physical_auxiliary_signal(folder):
         if not signed:
             project.experiments['bank'].surface_roughness.pitschke_a.value = 0
         project.analysis.calculate()
-        assert project.experiments['bank'].data.calculated_not_physical is signed
+        assert project.experiments['bank'].data.calculated_not_physical is signed, (
+            'Only the signed calculation is marked as not physical'
+        )
         archive = source.with_suffix('.h5')
         project.save_as(archive)
         objects = h5dump(archive, '-n').decode()
@@ -807,14 +828,18 @@ def check_program_export_keeps_failed_fit_refusal(folder):
         specimen(root, 'signed')
         project = edi.Project.load(root)
         if root == source:
-            assert project.fit().status == edi.FitStatus.NOT_PHYSICAL
+            assert project.fit().status == edi.FitStatus.NOT_PHYSICAL, (
+                'The project to export really holds a failed physical fit'
+            )
         project.experiments['bank'].surface_roughness_type = 'none'
         project.save()
         # Zero Lorentzian widths retain the Gaussian curves while supplying a
         # complete TCH profile accepted by all three exporters.
         bank = root / 'experiments/bank.edi'
         text = bank.read_text()
-        assert text.count('_peak_profile.function cwl_gaussian') == 1
+        assert text.count('_peak_profile.function cwl_gaussian') == 1, (
+            'The export fixture declares one Gaussian profile'
+        )
         text = text.replace(
             '_peak_profile.function cwl_gaussian\n',
             '_peak_profile.function cwl_tch_pseudo_voigt\n'

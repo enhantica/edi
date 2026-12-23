@@ -65,8 +65,9 @@ def specimen(root, case, *, route='single', alternate=False):
     assert (source / 'tests/fixtures/surface_roughness/fit_reference.json').is_file(), (
         'The linked crysta source must carry the independently frozen powder specimens'
     )
+    authored = 'joint' if route == 'independent' else route
     run = subprocess.run(
-        [sys.executable, '-c', STAGE, str(root), case, route, str(alternate)],
+        [sys.executable, '-c', STAGE, str(root), case, authored, str(alternate)],
         cwd=source,
         env={**os.environ, 'OPENBLAS_NUM_THREADS': '1', 'OMP_NUM_THREADS': '1'},
         text=True,
@@ -75,7 +76,20 @@ def specimen(root, case, *, route='single', alternate=False):
         timeout=20,
     )
     assert run.returncode == 0, 'The independent powder authoring script succeeds: ' + run.stderr
+    if route == 'independent':
+        _separate_reference_structure(root)
     return json.loads(run.stdout)
+
+
+def _separate_reference_structure(root):
+    # An independent fit refuses experiments that share a structure.
+    structure = (root / 'structures/alpha.edi').read_text()
+    assert structure.count('data_alpha\n') == 1, 'The authored joint specimen names one structure'
+    (root / 'structures/beta.edi').write_text(structure.replace('data_alpha\n', 'data_beta\n'))
+    bank = root / 'experiments/reference.edi'
+    text = bank.read_text()
+    assert text.count('\nalpha 1\n') == 1, 'The second bank links that structure once'
+    bank.write_text(text.replace('\nalpha 1\n', '\nbeta 1\n'))
 
 
 FIT_SPECIMENS = {
@@ -117,7 +131,7 @@ for command in ('module', 'standalone'):
 for folder in NOTE_WITNESSES:
     FIT_SPECIMENS[folder] = ('mixed-outcome', 'joint-series', 1)
 FIT_SPECIMENS.update({
-    'independent': ('rounding-hides-line', 'joint', False),
+    'independent': ('rounding-hides-line', 'independent', False),
     'joint': ('rounding-hides-line', 'joint', False),
     'dataset-then-project': ('mixed-outcome', 'sequential', 0),
     'ordinary': ('rounding-hides-line', 'single', False),
@@ -126,6 +140,7 @@ FIT_SPECIMENS.update({
     'refused-single': ('rounding-sign', 'single', False),
     'refused-joint': ('rounding-sign', 'joint', False),
     'project-fit': ('signed', 'single', False),
+    'named-single': ('rounding-hides-line', 'joint', False),
     'scan-fit': ('signed', 'sequential', False),
 })
 
