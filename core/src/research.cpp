@@ -427,14 +427,8 @@ bool private_ipv4(const std::array<int, 4>& p) {
            (p[0] == 203 && p[1] == 0 && p[2] == 113);
 }
 
-}  // namespace
-
-bool private_address(std::string_view address) {
-    if (address.starts_with("[") && address.ends_with("]")) address = address.substr(1, address.size() - 2);
-    if (const auto zone = address.find('%'); zone != std::string_view::npos) address = address.substr(0, zone);
-    if (const auto parts = ipv4_parts(address)) return private_ipv4(*parts);
-    if (address.find(':') == std::string_view::npos) return true;  // not an address: refuse
-    // IPv6: expand to eight groups, with a trailing dotted IPv4 counted as two.
+// IPv6: expand to eight groups, with a trailing dotted IPv4 counted as two.
+std::optional<std::vector<std::uint16_t>> ipv6_groups(std::string_view address) {
     std::vector<std::string_view> head, tail;
     std::optional<std::array<int, 4>> embedded;
     const auto gap = address.find("::");
@@ -454,11 +448,11 @@ bool private_address(std::string_view address) {
     auto& last = tail.empty() ? head : tail;
     if (!last.empty() && last.back().find('.') != std::string_view::npos) {
         embedded = ipv4_parts(last.back());
-        if (!embedded) return true;
+        if (!embedded) return std::nullopt;
         last.pop_back();
     }
     const std::size_t want = embedded ? 6 : 8;
-    if (head.size() + tail.size() > want || (gap == std::string_view::npos && head.size() != want)) return true;
+    if (head.size() + tail.size() > want || (gap == std::string_view::npos && head.size() != want)) return std::nullopt;
     std::vector<std::uint16_t> groups;
     const auto add = [&](std::string_view text) {
         unsigned value = 0;
@@ -467,14 +461,27 @@ bool private_address(std::string_view address) {
         groups.push_back(static_cast<std::uint16_t>(value));
         return true;
     };
-    for (const auto part : head) if (!add(part)) return true;
+    for (const auto part : head) if (!add(part)) return std::nullopt;
     groups.resize(groups.size() + (want - head.size() - tail.size()), 0);
-    for (const auto part : tail) if (!add(part)) return true;
+    for (const auto part : tail) if (!add(part)) return std::nullopt;
     if (embedded) {
         const auto& p = *embedded;
         groups.push_back(static_cast<std::uint16_t>(p[0] << 8 | p[1]));
         groups.push_back(static_cast<std::uint16_t>(p[2] << 8 | p[3]));
     }
+    return groups;
+}
+
+}  // namespace
+
+bool private_address(std::string_view address) {
+    if (address.starts_with("[") && address.ends_with("]")) address = address.substr(1, address.size() - 2);
+    if (const auto zone = address.find('%'); zone != std::string_view::npos) address = address.substr(0, zone);
+    if (const auto parts = ipv4_parts(address)) return private_ipv4(*parts);
+    if (address.find(':') == std::string_view::npos) return true;  // not an address: refuse
+    const auto expanded = ipv6_groups(address);
+    if (!expanded) return true;
+    const auto& groups = *expanded;
     const bool zero_prefix = std::all_of(groups.begin(), groups.begin() + 5, [](auto g) { return g == 0; });
     if (zero_prefix && (groups[5] == 0xffff || groups[5] == 0)) {  // mapped or compatible IPv4, ::, ::1
         const std::array<int, 4> p{groups[6] >> 8, groups[6] & 0xff, groups[7] >> 8, groups[7] & 0xff};
