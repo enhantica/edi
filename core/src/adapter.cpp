@@ -12048,8 +12048,9 @@ enum class Completion : std::uint8_t { Values, ValuesAndUncertainties, Uncertain
 
 // Every dependent of `converted` set from its relation by crysta's one applier, then copied onto
 // the model by unique name: its value, and after a fit its e.s.d., keeping the one it held before
-// the fit for undo (a dependent has no fit-start row, so nothing is written for it). With the uncertainties, every
-// member of a shared group takes the group's from crysta too, unless `fitted` names it as one the fit itself wrote.
+// the fit for undo. A reopened fit's start uncertainties are its file's, or none, and are left as they are. With the
+// uncertainties, every member of a shared group takes the group's from crysta too, unless `fitted` names it as one the
+// fit itself wrote.
 std::set<const Parameter*> copy_dependents(crysta::Project& converted, Project& model,
                                            Completion completion, bool from_file = false,
                                            const SetAside& aside = {}, const std::set<const Parameter*>& fitted = {}) {
@@ -12082,6 +12083,9 @@ std::set<const Parameter*> copy_dependents(crysta::Project& converted, Project& 
             }
         }
     }
+    const auto keep_start = [completion](Parameter& target) {
+        if (completion == Completion::ValuesAndUncertainties) target.start_uncertainty = target.uncertainty.get();
+    };
     std::set<const Parameter*> dependents;
     std::size_t index = 0;
     for (const crysta::Relation& relation : relations.relations()) {
@@ -12096,7 +12100,7 @@ std::set<const Parameter*> copy_dependents(crysta::Project& converted, Project& 
             target.value = relation.target->value();
         }
         if (completion != Completion::Values) {
-            target.start_uncertainty = target.uncertainty.get();
+            keep_start(target);
             // A present zero is edi's fixed value with no s.u.; crysta reads it as none, which is no change.
             if (relation.target->uncertainty().has_value() || seeded ||
                 target.uncertainty.get() != std::optional<double>(0.0)) {
@@ -12110,7 +12114,7 @@ std::set<const Parameter*> copy_dependents(crysta::Project& converted, Project& 
             const auto found = by_name.find(crysta::unique_name(converted, *member));
             if (found == by_name.end() || fitted.contains(found->second) || !dependents.insert(found->second).second) return;
             Parameter& target = *found->second;
-            target.start_uncertainty = target.uncertainty.get();
+            keep_start(target);
             target.uncertainty = member->uncertainty();
         };
         for (const crysta::SharedCoordinate& group : crysta::shared_coordinates(converted)) {
