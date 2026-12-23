@@ -176,8 +176,27 @@ void ReportViewModel::publishModel() {
     }
 }
 
-void ReportViewModel::showsPart(int part) {
-    in_view_->store(part < 0 ? std::numeric_limits<std::size_t>::max() : static_cast<std::size_t>(part));
+void ReportViewModel::showsPart(const QString& section, const QString& id) {
+    const Part part{section.toStdString(), id.toStdString()};
+    in_view_->set(part);
+    // Not waited for: the page goes to the report's start, which is then made first.
+    if (running_generation_ != 0 && !id.isEmpty() && !build_parts_.contains(part)) emit partRemoved();
+}
+
+std::optional<std::size_t> ReportViewModel::placeOf(const edi::ReportModel& report, const Part& part) {
+    const auto among = [&part](const auto& list) -> std::optional<std::size_t> {
+        const auto found = std::ranges::find_if(list, [&part](const auto& item) { return item.id == part.second; });
+        return found == list.end() ? std::nullopt : std::optional<std::size_t>(static_cast<std::size_t>(found - list.begin()));
+    };
+    if (part.first == "structures") return among(report.structures);
+    if (part.first != "experiments") return std::nullopt;
+    const auto place = among(report.experiments);
+    return place ? std::optional<std::size_t>(report.structures.size() + *place) : std::nullopt;
+}
+
+ReportViewModel::Part ReportViewModel::partAt(const edi::ReportModel& report, std::size_t place) {
+    const std::size_t structures = report.structures.size();
+    return place < structures ? Part{"structures", report.structures[place].id} : Part{"experiments", report.experiments[place - structures].id};
 }
 
 ReportViewModel::Inputs ReportViewModel::prepare() const {
@@ -321,19 +340,21 @@ ReportViewModel::Built ReportViewModel::make(const Inputs& inputs, const Deliver
         return wanted;
     };
     // The report so far, for a page that shows a whole one: only the part in view, as soon as it is made.
-    std::optional<std::size_t> renewed;
+    std::optional<Part> renewed;
     const auto renew = [&](const edi::ReportModel& report, const edi::ReportOptions& options) {
         if (!inputs.wanted()) return false;
-        const std::size_t place = inputs.in_view->load();
+        const Part asked = inputs.in_view->get();
         const std::size_t structures = report.structures.size();
-        if (renewed && place != *renewed) renewed.reset();  // asked for again later, it is shown again (see startBuild)
-        if (renewed || place >= structures + report.experiments.size()) return true;
+        if (renewed && asked != *renewed) renewed.reset();  // asked for again later, it is shown again (see startBuild)
+        if (renewed || asked.first.empty() || structures + report.experiments.size() == 0) return true;
+        const std::size_t place = placeOf(report, asked).value_or(0);  // removed since: the start of the report
         if (place < structures ? report.structures[place].categories.empty() : report.experiments[place - structures].categories.empty()) return true;
-        renewed = place;
+        renewed = asked;
         Built so_far;
         so_far.report = report;
         so_far.options = options;
-        so_far.renewed = static_cast<int>(place);
+        so_far.renewed = place;
+        so_far.asked = asked;
         present(so_far);
         return deliver(std::move(so_far));
     };
@@ -368,7 +389,9 @@ ReportViewModel::Built ReportViewModel::make(const Inputs& inputs, const Deliver
                 stopped = !(inputs.renews ? renew(so_far, built.options) : part(so_far, built.options));
                 return !stopped;
             };
-        built.report = edi::build_report(source, built.options, progress, [&inputs] { return inputs.in_view->load(); });
+        const edi::ReportModel layout = deliver ? edi::report_layout(source, built.options) : edi::ReportModel{};
+        built.report = edi::build_report(source, built.options, progress,
+                                         [&inputs, &layout] { return placeOf(layout, inputs.in_view->get()).value_or(0); });
         if (stopped) return built;  // a newer request replaced this one, which is then not shown
         built.figure_gaps = figure_gaps(source, built.report);
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — a project the builder refuses shows no report
@@ -429,6 +452,7 @@ bool ReportViewModel::adopt(Built&& built) const {
     }
     renewed_ = false;
     json_ = std::move(built.json);
+    holds_whole_ = true;
     shown_sections_ = 0;
     if (std::exchange(shown_whole_, false)) return false;  // this build's own, already on view (showPart)
     show(std::move(built));
@@ -451,34 +475,61 @@ void ReportViewModel::showPart(Built&& built) {
     if (sections < shown_sections_) return;
     shown_sections_ = sections;
     shown_whole_ = built.whole;
+    holds_whole_ = built.whole;
     options_ = built.options;
     figure_gaps_ = std::move(built.figure_gaps);
     const int structures = static_cast<int>(built.report.structures.size());
     for (int at = 0; at < structures; ++at)
-        if (built.whole || !built.report.structures[static_cast<std::size_t>(at)].categories.empty()) made_parts_.insert(at);
+        if (built.whole || !built.report.structures[static_cast<std::size_t>(at)].categories.empty()) made_parts_.insert(partAt(built.report, static_cast<std::size_t>(at)));
     for (int at = 0; at < static_cast<int>(built.report.experiments.size()); ++at)
-        if (built.whole || !built.report.experiments[static_cast<std::size_t>(at)].categories.empty()) made_parts_.insert(structures + at);
+        if (built.whole || !built.report.experiments[static_cast<std::size_t>(at)].categories.empty()) made_parts_.insert(partAt(built.report, static_cast<std::size_t>(structures + at)));
     show(std::move(built));
     publishModel();
     emit partsMadeChanged();
 }
 
 void ReportViewModel::showRenewed(Built&& built) {
-    // Parts are told by their place: with other structures or experiments than the report on view the whole is awaited.
-    const auto same = [](const auto& made, const auto& shown) { return std::ranges::equal(made, shown, {}, [](const auto& item) { return item.id; }, [](const auto& item) { return item.id; }); };
-    if (!same(built.report.structures, report_.structures) || !same(built.report.experiments, report_.experiments)) return;
-    const auto structures = static_cast<int>(report_.structures.size());
-    const bool structure = built.renewed < structures;
-    const int at = structure ? built.renewed : built.renewed - structures;
-    const QString section = structure ? QStringLiteral("structures") : QStringLiteral("experiments");
-    const QVariant made = built.model.value(section).toList().value(at);
+    // The report on view keeps its list until the whole one comes, so the part has a place in each, found by its id.
+    const Part part = partAt(built.report, *built.renewed);
+    const QPointer<ReportViewModel> self(this);
+    const auto tell_removed = qScopeGuard([&self, removed = part != built.asked] {
+        if (self && removed) emit self->partRemoved();
+    });
+    const std::optional<std::size_t> held = placeOf(report_, part);
+    if (!held) return;  // new in this report: shown with the whole
+    const bool structure = part.first == "structures";
+    const std::size_t from = structure ? *built.renewed : *built.renewed - built.report.structures.size();
+    const std::size_t place = structure ? *held : *held - report_.structures.size();
+    const auto at = static_cast<qsizetype>(place);
+    const QString section = QString::fromStdString(part.first);
+    QVariant made = built.model.value(section).toList().value(static_cast<qsizetype>(from));
     QVariantList shown = model_.value(section).toList();
     if (at >= shown.size()) return;
-    made_parts_.insert(built.renewed);
-    const auto place = static_cast<std::size_t>(at);
-    if (structure) report_.structures[place] = std::move(built.report.structures[place]);
-    else report_.experiments[place] = std::move(built.report.experiments[place]);
+    made_parts_.insert(part);
+    if (structure) report_.structures[place] = std::move(built.report.structures[from]);
+    else report_.experiments[place] = std::move(built.report.experiments[from]);
     const QString own = QStringLiteral("/%1/%2/").arg(section).arg(at);
+    if (from != place) {
+        // Its long tables' rows are kept by its place.
+        const QString theirs = QStringLiteral("/%1/%2/").arg(section).arg(from);
+        QHash<QString, QStringList> moved;
+        for (auto it = built.rows.cbegin(); it != built.rows.cend(); ++it)
+            if (it.key().startsWith(theirs)) moved.insert(own + it.key().sliced(theirs.size()), it.value());
+        built.rows = std::move(moved);
+        QVariantMap record = made.toMap();
+        QVariantList categories = record.value(QStringLiteral("categories")).toList();
+        for (QVariant& category : categories) {
+            QVariantMap fields = category.toMap();
+            QVariantMap table = fields.value(QStringLiteral("table")).toMap();
+            const QString key = table.value(QStringLiteral("rows_key")).toString();
+            if (!key.startsWith(theirs)) continue;
+            table.insert(QStringLiteral("rows_key"), own + key.sliced(theirs.size()));
+            fields.insert(QStringLiteral("table"), table);
+            category = fields;
+        }
+        record.insert(QStringLiteral("categories"), categories);
+        made = record;
+    }
     rows_.removeIf([&own](const auto& table) { return table.key().startsWith(own); });
     for (auto it = built.rows.cbegin(); it != built.rows.cend(); ++it)
         if (it.key().startsWith(own)) rows_.insert(it.key(), it.value());
@@ -533,15 +584,19 @@ void ReportViewModel::requestBuild() {
 void ReportViewModel::startBuild(std::uint64_t generation) {
     running_generation_ = generation;
     running_withdrawn_ = false;
-    const bool renews = !json_.empty() || shown_whole_;
+    const bool renews = holds_whole_;
     shown_whole_ = false;
     made_parts_.clear();
-    in_view_ = std::make_shared<std::atomic<std::size_t>>(std::numeric_limits<std::size_t>::max());
+    build_parts_.clear();
+    for (const auto& structure : reportInput().structures) build_parts_.insert({"structures", std::string(structure->name.value())});
+    for (const auto& experiment : reportInput().experiments) build_parts_.insert({"experiments", std::string(experiment->name.value())});
+    in_view_ = std::make_shared<InView>();
+    const QPointer<ReportViewModel> self(this);
     emit partsMadeChanged();  // the page says which part it shows now, before the report is begun
+    if (!self) return;
     Inputs asked = prepare();
     asked.renews = renews;
     asked.wanted = [wanted = wanted_, generation] { return wanted->load() == generation; };
-    const QPointer<ReportViewModel> self(this);
     const auto* session = project_.scanSession();
     const qint64 index_end = session ? session->index().end : 0;
     EDI_UI_TRACE("view-refresh", {{"view", "V12/report"}, {"generation", static_cast<qint64>(generation)},
@@ -564,9 +619,9 @@ void ReportViewModel::startBuild(std::uint64_t generation) {
                     QCoreApplication::instance(),
                     [self, generation, part = std::make_shared<Built>(std::move(part))]() {
                         if (!self || generation != self->build_generation_ || !self->active_) return;
-                        if (part->renewed < 0) self->showPart(std::move(*part));
+                        if (!part->renewed) self->showPart(std::move(*part));
                         // One scrolled out of view meanwhile gives way to the one in view now.
-                        else if (std::cmp_equal(part->renewed, self->in_view_->load())) self->showRenewed(std::move(*part));
+                        else if (part->asked == self->in_view_->get()) self->showRenewed(std::move(*part));
                     },
                     Qt::QueuedConnection);
                 return wanted->load() == generation;

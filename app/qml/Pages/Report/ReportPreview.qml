@@ -36,6 +36,7 @@ Flickable {
         else if (!report)
             model = {};
     }
+    onModelChanged: followPlace()
     // The title block and the summary's own model: the report's, or what the project states until the first one is built.
     readonly property var head: model.sections ? model : report && drawn ? report.header : ({})
     readonly property var sections: head.sections ?? []
@@ -52,7 +53,10 @@ Flickable {
     signal placed
     function placeSlots() {
         preview.layOut(column);
-        preview.keepPlace();
+        if (preview.following)
+            preview.toPlace();
+        else
+            preview.keepPlace();
         preview.tellPart();
         preview.placed();
     }
@@ -61,6 +65,56 @@ Flickable {
     property Item readBlock: null
     property real readOffset: 0
     property bool keepingPlace: false
+    // The same place by name: the structure or experiment read, its category (none above the first), and how far the
+    // view's top is below that. A record is updated in place, so after one before it is removed or moved the block
+    // read stands in another structure or experiment.
+    property var readName: null
+    property bool following: false
+    function nameOf(block: Item): var {
+        let slot = null;
+        for (let up = block; up && up !== contentItem; up = up.parent) {
+            if (up instanceof CategorySlot)
+                slot = up as CategorySlot;
+            const record = up as Record;
+            if (record) {
+                const top = (slot ?? record).mapToItem(contentItem, 0, 0).y;
+                return {
+                    section: record.section,
+                    id: record.modelData.id,
+                    at: record.index,
+                    category: slot ? slot.latest?.id ?? "" : "",
+                    offset: contentY - top
+                };
+            }
+        }
+        return null;
+    }
+    function recordAt(section: string, id: string): Record {
+        const at = (model[section] ?? []).findIndex(item => item.id === id);
+        return at < 0 ? null : (section === "structures" ? structureRecords : experimentRecords).itemAt(at) as Record;
+    }
+    // A new model: the place read is found again when its structure or experiment has another number in the list.
+    function followPlace() {
+        if (!readName)
+            return;
+        const at = (model[readName.section] ?? []).findIndex(item => item.id === readName.id);
+        if (!following && at >= 0 && at === readName.at)
+            return;
+        following = true;
+        readBlock = null;
+        Qt.callLater(preview.placeSlots);
+    }
+    // One no longer in the report gives way to the report's start.
+    function toPlace() {
+        const record = recordAt(readName.section, readName.id);
+        const slot = record && readName.category ? record.slotOf(readName.category) : null;
+        const y = !record ? 0 : readName.category && !slot ? record.mapToItem(contentItem, 0, 0).y : (slot ?? record).mapToItem(contentItem, 0, 0).y + readName.offset;
+        keepingPlace = true;
+        contentY = Math.max(0, y);
+        keepingPlace = false;
+        following = false;
+        takePlace();
+    }
     function blockInView(item: Column, top: real): Item {
         for (const child of item.children) {
             const y = top + child.y;
@@ -77,9 +131,12 @@ Flickable {
         return null;
     }
     function takePlace() {
+        if (following)
+            return;
         readBlock = contentY > 0 ? blockInView(column, column.y) : null;
         if (readBlock)
             readOffset = readBlock.mapToItem(contentItem, 0, 0).y - contentY;
+        readName = readBlock ? nameOf(readBlock) : null;
     }
     function keepPlace() {
         if (!readBlock || moving)
@@ -101,26 +158,31 @@ Flickable {
     function tellPart() {
         if (!report)
             return;
-        let next = -1;
+        if (following)
+            return report.showsPart(readName.section, readName.id);
+        let next = null;
         let most = 0;
         for (let part = 0; part < structureRecords.count + experimentRecords.count; ++part) {
             const at = part - structureRecords.count;
             const record = (at < 0 ? structureRecords.itemAt(part) : experimentRecords.itemAt(at)) as Record;
-            if (!record || report.partMade(part))
+            if (!record || report.partMade(record.section, record.modelData.id))
                 continue;
             const y = record.mapToItem(contentItem, 0, 0).y;
             const seen = Math.min(y + record.height, contentY + height) - Math.max(y, contentY);
             if (seen > most) {
-                next = part;
+                next = record;
                 most = seen;
             }
         }
-        report.showsPart(next);
+        report.showsPart(next ? next.section : "", next ? next.modelData.id : "");
     }
     Connections {
         target: preview.report
         function onPartsMadeChanged() {
             preview.tellPart();
+        }
+        function onPartRemoved() {
+            preview.contentY = 0;
         }
     }
     onContentHeightChanged: Qt.callLater(preview.placeSlots)
@@ -301,6 +363,11 @@ Flickable {
         }
     }
 
+    component CategorySlot: Loader {
+        required property int index
+        property var latest: null
+    }
+
     // A structure or an experiment: its numbered heading, then its categories. The records are counted, not listed, so a
     // rebuilt model updates each record and its figure in place rather than making them again.
     component Record: Column {
@@ -340,7 +407,7 @@ Flickable {
             // the window on the Report page's first show. And only once near the view, then kept.
             Loader {
                 id: figure
-                readonly property bool nearView: preview.near(figureBox, preview.contentY, preview.height, record.y, column.height)
+                readonly property bool nearView: preview.near(figureBox, preview.contentY, preview.height, record?.y ?? 0, column.height)
                 property bool wanted: false
                 onNearViewChanged: Qt.callLater(preview.placeSlots)
                 Component.onCompleted: Qt.callLater(preview.placeSlots)
@@ -410,20 +477,23 @@ Flickable {
         }
         // Each category is made a slice at a time (asynchronous), so a long report's first show does not hold the
         // window: made all at once, the 44k scan's report took 1.2 s in one frame.
+        function slotOf(category: string): Item {
+            return categorySlots.itemAt(modelData.categories.findIndex(item => item.id === category));
+        }
         Repeater {
+            id: categorySlots
             // Counted, as the records are: a section added to the report leaves the others as they are.
             model: record.modelData.categories.length
-            delegate: Loader {
+            delegate: CategorySlot {
                 id: categorySlot
                 objectName: `report.${record.section}.${record.index}.${index}`
-                required property int index
-                readonly property var latest: record.modelData.categories[index] ?? null
+                latest: record.modelData.categories[index] ?? null
                 // Kept while the report still being made repeats it: a new object would make the tables again.
                 property var modelData: null
                 onLatestChanged: if (JSON.stringify(latest) !== JSON.stringify(modelData))
                     modelData = latest
                 // Made once it comes within a screen of the view, and kept.
-                readonly property bool nearView: preview.near(categorySlot, preview.contentY, preview.height, record.y, column.height)
+                readonly property bool nearView: preview.near(categorySlot, preview.contentY, preview.height, record?.y ?? 0, column.height)
                 property bool wanted: false
                 onNearViewChanged: Qt.callLater(preview.placeSlots)
                 Component.onCompleted: Qt.callLater(preview.placeSlots)

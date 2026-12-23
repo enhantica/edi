@@ -133,9 +133,12 @@ order, without waiting for the ones after it. One not made yet says so. A page t
 the next one is whole, but for the part in view, and a save always builds a whole one.
 
 **A changed report shows the part in view first.** The report on view stays while the next one is made. The page says
-which structure or experiment it shows when each report is begun and after every scroll; that one is made first and takes
-its old place as soon as it is ready, and the rest follows at once. What the page asked of an earlier report does not
-count for the next.
+which structure or experiment it shows, by its name, when each report is begun and after every scroll; that one is made
+first and takes its old place as soon as it is ready, and the rest follows at once. A place in the list is never used for
+this, as another structure or experiment can have it in the next report: with one before it removed, or the list in
+another order, the page stays at the same structure or experiment and the same category of it. One that is no longer in
+the project gives way to the start of the report, which is then made first. What the page asked of an earlier report does
+not count for the next.
 
 ## Consequences
 
