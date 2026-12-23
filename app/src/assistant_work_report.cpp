@@ -609,6 +609,20 @@ QVariantMap AssistantWorkReports::refuseReplacedScope(const std::shared_ptr<Cont
     retired["scope_retired"]=true;retired["coverage"]=work_report_receipt_coverage("superseded");
     return retired.toVariantMap(); // Do not present an old request on a replacement binding.
 }
+// The current turn has not settled yet.
+QVariantMap AssistantWorkReports::refuseUnsettled(const std::shared_ptr<Control>& state,bool automaticTrigger) {
+    // A zero byte budget is not a fence: no active/saved reuse is lawful
+    // until the native terminal facts are ready, even at one revision.
+    if(automaticTrigger)missedAutomaticCapture();
+    if(newEvent().isEmpty())return work_report_serial_variant();
+    auto limited=receiptBase("wr/"+state->instance+u'/'+decimal(state->serial),state->scope,state->revision,"report_capacity");
+    if(state->exhausted)limited["snapshot_revision"]=missing("capacity");
+    limited["error_code"]=observed("settlement_pending");
+    limited["coverage"]=work_report_receipt_coverage("settlement_unknown");
+    if(state->capturing)return limited.toVariantMap(); // No recursive presentation.
+    state->capturing=true;const auto leave=qScopeGuard([state]{state->capturing=false;});
+    return immediate(limited);
+}
 QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantWorkReportCoverage& counts,QStringView storageRoot,
         [[maybe_unused]] const std::function<AssistantWorkReportSnapshot(quint64)>& build,const QString& expectedScope,quint64 expectedRevision,bool projectionBlocked) {
     const QPointer<AssistantViewModel> receiver(owner_);
@@ -622,17 +636,7 @@ QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantW
     }
     if(!projectionBlocked)bindStorageRoot(storageRoot);
     if(projectionBlocked) {
-        // A zero byte budget is not a fence: no active/saved reuse is lawful
-        // until the native terminal facts are ready, even at one revision.
-        if(automaticTrigger)missedAutomaticCapture();
-        if(newEvent().isEmpty())return work_report_serial_variant();
-        auto limited=receiptBase("wr/"+state->instance+u'/'+decimal(state->serial),state->scope,state->revision,"report_capacity");
-        if(state->exhausted)limited["snapshot_revision"]=missing("capacity");
-        limited["error_code"]=observed("settlement_pending");
-        limited["coverage"]=work_report_receipt_coverage("settlement_unknown");
-        if(state->capturing)return limited.toVariantMap(); // No recursive presentation.
-        state->capturing=true;const auto leave=qScopeGuard([state]{state->capturing=false;});
-        return immediate(limited);
+        return refuseUnsettled(state,automaticTrigger);
     }
     if(state->capturing) {
         if(!state->serialExhausted && !state->exhausted && state->busy &&
