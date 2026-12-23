@@ -850,49 +850,53 @@ std::vector<std::pair<const CifToken*, std::size_t>> loop_tokens(const Source& f
     return after;
 }
 
-Span data_span(const Source& file, const MaudBlock& block, const Instrument& instrument) {
-    Span out;
-    const auto start = instrument.start;
-    const Scope scope = owner_scope(block, instrument);
-    const std::size_t scope_from = scope.from, scope_to = scope.to;
-    const auto [low, high] = declared_range(file, scope, start);
-    // The data set's first measured loop, its positions read from their own column, wherever the loop lies in the
-    // data set. Its header is the tags after `loop_`, its values every token after them, on the same line or the
-    // next ones, up to the next tag, loop or block. An object marker ends it: MAUD writes one as a comment, and the
-    // lines after it are another object's.
+// Reads the measured loop that opens on line `i`; false when the line opens none.
+bool read_scan(const Source& file, const Scope& scope, std::size_t i, Span& out) {
     const auto keyword = [](const CifToken& token) {
         if (token.quoted) return false;
         const std::string word = lower(token.text);
         return word.front() == '_' || word == "loop_" || word.starts_with("data_") || word.starts_with("save_");
     };
-    for (std::size_t i = scope_from; i < scope_to; ++i) {
+    const auto& head = file.line_tokens[i];
+    const auto opening = std::find_if(head.begin(), head.end(), [&](const CifToken& token) {
+        return !token.quoted && lower(token.text) == "loop_";
+    });
+    if (opening == head.end()) return false;
+    const auto after = loop_tokens(file, scope, i, opening);
+    std::vector<std::string> tags;
+    std::size_t n = 0;
+    while (n < after.size() && !after[n].first->quoted && after[n].first->text.starts_with('_')) {
+        tags.push_back(lower(after[n++].first->text));
+    }
+    // A measured loop names each column once: of two position columns neither is the scan.
+    for (std::size_t c = 0; c < tags.size(); ++c) {
+        if (std::find(tags.begin() + static_cast<std::ptrdiff_t>(c) + 1, tags.end(), tags[c]) != tags.end()) {
+            file.fail("the measured loop names " + tags[c] + " twice", after.front().second);
+        }
+    }
+    const auto found = std::find(tags.begin(), tags.end(), "_pd_meas_position");
+    if (found == tags.end()) return false;
+    const std::size_t column = static_cast<std::size_t>(found - tags.begin());
+    std::vector<std::pair<const CifToken*, std::size_t>> values;
+    for (; n < after.size() && !keyword(*after[n].first); ++n) values.emplace_back(after[n].first, after[n].second);
+    const Row positions = scan_positions(file, values, column, tags.size(), i);
+    set_scan(file, positions, values, column, tags.size(), out);
+    out.from_file = true;
+    return true;
+}
+
+Span data_span(const Source& file, const MaudBlock& block, const Instrument& instrument) {
+    Span out;
+    const auto start = instrument.start;
+    const Scope scope = owner_scope(block, instrument);
+    const auto [low, high] = declared_range(file, scope, start);
+    // The data set's first measured loop, its positions read from their own column, wherever the loop lies in the
+    // data set. Its header is the tags after `loop_`, its values every token after them, on the same line or the
+    // next ones, up to the next tag, loop or block. An object marker ends it: MAUD writes one as a comment, and the
+    // lines after it are another object's.
+    for (std::size_t i = scope.from; i < scope.to; ++i) {
         if (scope.skips(i)) continue;
-        const auto& head = file.line_tokens[i];
-        const auto opening = std::find_if(head.begin(), head.end(), [&](const CifToken& token) {
-            return !token.quoted && lower(token.text) == "loop_";
-        });
-        if (opening == head.end()) continue;
-        const auto after = loop_tokens(file, scope, i, opening);
-        std::vector<std::string> tags;
-        std::size_t n = 0;
-        while (n < after.size() && !after[n].first->quoted && after[n].first->text.starts_with('_')) {
-            tags.push_back(lower(after[n++].first->text));
-        }
-        // A measured loop names each column once: of two position columns neither is the scan.
-        for (std::size_t c = 0; c < tags.size(); ++c) {
-            if (std::find(tags.begin() + static_cast<std::ptrdiff_t>(c) + 1, tags.end(), tags[c]) != tags.end()) {
-                file.fail("the measured loop names " + tags[c] + " twice", after.front().second);
-            }
-        }
-        const auto found = std::find(tags.begin(), tags.end(), "_pd_meas_position");
-        if (found == tags.end()) continue;
-        const std::size_t column = static_cast<std::size_t>(found - tags.begin());
-        std::vector<std::pair<const CifToken*, std::size_t>> values;
-        for (; n < after.size() && !keyword(*after[n].first); ++n) values.emplace_back(after[n].first, after[n].second);
-        const Row positions = scan_positions(file, values, column, tags.size(), i);
-        set_scan(file, positions, values, column, tags.size(), out);
-        out.from_file = true;
-        break;
+        if (read_scan(file, scope, i, out)) break;
     }
     if (scope.sharing > 0 && (low || high || out.from_file)) {
         file.fail("this instrument shares its data set with " + std::to_string(scope.sharing) +
