@@ -39,10 +39,10 @@ then meets the 5 s bound. The runtimes were measured serially by
 | tier | measured n | bound | breaches | % | max | unmeasured |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `unit/py` | 117 | 0.1 s | **0** | — | 1.170 s | 0 |
-| `unit/cpp` | 45 | 0.1 s | **0** | 0.0% | 0.096 s | 0 |
+| `unit/cpp` | 45 | 0.1 s | **1** | — | 0.341 s | 0 |
 | `integration` | 103 | 1.0 s | **157** | — | 21.630 s | 0 |
-| `system` | 77 | 5.0 s | **21** | — | 131.830 s | 0 |
-| **total** | **342** | | **178** | | | **0** |
+| `system` | 77 | 5.0 s | **23** | — | 131.830 s | 0 |
+| **total** | **342** | | **181** | | | **0** |
 
 Measured-count columns retain the dated corpus above; listed breach counts include
 the exact-archive exception below.
@@ -336,3 +336,16 @@ Builds a full project table. Measured serially by `pixi run per-pr-measure` at e
 Saves and compares complete projects. Timed by CI run 50517602281 on Linux (setup, call and teardown, one test at a time in its part). CI runners are slower than a quiet machine, so this may not breach when measured serially.
 
 - 6.968 s — `tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project]`
+
+### `tests/test_undo_sequence_restores_replaced_rows.py` — 2 breach(es), system tier
+
+Each case makes several fits of the lead sulfate pattern around one Undo. Measured in a focused serial run on 2026-12-18, as `tests/per-pr-runtimes.tsv` records.
+
+- 8.260 s — `tests/test_undo_sequence_restores_replaced_rows.py::test_undo_after_a_kept_stage_result_restores_the_rows_before_the_sequence`
+- 5.350 s — `tests/test_undo_sequence_restores_replaced_rows.py::test_undo_after_a_replacement_following_a_prior_fit_stops_at_that_fit`
+
+### `tests/unit/cpp/test_report_model_json.cpp` — 1 breach(es), unit/cpp tier
+
+Recorded in `tests/per-pr-runtimes.tsv`. Its removal needs a faster case or a move to the integration tier.
+
+- 0.341 s — `tests/unit/cpp/test_report_model_json.cpp::A scan report keeps held background values when its dataset cannot be read`
