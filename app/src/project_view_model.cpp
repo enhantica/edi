@@ -6698,6 +6698,26 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
     return startDataLoad(std::move(order));
 }
 
+// Removing the experiment the files are read for drops the load. An edit that makes it anew says why.
+QMetaObject::Connection ProjectViewModel::watchLoadTarget(ExperimentViewModel* model, int id, const QStringList& files) {
+    const edi::BraggPdExperiment& target = *project_->experiments[static_cast<std::size_t>(experiment_models_.indexOf(model))];
+    const edi::DataKind kind = edi::data_kind(target);
+    const std::string name = target.name.value();
+    const QString file = files.isEmpty() ? QString() : files.constFirst();
+    return connect(model, &QObject::destroyed, this, [this, id, kind, name, file] {
+        if (!pending_load_ || pending_load_->id != id) return;
+        QString refusal;
+        for (const auto& experiment : project_->experiments)
+            if (experiment->name.value() == name) {
+                const edi::DataKind now = edi::data_kind(*experiment);
+                refusal = now.reflections != kind.reflections || now.beam_mode != kind.beam_mode
+                    ? changedWhileRead(file, name)
+                    : projectChangedWhileRead();
+            }
+        dropDataLoad(refusal);
+    });
+}
+
 bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     dropDataLoad();  // a newer load replaces the one still reading, which settles as not loaded
     const QPointer<ProjectViewModel> alive(this);
@@ -6724,25 +6744,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     }
     const int id = pending.id;
     const auto cancelled = pending.cancelled;
-    if (experiment_models_.contains(order.target.data())) {
-        // Removing the experiment the files are read for drops the load. An edit that makes it anew says why.
-        const edi::BraggPdExperiment& target = *project_->experiments[static_cast<std::size_t>(experiment_models_.indexOf(order.target.data()))];
-        const edi::DataKind kind = edi::data_kind(target);
-        const std::string name = target.name.value();
-        const QString file = order.files.isEmpty() ? QString() : order.files.constFirst();
-        pending.watch = connect(order.target.data(), &QObject::destroyed, this, [this, id, kind, name, file] {
-            if (!pending_load_ || pending_load_->id != id) return;
-            QString refusal;
-            for (const auto& experiment : project_->experiments)
-                if (experiment->name.value() == name) {
-                    const edi::DataKind now = edi::data_kind(*experiment);
-                    refusal = now.reflections != kind.reflections || now.beam_mode != kind.beam_mode
-                        ? changedWhileRead(file, name)
-                        : projectChangedWhileRead();
-                }
-            dropDataLoad(refusal);
-        });
-    }
+    if (experiment_models_.contains(order.target.data())) pending.watch = watchLoadTarget(order.target.data(), id, order.files);
     pending_load_ = std::move(pending);
     started_load_ = id;
     load_timer_.start();
