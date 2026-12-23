@@ -4794,6 +4794,14 @@ private slots:
         QTest::newRow("models-kind") << QJsonObject{{"model/list", text}} << models;
         QTest::newRow("models-refused") << QJsonObject{{"model/list", refused("closed")}} << models;
         QTest::newRow("models-without-list") << QJsonObject{{"model/list", result(QJsonObject{{"data", 1}})}} << models;
+        // A dedicated runtime gets edi's skills with the conversation and is not asked for their list.
+        if (edi_app::CodexAgent::policyPatch().isEmpty()) {
+            const QString skills("ChatGPT could not connect while checking edi's skills.");
+            QTest::newRow("skills-kind") << QJsonObject{{"skills/list", text}} << skills;
+            QTest::newRow("skills-refused") << QJsonObject{{"skills/list", refused("closed")}} << skills;
+            QTest::newRow("skills-without-list") << QJsonObject{{"skills/list", result(QJsonObject{{"data", 1}})}} << skills;
+            QTest::newRow("skills-missing") << QJsonObject{{"skills/list", result(QJsonObject{{"data", QJsonArray{}}})}} << skills;
+        }
         const QString conversation("ChatGPT could not connect while opening the conversation.");
         QTest::newRow("thread-kind") << QJsonObject{{"thread/start", text}} << conversation;
         QTest::newRow("thread-refused") << QJsonObject{{"thread/start", refused("closed")}} << conversation;
