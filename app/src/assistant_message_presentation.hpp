@@ -95,6 +95,17 @@ inline QString activityTypeCaption(const ActivityInput& in, const QString& nativ
     else if (in.type == "ediOutcome") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Report project action"));
     else return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Perform assistant action"));
 }
+inline QString activityCaption(const ActivityInput& in, const ActivityPresentation& shown) {
+    if (in.kind == "error") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Assistant error"));
+    else if (in.kind == "plan") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Review work plan"));
+    else if (in.kind == "question") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Assistant question"));
+    else if (in.kind == "tool") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Project action"));
+    else if (in.kind == "trial") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Review fit trial"));
+    else if (shown.decisionActivity) return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Review requested action"));
+    else if (shown.commandActivity) {
+        return commandCaption(in.commandCategory);
+    } else return activityTypeCaption(in, shown.nativeCaption);
+}
 inline ActivityPresentation presentActivity(const ActivityInput& in) {
     ActivityPresentation out;
     out.commandActivity = in.kind == "activity" && in.type == "commandExecution";
@@ -104,15 +115,7 @@ inline ActivityPresentation presentActivity(const ActivityInput& in) {
          in.type == "mcpToolCall" || in.type == "dynamicToolCall" ||
          in.type == "collabAgentToolCall" || in.type == "plan" || in.type == "ediOutcome"));
     out.nativeCaption = in.nativeLabel ? *in.nativeLabel : messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Work on the current project"));
-    if (in.kind == "error") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Assistant error"));
-    else if (in.kind == "plan") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Review work plan"));
-    else if (in.kind == "question") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Assistant question"));
-    else if (in.kind == "tool") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Project action"));
-    else if (in.kind == "trial") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Review fit trial"));
-    else if (out.decisionActivity) out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Review requested action"));
-    else if (out.commandActivity) {
-        out.caption = commandCaption(in.commandCategory);
-    } else out.caption = activityTypeCaption(in, out.nativeCaption);
+    out.caption = activityCaption(in, out);
 
     out.state = activityState(in, out.commandActivity);
 
