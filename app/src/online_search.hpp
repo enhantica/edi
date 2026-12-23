@@ -272,6 +272,10 @@ private:
     void fail(const QString& message, bool unreachable, bool named = false, const QString& detail = {});
     // A folder without a file edi can read; its files are named in `detail`.
     void failFolder(const FolderLeftOut& left);
+    /// Refuses the entry `fields` for the download of its file `name` that ended with `problem`. `structure` is the linked
+    /// structure the file holds, else empty; `listed` when the file is the only data file of a web folder.
+    void refuseEntry(const OnlineEntry& fields, const QString& name, const QString& structure, const QString& problem,
+                     bool unreachable, bool listed);
     void setBusy(bool busy);
     /// The journal abbreviations, once per session, from the EasyDiffraction source when it is enabled.
     void loadJournals();

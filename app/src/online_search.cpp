@@ -722,6 +722,18 @@ std::optional<QString> want_structures(QList<EntryFile>& wanted, const edi::onli
 }
 }  // namespace
 
+void OnlineSearch::refuseEntry(const OnlineEntry& fields, const QString& name, const QString& structure, const QString& problem,
+                               bool unreachable, bool listed) {
+    if (listed && !unreachable && gone_status(refused_status(problem))) {
+        FolderLeftOut left;
+        leave_out_gone(left, name);
+        failFolder(left);
+    } else if (!structure.isEmpty())
+        fail(tr("%1 needs the structure %2, which could not be loaded: %3").arg(fields.name.isEmpty() ? fields.id : fields.name, structure, problem), false);
+    else
+        fail(problem, unreachable);
+}
+
 void OnlineSearch::load(int row, QObject* project, QObject* target) {
     const edi::online::Entry* entry = results_->at(row);
     if (entry == nullptr || entry->files.empty() || !sources_) return;
@@ -801,14 +813,7 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
                         [this, generation, fields, next, files, origin, running, listed](const QString& written, const QString& problem, bool unreachable, const Relisted& now) {
                 if (ended(generation)) return;
                 if (!problem.isEmpty()) {
-                    if (listed && !unreachable && gone_status(refused_status(problem))) {
-                        FolderLeftOut left;
-                        leave_out_gone(left, next.name);
-                        failFolder(left);
-                    } else if (!next.structure.isEmpty())
-                        fail(tr("%1 needs the structure %2, which could not be loaded: %3").arg(fields.name.isEmpty() ? fields.id : fields.name, next.structure, problem), false);
-                    else
-                        fail(problem, unreachable);
+                    refuseEntry(fields, next.name, next.structure, problem, unreachable, listed);
                     return;
                 }
                 if (next.structure.isEmpty()) relist(*origin, now);
