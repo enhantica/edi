@@ -614,6 +614,27 @@ std::optional<std::string> bank_number(std::string_view text, bool header) {
     return read ? read->whole() : std::nullopt;
 }
 
+// A Bank item, when given, is a bank number. In a file without sections it names the file's one bank. In a section
+// the header names the bank, as GSAS-II selects it: WriteInstprm writes its bank argument there and the
+// instrument's own Bank value as an item, so the two may differ.
+void read_bank_items(const Source& file, std::vector<std::pair<Items, std::size_t>>& sections, std::vector<std::string>& names,
+                     bool banked) {
+    for (std::size_t k = 0; k < sections.size(); ++k) {
+        Items& items = sections[k].first;
+        const auto found = items.values.find("Bank");
+        if (found == items.values.end() || !items.error.empty()) continue;
+        const std::string at = file.path + ":" + std::to_string(items.lines.at("Bank") + 1) + ": ";
+        const auto number = bank_number(found->second, false);
+        if (!number) {
+            items.error = at + "the Bank item " + found->second + " is not a bank number";
+            if (!banked) file.fail("the Bank item " + found->second + " is not a bank number", items.lines.at("Bank"));
+            continue;
+        }
+        if (!banked) names[k] = *number;
+    }
+}
+
+
 // Every section is typed before any bank is built from it.
 void type_sections(const Source& file, std::vector<std::pair<Items, std::size_t>>& sections, bool banked) {
     for (auto& [items, at] : sections) {
@@ -728,22 +749,7 @@ InstrumentFile read_instprm(const std::string& path) {
     }
     if (banked && !names.empty() && names.front().empty()) file.fail("an item outside a #Bank section", 0);
     if (sections.empty()) file.fail("the file holds no items", 0);
-    // A Bank item, when given, is a bank number. In a file without sections it names the file's one bank. In a section
-    // the header names the bank, as GSAS-II selects it: WriteInstprm writes its bank argument there and the
-    // instrument's own Bank value as an item, so the two may differ.
-    for (std::size_t k = 0; k < sections.size(); ++k) {
-        Items& items = sections[k].first;
-        const auto found = items.values.find("Bank");
-        if (found == items.values.end() || !items.error.empty()) continue;
-        const std::string at = file.path + ":" + std::to_string(items.lines.at("Bank") + 1) + ": ";
-        const auto number = bank_number(found->second, false);
-        if (!number) {
-            items.error = at + "the Bank item " + found->second + " is not a bank number";
-            if (!banked) file.fail("the Bank item " + found->second + " is not a bank number", items.lines.at("Bank"));
-            continue;
-        }
-        if (!banked) names[k] = *number;
-    }
+    read_bank_items(file, sections, names, banked);
     type_sections(file, sections, banked);
     std::vector<Bank> banks;
     for (std::size_t k = 0; k < sections.size(); ++k) {
