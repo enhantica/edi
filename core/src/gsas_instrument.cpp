@@ -613,6 +613,17 @@ std::optional<std::string> bank_number(std::string_view text, bool header) {
     const auto read = scan_number(text, Grammar::python, header);
     return read ? read->whole() : std::nullopt;
 }
+
+// Every section is typed before any bank is built from it.
+void type_sections(const Source& file, std::vector<std::pair<Items, std::size_t>>& sections, bool banked) {
+    for (auto& [items, at] : sections) {
+        if (!items.error.empty()) continue;
+        if (const auto refusal = typed(items, at)) {
+            if (!banked) file.fail(refusal->first, refusal->second);
+            items.error = file.path + ":" + std::to_string(refusal->second + 1) + ": " + refusal->first;
+        }
+    }
+}
 }  // namespace
 
 InstrumentFile read_instprm(const std::string& path) {
@@ -733,14 +744,7 @@ InstrumentFile read_instprm(const std::string& path) {
         }
         if (!banked) names[k] = *number;
     }
-    // Every section is typed before any bank is built from it.
-    for (auto& [items, at] : sections) {
-        if (!items.error.empty()) continue;
-        if (const auto refusal = typed(items, at)) {
-            if (!banked) file.fail(refusal->first, refusal->second);
-            items.error = file.path + ":" + std::to_string(refusal->second + 1) + ": " + refusal->first;
-        }
-    }
+    type_sections(file, sections, banked);
     std::vector<Bank> banks;
     for (std::size_t k = 0; k < sections.size(); ++k) {
         Bank bank = compose_bank(sections.size(), [&] { return instprm_bank(file, sections[k].first, sections[k].second); });
