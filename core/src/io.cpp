@@ -6551,6 +6551,124 @@ static void read_project_record(Project& project, const fs::path& root, const st
     }
 }
 
+// The `_minimizer` items of the analysis file `where`.
+static void read_minimizer_settings(const Block& block, const std::string& where, Project& project,
+                                    const WarningSink& warn) {
+    // The declared iteration bound. The tag has ridden in analysis files since the
+    // diffraction-lib ports; honoring it makes the project data the ONE place a bounded fit
+    // is declared (edi's CLI deliberately has no iteration flag). Malformed values fail
+    // closed — a bound that silently parsed as unbounded would run a fit the project said
+    // not to run.
+    const std::string* declared_bound = block.find("_minimizer.max_iterations");
+    if (declared_bound != nullptr) {
+        std::size_t consumed = 0;
+        int bound = 0;
+        try {
+            bound = std::stoi(*declared_bound, &consumed);
+        } catch (const std::exception&) {
+            consumed = 0;
+        }
+        if (consumed != declared_bound->size() || bound < 1) {
+            throw IoError("malformed _minimizer.max_iterations '" + *declared_bound +
+                          "' (need a positive integer): " + where);
+        }
+        project.minimizer_max_iterations = bound;
+    }
+    // `crysta` is the supported minimizer and the default. Any other value warns naming it
+    // and the fit runs with crysta; the value is kept as written, so a save returns it and
+    // a later edi that supports it still sees it.
+    if (const std::string* type = block.find("_minimizer.type")) {
+        if (*type != "crysta") {
+            warn("unsupported _minimizer.type \"" + *type + "\" - using crysta");
+        }
+        project.minimizer_type = *type;
+    }
+    // The declared descent and chi-square tolerance, under the bound's fail-closed rule. The
+    // descent must be a registered id verbatim (resolved from the linked crysta registry,
+    // never a transcribed list) — an unknown or lookalike token refuses naming the registry
+    // rather than running the default.
+    if (const std::string* descent = block.find("_minimizer.descent")) {
+        // An older file may name a descent crysta has since retired: it loads as fast descent,
+        // says so once, and a save writes fast_descent.
+        if (detail::is_retired_descent(*descent)) {
+            warn("_minimizer.descent " + *descent + " is retired; the fit runs fast_descent instead");
+            project.descent = "fast_descent";
+        } else {
+            // The default's former id loads under its current one, so a save writes that.
+            const std::string id = current_descent_id(*descent);
+            const std::vector<std::string> ids = descent_ids();
+            if (std::find(ids.begin(), ids.end(), id) == ids.end()) {
+                std::string registered;
+                for (const std::string& known : ids) {
+                    registered += (registered.empty() ? "" : ", ") + known;
+                }
+                throw IoError("unknown _minimizer.descent '" + *descent +
+                              "' (registered descents: " + registered +
+                              "): " + where);
+            }
+            project.descent = id;
+        }
+    }
+    if (const std::string* tolerance = block.find("_minimizer.chi_square_tolerance")) {
+        double value = 0.0;
+        try {
+            value = to_double(*tolerance, where);
+        } catch (const std::exception&) {
+            value = 0.0;
+        }
+        if (!(value > 0.0)) {
+            throw IoError("malformed _minimizer.chi_square_tolerance '" + *tolerance +
+                          "' (need a positive number): " + where);
+        }
+        project.minimizer_chi_square_tolerance = value;
+    }
+    // The stop rules, their Shift/s.u. value and the moment-zero option, as crysta reads them. An older file's
+    // single `_minimizer.stop_rule` reads as the set it meant: `shift_su` also stopped on the chi-square change.
+    const std::string* rules = block.find("_minimizer.stop_rules");
+    const std::string* old_rule = block.find("_minimizer.stop_rule");
+    if (rules != nullptr && old_rule != nullptr) {
+        throw IoError("_minimizer.stop_rules and the older _minimizer.stop_rule are both declared; keep "
+                      "_minimizer.stop_rules: " + where);
+    }
+    if (rules != nullptr) {
+        std::string text = *rules;
+        if (text.size() >= 2 && (text.front() == '"' || text.front() == '\'') && text.back() == text.front()) {
+            text = text.substr(1, text.size() - 2);
+        }
+        try {
+            set_minimizer_stop_rules(project, text);
+        } catch (const std::invalid_argument& error) {
+            throw IoError(std::string(error.what()) + ": " + where);
+        }
+    } else if (old_rule != nullptr) {
+        if (*old_rule != "chi_square_change" && *old_rule != "shift_su") {
+            throw IoError("unknown _minimizer.stop_rule '" + *old_rule + "' (chi_square_change or shift_su): " +
+                          where);
+        }
+        project.minimizer_stop_rules = *old_rule == "shift_su" ? "chi_square_change shift_su" : "chi_square_change";
+    }
+    if (const std::string* shift = block.find("_minimizer.shift_tolerance")) {
+        double value = 0.0;
+        try {
+            value = to_double(*shift, where);
+        } catch (const std::exception&) {
+            value = 0.0;
+        }
+        if (!(value > 0.0)) {
+            throw IoError("malformed _minimizer.shift_tolerance '" + *shift +
+                          "' (need a positive number): " + where);
+        }
+        project.minimizer_shift_tolerance = value;
+    }
+    if (const std::string* zero = block.find("_minimizer.moments_near_zero")) {
+        if (*zero != "try_exact_zero" && *zero != "keep_free") {
+            throw IoError("unknown _minimizer.moments_near_zero '" + *zero + "' (try_exact_zero or keep_free): " +
+                          where);
+        }
+        project.minimizer_moments_near_zero = *zero;
+    }
+}
+
 // analysis/analysis.edi: the fit's settings, the relations and the last fit's result, onto a project whose structures
 // and experiments are read.
 static void read_analysis_file(Project& project, const fs::path& analysis_file, bool assistant_result,
@@ -6596,119 +6714,7 @@ static void read_analysis_file(Project& project, const fs::path& analysis_file, 
     } catch (const std::invalid_argument& error) {
         throw IoError(std::string(error.what()) + ": " + analysis_file.string());
     }
-    // The declared iteration bound. The tag has ridden in analysis files since the
-    // diffraction-lib ports; honoring it makes the project data the ONE place a bounded fit
-    // is declared (edi's CLI deliberately has no iteration flag). Malformed values fail
-    // closed — a bound that silently parsed as unbounded would run a fit the project said
-    // not to run.
-    const std::string* declared_bound = block.find("_minimizer.max_iterations");
-    if (declared_bound != nullptr) {
-        std::size_t consumed = 0;
-        int bound = 0;
-        try {
-            bound = std::stoi(*declared_bound, &consumed);
-        } catch (const std::exception&) {
-            consumed = 0;
-        }
-        if (consumed != declared_bound->size() || bound < 1) {
-            throw IoError("malformed _minimizer.max_iterations '" + *declared_bound +
-                          "' (need a positive integer): " + analysis_file.string());
-        }
-        project.minimizer_max_iterations = bound;
-    }
-    // `crysta` is the supported minimizer and the default. Any other value warns naming it
-    // and the fit runs with crysta; the value is kept as written, so a save returns it and
-    // a later edi that supports it still sees it.
-    if (const std::string* type = block.find("_minimizer.type")) {
-        if (*type != "crysta") {
-            warn("unsupported _minimizer.type \"" + *type + "\" - using crysta");
-        }
-        project.minimizer_type = *type;
-    }
-    // The declared descent and chi-square tolerance, under the bound's fail-closed rule. The
-    // descent must be a registered id verbatim (resolved from the linked crysta registry,
-    // never a transcribed list) — an unknown or lookalike token refuses naming the registry
-    // rather than running the default.
-    if (const std::string* descent = block.find("_minimizer.descent")) {
-        // An older file may name a descent crysta has since retired: it loads as fast descent,
-        // says so once, and a save writes fast_descent.
-        if (detail::is_retired_descent(*descent)) {
-            warn("_minimizer.descent " + *descent + " is retired; the fit runs fast_descent instead");
-            project.descent = "fast_descent";
-        } else {
-            // The default's former id loads under its current one, so a save writes that.
-            const std::string id = current_descent_id(*descent);
-            const std::vector<std::string> ids = descent_ids();
-            if (std::find(ids.begin(), ids.end(), id) == ids.end()) {
-                std::string registered;
-                for (const std::string& known : ids) {
-                    registered += (registered.empty() ? "" : ", ") + known;
-                }
-                throw IoError("unknown _minimizer.descent '" + *descent +
-                              "' (registered descents: " + registered +
-                              "): " + analysis_file.string());
-            }
-            project.descent = id;
-        }
-    }
-    if (const std::string* tolerance = block.find("_minimizer.chi_square_tolerance")) {
-        double value = 0.0;
-        try {
-            value = to_double(*tolerance, analysis_file.string());
-        } catch (const std::exception&) {
-            value = 0.0;
-        }
-        if (!(value > 0.0)) {
-            throw IoError("malformed _minimizer.chi_square_tolerance '" + *tolerance +
-                          "' (need a positive number): " + analysis_file.string());
-        }
-        project.minimizer_chi_square_tolerance = value;
-    }
-    // The stop rules, their Shift/s.u. value and the moment-zero option, as crysta reads them. An older file's
-    // single `_minimizer.stop_rule` reads as the set it meant: `shift_su` also stopped on the chi-square change.
-    const std::string* rules = block.find("_minimizer.stop_rules");
-    const std::string* old_rule = block.find("_minimizer.stop_rule");
-    if (rules != nullptr && old_rule != nullptr) {
-        throw IoError("_minimizer.stop_rules and the older _minimizer.stop_rule are both declared; keep "
-                      "_minimizer.stop_rules: " + analysis_file.string());
-    }
-    if (rules != nullptr) {
-        std::string text = *rules;
-        if (text.size() >= 2 && (text.front() == '"' || text.front() == '\'') && text.back() == text.front()) {
-            text = text.substr(1, text.size() - 2);
-        }
-        try {
-            set_minimizer_stop_rules(project, text);
-        } catch (const std::invalid_argument& error) {
-            throw IoError(std::string(error.what()) + ": " + analysis_file.string());
-        }
-    } else if (old_rule != nullptr) {
-        if (*old_rule != "chi_square_change" && *old_rule != "shift_su") {
-            throw IoError("unknown _minimizer.stop_rule '" + *old_rule + "' (chi_square_change or shift_su): " +
-                          analysis_file.string());
-        }
-        project.minimizer_stop_rules = *old_rule == "shift_su" ? "chi_square_change shift_su" : "chi_square_change";
-    }
-    if (const std::string* shift = block.find("_minimizer.shift_tolerance")) {
-        double value = 0.0;
-        try {
-            value = to_double(*shift, analysis_file.string());
-        } catch (const std::exception&) {
-            value = 0.0;
-        }
-        if (!(value > 0.0)) {
-            throw IoError("malformed _minimizer.shift_tolerance '" + *shift +
-                          "' (need a positive number): " + analysis_file.string());
-        }
-        project.minimizer_shift_tolerance = value;
-    }
-    if (const std::string* zero = block.find("_minimizer.moments_near_zero")) {
-        if (*zero != "try_exact_zero" && *zero != "keep_free") {
-            throw IoError("unknown _minimizer.moments_near_zero '" + *zero + "' (try_exact_zero or keep_free): " +
-                          analysis_file.string());
-        }
-        project.minimizer_moments_near_zero = *zero;
-    }
+    read_minimizer_settings(block, analysis_file.string(), project, warn);
     // The `_sequential_fit.*` declaration and its extract loop (crysta's parse,
     // mirrored). Boolean tokens are strict ("true"/"false" only) — a token that silently
     // parsed as false would run the scan in the wrong order, the iteration bound's own
