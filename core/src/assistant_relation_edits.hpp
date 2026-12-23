@@ -70,6 +70,22 @@ inline std::map<std::string, const Parameter*> shown_parameter_paths(Project& pr
     return paths;
 }
 
+inline void append_aliases(const std::vector<NativeAliasInput>& aliases, const std::map<const Parameter*, std::string>& names,
+                           const std::map<std::string, const Parameter*>& paths, std::set<std::string>& alias_ids,
+                           RelationsUndo& declaration) {
+    for (std::size_t i = 0; i < aliases.size(); ++i) {
+        const auto& row = aliases[i];
+        const auto found = paths.find(row.path);
+        if (found == paths.end())
+            refuse_relation(relation_field("aliases", i, "path"), "'" + clipped(row.path) + "' is not a shown parameter of this project",
+                "Use a path exactly as list_parameters gives it, such as structure.atom_sites[Co1].adp_iso.");
+        if (!alias_ids.insert(row.id).second)
+            refuse_relation(relation_field("aliases", i, "id"), "'" + clipped(row.id) + "' is already an alias id", "Choose a new id.");
+        ParameterAlias alias; alias.id = row.id; alias.parameter_unique_name = names.at(found->second);
+        declaration.aliases.push_back(std::move(alias));
+    }
+}
+
 inline Edit prepare_relation_append(Project& project, const std::vector<NativeAliasInput>& aliases,
                                      const std::vector<NativeConstraintInput>& constraints) {
     check_relation_texts(aliases, constraints);
@@ -90,17 +106,7 @@ inline Edit prepare_relation_append(Project& project, const std::vector<NativeAl
         declaration.shared = current.shared;
         declaration.starts = current.starts;
     }
-    for (std::size_t i = 0; i < aliases.size(); ++i) {
-        const auto& row = aliases[i];
-        const auto found = paths.find(row.path);
-        if (found == paths.end())
-            refuse_relation(relation_field("aliases", i, "path"), "'" + clipped(row.path) + "' is not a shown parameter of this project",
-                "Use a path exactly as list_parameters gives it, such as structure.atom_sites[Co1].adp_iso.");
-        if (!alias_ids.insert(row.id).second)
-            refuse_relation(relation_field("aliases", i, "id"), "'" + clipped(row.id) + "' is already an alias id", "Choose a new id.");
-        ParameterAlias alias; alias.id = row.id; alias.parameter_unique_name = names.at(found->second);
-        declaration.aliases.push_back(std::move(alias));
-    }
+    append_aliases(aliases, names, paths, alias_ids, declaration);
     for (std::size_t i = 0; i < constraints.size(); ++i) {
         const auto& row = constraints[i];
         if (!constraint_ids.insert(row.id).second)
