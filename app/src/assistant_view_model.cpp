@@ -1043,6 +1043,16 @@ struct AssistantViewModel::State {
         // a missing native build witness honestly.
         build["platform"]=work_report_missing();build["architecture"]=work_report_missing();
     }
+    // Adds the turn of one row, unless a row before it had the same attempt.
+    static void work_add_attempt(QJsonArray& turns,const Object& row,const QString& attempt) {
+        bool sawAttempt=false;for(const auto& turn:turns)if(turn.toObject().value("attempt_id")==attempt){sawAttempt=true;break;}
+        if(!attempt.isEmpty() && !sawAttempt) {
+            const auto actualTurn=row.value("workTurn").toObject();
+            turns.append(actualTurn.isEmpty()?Object{{"attempt_id",attempt},{"thread_id",work_report_missing()},
+                {"turn_id",work_report_missing()},{"terminal",work_report_missing()},
+                {"native_settlement","unknown"},{"first_cause",work_report_missing()}}:actualTurn);
+        }
+    }
     AssistantWorkReportSnapshot work_snapshot(quint64) {
         AssistantWorkReportSnapshot snapshot;snapshot.scope=work_reports.scope();snapshot.revision=work_reports.revision();
         const auto counts=work_counts();
@@ -1100,13 +1110,7 @@ struct AssistantViewModel::State {
             if(row.value("kind")=="activity" && payloadType!="dynamicToolCall" && payloadType!="webSearch") {++omitted;gap("history","not_observed",id);continue;}
             if(payloadType=="dynamicToolCall" && work_native_payload(row.value("payload").toObject())!=row.value("payload").toObject())gap("row_supplement","not_observed",id);
             const auto attempt=stamp.value("attempt_id").toString();
-            bool sawAttempt=false;for(const auto& turn:turns)if(turn.toObject().value("attempt_id")==attempt){sawAttempt=true;break;}
-            if(!attempt.isEmpty() && !sawAttempt) {
-                const auto actualTurn=row.value("workTurn").toObject();
-                turns.append(actualTurn.isEmpty()?Object{{"attempt_id",attempt},{"thread_id",work_report_missing()},
-                    {"turn_id",work_report_missing()},{"terminal",work_report_missing()},
-                    {"native_settlement","unknown"},{"first_cause",work_report_missing()}}:actualTurn);
-            }
+            work_add_attempt(turns,row,attempt);
             auto supplement=row.value("workEvidence").toObject();
             Object item{{"row_id",id},{"ordinal",QString::number(i)},
                 {"attempt_id",attempt.isEmpty()?work_report_missing("not_observed"):work_report_observed(attempt)},
