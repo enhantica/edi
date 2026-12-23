@@ -2597,6 +2597,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
                        std::optional<bool> stored);
     bool loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
                          const QList<CollectionOrigin>& origins, bool joining, bool firstPattern = false);
+    struct DatasetsLoad;  // what loadDatasetsNow shares with its routes
     // The layout of the series `path` holds, from the read being published or, outside one, the file; none when it
     // holds one pattern or cannot be read.
     std::optional<edi::nexus::Layout> seriesLayout(const std::string& path) const;

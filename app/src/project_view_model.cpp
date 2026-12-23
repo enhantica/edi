@@ -4718,6 +4718,35 @@ void make_scan_of(edi::Project& next, edi::BraggPdExperiment&& first, const std:
 }
 }  // namespace
 
+// The locals of loadDatasetsNow its routes share, by reference: a route sees what another part wrote (`gsas`, `taken`).
+struct ProjectViewModel::DatasetsLoad {
+    const QPointer<ProjectViewModel>& self;
+    LoadAttempt& attempt;
+    const QList<QUrl>& files;
+    const QList<CollectionOrigin>& origins;
+    const bool copy;
+    const bool joining;
+    const bool replacing;
+    const int index;
+    const edi::Project& project;
+    const edi::Project& base;
+    const edi::BraggPdExperiment& source;
+    const QString& entry;
+    const QString& webFolder;
+    const bool oneFolder;
+    const std::optional<edi::nexus::Layout>& series;
+    GsasNotes& gsas;
+    std::set<std::string>& taken;
+    const std::function<bool(const QString&)> refuse;
+    const std::function<QString(const QUrl&)> fileName;
+    const std::function<QString(edi::PlainDataLoad&, const QUrl&)> linkSource;
+    const std::function<void(edi::BraggPdExperiment&)> uniqueName;
+    const std::function<bool(edi::Project, std::vector<std::size_t>, std::vector<std::string>, std::function<void()>,
+                             std::function<void()>)> stage;
+    const std::function<bool(edi::Project, std::vector<std::size_t>, std::vector<std::string>, std::function<void()>,
+                             ScanCopy)> stageCopied;
+};
+
 bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan,
                                        bool copy, const QList<CollectionOrigin>& origins, bool joining,
                                        bool firstPattern) {
@@ -4864,6 +4893,11 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     // place, linked by its path and the dataset (ADR-0130). Its template is the first point.
     const std::optional<edi::nexus::Layout> series =
         files.size() == 1 && origins.size() <= 1 ? seriesLayout(files.front().toLocalFile().toStdString()) : std::nullopt;
+    const DatasetsLoad run{.self = self, .attempt = attempt, .files = files, .origins = origins, .copy = copy,
+                           .joining = joining, .replacing = replacing, .index = index, .project = project, .base = base,
+                           .source = source, .entry = entry, .webFolder = webFolder, .oneFolder = oneFolder,
+                           .series = series, .gsas = gsas, .taken = taken, .refuse = refuse, .fileName = fileName,
+                           .linkSource = linkSource, .uniqueName = uniqueName, .stage = stage, .stageCopied = stageCopied};
     if (series && !firstPattern) {
         if (base.experiments.size() != 1)
             return refuse(tr("A scan fits one experiment; this project holds %1.\nKeep only the template experiment to "
