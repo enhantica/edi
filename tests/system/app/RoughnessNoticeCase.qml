@@ -73,10 +73,16 @@ TestCase {
             const record = SettingsProof.fileObservation(inputs.source, "analysis/" + name);
             return record.exists && record.text !== "";
         }), 5000, "The fit publishes its result tables before starting the save");
-        Session.setNextSaveData("linked");
-        SaveOutcome.verifySave(this, Session,
-                               () => Session.saveProjectAs(inputs.saved, false, false),
-                               "Save As publishes the fitted coefficient");
+        SaveOutcome.verifySave(this, Session, () => {
+            let saved = false;
+            tryVerify(() => {
+                Session.setNextSaveData("linked");
+                saved = Session.saveProjectAs(inputs.saved, false, false);
+                return saved || Session.saveGoesOn() ||
+                    Session.lastError !== "The project cannot be saved while a fit is being finished";
+            }, 5000, "The fit publisher releases Save As after its records are written");
+            return saved;
+        }, "Save As publishes the fitted coefficient");
         tryCompare(Session.project, "modified", false, 5000, "The accepted fit is saved before reopening");
         Session.closeProject();
         open(inputs.saved);
