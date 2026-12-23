@@ -9003,6 +9003,24 @@ struct AssistantViewModel::State {
                                    const void* key,bool constraint) {
         return run->relation_row==row && run->relation_field==field && run->relation_base==base && run->relation_key==key && run->relation_constraint==constraint;
     }
+    // Makes the edit on row `at` through the model method its own control calls.
+    static void relation_edit_enter(const QPointer<ProjectViewModel>& target,const ProjectEditor::RelationAction& expected,int at) {
+        using K=ProjectEditor::RelationAction::Kind;
+        // All branches enter the FIRST manual model method once. Its matched
+        // consumed latch captures actual application before publication callbacks.
+        switch(expected.kind) {
+        case K::AliasAppend: target->analysis()->aliases()->append();break;
+        case K::ConstraintAppend: throw std::logic_error("Constraint Add is provisional, not a scientific control");
+        case K::AliasId: target->analysis()->aliases()->setText(at,QStringLiteral("id"),expected.text);break;
+        case K::AliasParameter: target->analysis()->aliases()->setText(at,QStringLiteral("parameter"),expected.text);break;
+        case K::AliasRemove: target->analysis()->aliases()->remove(at);break;
+        case K::ConstraintId: target->analysis()->constraints()->setText(at,QStringLiteral("id"),expected.text);break;
+        case K::ConstraintExpression: target->analysis()->constraints()->setText(at,QStringLiteral("expression"),expected.text);break;
+        case K::ConstraintEnabled: target->analysis()->constraints()->setEnabled(at,expected.enabled);break;
+        case K::ConstraintRemove: target->analysis()->constraints()->remove(at);break;
+        default:throw std::logic_error("The original relation operation is unavailable");
+        }
+    }
     void widget_relation_edit_apply(const std::shared_ptr<NativeWidget>& run) {
         const bool single=run->tool=="edit_relation";
         if(!widget_current(run) || !(single?widget_relation_edit_member(run):widget_relation_row_current(run))) {
@@ -9031,21 +9049,7 @@ struct AssistantViewModel::State {
         const auto position=base+(single?0:row);
         if(position<0 || position>std::numeric_limits<int>::max())throw std::runtime_error("The original relation row is unavailable");
         const auto& expected=input->expected;const int at=static_cast<int>(position);
-        using K=ProjectEditor::RelationAction::Kind;
-        // All branches enter the FIRST manual model method once. Its matched
-        // consumed latch captures actual application before publication callbacks.
-        switch(expected.kind) {
-        case K::AliasAppend: target->analysis()->aliases()->append();break;
-        case K::ConstraintAppend: throw std::logic_error("Constraint Add is provisional, not a scientific control");
-        case K::AliasId: target->analysis()->aliases()->setText(at,QStringLiteral("id"),expected.text);break;
-        case K::AliasParameter: target->analysis()->aliases()->setText(at,QStringLiteral("parameter"),expected.text);break;
-        case K::AliasRemove: target->analysis()->aliases()->remove(at);break;
-        case K::ConstraintId: target->analysis()->constraints()->setText(at,QStringLiteral("id"),expected.text);break;
-        case K::ConstraintExpression: target->analysis()->constraints()->setText(at,QStringLiteral("expression"),expected.text);break;
-        case K::ConstraintEnabled: target->analysis()->constraints()->setEnabled(at,expected.enabled);break;
-        case K::ConstraintRemove: target->analysis()->constraints()->remove(at);break;
-        default:throw std::logic_error("The original relation operation is unavailable");
-        }
+        relation_edit_enter(target,expected,at);
         if(!receiver || receiver->state_.get()!=this || !widget_owned(run) || !target || project!=target)return;
         if(!native_call || native_call->resolved || native_call->retiring || run->call.record->answered || run->call.record->discarded ||
             run->call.record->completed || run->call.record->retired)return;
@@ -9061,6 +9065,7 @@ struct AssistantViewModel::State {
         if (native_call) native_call->may_have_written=input->outcome.applied;
         bool actual=false;
         const auto& projectModel=*target->assistantProject();
+        using K=ProjectEditor::RelationAction::Kind;
         if(expected.kind==K::AliasRemove || expected.kind==K::ConstraintRemove) {
             actual=true;
             if(run->relation_constraint){for(const auto& constraintRow:projectModel.constraints)if(constraintRow.get()==run->relation_key)actual=false;}
