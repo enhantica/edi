@@ -6775,6 +6775,18 @@ struct AssistantViewModel::State {
             try{widget_resume_revealed(run);}catch(...){if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught());}
         });
     }
+    // The nearest scrolling area up to the sidebar that cuts the item off above or below.
+    static QPointer<QQuickItem> widget_cutting_viewport(QQuickItem* item) {
+        QPointer<QQuickItem> viewport;
+        for (auto* a = item->parentItem(); a; a = a->parentItem()) {
+            if (a->property("contentY").isValid() && a->property("contentHeight").isValid()) {
+                const auto bounds=item->mapRectToItem(a,QRectF(0,0,item->width(),item->height()));
+                if(!viewport && (bounds.top()<0 || bounds.bottom()>a->height()))viewport=a;
+            }
+            if (a->objectName().endsWith(".manualSidebar")) break;
+        }
+        return viewport;
+    }
     bool widget_reveal_parameter(const std::shared_ptr<NativeWidget>& run, QQuickItem* field) {
         const auto* entry=widget_parameter_entry(run);
         if (!widget_entry_current(run, entry) || !widget_input || !field || field->window() != run->window ||
@@ -6812,14 +6824,7 @@ struct AssistantViewModel::State {
             auto* title = qobject_cast<QQuickItem*>(group->property("titleArea").value<QObject*>());
             if (!title || title->window() != run->window) { control_failure(run,ControlCause::Unavailable); widget_refuse(run, QObject::tr("The actual owning group header is unavailable")); return false; }
             wanted = title;
-            viewport.clear();
-            for (auto* a = title->parentItem(); a; a = a->parentItem()) {
-                if (a->property("contentY").isValid() && a->property("contentHeight").isValid()) {
-                    const auto bounds=title->mapRectToItem(a,QRectF(0,0,title->width(),title->height()));
-                    if(!viewport && (bounds.top()<0 || bounds.bottom()>a->height()))viewport=a;
-                }
-                if (a->objectName().endsWith(".manualSidebar")) break;
-            }
+            viewport=widget_cutting_viewport(title);
         }
         if(wanted==field && (!group || !group->property("collapsed").toBool())) {
             const auto [row,table]=widget_row_scope(wanted);
@@ -6836,14 +6841,7 @@ struct AssistantViewModel::State {
                     originalTable->property("sourceModel").value<QObject*>()!=source || !widget_entry_current(run,entry)) {
                     widget_refuse(run,widget_outcome_error);return false;
                 }
-                viewport.clear();
-                for(auto* ancestor=wholeRow->parentItem();ancestor;ancestor=ancestor->parentItem()) {
-                    if(ancestor->property("contentY").isValid() && ancestor->property("contentHeight").isValid()) {
-                        const auto bounds=wholeRow->mapRectToItem(ancestor,QRectF(0,0,wholeRow->width(),wholeRow->height()));
-                        if(!viewport && (bounds.top()<0 || bounds.bottom()>ancestor->height()))viewport=ancestor;
-                    }
-                    if(ancestor->objectName().endsWith(".manualSidebar"))break;
-                }
+                viewport=widget_cutting_viewport(wholeRow);
             }
         }
         if (!viewport && widget_input->usableTarget(*wanted) && (!wholeRow || widget_full_row_visible(wanted))) {
