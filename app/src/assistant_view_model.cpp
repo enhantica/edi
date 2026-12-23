@@ -13657,29 +13657,22 @@ struct AssistantViewModel::State {
         for(std::size_t i=0;i<members.size();++i)if(members[i].get()==member)return static_cast<int>(i);
         return -1;
     }
-    bool individual_member_current(const std::shared_ptr<NativeCreateWidget>& run) const {
-        if(!run || !run->project || project!=run->project || !policy_current() || generic_connecting)return false;
-        if(structure_app_action(run->individual_tool)) {
-            const auto index=structure_member_index(run);
-            if(run->individual_tool=="create_structure" && !run->result_structure)return true;
-            if(index<0)return false;
-            const auto* structure=run->project->assistantProject()->structures[static_cast<std::size_t>(index)].get();
-            if(!run->result_structure && (!run->structure_view || run->structure_view->structure()!=structure ||
-                run->project->structureModels().value(index)!=run->structure_view))return false;
-            const auto* atom=run->result_site?run->result_site:run->operation_site;
-            if(!atom)return true;
-            bool found=false;for(const auto& site:structure->atom_sites)if(site.get()==atom)found=true;
-            const bool removal=run->arguments.value("operation")=="remove" && run->control_input && run->control_input->outcome.applied;
-            return removal?!found:found;
-        }
-        if(run->result_structure) {
-            bool found=false;
-            for(const auto& member:run->project->assistantProject()->structures)if(member.get()==run->result_structure)found=true;
-            return found;
-        }
-        if(!run->operation_member && !run->result_member)return true;
-        const int index=individual_member_index(run);
+    // Whether the structure of the action, and its atom, are still the ones in the project.
+    bool individual_structure_current(const std::shared_ptr<NativeCreateWidget>& run) const {
+        const auto index=structure_member_index(run);
+        if(run->individual_tool=="create_structure" && !run->result_structure)return true;
         if(index<0)return false;
+        const auto* structure=run->project->assistantProject()->structures[static_cast<std::size_t>(index)].get();
+        if(!run->result_structure && (!run->structure_view || run->structure_view->structure()!=structure ||
+            run->project->structureModels().value(index)!=run->structure_view))return false;
+        const auto* atom=run->result_site?run->result_site:run->operation_site;
+        if(!atom)return true;
+        bool found=false;for(const auto& site:structure->atom_sites)if(site.get()==atom)found=true;
+        const bool removal=run->arguments.value("operation")=="remove" && run->control_input && run->control_input->outcome.applied;
+        return removal?!found:found;
+    }
+    // Whether the experiment of the action, and its phase and region, are still the ones in the project.
+    bool individual_experiment_current(const std::shared_ptr<NativeCreateWidget>& run,int index) const {
         if(run->individual_tool=="edit_experiment") {
             if((experiment_scalar(run->arguments) || experiment_phase(run->arguments)) && run->project->currentExperiment()!=run->operation_view)return false;
             if(experiment_phase(run->arguments) && (!run->operation_view || run->operation_view->experiment()!=run->operation_member ||
@@ -13702,6 +13695,22 @@ struct AssistantViewModel::State {
                 if(removed?found:!found)return false;
             }
         }
+        return true;
+    }
+    bool individual_member_current(const std::shared_ptr<NativeCreateWidget>& run) const {
+        if(!run || !run->project || project!=run->project || !policy_current() || generic_connecting)return false;
+        if(structure_app_action(run->individual_tool)) {
+            return individual_structure_current(run);
+        }
+        if(run->result_structure) {
+            bool found=false;
+            for(const auto& member:run->project->assistantProject()->structures)if(member.get()==run->result_structure)found=true;
+            return found;
+        }
+        if(!run->operation_member && !run->result_member)return true;
+        const int index=individual_member_index(run);
+        if(index<0)return false;
+        if(!individual_experiment_current(run,index))return false;
         // Each experiment the admitted file produced is still in the project, not only its target.
         for(const auto* produced:run->result_members) {
             bool found=false;for(const auto& held:run->project->assistantProject()->experiments)if(held.get()==produced)found=true;
