@@ -1159,6 +1159,29 @@ QList<QPointF> part_bars_of(const edi::PatternSeries& series) {
 }
 }  // namespace
 
+// Each structure curve: its area between the background and the curve, and its outline.
+void PatternChartController::fillStructure(Fills& out, const edi::PatternSeries& series, const StructureSeries& target,
+                                           bool held, bool clear_fills) const {
+    // A background the log scale cannot show (zero or less) is below the axis: the fill reaches the axis there.
+    const double lift = plot_height_ > 0.0 ? 0.05 * (shown_y_max_ - shown_y_min_) / plot_height_ : 0.0;
+    const QList<QPointF> curve = points_of(series);
+    if (out.component_bars) {
+        out.put(target.upper, {});
+        out.put(target.lower, {});
+        out.put(target.outline, part_bars_of(series));
+        return;
+    }
+    if (clear_fills) {
+        out.put(target.upper, {});
+        out.put(target.lower, {});
+    } else if (!held) {
+        const AreaEdges area = area_edges(curve, series.bar_low, shown_y_min_, lift);
+        out.put(target.upper, area.upper);
+        out.put(target.lower, area.lower);
+    }
+    out.put(target.outline, curve);
+}
+
 PatternChartController::Fills PatternChartController::fillsOf(const edi::PatternPresentation& shown, bool held,
                                                               bool clear_fills) const {
     // Every series buffer one drawing of `shown` gives, in the order refresh() gives them (a later one for the same
@@ -1210,32 +1233,13 @@ PatternChartController::Fills PatternChartController::fillsOf(const edi::Pattern
     // With its parts drawn as bars of their own, the total is its outline alone; in thin lines, the parts alone.
     fillBars(out, bars ? calculated : nullptr, 2, shown_y_min_, shown_y_max_, component_bars || contribution_hidden, held,
              clear_fills);
-    // Each structure curve: its area between the background and the curve, and its outline.
     for (std::size_t index = 0; index < structure_curves.size(); ++index) {
         const edi::PatternSeries& series = *structure_curves[index];
         if (static_cast<qsizetype>(index) >= structure_series_.size()) {
             out.missing = true;
             continue;  // the chart makes its series and hands them over, which draws again
         }
-        // A background the log scale cannot show (zero or less) is below the axis: the fill reaches the axis there.
-        const double lift = plot_height_ > 0.0 ? 0.05 * (shown_y_max_ - shown_y_min_) / plot_height_ : 0.0;
-        const QList<QPointF> curve = points_of(series);
-        const StructureSeries& target = structure_series_[static_cast<qsizetype>(index)];
-        if (component_bars) {
-            out.put(target.upper, {});
-            out.put(target.lower, {});
-            out.put(target.outline, part_bars_of(series));
-            continue;
-        }
-        if (clear_fills) {
-            out.put(target.upper, {});
-            out.put(target.lower, {});
-        } else if (!held) {
-            const AreaEdges area = area_edges(curve, series.bar_low, shown_y_min_, lift);
-            out.put(target.upper, area.upper);
-            out.put(target.lower, area.lower);
-        }
-        out.put(target.outline, curve);
+        fillStructure(out, series, structure_series_[static_cast<qsizetype>(index)], held, clear_fills);
     }
     for (qsizetype index = static_cast<qsizetype>(structure_curves.size()); index < structure_series_.size(); ++index) {
         out.put(structure_series_[index].upper, {});
