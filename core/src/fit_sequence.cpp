@@ -461,6 +461,24 @@ std::string left_out_rule(const FitSequencePlan& plan, const std::string& stage,
     return why;
 }
 
+// The parameters a stage frees, of one experiment when `bank` is given. A joint fit adds the cells separately.
+std::vector<std::string> stage_paths(const Project& project, const std::vector<const BraggPdExperiment*>& experiments,
+                                     const std::vector<Entry>& entries, const EntryRule& requested,
+                                     FitSequenceFamily family, bool xray, const std::string& stage,
+                                     const BraggPdExperiment* bank, bool joint) {
+    std::vector<std::string> paths;
+    for (const auto& entry : entries) {
+        const auto& walk = entry.walk;
+        const bool bank_xray = bank ? xray_bank(*bank) : xray;
+        if (stage_of(family, bank_xray, walk) != stage || !in_scope(project, walk, experiments) ||
+            !requested(walk) || (bank && walk.block_name != bank->name.value()) ||
+            (joint && stage == "scale" && walk.category == "cell"))
+            continue;
+        paths.push_back(walk.path);
+    }
+    return paths;
+}
+
 FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& options,
                               const std::set<std::string>& generated_backgrounds) {
     refresh_fittability(project);
@@ -506,15 +524,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
             if (bank && stage == "calibration" && !tof(*bank)) continue;
             const std::string scope = bank && joint ? std::string(bank->name.value()) : std::string();
             FitSequenceStage planned{stage, scope, {}, {}};
-            for (const auto& entry : entries) {
-                const auto& walk = entry.walk;
-                const bool bank_xray = bank ? xray_bank(*bank) : xray;
-                if (stage_of(plan.family, bank_xray, walk) != stage || !in_scope(project, walk, experiments) ||
-                    !requested(walk) || (bank && walk.block_name != bank->name.value()) ||
-                    (joint && stage == "scale" && walk.category == "cell"))
-                    continue;
-                planned.paths.push_back(walk.path);
-            }
+            planned.paths = stage_paths(project, experiments, entries, requested, plan.family, xray, stage, bank, joint);
             const bool given_anchor = bank && (contains(options.anchors, std::string(bank->name.value()) + "." + stage) ||
                                                (!joint && contains(options.anchors, stage)));
             if (needs_anchor(stage) && !planned.paths.empty() && !given_anchor &&
