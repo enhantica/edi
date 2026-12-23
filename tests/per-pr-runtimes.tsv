@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-23T05:55:32Z
+# measured_utc = 2026-12-23T07:29:45Z
 #
+# Recorded from: source registration for the published fit membership gate
 # Recorded from: fit participation collection and retained-binding red gates; exact-head timings pending
 # Recorded from: two draft Python report boundary gates prepared against edi 98492533f
 # Recorded from: merge of runtime banks d79f1906d and 732b2e830 (dev); existing measurements retained
@@ -284,9 +285,9 @@
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 352625
-# inventory_cpp = 261
+# inventory_cpp = 262
 # inventory_measured = 223746
-# inventory_unmeasured = 129140
+# inventory_unmeasured = 129141
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 40599
 
@@ -2131,6 +2132,7 @@ UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_m
 0.027	tests/integration/cpp/test_project_import_base.cpp::A deferred NeXus bank admits its converted TOF grid under the supplied calibration
 0.017	tests/integration/cpp/test_project_import_base.cpp::Deferred TOF data checks the fixed phase width before publishing observations
 0.061	tests/integration/cpp/test_project_import_base.cpp::Incoming TOF grids check the second phase before publishing observations
+UNMEASURED:not-produced-by-this-run	tests/integration/cpp/test_rank_selection.cpp::A publication owns exactly the population its fit represents
 0.028	tests/integration/cpp/test_rank_selection.cpp::An ordinary edit omits an untouched undetermined parameter from history
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi save and reopen preserve a type IV site's written general position
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi type IV CIF loading detects a mirror only when its letter is absent
