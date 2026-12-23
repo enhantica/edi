@@ -10891,6 +10891,17 @@ struct AssistantViewModel::State {
         if(verified!=static_cast<quint64>(before.st_size) || ::fstat(input.handle(),&after)!=0 ||
             !LocalInputSource::same(before,after) || check.result()!=expected)throw std::runtime_error("Input changed during capture");
     }
+    static quint64 native_acquire_existing_bytes(const QJsonArray& oldFiles) {
+        using Bounds=edi::assistant::SelectedFileLimits;
+        quint64 total=0;
+        for(const auto& value:oldFiles) {
+            const auto bytes=value.toObject().value("bytes").toDouble(-1);
+            if(!std::isfinite(bytes) || bytes<0 || std::floor(bytes)!=bytes || bytes>static_cast<double>(Bounds::collection_bytes-total))
+                throw std::length_error("Existing local inputs exceed capacity");
+            total+=static_cast<quint64>(bytes);
+        }
+        return total;
+    }
 #endif
     void native_acquire_inputs(const QJsonValue& rpc,const QString& id,const QString& purpose,const Object& original,const Object& args) {
         const auto callReceipt=native_receipt;
@@ -10946,13 +10957,7 @@ struct AssistantViewModel::State {
             // names an actual bounded container or read buffer, not extra wire room.
             const auto old=file_context();
             const auto oldFiles=old.value("files").toArray();
-            quint64 total=0;
-            for(const auto& value:oldFiles) {
-                const auto bytes=value.toObject().value("bytes").toDouble(-1);
-                if(!std::isfinite(bytes) || bytes<0 || std::floor(bytes)!=bytes || bytes>static_cast<double>(Bounds::collection_bytes-total))
-                    throw std::length_error("Existing local inputs exceed capacity");
-                total+=static_cast<quint64>(bytes);
-            }
+            quint64 total=native_acquire_existing_bytes(oldFiles);
             std::vector<edi::assistant::SelectedFile> files;files.reserve(Bounds::files-static_cast<quint64>(oldFiles.size()));
             QMap<QString,QByteArray> physical;
 
