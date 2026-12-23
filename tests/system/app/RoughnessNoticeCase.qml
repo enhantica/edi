@@ -69,6 +69,10 @@ TestCase {
         verify(/pitschke_a\s*=\s*-\d/.test(completed), "The fit message gives the signed coefficient");
         verify(/\[0,\s*1\]/.test(completed), "The fit message gives the physical limits");
 
+        tryVerify(() => ["results.csv", "results_experiments.csv"].every(name => {
+            const record = SettingsProof.fileObservation(inputs.source, "analysis/" + name);
+            return record.exists && record.text !== "";
+        }), 5000, "The fit publishes its result tables before starting the save");
         Session.setNextSaveData("linked");
         SaveOutcome.verifySave(this, Session,
                                () => Session.saveProjectAs(inputs.saved, false, false),
