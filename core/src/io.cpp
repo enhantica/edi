@@ -6310,6 +6310,247 @@ static void require_star_timestamp(const char* tag, const std::string& value, co
     }
 }
 
+// The project record:
+//   - a restorable record restores silently — the round trip is identity on every field the
+//     writer emits (bare `?` is the record's spelling for an empty value; a quoted value is
+//     a literal);
+//   - a malformed, unreadable, or not-provably-understood record REFUSES (IoError naming
+//     the file and the offending item) — the record exists, so defaulting would silently
+//     discard what it holds;
+//   - a present-but-incomplete record (every partial record written before records were complete, the committed
+//     corpus ones included) restores what it carries and keeps constructed defaults for the
+//     rest, silently — nothing saved is substituted, and a diagnostic here fired on all
+//     prior output forever, breaking the shipped stderr-silence contracts;
+//   - an absent record defaults with the named diagnostic below.
+static void read_project_record(Project& project, const fs::path& root, const std::string& directory,
+                                const WarningSink& warn) {
+    const fs::path record_file = root / "project.edi";
+    // Presence is decided IN THE NAMESPACE (symlink_status — the only query that does not
+    // follow), never by is_regular_file alone: a directory, a symlink that does not resolve, a
+    // FIFO, a socket, a device or an entry stat cannot examine all used to read as "absent" and
+    // silently default — the silent-default class reached through the filesystem instead of
+    // through content. Present in the namespace, the record is restored only from a readable
+    // regular file (following links); every other shape REFUSES naming what it is.
+    std::error_code record_link_error;
+    const fs::file_status record_link = fs::symlink_status(record_file, record_link_error);
+    if (record_link_error && record_link.type() != fs::file_type::not_found) {
+        throw IoError("project.edi at '" + record_file.string() + "' cannot be examined (" +
+                      record_link_error.message() + ")");
+    }
+    if (fs::exists(record_link)) {
+        const std::string record_where = record_file.string();
+        const ReadingScope reading(record_where);  // its reading and every check of its values
+        std::error_code record_status_error;
+        const fs::file_status record_status = fs::status(record_file, record_status_error);
+        if (record_status_error && record_status.type() != fs::file_type::not_found) {
+            throw IoError("project.edi at '" + record_where + "' cannot be examined (" +
+                          record_status_error.message() + ")");
+        }
+        if (!fs::is_regular_file(record_status)) {
+            throw IoError("project.edi at '" + record_where +
+                          "' is present but is not a readable regular file (" +
+                          describe_non_regular_entry(record_status, record_link) + ")");
+        }
+        const std::string record_text = read_file(record_where);
+        // Content-level readability, same tier: the record must be text this process can hand
+        // to Python faithfully, so invalid UTF-8 refuses HERE, naming the file and offset —
+        // restored into metadata it would leak a RuntimeError at first attribute access, far
+        // from its cause (and the offending bytes are deliberately not echoed into the message).
+        if (const std::optional<std::size_t> bad = first_invalid_utf8_offset(record_text)) {
+            throw IoError("project.edi at '" + record_where +
+                          "' is not valid UTF-8 (first invalid byte at offset " +
+                          std::to_string(*bad) + ")");
+        }
+        // Structural well-formedness of the WHOLE document stays parse_block's job — an
+        // unterminated quote or truncated loop anywhere in the record refuses exactly as
+        // before; the parsed block is deliberately NOT consumed for the owned fields.
+        parse_block(record_text, record_where, false);
+        // The six owned fields and the version declaration are extracted LEXICALLY, line by
+        // line, in the writer's own grammar — parse_block's token stream erases the
+        // quoted-vs-bare distinction, so a quoted literal "?" silently collapsed into the
+        // bare `?` missing-value sentinel and a save-load changed a reachable user value. The
+        // grammar, exactly as the writer emits it: bare `?` is the empty sentinel; a
+        // double-quoted value is a LITERAL (quotes stripped, no interior quote); any other
+        // whitespace-free token is a literal; a value line the writer cannot produce refuses.
+        // A tag compared whole, in any case, as crysta's reader compares it.
+        const auto tag_is = [](const ProjectRecordItem& item, const std::string& tag) {
+            return item.tag.size() == tag.size() &&
+                   std::equal(tag.begin(), tag.end(), item.tag.begin(), [](char a, char b) {
+                       return ascii_lower(a) == ascii_lower(b);
+                   });
+        };
+        static const char* const kMetadataFields[7] = {
+            "name", "title", "description", "authors", "created", "last_modified", "timestamp"};
+        std::optional<std::string> declared_version;
+        // ADR-0017 §14: the plot renderer diffraction-lib declares in the record - an engine
+        // choice, beside the calculator and the minimizer, that edi does not make.
+        std::optional<std::string> declared_plot_renderer;
+        // How the project writes values with a standard uncertainty.
+        std::optional<std::string> declared_su_rule;
+        std::map<std::string, std::string> restored;
+        std::vector<std::pair<std::string, std::string>> retired;
+        {
+            // Whole items as crysta's one tokenizer reads them (project_record_items): a tag with its complete value,
+            // so a line inside another item's text value is never read as a field.
+            const std::string version_tag = "_edi.schema_version";
+            const std::string renderer_tag = "_rendering_plot.type";
+            const std::string su_rule_tag = "_su_format.rule";
+            for (const ProjectRecordItem& item : project_record_items(record_text)) {
+                if (item.tag.empty()) continue;
+                if (tag_is(item, version_tag) && !declared_version.has_value()) {
+                    declared_version = record_lexical_value(item.value, 0, version_tag, record_where);
+                    continue;
+                }
+                if (tag_is(item, renderer_tag) && !declared_plot_renderer.has_value()) {
+                    declared_plot_renderer = record_lexical_value(item.value, 0, renderer_tag, record_where);
+                    continue;
+                }
+                // The project's Structure view settings, each checked as a structure's; another program's item
+                // (diffraction-lib's `show_labels`, in projects it wrote) is left in the record, as crysta reads it.
+                if (item.tag.starts_with("_structure_view.") &&
+                    detail::is_structure_view_item(item.tag.substr(std::string_view("_structure_view.").size()))) {
+                    const std::string name = item.tag.substr(std::string_view("_structure_view.").size());
+                    const std::string value = record_lexical_value(item.value, 0, item.tag, record_where);
+                    if (const std::string why = detail::structure_view_refusal(name, value); !why.empty()) {
+                        std::string message = "project.edi: ";
+                        message.append(why).append(": ").append(record_where);
+                        throw IoError(message);
+                    }
+                    std::map<std::string, std::string> view = project.structure_view.get();
+                    view[name] = value;
+                    project.structure_view = std::move(view);
+                    continue;
+                }
+                if (tag_is(item, su_rule_tag)) {
+                    if (declared_su_rule.has_value()) {
+                        throw IoError(std::string("project.edi declares ").append(su_rule_tag).append(" more than once: ").append(record_where));
+                    }
+                    declared_su_rule = record_lexical_value(item.value, 0, su_rule_tag, record_where);
+                    continue;
+                }
+                // A retired description tag (ADR-0054) converts below, once, and is never
+                // written back.
+                if (detail::is_retired_metadata_tag(item.tag)) {
+                    retired.emplace_back(item.tag, record_lexical_value(item.value, 0, item.tag, record_where));
+                    continue;
+                }
+                for (const char* field : kMetadataFields) {
+                    const std::string tag = std::string("_metadata.") + field;
+                    if (!tag_is(item, tag)) continue;
+                    // A duplicated field is ambiguous about what the record holds — refuse,
+                    // the `_fit_parameter` duplicate rule's shape.
+                    if (restored.count(tag) != 0) {
+                        throw IoError(std::string("project.edi declares ").append(tag).append(" more than once: ").append(record_where));
+                    }
+                    // A long description is a semicolon text field after its tag, as crysta writes it (crysta's
+                    // ADR on display metadata, item 12): a line break inside a paragraph is a space, and an empty
+                    // line a paragraph break.
+                    if (item.text_field) {
+                        if (!item.text_closed)
+                            throw IoError(std::string("project.edi ").append(tag).append(" has an unterminated text field: ").append(record_where));
+                        restored.emplace(tag, text_field_paragraphs(item.text));
+                        break;
+                    }
+                    restored.emplace(tag, record_lexical_value(item.value, 0, tag, record_where));
+                    break;
+                }
+            }
+        }
+        // The format declaration is required, integer, and no newer than the version the
+        // delegated writer emits (3): a record from a NEWER writer refuses rather than being
+        // misread. The 3 here and crysta's writer constant cannot drift silently — a crysta
+        // version bump reds the round-trip gate at crysta's own edi-verification step.
+        if (!declared_version.has_value()) {
+            throw IoError("project.edi declares no _edi.schema_version: " + record_where);
+        }
+        {
+            std::size_t consumed = 0;
+            int version = 0;
+            try {
+                version = std::stoi(*declared_version, &consumed);
+            } catch (const std::exception&) {
+                consumed = 0;
+            }
+            if (consumed != declared_version->size() || version < 1 || version > 3) {
+                throw IoError("project.edi declares unsupported _edi.schema_version '" +
+                              *declared_version + "' (this loader reads 1..3): " + record_where);
+            }
+        }
+        // `auto` is the one plot renderer: each host draws with its own. Any other declared
+        // `_rendering_plot.type` warns naming it, as the calculator and the minimizer do, and the
+        // project loads; a missing value (`?`) declares no choice.
+        if (declared_plot_renderer.has_value() && !declared_plot_renderer->empty() &&
+            *declared_plot_renderer != "auto") {
+            warn("unsupported _rendering_plot.type \"" + *declared_plot_renderer +
+                 "\" - using auto");
+        }
+        // / paired-verify ruling: a field the record does not carry keeps its constructed
+        // default SILENTLY. Every record committed before then is partial, so an
+        // incomplete-record stderr diagnostic fired on every load of the tool's own prior
+        // output, forever, and broke the shipped stderr-silence contracts (c09_t9's silent
+        // library fit, the machine channel, c11_t35's CLI runs). Nothing saved is being
+        // substituted here — what the record carries restores exactly — so silence is not the
+        // defect this task removes; the ABSENT-record diagnostic below is unchanged.
+        const auto restore = [&restored](const char* field, std::string& into) {
+            const auto found = restored.find(std::string("_metadata.") + field);
+            if (found != restored.end()) {
+                into = found->second;
+            }
+        };
+        if (!retired.empty()) {
+            std::vector<std::string> notices;
+            try {
+                notices = detail::apply_legacy_metadata(retired, project);
+            } catch (const std::invalid_argument& refusal) {
+                throw IoError(std::string("project.edi: ") + refusal.what() + ": " + record_where);
+            }
+            for (const std::string& notice : notices) {
+                warn(notice);
+            }
+        }
+        restore("name", project.metadata.name);
+        restore("title", project.metadata.title);
+        restore("description", project.metadata.description);
+        restore("authors", project.metadata.authors);
+        if (declared_su_rule.has_value()) {
+            if (*declared_su_rule != "iucr_19" && *declared_su_rule != "iucr_99") {
+                throw IoError("project.edi _su_format.rule is '" + *declared_su_rule +
+                              "', expected iucr_19 or iucr_99: " + record_where);
+            }
+            project.su_rule = *declared_su_rule;
+        }
+        // A project saved before the view was the project's: its first structure's settings, once.
+        if (project.structure_view.get().empty() && !project.structures.empty()) {
+            project.structure_view = project.structures.front()->view.get();
+        }
+        restore("created", project.metadata.created);
+        restore("last_modified", project.metadata.last_modified);
+        restore("timestamp", project.metadata.timestamp);
+        // Semantic validity of what was restored: a name carrying a path separator reaches
+        // datablock paths on the next save (the binding setter and crysta's writer both refuse
+        // it), and a created/last_modified this grammar cannot read would break every later
+        // access far from its cause (the binding parses BOTH via star_datetime) — refuse here,
+        // at the boundary, instead. `_metadata.timestamp` is deliberately NOT validated: the
+        // binding exposes it as an opaque string, and upstream's own written records carry it
+        // as ISO-8601 (the committed cosio-d20-scan-3f corpus record) — STAR-validating it
+        // refused real saved data.
+        if (project_name_has_separator(project.metadata.name)) {
+            throw IoError("project.edi _metadata.name '" + project.metadata.name +
+                          "' contains a path separator: " + record_where);
+        }
+        require_star_timestamp("_metadata.created", project.metadata.created, record_where);
+        require_star_timestamp("_metadata.last_modified", project.metadata.last_modified, record_where);
+    } else {
+        // , the packet-committed decision (2026-09-20): a record-less directory is VALID —
+        // every directory saved before the record writer landed is in this state, and refusing
+        // would make edi's own prior output unopenable. The substitution is no longer silent:
+        // exactly one diagnostic line, on stderr, because stdout stays the machine channel's
+        // versioned record (`--report machine`).
+        warn("no project.edi in '" + directory +
+             "' - loading with default metadata (name 'untitled_project')");
+    }
+}
+
 static Project load_project_folder(const std::string& directory, const WarningSink& on_warning,
                                    ProjectLoadPolicy policy=ProjectLoadPolicy::Complete, bool assistant_result=false,
                                    const std::string& data_root = {}, const PreparedTextEdit* prepared = nullptr) {
@@ -7143,244 +7384,8 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         throw IoError("project has no experiments/*.edi: " + directory);
     }
 
-    // The project record:
-    //   - a restorable record restores silently — the round trip is identity on every field the
-    //     writer emits (bare `?` is the record's spelling for an empty value; a quoted value is
-    //     a literal);
-    //   - a malformed, unreadable, or not-provably-understood record REFUSES (IoError naming
-    //     the file and the offending item) — the record exists, so defaulting would silently
-    //     discard what it holds;
-    //   - a present-but-incomplete record (every partial record written before records were complete, the committed
-    //     corpus ones included) restores what it carries and keeps constructed defaults for the
-    //     rest, silently — nothing saved is substituted, and a diagnostic here fired on all
-    //     prior output forever, breaking the shipped stderr-silence contracts;
-    //   - an absent record defaults with the named diagnostic below.
     source = "project.edi";
-    const fs::path record_file = root / "project.edi";
-    // Presence is decided IN THE NAMESPACE (symlink_status — the only query that does not
-    // follow), never by is_regular_file alone: a directory, a symlink that does not resolve, a
-    // FIFO, a socket, a device or an entry stat cannot examine all used to read as "absent" and
-    // silently default — the silent-default class reached through the filesystem instead of
-    // through content. Present in the namespace, the record is restored only from a readable
-    // regular file (following links); every other shape REFUSES naming what it is.
-    std::error_code record_link_error;
-    const fs::file_status record_link = fs::symlink_status(record_file, record_link_error);
-    if (record_link_error && record_link.type() != fs::file_type::not_found) {
-        throw IoError("project.edi at '" + record_file.string() + "' cannot be examined (" +
-                      record_link_error.message() + ")");
-    }
-    if (fs::exists(record_link)) {
-        const std::string record_where = record_file.string();
-        const ReadingScope reading(record_where);  // its reading and every check of its values
-        std::error_code record_status_error;
-        const fs::file_status record_status = fs::status(record_file, record_status_error);
-        if (record_status_error && record_status.type() != fs::file_type::not_found) {
-            throw IoError("project.edi at '" + record_where + "' cannot be examined (" +
-                          record_status_error.message() + ")");
-        }
-        if (!fs::is_regular_file(record_status)) {
-            throw IoError("project.edi at '" + record_where +
-                          "' is present but is not a readable regular file (" +
-                          describe_non_regular_entry(record_status, record_link) + ")");
-        }
-        const std::string record_text = read_file(record_where);
-        // Content-level readability, same tier: the record must be text this process can hand
-        // to Python faithfully, so invalid UTF-8 refuses HERE, naming the file and offset —
-        // restored into metadata it would leak a RuntimeError at first attribute access, far
-        // from its cause (and the offending bytes are deliberately not echoed into the message).
-        if (const std::optional<std::size_t> bad = first_invalid_utf8_offset(record_text)) {
-            throw IoError("project.edi at '" + record_where +
-                          "' is not valid UTF-8 (first invalid byte at offset " +
-                          std::to_string(*bad) + ")");
-        }
-        // Structural well-formedness of the WHOLE document stays parse_block's job — an
-        // unterminated quote or truncated loop anywhere in the record refuses exactly as
-        // before; the parsed block is deliberately NOT consumed for the owned fields.
-        parse_block(record_text, record_where, false);
-        // The six owned fields and the version declaration are extracted LEXICALLY, line by
-        // line, in the writer's own grammar — parse_block's token stream erases the
-        // quoted-vs-bare distinction, so a quoted literal "?" silently collapsed into the
-        // bare `?` missing-value sentinel and a save-load changed a reachable user value. The
-        // grammar, exactly as the writer emits it: bare `?` is the empty sentinel; a
-        // double-quoted value is a LITERAL (quotes stripped, no interior quote); any other
-        // whitespace-free token is a literal; a value line the writer cannot produce refuses.
-        // A tag compared whole, in any case, as crysta's reader compares it.
-        const auto tag_is = [](const ProjectRecordItem& item, const std::string& tag) {
-            return item.tag.size() == tag.size() &&
-                   std::equal(tag.begin(), tag.end(), item.tag.begin(), [](char a, char b) {
-                       return ascii_lower(a) == ascii_lower(b);
-                   });
-        };
-        static const char* const kMetadataFields[7] = {
-            "name", "title", "description", "authors", "created", "last_modified", "timestamp"};
-        std::optional<std::string> declared_version;
-        // ADR-0017 §14: the plot renderer diffraction-lib declares in the record - an engine
-        // choice, beside the calculator and the minimizer, that edi does not make.
-        std::optional<std::string> declared_plot_renderer;
-        // How the project writes values with a standard uncertainty.
-        std::optional<std::string> declared_su_rule;
-        std::map<std::string, std::string> restored;
-        std::vector<std::pair<std::string, std::string>> retired;
-        {
-            // Whole items as crysta's one tokenizer reads them (project_record_items): a tag with its complete value,
-            // so a line inside another item's text value is never read as a field.
-            const std::string version_tag = "_edi.schema_version";
-            const std::string renderer_tag = "_rendering_plot.type";
-            const std::string su_rule_tag = "_su_format.rule";
-            for (const ProjectRecordItem& item : project_record_items(record_text)) {
-                if (item.tag.empty()) continue;
-                if (tag_is(item, version_tag) && !declared_version.has_value()) {
-                    declared_version = record_lexical_value(item.value, 0, version_tag, record_where);
-                    continue;
-                }
-                if (tag_is(item, renderer_tag) && !declared_plot_renderer.has_value()) {
-                    declared_plot_renderer = record_lexical_value(item.value, 0, renderer_tag, record_where);
-                    continue;
-                }
-                // The project's Structure view settings, each checked as a structure's; another program's item
-                // (diffraction-lib's `show_labels`, in projects it wrote) is left in the record, as crysta reads it.
-                if (item.tag.starts_with("_structure_view.") &&
-                    detail::is_structure_view_item(item.tag.substr(std::string_view("_structure_view.").size()))) {
-                    const std::string name = item.tag.substr(std::string_view("_structure_view.").size());
-                    const std::string value = record_lexical_value(item.value, 0, item.tag, record_where);
-                    if (const std::string why = detail::structure_view_refusal(name, value); !why.empty()) {
-                        std::string message = "project.edi: ";
-                        message.append(why).append(": ").append(record_where);
-                        throw IoError(message);
-                    }
-                    std::map<std::string, std::string> view = project.structure_view.get();
-                    view[name] = value;
-                    project.structure_view = std::move(view);
-                    continue;
-                }
-                if (tag_is(item, su_rule_tag)) {
-                    if (declared_su_rule.has_value()) {
-                        throw IoError(std::string("project.edi declares ").append(su_rule_tag).append(" more than once: ").append(record_where));
-                    }
-                    declared_su_rule = record_lexical_value(item.value, 0, su_rule_tag, record_where);
-                    continue;
-                }
-                // A retired description tag (ADR-0054) converts below, once, and is never
-                // written back.
-                if (detail::is_retired_metadata_tag(item.tag)) {
-                    retired.emplace_back(item.tag, record_lexical_value(item.value, 0, item.tag, record_where));
-                    continue;
-                }
-                for (const char* field : kMetadataFields) {
-                    const std::string tag = std::string("_metadata.") + field;
-                    if (!tag_is(item, tag)) continue;
-                    // A duplicated field is ambiguous about what the record holds — refuse,
-                    // the `_fit_parameter` duplicate rule's shape.
-                    if (restored.count(tag) != 0) {
-                        throw IoError(std::string("project.edi declares ").append(tag).append(" more than once: ").append(record_where));
-                    }
-                    // A long description is a semicolon text field after its tag, as crysta writes it (crysta's
-                    // ADR on display metadata, item 12): a line break inside a paragraph is a space, and an empty
-                    // line a paragraph break.
-                    if (item.text_field) {
-                        if (!item.text_closed)
-                            throw IoError(std::string("project.edi ").append(tag).append(" has an unterminated text field: ").append(record_where));
-                        restored.emplace(tag, text_field_paragraphs(item.text));
-                        break;
-                    }
-                    restored.emplace(tag, record_lexical_value(item.value, 0, tag, record_where));
-                    break;
-                }
-            }
-        }
-        // The format declaration is required, integer, and no newer than the version the
-        // delegated writer emits (3): a record from a NEWER writer refuses rather than being
-        // misread. The 3 here and crysta's writer constant cannot drift silently — a crysta
-        // version bump reds the round-trip gate at crysta's own edi-verification step.
-        if (!declared_version.has_value()) {
-            throw IoError("project.edi declares no _edi.schema_version: " + record_where);
-        }
-        {
-            std::size_t consumed = 0;
-            int version = 0;
-            try {
-                version = std::stoi(*declared_version, &consumed);
-            } catch (const std::exception&) {
-                consumed = 0;
-            }
-            if (consumed != declared_version->size() || version < 1 || version > 3) {
-                throw IoError("project.edi declares unsupported _edi.schema_version '" +
-                              *declared_version + "' (this loader reads 1..3): " + record_where);
-            }
-        }
-        // `auto` is the one plot renderer: each host draws with its own. Any other declared
-        // `_rendering_plot.type` warns naming it, as the calculator and the minimizer do, and the
-        // project loads; a missing value (`?`) declares no choice.
-        if (declared_plot_renderer.has_value() && !declared_plot_renderer->empty() &&
-            *declared_plot_renderer != "auto") {
-            warn("unsupported _rendering_plot.type \"" + *declared_plot_renderer +
-                 "\" - using auto");
-        }
-        // / paired-verify ruling: a field the record does not carry keeps its constructed
-        // default SILENTLY. Every record committed before then is partial, so an
-        // incomplete-record stderr diagnostic fired on every load of the tool's own prior
-        // output, forever, and broke the shipped stderr-silence contracts (c09_t9's silent
-        // library fit, the machine channel, c11_t35's CLI runs). Nothing saved is being
-        // substituted here — what the record carries restores exactly — so silence is not the
-        // defect this task removes; the ABSENT-record diagnostic below is unchanged.
-        const auto restore = [&restored](const char* field, std::string& into) {
-            const auto found = restored.find(std::string("_metadata.") + field);
-            if (found != restored.end()) {
-                into = found->second;
-            }
-        };
-        if (!retired.empty()) {
-            std::vector<std::string> notices;
-            try {
-                notices = detail::apply_legacy_metadata(retired, project);
-            } catch (const std::invalid_argument& refusal) {
-                throw IoError(std::string("project.edi: ") + refusal.what() + ": " + record_where);
-            }
-            for (const std::string& notice : notices) {
-                warn(notice);
-            }
-        }
-        restore("name", project.metadata.name);
-        restore("title", project.metadata.title);
-        restore("description", project.metadata.description);
-        restore("authors", project.metadata.authors);
-        if (declared_su_rule.has_value()) {
-            if (*declared_su_rule != "iucr_19" && *declared_su_rule != "iucr_99") {
-                throw IoError("project.edi _su_format.rule is '" + *declared_su_rule +
-                              "', expected iucr_19 or iucr_99: " + record_where);
-            }
-            project.su_rule = *declared_su_rule;
-        }
-        // A project saved before the view was the project's: its first structure's settings, once.
-        if (project.structure_view.get().empty() && !project.structures.empty()) {
-            project.structure_view = project.structures.front()->view.get();
-        }
-        restore("created", project.metadata.created);
-        restore("last_modified", project.metadata.last_modified);
-        restore("timestamp", project.metadata.timestamp);
-        // Semantic validity of what was restored: a name carrying a path separator reaches
-        // datablock paths on the next save (the binding setter and crysta's writer both refuse
-        // it), and a created/last_modified this grammar cannot read would break every later
-        // access far from its cause (the binding parses BOTH via star_datetime) — refuse here,
-        // at the boundary, instead. `_metadata.timestamp` is deliberately NOT validated: the
-        // binding exposes it as an opaque string, and upstream's own written records carry it
-        // as ISO-8601 (the committed cosio-d20-scan-3f corpus record) — STAR-validating it
-        // refused real saved data.
-        if (project_name_has_separator(project.metadata.name)) {
-            throw IoError("project.edi _metadata.name '" + project.metadata.name +
-                          "' contains a path separator: " + record_where);
-        }
-        require_star_timestamp("_metadata.created", project.metadata.created, record_where);
-        require_star_timestamp("_metadata.last_modified", project.metadata.last_modified, record_where);
-    } else {
-        // , the packet-committed decision (2026-09-20): a record-less directory is VALID —
-        // every directory saved before the record writer landed is in this state, and refusing
-        // would make edi's own prior output unopenable. The substitution is no longer silent:
-        // exactly one diagnostic line, on stderr, because stdout stays the machine channel's
-        // versioned record (`--report machine`).
-        warn("no project.edi in '" + directory +
-             "' - loading with default metadata (name 'untitled_project')");
-    }
+    read_project_record(project, root, directory, file_warning);
 
     project.path = directory;
     project.metadata.path = directory;
