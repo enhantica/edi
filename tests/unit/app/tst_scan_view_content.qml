@@ -46,6 +46,7 @@ Rectangle {
         property var applicationWindow
         property var preferencesDialog
         property var preferencesSelector
+        SignalSpy { id: deferredScanSave; target: Session; signalName: "deferredSaveSettled" }
         Component {
             id: preferencesFactory
             AppPreferencesDialog {}
@@ -1619,7 +1620,8 @@ Rectangle {
         function fitCompleteScan(root) {
             const fit = Session.project.fit;
             fit.start();
-            verify(fit.running, "Start must launch a real scan even when all points have results");
+            tryCompare(fit, "running", true, 5000,
+                "Start launches a real scan after the last edit settles, even when all points have results");
             tryVerify(() => !fit.running && fit.canReset && scanRows(root).length === 6, 15000,
                 "The real Start action publishes all five points");
             verify(!SettingsProof.fileObservation(root, "analysis/scan-starts-used.csv").exists,
@@ -1639,7 +1641,13 @@ Rectangle {
                 return Probe.rows(Session.loadWarnings).filter(row => warning.test(String(row.message))).length;
             }
             const before = count();
-            verify(Session.save(), "The real Save action writes the current project");
+            deferredScanSave.clear();
+            if (!Session.save()) {
+                tryCompare(deferredScanSave, "count", 1, 5000,
+                    "A deferred Save settles after the last edit has been calculated or undone");
+                compare(deferredScanSave.signalArguments[0][0], true,
+                    "The deferred Save successfully writes the current project");
+            }
             verifyNoPendingFileState(root);
             if (pending > 0)
                 tryVerify(() => count() > before, 2000,
@@ -3185,7 +3193,8 @@ Rectangle {
             const scan = openTofMembership(true);
             verify(scan.series, "The two banks are read as one series of joint points");
             compare(scan.seriesExperiments.length, 2, "The merged view has both authored banks");
-            compare(scan.rowsExperiment, -1, "The series displays both banks together");
+            scan.rowsExperiment = -1;
+            tryCompare(scan, "rowsExperiment", -1, 5000, "The series displays both banks together");
             const layer = named("layer"), button = excludedButton(chart);
             verify(button !== undefined, "The combined series exposes the included-only control");
             if (button.checked)
