@@ -3403,6 +3403,66 @@ static std::set<std::string> unstated_listed_terms(const Block& block) {
     return unstated;
 }
 
+// The ruled selector/body contract applies at THIS boundary too, so both loaders accept
+// the same inputs and build the same model. The selector always exists (absent in the
+// file means "none") and an unknown one refuses; a typed family's parameters exist IFF
+// the type says so — under TOF "cylinder" ABSCOR1 is required and a missing key
+// takes the owner's general default ("0" ⇒ A ≡ 1); under TOF "none" a declared abscor key
+// refuses as contradictory. CW cylinder absorption is its own term, so a CW block never
+// carries ABSCOR1 — mirroring crysta, which reads nothing and refuses nothing there. The
+// canonical state then crosses the delegated save unchanged — no new serializer. A
+// malformed value still fails closed through parse_parameter/to_double.
+void read_absorption(const Block& block, BraggPdExperiment& experiment, BeamModeEnum mode,
+                     const std::string& where) {
+    experiment.absorption.type =
+        (block.find("_absorption.type") != nullptr) ? *block.find("_absorption.type")
+                                                    : std::string("none");
+    // The selector vocabulary is beam-scoped — a CW block spells
+    // none/cylinder-hewat/cylinder-lobanov (the mu_r body), a TOF block none/cylinder
+    // (ABSCOR1) — and a typed family's parameters exist IFF the type says so, each family
+    // reading only its OWN key list (crysta model.cpp's family_absorption_keys split).
+    {
+        const bool loader_is_cw = mode == BeamModeEnum::CONSTANT_WAVELENGTH;
+        const std::string& absorption_type = *experiment.absorption.type;
+        const bool absorption_type_known =
+            loader_is_cw ? (absorption_type == "none" || absorption_type == "cylinder-hewat" ||
+                            absorption_type == "cylinder-lobanov")
+                         : (absorption_type == "none" || absorption_type == "cylinder");
+        if (!absorption_type_known) {
+            fail_domain(where, "unknown-absorption-type",
+                        "unknown _absorption.type '" + absorption_type +
+                            (loader_is_cw ? "' (the registry spells none, cylinder-hewat or "
+                                            "cylinder-lobanov)"
+                                          : "' (the registry spells none or cylinder)"));
+        }
+        if (absorption_type == "cylinder") {
+            // Declared keys read first; apply_absorption_family (the ONE spelling of the
+            // family contract) then supplies any missing coefficient's default.
+            experiment.absorption.abscor1 =
+                find_spec_parameter(block, spec::absorption_abscor1, where);
+            apply_absorption_family(experiment.absorption, "cylinder");
+        } else if (absorption_type == "cylinder-hewat" || absorption_type == "cylinder-lobanov") {
+            experiment.absorption.mu_r = find_spec_parameter(block, spec::absorption_mu_r, where);
+            apply_absorption_family(experiment.absorption, absorption_type);
+        } else {
+            std::vector<const ParameterSpec*> family_keys;
+            if (loader_is_cw) {
+                family_keys = {&spec::absorption_mu_r};
+            } else {
+                family_keys = {&spec::absorption_abscor1};
+            }
+            for (const ParameterSpec* spec : family_keys) {
+                if (block_has_tag(block, spec->edi_names[0])) {
+                    fail_domain(where, "absorption-key-beside-none",
+                                std::string("block declares ") + spec->edi_names[0] +
+                                    " beside _absorption.type none — a typed family's "
+                                    "parameters exist only when the type says so");
+                }
+            }
+        }
+    }
+}
+
 // ADR-0068: the optional `_preferred_orientation` loop, one row per textured linked
 // structure, keyed by it, constant wavelength only — the same refusals crysta's loader makes,
 // so both loaders accept the same inputs.
@@ -4243,62 +4303,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         }
     }
 
-    // The ruled selector/body contract applies at THIS boundary too, so both loaders accept
-    // the same inputs and build the same model. The selector always exists (absent in the
-    // file means "none") and an unknown one refuses; a typed family's parameters exist IFF
-    // the type says so — under TOF "cylinder" ABSCOR1 is required and a missing key
-    // takes the owner's general default ("0" ⇒ A ≡ 1); under TOF "none" a declared abscor key
-    // refuses as contradictory. CW cylinder absorption is its own term, so a CW block never
-    // carries ABSCOR1 — mirroring crysta, which reads nothing and refuses nothing there. The
-    // canonical state then crosses the delegated save unchanged — no new serializer. A
-    // malformed value still fails closed through parse_parameter/to_double.
-    experiment.absorption.type =
-        (block.find("_absorption.type") != nullptr) ? *block.find("_absorption.type")
-                                                    : std::string("none");
-    // The selector vocabulary is beam-scoped — a CW block spells
-    // none/cylinder-hewat/cylinder-lobanov (the mu_r body), a TOF block none/cylinder
-    // (ABSCOR1) — and a typed family's parameters exist IFF the type says so, each family
-    // reading only its OWN key list (crysta model.cpp's family_absorption_keys split).
-    {
-        const bool loader_is_cw = resolved.mode == BeamModeEnum::CONSTANT_WAVELENGTH;
-        const std::string& absorption_type = *experiment.absorption.type;
-        const bool absorption_type_known =
-            loader_is_cw ? (absorption_type == "none" || absorption_type == "cylinder-hewat" ||
-                            absorption_type == "cylinder-lobanov")
-                         : (absorption_type == "none" || absorption_type == "cylinder");
-        if (!absorption_type_known) {
-            fail_domain(where, "unknown-absorption-type",
-                        "unknown _absorption.type '" + absorption_type +
-                            (loader_is_cw ? "' (the registry spells none, cylinder-hewat or "
-                                            "cylinder-lobanov)"
-                                          : "' (the registry spells none or cylinder)"));
-        }
-        if (absorption_type == "cylinder") {
-            // Declared keys read first; apply_absorption_family (the ONE spelling of the
-            // family contract) then supplies any missing coefficient's default.
-            experiment.absorption.abscor1 =
-                find_spec_parameter(block, spec::absorption_abscor1, where);
-            apply_absorption_family(experiment.absorption, "cylinder");
-        } else if (absorption_type == "cylinder-hewat" || absorption_type == "cylinder-lobanov") {
-            experiment.absorption.mu_r = find_spec_parameter(block, spec::absorption_mu_r, where);
-            apply_absorption_family(experiment.absorption, absorption_type);
-        } else {
-            std::vector<const ParameterSpec*> family_keys;
-            if (loader_is_cw) {
-                family_keys = {&spec::absorption_mu_r};
-            } else {
-                family_keys = {&spec::absorption_abscor1};
-            }
-            for (const ParameterSpec* spec : family_keys) {
-                if (block_has_tag(block, spec->edi_names[0])) {
-                    fail_domain(where, "absorption-key-beside-none",
-                                std::string("block declares ") + spec->edi_names[0] +
-                                    " beside _absorption.type none — a typed family's "
-                                    "parameters exist only when the type says so");
-                }
-            }
-        }
-    }
+    read_absorption(block, experiment, resolved.mode, where);
 
     // No loop: the experiment links no structure (one made before any structure existed, or whose structures were
     // removed); it calculates as background alone and cannot be fitted.
