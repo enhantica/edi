@@ -309,27 +309,7 @@ void check_export_grid(BraggPdExperiment& experiment, const std::string& prefix)
     }
 }
 
-Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
-    const auto prefix = experiment.name.value() + ": ";
-    check_instrument_readable(experiment, experiment.name.value());
-    if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER ||
-        !experiment.data || experiment.experiment_type.effective_scattering_type() != ScatteringTypeEnum::BRAGG) {
-        unsupported(prefix + "requires a nuclear powder pattern with an observation or calculation grid");
-    }
-    const bool tof = experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
-    const bool xray = experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
-    if (xray && (tof || experiment.xray_form_factor.value_or("") != "it1992" ||
-                experiment.xray_dispersion.value_or("") != "sasaki1989")) {
-        unsupported(prefix + "X-ray scattering tables differ from this FullProf export");
-    }
-    if (!xray && experiment.neutron_scattering_length.value_or("sears1992") != "sears1992") {
-        unsupported(prefix + "neutron scattering table differs from FullProf's Sears table");
-    }
-    const auto& data = *experiment.data;
-    const auto& x = data.axis();
-    const bool simulation = experiment.calculation_only;
-    check_export_grid(experiment, prefix);
-
+int fullprof_npr(BraggPdExperiment& experiment, const std::string& prefix, bool tof) {
     const auto peak = experiment.peak.type.value_or(tof ? "tof_jorgensen" : "cwl_tch_pseudo_voigt");
     int npr = 0;
     if (tof) {
@@ -352,6 +332,31 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
     } else if (peak != "cwl_gaussian") {
         unsupported(prefix + "peak profile " + peak);
     }
+    return npr;
+}
+
+Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
+    const auto prefix = experiment.name.value() + ": ";
+    check_instrument_readable(experiment, experiment.name.value());
+    if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER ||
+        !experiment.data || experiment.experiment_type.effective_scattering_type() != ScatteringTypeEnum::BRAGG) {
+        unsupported(prefix + "requires a nuclear powder pattern with an observation or calculation grid");
+    }
+    const bool tof = experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+    const bool xray = experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
+    if (xray && (tof || experiment.xray_form_factor.value_or("") != "it1992" ||
+                experiment.xray_dispersion.value_or("") != "sasaki1989")) {
+        unsupported(prefix + "X-ray scattering tables differ from this FullProf export");
+    }
+    if (!xray && experiment.neutron_scattering_length.value_or("sears1992") != "sears1992") {
+        unsupported(prefix + "neutron scattering table differs from FullProf's Sears table");
+    }
+    const auto& data = *experiment.data;
+    const auto& x = data.axis();
+    const bool simulation = experiment.calculation_only;
+    check_export_grid(experiment, prefix);
+
+    const int npr = fullprof_npr(experiment, prefix, tof);
     const int job = simulation ? (tof ? -3 : xray ? 2 : 3) : (tof ? -1 : xray ? 0 : 1);
     Bank bank{&experiment, "pattern_" + std::to_string(index) + ".dat", job, npr, 0,
               !experiment.preferred_orientation.empty()};
