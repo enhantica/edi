@@ -532,6 +532,14 @@ bool CodexAgent::startWith(const QString& executable, const QString& workspace, 
     }
 }
 
+bool CodexAgent::encodeLine(const QJsonObject& envelope, quint64 encoded, bool nonfatalPreflight, QByteArray& line) {
+    line=QJsonDocument(envelope).toJson(QJsonDocument::Compact);
+    if(static_cast<quint64>(line.size())!=encoded) {
+        if(!nonfatalPreflight){fail("The official agent request could not be encoded consistently.");}return false;
+    }
+    line.append('\n');
+    return true;
+}
 bool CodexAgent::write(const QJsonObject& envelope, const std::function<bool()>& prepare, bool nonfatalPreflight, bool optionalUsage,
                        void* preparation, bool (*handoff)(void*) noexcept) {
     const QPointer<CodexAgent> receiver(this);
@@ -552,11 +560,8 @@ bool CodexAgent::write(const QJsonObject& envelope, const std::function<bool()>&
     if(!receiver || process_!=process || generation_!=epoch || failed_ || !process_)return false;
     const auto queued=static_cast<quint64>(process_->bytesToWrite());
     const bool deferred=!deferred_required_.isEmpty() || queued!=0;
-    auto line=QJsonDocument(envelope).toJson(QJsonDocument::Compact);
-    if(static_cast<quint64>(line.size())!=encoded) {
-        if(!nonfatalPreflight){fail("The official agent request could not be encoded consistently.");}return false;
-    }
-    line.append('\n');
+    QByteArray line;
+    if(!encodeLine(envelope,encoded,nonfatalPreflight,line))return false;
     auto heldWire=deferred_required_;
     if(deferred)heldWire.append(line);
     const auto priorHeld=deferred_required_.size();
