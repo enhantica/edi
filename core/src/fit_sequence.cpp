@@ -479,6 +479,42 @@ std::vector<std::string> stage_paths(const Project& project, const std::vector<c
     return paths;
 }
 
+// The project's own free parameters that no stage above took (an occupancy, the CW wavelength, sample
+// displacement, size and strain terms): a closing stage frees them together with everything accepted, unless
+// their own stage was skipped, which the report then names as the rule (ADR-0124).
+void add_closing_stage(const Project& project, const std::vector<const BraggPdExperiment*>& experiments,
+                       const std::vector<Entry>& entries, const FitSequenceOptions& options,
+                       const std::set<std::string>& generated_backgrounds, const EntryRule& requested,
+                       const EntryRule& fixed_as_anchor, bool xray, FitSequencePlan& plan) {
+    std::set<std::string> planned_paths;
+    for (const auto& stage : plan.stages) planned_paths.insert(stage.paths.begin(), stage.paths.end());
+    FitSequenceStage closing{"closing", {}, {}, {}};
+    for (const auto& entry : entries) {
+        const auto& walk = entry.walk;
+        if (!requested(walk) || (!walk.parameter->free && options.subset.empty()) ||
+            !in_scope(project, walk, experiments) || planned_paths.contains(walk.path) ||
+            generated_backgrounds.contains(walk.path))
+            continue;
+        const auto stage = stage_of(plan.family, xray, walk);
+        const auto bank = std::find_if(experiments.begin(), experiments.end(), [&](const auto* experiment) {
+            return walk.block_kind == "experiment" && experiment->name.value() == walk.block_name;
+        });
+        if (walk.category == "instrument" && walk.name == "setup_wavelength" &&
+            (bank == experiments.end() ||
+             !calibration_anchor(project, **bank, experiments, entries, fixed_as_anchor))) {
+            // The wavelength scales the whole axis with the cell: it needs a fixed cell or another dataset as the anchor.
+            plan.held.push_back({walk.path, "wavelength:no_anchor", walk.parameter->value.get()});
+        } else if (!stage.empty()) {
+            // Its own stage left it out: the stage's skip reason is the rule.
+            std::string why = left_out_rule(plan, stage, walk);
+            plan.held.push_back({walk.path, std::move(why), walk.parameter->value.get()});
+        } else {
+            closing.paths.push_back(walk.path);
+        }
+    }
+    if (!closing.paths.empty()) plan.stages.push_back(std::move(closing));
+}
+
 FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& options,
                               const std::set<std::string>& generated_backgrounds) {
     refresh_fittability(project);
@@ -548,36 +584,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
             for (auto& missing : unanchored) add_stage(std::move(missing));
         }
     }
-    // The project's own free parameters that no stage above took (an occupancy, the CW wavelength, sample
-    // displacement, size and strain terms): a closing stage frees them together with everything accepted, unless
-    // their own stage was skipped, which the report then names as the rule (ADR-0124).
-    std::set<std::string> planned_paths;
-    for (const auto& stage : plan.stages) planned_paths.insert(stage.paths.begin(), stage.paths.end());
-    FitSequenceStage closing{"closing", {}, {}, {}};
-    for (const auto& entry : entries) {
-        const auto& walk = entry.walk;
-        if (!requested(walk) || (!walk.parameter->free && options.subset.empty()) ||
-            !in_scope(project, walk, experiments) || planned_paths.contains(walk.path) ||
-            generated_backgrounds.contains(walk.path))
-            continue;
-        const auto stage = stage_of(plan.family, xray, walk);
-        const auto bank = std::find_if(experiments.begin(), experiments.end(), [&](const auto* experiment) {
-            return walk.block_kind == "experiment" && experiment->name.value() == walk.block_name;
-        });
-        if (walk.category == "instrument" && walk.name == "setup_wavelength" &&
-            (bank == experiments.end() ||
-             !calibration_anchor(project, **bank, experiments, entries, fixed_as_anchor))) {
-            // The wavelength scales the whole axis with the cell: it needs a fixed cell or another dataset as the anchor.
-            plan.held.push_back({walk.path, "wavelength:no_anchor", walk.parameter->value.get()});
-        } else if (!stage.empty()) {
-            // Its own stage left it out: the stage's skip reason is the rule.
-            std::string why = left_out_rule(plan, stage, walk);
-            plan.held.push_back({walk.path, std::move(why), walk.parameter->value.get()});
-        } else {
-            closing.paths.push_back(walk.path);
-        }
-    }
-    if (!closing.paths.empty()) plan.stages.push_back(std::move(closing));
+    add_closing_stage(project, experiments, entries, options, generated_backgrounds, requested, fixed_as_anchor, xray, plan);
     return plan;
 }
 
