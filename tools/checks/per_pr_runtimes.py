@@ -849,13 +849,15 @@ def lost_rows(base: str, known: set[str]) -> list[str]:
     """The rows `base` has and this table lost although their test is still in the source.
 
     The full audit sees neither a C++ row nor a row of a nightly or weekly file, so a merge that
-    drops one is only noticed here. A parameter that is gone from a test that still has rows is
-    not judged: the source does not say which parameters a test has.
+    drops one is only noticed here. Two kinds are not judged, because the source does not say
+    which names exist: one parameter of a test that still has rows, and a C++ case with a
+    generated name in a file that still has rows.
     """
     before = _git('show', f'{base}:{MANIFEST.relative_to(ROOT).as_posix()}')
     if before.returncode != 0:
         raise ManifestError(f'no runtime table in {base}: {before.stderr.strip()}')
     recorded = {_test_of(node) for node in known}
+    files = {path for path, _ in recorded}
     sources: dict[str, str] = {}
     found = []
     for node in sorted((_measured_in(before.stdout) | _unmeasured_in(before.stdout)) - known):
@@ -865,7 +867,7 @@ def lost_rows(base: str, known: set[str]) -> list[str]:
             sources[path] = file.read_text(encoding='utf-8') if file.is_file() else ''
         if '.py::' not in node:
             escaped = name.replace('\\', '\\\\').replace('"', '\\"')
-            present = f'"{escaped}"' in sources[path]
+            present = f'"{escaped}"' in sources[path] or (sources[path] and path not in files)
         else:
             test = _test_of(node)
             present = test not in recorded and test[1] in _TEST_DEF_RE.findall(sources[path])
