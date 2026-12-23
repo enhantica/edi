@@ -123,7 +123,8 @@ without computing any of them itself.
   as edi's extension.
 - **The parent on a group change.** Another magnetic group, setting or set of operators may not fit the declared parent
   space group. The change is allowed: the group's own parent takes its place in the same undoable step, and Messages
-  names both. A parent that still holds the new group stays.
+  names both. A parent that still holds the new group stays. Without a recorded child transform the parent is tested in
+  the structure's own cell, since the edit is made there. A file that is only read keeps such a parent untested.
 - **Symmetry from the operators** (2026-11-08). When a structure's magnetic operators form no table setting (a type IV
   group, a setting the table does not hold), crysta decides it once and edi reads that decision: no position, cell or
   displacement ties, the cell and positions not fittable, no Wyckoff letter (the site table shows none, and the

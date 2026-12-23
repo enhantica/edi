@@ -2295,10 +2295,17 @@ bool parent_given(const MagneticDescription& magnetic) {
     return crysta::declares_magnetic_parent(magnetic.parent) || !magnetic.parent.reference_structure.empty();
 }
 
-// A parent the new operations do not fit goes, and the family setting they form takes its place.
+// A parent the new operations do not fit goes, and the family setting they form takes its place. An edit happens in the
+// parent's own cell unless a child transform is recorded, so the parent is tested there; a file that is only read
+// leaves unknown axes untested.
 void replace_contradicted_parent(Structure& trial) {
     if (!parent_given(trial.magnetic)) return;
-    if (magnetic_parent_holds(trial)) {
+    Structure tested = trial;
+    const std::string& transform = trial.magnetic->parent.child_transform_pp_abc;
+    if (transform.empty() || transform == "." || transform == "?") {
+        tested.magnetic.modify([](MagneticDescription& magnetic) { magnetic.parent.child_transform_pp_abc = "a,b,c;0,0,0"; });
+    }
+    if (magnetic_parent_holds(tested)) {
         trial.magnetic.modify([](MagneticDescription& magnetic) { magnetic.parent.derived.clear(); });
         return;
     }
