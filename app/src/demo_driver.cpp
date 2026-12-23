@@ -8424,6 +8424,9 @@ void DemoDriver::scroll_into_view(QQuickItem* item) {
             const double top = item->mapToItem(content, QPointF(0, 0)).y();
             const double most = std::max(0.0, view->property("contentHeight").toDouble() - view->height());
             view->setProperty("contentY", std::clamp(top - view->height() / 2, 0.0, most));
+            // Scrolled past its left end, as a dialog narrower than its content is: back to that end.
+            const double left = item->mapToItem(content, QPointF(0, 0)).x();
+            if (left < view->property("contentX").toDouble()) view->setProperty("contentX", std::max(0.0, left));
             return;
         }
     }
