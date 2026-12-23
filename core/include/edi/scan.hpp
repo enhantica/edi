@@ -325,8 +325,9 @@ SequentialExtractRule temperature_rule(const std::string& id);
 
 /// After measured data replaced `before` in `experiment`: the scales and the background follow when the new intensities
 /// are per µs and the old ones were FullProf's, per ms (ADR-0096). Only the channels both files measured are evidence of
-/// that; without enough of them, or when they do not agree, nothing changes (ADR-0135 point 8). Returns whether they did.
-bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& before);
+/// that; without enough of them, or when they do not agree, nothing changes (ADR-0135 point 8). `widths` are those of the
+/// new bins, PlainDataLoad::bin_widths: without them nothing changes. Returns whether they did.
+bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& before, const std::vector<double>& widths);
 
 /// Crysta's series layout for the current model and its historical result names. The current header and refusal rule
 /// describe a fit now. Recorded names describe the columns a saved fit actually wrote. Copies share the model layout.

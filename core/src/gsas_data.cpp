@@ -508,7 +508,8 @@ bool holds_centres(const Bank& bank, double first, bool mantid) {
                 " and its BANK record is '" + bank.records.record + "'" + undecided);
 }
 
-void to_time_of_flight(Bank& bank, bool mantid, bool multiplied) {
+// Returns the bins' widths, one for each point left.
+std::vector<double> to_time_of_flight(Bank& bank, bool mantid, bool multiplied) {
     GsasColumns& points = bank.points;
     const std::string& type = bank.records.type;
     const bool constant = bank.records.binning == "CONS" || bank.records.binning == "CONST";
@@ -563,6 +564,7 @@ void to_time_of_flight(Bank& bank, bool mantid, bool multiplied) {
         points.y[i] /= widths[i];
         points.sigma[i] /= widths[i];
     }
+    return widths;
 }
 
 void to_two_theta(Bank& bank) {
@@ -608,8 +610,9 @@ GsasData read_gsas_data(const std::string& path, BeamModeEnum beam_mode, const s
     for (const GsasBankRecords& found : records.banks) {
         if (found.number == 0) continue;  // the incident beam monitor
         Bank bank = read_points(found, where, mantid);
+        std::vector<double> widths;
         if (beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH) to_two_theta(bank);
-        else to_time_of_flight(bank, mantid, multiplied);
+        else widths = to_time_of_flight(bank, mantid, multiplied);
         GsasPattern pattern;
         pattern.bank = *header++;
         pattern.derived = found.type == "STD" || found.type == "FXY";
@@ -624,6 +627,7 @@ GsasData read_gsas_data(const std::string& path, BeamModeEnum beam_mode, const s
             pattern.x.push_back(points.x[i]);
             pattern.y.push_back(points.y[i]);
             pattern.sigma.push_back(points.sigma[i]);
+            if (!widths.empty()) pattern.width.push_back(widths[i]);
         }
         data.patterns.push_back(std::move(pattern));
     }

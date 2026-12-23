@@ -6241,8 +6241,11 @@ PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
     const bool several = file.patterns.size() > 1;
     const auto rows_of = [several, &where](GsasPattern& pattern) {
         const std::string bank = "bank" + std::to_string(pattern.bank.number);
-        PlainDataRows read = plain_rows_of({std::move(pattern.x), std::move(pattern.y), std::move(pattern.sigma)},
+        PlainDataRows read = plain_rows_of({pattern.x, std::move(pattern.y), std::move(pattern.sigma)},
                                            several ? where + ": " + bank : where, true, pattern.derived);
+        // The x of time-of-flight bins increase, so the points kept are found in order.
+        for (std::size_t i = 0; i < pattern.width.size() && read.width.size() < read.x.size(); ++i)
+            if (pattern.x[i] == read.x[read.width.size()]) read.width.push_back(pattern.width[i]);
         read.unweighted = pattern.unweighted;
         read.preset.twotheta_bank = pattern.bank.twotheta;
         read.preset.d_to_tof_linear = pattern.bank.d_to_tof_linear;
@@ -6628,6 +6631,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         if (preset.twotheta_bank) instrument.setup_twotheta_bank.value = *preset.twotheta_bank;
     };
     take(load.experiment, rows);
+    load.bin_widths = std::move(rows.width);
     if (take_file_name) {
         // The file's stem, with anything a datablock name cannot hold made an underscore; a stem the save would
         // still refuse (a reserved device name) leaves the name as it was.

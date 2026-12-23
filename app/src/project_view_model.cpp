@@ -4562,7 +4562,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     edi::PlainDataLoad read = edi::experiment_with_plain_data(
                         *next->experiments[g], own == chosen.end() ? path : own->second, path, false);
                     if (!banks.empty() && next->experiments[g]->data)
-                        edi::follow_intensity_unit(read.experiment, *next->experiments[g]->data);
+                        edi::follow_intensity_unit(read.experiment, *next->experiments[g]->data, read.bin_widths);
                     gsas.add(read, QString::fromStdString(std::filesystem::path(own == chosen.end() ? path : own->second).filename().string()));
                     detectors.push_back(read.bin_counts);
                     held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment)));
