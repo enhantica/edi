@@ -706,6 +706,17 @@ void read_background_flag(const Records& record, Id background, const std::strin
     out.refined = exists && terms.size() > 1 && record.truth(terms[1]);
 }
 
+// GSAS-II's own refine flag of the value `name` in `link`, a phase's entry for one pattern.
+std::optional<bool> link_flag(const Records& record, Id link, const std::string& name) {
+    const bool babinet = name == "BabA" || name == "BabU";
+    if (name == "MD") {
+        // The March-Dollase ratio's flag, the third entry of the preferred orientation.
+        const auto& orientation = record.sequence(record.field(link, "Pref.Ori."));
+        return orientation.size() > 2 && record.truth(orientation[2]);
+    }
+    return raw_flag(record, babinet ? record.find(link, "Babinet") : std::optional<Id>(link), name, 1);
+}
+
 ReadConstraints read_constraints(const Records& record, Id input, const std::vector<Id>& phases,
                                  const std::vector<MagneticPhase>& magnetics, const std::vector<Id>& histograms,
                                  const std::vector<std::string>& histogram_names,
@@ -788,14 +799,7 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
                 out.refined = instruments[h].contains(name) ? std::optional(instruments[h].at(name))
                                                             : raw_flag(record, samples[h], name, 1);
             } else if (const auto link = record.find(record.field(phase_record, "Histograms"), histogram_names[h])) {
-                const bool babinet = name == "BabA" || name == "BabU";
-                if (name == "MD") {
-                    // The March-Dollase ratio's flag, the third entry of the preferred orientation.
-                    const auto& orientation = record.sequence(record.field(*link, "Pref.Ori."));
-                    out.refined = orientation.size() > 2 && record.truth(orientation[2]);
-                } else {
-                    out.refined = raw_flag(record, babinet ? record.find(*link, "Babinet") : link, name, 1);
-                }
+                out.refined = link_flag(record, *link, name);
             }
         }
         out.variable = Object{{"name", name}, {"phase", phase_index}, {"histogram", histogram_index},
