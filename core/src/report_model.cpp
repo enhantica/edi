@@ -716,8 +716,6 @@ ReportTable data_table(const BraggPdExperiment& experiment) {
     return table;
 }
 
-// An experiment's categories in its page's order, filled as the page shows them, and its calculated reflections when
-// they describe the model; a loop without rows is left out.
 // The project's file that holds the experiment, as a save names it: the banks of a dataset share one. Its name alone
 // when a save would refuse it.
 std::string own_file(const Project& project, const BraggPdExperiment& experiment) {
@@ -728,6 +726,20 @@ std::string own_file(const Project& project, const BraggPdExperiment& experiment
     }
 }
 
+// The experiment type: sample, beam, probe and scattering, each by its label.
+void add_experiment_type(ReportCategory& next, const BraggPdExperiment& experiment) {
+    const ExperimentType& type = experiment.experiment_type;
+    const auto row = [](const char* uid, const char* value) {
+        return ReportRow{label(uid), option_label(uid, value), ""};
+    };
+    next.rows = {row("experiment_type.sample_form", token(type.effective_sample_form())),
+                 row("experiment_type.beam_mode", token(experiment.effective_beam_mode())),
+                 row("experiment_type.radiation_probe", token(type.effective_radiation_probe())),
+                 row("experiment_type.scattering_type", token(type.effective_scattering_type()))};
+}
+
+// An experiment's categories in its page's order, filled as the page shows them, and its calculated reflections when
+// they describe the model; a loop without rows is left out.
 ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& experiment, const std::string& rule) {
     auto& walked = const_cast<BraggPdExperiment&>(experiment);  // NOLINT(cppcoreguidelines-pro-type-const-cast)
     ReportExperiment out;
@@ -738,14 +750,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
         }
         ReportCategory next = category(listed.id);
         if (listed.id == "experiment_type") {
-            const ExperimentType& type = experiment.experiment_type;
-            const auto row = [](const char* uid, const char* value) {
-                return ReportRow{label(uid), option_label(uid, value), ""};
-            };
-            next.rows = {row("experiment_type.sample_form", token(type.effective_sample_form())),
-                         row("experiment_type.beam_mode", token(experiment.effective_beam_mode())),
-                         row("experiment_type.radiation_probe", token(type.effective_radiation_probe())),
-                         row("experiment_type.scattering_type", token(type.effective_scattering_type()))};
+            add_experiment_type(next, experiment);
         } else if ((listed.id == "data" || listed.id == "data_range") && experiment.data.has_value()) {
             const PdDataBase& data = *experiment.data;
             const std::vector<double>& axis = data.axis();
