@@ -22,6 +22,7 @@ CASES = {
     'pooled-zero',
     'joint-zero',
 }
+STAGED_CASES = {'staged-zero', 'staged-near', 'staged-below', 'staged-equal'}
 
 
 def constant(root, case):
@@ -42,6 +43,41 @@ def constant(root, case):
         free=[0],
         coefficients=[4],
     )
+
+
+def add_determined_bank(root):
+    with TemporaryDirectory() as work:
+        # Unit weights and residuals [-1,-1,-1,3] give a mean of 8 and s.u. 1.
+        bank = background_project(
+            Path(work) / 'anchor',
+            {'project': 'pd-neut-cwl-linear', 'type': 'polynomial', 'origin': 40},
+            [40, 48, 56, 64],
+            [7, 7, 7, 11],
+            free=[0],
+            coefficients=[4],
+        )
+        text = (bank / 'experiments/experiment.edi').read_text()
+        (root / 'experiments/anchor.edi').write_text(
+            text.replace('data_experiment\n', 'data_anchor\n', 1).replace(
+                'structure 0\n', 'anchor_structure 0\n', 1
+            )
+        )
+        structure = (bank / 'structures/structure.edi').read_text()
+        (root / 'structures/anchor_structure.edi').write_text(
+            structure.replace('data_structure\n', 'data_anchor_structure\n', 1)
+        )
+    analysis = root / 'analysis/analysis.edi'
+    analysis.write_text(
+        analysis.read_text().replace('_fitting_mode.type single', '_fitting_mode.type independent')
+    )
+    return root
+
+
+def background_state(project, bank='experiment'):
+    return [
+        (term.coef.value, term.coef.uncertainty, term.coef.free)
+        for term in project.experiments[bank].background_terms
+    ]
 
 
 def moment(root):
@@ -69,6 +105,11 @@ Co 1() 2 3
 """
     )
     return root
+
+
+def staged_project(root, case):
+    create = rank_project if case in {'zero', 'near'} else constant
+    return add_determined_bank(create(root, case))
 
 
 def materialize(root, case):
@@ -148,10 +189,13 @@ def materialize(root, case):
 def project_files(case):
     if case in fit_participation.CASES:
         return fit_participation.project_files(case)
-    if case not in CASES:
+    if case not in CASES | STAGED_CASES:
         return {}
     with TemporaryDirectory() as work:
-        source = materialize(Path(work) / case, case)
+        if case in STAGED_CASES:
+            source = staged_project(Path(work) / case, case.removeprefix('staged-'))
+        else:
+            source = materialize(Path(work) / case, case)
         return {
             file.relative_to(source).as_posix(): file.read_bytes()
             for file in source.rglob('*')
