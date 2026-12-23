@@ -598,7 +598,10 @@ def check_retirement_retries_after_access_returns(root):
         blocked.analysis.sequential_fit.save_patterns = False
         problem = pattern_pass_problem(blocked, on_file_complete=finalized.append)
         require_deletion_problem(problem)
-        assert 'negative-02' in problem, 'The diagnostic names the denied point or its CSV'
+        denied = (later,) if os.name == 'nt' else (earlier, later)
+        assert any(path.name in problem for path in denied), (
+            'The diagnostic names a managed file that the real permission fault blocks'
+        )
         assert not finalized, 'A refused preflight prevents even the earlier point from running'
         assert scan_publication(root) == before, (
             'A refused fresh pass preserves every prior row, note and pattern byte'
@@ -762,7 +765,11 @@ def check_previous_pass_pattern(root, *, obstruction=None, refused_fit=False):
     replacement.analysis.sequential_fit.save_patterns = True
     if obstruction:
         original_pass = scan_publication(root)
-        require_deletion_problem(pattern_pass_problem(replacement))
+        problem = pattern_pass_problem(replacement)
+        require_deletion_problem(problem)
+        assert earlier.name in problem, (
+            'The refusal names the later point with the obstructed path'
+        )
         assert (
             scan_publication(root) == original_pass and scan_point_record(root, second) == before
         ), 'Refusing the new pass preserves the earlier rows and files at every point'
