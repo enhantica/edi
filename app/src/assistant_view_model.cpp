@@ -14575,6 +14575,37 @@ struct AssistantViewModel::State {
         }
         return false;
     }
+    // True when the control already shows what the step asks for: the step is done without an input.
+    bool create_widget_already_set(const std::shared_ptr<NativeCreateWidget>& run, const NativeCreateWidget::Input& step,
+        const QPointer<QQuickItem>& target, int& option) {
+        if ((step.target.startsWith("appBar.tab.") || side_step(step)) && target->property("checked").toBool()) { create_widget_advance(run); return true; }
+        if (!run->individual_tool.isEmpty() && step.target.startsWith("experiments.typeDialog.type.")) {
+            auto* group=create_widget_named(run,"experiments.typeDialog.type");
+            if(!group || group->property("project").value<ProjectViewModel*>()!=run->project ||
+                group->property("experiment").value<QObject*>()!=run->operation_view || !individual_member_current(run))
+                throw ActionRefusal("target_unavailable","experiment");
+        }
+        if (step.target == "peak_profile.function") {
+            auto* peakOptions = run->project->currentExperiment()->peakTypeOptions(); option = peakOptions->indexOf(step.text);
+            if (option < 0) throw std::runtime_error("The requested profile is not an offered original option");
+            if (target->property("currentIndex").toInt() == option) { create_widget_advance(run); return true; }
+        }
+        if (step.kind == AssistantWidgetInput::Kind::Choose && target->property("currentIndex").toInt() == option) { create_widget_advance(run); return true; }
+        if(step.kind==AssistantWidgetInput::Kind::FormText && target->property("text").toString()==step.text) {create_widget_advance(run);return true;}
+        if (step.kind == AssistantWidgetInput::Kind::Value) {
+            auto* parameter = qobject_cast<ParameterItem*>(target->property("item").value<QObject*>());
+            if (parameter && parameter->value() == step.text.toDouble()) { create_widget_advance(run); return true; }
+        }
+        if (!step.structure_action && step.kind == AssistantWidgetInput::Kind::Text) {
+            if (!create_widget_current(run) || !run->project) throw std::runtime_error("The original text owner is unavailable");
+            const auto* projectModel=run->project->assistantProject();
+            const auto* experiment=!run->individual_tool.isEmpty()?run->operation_member:projectModel->experiments.empty()?nullptr:projectModel->experiments[0].get();
+            const auto action=create_text_action(experiment,step);
+            if (!action) throw std::runtime_error("The original text model action is unavailable");
+            if (creation_text_matches(*projectModel,*action)) { create_widget_advance(run); return true; }
+        }
+        return false;
+    }
     void create_widget_next(const std::shared_ptr<NativeCreateWidget>& run) {
         if (!create_widget_current(run) || !widget_input) { create_widget_refuse(run, widget_outcome_error, false, "next-current"); return; }
         if (run->step >= run->inputs.size()) {
@@ -14633,33 +14664,8 @@ struct AssistantViewModel::State {
             throw std::runtime_error("The original human control is unavailable");
         }
         if(step.target.startsWith("appBar.tab.") && create_widget_waits_for_page(run,step,target))return;
-        if ((step.target.startsWith("appBar.tab.") || side_step(step)) && target->property("checked").toBool()) { create_widget_advance(run); return; }
-        if (!run->individual_tool.isEmpty() && step.target.startsWith("experiments.typeDialog.type.")) {
-            auto* group=create_widget_named(run,"experiments.typeDialog.type");
-            if(!group || group->property("project").value<ProjectViewModel*>()!=run->project ||
-                group->property("experiment").value<QObject*>()!=run->operation_view || !individual_member_current(run))
-                throw ActionRefusal("target_unavailable","experiment");
-        }
         int option = step.option;
-        if (step.target == "peak_profile.function") {
-            auto* peakOptions = run->project->currentExperiment()->peakTypeOptions(); option = peakOptions->indexOf(step.text);
-            if (option < 0) throw std::runtime_error("The requested profile is not an offered original option");
-            if (target->property("currentIndex").toInt() == option) { create_widget_advance(run); return; }
-        }
-        if (step.kind == AssistantWidgetInput::Kind::Choose && target->property("currentIndex").toInt() == option) { create_widget_advance(run); return; }
-        if(step.kind==AssistantWidgetInput::Kind::FormText && target->property("text").toString()==step.text) {create_widget_advance(run);return;}
-        if (step.kind == AssistantWidgetInput::Kind::Value) {
-            auto* parameter = qobject_cast<ParameterItem*>(target->property("item").value<QObject*>());
-            if (parameter && parameter->value() == step.text.toDouble()) { create_widget_advance(run); return; }
-        }
-        if (!step.structure_action && step.kind == AssistantWidgetInput::Kind::Text) {
-            if (!create_widget_current(run) || !run->project) throw std::runtime_error("The original text owner is unavailable");
-            const auto* projectModel=run->project->assistantProject();
-            const auto* experiment=!run->individual_tool.isEmpty()?run->operation_member:projectModel->experiments.empty()?nullptr:projectModel->experiments[0].get();
-            const auto action=create_text_action(experiment,step);
-            if (!action) throw std::runtime_error("The original text model action is unavailable");
-            if (creation_text_matches(*projectModel,*action)) { create_widget_advance(run); return; }
-        }
+        if (create_widget_already_set(run,step,target,option)) return;
         if ((!widget_input->usableTarget(*target) || !widget_full_row_visible(target)) && !create_widget_reveal(run, target)) return;
         AssistantWidgetInput::Request input;
         input.kind = step.structure_action || step.kind==AssistantWidgetInput::Kind::Text || step.kind==AssistantWidgetInput::Kind::Value ? AssistantWidgetInput::Kind::FileLoadCue : step.kind;
