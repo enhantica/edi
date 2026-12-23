@@ -149,6 +149,14 @@ QByteArray fileHash(int fd,quint64 expected) {
 QString identityToken(const Identity& id) {
     return QString::number(static_cast<qulonglong>(id.value.st_dev))+u':'+QString::number(static_cast<qulonglong>(id.value.st_ino));
 }
+// Opens the report that is already in the folder; false when there is none.
+bool openPriorReport(int folder,Fd& oldFile,std::optional<Identity>& oldId) {
+    struct stat existing{};
+    if(!::fstatat(folder,"work-report.json",&existing,AT_SYMLINK_NOFOLLOW)) {
+        oldFile=Fd(::openat(folder,"work-report.json",O_RDONLY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC));privateFile(oldFile.n);oldId.emplace(oldFile.n);return true;
+    } else if(errno!=ENOENT)throw std::runtime_error("Work report destination unavailable");
+    return false;
+}
 FileResult publishFile(const QString& projectRoot,const QByteArray& bytes,const QByteArray& digest,const QString& serializationRoot={},const ReportMirror* expected=nullptr) {
     FileResult result;
     bool locked=false,created=false,changed=false,indeterminate=false,verified=false,oldPresent=false;
@@ -175,10 +183,7 @@ FileResult publishFile(const QString& projectRoot,const QByteArray& bytes,const 
         locked=true;lock=Fd(::openat(lockFolder.n,lockName.constData(),O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC));checkDirectory(lock.n);lockId.emplace(lock.n);
         stageParent=serializationRoot.isEmpty()?lock.n:folder.n;
         candidate=Fd(::openat(stageParent,candidateName.constData(),O_RDWR|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600));created=true;candidateId.emplace(candidate.n);
-        struct stat existing{};
-        if(!::fstatat(folder.n,"work-report.json",&existing,AT_SYMLINK_NOFOLLOW)) {
-            oldFile=Fd(::openat(folder.n,"work-report.json",O_RDONLY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC));privateFile(oldFile.n);oldId.emplace(oldFile.n);oldPresent=true;
-        } else if(errno!=ENOENT)throw std::runtime_error("Work report destination unavailable");
+        oldPresent=openPriorReport(folder.n,oldFile,oldId);
         if(work_report_test_fault(WorkReportFaultPoint::StageWrite))throw std::runtime_error("Work report test write fault");
         std::size_t off=0;
         while(off<static_cast<std::size_t>(bytes.size())) {
