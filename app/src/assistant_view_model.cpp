@@ -10631,6 +10631,13 @@ struct AssistantViewModel::State {
         }
         return complete;
     }
+    static bool native_read_available(bool found,const QJsonValue& size,const QString& path,const QByteArray& expected,const QByteArray& admitted) {
+        using B=edi::assistant::SelectedFileLimits;
+        return found && size.isDouble() && std::isfinite(size.toDouble()) && size.toDouble()>=0 &&
+            std::floor(size.toDouble())==size.toDouble() && size.toDouble()<=B::file_bytes && !path.isEmpty() &&
+            expected.size()==2*qsizetype{QCryptographicHash::hashLength(QCryptographicHash::Sha256)} &&
+            admitted==expected;
+    }
     void native_read_selected_file(const QJsonValue& rpc,const QString& id,const QString& purpose,const Object& original,const Object& args) {
         using B=edi::assistant::SelectedFileLimits;
         const auto receipt=native_receipt;
@@ -10673,10 +10680,7 @@ struct AssistantViewModel::State {
             const auto collection=receipt->selected_context.value("collection_id").toString();
             const auto generation_text=receipt->selected_context.value("generation").toString();
             const auto size=descriptor.value("bytes");
-            const bool available=found && size.isDouble() && std::isfinite(size.toDouble()) && size.toDouble()>=0 &&
-                std::floor(size.toDouble())==size.toDouble() && size.toDouble()<=B::file_bytes && !path.isEmpty() &&
-                expected.size()==2*qsizetype{QCryptographicHash::hashLength(QCryptographicHash::Sha256)} &&
-                generic_input_hashes.value(file_id)==expected;
+            const bool available=native_read_available(found,size,path,expected,generic_input_hashes.value(file_id));
             const auto total=available?static_cast<quint64>(size.toDouble()):0;
             const auto count=available && offset<=total?std::min(requested,total-offset):0;
             // All selected collection mutations retire the original FileProjection
