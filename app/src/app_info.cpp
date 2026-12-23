@@ -7396,6 +7396,12 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
     return asArray(widths);
 }
 namespace {
+// A row's style key: what styles it, then the identity of each of its cells.
+QString tableRowStyleKey(const QString& base, const QQuickItem* holder) {
+    QString key = base;
+    for (const auto* cell : holder->childItems()) key += QString::number(quintptr(cell), 16) + QLatin1Char(',');
+    return key;
+}
 // Styles and measures one fresh row; false stops the pass, and `complete` is false when the table went away meanwhile.
 bool tableMeasureFreshRow(const PanelUsageFrame& f, const QJSValue& life, const QJSValue& parent, const QStringList& freshKinds,
                           const TableFreshInputs& freshInputs, std::vector<double>& freshWidths, bool& complete) {
@@ -7574,8 +7580,7 @@ QJSValue ApplicationInfo::tableFitColumns(const QJSValue& rows, const QJSValue& 
             const auto rowCells = tableNativeCells(rowObject);
             if (rowCells.isEmpty()) return panelUsageReady(f);
             if (auto* rowHolder = rowCells.constFirst()->parentItem()) {
-                QString key = styleBase + styleKinds;
-                for (const auto* cell : rowHolder->childItems()) key += QString::number(quintptr(cell), 16) + QLatin1Char(',');
+                const QString key = tableRowStyleKey(styleBase + styleKinds, rowHolder);
                 if (rowHolder->property("ediTableStyle").toString() == key) return panelUsageReady(f);
             }
         }
@@ -7601,8 +7606,7 @@ QJSValue ApplicationInfo::tableFitColumns(const QJSValue& rows, const QJSValue& 
         auto* holder = qobject_cast<QQuickItem*>(parent.toQObject());
         QString styleKey;
         if (!fresh && holder) {
-            styleKey = styleBase + styleKinds;
-            for (const auto* cell : holder->childItems()) styleKey += QString::number(quintptr(cell), 16) + QLatin1Char(',');
+            styleKey = tableRowStyleKey(styleBase + styleKinds, holder);
             if (holder->property("ediTableStyle").toString() == styleKey) return panelUsageReady(f);
         }
         if (!fresh)
