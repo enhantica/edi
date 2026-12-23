@@ -294,6 +294,20 @@ void add_subset(FilterEntries& entries, const QList<FilterRow>& rows, const QStr
     if (group_count(rows, key) < group_count(rows, parent)) add_entry(entries, rows, key, title, icon);
 }
 
+// The atom sites as one entry, with the coordinates, occupancies and displacements that narrow it.
+void add_atom_entries(FilterEntries& entries, const QList<FilterRow>& rows) {
+    add_entry(entries, rows, QStringLiteral("@atoms"),
+              category_presentation(QStringLiteral("atom_site")).title,
+              category_presentation(QStringLiteral("atom_site")).icon);
+    add_subset(entries, rows, QStringLiteral("@atoms"), QStringLiteral("@coordinates"),
+               ParameterFilterModel::tr("Atomic coordinates"), QStringLiteral("map-marker-alt"));
+    add_subset(entries, rows, QStringLiteral("@atoms"), QStringLiteral("@occupancies"),
+               ParameterFilterModel::tr("Atomic occupancies"), QStringLiteral("fill"));
+    add_subset(entries, rows, QStringLiteral("@atoms"), QStringLiteral("@displacement"),
+               category_presentation(QStringLiteral("atom_site_aniso")).title,
+               category_presentation(QStringLiteral("atom_site_aniso")).icon);
+}
+
 // The categories of the selected datablocks' rows: all, then each block kind with its own.
 FilterEntries category_entries(const QList<FilterRow>& rows) {
     FilterEntries entries;
@@ -315,16 +329,7 @@ FilterEntries category_entries(const QList<FilterRow>& rows) {
             if (row.category == QLatin1String("atom_site") || row.category == QLatin1String("atom_site_aniso")) {
                 if (seen.contains(QStringLiteral("@atoms"))) continue;
                 seen.append(QStringLiteral("@atoms"));
-                add_entry(entries, rows, QStringLiteral("@atoms"),
-                          category_presentation(QStringLiteral("atom_site")).title,
-                          category_presentation(QStringLiteral("atom_site")).icon);
-                add_subset(entries, rows, QStringLiteral("@atoms"), QStringLiteral("@coordinates"),
-                           ParameterFilterModel::tr("Atomic coordinates"), QStringLiteral("map-marker-alt"));
-                add_subset(entries, rows, QStringLiteral("@atoms"), QStringLiteral("@occupancies"),
-                           ParameterFilterModel::tr("Atomic occupancies"), QStringLiteral("fill"));
-                add_subset(entries, rows, QStringLiteral("@atoms"), QStringLiteral("@displacement"),
-                           category_presentation(QStringLiteral("atom_site_aniso")).title,
-                           category_presentation(QStringLiteral("atom_site_aniso")).icon);
+                add_atom_entries(entries, rows);
                 continue;
             }
             const auto presentation = category_presentation(row.category);
