@@ -13202,26 +13202,31 @@ std::optional<std::array<double, 2>> sphere_terms(const ExperimentBase& experime
     return std::nullopt;
 }
 
+// A Uniaxial's axis, "[001]" or "[h k l]" (the app's Shape axis cell): set as it is, never [000].
+void select_uniaxial_axis(ExperimentBase& experiment, const Structure& structure, const std::string& token) {
+    const auto parsed = parse_axis(token);
+    if (!parsed) throw std::invalid_argument("the axis '" + token + "' is not three indices, as [001] or [1 -1 0]");
+    // The axis admission every entry point shares, with the structure's Laue class.
+    const std::optional<std::array<int, 3>> axis = admit_structure_axis(
+        structure,
+        {static_cast<double>((*parsed)[0]), static_cast<double>((*parsed)[1]), static_cast<double>((*parsed)[2])});
+    if (const auto row = phase_row(experiment.sample_broadening, structure.name);
+        row && row->size_model.value() == "uniaxial") {
+        row->axis_h = (*axis)[0];
+        row->axis_k = (*axis)[1];
+        row->axis_l = (*axis)[2];
+        return;
+    }
+    throw std::invalid_argument("structure '" + structure.name + "' has no Uniaxial size, whose axis this is");
+}
+
 }  // namespace
 
 void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
                               const std::string& token) {
-    // A Uniaxial's axis, "[001]" or "[h k l]" (the app's Shape axis cell): set as it is, never [000].
     if (item == "axis") {
-        const auto parsed = parse_axis(token);
-        if (!parsed) throw std::invalid_argument("the axis '" + token + "' is not three indices, as [001] or [1 -1 0]");
-        // The axis admission every entry point shares, with the structure's Laue class.
-        const std::optional<std::array<int, 3>> axis = admit_structure_axis(
-            structure,
-            {static_cast<double>((*parsed)[0]), static_cast<double>((*parsed)[1]), static_cast<double>((*parsed)[2])});
-        if (const auto row = phase_row(experiment.sample_broadening, structure.name);
-            row && row->size_model.value() == "uniaxial") {
-            row->axis_h = (*axis)[0];
-            row->axis_k = (*axis)[1];
-            row->axis_l = (*axis)[2];
-            return;
-        }
-        throw std::invalid_argument("structure '" + structure.name + "' has no Uniaxial size, whose axis this is");
+        select_uniaxial_axis(experiment, structure, token);
+        return;
     }
     const std::set<std::string>* tokens = sample_broadening_tokens(item);
     if (tokens == nullptr) {
