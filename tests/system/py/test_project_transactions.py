@@ -27,6 +27,7 @@ from tests.fixtures.project_save.boundaries import (
     special_position,
 )
 from tests.fixtures.project_save.reference import six_digits
+from tests.fixtures.project_transactions.scan_recovery import recovery_scan
 from tests.fixtures.scan_app.build_probe import fingerprint
 from tests.fixtures.scan_screen.harness import pinned_browser, prepare_browser_toolchain
 from tests.integration.py.test_anisotropic_adps import loop_rows
@@ -1436,3 +1437,25 @@ def test_save_as_preserves_an_empty_folder_created_during_publication(
     assert re.search(
         r'(choose|try|use).*(another|different|new) name', row['error'], re.IGNORECASE
     ), 'A late folder collision asks the user for another name: ' + row['error']
+
+
+@pytest.mark.parametrize('route', ['desktop', 'browser'])
+def test_scan_recovery_writes_the_template_while_another_fit_is_shown(observer, tmp_path, route):
+    source = recovery_scan(tmp_path / 'project')
+    row = observe(observer, f'recover-scan-template/{route}', tmp_path, source=source)[0]
+    assert row['shown'] == {
+        'index': 1,
+        'value': 17.0,
+        'start': 13.0,
+        'su': 0.25,
+    }, 'Recovery writes while the non-template dataset shows its independently authored result'
+    assert row['pending'] == 9.5 and row['title'] == 'Kept from the selected point', (
+        'The real recovery write follows an unsaved project title and a pending point edit'
+    )
+    assert row['scanRowsRetained'], 'Recovery carries the separately recorded scan results intact'
+    assert row['recovered'] == {'value': 3.75, 'start': 2.5, 'su': 0.12}, (
+        'Recovery writes the template coefficient and its own fitted Start and uncertainty'
+    )
+    assert row['recoveredSecond'] == 1, (
+        'A pending dataset edit stays out of the recovered template'
+    )

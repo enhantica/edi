@@ -501,6 +501,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Whether no recovery copy is taken now: a fit holds the project, or an experiment is being created, which Cancel
     // takes back.
     bool holdsRecovery() const;
+    // Why the project cannot be kept aside now: what a shown fit or the assistant's trial has on it would stay.
+    QString setAsideRefusal() const;
     // What a scan project reads of a staged save's folder, read before the save is published: the folder's listing
     // (its datasets, index and run) and the shown dataset's values over the staged copy.
     struct StagedScan {
@@ -523,6 +525,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void viewAfterSave(bool shown);
     // The model a save writes: a scan's template while a dataset is shown, else the project.
     const edi::Project& savedModel() const { return scan_template_ ? *scan_template_ : *project_; }
+    // The model a recovery copy writes: the one a save writes, with a drag not yet released taken in as a save takes it.
+    edi::Project recoveryModel() {
+        return scan_template_ && template_promotion_held_ ? promotedTemplate() : edi::Project(savedModel());
+    }
     // The project holds changes its place does not (the web app's kept unsaved state, reopened).
     void markUnsaved() { setModified(true); }
     // A recovery copy opens with no history: the step reopening its fit would rebuild is not this session's.
@@ -1851,7 +1857,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         edi::History::Id step = 0;
         edi::RelationsUndo before, after;
         std::map<std::string, std::array<std::uint64_t, 3>> written;
-        // A stage's fitted values put on the project, which the fit takes back itself.
+        // A stage's fitted values put on the project, which the fit takes back itself. `written` then names only those
+        // that an Undo or Redo of the user's brought back after it had.
         bool stage = false;
     };
     std::vector<StagedWrite> staged_writes_;
@@ -1881,6 +1888,19 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void noteShownEdit(ShownEdit edit);
     // Each parameter's value, uncertainty and free flag write identities, by unique name.
     std::map<std::string, std::array<std::uint64_t, 3>> writeIds() const;
+    // Whose each field was before an Undo or Redo of the user's while the shown fit holds the project. A step puts whole
+    // parts of the project back, so every field in them is written again, the fit's own too.
+    struct ShownMarks {
+        std::vector<std::pair<std::string, bool>> owned;  // FitViewModel::stagedOwned
+        std::map<std::string, std::array<std::uint64_t, 3>> ids;
+        edi::RelationsUndo before;
+    };
+    std::optional<ShownMarks> shownMarks() const;
+    // After it, the fit's are those it had that did not change, and those that are again as it wrote them with no
+    // change of the user's left since.
+    void keepShownMarks(const ShownMarks& were);
+    // The relations and parameter states of both sides of a step.
+    std::pair<edi::RelationsUndo, edi::RelationsUndo> stepSides(const edi::History::Step& step) const;
     // A user's step made while the shown fit held the project, changed so that it no longer brings back what the
     // playback wrote: `rebase` gets the relations and parameter states of both its sides, to change.
     using StepRebase = std::function<void(edi::RelationsUndo& before, edi::RelationsUndo& after)>;

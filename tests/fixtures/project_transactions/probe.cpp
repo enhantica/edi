@@ -2071,6 +2071,7 @@ bool boundary_download(const QByteArray& bytes, const QString&, std::function<vo
 // Fixture definitions follow their dependency order.
 // clang-format off
 #include "save_contract.hpp"
+#include "scan_recovery.hpp"
 #include "operation_contract.hpp"
 #include "held_contract.hpp"
 #include "snapshot_contract.hpp"
@@ -2190,6 +2191,8 @@ int main(int argc, char** argv) {
             rows.append(lateSaveName(source, group.split('/')));
         else if (group.startsWith("late-folder/"))
             rows.append(lateFolder(source, group.split('/')));
+        else if (group.startsWith("recover-scan-template/"))
+            rows.append(recoverScanTemplate(source, group.section('/', 1, 1)));
         else if (group.startsWith("dataset-save/"))
             rows.append(datasetSave(source, group.split('/')));
         else if (group == "exact-fields")

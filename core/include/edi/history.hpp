@@ -221,6 +221,10 @@ class History {
     // The history as it was at the start, with the steps made since that are not `own`, and an Undo or Redo of an
     // earlier step made since.
     void end_shown(const std::function<bool(const Step&)>& own);
+    // Puts back the redo steps an `own` step cleared: only the user's own next edit ends what the user can redo.
+    void recall_redo(const std::function<bool(const Step&)>& own);
+    // `step` under the redo steps, which stay.
+    Id commit_below_redo(Step step);
 
     void clear() noexcept;
 
@@ -253,15 +257,27 @@ class History {
         std::vector<Step> gone;
     };
 
+    // The redo steps a step made while a fit is shown cleared, and that step without its changes.
+    struct Cleared {
+        Step by;
+        bool trial = false;  // made inside the open trial
+        std::vector<Step> redo;
+    };
+
     void trim();
     // The history set aside, with the present trial's state and with no number given again.
     History set_aside() const;
+    // Puts on this history what was made on it since `first`: `undo` and `redo` are the stacks as they are now.
+    void add_since(const std::vector<Step>& undo, const std::vector<Step>& redo, Id first,
+                   const std::function<bool(const Step&)>& own);
+    std::vector<Step> take_cleared(bool trial, std::vector<Step> redo, const std::function<bool(const Step&)>& own);
 
     Limits limits_{};
     std::vector<Step> undo_;
     std::vector<Step> redo_;
     std::optional<Trial> trial_;
     std::shared_ptr<const History> shown_;  // the history as a shown fit found it, while one is open
+    std::vector<Cleared> cleared_;          // by the steps made while it is open, oldest first
     std::vector<Unsettled> unsettled_;  // the edits whose calculation is still due, oldest first
     Id next_id_ = 1;
     Revision next_revision_ = 1;

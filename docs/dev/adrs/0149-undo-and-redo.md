@@ -52,7 +52,8 @@ parameters records 30 628 correlations, which take 26 MB as rows.
    Undo it clicks and the edit that takes them back are none of the project's steps. The stacks, the revision and the
    redo steps are set aside when it starts, and no older step makes room for what it writes. A kept fit is one step
    from the revision it started at. One that is stopped or refused leaves the history as it found it, with the steps
-   the user made meanwhile after it. Until it has ended, neither Save nor a recovery copy takes the project.
+   the user made meanwhile after it, those the user undid still there to be redone. Until it has ended, Save, a recovery
+   copy and a tutorial that would set the project aside all leave the project alone; so they do while a trial is open.
 10. **Modified means not at the saved revision.** Undoing back to the saved state clears the mark. The number of a state
     is never given to another one.
 11. **Bounds.** 20 steps or 200 MB on the desktop, and 20 steps or 50 MB in the browser, over both stacks. The oldest

@@ -225,12 +225,17 @@ def lower_objective_limit(
         return None
     objective = report.get('reduced_chi_square')
     points, free = report.get('n_points'), report.get('n_free')
-    if points != reference.points or not (free == n_free or free + reconciled == n_free):
+    if points != reference.points or not finite(free):
         failed.append(
             f'independent reduced chi-square requires matching populations: '
             f'edi N={points}, P={free}; FullProf N={reference.points}, P={n_free}'
         )
         return None
+    if free not in {n_free, n_free - reconciled}:
+        # Said once: the count is a reference quantity of its own. The objectives still compare.
+        difference = f'n_free {free} vs {n_free}'
+        if difference not in failed:
+            failed.append(difference)
     if finite(objective) and reference.lower * 0.99 <= objective <= reference.upper * 1.01:
         return reference.value
     failed.append(
@@ -260,10 +265,8 @@ def reference_spec(expected: dict, key: str) -> dict | None:
 
 
 # The staged fit's own rules (ADR-0124): a term is kept only when determined, when it lowers
-# chi-square and when the engine takes it. A hold by one differs from FullProf by the rule
-# alone, so it reconciles the reference's count when the run records that hold on the term
-# and the reference fits that same direction; a hold the reference has no value for is noted,
-# and the count difference it leaves stays a difference.
+# chi-square and when the engine takes it. A hold by one is listed and changes no verdict: the
+# value it was held at is compared as any other, and the count it leaves is a difference.
 STAGE_RULES = frozenset({
     'undetermined',
     'not_lower',
@@ -273,171 +276,6 @@ STAGE_RULES = frozenset({
     'engine_refusal',
     'missing_covariance',
 })
-
-
-def stages_in_order(report: dict) -> list[dict]:
-    """The stage rows a fit's `stage_index` counts: a refit answers the one fit, so it is last."""
-    stages = report.get('stages') or []
-    one_fit = report.get('one_fit')
-    return [
-        *(stage for stage in stages if stage.get('name') != 'refit'),
-        *([one_fit] if isinstance(one_fit, dict) else []),
-        *(stage for stage in stages if stage.get('name') == 'refit'),
-    ]
-
-
-def attempt_held(report: dict, path: str, rule: str) -> bool:
-    """One fit of the report failed by `rule` and `path` was held for it.
-
-    The fit names the term in its reason; or the stage's next fit holds the term and this one
-    did not; or it was the stage's last fit, so that all it freed of what the stage tried went
-    back. What another fit of the stage failed by, or held, says nothing about this one.
-    """
-    stages = stages_in_order(report)
-    named = re.compile(rf'(?<![\w.\]]){re.escape(path)}(?![\w.\[])')
-    attempts: dict[int, list[dict]] = {}
-    for fit in report.get('fits') or []:
-        if isinstance(fit.get('stage_index'), int):
-            attempts.setdefault(fit['stage_index'], []).append(fit)
-    for index, fits in attempts.items():
-        stage = stages[index] if index < len(stages) else {}
-        for fit, after in zip(fits, [*fits[1:], None], strict=True):
-            reason = str(fit.get('reason', ''))
-            if rule not in re.split(r'[:;]\s*', reason) or path in (fit.get('held') or []):
-                continue
-            if named.search(reason):
-                return True
-            if after is not None and path in (after.get('held') or []):
-                return True
-            if (
-                after is None
-                and stage.get('name') == fit.get('stage')
-                and path in stage.get('tried', [])
-                and path not in stage.get('accepted', [])
-            ):
-                return True
-    return False
-
-
-def block_names(case: str) -> tuple[list[str], list[str]]:
-    """The experiment and structure data block names of the case's committed project."""
-    project = CASES / case / 'project'
-    structures = []
-    for file in sorted((project / 'structures').glob('*.edi')):
-        found = re.search(r'(?m)^data_(\S+)', file.read_text(encoding='utf-8'))
-        structures.append(found[1] if found else file.stem)
-    return sorted(experiment_names(case)), structures
-
-
-def archive_name(case: str, path: str) -> str | None:
-    """The FullProf archive's name for a report path (its parameter_codes key), by its grammar."""
-    experiments, structures = block_names(case)
-
-    def block(named: str | None, names: list[str]) -> str | None:
-        return named or (names[0] if len(names) == 1 else None)
-
-    exp = r'(?:experiments\[([^\]]+)\]|experiment)'
-    struct = r'(?:structures\[([^\]]+)\]|structure)'
-    if match := re.match(rf'^{struct}\.(?:atom_sites|atom_site_aniso)\[([^\]]+)\]\.(\w+)$', path):
-        name = block(match[1], structures)
-        return f'{name}.atom_site.{match[2]}.{match[3]}' if name else None
-    if match := re.match(rf'^{struct}\.cell\.(\w+)$', path):
-        name = block(match[1], structures)
-        return f'{name}.cell.{match[2]}' if name else None
-    if match := re.match(rf'^{exp}\.(\w+)\[([^\]]+)\]\.(\w+)$', path):
-        name = block(match[1], experiments)
-        return f'{name}.{match[2]}.{match[3]}.{match[4]}' if name else None
-    if match := re.match(rf'^{exp}\.(\w+)\.(\w+)$', path):
-        name = block(match[1], experiments)
-        category = 'peak' if match[2] in {'instrument_profile', 'peak_profile'} else match[2]
-        field = re.sub(r'^asym_bb_', 'asym_beba_', match[3])
-        return f'{name}.{category}.{field}' if name else None
-    return None
-
-
-def archive_refined(case: str, expected: dict, path: str) -> dict | None:
-    """FullProf's refined value of this direction in the case's own archive, when it refined it."""
-    artifact = (expected.get('source') or {}).get('artifact')
-    name = archive_name(case, path)
-    if not artifact or not name:
-        return None
-    record = load((CASES / case / artifact).resolve(), {})
-    code = (record.get('parameter_codes') or {}).get(name) if isinstance(record, dict) else None
-    refined = (record.get('fullprof_parameters') or {}).get(str(code)) if code else None
-    if isinstance(refined, dict) and finite(refined.get('value')):
-        return {'value': refined['value'], 'name': name, 'code': code}
-    return None
-
-
-def printed_refined(case: str, expected: dict, key: str, spec: dict) -> dict | None:
-    """The catalogue value of `key` as the FullProf archive gives it, when that says refined.
-
-    FullProf writes a standard deviation above zero only for a term it refined: in the archive's
-    own table by the same label, or beside the same number in its summary.
-    """
-    artifact = (CASES / case / str((expected.get('source') or {}).get('artifact'))).resolve()
-    if artifact.suffix == '.json':
-        label = key.removeprefix('param.').removesuffix('.value')
-        printed = (load(artifact, {}).get('report_values') or {}).get(label) or {}
-        rows = [(printed.get('value'), printed.get('uncertainty'))]
-    elif artifact.suffix == '.sum' and artifact.is_file():
-        number = r'(-?\d+\.\d*(?:E[+-]?\d+)?)'
-        text = artifact.read_text(encoding='utf-8', errors='replace')
-        rows = [
-            (float(value), float(deviation))
-            for value, deviation in re.findall(rf'(?m)^\s*{number}\s+{number}\s*$', text)
-        ]
-    else:
-        return None
-    if any(value == spec['value'] and finite(sd) and sd > 0 for value, sd in rows):
-        return {'value': spec['value'], 'name': key, 'code': key}
-    return None
-
-
-def credit_stage_hold(
-    case: str, report: dict, row: dict, spec: dict | None, key: str, ledger: dict
-) -> int:
-    """1 when a hold by a staged-fit rule reconciles a reference direction, else 0.
-
-    It does when one fit of the report was refused by that rule and the term was held for it,
-    and FullProf's archive shows that it refined the term: by a parameter code no fitted term
-    or other hold answers for (one code is one direction, however many terms carry it), or by
-    the standard deviation it gives the catalogue's value.
-    Without that proof the hold is noted and the count difference stays.
-    """
-    path, rule = str(row.get('path', '')), str(row.get('rule', ''))
-    if key in ledger['credited']:
-        ledger['failed'].append(
-            f'{path} held by {rule} is listed again: a direction is credited once'
-        )
-        return 0
-    if not attempt_held(report, path, rule.split(':', 1)[0]):
-        ledger['failed'].append(f'{path} held by {rule}, but no fit of the report records it')
-        return 0
-    if spec is not None:
-        ledger['owned'].add(key)
-    refined = ledger['archive'](path, key, spec)
-    note = f'{case} {path}: held by {rule} by the staged fit; '
-    if refined is None:
-        value = '' if spec is None else f' beside its value {spec["value"]}'
-        ledger['questions'].append(
-            f'{note}no FullProf archive shows that the reference refined it{value}, so the hold '
-            f'does not account for a count difference'
-        )
-        return 0
-    if refined['code'] in ledger['codes']:
-        ledger['questions'].append(
-            f'{note}FullProf refined it with code {refined["code"]}, which another term answers '
-            f'for, so the hold does not account for a count difference'
-        )
-        return 0
-    ledger['credited'].add(key)
-    ledger['codes'].add(refined['code'])
-    ledger['questions'].append(
-        f'{note}FullProf refined it as {refined["name"]} (code {refined["code"]}) '
-        f'to {refined["value"]}'
-    )
-    return 1
 
 
 def hold_dispositions(
@@ -456,7 +294,8 @@ def hold_dispositions(
     is a calculated profile that refined nothing, and its inputs are the references of another
     fit, kept under a variant) gives the sequence nothing to reconcile a hold against: its
     holds are noted, not credited or failed, though a held direction reported fitted still
-    fails. A case with references but no count keeps the rule above.
+    fails. A case with references but no count keeps the rule above. A hold by one of the staged
+    fit's own rules is noted in every case, and neither credited nor failed.
     """
     independent = any(
         isinstance(spec, dict) and spec.get('kind') == 'reference'
@@ -467,22 +306,7 @@ def hold_dispositions(
     experiments = len(experiment_names(case)) or 1
     # The report names a fitted parameter by its canonical path, as a held row does.
     fitted = {str(parameter.get('path', '')) for parameter in report.get('parameters', [])}
-    ledger = {
-        'credited': set(),
-        'owned': set(),
-        'failed': failed,
-        'questions': questions,
-        'archive': lambda held, key, spec: (
-            archive_refined(case, expected, held)
-            or (printed_refined(case, expected, key, spec) if spec else None)
-        ),
-        # The FullProf codes of what edi fitted: a held term under one is no missing direction.
-        'codes': {
-            refined['code']
-            for path in fitted
-            if (refined := archive_refined(case, expected, path)) is not None
-        },
-    }
+    owned, credited = set(), set()
     reconciled = 0
     for row in (row for row in report.get('held', []) if row.get('rule')):
         rule, path = str(row['rule']), str(row.get('path', ''))
@@ -499,7 +323,11 @@ def hold_dispositions(
         key = f'param.{label}.value' if label else ''
         spec = reference_spec(expected, key) if key else None
         if rule.split(':', 1)[0] in STAGE_RULES:
-            reconciled += credit_stage_hold(case, report, row, spec, key or path, ledger)
+            reference = 'none' if spec is None else spec['value']
+            questions.append(
+                f'{case} {path}: held by {rule} at {row.get("value")}, '
+                f'reference {reference}; information only'
+            )
             continue
         if spec is None:
             failed.append(
@@ -507,9 +335,9 @@ def hold_dispositions(
                 f'{key or path}, so the hold cannot be credited'
             )
             continue
-        ledger['owned'].add(key)
+        owned.add(key)
         reference = spec['value']
-        if key in ledger['credited']:
+        if key in credited:
             # One reference direction answers for one missing parameter, however often listed.
             failed.append(f'{path} held by {rule} is listed again: a direction is credited once')
         elif not rule.startswith('physical_check:'):
@@ -518,7 +346,7 @@ def hold_dispositions(
                 held = row.get('value')
             if finite(held) and within(held, spec):
                 reconciled += 1
-                ledger['credited'].add(key)
+                credited.add(key)
                 questions.append(f'{case} {path}: held by {rule} at {held}, the reference value')
             else:
                 failed.append(
@@ -526,14 +354,14 @@ def hold_dispositions(
                 )
         elif (beyond := PHYSICAL_BOUNDS.get(rule)) is not None and beyond(reference):
             reconciled += 1
-            ledger['credited'].add(key)
+            credited.add(key)
             questions.append(
                 f'{case} {path}: held by {rule}; the reference fits it to {reference}, '
                 f'beyond the bound edi enforces'
             )
         else:
             failed.append(f'{path} held by {rule} while the reference fits it to {reference}')
-    return reconciled, ledger['owned']
+    return reconciled, owned
 
 
 def one_fit_problem(report: dict) -> str | None:
@@ -672,37 +500,50 @@ def report_parameters(case: str, report: dict) -> dict:
     return parameters
 
 
-def beer_holds(report: dict) -> list[str]:
-    """The catalogue names of what the staged fit held as undetermined, which the oracle checks."""
-    names = []
+def beer_unfitted(oracles: object, report: dict) -> tuple[list[str], list[str]]:
+    """FullProf's refined terms that this fit did not fit, each with its value compared.
+
+    They come from FullProf's own list, so no rule the report gives for a hold decides anything.
+    A term's value is the one the report holds it at, within FullProf's own deviation.
+    """
+    catalogue = load(ROOT / 'tests/fixtures/cwl_family/beer-fullprof.json', {})
+    expected = oracles.current_beer_names(catalogue['parameters'])
+    fitted = {row['name'] for row in report.get('parameters', [])}
+    # The two phases share one displacement parameter, reported under either name.
+    tied = {'ferrite.atom_site.Fe.adp_iso', 'austenite.atom_site.Fe.adp_iso'}
+    held = {}
     for row in report.get('held', []):
-        if str(row.get('rule', '')).startswith('undetermined'):
-            path = str(row.get('path', ''))
-            name = re.sub(
-                r'\[([^\]]+)\]', r'.\1', re.sub(r'^experiments\[([^\]]+)\]', r'\1', path)
+        path = re.sub(r'^experiments\[([^\]]+)\]', r'\1', str(row.get('path', '')))
+        held[re.sub(r'\[([^\]]+)\]', r'.\1', path)] = row.get('value')
+    missing, failed = [name for name in expected if name not in fitted | tied], []
+    for name in missing:
+        value, (target, deviation) = held.get(name), expected[name]
+        if not finite(value) or abs(value - target) > deviation:
+            failed.append(
+                f'BEER {name}: not fitted, at {value}; FullProf {target} +/- {deviation}'
             )
-            names.append(name)
-    return names
+    return missing, failed
 
 
 def beer_comparison(case: str, report: dict) -> tuple[list[str], list[str], dict]:
+    evidence: dict = {'banks': {}}
     try:
         oracles = reference_oracles()
         reference = oracles.beer_reference_banks()
-        evidence: dict = {'banks': {}}
         problems = oracles.beer_project_problems(
             CASES / case / 'project', reference, evidence=evidence['banks']
         )
+        missing, differ = beer_unfitted(oracles, report)
         failed, questions = oracles.compare_beer_report(
             report,
             reference,
             comparable_inputs=not problems,
             evidence=evidence,
-            archived_holds=beer_holds(report),
+            archived_holds=missing,
         )
     except (ImportError, OSError, ValueError, KeyError, TypeError, StopIteration) as error:
         return [f'independent BEER comparison unavailable: {error}'], [], {}
-    return problems + failed, questions, evidence if 'parameters' in evidence else {}
+    return problems + differ + failed, questions, evidence if 'parameters' in evidence else {}
 
 
 # A verification case whose project frees only the scale: the free flags are the user's choice,
@@ -782,8 +623,8 @@ def compare(case: str, report: dict) -> dict:
         case, report, quantities.get('n_free', {}).get('value'), failed, reconciled
     )
     for key, spec in quantities.items():
-        if key in held_keys:
-            continue  # judged with its hold above
+        if key in held_keys or f'{key} {values.get(key)} vs {spec.get("value")}' in failed:
+            continue  # judged above
         required = spec.get('kind') == 'reference'
         value = values.get(key)
         if not finite(value):
