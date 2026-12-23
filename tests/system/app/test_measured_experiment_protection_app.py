@@ -283,7 +283,9 @@ def test_app_public_actions_preserve_measured_experiment(tmp_path, route):
         )
         return
     if route.startswith('text-'):
-        assert not result['accepted'] and 'measured data were kept' in result['diagnostic']
+        assert not result['accepted'] and 'measured data were kept' in result['diagnostic'], (
+            'Cancel says that the text edit preserving the measured data was refused'
+        )
     elif route in {
         'loadData',
         'loadDataInto',
@@ -292,7 +294,9 @@ def test_app_public_actions_preserve_measured_experiment(tmp_path, route):
         'loadDatasetFolder',
         'loadSeriesOfJointFits',
     }:
-        assert not result['accepted'] and 'replaces the data' in result['diagnostic']
+        assert not result['accepted'] and 'replaces the data' in result['diagnostic'], (
+            'Loading does not replace the measurements without the affirmative answer'
+        )
     else:
         assert re.search(REFUSAL + r'|no missing data file', result['diagnostic']), (
             f'{route} must name why an ordinary measured experiment cannot be changed: {result}'
@@ -324,7 +328,7 @@ def test_app_public_type_and_text_actions_preserve_calibration(tmp_path, state, 
     run_protection_app(tmp_path, route, source, 'protected_calibration')
     result = json.loads((tmp_path / 'result.json').read_text())
     if route == 'text-clear-calibration':
-        assert not result['accepted']
+        assert not result['accepted'], 'Deleting required instrument calibration is refused'
         assert (
             '_instrument.setup_monochromator_twotheta' in result['diagnostic']
             and 'instrument file record' in result['diagnostic']
