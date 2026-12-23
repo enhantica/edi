@@ -115,6 +115,32 @@ QList<GeneratedCell> GeneratedCategory::cells() const {
     return cells;
 }
 
+namespace {
+
+// The atoms in the cell number shared positions in `cluster_id`; with no position shared it only repeats the row
+// number, so the column shows only when some position is shared.
+void hide_unshared_positions(edi::TextCategory& category) {
+    const auto at = std::find(category.names.begin(), category.names.end(), "cluster_id");
+    if (at != category.names.end()) {
+        const auto column = static_cast<std::size_t>(at - category.names.begin());
+        std::set<std::string> seen;
+        bool shared = false;
+        for (const std::vector<std::string>& row : category.rows) {
+            shared = shared || (column < row.size() && !seen.insert(row[column]).second);
+        }
+        if (!shared) {
+            category.names.erase(at);
+            for (std::vector<std::string>& row : category.rows) {
+                if (column < row.size()) {
+                    row.erase(row.begin() + static_cast<std::ptrdiff_t>(column));
+                }
+            }
+        }
+    }
+}
+
+}  // namespace
+
 void GeneratedCategory::read() {
     const QPointer<GeneratedCategory> receiver(this);
     // A value is signalled against the one last signalled, once the read is complete and only by the latest read, so
@@ -171,26 +197,8 @@ void GeneratedCategory::read() {
     const std::string id = id_.toStdString();
     edi::TextCategory category =
         source_ != nullptr && !id.empty() ? edi::text_category(source_->blockText(), id) : edi::TextCategory{};
-    // The atoms in the cell number shared positions in `cluster_id`; with no position shared it only repeats the row
-    // number, so the column shows only when some position is shared.
     if (id == "expanded_atom_site") {
-        const auto at = std::find(category.names.begin(), category.names.end(), "cluster_id");
-        if (at != category.names.end()) {
-            const auto column = static_cast<std::size_t>(at - category.names.begin());
-            std::set<std::string> seen;
-            bool shared = false;
-            for (const std::vector<std::string>& row : category.rows) {
-                shared = shared || (column < row.size() && !seen.insert(row[column]).second);
-            }
-            if (!shared) {
-                category.names.erase(at);
-                for (std::vector<std::string>& row : category.rows) {
-                    if (column < row.size()) {
-                        row.erase(row.begin() + static_cast<std::ptrdiff_t>(column));
-                    }
-                }
-            }
-        }
+        hide_unshared_positions(category);
     }
     if (id == "expanded_atom_site" && source_ != nullptr) {
         zero_coordinate_noise(category, source_->blockText());
