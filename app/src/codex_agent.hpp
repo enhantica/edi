@@ -89,6 +89,7 @@ private:
     bool process_owner_alive_=false;
     void processOwnerReleased(quint64) noexcept;
     void maybeOwnersReleased() noexcept;
+    void resetRun(); // Clears what an earlier process left: its failure, buffers, requests and counts.
     bool startWith(const QString& executable, const QString& workspace, const QProcessEnvironment* environment);
     using Limits = edi::assistant::Limits;
     QProcess* process_ = nullptr;

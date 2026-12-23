@@ -412,6 +412,14 @@ bool CodexAgent::start(const QString& executable, const QString& workspace) {
 bool CodexAgent::start(const QString& executable, const QString& workspace, const QProcessEnvironment& environment) {
     return startWith(executable, workspace, &environment);
 }
+void CodexAgent::resetRun() {
+    settleOperation();
+    failure_kind_ = FailureKind::Other;
+    failed_ = false; eof_pending_=false; exit_code_=-1; exit_detail_.clear(); incoming_.clear(); deferred_required_.clear(); optional_queued_bytes_ = 0; preempting_optional_usage_ = false; deferred_deadline_ = -1;
+    pending_.clear(); optional_usage_ids_.clear(); server_requests_.clear();
+    pending_sizes_.clear(); pending_deadlines_.clear(); server_sizes_.clear();
+    pending_bytes_ = 0; wire_bytes_ = 0; event_count_ = 0;
+}
 bool CodexAgent::startWith(const QString& executable, const QString& workspace, const QProcessEnvironment* environment) {
     if ((release_owner_ && process_owner_alive_) || process_ || retired_process_ || active_frames_ || reading_ || executable.isEmpty() || !QFileInfo(workspace).isAbsolute() || !QFileInfo(workspace).isDir())
         return false;
@@ -422,12 +430,7 @@ bool CodexAgent::startWith(const QString& executable, const QString& workspace, 
     try {
         if (generation_ == std::numeric_limits<quint64>::max()) return false;
         scope = ++generation_;
-        settleOperation();
-        failure_kind_ = FailureKind::Other;
-        failed_ = false; eof_pending_=false; exit_code_=-1; exit_detail_.clear(); incoming_.clear(); deferred_required_.clear(); optional_queued_bytes_ = 0; preempting_optional_usage_ = false; deferred_deadline_ = -1;
-        pending_.clear(); optional_usage_ids_.clear(); server_requests_.clear();
-        pending_sizes_.clear(); pending_deadlines_.clear(); server_sizes_.clear();
-        pending_bytes_ = 0; wire_bytes_ = 0; event_count_ = 0;
+        resetRun();
         auto* process = release_owner_?static_cast<QProcess*>(new Process(this,scope,release_owner_)):new QProcess(this);
         prepared = process; process_ = process;
         // Birth/barrier publish with the original process_, before any original
