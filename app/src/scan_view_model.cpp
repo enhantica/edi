@@ -728,7 +728,7 @@ void ScanViewModel::readNext() {
     if (reading_ || !started_ || (stop_ && stop_->load()) || shown_.empty()) {
         return;
     }
-    const std::vector<Unit> chosen_units = nextUnits();
+    std::vector<Unit> chosen_units = nextUnits();
     if (chosen_units.empty()) {
         return;
     }
