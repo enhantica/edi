@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-22T23:51:20Z
+# measured_utc = 2026-12-23T00:41:51Z
 #
 # Recorded from: release recovery collection without a current observer runtime
 # Recorded from: slowest of three isolated replays of the compact peak-profile gate
@@ -226,6 +226,8 @@
 # Collected tests: 352644; with a reported duration: 118059
 # Recorded from: focused serial replay of repaired powder admission and interchange gates.
 # Collected tests: 352650; with a reported duration: 118065
+# Recorded from: focused serial replay of the powder load dialog and Messages checks.
+# Collected tests: 352650; with a reported duration: 118068
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -242,8 +244,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 352391
 # inventory_cpp = 259
-# inventory_measured = 223588
-# inventory_unmeasured = 129062
+# inventory_measured = 223591
+# inventory_unmeasured = 129059
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 40374
 
@@ -908,15 +910,15 @@ UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_op
 0.650	tests/integration/app/test_measured_data_options.py::test_load_applies_regions_then_background_then_scale[regions-first]
 0.540	tests/integration/app/test_measured_data_options.py::test_load_applies_regions_then_background_then_scale[scale-first]
 0.460	tests/integration/app/test_measured_data_options.py::test_load_applies_regions_then_background_then_scale[unmasked]
-UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_options.py::test_load_dialog_confirms_an_isolated_unmeasured_point[cwl]
-UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_options.py::test_load_dialog_confirms_an_isolated_unmeasured_point[tof]
+0.350	tests/integration/app/test_measured_data_options.py::test_load_dialog_confirms_an_isolated_unmeasured_point[cwl]
+0.700	tests/integration/app/test_measured_data_options.py::test_load_dialog_confirms_an_isolated_unmeasured_point[tof]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_options.py::test_load_dialog_reports_unmeasured_regions[cwl-measured]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_options.py::test_load_dialog_reports_unmeasured_regions[cwl-mixed]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_options.py::test_load_dialog_reports_unmeasured_regions[cwl-padded]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_options.py::test_load_dialog_reports_unmeasured_regions[tof-measured]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_options.py::test_load_dialog_reports_unmeasured_regions[tof-mixed]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_measured_data_options.py::test_load_dialog_reports_unmeasured_regions[tof-padded]
-UNMEASURED:qt-host-startup-timeout	tests/integration/app/test_measured_data_options.py::test_load_message_separates_unmeasured_interval_from_a_region_replacement
+0.720	tests/integration/app/test_measured_data_options.py::test_load_message_separates_unmeasured_interval_from_a_region_replacement
 0.423	tests/integration/app/test_measured_data_options.py::test_main_tab_refuses_shared_wavelength_when_another_bank_needs_it
 0.220	tests/integration/app/test_measured_data_options.py::test_popup_refuses_xray_ratio_without_second_wavelength
 0.620	tests/integration/app/test_measured_data_options.py::test_popup_wavelength_refusal_names_the_unreachable_reflection
@@ -352927,7 +352929,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 10.317	tests/integration/app/test_legend_marks.py
 # module-cost: 16.880	tests/integration/app/test_linux_number_format.py
 # module-cost: 9.753	tests/integration/app/test_magnetic_preview.py
-# module-cost: 2.087	tests/integration/app/test_measured_data_options.py
+# module-cost: 1.977	tests/integration/app/test_measured_data_options.py
 # module-cost: 1.318	tests/integration/app/test_nexus_from_file.py
 # module-cost: 8.449	tests/integration/app/test_nexus_project_archive.py
 # module-cost: 0.959	tests/integration/app/test_online_copy_choice.py

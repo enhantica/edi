@@ -391,7 +391,7 @@ def test_load_dialog_confirms_an_isolated_unmeasured_point(options_host, mode):
 
 
 def test_load_message_separates_unmeasured_interval_from_a_region_replacement(options_host):
-    options_host.check('unmeasured_replacement_message', 'cwl-singleton')
+    options_host.check('unmeasured_replacement_message')
 
 
 @pytest.mark.parametrize('mode', ['neutron', 'tof'])

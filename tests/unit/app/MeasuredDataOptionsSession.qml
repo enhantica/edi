@@ -648,8 +648,8 @@ ExperimentWorkflowSession {
         }
     }
 
-    function check_unmeasured_replacement_message(data) {
-        check_unmeasured_regions({tag: data.tag, replace: true});
+    function check_unmeasured_replacement_message() {
+        check_unmeasured_regions({tag: "cwl-singleton", replace: true});
     }
 
     function check_unmeasured_with_regions_off_data() {
