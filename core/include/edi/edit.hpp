@@ -2528,16 +2528,21 @@ class Edit {
         });
     }
 
+    // Refuses an undo that does not hold exactly one control with what belongs to it: the related values for a
+    // `family` (profile, absorption, extinction or links), the fit result for all but the excluded regions.
+    static void require_one_control(const ExperimentControlsUndo& before,bool family) {
+        const int owners=int(before.peak.has_value())+int(before.regions.has_value())+int(before.absorption.has_value())+int(before.extinction.has_value())+
+            int(before.cutoff_fwhm.has_value())+int(before.dataset_weight.has_value())+int(before.links.has_value());
+        if(owners!=1 || family!=before.related.has_value() || (!before.regions.has_value())!=before.fit_result.has_value())
+            throw std::invalid_argument("undo: incomplete experiment-control footprint");
+    }
     static Edit restore_experiment_controls(Project& project,ExperimentControlsUndo state) {
         auto before=std::make_shared<const ExperimentControlsUndo>(std::move(state));
         return Edit(Footprint::none(), [&project,before] {
             const auto found=std::find_if(project.experiments.begin(),project.experiments.end(),[&](const auto& member){return member.get()==before->experiment;});
             if(found==project.experiments.end())throw std::invalid_argument("undo: experiment control owner is no longer in the project");
-            const int owners=int(before->peak.has_value())+int(before->regions.has_value())+int(before->absorption.has_value())+int(before->extinction.has_value())+
-                int(before->cutoff_fwhm.has_value())+int(before->dataset_weight.has_value())+int(before->links.has_value());
             const bool family=before->peak.has_value() || before->absorption.has_value() || before->extinction.has_value() || before->links.has_value();
-            if(owners!=1 || family!=before->related.has_value() || (!before->regions.has_value())!=before->fit_result.has_value())
-                throw std::invalid_argument("undo: incomplete experiment-control footprint");
+            require_one_control(*before,family);
             auto& experiment=**found;
             std::unique_ptr<detail::PreparedPeakRestore> peak;
             std::unique_ptr<detail::PreparedAbsorptionRestore> absorption;
