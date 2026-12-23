@@ -238,29 +238,43 @@ QList<FilterRow> ParameterFilterModel::shownRows() const {
     return rows;
 }
 
-void ParameterFilterModel::refresh() {
-    const QList<FilterRow> rows = shownRows();
+namespace {
 
-    // The datablocks: all, then every structure, then every experiment, in page order.
-    QStringList datablocks;
-    QList<CategoryGroup> datablock_groups;
-    datablocks.append(QString());
+// The entries of one picker: their filter keys, and what the menu shows of each.
+struct FilterEntries {
+    QStringList keys;
+    QList<CategoryGroup> groups;
+};
+
+// The datablocks: all, then every structure, then every experiment, in page order.
+FilterEntries datablock_entries(const QList<FilterRow>& rows) {
+    FilterEntries entries;
+    entries.keys.append(QString());
     const auto listed = static_cast<int>(std::count_if(rows.begin(), rows.end(), [](const FilterRow& row) { return row.listed; }));
-    datablock_groups.append(CategoryGroup{{}, tr("All datablocks (%1)").arg(listed), {}, false, listed, {}, {}});
+    entries.groups.append(CategoryGroup{{}, ParameterFilterModel::tr("All datablocks (%1)").arg(listed), {}, false, listed, {}, {}});
     for (const QString& kind : {QStringLiteral("structure"), QStringLiteral("experiment")}) {
         for (const FilterRow& row : rows) {
             const QString key = datablock_key(kind, row.block);
-            if (row.kind != kind || datablocks.contains(key)) continue;
+            if (row.kind != kind || entries.keys.contains(key)) continue;
             const auto count = std::count_if(rows.begin(), rows.end(), [&](const FilterRow& other) {
                 return other.listed && other.kind == kind && other.block == row.block;
             });
-            datablocks.append(key);
-            datablock_groups.append(CategoryGroup{key, QStringLiteral("%1 (%2)").arg(row.block).arg(count),
-                                                  kind == QLatin1String("structure") ? QStringLiteral("ed:structure")
-                                                                                     : QStringLiteral("ed:experiment"),
-                                                  false, static_cast<int>(count), kind, row.block});
+            entries.keys.append(key);
+            entries.groups.append(CategoryGroup{key, QStringLiteral("%1 (%2)").arg(row.block).arg(count),
+                                                kind == QLatin1String("structure") ? QStringLiteral("ed:structure")
+                                                                                   : QStringLiteral("ed:experiment"),
+                                                false, static_cast<int>(count), kind, row.block});
         }
     }
+    return entries;
+}
+
+}  // namespace
+
+void ParameterFilterModel::refresh() {
+    const QList<FilterRow> rows = shownRows();
+
+    auto [datablocks, datablock_groups] = datablock_entries(rows);
     if (!datablocks.contains(datablock_filter_)) {
         beginFilterChange();
         datablock_filter_.clear();
