@@ -472,16 +472,7 @@ std::optional<std::vector<std::uint16_t>> ipv6_groups(std::string_view address) 
     return groups;
 }
 
-}  // namespace
-
-bool private_address(std::string_view address) {
-    if (address.starts_with("[") && address.ends_with("]")) address = address.substr(1, address.size() - 2);
-    if (const auto zone = address.find('%'); zone != std::string_view::npos) address = address.substr(0, zone);
-    if (const auto parts = ipv4_parts(address)) return private_ipv4(*parts);
-    if (address.find(':') == std::string_view::npos) return true;  // not an address: refuse
-    const auto expanded = ipv6_groups(address);
-    if (!expanded) return true;
-    const auto& groups = *expanded;
+bool private_ipv6(const std::vector<std::uint16_t>& groups) {
     const bool zero_prefix = std::all_of(groups.begin(), groups.begin() + 5, [](auto g) { return g == 0; });
     if (zero_prefix && (groups[5] == 0xffff || groups[5] == 0)) {  // mapped or compatible IPv4, ::, ::1
         const std::array<int, 4> p{groups[6] >> 8, groups[6] & 0xff, groups[7] >> 8, groups[7] & 0xff};
@@ -492,6 +483,17 @@ bool private_address(std::string_view address) {
     if (first == 0x2001 && groups[1] == 0x0db8) return true;  // documentation
     if (first == 0x0064 && groups[1] == 0xff9b) return true;  // NAT64 can reach IPv4 private space
     return first == 0x2002;                                   // 6to4 embeds an arbitrary IPv4 address
+}
+
+}  // namespace
+
+bool private_address(std::string_view address) {
+    if (address.starts_with("[") && address.ends_with("]")) address = address.substr(1, address.size() - 2);
+    if (const auto zone = address.find('%'); zone != std::string_view::npos) address = address.substr(0, zone);
+    if (const auto parts = ipv4_parts(address)) return private_ipv4(*parts);
+    if (address.find(':') == std::string_view::npos) return true;  // not an address: refuse
+    const auto groups = ipv6_groups(address);
+    return !groups || private_ipv6(*groups);
 }
 
 std::string text_from_html(std::string_view html) {
