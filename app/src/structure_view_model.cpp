@@ -1464,7 +1464,8 @@ ParentGroupView StructureViewModel::parentGroup() const {
                              !edi::same_space_group_name(parent->name_h_m, structure_.space_group.name_h_m.value()) ||
                              parent->coord_system_code != structure_.space_group.coord_system_code.value();
         return ParentGroupView{QString::fromStdString(parent->name_h_m), QString::number(parent->it_number),
-                               QString::fromStdString(transform), differs, parent->setting == 0};
+                               QString::fromStdString(transform), differs,
+                               parent->coord_system_code == crysta::standard_setting_code(parent->it_number)};
     } catch (const std::invalid_argument&) {
         return {};
     }

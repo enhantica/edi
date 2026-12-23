@@ -2361,6 +2361,11 @@ std::vector<int> family_numbers(const MagneticDescription& magnetic) {
 
 std::string transform_to_standard(const crysta::SpaceGroup& group);
 
+// The setting a magnetic transform refers to: origin choice 2 where the group has two, as the magnetic tables take it.
+bool is_standard(const SpaceGroupSettingName& setting) {
+    return setting.coord_system_code == crysta::standard_setting_code(setting.it_number);
+}
+
 // Two setting transforms are the same setting: the same basis and the same origin within a lattice translation.
 bool same_setting(const crysta::MagneticSettingTransform& first, const crysta::MagneticSettingTransform& second) {
     for (std::size_t i = 0; i < 9; ++i) {
@@ -2436,7 +2441,7 @@ std::optional<SpaceGroupSettingName> family_setting(const MagneticDescription& m
                     } catch (const std::invalid_argument&) {
                     }
                 }
-                if (moved && setting.setting == 0) return setting;
+                if (moved && is_standard(setting)) return setting;
                 continue;
             }
             if (claimed) {
@@ -2495,7 +2500,7 @@ bool bns_transform_consistent(const MagneticDescription& magnetic) {
         // A number outside the magnetic table can still name an operators-only model.
     }
     for (const SpaceGroupSettingName& setting : space_group_settings()) {
-        if (setting.it_number != number || setting.setting != 0) continue;
+        if (setting.it_number != number || !is_standard(setting)) continue;
         try {
             const crysta::SpaceGroup claimed = crysta::space_group_in_setting(
                 crysta::space_group_from_file(setting.name_h_m, setting.coord_system_code.empty()
