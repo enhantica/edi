@@ -6669,6 +6669,108 @@ static void read_minimizer_settings(const Block& block, const std::string& where
     }
 }
 
+// The scan the analysis file `where` declares, the parameters its files share and the experiment sets.
+static void read_scan_declaration(const Block& block, const std::string& where, Project& project,
+                                  const std::map<std::string, std::string>& legacy_names,
+                                  const std::map<std::string, int>& experiment_versions) {
+    // The `_sequential_fit.*` declaration and its extract loop (crysta's parse,
+    // mirrored). Boolean tokens are strict ("true"/"false" only) — a token that silently
+    // parsed as false would run the scan in the wrong order, the iteration bound's own
+    // fail-closed rule.
+    if (const std::string* data_dir = block.find("_sequential_fit.data_dir")) {
+        // Review-1 F5: refuse an escaping spelling before it can cross into the engine.
+        validate_sequential_data_dir(*data_dir, ": " + where);
+        project.sequential_fit.data_dir = *data_dir;
+    }
+    if (const std::string* pattern = block.find("_sequential_fit.file_pattern")) {
+        project.sequential_fit.file_pattern = *pattern;
+    }
+    if (const std::string* reverse = block.find("_sequential_fit.reverse")) {
+        project.sequential_fit.reverse = strict_bool(*reverse, "_sequential_fit.reverse", where);
+    }
+    if (const std::string* parallel = block.find("_sequential_fit.parallel_fits")) {
+        std::size_t used = 0;
+        long count = 0;
+        try {
+            count = std::stol(*parallel, &used);
+        } catch (const std::exception&) {
+            used = 0;
+        }
+        if (used != parallel->size() || count < 1 || count > 1024) {
+            throw std::invalid_argument("_sequential_fit.parallel_fits is '" + *parallel +
+                                        "' (need a whole number from 1 to 1024): " + where);
+        }
+        project.sequential_fit.parallel_fits = static_cast<int>(count);
+    }
+    if (const std::string* save = block.find("_sequential_fit.save_patterns")) {
+        project.sequential_fit.save_patterns =
+            strict_bool(*save, "_sequential_fit.save_patterns", where);
+    }
+    if (const std::string* file = block.find("_sequential_fit.template_file")) {
+        project.sequential_fit.template_file = *file;
+    }
+    if (const Loop* extract = block.loop_with("_sequential_fit_extract.id")) {
+        for (const auto& row : extract->rows) {
+            SequentialExtractRule rule;
+            rule.id = loop_cell(*extract, row, "_sequential_fit_extract.id",
+                                where);
+            rule.target = loop_cell(*extract, row, "_sequential_fit_extract.target",
+                                    where);
+            rule.pattern = loop_cell(*extract, row, "_sequential_fit_extract.pattern",
+                                     where);
+            rule.required = strict_bool(loop_cell(*extract, row,
+                                                  "_sequential_fit_extract.required",
+                                                  where),
+                                        "_sequential_fit_extract.required", where);
+            project.sequential_fit.extract.push_back(rule);
+        }
+    }
+    // A series of joint fits: one file pattern per experiment, and then no `file_pattern`.
+    if (const Loop* members = block.loop_with("_sequential_fit_experiment.experiment_id")) {
+        if (block.find("_sequential_fit.file_pattern") != nullptr) {
+            throw std::invalid_argument(
+                "_sequential_fit.file_pattern and a _sequential_fit_experiment loop are both declared (a series "
+                "of joint fits takes one pattern per experiment): " +
+                where);
+        }
+        for (const auto& row : members->rows) {
+            SequentialFitExperiment member;
+            member.experiment_id = loop_cell(*members, row, "_sequential_fit_experiment.experiment_id",
+                                             where);
+            member.file_pattern = loop_cell(*members, row, "_sequential_fit_experiment.file_pattern",
+                                            where);
+            project.sequential_fit.experiments.push_back(member);
+        }
+    }
+    if (const Loop* shared = block.loop_with("_parametric_fit_shared.parameter_unique_name")) {
+        for (const auto& row : shared->rows) {
+            ParametricSharedParameter parameter;
+            parameter.parameter_unique_name = detail::current_parameter_reference(
+                legacy_names, experiment_versions,
+                loop_cell(*shared, row, "_parametric_fit_shared.parameter_unique_name", where));
+            project.sequential_fit.shared.push_back(parameter);
+        }
+    }
+    if (const Loop* sets = block.loop_with("_experiment_set.id")) {
+        for (const auto& row : sets->rows) {
+            ExperimentSet set;
+            set.id = loop_cell(*sets, row, "_experiment_set.id", where);
+            set.template_experiment_id =
+                loop_cell(*sets, row, "_experiment_set.template_experiment_id", where);
+            project.experiment_sets.push_back(set);
+        }
+    }
+    if (const Loop* members = block.loop_with("_experiment_set_member.experiment_id")) {
+        for (const auto& row : members->rows) {
+            ExperimentSetMember member;
+            member.experiment_id =
+                loop_cell(*members, row, "_experiment_set_member.experiment_id", where);
+            member.set_id = loop_cell(*members, row, "_experiment_set_member.set_id", where);
+            project.experiment_set_members.push_back(member);
+        }
+    }
+}
+
 // analysis/analysis.edi: the fit's settings, the relations and the last fit's result, onto a project whose structures
 // and experiments are read.
 static void read_analysis_file(Project& project, const fs::path& analysis_file, bool assistant_result,
@@ -6715,102 +6817,7 @@ static void read_analysis_file(Project& project, const fs::path& analysis_file, 
         throw IoError(std::string(error.what()) + ": " + analysis_file.string());
     }
     read_minimizer_settings(block, analysis_file.string(), project, warn);
-    // The `_sequential_fit.*` declaration and its extract loop (crysta's parse,
-    // mirrored). Boolean tokens are strict ("true"/"false" only) — a token that silently
-    // parsed as false would run the scan in the wrong order, the iteration bound's own
-    // fail-closed rule.
-    if (const std::string* data_dir = block.find("_sequential_fit.data_dir")) {
-        // Review-1 F5: refuse an escaping spelling before it can cross into the engine.
-        validate_sequential_data_dir(*data_dir, ": " + analysis_file.string());
-        project.sequential_fit.data_dir = *data_dir;
-    }
-    if (const std::string* pattern = block.find("_sequential_fit.file_pattern")) {
-        project.sequential_fit.file_pattern = *pattern;
-    }
-    if (const std::string* reverse = block.find("_sequential_fit.reverse")) {
-        project.sequential_fit.reverse = strict_bool(*reverse, "_sequential_fit.reverse", analysis_file.string());
-    }
-    if (const std::string* parallel = block.find("_sequential_fit.parallel_fits")) {
-        std::size_t used = 0;
-        long count = 0;
-        try {
-            count = std::stol(*parallel, &used);
-        } catch (const std::exception&) {
-            used = 0;
-        }
-        if (used != parallel->size() || count < 1 || count > 1024) {
-            throw std::invalid_argument("_sequential_fit.parallel_fits is '" + *parallel +
-                                        "' (need a whole number from 1 to 1024): " + analysis_file.string());
-        }
-        project.sequential_fit.parallel_fits = static_cast<int>(count);
-    }
-    if (const std::string* save = block.find("_sequential_fit.save_patterns")) {
-        project.sequential_fit.save_patterns =
-            strict_bool(*save, "_sequential_fit.save_patterns", analysis_file.string());
-    }
-    if (const std::string* file = block.find("_sequential_fit.template_file")) {
-        project.sequential_fit.template_file = *file;
-    }
-    if (const Loop* extract = block.loop_with("_sequential_fit_extract.id")) {
-        for (const auto& row : extract->rows) {
-            SequentialExtractRule rule;
-            rule.id = loop_cell(*extract, row, "_sequential_fit_extract.id",
-                                analysis_file.string());
-            rule.target = loop_cell(*extract, row, "_sequential_fit_extract.target",
-                                    analysis_file.string());
-            rule.pattern = loop_cell(*extract, row, "_sequential_fit_extract.pattern",
-                                     analysis_file.string());
-            rule.required = strict_bool(loop_cell(*extract, row,
-                                                  "_sequential_fit_extract.required",
-                                                  analysis_file.string()),
-                                        "_sequential_fit_extract.required", analysis_file.string());
-            project.sequential_fit.extract.push_back(rule);
-        }
-    }
-    // A series of joint fits: one file pattern per experiment, and then no `file_pattern`.
-    if (const Loop* members = block.loop_with("_sequential_fit_experiment.experiment_id")) {
-        if (block.find("_sequential_fit.file_pattern") != nullptr) {
-            throw std::invalid_argument(
-                "_sequential_fit.file_pattern and a _sequential_fit_experiment loop are both declared (a series "
-                "of joint fits takes one pattern per experiment): " +
-                analysis_file.string());
-        }
-        for (const auto& row : members->rows) {
-            SequentialFitExperiment member;
-            member.experiment_id = loop_cell(*members, row, "_sequential_fit_experiment.experiment_id",
-                                             analysis_file.string());
-            member.file_pattern = loop_cell(*members, row, "_sequential_fit_experiment.file_pattern",
-                                            analysis_file.string());
-            project.sequential_fit.experiments.push_back(member);
-        }
-    }
-    if (const Loop* shared = block.loop_with("_parametric_fit_shared.parameter_unique_name")) {
-        for (const auto& row : shared->rows) {
-            ParametricSharedParameter parameter;
-            parameter.parameter_unique_name = detail::current_parameter_reference(
-                legacy_names, experiment_versions,
-                loop_cell(*shared, row, "_parametric_fit_shared.parameter_unique_name", analysis_file.string()));
-            project.sequential_fit.shared.push_back(parameter);
-        }
-    }
-    if (const Loop* sets = block.loop_with("_experiment_set.id")) {
-        for (const auto& row : sets->rows) {
-            ExperimentSet set;
-            set.id = loop_cell(*sets, row, "_experiment_set.id", analysis_file.string());
-            set.template_experiment_id =
-                loop_cell(*sets, row, "_experiment_set.template_experiment_id", analysis_file.string());
-            project.experiment_sets.push_back(set);
-        }
-    }
-    if (const Loop* members = block.loop_with("_experiment_set_member.experiment_id")) {
-        for (const auto& row : members->rows) {
-            ExperimentSetMember member;
-            member.experiment_id =
-                loop_cell(*members, row, "_experiment_set_member.experiment_id", analysis_file.string());
-            member.set_id = loop_cell(*members, row, "_experiment_set_member.set_id", analysis_file.string());
-            project.experiment_set_members.push_back(member);
-        }
-    }
+    read_scan_declaration(block, analysis_file.string(), project, legacy_names, experiment_versions);
     if (const Loop* aliases = block.loop_with("_alias.id")) {
         for (const auto& row : aliases->rows) {
             ParameterAlias alias;
