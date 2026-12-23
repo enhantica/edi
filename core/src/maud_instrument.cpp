@@ -152,6 +152,8 @@ struct MaudBlockReader {
     void declare(const std::string& tag, std::size_t line);
     std::string owned(const std::string& tag);
     void finish_block(std::size_t end, std::string_view boundary);
+    void close_object(std::size_t i);
+    void open_object(std::size_t i);
     std::vector<MaudBlock> read();
 };
 
@@ -249,6 +251,42 @@ void MaudBlockReader::finish_block(std::size_t end, std::string_view boundary) {
     inside = false;
 }
 
+// An `#end_subordinateObject_` line.
+void MaudBlockReader::close_object(std::size_t i) {
+    close_loop();
+    close_item();
+    const std::string name = marker_rest(file, i, "#end_subordinateObject_");
+    // Legacy instrument records can end with an Instrument close after a flat device.
+    if (inside && !rooted && open.size() == instrument_depth && name == instrument_object_name) {
+        inside = false;
+        return;
+    }
+    if (open.empty() || top().name != name || name.empty()) {
+        const std::string wanted = name == instrument_object_name ? "Instrument" : "object";
+        block_error("#end_subordinateObject_" + name +
+                        (open.empty() ? " closes no open " + wanted
+                                      : " closes while the object '" + top().name + "' is open"),
+                    i);
+        return;
+    }
+    if (inside && open.size() <= instrument_depth) inside = false;
+    top().end = i;
+    open.pop_back();
+}
+
+// A `#subordinateObject_` line.
+void MaudBlockReader::open_object(std::size_t i) {
+    auto& out = block.instruments;
+    close_loop();
+    close_item();
+    std::string name = marker_rest(file, i, "#subordinateObject_");
+    if (name.empty()) block_error("#subordinateObject_ has no object name", i);
+    const auto parent = open.empty() ? std::nullopt : std::optional<std::size_t>(open.back());
+    open.push_back(block.objects.size());
+    block.objects.push_back({std::move(name), i, i, out.size(), std::nullopt, false, parent, {}});
+    if (inside) out.back().marked = true;
+}
+
 std::vector<MaudBlock> MaudBlockReader::read() {
     auto& out = block.instruments;
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
@@ -268,36 +306,11 @@ std::vector<MaudBlock> MaudBlockReader::read() {
         }
         if (skipping) continue;
         if (line_starts(file, i, "#end_subordinateObject_")) {
-            close_loop();
-            close_item();
-            const std::string name = marker_rest(file, i, "#end_subordinateObject_");
-            // Legacy instrument records can end with an Instrument close after a flat device.
-            if (inside && !rooted && open.size() == instrument_depth && name == instrument_object_name) {
-                inside = false;
-                continue;
-            }
-            if (open.empty() || top().name != name || name.empty()) {
-                const std::string wanted = name == instrument_object_name ? "Instrument" : "object";
-                block_error("#end_subordinateObject_" + name +
-                                (open.empty() ? " closes no open " + wanted
-                                              : " closes while the object '" + top().name + "' is open"),
-                            i);
-                continue;
-            }
-            if (inside && open.size() <= instrument_depth) inside = false;
-            top().end = i;
-            open.pop_back();
+            close_object(i);
             continue;
         }
         if (line_starts(file, i, "#subordinateObject_")) {
-            close_loop();
-            close_item();
-            std::string name = marker_rest(file, i, "#subordinateObject_");
-            if (name.empty()) block_error("#subordinateObject_ has no object name", i);
-            const auto parent = open.empty() ? std::nullopt : std::optional<std::size_t>(open.back());
-            open.push_back(block.objects.size());
-            block.objects.push_back({std::move(name), i, i, out.size(), std::nullopt, false, parent, {}});
-            if (inside) out.back().marked = true;
+            open_object(i);
             continue;
         }
         for (const CifToken& cif : file.line_tokens[i]) {
