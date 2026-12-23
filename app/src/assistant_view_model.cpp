@@ -9008,6 +9008,22 @@ struct AssistantViewModel::State {
         run->relation_action = action;
         widget_relation_edit_step(run); // Same original cue/model path as standalone edits.
     }
+    // Appends the constraint through its ordinary model once the shown cue is over, and settles the step.
+    void widget_constraint_commit(const std::shared_ptr<NativeWidget>& run, const QPointer<AssistantViewModel>& receiver,
+                                  const QPointer<ProjectViewModel>& target, const QPointer<ConstraintListModel>& constraintModel, qsizetype row) {
+        try {
+            if(!target || !constraintModel || !widget_relation_current(run) || run->relation_row!=row){widget_refuse(run,widget_outcome_error);return;}
+            const auto input=run->relation_input;const auto scope=run->edit_scope;
+            const auto cleanup=qScopeGuard([this,run,receiver,target,input,scope]() noexcept {try {if(target)target->finishWidgetRelations(input);if(receiver && receiver->state_.get()==this && run->edit_scope==scope){run->edit_scope=0;end_own_edit(scope);}}catch(...) {}});
+            if(!input){widget_refuse(run,widget_outcome_error);return;}
+            const auto action=input->expected;
+            const auto result=constraintModel->appendComplete(action.text,action.expression,action.enabled);
+            if(!result.published)input->outcome.published=false;
+            if(!receiver || receiver->state_.get()!=this || !widget_owned(run) || !target || !constraintModel || run->relation_input!=input)return;
+            target->finishWidgetRelations(input);if(run->edit_scope==scope){run->edit_scope=0;end_own_edit(scope);}
+            widget_relation_done(run,true,{});
+        }catch(...){if(receiver && receiver->state_.get()==this && widget_owned(run))widget_refuse(run,widget_caught());}
+    }
     void widget_constraint_step(const std::shared_ptr<NativeWidget>& run) {
         if (!widget_relation_current(run) || !widget_input) { if(widget_owned(run))widget_refuse(run, widget_outcome_error); return; }
         const auto rows=run->relation_args.value("constraints").toArray();
@@ -9031,18 +9047,7 @@ struct AssistantViewModel::State {
         if(!receiver || receiver->state_.get()!=this || !widget_owned(run) || !target || !constraintModel || !control)return;
         // The same ordinary append, after the visible cue.
         auto commit=[this,run,receiver,target,constraintModel,row] {
-            try {
-                if(!target || !constraintModel || !widget_relation_current(run) || run->relation_row!=row){widget_refuse(run,widget_outcome_error);return;}
-                const auto input=run->relation_input;const auto scope=run->edit_scope;
-                const auto cleanup=qScopeGuard([this,run,receiver,target,input,scope]() noexcept {try {if(target)target->finishWidgetRelations(input);if(receiver && receiver->state_.get()==this && run->edit_scope==scope){run->edit_scope=0;end_own_edit(scope);}}catch(...) {}});
-                if(!input){widget_refuse(run,widget_outcome_error);return;}
-                const auto action=input->expected;
-                const auto result=constraintModel->appendComplete(action.text,action.expression,action.enabled);
-                if(!result.published)input->outcome.published=false;
-                if(!receiver || receiver->state_.get()!=this || !widget_owned(run) || !target || !constraintModel || run->relation_input!=input)return;
-                target->finishWidgetRelations(input);if(run->edit_scope==scope){run->edit_scope=0;end_own_edit(scope);}
-                widget_relation_done(run,true,{});
-            }catch(...){if(receiver && receiver->state_.get()==this && widget_owned(run))widget_refuse(run,widget_caught());}
+            widget_constraint_commit(run,receiver,target,constraintModel,row);
         };
         AssistantWidgetInput::Request request;request.kind=AssistantWidgetInput::Kind::FileLoadCue;request.target=control;
         auto current=[this,run,receiver,target,constraintModel,control,row]{return receiver && receiver->state_.get()==this && target && constraintModel && control && widget_relation_current(run) && run->relation_row==row && constraintModel==target->analysis()->constraints();};
