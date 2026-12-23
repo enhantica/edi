@@ -2357,6 +2357,32 @@ void FitViewModel::ended(const edi::FitReport& given) {
     if (failure) std::rethrow_exception(failure); // Existing FitJob retains its report; no fake UI success.
 }
 
+void FitViewModel::presentUnadopted(const edi::FitReport& report, bool automatic_results, double waited) {
+    // Nothing was written: the chart goes back to what the project holds.
+    const bool unapplied = owner_.unapplied_.has_value();
+    if (unapplied) owner_.publish(true);  // the job had put its values into the project
+    if (owner_.retired_) return;
+    owner_.restorePatterns();
+    if (owner_.retired_) return;
+    if (unapplied) setProgress(QString(), QString(), tr("Fit not applied"), QStringLiteral("notApplied"));
+    else setProgress(QString(), QString(), status_text(report.status), outcome_key(report.status));
+    if (owner_.retired_) return;
+    setElapsed(duration(waited));
+    if (owner_.retired_) return;
+    sync();
+    if (owner_.retired_) return;
+    if (unapplied) {
+        owner_.syncUndoBlocked();
+        if (!owner_.retired_ && owner_.record_unsettled_.isEmpty()) emit owner_.unappliedFitChanged();
+        return;
+    }
+    // The assistant's fit has its refusal in its report, for the assistant: only the user's own fit says it here.
+    if (report.status == edi::FitStatus::ERROR && automatic_results) {
+        emit refused(QString::fromStdString(report.refusal));
+        if (owner_.retired_) return;
+    }
+}
+
 void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt) {
     // The wait ends as the results arrive: the value shown is taken now, not after they are presented.
     const double waited = static_cast<double>(clock_.elapsed()) / 1000.0;
@@ -2436,29 +2462,7 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
         if (owner_.retired_) return;
         return;
     }
-    // Nothing was written: the chart goes back to what the project holds.
-    const bool unapplied = owner_.unapplied_.has_value();
-    if (unapplied) owner_.publish(true);  // the job had put its values into the project
-    if (owner_.retired_) return;
-    owner_.restorePatterns();
-    if (owner_.retired_) return;
-    if (unapplied) setProgress(QString(), QString(), tr("Fit not applied"), QStringLiteral("notApplied"));
-    else setProgress(QString(), QString(), status_text(report.status), outcome_key(report.status));
-    if (owner_.retired_) return;
-    setElapsed(duration(waited));
-    if (owner_.retired_) return;
-    sync();
-    if (owner_.retired_) return;
-    if (unapplied) {
-        owner_.syncUndoBlocked();
-        if (!owner_.retired_ && owner_.record_unsettled_.isEmpty()) emit owner_.unappliedFitChanged();
-        return;
-    }
-    // The assistant's fit has its refusal in its report, for the assistant: only the user's own fit says it here.
-    if (report.status == edi::FitStatus::ERROR && automatic_results) {
-        emit refused(QString::fromStdString(report.refusal));
-        if (owner_.retired_) return;
-    }
+    presentUnadopted(report, automatic_results, waited);
 }
 
 void FitViewModel::setRunning(bool running) {
