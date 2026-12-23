@@ -15848,6 +15848,22 @@ struct AssistantViewModel::State {
                 usage_refresh_pending && !usage_starting && !originalTransport->optionalUsageBackpressured())usage_attempt();
         },Qt::QueuedConnection); // Recheck after the original write callback has unwound.
     }
+    void connect_transport_end(const QPointer<AssistantProvider>& originalTransport) {
+        QObject::connect(agent.get(), &AssistantProvider::outputOwnersReleased, &owner, [this,originalTransport] {
+            const QPointer<AssistantViewModel> receiver(&owner);
+            const auto resume=qScopeGuard([this,receiver]{if(!receiver || receiver->state_.get()!=this)return;
+                schedule_resume_connection();
+                if(session_account_preflight) {const auto operation=session_operation;
+                    QTimer::singleShot(0,&owner,[this,receiver,operation]{if(receiver && receiver->state_.get()==this && session_operation==operation)
+                        try{start_session_account_check();}catch(const std::exception& failure){fail_session_operation(operation,session_account_target,bounded_error(QString::fromUtf8(failure.what())));}});}
+            });
+            if(originalTransport && agent.get()==originalTransport.data())work_complete_failure();
+        });
+        QObject::connect(agent.get(), &AssistantProvider::failed, &owner, [this,originalTransport](const QString& message) {
+            if (originalTransport && agent.get() == originalTransport.data() && originalTransport->failureActive())
+                generic_fail(message, originalTransport->failureKind());
+        });
+    }
     void generic_initialize() {
         generic_stop_returned_card_text = false;  // a new connection carries no earlier Stop's notice
         generic_card_text_notice = false;  // nor another account's returned card text
@@ -15869,20 +15885,7 @@ struct AssistantViewModel::State {
         });
         const QPointer<AssistantProvider> originalTransport(agent.get());
         connect_optional_usage(originalTransport);
-        QObject::connect(agent.get(), &AssistantProvider::outputOwnersReleased, &owner, [this,originalTransport] {
-            const QPointer<AssistantViewModel> receiver(&owner);
-            const auto resume=qScopeGuard([this,receiver]{if(!receiver || receiver->state_.get()!=this)return;
-                schedule_resume_connection();
-                if(session_account_preflight) {const auto operation=session_operation;
-                    QTimer::singleShot(0,&owner,[this,receiver,operation]{if(receiver && receiver->state_.get()==this && session_operation==operation)
-                        try{start_session_account_check();}catch(const std::exception& failure){fail_session_operation(operation,session_account_target,bounded_error(QString::fromUtf8(failure.what())));}});}
-            });
-            if(originalTransport && agent.get()==originalTransport.data())work_complete_failure();
-        });
-        QObject::connect(agent.get(), &AssistantProvider::failed, &owner, [this,originalTransport](const QString& message) {
-            if (originalTransport && agent.get() == originalTransport.data() && originalTransport->failureActive())
-                generic_fail(message, originalTransport->failureKind());
-        });
+        connect_transport_end(originalTransport);
         QObject::connect(agent.get(), &AssistantProvider::response, &owner,
             [this,originalTransport](const QString& id, const QString& method, const Object& reply) {
                 auto publication = file_projection();
