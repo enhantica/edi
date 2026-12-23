@@ -1104,6 +1104,57 @@ const std::vector<double>* sized_column(const PatternSource::Column& column, con
     return column && column->size() == x.size() && !x.empty() ? column.get() : nullptr;
 }
 
+// The Bragg ticks, one series per structure and at most one tick per pixel column; returns the number of rows.
+std::size_t add_bragg_ticks(PatternPresentation& out, const PatternSource& source, const PatternView& view) {
+    std::vector<const PatternSource::Phase*> phases;
+    if (source.current) {
+        for (const PatternSource::Phase& phase : source.phases) {
+            if (phase.position) {
+                phases.push_back(&phase);
+            }
+        }
+    }
+    std::stable_sort(phases.begin(), phases.end(),
+                     [](const auto* a, const auto* b) { return a->place < b->place; });
+    const bool binned = view.columns > 0 && out.x.max > out.x.min;
+    const Columns bins{out.x.min, out.x.max, binned ? view.columns : 0};
+    for (std::size_t k = 0; k < phases.size(); ++k) {
+        const PatternSource::Phase& phase = *phases[k];
+        PatternSeries series;
+        series.kind = SeriesKind::BraggTicks;
+        series.pane = Pane::Bragg;
+        series.id = bragg_series_id(phase);
+        series.label = phase.label;
+        series.style = style_key("bragg", phase.place);
+        const double row_bottom = static_cast<double>(phases.size() - k - 1);
+        out.bragg_labels.push_back({phase.label, series.style, row_bottom + 0.5, phase.magnetic});
+        std::vector<char> taken(binned ? static_cast<std::size_t>(view.columns) : 0, 0);
+        for (std::size_t r = 0; r < phase.position->size(); ++r) {
+            const double position = (*phase.position)[r];
+            // A tick is drawn inside the view's x range or not at all, and never inside an excluded region; the
+            // reflection stays in the calculation, since its tails reach included points (edi ADR-0044).
+            if (std::isnan(position) || position < out.x.min || position > out.x.max || in_excluded(source, position)) {
+                continue;
+            }
+            if (binned) {
+                char& slot = taken[static_cast<std::size_t>(std::max(0, bins.of(position)))];
+                if (slot != 0) {
+                    continue;
+                }
+                slot = 1;
+            }
+            series.points.push_back({position, row_bottom + kTickInset});
+            series.points.push_back({position, row_bottom + 1.0 - kTickInset});
+            series.points.push_back({kNaN, kNaN});
+            series.rows.push_back(r < phase.rows.size() ? phase.rows[r] : r);
+            series.rows.push_back(kNoRow);
+            series.rows.push_back(kNoRow);
+        }
+        out.series.push_back(std::move(series));
+    }
+    return phases.size();
+}
+
 }  // namespace
 
 bool has_background(const ExperimentBase& experiment) {
@@ -1325,57 +1376,12 @@ PatternPresentation present_pattern(const PatternSource& given, const PatternVie
     });
 
     // --- the Bragg ticks: one series per structure, at most one tick per pixel column -------------
-    std::vector<const PatternSource::Phase*> phases;
-    if (source.current) {
-        for (const PatternSource::Phase& phase : source.phases) {
-            if (phase.position) {
-                phases.push_back(&phase);
-            }
-        }
-    }
-    std::stable_sort(phases.begin(), phases.end(),
-                     [](const auto* a, const auto* b) { return a->place < b->place; });
-    const bool binned = view.columns > 0 && out.x.max > out.x.min;
-    const Columns bins{out.x.min, out.x.max, binned ? view.columns : 0};
-    for (std::size_t k = 0; k < phases.size(); ++k) {
-        const PatternSource::Phase& phase = *phases[k];
-        PatternSeries series;
-        series.kind = SeriesKind::BraggTicks;
-        series.pane = Pane::Bragg;
-        series.id = bragg_series_id(phase);
-        series.label = phase.label;
-        series.style = style_key("bragg", phase.place);
-        const double row_bottom = static_cast<double>(phases.size() - k - 1);
-        out.bragg_labels.push_back({phase.label, series.style, row_bottom + 0.5, phase.magnetic});
-        std::vector<char> taken(binned ? static_cast<std::size_t>(view.columns) : 0, 0);
-        for (std::size_t r = 0; r < phase.position->size(); ++r) {
-            const double position = (*phase.position)[r];
-            // A tick is drawn inside the view's x range or not at all, and never inside an excluded region; the
-            // reflection stays in the calculation, since its tails reach included points (edi ADR-0044).
-            if (std::isnan(position) || position < out.x.min || position > out.x.max || excluded(position)) {
-                continue;
-            }
-            if (binned) {
-                char& slot = taken[static_cast<std::size_t>(std::max(0, bins.of(position)))];
-                if (slot != 0) {
-                    continue;
-                }
-                slot = 1;
-            }
-            series.points.push_back({position, row_bottom + kTickInset});
-            series.points.push_back({position, row_bottom + 1.0 - kTickInset});
-            series.points.push_back({kNaN, kNaN});
-            series.rows.push_back(r < phase.rows.size() ? phase.rows[r] : r);
-            series.rows.push_back(kNoRow);
-            series.rows.push_back(kNoRow);
-        }
-        out.series.push_back(std::move(series));
-    }
+    const std::size_t phase_rows = add_bragg_ticks(out, source, view);
 
     // --- the layout, top to bottom ------------------------------------------------------------------
     out.layout.push_back({Pane::Main, has_residual ? 0.7 : 1.0, 0.0});
-    if (!phases.empty()) {
-        out.layout.push_back({Pane::Bragg, 0.0, kBraggRowPx * static_cast<double>(phases.size())});
+    if (phase_rows != 0) {
+        out.layout.push_back({Pane::Bragg, 0.0, kBraggRowPx * static_cast<double>(phase_rows)});
     }
     if (has_residual) {
         out.layout.push_back({Pane::Residual, 0.3, 0.0});
