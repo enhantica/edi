@@ -205,19 +205,8 @@ void check_peak(const BraggPdExperiment& experiment, const std::string& name, co
     }
 }
 
-void check_experiment(const BraggPdExperiment& experiment, const Values& values) {
-    const auto name = experiment.name.value() + ": ";
-    check_pattern_kind(experiment, name);
-    if (experiment.absorption.type.value_or("none") != "none") unsupported(name + "absorption is not written to MAUD");
-    if (program_export::textured(experiment)) {
-        unsupported(name + "preferred orientation is not written to MAUD");
-    }
-    for (const OptionalParameter* correction : instrument_corrections(const_cast<BraggPdExperiment&>(experiment))) {
-        if (values.engaged(*correction)) {
-            unsupported(name + "MAUD has no place for the instrument's correction terms");
-        }
-    }
-    check_peak(experiment, name, values);
+// Refuses the sample position, wavelength and polarisation terms the analysis has no place for.
+void check_instrument(const BraggPdExperiment& experiment, const std::string& name, const Values& values) {
     const auto& instrument = experiment.instrument;
     if (values.engaged(instrument.calib_sample_transparency)) {
         unsupported(name + "sample transparency is not written to MAUD");
@@ -242,6 +231,22 @@ void check_experiment(const BraggPdExperiment& experiment, const Values& values)
         unsupported(name + "a polarised tube (polarisation K " + number(k) +
                     ") is not written to MAUD, whose tube is unpolarised: K 0.5");
     }
+}
+
+void check_experiment(const BraggPdExperiment& experiment, const Values& values) {
+    const auto name = experiment.name.value() + ": ";
+    check_pattern_kind(experiment, name);
+    if (experiment.absorption.type.value_or("none") != "none") unsupported(name + "absorption is not written to MAUD");
+    if (program_export::textured(experiment)) {
+        unsupported(name + "preferred orientation is not written to MAUD");
+    }
+    for (const OptionalParameter* correction : instrument_corrections(const_cast<BraggPdExperiment&>(experiment))) {
+        if (values.engaged(*correction)) {
+            unsupported(name + "MAUD has no place for the instrument's correction terms");
+        }
+    }
+    check_peak(experiment, name, values);
+    check_instrument(experiment, name, values);
 }
 
 // The phase's Delft crystallite size in Å and r.m.s. microstrain, from EasyDiffraction's Lorentzian 1/cos θ width
