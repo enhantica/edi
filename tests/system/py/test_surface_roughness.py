@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import warnings
+from decimal import Decimal
 
 import edi
 import gemmi
@@ -25,6 +26,11 @@ from tests.fixtures.surface_roughness.project import (
 TAG = '_surface_roughness.pitschke_a'
 RANGE = r'\[0(?:\.0+)?,\s*1(?:\.0+)?\]'
 VALUE = rf'{re.escape(TAG)}\s*=\s*(-[0-9.eE+-]+)'
+
+
+def at_written_precision(value, written):
+    recorded = Decimal(written)
+    return recorded.is_finite() and Decimal(str(value)).quantize(recorded) == recorded
 
 
 def relevant(output):
@@ -390,14 +396,14 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
     assert int(machine['iterations']) == int(deciding_row['fit_result.iterations']), (
         'The machine record reports iterations of the deciding point'
     )
-    assert float(machine['reduced_chi_square']) == pytest.approx(
-        float(deciding_row['fit_result.reduced_chi_square']), rel=1e-5, abs=1e-12
+    assert at_written_precision(
+        machine['reduced_chi_square'], deciding_row['fit_result.reduced_chi_square']
     ), 'The machine report gives the deciding fit quality'
     assert result.success == (points[terminal]['fit_result.success'] == 'True'), (
         'Edi Python still describes the last point in its point result fields'
     )
-    assert result.reduced_chi_square == pytest.approx(
-        float(points[terminal]['fit_result.reduced_chi_square']), rel=1e-5, abs=1e-12
+    assert at_written_precision(
+        result.reduced_chi_square, points[terminal]['fit_result.reduced_chi_square']
     ), 'The result quality describes that same point'
     outcome = getattr(result, 'scan_outcome', None)
     assert outcome is not None, 'Edi Python separately exposes the deciding scan outcome'
@@ -413,6 +419,6 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
     assert outcome.iterations == int(points[deciding]['fit_result.iterations']), (
         'The full deciding result includes its own iterations'
     )
-    assert outcome.reduced_chi_square == pytest.approx(
-        float(points[deciding]['fit_result.reduced_chi_square']), rel=1e-5, abs=1e-12
+    assert at_written_precision(
+        outcome.reduced_chi_square, points[deciding]['fit_result.reduced_chi_square']
     ), 'The full deciding result includes its own quality'
