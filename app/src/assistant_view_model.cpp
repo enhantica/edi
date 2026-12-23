@@ -4146,6 +4146,65 @@ struct AssistantViewModel::State {
             try { publish_context_preview(); } catch(...) {}
         }
     }
+    // Identifies the stored skill source setting, so that an unchanged one is not parsed again.
+    template <typename Invalid>
+    static void source_settings_digest(bool present, const QVariant& value, const Invalid& invalid, QByteArray& settings_digest) {
+        if(present && value.metaType().id()==QMetaType::QByteArray) {
+            const auto size=static_cast<quint64>(value.toByteArray().size());
+            if(size>Limits::context_bytes)invalid("Skill source settings exceed capacity");
+            QCryptographicHash hash(QCryptographicHash::Sha256);hash.addData(QByteArrayView("present",7));hash.addData(value.toByteArray());settings_digest=hash.result();
+        } else {
+            const auto type=value.metaType().id();
+            QCryptographicHash hash(QCryptographicHash::Sha256);hash.addData(QByteArrayView(present ? "invalid" : "absent",present ? 7 : 6));
+            if(present)hash.addData(QByteArrayView(reinterpret_cast<const char*>(&type),sizeof(type)));
+            settings_digest=hash.result();
+        }
+    }
+    // Reads the stored skill sources into rows, or takes the default ones when none are stored.
+    template <typename Invalid, typename Validated>
+    void source_settings_rows(bool present, const QVariant& value, const Invalid& invalid, const Validated& validated, QJsonArray& rows) {
+        if(present) {
+            if(value.metaType().id()!=QMetaType::QByteArray)invalid("Skill source settings are malformed");
+            const auto bytes=value.toByteArray(); // QSettings' existing shared value; no detached raw copy.
+            validated([&] {validate_skill_configuration(bytes);});
+            const auto parsed=validated([&] {return edi::assistant::detail::parse(bytes.toStdString(),Limits::context_bytes);});
+            validated([&] {edi::assistant::detail::shape(parsed,{"schema","sources"});});
+            if(validated([&]() -> decltype(auto) {return parsed.at("schema").string("skill text");})!= "edi.assistant.skill-sources/1")invalid("Skill source settings are malformed");
+            const auto& sources=validated([&]() -> decltype(auto) {return parsed.at("sources").array("skill sources");});
+            if(sources.empty() || sources.size()>Limits::models)invalid("Skill source configuration exceeds capacity");
+            // The strict AST is still live. Admit its Qt projection's exact
+            // compact representation plus decoded UTF-16 strings before
+            // the first replacement object/string/container is built.
+            quint64 projected=2;
+            for(const auto& source:sources) {
+                const auto& object=validated([&]() -> decltype(auto) {return source.object("skill source");});
+                if(object.size()>8)invalid("Skill source settings are malformed");
+                for(const auto& [key,item]:object) {
+                    if(!std::holds_alternative<bool>(item.data) && !std::holds_alternative<std::string>(item.data))invalid("Skill source settings are malformed");
+                    (void)validated([&] {return skill_utf16_units(key);});
+                    if(const auto* text=std::get_if<std::string>(&item.data))(void)validated([&] {return skill_utf16_units(*text);});
+                }
+                const auto encoded=validated([&] {return edi::json::encoded_size(source,Limits::context_bytes);});
+                if(encoded>Limits::context_bytes-projected)invalid("Skill source configuration exceeds capacity");
+                projected+=encoded+1;
+            }
+            for(const auto& source:sources) {
+                Object row;
+                for(const auto& [key,item]:source.object("skill source")) {
+                    const auto name=QString::fromStdString(key);
+                    if(const auto* boolean=std::get_if<bool>(&item.data))row.insert(name,*boolean);
+                    else row.insert(name,QString::fromStdString(item.string("skill text")));
+                }
+                rows.append(row);
+            }
+            validated([&] {validate_source_configuration(rows);});
+        } else {
+            // The absent-key default is explicit, not an error fallback.
+            (void)generic_size(skill_source_invalid_rows,Limits::context_bytes);
+            rows=skill_source_invalid_rows;
+            auto builtin=rows[0].toObject();builtin["enabled"]=true;rows[0]=builtin;
+        }
+    }
     bool load_source_preference(bool force = false) noexcept {
         const auto proof=file_projection();
         auto operation=skill_source_serial;
@@ -4189,58 +4248,9 @@ struct AssistantViewModel::State {
             QJsonArray rows;
             const bool present=settings.contains("Assistant/skillSources");
             const auto value=present ? settings.value("Assistant/skillSources") : QVariant{};
-            if(present && value.metaType().id()==QMetaType::QByteArray) {
-                const auto size=static_cast<quint64>(value.toByteArray().size());
-                if(size>Limits::context_bytes)invalid("Skill source settings exceed capacity");
-                QCryptographicHash hash(QCryptographicHash::Sha256);hash.addData(QByteArrayView("present",7));hash.addData(value.toByteArray());settings_digest=hash.result();
-            } else {
-                const auto type=value.metaType().id();
-                QCryptographicHash hash(QCryptographicHash::Sha256);hash.addData(QByteArrayView(present ? "invalid" : "absent",present ? 7 : 6));
-                if(present)hash.addData(QByteArrayView(reinterpret_cast<const char*>(&type),sizeof(type)));
-                settings_digest=hash.result();
-            }
+            source_settings_digest(present,value,invalid,settings_digest);
             if(!force && skill_source_loaded && skill_source_store==path && skill_source_settings_digest==settings_digest)return true;
-            if(present) {
-                if(value.metaType().id()!=QMetaType::QByteArray)invalid("Skill source settings are malformed");
-                const auto bytes=value.toByteArray(); // QSettings' existing shared value; no detached raw copy.
-                validated([&] {validate_skill_configuration(bytes);});
-                const auto parsed=validated([&] {return edi::assistant::detail::parse(bytes.toStdString(),Limits::context_bytes);});
-                validated([&] {edi::assistant::detail::shape(parsed,{"schema","sources"});});
-                if(validated([&]() -> decltype(auto) {return parsed.at("schema").string("skill text");})!= "edi.assistant.skill-sources/1")invalid("Skill source settings are malformed");
-                const auto& sources=validated([&]() -> decltype(auto) {return parsed.at("sources").array("skill sources");});
-                if(sources.empty() || sources.size()>Limits::models)invalid("Skill source configuration exceeds capacity");
-                // The strict AST is still live. Admit its Qt projection's exact
-                // compact representation plus decoded UTF-16 strings before
-                // the first replacement object/string/container is built.
-                quint64 projected=2;
-                for(const auto& source:sources) {
-                    const auto& object=validated([&]() -> decltype(auto) {return source.object("skill source");});
-                    if(object.size()>8)invalid("Skill source settings are malformed");
-                    for(const auto& [key,item]:object) {
-                        if(!std::holds_alternative<bool>(item.data) && !std::holds_alternative<std::string>(item.data))invalid("Skill source settings are malformed");
-                        (void)validated([&] {return skill_utf16_units(key);});
-                        if(const auto* text=std::get_if<std::string>(&item.data))(void)validated([&] {return skill_utf16_units(*text);});
-                    }
-                    const auto encoded=validated([&] {return edi::json::encoded_size(source,Limits::context_bytes);});
-                    if(encoded>Limits::context_bytes-projected)invalid("Skill source configuration exceeds capacity");
-                    projected+=encoded+1;
-                }
-                for(const auto& source:sources) {
-                    Object row;
-                    for(const auto& [key,item]:source.object("skill source")) {
-                        const auto name=QString::fromStdString(key);
-                        if(const auto* boolean=std::get_if<bool>(&item.data))row.insert(name,*boolean);
-                        else row.insert(name,QString::fromStdString(item.string("skill text")));
-                    }
-                    rows.append(row);
-                }
-                validated([&] {validate_source_configuration(rows);});
-            } else {
-                // The absent-key default is explicit, not an error fallback.
-                (void)generic_size(skill_source_invalid_rows,Limits::context_bytes);
-                rows=skill_source_invalid_rows;
-                auto builtin=rows[0].toObject();builtin["enabled"]=true;rows[0]=builtin;
-            }
+            source_settings_rows(present,value,invalid,validated,rows);
             if(!proof.input_current() || skill_source_serial!=operation || settings_file_path()!=path)return false;
             if(skill_source_valid && skill_source_store==path && skill_source_rows==rows){
                 skill_source_settings_digest=std::move(settings_digest);skill_source_file_marker=marker;skill_source_loaded=true;return true;
@@ -8628,6 +8638,44 @@ struct AssistantViewModel::State {
             try { widget_background_next(run); } catch (...) { if (widget_owned(run)) widget_refuse(run, widget_caught()); }
         });
     }
+    // After the shown input on a background row: makes the edit where the input itself did not, and settles the step.
+    void widget_background_answered(const std::shared_ptr<NativeWidget>& run, bool parameter_input, bool row_text, const QPointer<QQuickItem>& original,
+                                    int step, bool delivered, const QString& message, ControlCause cause) {
+        if(!widget_owned(run))return;
+        if(run->receiver && run->receiver->state_.get()==this && run->background_step==step)control_failure(run, delivered ? ControlCause::None : cause);
+        try {
+            if(delivered && parameter_input) {
+                widget_popup_route(run,original,false,[this,run,original,step] {
+                    widget_apply_parameter(run,false);
+                    parameter_popup_close(run);
+                    if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run) || run->background_step!=step)return;
+                    widget_background_done(run,true,{});
+                });
+                return;
+            }
+            if(delivered && row_text) {
+                if(!original || !widget_background_current(run) || run->background_step!=step || !widget_background_member_current(run)) {widget_refuse(run,widget_outcome_error);return;}
+                const auto receiver=run->receiver;
+                const auto cleanup=qScopeGuard([this,run,receiver] {
+                    if(run->project)run->project->finishWidgetBackground(run->background_input);
+                    if(receiver && receiver->state_.get()==this && run->edit_scope){const auto scope=run->edit_scope;run->edit_scope=0;end_own_edit(scope);}
+                });
+                widget_commit_ready(run);
+                if(!receiver || receiver->state_.get()!=this || !widget_owned(run) || !original || !widget_background_current(run) || !widget_background_member_current(run))return;
+                const auto* point=widget_background_point(run);
+                const auto& rows=run->background_experiment->background;
+                const auto at=std::find_if(rows.begin(),rows.end(),[&](const auto& row){return row.get()==point;});
+                const QPointer<ExperimentViewModel> view(run->project->currentExperiment());
+                if(!point || at==rows.end() || !view || view->experiment()!=run->background_experiment)throw std::runtime_error("The original background row retired");
+                const auto index=static_cast<int>(std::distance(rows.begin(),at));
+                if(step==1)view->background()->setId(index,QString::fromStdString(run->background_request.id));
+                else if(step==2)view->background()->setPosition(index,run->background_request.position);
+                else throw std::runtime_error("No original background text action is prepared");
+            }
+            if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run))return;
+            widget_background_done(run,delivered,message);
+        }catch(...){if(widget_owned(run))widget_refuse(run,widget_caught());}
+    }
     void widget_background_request(const std::shared_ptr<NativeWidget>& run, QQuickItem* target,
                                    AssistantWidgetInput::Kind kind, const QString& text) {
         const QPointer<QQuickItem> original(target); const auto step = run->background_step;
@@ -8649,40 +8697,7 @@ struct AssistantViewModel::State {
             if(run->edit_scope && run->receiver){end_own_edit(run->edit_scope);run->edit_scope=0;}
         };
         auto captured_completed=[this,run,parameter_input,row_text,original,step](bool delivered,const QString& message, ControlCause cause) {
-            if(!widget_owned(run))return;
-            if(run->receiver && run->receiver->state_.get()==this && run->background_step==step)control_failure(run, delivered ? ControlCause::None : cause);
-            try {
-                if(delivered && parameter_input) {
-                    widget_popup_route(run,original,false,[this,run,original,step] {
-                        widget_apply_parameter(run,false);
-                        parameter_popup_close(run);
-                        if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run) || run->background_step!=step)return;
-                        widget_background_done(run,true,{});
-                    });
-                    return;
-                }
-                if(delivered && row_text) {
-                    if(!original || !widget_background_current(run) || run->background_step!=step || !widget_background_member_current(run)) {widget_refuse(run,widget_outcome_error);return;}
-                    const auto receiver=run->receiver;
-                    const auto cleanup=qScopeGuard([this,run,receiver] {
-                        if(run->project)run->project->finishWidgetBackground(run->background_input);
-                        if(receiver && receiver->state_.get()==this && run->edit_scope){const auto scope=run->edit_scope;run->edit_scope=0;end_own_edit(scope);}
-                    });
-                    widget_commit_ready(run);
-                    if(!receiver || receiver->state_.get()!=this || !widget_owned(run) || !original || !widget_background_current(run) || !widget_background_member_current(run))return;
-                    const auto* point=widget_background_point(run);
-                    const auto& rows=run->background_experiment->background;
-                    const auto at=std::find_if(rows.begin(),rows.end(),[&](const auto& row){return row.get()==point;});
-                    const QPointer<ExperimentViewModel> view(run->project->currentExperiment());
-                    if(!point || at==rows.end() || !view || view->experiment()!=run->background_experiment)throw std::runtime_error("The original background row retired");
-                    const auto index=static_cast<int>(std::distance(rows.begin(),at));
-                    if(step==1)view->background()->setId(index,QString::fromStdString(run->background_request.id));
-                    else if(step==2)view->background()->setPosition(index,run->background_request.position);
-                    else throw std::runtime_error("No original background text action is prepared");
-                }
-                if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run))return;
-                widget_background_done(run,delivered,message);
-            }catch(...){if(widget_owned(run))widget_refuse(run,widget_caught());}
+            widget_background_answered(run,parameter_input,row_text,original,step,delivered,message,cause);
         };
         run->background_input.reset();run->input.reset();
 
@@ -9008,6 +9023,22 @@ struct AssistantViewModel::State {
         run->relation_action = action;
         widget_relation_edit_step(run); // Same original cue/model path as standalone edits.
     }
+    // Appends the constraint through its ordinary model once the shown cue is over, and settles the step.
+    void widget_constraint_commit(const std::shared_ptr<NativeWidget>& run, const QPointer<AssistantViewModel>& receiver,
+                                  const QPointer<ProjectViewModel>& target, const QPointer<ConstraintListModel>& constraintModel, qsizetype row) {
+        try {
+            if(!target || !constraintModel || !widget_relation_current(run) || run->relation_row!=row){widget_refuse(run,widget_outcome_error);return;}
+            const auto input=run->relation_input;const auto scope=run->edit_scope;
+            const auto cleanup=qScopeGuard([this,run,receiver,target,input,scope]() noexcept {try {if(target)target->finishWidgetRelations(input);if(receiver && receiver->state_.get()==this && run->edit_scope==scope){run->edit_scope=0;end_own_edit(scope);}}catch(...) {}});
+            if(!input){widget_refuse(run,widget_outcome_error);return;}
+            const auto action=input->expected;
+            const auto result=constraintModel->appendComplete(action.text,action.expression,action.enabled);
+            if(!result.published)input->outcome.published=false;
+            if(!receiver || receiver->state_.get()!=this || !widget_owned(run) || !target || !constraintModel || run->relation_input!=input)return;
+            target->finishWidgetRelations(input);if(run->edit_scope==scope){run->edit_scope=0;end_own_edit(scope);}
+            widget_relation_done(run,true,{});
+        }catch(...){if(receiver && receiver->state_.get()==this && widget_owned(run))widget_refuse(run,widget_caught());}
+    }
     void widget_constraint_step(const std::shared_ptr<NativeWidget>& run) {
         if (!widget_relation_current(run) || !widget_input) { if(widget_owned(run))widget_refuse(run, widget_outcome_error); return; }
         const auto rows=run->relation_args.value("constraints").toArray();
@@ -9031,18 +9062,7 @@ struct AssistantViewModel::State {
         if(!receiver || receiver->state_.get()!=this || !widget_owned(run) || !target || !constraintModel || !control)return;
         // The same ordinary append, after the visible cue.
         auto commit=[this,run,receiver,target,constraintModel,row] {
-            try {
-                if(!target || !constraintModel || !widget_relation_current(run) || run->relation_row!=row){widget_refuse(run,widget_outcome_error);return;}
-                const auto input=run->relation_input;const auto scope=run->edit_scope;
-                const auto cleanup=qScopeGuard([this,run,receiver,target,input,scope]() noexcept {try {if(target)target->finishWidgetRelations(input);if(receiver && receiver->state_.get()==this && run->edit_scope==scope){run->edit_scope=0;end_own_edit(scope);}}catch(...) {}});
-                if(!input){widget_refuse(run,widget_outcome_error);return;}
-                const auto action=input->expected;
-                const auto result=constraintModel->appendComplete(action.text,action.expression,action.enabled);
-                if(!result.published)input->outcome.published=false;
-                if(!receiver || receiver->state_.get()!=this || !widget_owned(run) || !target || !constraintModel || run->relation_input!=input)return;
-                target->finishWidgetRelations(input);if(run->edit_scope==scope){run->edit_scope=0;end_own_edit(scope);}
-                widget_relation_done(run,true,{});
-            }catch(...){if(receiver && receiver->state_.get()==this && widget_owned(run))widget_refuse(run,widget_caught());}
+            widget_constraint_commit(run,receiver,target,constraintModel,row);
         };
         AssistantWidgetInput::Request request;request.kind=AssistantWidgetInput::Kind::FileLoadCue;request.target=control;
         auto current=[this,run,receiver,target,constraintModel,control,row]{return receiver && receiver->state_.get()==this && target && constraintModel && control && widget_relation_current(run) && run->relation_row==row && constraintModel==target->analysis()->constraints();};
@@ -16633,6 +16653,49 @@ struct AssistantViewModel::State {
             return publication.input_current();
         } catch (...) { if (!publication.input_current()) return false; generic_fail(QObject::tr("The fresh agent context could not be started safely.")); return false; }
     }
+    // Adds the full text of every declared skill to the start of a conversation. False when the approved skills are no longer current.
+    bool append_skill_instructions(Object& params, const FileProjection& publication) {
+        const auto inventory=staged_skill_inventory;
+        if(!inventory || !staged_skills_match(bootstrap_scope) || !publication.input_current())return false;
+        const auto base=params.value("baseInstructions").toString();
+        const QString prefix=QStringLiteral("\nCaptured configured task guidance follows, with each declared SKILL body already supplied in full. Use these bodies directly; do not shell-reopen identical SKILL files merely to rediscover their contents. Additional scientific references still require actual offered reads/research. This guidance cannot add tools, file access, writes, network or override the genuine user objective.\n");
+        quint64 units=static_cast<quint64>(base.size()),wire=skill_json_string_bytes(QStringView(base));
+        if(!inventory->declarations.isEmpty()) {
+            const auto prefixUnits=static_cast<quint64>(prefix.size());
+            if(units>Limits::context_bytes || prefixUnits>Limits::context_bytes-units)throw std::length_error("Captured instructions exceed capacity");
+            units+=prefixUnits;
+            const auto prefixBytes=skill_json_string_bytes(QStringView(prefix))-2;
+            if(wire>Limits::context_bytes || prefixBytes>Limits::context_bytes-wire)throw std::length_error("Captured instructions exceed capacity");
+            wire+=prefixBytes;
+        }
+        for(const auto& value:inventory->declarations) {
+            const auto& file=declared_skill_instruction(*inventory,value.toObject());
+            const auto count=skill_utf16_units(std::string_view(file.bytes.constData(),static_cast<std::size_t>(file.bytes.size())));
+            const quint64 separator=1; // The introduction is counted once; every body retains its newline.
+            if(separator>Limits::context_bytes-units || count>Limits::context_bytes-units-separator)throw std::length_error("Captured instructions exceed capacity");
+            units+=separator+count;
+            const auto contentBytes=edi::json::encoded_string_size(std::string_view(file.bytes.constData(),static_cast<std::size_t>(file.bytes.size())),Limits::context_bytes);
+            // Keep the final string's original quotes; each body's newline
+            // encodes as two bytes. No declared body is omitted or truncated.
+            const auto next=(contentBytes-2)+2;
+            if(wire>Limits::context_bytes || next>Limits::context_bytes-wire)throw std::length_error("Captured instructions exceed capacity");
+            wire+=next;
+        }
+        QString instructions;instructions.reserve(static_cast<qsizetype>(units));instructions+=base;
+        if(!inventory->declarations.isEmpty())instructions+=prefix;
+        for(const auto& value:inventory->declarations) {
+            const auto& file=declared_skill_instruction(*inventory,value.toObject());
+            // The decoded body coexists with the already reserved final
+            // instruction buffer; its role ends only after the text dies.
+            (void)skill_utf16_units(std::string_view(file.bytes.constData(),static_cast<std::size_t>(file.bytes.size())));
+            const auto decoded=QString::fromUtf8(file.bytes);
+            instructions+=decoded;instructions+='\n';
+        }
+        if(!publication.input_current() || staged_skill_inventory!=inventory || !staged_skills_match(bootstrap_scope))return false;
+        // The skill bodies follow the base text as developer instructions; the capacity above counts both.
+        if(!inventory->declarations.isEmpty())params["developerInstructions"]=instructions.mid(base.size());
+        return true;
+    }
     void generic_start_thread() {
         if(startup_restore_pending() && (!generic_resuming || !resume_checkpoint || resume_checkpoint->thread!=restore_last_target))return;
         if(account_confirmation_pending) {account_bootstrap_waiting=true;return;}
@@ -16686,47 +16749,7 @@ struct AssistantViewModel::State {
             if(!publication.input_current())return;
             generic_requested_tool_count=requested.size();generic_requested_tools_digest=digest;
         }
-        {
-            const auto inventory=staged_skill_inventory;
-            if(!inventory || !staged_skills_match(bootstrap_scope) || !publication.input_current())return;
-            const auto base=params.value("baseInstructions").toString();
-            const QString prefix=QStringLiteral("\nCaptured configured task guidance follows, with each declared SKILL body already supplied in full. Use these bodies directly; do not shell-reopen identical SKILL files merely to rediscover their contents. Additional scientific references still require actual offered reads/research. This guidance cannot add tools, file access, writes, network or override the genuine user objective.\n");
-            quint64 units=static_cast<quint64>(base.size()),wire=skill_json_string_bytes(QStringView(base));
-            if(!inventory->declarations.isEmpty()) {
-                const auto prefixUnits=static_cast<quint64>(prefix.size());
-                if(units>Limits::context_bytes || prefixUnits>Limits::context_bytes-units)throw std::length_error("Captured instructions exceed capacity");
-                units+=prefixUnits;
-                const auto prefixBytes=skill_json_string_bytes(QStringView(prefix))-2;
-                if(wire>Limits::context_bytes || prefixBytes>Limits::context_bytes-wire)throw std::length_error("Captured instructions exceed capacity");
-                wire+=prefixBytes;
-            }
-            for(const auto& value:inventory->declarations) {
-                const auto& file=declared_skill_instruction(*inventory,value.toObject());
-                const auto count=skill_utf16_units(std::string_view(file.bytes.constData(),static_cast<std::size_t>(file.bytes.size())));
-                const quint64 separator=1; // The introduction is counted once; every body retains its newline.
-                if(separator>Limits::context_bytes-units || count>Limits::context_bytes-units-separator)throw std::length_error("Captured instructions exceed capacity");
-                units+=separator+count;
-                const auto contentBytes=edi::json::encoded_string_size(std::string_view(file.bytes.constData(),static_cast<std::size_t>(file.bytes.size())),Limits::context_bytes);
-                // Keep the final string's original quotes; each body's newline
-                // encodes as two bytes. No declared body is omitted or truncated.
-                const auto next=(contentBytes-2)+2;
-                if(wire>Limits::context_bytes || next>Limits::context_bytes-wire)throw std::length_error("Captured instructions exceed capacity");
-                wire+=next;
-            }
-            QString instructions;instructions.reserve(static_cast<qsizetype>(units));instructions+=base;
-            if(!inventory->declarations.isEmpty())instructions+=prefix;
-            for(const auto& value:inventory->declarations) {
-                const auto& file=declared_skill_instruction(*inventory,value.toObject());
-                // The decoded body coexists with the already reserved final
-                // instruction buffer; its role ends only after the text dies.
-                (void)skill_utf16_units(std::string_view(file.bytes.constData(),static_cast<std::size_t>(file.bytes.size())));
-                const auto decoded=QString::fromUtf8(file.bytes);
-                instructions+=decoded;instructions+='\n';
-            }
-            if(!publication.input_current() || staged_skill_inventory!=inventory || !staged_skills_match(bootstrap_scope))return;
-            // The skill bodies follow the base text as developer instructions; the capacity above counts both.
-            if(!inventory->declarations.isEmpty())params["developerInstructions"]=instructions.mid(base.size());
-        }
+        if(!append_skill_instructions(params,publication))return;
         if (!model.isEmpty()) params["model"] = model;
         if(generic_resuming) {
             if(!resume_identity_current() || !resume_checkpoint)throw std::runtime_error("The original session recovery identity changed");
@@ -19520,6 +19543,66 @@ struct AssistantViewModel::State {
         QObject::connect(&owner, &AssistantViewModel::sessionsChanged, &owner, [this] { publish_related_properties(1); });
         QObject::connect(&owner, &AssistantViewModel::cachedHistoryChanged, &owner, [this] { publish_related_properties(2); });
     }
+#ifndef __EMSCRIPTEN__
+    // Ends a question, a visible action or its showing state when what it belonged to is gone. False when the caller must stop.
+    template <typename Current>
+    bool notify_actions(const Current& current) {
+        reconcile_action_mode();
+        if(!generic_question_id.isEmpty() && (!generic_question_proof.input_current() ||
+            (generic_question_had_window && (!generic_question_window || generic_question_window!=action_window)))) {
+            if(!generic_retire_question() || !current())return false;
+        }
+        if (native_widget && !question.isEmpty()) {
+            const auto run = native_widget;
+            widget_refuse(run, QObject::tr("The visible action was interrupted by a question; inspect its actual outcome"));
+            if (!current()) return false;
+        }
+        if (showing_actions && (!show_actions || !generic_busy || generic_revoke_pending || generic_clear_pending ||
+            generic_context_pending || !generic_authenticated || generic_retiring || !question.isEmpty())) {
+            widget_showing(false); // One terminal/question restoration; never per successful tool.
+            if (!current()) return false;
+        }
+        return true;
+    }
+#endif
+    // Announces the context properties, the costly ones only while something listens. False when the caller must stop.
+    template <typename Property>
+    bool notify_context(const FileProjection& projection, const Property& property) {
+        // The context text, and the consent identity made from it, serialise the whole project. Their readers ask
+        // for them when they need them, so they are worked out here only while something listens for a change (an
+        // open connection dialog, a send waiting for consent): a closed panel costs nothing per change (ADR-0102
+        // rule 1).
+        const auto listened = [&](void (AssistantViewModel::*signal)()) {
+            return projection.receiver->isSignalConnected(QMetaMethod::fromSignal(signal));
+        };
+        const bool preview_listened = listened(&AssistantViewModel::contextPreviewChanged);
+        const bool context_listened = preview_listened || listened(&AssistantViewModel::contextConsentIdentityChanged)
+                                      || listened(&AssistantViewModel::contextConsentRequiredChanged)
+                                      || listened(&AssistantViewModel::contextApprovalBlockedChanged);
+        if (preview_listened
+            && !property("contextPreview", &AssistantViewModel::contextPreview, &AssistantViewModel::contextPreviewChanged)) return false;
+        if (!property("draftAdmissionReady", &AssistantViewModel::draftAdmissionReady, &AssistantViewModel::draftAdmissionReadyChanged)) return false;
+        if (context_listened) {
+            if (!property("contextConsentIdentity", &AssistantViewModel::contextConsentIdentity, &AssistantViewModel::contextConsentIdentityChanged, true)) return false;
+            if (!property("contextConsentRequired", &AssistantViewModel::contextConsentRequired, &AssistantViewModel::contextConsentRequiredChanged, true)) return false;
+            if (!property("contextApprovalBlocked", &AssistantViewModel::contextApprovalBlocked, &AssistantViewModel::contextApprovalBlockedChanged, true)) return false;
+        }
+        return true;
+    }
+    // Announces the properties of the skill sources and of the saved conversations. False when the caller must stop.
+    template <typename Property>
+    bool notify_sources_and_sessions(const Property& property) {
+        if (!property("skillSourceRevision", &AssistantViewModel::skillSourceRevision, &AssistantViewModel::skillSourceRevisionChanged)) return false;
+        if (!property("skillSourceError", &AssistantViewModel::skillSourceError, &AssistantViewModel::skillSourceErrorChanged)) return false;
+        if (!property("skillSourceImporting", &AssistantViewModel::skillSourceImporting, &AssistantViewModel::skillSourceImportingChanged)) return false;
+        if (!property("sessionsLoading", &AssistantViewModel::sessionsLoading, &AssistantViewModel::sessionsLoadingChanged)) return false;
+        if (!property("sessionsHaveMore", &AssistantViewModel::sessionsHaveMore, &AssistantViewModel::sessionsHaveMoreChanged)) return false;
+        if (!property("sessionsError", &AssistantViewModel::sessionsError, &AssistantViewModel::sessionsErrorChanged)) return false;
+        if (!property("sessionSelection", &AssistantViewModel::sessionSelection, &AssistantViewModel::sessionSelectionChanged)) return false;
+        if (!property("cachedHistoryClearing", &AssistantViewModel::cachedHistoryClearing, &AssistantViewModel::cachedHistoryClearingChanged)) return false;
+        if (!property("cachedHistoryError", &AssistantViewModel::cachedHistoryError, &AssistantViewModel::cachedHistoryErrorChanged)) return false;
+        return true;
+    }
     void notify() {
         // The trial lock holds while the assistant works a turn (FitViewModel::trialOpen).
 #ifndef __EMSCRIPTEN__
@@ -19541,21 +19624,7 @@ struct AssistantViewModel::State {
         if (!current()) return;
         try {
 #ifndef __EMSCRIPTEN__
-            reconcile_action_mode();
-            if(!generic_question_id.isEmpty() && (!generic_question_proof.input_current() ||
-                (generic_question_had_window && (!generic_question_window || generic_question_window!=action_window)))) {
-                if(!generic_retire_question() || !current())return;
-            }
-            if (native_widget && !question.isEmpty()) {
-                const auto run = native_widget;
-                widget_refuse(run, QObject::tr("The visible action was interrupted by a question; inspect its actual outcome"));
-                if (!current()) return;
-            }
-            if (showing_actions && (!show_actions || !generic_busy || generic_revoke_pending || generic_clear_pending ||
-                generic_context_pending || !generic_authenticated || generic_retiring || !question.isEmpty())) {
-                widget_showing(false); // One terminal/question restoration; never per successful tool.
-                if (!current()) return;
-            }
+            if (!notify_actions(current)) return;
 #endif
 #ifndef __EMSCRIPTEN__
             // Pending protocol/UI continuations cannot acknowledge a failed archive
@@ -19595,34 +19664,8 @@ struct AssistantViewModel::State {
             if (!property("canCancel", &AssistantViewModel::canCancel, &AssistantViewModel::canCancelChanged)) return;
             if (!property("lastError", &AssistantViewModel::lastError, &AssistantViewModel::lastErrorChanged)) return;
             if (!property("signInDetails", &AssistantViewModel::signInDetails, &AssistantViewModel::signInDetailsChanged)) return;
-            // The context text, and the consent identity made from it, serialise the whole project. Their readers ask
-            // for them when they need them, so they are worked out here only while something listens for a change (an
-            // open connection dialog, a send waiting for consent): a closed panel costs nothing per change (ADR-0102
-            // rule 1).
-            const auto listened = [&](void (AssistantViewModel::*signal)()) {
-                return projection.receiver->isSignalConnected(QMetaMethod::fromSignal(signal));
-            };
-            const bool preview_listened = listened(&AssistantViewModel::contextPreviewChanged);
-            const bool context_listened = preview_listened || listened(&AssistantViewModel::contextConsentIdentityChanged)
-                                          || listened(&AssistantViewModel::contextConsentRequiredChanged)
-                                          || listened(&AssistantViewModel::contextApprovalBlockedChanged);
-            if (preview_listened
-                && !property("contextPreview", &AssistantViewModel::contextPreview, &AssistantViewModel::contextPreviewChanged)) return;
-            if (!property("draftAdmissionReady", &AssistantViewModel::draftAdmissionReady, &AssistantViewModel::draftAdmissionReadyChanged)) return;
-            if (context_listened) {
-                if (!property("contextConsentIdentity", &AssistantViewModel::contextConsentIdentity, &AssistantViewModel::contextConsentIdentityChanged, true)) return;
-                if (!property("contextConsentRequired", &AssistantViewModel::contextConsentRequired, &AssistantViewModel::contextConsentRequiredChanged, true)) return;
-                if (!property("contextApprovalBlocked", &AssistantViewModel::contextApprovalBlocked, &AssistantViewModel::contextApprovalBlockedChanged, true)) return;
-            }
-            if (!property("skillSourceRevision", &AssistantViewModel::skillSourceRevision, &AssistantViewModel::skillSourceRevisionChanged)) return;
-            if (!property("skillSourceError", &AssistantViewModel::skillSourceError, &AssistantViewModel::skillSourceErrorChanged)) return;
-            if (!property("skillSourceImporting", &AssistantViewModel::skillSourceImporting, &AssistantViewModel::skillSourceImportingChanged)) return;
-            if (!property("sessionsLoading", &AssistantViewModel::sessionsLoading, &AssistantViewModel::sessionsLoadingChanged)) return;
-            if (!property("sessionsHaveMore", &AssistantViewModel::sessionsHaveMore, &AssistantViewModel::sessionsHaveMoreChanged)) return;
-            if (!property("sessionsError", &AssistantViewModel::sessionsError, &AssistantViewModel::sessionsErrorChanged)) return;
-            if (!property("sessionSelection", &AssistantViewModel::sessionSelection, &AssistantViewModel::sessionSelectionChanged)) return;
-            if (!property("cachedHistoryClearing", &AssistantViewModel::cachedHistoryClearing, &AssistantViewModel::cachedHistoryClearingChanged)) return;
-            if (!property("cachedHistoryError", &AssistantViewModel::cachedHistoryError, &AssistantViewModel::cachedHistoryErrorChanged)) return;
+            if (!notify_context(projection, property)) return;
+            if (!notify_sources_and_sessions(property)) return;
         } catch (...) {
             if (current()) throw; // Never unwind into an old caller after deletion/rebind.
         }
@@ -19660,12 +19703,65 @@ struct AssistantViewModel::State {
         retentions.clear(); failure_slot.reset();
         if(history_archive)history_archive->closeOwner(); // Accepted latest still drains without this VM.
     }
+    // One tick of the timer: takes the controller's news, brings the shown rows up to date and publishes the state.
+    void poll_and_sync() {
+        QElapsedTimer elapsed;
+        const bool observeElapsed=lcAssistantElapsed().isDebugEnabled();
+        if(observeElapsed)elapsed.start();
+        const auto elapsedObservation=qScopeGuard([&elapsed,observeElapsed]() noexcept {
+            if(observeElapsed)try { qCDebug(lcAssistantElapsed).nospace() << "stage=poll_sync elapsed_ns=" << elapsed.nsecsElapsed(); } catch(...) {}
+        });
+        // While a slider is held the context waits for the release (the owner, 2026-11-04).
+        if (project && project->adjusting()) return;
+        auto projection = file_projection();
+        try {
+            if (controller) controller->poll();
+            if (!projection.current()) return;
+            if (render_dirty) {
+                if (!refresh_file_presentation(projection)) return;
+                messages.assign(history);
+                if (!projection.current()) return;
+                render_dirty = false;
+            }
+            if (selected_rows_dirty && !flush_selected_rows(projection)) return;
+            if (!projection.current()) return;
+            // While a fit runs the project changes with every followed point: its context is made again at most
+            // once a second, and on the first tick after the run ends, so the panel ends on the final state.
+            if (project && project->fit() && project->fit()->running()) {
+                if (fit_sync_clock.isValid() && fit_sync_clock.elapsed() < 1000) return;
+                fit_sync_clock.start();
+            } else {
+                fit_sync_clock.invalidate();
+            }
+            sync();
+        } catch (...) { if (projection.current()) { error = storage_error; render_dirty = true; } }
+    }
     explicit State(AssistantViewModel& vm, AssistantWorkReportOptions options) : owner(vm),work_reports(options,&vm) { initialize_reports(options); initialize(); }
 #ifndef __EMSCRIPTEN__
     State(AssistantViewModel& vm, edi::assistant::native::NativeDependencies dependencies, AssistantWorkReportOptions options) : owner(vm),work_reports(options,&vm) {
         initialize_reports(options);
         edi::assistant::native::validate_dependencies(dependencies);
         initialize(std::move(dependencies));
+    }
+    // Reads which conversation was open last, and opens it again once the assistant is ready.
+    void restore_last_when_ready(const QPointer<AssistantViewModel>& receiver) {
+        if(generic_mode) {
+            try {
+                restore_last_target=session_associations().value("last").toString();restore_last_metadata_unavailable=false;
+                startup_restore_observation={{"settings_read","available"},{"settings_target",restore_last_target},
+                    {"history_owner_at_read",history_session},{"displayed_rows_at_read",messages.count()}};
+            }catch(const std::exception& failure){
+                restore_last_metadata_unavailable=true;sessions_error=bounded_error(QString::fromUtf8(failure.what()));
+                startup_restore_observation={{"settings_read","unavailable"}};
+            }
+            const auto whenReady=[this,receiver] {
+                if(receiver && receiver->state_.get()==this && restore_last_requested && !restore_last_attempted)
+                    receiver->restoreLastSession();
+            };
+            QObject::connect(&owner,&AssistantViewModel::stateChanged,&owner,whenReady,Qt::QueuedConnection);
+            QObject::connect(&owner,&AssistantViewModel::canCancelChanged,&owner,whenReady,Qt::QueuedConnection);
+            QObject::connect(&owner,&AssistantViewModel::draftAdmissionReadyChanged,&owner,whenReady,Qt::QueuedConnection);
+        }
     }
     void initialize(std::optional<edi::assistant::native::NativeDependencies> dependencies = {}) {
 #else
@@ -19764,55 +19860,10 @@ struct AssistantViewModel::State {
 #endif
         timer.setInterval(200);
         QObject::connect(&timer, &QTimer::timeout, &owner, [this] {
-            QElapsedTimer elapsed;
-            const bool observeElapsed=lcAssistantElapsed().isDebugEnabled();
-            if(observeElapsed)elapsed.start();
-            const auto elapsedObservation=qScopeGuard([&elapsed,observeElapsed]() noexcept {
-                if(observeElapsed)try { qCDebug(lcAssistantElapsed).nospace() << "stage=poll_sync elapsed_ns=" << elapsed.nsecsElapsed(); } catch(...) {}
-            });
-            // While a slider is held the context waits for the release (the owner, 2026-11-04).
-            if (project && project->adjusting()) return;
-            auto projection = file_projection();
-            try {
-                if (controller) controller->poll();
-                if (!projection.current()) return;
-                if (render_dirty) {
-                    if (!refresh_file_presentation(projection)) return;
-                    messages.assign(history);
-                    if (!projection.current()) return;
-                    render_dirty = false;
-                }
-                if (selected_rows_dirty && !flush_selected_rows(projection)) return;
-                if (!projection.current()) return;
-                // While a fit runs the project changes with every followed point: its context is made again at most
-                // once a second, and on the first tick after the run ends, so the panel ends on the final state.
-                if (project && project->fit() && project->fit()->running()) {
-                    if (fit_sync_clock.isValid() && fit_sync_clock.elapsed() < 1000) return;
-                    fit_sync_clock.start();
-                } else {
-                    fit_sync_clock.invalidate();
-                }
-                sync();
-            } catch (...) { if (projection.current()) { error = storage_error; render_dirty = true; } }
+            poll_and_sync();
         });
 #ifndef __EMSCRIPTEN__
-        if(generic_mode) {
-            try {
-                restore_last_target=session_associations().value("last").toString();restore_last_metadata_unavailable=false;
-                startup_restore_observation={{"settings_read","available"},{"settings_target",restore_last_target},
-                    {"history_owner_at_read",history_session},{"displayed_rows_at_read",messages.count()}};
-            }catch(const std::exception& failure){
-                restore_last_metadata_unavailable=true;sessions_error=bounded_error(QString::fromUtf8(failure.what()));
-                startup_restore_observation={{"settings_read","unavailable"}};
-            }
-            const auto whenReady=[this,receiver] {
-                if(receiver && receiver->state_.get()==this && restore_last_requested && !restore_last_attempted)
-                    receiver->restoreLastSession();
-            };
-            QObject::connect(&owner,&AssistantViewModel::stateChanged,&owner,whenReady,Qt::QueuedConnection);
-            QObject::connect(&owner,&AssistantViewModel::canCancelChanged,&owner,whenReady,Qt::QueuedConnection);
-            QObject::connect(&owner,&AssistantViewModel::draftAdmissionReadyChanged,&owner,whenReady,Qt::QueuedConnection);
-        }
+        restore_last_when_ready(receiver);
 #endif
         timer.start();
     }
