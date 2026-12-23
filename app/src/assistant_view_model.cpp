@@ -13657,6 +13657,47 @@ struct AssistantViewModel::State {
             op=="peak_profile"?QStringLiteral("peak_profile.function"):op=="exclusion_append"?QStringLiteral("excludedRegions.append"):
             QString(op=="exclusion_start"?"excludedRegion.start.%1":op=="exclusion_end"?"excludedRegion.end.%1":"excludedRegion.remove.%1").arg(experiment_region_index(run));
     }
+    void individual_plan_inputs(const std::shared_ptr<NativeCreateWidget>& run,const Object& args,const QString& name) {
+        using Kind=AssistantWidgetInput::Kind;
+        const bool weight=name=="edit_experiment" && args.value("operation")=="dataset_weight";
+        run->inputs.reserve(8);
+        const auto add=[&run](NativeCreateWidget::Input step){plan_step(run->inputs,std::move(step));};
+        if(selection_action(run)) {
+            add({Kind::FileLoadCue,QString(name=="edit_structure"?"structures.row.%1":"experiments.row.%1").arg(name=="edit_structure"?structure_member_index(run):individual_member_index(run))});
+        } else if(structure_app_action(name)) {
+            if(run->operation_structure)add({Kind::Navigate,QString("structures.row.%1").arg(structure_member_index(run))});
+            const QString target=individual_structure_target(run,args,name);
+            add({Kind::FileLoadCue,target});
+        } else if(run->operation_member && !weight)add({Kind::Navigate,QString("experiments.row.%1").arg(individual_member_index(run))});
+        // NOLINTNEXTLINE(bugprone-branch-clone): the empty branches only end the chain
+        if(selection_action(run)) {} // The original target row gets one visual cue, never a device selection.
+        else if(name=="edit_experiment") {
+            const QString target=individual_experiment_target(run,args,weight);
+            add({Kind::FileLoadCue,target});
+        }
+        else if(structure_app_action(name)) {} // Final original structure control cue was appended above.
+        else if(name=="load_structure") { add({Kind::Navigate,"structures.load"}); add({Kind::Navigate,"structures.load.file"}); }
+        else if(name=="load_data") {
+            // Measured data load from the experiment's own Data file cell, not from Load ▾ (which loads experiments).
+            add({Kind::Navigate,QString("experiments.loadData.%1").arg(individual_member_index(run))});
+            add({Kind::Navigate,data_line});
+        }
+        else if(name=="create_experiment") {
+            // Create experiment opens its dialog; the experiment is made by the dialog's Create.
+            add({Kind::Navigate,"experiments.create"});
+            add({Kind::Navigate,"experiments.createDialog.create"});
+        }
+        else {
+            const auto axis=args.value("axis").toString(),token=args.value("token").toString();
+            auto* options=axis=="sampleForm"?run->operation_view->sampleFormOptions():axis=="beamMode"?run->operation_view->beamModeOptions():run->operation_view->radiationProbeOptions();
+            const int option=options->indexOf(token);
+            if(option<0)throw ActionRefusal("unsupported_type","token");
+            // An experiment's type is changed in the dialog its Type cell opens.
+            add({Kind::Navigate,QString("experiments.type.%1").arg(individual_member_index(run))});
+            add({Kind::Choose,"experiments.typeDialog.type."+axis,{},option});
+            add({Kind::Navigate,"experiments.typeDialog.ok"});
+        }
+    }
     void native_start_individual(const QJsonValue& rpc,const QString& id,const QString& purpose,
                                  const Object& original,const Object& args,const QString& name) {
         const auto publication=file_projection();const auto receipt=native_receipt;
@@ -13732,45 +13773,7 @@ struct AssistantViewModel::State {
                 if(receiver && create_widget_owned(run))create_widget_end(run);
                 return;
             }
-            using Kind=AssistantWidgetInput::Kind;
-            const bool weight=name=="edit_experiment" && args.value("operation")=="dataset_weight";
-            run->inputs.reserve(8);
-            const auto add=[&run](NativeCreateWidget::Input step){plan_step(run->inputs,std::move(step));};
-            if(selection_action(run)) {
-                add({Kind::FileLoadCue,QString(name=="edit_structure"?"structures.row.%1":"experiments.row.%1").arg(name=="edit_structure"?structure_member_index(run):individual_member_index(run))});
-            } else if(structure_app_action(name)) {
-                if(run->operation_structure)add({Kind::Navigate,QString("structures.row.%1").arg(structure_member_index(run))});
-                const QString target=individual_structure_target(run,args,name);
-                add({Kind::FileLoadCue,target});
-            } else if(run->operation_member && !weight)add({Kind::Navigate,QString("experiments.row.%1").arg(individual_member_index(run))});
-            // NOLINTNEXTLINE(bugprone-branch-clone): the empty branches only end the chain
-            if(selection_action(run)) {} // The original target row gets one visual cue, never a device selection.
-            else if(name=="edit_experiment") {
-                const QString target=individual_experiment_target(run,args,weight);
-                add({Kind::FileLoadCue,target});
-            }
-            else if(structure_app_action(name)) {} // Final original structure control cue was appended above.
-            else if(name=="load_structure") { add({Kind::Navigate,"structures.load"}); add({Kind::Navigate,"structures.load.file"}); }
-            else if(name=="load_data") {
-                // Measured data load from the experiment's own Data file cell, not from Load ▾ (which loads experiments).
-                add({Kind::Navigate,QString("experiments.loadData.%1").arg(individual_member_index(run))});
-                add({Kind::Navigate,data_line});
-            }
-            else if(name=="create_experiment") {
-                // Create experiment opens its dialog; the experiment is made by the dialog's Create.
-                add({Kind::Navigate,"experiments.create"});
-                add({Kind::Navigate,"experiments.createDialog.create"});
-            }
-            else {
-                const auto axis=args.value("axis").toString(),token=args.value("token").toString();
-                auto* options=axis=="sampleForm"?run->operation_view->sampleFormOptions():axis=="beamMode"?run->operation_view->beamModeOptions():run->operation_view->radiationProbeOptions();
-                const int option=options->indexOf(token);
-                if(option<0)throw ActionRefusal("unsupported_type","token");
-                // An experiment's type is changed in the dialog its Type cell opens.
-                add({Kind::Navigate,QString("experiments.type.%1").arg(individual_member_index(run))});
-                add({Kind::Choose,"experiments.typeDialog.type."+axis,{},option});
-                add({Kind::Navigate,"experiments.typeDialog.ok"});
-            }
+            individual_plan_inputs(run,args,name);
             if(!create_widget_current(run))throw ActionRefusal("operation_superseded","project");
             widget_showing(true);if(create_widget_current(run))create_widget_next(run);
         } catch(const ActionRefusal& refusal) {
