@@ -121,6 +121,30 @@ inline std::pair<std::string, std::string> refused_row(const std::string& reason
             "Check each row against list_parameters and the project's relations; a parameter a constraint already sets takes no second one."};
 }
 
+inline void validate_declaration(const Project& project, const std::vector<NativeAliasInput>& aliases,
+                                 const std::vector<NativeConstraintInput>& constraints, RelationsUndo& declaration) {
+    Project validated = project;
+    try {
+        Edit::restore_relations(validated, declaration)();
+        // Every new constraint names only aliases that exist and are shown, in the declaration as it will be.
+        const ActiveView prospective(validated);
+        for (std::size_t i = 0; i < constraints.size(); ++i)
+            if (!prospective.admits(constraints[i].expression))
+                refuse_relation(relation_field("constraints", i, "expression"), "names an alias of a disabled phase",
+                    "Name only aliases of shown parameters.");
+        complete_relations(validated); // Existing SDK grammar/cycles/ranges/symmetry/physical validation, not another solver.
+        // ADR-0116: a Shared row whose parameter a new constraint now sets is dropped, as the ordinary editor does.
+        (void)settle_parametric_shared(validated);
+        declaration.shared.clear();
+        for (const auto& row : validated.sequential_fit.shared) declaration.shared.push_back(row->parameter_unique_name.value());
+    } catch (const Refusal&) {
+        throw;
+    } catch (const std::exception& error) {
+        const auto [field, accepted] = refused_row(error.what(), aliases, constraints);
+        refuse_relation(field, "refused: " + clipped(error.what(), 160), accepted);
+    }
+}
+
 inline Edit prepare_relation_append(Project& project, const std::vector<NativeAliasInput>& aliases,
                                      const std::vector<NativeConstraintInput>& constraints) {
     check_relation_texts(aliases, constraints);
@@ -143,26 +167,7 @@ inline Edit prepare_relation_append(Project& project, const std::vector<NativeAl
     }
     append_aliases(aliases, names, paths, alias_ids, declaration);
     append_constraints(constraints, constraint_ids, declaration);
-    Project validated = project;
-    try {
-        Edit::restore_relations(validated, declaration)();
-        // Every new constraint names only aliases that exist and are shown, in the declaration as it will be.
-        const ActiveView prospective(validated);
-        for (std::size_t i = 0; i < constraints.size(); ++i)
-            if (!prospective.admits(constraints[i].expression))
-                refuse_relation(relation_field("constraints", i, "expression"), "names an alias of a disabled phase",
-                    "Name only aliases of shown parameters.");
-        complete_relations(validated); // Existing SDK grammar/cycles/ranges/symmetry/physical validation, not another solver.
-        // ADR-0116: a Shared row whose parameter a new constraint now sets is dropped, as the ordinary editor does.
-        (void)settle_parametric_shared(validated);
-        declaration.shared.clear();
-        for (const auto& row : validated.sequential_fit.shared) declaration.shared.push_back(row->parameter_unique_name.value());
-    } catch (const Refusal&) {
-        throw;
-    } catch (const std::exception& error) {
-        const auto [field, accepted] = refused_row(error.what(), aliases, constraints);
-        refuse_relation(field, "refused: " + clipped(error.what(), 160), accepted);
-    }
+    validate_declaration(project, aliases, constraints, declaration);
     // Parameter-state list is intentionally empty. The actual editor's completion
     // derives dependents; the actual RelationsUndo capture records what changed.
     return Edit::restore_relations(project, std::move(declaration));
