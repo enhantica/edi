@@ -14548,6 +14548,21 @@ struct AssistantViewModel::State {
         branch="parameter.receipt";
         if (run->parameter_input && (!run->parameter_input->consumed || !run->parameter_input->outcome.applied || !run->parameter_input->outcome.published || !run->control_parameter || run->control_parameter->value() != step.text.toDouble())) { control_failure(run,ControlCause::Commit); throw std::runtime_error("The original parameter action was not confirmed"); };
     }
+    // The Create project dialog made ready for this step. False when the step no longer owns it.
+    bool create_widget_prepare_dialog(const std::shared_ptr<NativeCreateWidget>& run) {
+        auto* group = create_widget_named(run, "group.getStarted"); QVariant ok;
+        run->create_group = group;
+        if (!group || !QMetaObject::invokeMethod(group, "prepareAssistantCreate", Qt::DirectConnection,
+            Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QVariant(run->id))) || !ok.toBool()) { control_failure(run,ControlCause::Unavailable); throw std::runtime_error("The original Create dialog is unavailable"); }
+        if (!run->receiver || run->receiver->state_.get()!=this || !create_widget_current(run)) return false;
+        QVariant originalForm;
+        if(!QMetaObject::invokeMethod(group,"assistantCreateDialog",Qt::DirectConnection,Q_RETURN_ARG(QVariant,originalForm),Q_ARG(QVariant,QVariant(run->id))))
+            throw std::runtime_error("The original Create dialog owner is unavailable");
+        if(originalForm.metaType()==QMetaType::fromType<QJSValue>())originalForm=originalForm.value<QJSValue>().toVariant();
+        run->form=originalForm.value<QObject*>();
+        if(!run->form || run->form->objectName()!="createProject.dialog")throw std::runtime_error("The original Create dialog owner is unavailable");
+        return true;
+    }
     void create_widget_next(const std::shared_ptr<NativeCreateWidget>& run) {
         if (!create_widget_current(run) || !widget_input) { create_widget_refuse(run, widget_outcome_error, false, "next-current"); return; }
         if (run->step >= run->inputs.size()) {
@@ -14598,19 +14613,7 @@ struct AssistantViewModel::State {
             if(!individual_member_current(run) || target->property("structure").value<QObject*>()!=run->structure_view)throw ActionRefusal("target_unavailable","structure");
             if(run->project->currentStructure()==run->structure_view) {create_widget_advance(run);return;}
         }
-        if (step.target == "project.create") {
-            auto* group = create_widget_named(run, "group.getStarted"); QVariant ok;
-            run->create_group = group;
-            if (!group || !QMetaObject::invokeMethod(group, "prepareAssistantCreate", Qt::DirectConnection,
-                Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QVariant(run->id))) || !ok.toBool()) { control_failure(run,ControlCause::Unavailable); throw std::runtime_error("The original Create dialog is unavailable"); }
-            if (!run->receiver || run->receiver->state_.get()!=this || !create_widget_current(run)) return;
-            QVariant originalForm;
-            if(!QMetaObject::invokeMethod(group,"assistantCreateDialog",Qt::DirectConnection,Q_RETURN_ARG(QVariant,originalForm),Q_ARG(QVariant,QVariant(run->id))))
-                throw std::runtime_error("The original Create dialog owner is unavailable");
-            if(originalForm.metaType()==QMetaType::fromType<QJSValue>())originalForm=originalForm.value<QJSValue>().toVariant();
-            run->form=originalForm.value<QObject*>();
-            if(!run->form || run->form->objectName()!="createProject.dialog")throw std::runtime_error("The original Create dialog owner is unavailable");
-        }
+        if (step.target == "project.create" && !create_widget_prepare_dialog(run)) return;
         if (!target) {
             if (create_widget_missing_target(run,step)) return;
             const auto cause=step.target.startsWith("appBar.tab.")?ControlCause::WorkflowPage:side_step(step)?side_cause(step):ControlCause::Unavailable;
