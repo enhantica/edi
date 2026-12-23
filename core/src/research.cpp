@@ -696,6 +696,12 @@ bool narrow_to_section(Fetched& out, std::string& text, std::string_view section
     return true;
 }
 
+bool local_path(std::string_view target) {
+    return target.starts_with("/") || target.starts_with("~") || target.starts_with("./") ||
+           target.starts_with("../") || target.find('\\') != std::string_view::npos ||
+           (target.size() > 1 && target[1] == ':') || lower(target).starts_with("file:");
+}
+
 // The catalogued source that an id, a DOI or an address names, or none with the reason in the answer.
 const Source* find_source(Fetched& out, const Catalogue& catalogue, std::string_view target) {
     const Source* source = nullptr;
@@ -712,10 +718,7 @@ const Source* find_source(Fetched& out, const Catalogue& catalogue, std::string_
         }
     }
     // A local path or a non-HTTPS scheme is an address too, and only catalogued HTTPS addresses are read.
-    const bool path = target.starts_with("/") || target.starts_with("~") || target.starts_with("./") ||
-                      target.starts_with("../") || target.find('\\') != std::string_view::npos ||
-                      (target.size() > 1 && target[1] == ':') || lower(target).starts_with("file:");
-    if (!source && path) {
+    if (!source && local_path(target)) {
         out.status = Status::source_denied;
         out.url = std::string(target);
         out.reason = "Only catalogued HTTPS addresses are read; a local file is not";
