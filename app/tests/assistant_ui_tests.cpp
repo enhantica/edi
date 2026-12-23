@@ -7842,7 +7842,7 @@ private slots:
             if (finalClose) {
                 QVERIFY2(!model->canUndo(), "The fixture starts with no user Undo step");
                 connect(model, &edi_app::ProjectViewModel::canUndoChanged, &window,
-                        [&, model] { undoPublished |= model->canUndo(); });
+                        [&, model] { undoPublished |= tried && model->canUndo(); });  // playback uses Undo until the final job
                 connect(&session, &edi_app::Session::projectChanged, &window,
                         [&] { reopened |= session.hasProject(); });
             }
@@ -8072,11 +8072,13 @@ private slots:
                                     const bool beforeLook = std::ranges::any_of(timers, [](const QTimer* timer) {
                                         const int left = timer->remainingTime();
                                         return timer->timerType() == Qt::PreciseTimer && timer->interval() == shownWatchdogLook &&
-                                               left > 0 && left <= 35;
+                                               left >= 0 && left <= 35;  // 0: due, but not run yet
                                     });
                                     if (!beforeLook && opened.elapsed() < 2400 + 2 * shownWatchdogLook) return;
                                     align->stop();
-                                    stayedPaused = beforeLook && withheld && pause && pause->property("opened").toBool() &&
+                                    if (!beforeLook)
+                                        problems << "The dialog must be dismissed just before the app's next look at the step";
+                                    stayedPaused = withheld && pause && pause->property("opened").toBool() &&
                                         answer->unanswered() && model->fitHoldsProject() && fitPresses->isEmpty() &&
                                         fileText(receipt + ".results").isEmpty() && pressCount == pointerPresses->size() &&
                                         snapshot(*model->assistantProject()) == held &&
@@ -8126,8 +8128,9 @@ private slots:
             const auto exercise = [&, model, fit, openControl, waitingMessage, newFitReport, experiments, js, requestLeave] {
                 if (tried || !started || fit->running() != duringFit || (lastRefusal && !fit->stagedSequenceFinished()) ||
                     (finalJob && fit->stagedSequenceOpen()) ||
+                    (cancelLeave && duringFit && !fit->stagedSequenceOpen()) ||
                     (!duringFit && model->calculating()) || !model->fitHoldsProject() ||
-                    (fitPresses->isEmpty() && !(cancelLeave && duringFit && !nativeFitPresses.stamps.empty()))) return;
+                    fitPresses->isEmpty()) return;
                 auto* stop = namedItem(window.contentItem(), "assistant.stopVisibleAction");
                 if (!stop || !stop->isVisible()) return;
                 auto* item = openControl();
@@ -8135,9 +8138,10 @@ private slots:
                 const QPointF hit = outside ? QPointF(3, 3) : sceneBox(*item).center();
                 if (!QRectF(window.contentItem()->boundingRect()).contains(hit)) return;
                 tried = true;
-                fitPressesAtEdit = cancelLeave && duringFit ?
-                    std::max(fitPresses->size(), static_cast<qsizetype>(nativeFitPresses.stamps.size())) : fitPresses->size();
+                fitPressesAtEdit = fitPresses->size();
                 fitDeliveriesAtHold = nativeFitPresses.stamps.size();
+                if (cancelLeave && duringFit && fitDeliveriesAtHold != static_cast<std::size_t>(fitPressesAtEdit))
+                    problems << "The leave request must arrive after the shown Fit click is complete";
                 const auto held = snapshot(*model->assistantProject());
                 const auto heldPattern = finalJob ? pattern(*model) : QVariantList{};
                 QSignalSpy notices(model, &edi_app::ProjectViewModel::refused);
@@ -8303,6 +8307,7 @@ private slots:
                     if (stops) {
                         session.assistant()->cancel();  // the same action as the status bar's Stop
                     } else if (action == "modal-close-project" || finalClose) {
+                        undoPublished |= finalClose && model->canUndo();
                         session.closeProject();
                         closed = !session.hasProject();
                     } else if (action == "modal-close-window") {
@@ -8332,9 +8337,9 @@ private slots:
                 if (fit->running()) started = true;
                 // finish_sequence has already submitted its job before runningChanged, and its result is
                 // delivered back to this thread. Open the dialog before that delivery can run.
-                if (cancelLeave && duringFit && fit->running() && fit->stagedSequenceOpen()) exercise();
-                else if (finalJob && fit->running() && !fit->stagedSequenceOpen()) exercise();
-                else if (!pauseMs || draft || lastRefusal) QTimer::singleShot(0, &window, exercise);
+                if (finalJob && fit->running() && !fit->stagedSequenceOpen()) exercise();
+                // The shown click starts the stage before its delivery returns. A user's close is an event of its own.
+                else if (!pauseMs || draft || lastRefusal || (cancelLeave && duringFit)) QTimer::singleShot(0, &window, exercise);
             });
             if (fitPressHeld) {
                 connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerPressed, &window, [&, exercise] {
