@@ -17,7 +17,6 @@
 # %%
 import csv
 import zipfile
-from pathlib import Path
 
 import easydiffraction as edi
 
@@ -114,7 +113,7 @@ project.save_as('pd-neut-cwl_cosio-d20_scan-213f')
 # %%
 scan_path = edi.download_data('pd-neut-cwl_cosio-d20_scan-213f-scan', destination='data')
 with zipfile.ZipFile(scan_path) as archive:
-    archive.extractall('pd-neut-cwl_cosio-d20_scan-213f/experiments/d20_scan')
+    archive.extractall(project.location / 'experiments/d20_scan')
 project.analysis.sequential_fit.data_dir = 'experiments/d20_scan'
 project.analysis.sequential_fit.file_pattern = '*.dat'
 project.analysis.sequential_fit.reverse = True
@@ -277,7 +276,7 @@ print(result.status.name.lower(), 'with', len(fitted), 'patterns fitted in all')
 # component.
 
 # %%
-results = Path('pd-neut-cwl_cosio-d20_scan-213f/analysis/results.csv')
+results = project.location / 'analysis/results.csv'
 with results.open(newline='', encoding='utf-8') as file:
     rows = list(csv.DictReader(file))
 moments = [name for name in rows[0] if 'crystalaxis' in name and not name.endswith('_su')]

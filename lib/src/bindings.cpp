@@ -1258,7 +1258,9 @@ static void refuse_taken_name(const std::filesystem::path& target) {
     std::error_code error;
     if (std::filesystem::exists(std::filesystem::symlink_status(target, error)))
         throw edi::IoError("'" + utf8_text(target) +
-                           "' already exists: use save() for the open project, or choose a new name");
+                           "' already exists: use save() for the open project, or choose a new name. To use this name "
+                           "again after an earlier run, first rename what is there, or delete it if you need "
+                           "nothing in it");
     if (edi::stopped_save_beside(core_path(target)))
         throw edi::IoError("a save was stopped at '" + utf8_text(target) +
                            "'; open that project to get it back, or choose a new name");

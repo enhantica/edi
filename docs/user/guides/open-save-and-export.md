@@ -86,6 +86,11 @@ project.save_as('kept.h5')                  # a NeXus file (or kept.zip, a zip);
 project.export_zip('handed-on.zip')
 ```
 
+`save_as` and `export_zip` write only to a name that does not exist yet, so a script or notebook that saves to a fixed
+name stops there with an error when you run it a second time. Give it a new name for each run, or first rename the
+earlier folder or file, or delete it if you need nothing in it. `save()` is for the open project: it writes to
+`project.location`, which after `load` is the project you loaded.
+
 ## Exporting to other programs
 
 The **Save** menu's **As GSAS-II…**, **As MAUD…**, **As Jana2020…** and **As TOPAS…** (desktop app),
