@@ -10,7 +10,11 @@ import pytest
 from tests.fixtures.e09_t75_archive_take import ROOT, archive_take, take_command
 from tests.fixtures.e09_t75_scratch import directories, exercise, observe_tool
 from tests.fixtures.native_process import python_program
-from tests.integration.py.test_crysta_source_archive import engine, git  # noqa: F401
+from tests.integration.py.test_crysta_source_archive import (  # noqa: F401
+    engine,
+    git,
+    source_runner_env,
+)
 
 
 @pytest.mark.parametrize('ending', ['finish', 'fail', 'term', 'kill'])
@@ -33,9 +37,8 @@ def test_source_fetch_scratch_is_contained_in_runner_temp(tmp_path, engine, endi
         f'import os, sys\nos.execv({system_git!r}, [{system_git!r}, *sys.argv[1:]])',
     )
     env = {
-        **os.environ,
+        **source_runner_env(tmp_path / 'described', remote.parents[1]),
         'PATH': os.pathsep.join((str(bin_dir), os.environ['PATH'])),
-        'GITHUB_SERVER_URL': remote.parents[1].as_uri(),
         'TOKEN': 'local-source-fixture',
     }
     _, job = directories(tmp_path, env)

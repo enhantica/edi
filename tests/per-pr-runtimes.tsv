@@ -228,7 +228,7 @@
 # Retain the higher observed fixture cost when both parents changed the same key.
 # Keep existing measurement receipts and declared holes from both branches.
 # Recorded from: build/seq45-lamn-tests.log
-# Recorded from: focused seq49 fixed Edi Python replay (E04-T76-seq49-green.log)
+# Recorded from: focused seq49 fixed Edi Python replay
 # D1B high-temperature scoped replay exceeded the integration timing bound.
 # Both parent inventories retained by case identity; overlapping timings use an observed parent value.
 # Three focused From web regression nodes failed on the pre-fix app; runtime stays unmeasured until green.

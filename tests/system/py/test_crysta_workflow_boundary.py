@@ -164,7 +164,7 @@ def test_crysta_job_group_receives_subject_and_reports_it_in_each_job():
     _check_full_pin_performance_baseline(jobs)
 
 
-def test_skip_input_covers_files_the_edi_verification_reads():
+def test_skip_input_covers_files_the_edi_verification_reads(tmp_path):
     jobs = _workflow('crysta-pin.yml')['jobs']
     qualification = jobs['qualification']
     assert set(qualification['needs']) == {'pin', 'crysta-sdk', 'crysta'}, (
@@ -192,17 +192,46 @@ def test_skip_input_covers_files_the_edi_verification_reads():
         for step in qualification['steps']
         if step.get('name') == ('Every archive was built and every job passed')
     )
-    for sdk, suite in (('success', 'success'), ('failure', 'success'), ('success', 'skipped')):
+    # The part reader judges every job of the run by itself; its own verdict is the last word.
+    reader = tmp_path / 'python3'
+    reader.write_text('#!/bin/sh\necho "$*" >>"$READ"\nexit "$PARTS"\n', encoding='utf-8')
+    reader.chmod(0o755)
+    for scope, sdk, suite, parts, qualifies in (
+        ('full', 'success', 'success', 0, True),
+        ('full', 'failure', 'success', 0, False),
+        ('full', 'success', 'failure', 0, False),
+        ('full', 'success', 'skipped', 0, False),
+        ('full', 'success', 'success', 1, False),
+        ('linux', 'success', 'success', 0, True),
+        ('linux', 'success', 'failure', 0, True),  # a red nightly part the reader set aside
+        ('linux', 'success', 'failure', 1, False),
+        ('linux', 'failure', 'success', 0, False),
+    ):
+        read = tmp_path / 'read'
+        read.write_text('', encoding='utf-8')
         checked = subprocess.run(
             ['bash', '-e', '-c', proof['run']],
-            env={'SDK': sdk, 'SUITE': suite},
+            env={
+                'PATH': f'{tmp_path}{os.pathsep}{os.defpath}',
+                'READ': str(read),
+                'PARTS': str(parts),
+                'RUNNER_TEMP': str(tmp_path),
+                'SET': scope,
+                'SDK': sdk,
+                'SUITE': suite,
+            },
             capture_output=True,
             check=False,
             timeout=3,
         )
-        assert (checked.returncode == 0) is (sdk == suite == 'success'), (
-            'A failed build or missing test execution cannot qualify a pin'
+        assert (checked.returncode == 0) is qualifies, (
+            f'A {scope} set with archives {sdk}, suite {suite} and part verdict {parts} '
+            'must qualify only when nothing but a set-aside nightly part is red'
         )
+        if qualifies:
+            assert read.read_text(encoding='utf-8').splitlines() == [
+                f'tools/ci/crysta_parts.py --set {scope} --out {tmp_path}/parts'
+            ], 'Every qualification must read the outcome of each part of its own set'
 
 
 def test_diagnostic_dispatch_is_a_distinct_non_pin_workflow():

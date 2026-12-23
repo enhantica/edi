@@ -29,6 +29,7 @@ from tests.integration.py.test_e09_t75_native_workflow import (
     APP_JOBS,
     NATIVE_JOBS,
     ROSTER,
+    SYSTEM_JOBS,
     TEST_JOBS,
     consumer_boundary,
     jobs,
@@ -410,17 +411,16 @@ def hosted_context(tmp_path, platform):
 
 
 def hosted_restore_steps(data, consumer, platform):
-    if (consumer, platform) == ('system', 'osx-arm64'):
-        assert 'system-macos' not in data, (
-            'The platform-filtered macOS workflow omits system shards'
-        )
-        consumer = 'core'
     public_build_boundary(data, consumer, platform)
     if consumer == 'app':
         return [
             next(s['run'] for s in data[APP_JOBS[platform]]['steps'] if s.get('id') == 'build')
         ]
-    name = TEST_JOBS[platform] if consumer in {'core', 'cli-python'} else consumer
+    name = {
+        'core': TEST_JOBS[platform],
+        'cli-python': TEST_JOBS[platform],
+        'system': SYSTEM_JOBS[platform],
+    }.get(consumer, consumer)
     selector = native_action_boundary(
         load_workflow(ROOT / '.github/actions/edi-native/action.yml')
     )

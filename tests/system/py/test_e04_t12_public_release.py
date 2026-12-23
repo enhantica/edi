@@ -1231,6 +1231,9 @@ def installers_publication_boundary(publish):
     ), 'The testing feed publishes the checked build assembled from the matching deliveries'
 
 
+DOWNLOAD_DISPATCH = 'gh api -X POST'
+
+
 def released_publication_boundary(doc):
     publish = doc['jobs']['publish']
     steps = publish['steps']
@@ -1260,17 +1263,22 @@ def released_publication_boundary(doc):
         token['with']['owner'] == 'enhantica' and token['with']['repositories'] == 'edi-download'
     ), 'The download dispatch token is narrowed to the actual download repository'
     token_index = downloads['steps'].index(token)
-    dispatch_position, dispatch, command = publication_shell_operation(
-        downloads['steps'], 'workflow'
+    dispatch_index, dispatch = pages_operation(downloads['steps'], DOWNLOAD_DISPATCH)
+    # The call's answer names the run it started, so it is one command substitution over two lines.
+    calls = re.findall(
+        r'^id="\$\((gh api .+)\)"$', dispatch['run'].replace('\\\n', ' '), re.MULTILINE
     )
+    assert len(calls) == 1, 'The download dispatch keeps the answer of one real API call'
+    command = shlex.split(calls[0])
+    fields = [command[i + 1] for i, word in enumerate(command) if word in {'-f', '-F'}]
     assert (
-        command[:4] == ['gh', 'workflow', 'run', 'publish.yml']
-        and publication_option(command, '--repo') == 'enhantica/edi-download'
-        and publication_option(command, '--ref') == 'main'
-        and publication_option(command, '-f') == 'tag=$TAG'
+        command[:4] == ['gh', 'api', '-X', 'POST']
+        and command[4] == 'repos/enhantica/edi-download/actions/workflows/publish.yml/dispatches'
+        and fields == ['ref=main', 'inputs[tag]=$TAG', 'return_run_details=true']
+        and publication_option(command, '--jq') == '.workflow_run_id // empty'
     ), 'Every release dispatches its addressed tag to the intended download publishing workflow'
     assert (
-        token_index < dispatch_position[0]
+        token_index < dispatch_index
         and dispatch.get('env', {}).get('GH_TOKEN')
         == '${{ steps.' + token['id'] + '.outputs.token }}'
         and dispatch.get('env', {}).get('TAG') == '${{ needs.publish.outputs.tag }}'
@@ -1817,7 +1825,7 @@ def test_released_public_destinations_reject_bypasses(defect, monkeypatch):
         'disabled-dispatch',
         'dispatch-first',
     }:
-        index, dispatch = pages_operation(steps, 'gh workflow run')
+        index, dispatch = pages_operation(steps, DOWNLOAD_DISPATCH)
         if defect == 'wrong-dispatch-repository':
             dispatch['run'] = dispatch['run'].replace(
                 'enhantica/edi-download', 'enhantica/edi-sites'
