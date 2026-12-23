@@ -140,13 +140,14 @@ ExperimentWorkflowSession {
             compare(project.bankLabels.length, 2, "Both detectors can be selected after entering their calibration");
             project.currentBank = 0;
             observations(project, gsasInput.rows);
-            calibration(project, 152.827, difc.bank3);
+            // The former default was 152.827°. A file without geometry now starts each bank at 90°.
+            calibration(project, 90, difc.bank3);
             project.currentBank = 1;
             observations(project, gsasInput.otherRows);
-            calibration(project, 152.827, difc.bank7);
+            calibration(project, 90, difc.bank7);
             tryVerify(() => Probe.rows(Session.loadWarnings).some(row =>
-                          /(?:angle|2θ)/i.test(row.message) && /default|152\.827/i.test(row.message)),
-                      5000, "Messages explains the default angle used for missing bank geometry");
+                          /No detector angle.*90°.*set it in the Instrument group/i.test(row.message)),
+                      5000, "Messages identifies the starting angle and tells the user where to set it");
         } finally {
             project.dataLoadSettled.disconnect(record);
         }
