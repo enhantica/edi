@@ -17938,28 +17938,33 @@ struct AssistantViewModel::State {
             if(!alive())return;
         }
     }
-    QString generic_send(const QString& text, FileProjection& projection, bool* accountWaiting=nullptr) {
-        if(!message_input_ready(text,projection))return {};
+    // Whether a message can go now. If not, the draft is kept, with a reason or with accountWaiting set.
+    bool send_ready(bool* accountWaiting) {
         if(startup_restore_pending()) {
             if(accountWaiting)*accountWaiting=true;
-            return {}; // Definite pre-admission wait, never a spent turn retry.
+            return false; // Definite pre-admission wait, never a spent turn retry.
         }
         if(!session_selection_target.isEmpty()) {
-            error=input_refusal(QObject::tr("Finish or cancel choosing a conversation before sending. Your draft and attachments are kept."));notify();return {};
+            error=input_refusal(QObject::tr("Finish or cancel choosing a conversation before sending. Your draft and attachments are kept."));notify();return false;
         }
         if(account_confirmation_pending) {
-            if(accountWaiting){*accountWaiting=true;return {};}
-            error=input_refusal(QObject::tr("Your account is being checked. Your draft and attachments are kept; send when ready."));notify();return {};
+            if(accountWaiting){*accountWaiting=true;return false;}
+            error=input_refusal(QObject::tr("Your account is being checked. Your draft and attachments are kept; send when ready."));notify();return false;
         }
         if (generic_revoke_pending || generic_context_pending || generic_clear_pending || !generic_interrupt_rpc.isEmpty()) {
             error = input_refusal(QObject::tr("The previous stop is still finishing. Your draft is kept; send when ready."));
-            notify(); return {}; // No new input or turn can reuse an older control's authority.
+            notify(); return false; // No new input or turn can reuse an older control's authority.
         }
         if (generic_connecting && generic_authenticated && generic_thread.isEmpty()) {
-            error = input_refusal(QObject::tr("A new project conversation is being prepared. Your draft is kept; send when ready.")); notify(); return {};
+            error = input_refusal(QObject::tr("A new project conversation is being prepared. Your draft is kept; send when ready.")); notify(); return false;
         }
         if (!generic_authenticated || generic_retiring || generic_revoke_pending || generic_connecting || generic_native.value("status") != "ready")
             throw std::runtime_error("Connect the assistant before sending.");
+        return true;
+    }
+    QString generic_send(const QString& text, FileProjection& projection, bool* accountWaiting=nullptr) {
+        if(!message_input_ready(text,projection))return {};
+        if(!send_ready(accountWaiting))return {};
         if (generic_thread.isEmpty()) {
             const bool still_approved=disclosure_approved();
             if(!projection.current())return {};
