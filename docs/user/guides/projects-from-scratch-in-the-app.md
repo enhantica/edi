@@ -110,7 +110,8 @@ what the experiment had. An experiment still called `experimentN` takes the file
 a name you gave it stays.
 
 The File cell then shows the file's name; clicking it loads another file in place of the data.
-**Undo** takes a load back, to the simulation or to the data before. With **Copy data into the
+**Undo** takes a first load back, to the simulation. Data that another file replaces cannot be brought
+back, so the app asks before it replaces them. With **Copy data into the
 project** ticked in the loading popup, saving stores the data in the experiment's `.edi` file, so the
 project no longer needs the file you loaded; the File column still shows that file's name. With it
 unticked, the desktop app links the file instead: the project keeps the file's location and reads it

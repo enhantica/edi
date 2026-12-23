@@ -4,6 +4,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import PatternPolishAcceptance 1.0
+import ReportAcceptance 1.0
 import "RenderedTable.js" as Render
 
 Item {
@@ -212,24 +213,47 @@ Item {
             verify(project.fit.running, "The first real app fit starts its worker");
             tryVerify(() => !project.fit.running, 10000, "The first real app fit completes");
             verify(parameter.hasUncertainty && parameter.uncertainty > 0, "The first app fit publishes its uncertainty");
-            let before = parameter.uncertainty;
+            const before = parameter.uncertainty;
+            const resultPath = "analysis/results.csv";
             if (data.mode !== "single") {
                 verify(project.fit.canReset, "A completed scan exposes the existing Reset fits action");
+                const firstResults = SettingsProof.text(scratch, resultPath);
+                verify(firstResults.length > 0, "The first scan publishes its results before testing Undo");
+                verify(!project.canUndo, "A first scan that writes results creates no Undo step");
+                project.undo();
+                compare(SettingsProof.text(scratch, resultPath), firstResults, "Undo with no earlier step leaves the first scan results in place");
                 project.fit.reset();
                 tryVerify(() => project.fit.available && !project.fit.canReset, 3000, "Reset starts a fresh scan rather than resuming a foreign free-set header");
+                verify(!project.canUndo, "Clearing the previous scan results creates no Undo step");
                 const prior = Probe.rows(project.parameters).find(row => row.parameter && row.parameter.name === "coef" && row.parameter.free);
                 verify(prior !== undefined, "The reset scan has an independent free polynomial coefficient");
                 parameter = prior.parameter;
                 verify(parameter.hasUncertainty && parameter.uncertainty > 0, "The next scan starts from its actual positive prior uncertainty");
-                before = parameter.uncertainty;
             }
             field.item = parameter;
             parameter.free = false;
+            if (data.mode !== "single")
+                tryVerify(() => project.readyForEdit() && project.canUndo, 5000,
+                          "Changing the template free flag creates an Undo step before the next scan");
             project.fit.start();
             verify(project.fit.running, "The fit after unchecking free starts its worker");
             tryVerify(() => !project.fit.running, 10000, "The fit after unchecking free completes");
             tryCompare(parameter, "hasUncertainty", false, 2000, "The fixed parameter has no latest-fit uncertainty");
             compare(field.parameter.error, "", "The visible parameter field clears its uncertainty text");
+            if (data.mode !== "single") {
+                const results = SettingsProof.text(scratch, resultPath);
+                verify(results.length > 0, "The new scan publishes results with the fixed parameter");
+                const path = parameter.path;
+                tryVerify(() => project.readyForEdit() && project.canUndo, 5000,
+                          "The older template free-flag edit stays available after the scan run");
+                project.undo();
+                tryVerify(() => project.readyForEdit() && Probe.rows(project.parameters).some(row =>
+                    row.parameter && row.parameter.path === path && row.parameter.free), 5000,
+                    "One Undo restores the older template free flag");
+                verify(!project.canUndo, "The template edit was the only step left after Reset and the new scan");
+                compare(SettingsProof.text(scratch, resultPath), results, "Undo of the template edit preserves the latest published scan results");
+                return;
+            }
             project.undo();
             tryCompare(parameter, "hasUncertainty", true, 2000, "Fit undo restores the cleared uncertainty");
             verify(Math.abs(parameter.uncertainty-before) < 1e-12, "Fit undo restores the same prior uncertainty");

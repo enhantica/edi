@@ -378,6 +378,41 @@
           "domain": "read-only query",
           "proof": null,
           "overloads": 1
+        },
+        "openRecovery": {
+          "domain": "project-replacement",
+          "proof": "app/tests/trial_lock_tests.cpp",
+          "overloads": 1
+        },
+        "discardRecovery": {
+          "domain": "untitled-operation",
+          "proof": "app/tests/trial_lock_tests.cpp",
+          "overloads": 1
+        },
+        "keepRecoveryForLater": {
+          "domain": "untitled-operation",
+          "proof": "app/tests/trial_lock_tests.cpp",
+          "overloads": 1
+        },
+        "pickWebProject": {
+          "domain": "browser-open",
+          "proof": "app/tests/trial_lock_tests.cpp",
+          "overloads": 1
+        },
+        "openPickedWebProject": {
+          "domain": "browser-open",
+          "proof": "app/tests/trial_lock_tests.cpp",
+          "overloads": 1
+        },
+        "dropPickedWebProject": {
+          "domain": "browser-open",
+          "proof": "app/tests/trial_lock_tests.cpp",
+          "overloads": 1
+        },
+        "saveGoesOn": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
         }
       },
       "property_writers": {
@@ -989,6 +1024,61 @@
           "domain": "dataset-admission",
           "proof": "app/tests/load_attempt_tests.cpp",
           "overloads": 1
+        },
+        "redo": {
+          "domain": "model-publication",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "answerOneWay": {
+          "domain": "model-publication",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "askReplacing": {
+          "domain": "dataset-admission",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "forgetReplacing": {
+          "domain": "dataset-admission",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "holdsMeasuredData": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "groupHoldsMeasuredData": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "datasetHoldsMeasuredData": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "textApplyAsked": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "whenTextSettled": {
+          "domain": "model-publication",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "applyUnappliedFit": {
+          "domain": "model-publication",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "discardUnappliedFit": {
+          "domain": "model-publication",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
         }
       },
       "property_writers": {
@@ -1222,6 +1312,11 @@
         "undo": {
           "domain": "fit-operation",
           "proof": "tests/system/py/test_fetch_operation_ownership.py",
+          "overloads": 1
+        },
+        "replacesResults": {
+          "domain": "read-only query",
+          "proof": null,
           "overloads": 1
         }
       },

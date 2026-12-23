@@ -2177,6 +2177,9 @@ jobs:
         env:
           EDI_COLLECTION: ${{ steps.notebook-collection.outputs.path }}
         run: pixi run lessons-run
+      - name: Run the verification notebooks
+        if: ${{ !cancelled() && steps.notebook-collection.outcome == 'success' }}
+        run: pixi run verification-run
       - name: Build the public site
         id: site
         if: ${{ env.NIGHTLY == 'true' && (!cancelled() && steps.tutorials.outcome == 'success') }}
@@ -3015,6 +3018,18 @@ jobs:
           python3 tools/ci/outcomes.py run first-click --
           pixi run --skip-deps wasm-check "$RUNNER_TEMP/edi-webapp-checks/first-click" tests/system/manual/e04_t11_browser.mjs
           --project-open-click-only
+      - name: Check Save and Discard during browser recovery
+        if: ${{ !cancelled() && steps.site.outcome == 'success' }}
+        env:
+          EDI_BROWSER_STORAGE_SCENARIOS: recovery-save,recovery-discard
+        run: |
+          python3 tools/ci/outcomes.py run recovery-write -- pixi run --skip-deps bash -eu -c '
+            source tools/ci/wasm-env.sh
+            wasm_check_driver_node browser-recovery
+            chrome="$EDI_WASM_TOOLCHAIN/chrome-$EDI_WASM_CHROME/chrome-headless-shell/linux-$EDI_WASM_CHROME/chrome-headless-shell-linux64/chrome-headless-shell"
+            node --experimental-websocket tests/system/manual/project_browser_storage.mjs build/wasm/site multithread \
+              "$RUNNER_TEMP/edi-webapp-checks/recovery-write" "$chrome"
+          '
       # The browser's kept data cache: its page code over the pinned WasmFS, the origin private file system,
       # IndexedDB and Web Locks.
       - name: Check the browser's kept data cache
@@ -3101,7 +3116,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           CI_CADENCE: ${{ needs.changes.outputs.test_cadence }}
         run: |
-          set -- --require-step 'Check the first click after opening a project'
+          set -- --require-step 'Check the first click after opening a project' \
+            --require-step 'Check Save and Discard during browser recovery'
           if [ "$CI_CADENCE" = night ]; then
             set -- "$@" --require-step 'Check the site in the browser' \
               --require-step 'Check the parallel engine in the browser' \

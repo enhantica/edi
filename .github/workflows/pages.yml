@@ -145,6 +145,8 @@ jobs:
           cat "$RUNNER_TEMP/tutorials.log"
           echo "::endgroup::"
           [ "$status" -eq 0 ] && [ "$lessons" -eq 0 ]
+      - name: Run the verification notebooks
+        run: EDI_SOURCE_BUILD=1 pixi run --skip-deps verification-run
       - name: Build the public site
         env:
           GH_TOKEN: ${{ github.token }}

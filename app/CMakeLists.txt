@@ -197,6 +197,7 @@ qt_add_qml_module(edi_app_module
         src/pattern_export_view_model.hpp src/pattern_export_view_model.cpp
         src/report_pdf.hpp src/report_pdf.cpp
         src/project_view_model.hpp src/project_view_model.cpp
+        src/recovery_copy.hpp src/recovery_copy.cpp
         src/session.hpp src/session.cpp
         src/untitled_operation.hpp src/untitled_operation.cpp
         src/load_attempt.hpp src/load_attempt.cpp
@@ -223,6 +224,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/ErrorDialog.qml
         qml/Components/LikesBar.qml
         qml/Components/AttentionEntrance.qml
+        qml/Components/RecoveryDialog.qml
         qml/Components/SurveyBar.qml
         qml/Components/BarButton.qml
         qml/Components/AppPreferencesDialog.qml
@@ -334,6 +336,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/ToolbarLines.qml
         qml/Components/ValueField.qml
         qml/Components/WarningToolTip.qml
+        qml/Components/NoWayBackDialog.qml
         qml/Components/WarningsDialog.qml
         qml/Components/Wordmark.qml
         qml/Components/WordmarkWithVersion.qml

@@ -283,15 +283,19 @@ struct ModeFamilyTextResult {
 // A Text tab's edit read as opening a project reads it (edi ADR-0017 §7): the project saved to a scratch
 // folder, its file at `relative` replaced by `text`, and the folder loaded, every check of an open run on it.
 // The project is not touched; the copy keeps its path. Throws the loader's refusal.
+// A text that changes the observations of an experiment holding measured data is refused, unless `changed_data` takes the
+// names of those experiments.
 Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,
                                const WarningSink& on_warning = {},
                                std::vector<std::string>* changed_modes = nullptr,
-                               ModeFamilyTextResult* mode_families = nullptr);
+                               ModeFamilyTextResult* mode_families = nullptr,
+                               std::vector<std::string>* changed_data = nullptr);
 // The same, each warning with its source file, so the caller can tell the applied file's warnings from others'.
 Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,
                                const SourcedWarningSink& on_warning,
                                std::vector<std::string>* changed_modes = nullptr,
-                               ModeFamilyTextResult* mode_families = nullptr);
+                               ModeFamilyTextResult* mode_families = nullptr,
+                               std::vector<std::string>* changed_data = nullptr);
 
 // The crystal system of a space-group setting, named by crysta (its resolver and
 // per-setting freedom map); throws what crysta's resolver throws for an unknown setting.

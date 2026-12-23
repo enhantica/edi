@@ -39,6 +39,7 @@ extra_css:
   - assets/experiment-tags.css
   - assets/icon-fonts.css
   - assets/parameter-reference.css
+  - assets/verification.css
   - assets/about/about.css
 extra_javascript:
   - assets/example-catalogue.js
@@ -71,6 +72,11 @@ extra:
     What's new: ed/whats-new
     Built-in assistant: ed/assistant
     AI assistant: ed/assistant
+  # Menu sections shown as the type chips their pages carry; the words stay as the tooltip.
+  title_chips:
+    Neutron powder, CW: [pd, neut, cwl]
+    Neutron powder, TOF: [pd, neut, tof]
+    X-ray powder, CW: [pd, xray, cwl]
   section_icons:
     Getting started: ed/start
     Learning path: ed/tutorials
@@ -99,6 +105,7 @@ nav:
     - Data formats: user-guide/data-formats.md
     - Online sources: user-guide/online-sources.md
     - Parameters: user-guide/parameters.md
+    - Undo and redo: user-guide/undo-and-redo.md
     - Glossary: user-guide/glossary.md
   - Analysis workflow:
     - user-guide/analysis-workflow/index.md
@@ -269,6 +276,18 @@ nav:
       - physics/fitting/index.md
       - Minimization: physics/minimization.md
       - Reliability factors: physics/reliability.md
+  - Verification:
+    - physics/verification/index.md
+    - Neutron powder, CW:
+      - LaB₆, all corrections: physics/verification/pd-neut-cwl_LaB6_combined.md
+      - YAlO₃ and Al₂O₃, two phases: physics/verification/pd-neut-cwl_YAP-Al2O3_combined.md
+    - Neutron powder, TOF:
+      - Si, size and strain: physics/verification/pd-neut-tof_Si_combined.md
+      - Other peak shapes: physics/verification/pd-neut-tof_peak-shapes.md
+    - X-ray powder, CW:
+      - PbSO₄, laboratory source: physics/verification/pd-xray-cwl_PbSO4_combined.md
+    - CeB₆, magnetic order: physics/verification/pd-neut-cwl_CeB6_two-k.md
+    - SrCo₂Fe₁₆O₂₇, published study: physics/verification/pd-neut-tof-xray-cwl_SrCo2Fe16O27_study.md
 - About:
   - about/index.md
   - Get in touch: about/community.md

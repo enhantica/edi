@@ -77,8 +77,11 @@ class WebFiles : public QObject {
     Q_INVOKABLE QUrl saveLocation(const QString& name);
     // Packs the project directory into `<directory name>.zip` and hands it to the browser to download.
     Q_INVOKABLE bool downloadProject(const QString& directory);
-    // Hands `data` to the browser to download as `name`. False on the desktop.
-    static bool download(const QByteArray& data, const QString& name);
+    // Hands `data` to the browser to download as `name`. False on the desktop. `handed`, when given, is told once
+    // whether the browser's save chooser got the file (true), or the user declined the click it waited for (false):
+    // only then may the caller say the file was saved. A download whose `wanted` says no by its turn is dropped.
+    static bool download(const QByteArray& data, const QString& name, std::function<void(bool handed)> handed = {},
+                         std::function<bool()> wanted = {});
     // A file of the app's site, by its path relative to the page (the report's chart libraries, which the site
     // carries so the app does not). Empty when it cannot be read, and on the desktop.
     static QByteArray siteFile(const QString& path);
