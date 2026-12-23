@@ -120,6 +120,7 @@ static int assistantToolPeer() {
     Object policy, item;
     bool held = false;  // the last card's answers were read and are held unacknowledged
     const auto sequence = QJsonDocument::fromJson(qgetenv("EDI_UI_TOOL_SEQUENCE")).array();
+    const auto wireReceipt = qEnvironmentVariable("EDI_UI_TOOL_WIRE_RECEIPT");
     qsizetype step = 0;
     int turnCount = 0;  // a later turn of the same conversation gets ids of its own, as a real provider's
     QString turnId = QStringLiteral("load-turn");
@@ -151,6 +152,12 @@ static int assistantToolPeer() {
         const auto method = request.value("method").toString();
         const auto params = request.value("params").toObject();
         if (method.isEmpty()) {
+            // Observe replies before matching the current step, so a duplicate of a finished call is visible too.
+            if (!wireReceipt.isEmpty() && request.value("id").toString().startsWith("load-call")) {
+                QFile received(wireReceipt);
+                if (!received.open(QIODevice::Append)) return 1;
+                received.write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
+            }
             const auto rpc = sequence.isEmpty() ? QStringLiteral("load-call") : QStringLiteral("load-call-%1").arg(step);
             if (request.value("id") != rpc) continue;
             item["status"] = "completed";
@@ -7575,14 +7582,16 @@ private slots:
         const bool terms = action == "estimate-terms";
         const bool lastRefusal = action == "last-refusal";
         const bool finalJob = action.startsWith("final-");
+        const bool finalClose = action == "final-close";
         const bool successive = action == "successive-dialogs";
         const bool fitPressHeld = action == "after-fit-press";
         const bool budget = action.endsWith("-budget");
         const bool totalBudget = action == "total-budget";
         const bool loading = action.startsWith("load-");
+        const bool emptyBank = action == "load-empty-bank";
         const bool oldAnswer = action == "load-old-answer";
         const bool stops = action == "modal-stop" || action == "final-stop";
-        const bool closes = action.startsWith("modal-close-") || action == "final-close";
+        const bool closes = action.startsWith("modal-close-") || finalClose;
         const bool independentModal = action == "independent-window-modal";
         const QString dialogName = stops || closes || finalJob || successive || fitPressHeld ? QStringLiteral("saveAs.choice") : action;
         const bool opensDialog = stops || closes || finalJob || successive || fitPressHeld || independentModal || action == "preferences" ||
@@ -7676,12 +7685,22 @@ private slots:
         rule.enabled = false;
         fixture.constraints.push_back(std::move(rule));
         edi::clear_fit_result(fixture);
-        if (action == "load-empty-bank")
+        if (emptyBank)
             fixture.experiments.push_back(std::make_shared<edi::BraggPdExperiment>(
                 edi::simulation_experiment("unmeasured", {}, std::string("lbco"))));
         edi::save_project_as(fixture, project.toStdString());
-        const QJsonArray subset{"experiment.linked_structures[lbco].scale",
-                                terms ? "experiment.background[constant].coef" : "experiment.background[3].intensity"};
+        const auto experimentPath = emptyBank ? QStringLiteral("experiments[") +
+            QString::fromStdString(experiment.name.value()) + u']' : QStringLiteral("experiment");
+        const QJsonArray subset{experimentPath + ".linked_structures[lbco].scale",
+                                experimentPath + (terms ? ".background[constant].coef" : ".background[3].intensity")};
+        if (emptyBank) {
+            const auto paths = edi::parameter_entries(fixture);
+            for (const auto& member : subset) {
+                const auto path = member.toString().toStdString();
+                QVERIFY2(std::ranges::any_of(paths, [&](const auto& entry) { return entry.path == path; }),
+                         qPrintable("The measured bank must supply the fit input " + member.toString()));
+            }
+        }
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
                                            {"arguments", QJsonObject{{"givens", QJsonObject{{"subset", subset}}}}}}};
         const auto snapshot = [](edi::Project& live) {
@@ -7709,6 +7728,7 @@ private slots:
         bool tried = false, started = false, stayedPaused = false;
         bool saidHowToContinue = false;
         bool closed = false;
+        bool undoPublished = false, reopened = false;
         bool onFitButton = false;
         int outstandingQuestion = 0;
         QJSValue chooser;
@@ -7730,10 +7750,25 @@ private slots:
         };
         quint64 mouseStamp = 0;
         const QString receipt = storage.filePath("user-input");
+        const auto wireReceipt = storage.filePath("close-reply");
+        const auto oldWireReceipt = qgetenv("EDI_UI_TOOL_WIRE_RECEIPT");
+        if (finalClose) qputenv("EDI_UI_TOOL_WIRE_RECEIPT", wireReceipt.toUtf8());
+        const auto restoreWireReceipt = qScopeGuard([&] {
+            if (!finalClose) return;
+            if (oldWireReceipt.isNull()) qunsetenv("EDI_UI_TOOL_WIRE_RECEIPT");
+            else qputenv("EDI_UI_TOOL_WIRE_RECEIPT", oldWireReceipt);
+        });
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* model = session.project();
             auto* fit = model->fit();
             auto* chat = session.assistant()->messages();
+            if (finalClose) {
+                QVERIFY2(!model->canUndo(), "The fixture starts with no user Undo step");
+                connect(model, &edi_app::ProjectViewModel::canUndoChanged, &window,
+                        [&, model] { undoPublished |= model->canUndo(); });
+                connect(&session, &edi_app::Session::projectChanged, &window,
+                        [&] { reopened |= session.hasProject(); });
+            }
             const auto waitingMessage = [chat] {
                 int count = 0;
                 for (int row = chat->rowCount() - 1; row >= 0; --row) {
@@ -7973,7 +8008,7 @@ private slots:
                     } else if (oldAnswer) {
                         model->answerOneWay(outstandingQuestion, true);
                     } else {
-                        if (action == "load-empty-bank") {
+                        if (emptyBank) {
                             const auto banks = model->experimentModels();
                             const auto empty = std::ranges::find_if(banks, [](const auto* candidate) {
                                 return candidate->name() == "unmeasured";
@@ -8101,7 +8136,7 @@ private slots:
                     saidHowToContinue = stayedPaused && waitingMessage() == noticesBeforeDialog + 1;
                     if (stops) {
                         session.assistant()->cancel();  // the same action as the status bar's Stop
-                    } else if (action == "modal-close-project" || action == "final-close") {
+                    } else if (action == "modal-close-project" || finalClose) {
                         session.closeProject();
                         closed = !session.hasProject();
                     } else if (action == "modal-close-window") {
@@ -8143,11 +8178,30 @@ private slots:
         };
         const ToolRunHook settled = [&](QQuickWindow& window, edi_app::Session& session) {
             if (closes) {
-                if (finalJob) {
+                if (finalClose) {
                     if (auto* dialog = window.findChild<QObject*>(dialogName)) QMetaObject::invokeMethod(dialog, "close");
+                    const auto received = [&] { return fileText(wireReceipt).split('\n', Qt::SkipEmptyParts); };
+                    QTRY_VERIFY2_WITH_TIMEOUT(!received().isEmpty(), "The retired call must still receive its one reply", 5000);
                     QTest::qWait(shownObservationMargin);
-                    QVERIFY2(!session.hasProject() && fileText(receipt + ".results").isEmpty(),
-                             "Releasing the dialog after project close must not deliver the retired result");
+                    const auto replies = received();
+                    QCOMPARE(replies.size(), 1);
+                    const auto response = QJsonDocument::fromJson(replies.front().toUtf8()).object().value("result").toObject();
+                    QCOMPARE(response.value("success"), QJsonValue(false));
+                    const auto items = response.value("contentItems").toArray();
+                    QCOMPARE(items.size(), 1);
+                    const auto outcome = QJsonDocument::fromJson(items.first().toObject().value("text").toString().toUtf8()).object();
+                    QCOMPARE(outcome.value("status").toString(), QStringLiteral("unconfirmed"));
+                    QVERIFY2(!outcome.contains("adopted") || outcome.value("adopted") == QJsonValue(false),
+                             "The reply must not say the closed project adopted the result");
+                    for (const auto& key : outcome.keys())
+                        QVERIFY2(key == "status" || key == "message" || key == "adopted",
+                                 qPrintable("The close reply exposes an unexpected result field: " + key));
+                    const auto message = outcome.value("message").toString();
+                    QVERIFY2(!message.isEmpty() && !QRegularExpression(QStringLiteral("\\d")).match(message).hasMatch(),
+                             "The close receipt contains a diagnostic without any fitted value or statistic");
+                    auto* undo = namedItem(window.contentItem(), "appBar.button.undo");
+                    QVERIFY2(!session.hasProject() && !reopened && !undoPublished && undo && !undo->isEnabled(),
+                             "Dismissing the dialog must leave the project closed without publishing an Undo step");
                 }
                 return;
             }
@@ -8181,6 +8235,10 @@ private slots:
         toolAnswers(project, receipt, tools, true, answers, watch, settled, closes ? 45000 : 300000,
                     {"idle", "interrupted"}, closes ? std::function<bool()>([&] { return closed; }) : std::function<bool()>{});
         if (QTest::currentTestFailed()) return;
+        if (emptyBank)
+            QVERIFY2(started && fitPresses && !fitPresses->isEmpty(),
+                     qPrintable("The measured bank must start a shown Fit before the empty-bank action. Tool reply: " +
+                                fileText(receipt + ".results")));
         QVERIFY2(tried, "Deliver the named ordinary input in the specified fit phase");
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
 #if defined(Q_OS_LINUX)
@@ -8191,6 +8249,10 @@ private slots:
             QVERIFY2(reads == -1 && error == EAGAIN, "The refusal must precede any file open or directory listing");
         }
 #endif
+        if (finalClose) {
+            QVERIFY2(stayedPaused && closed, "Close must retire the original pending fit while the dialog holds its result");
+            return;
+        }
         if (closes) {
             QVERIFY2(stayedPaused && closed && fileText(receipt + ".results").isEmpty(),
                      "Closing while the dialog holds the fit must retire playback before it can answer or adopt");
