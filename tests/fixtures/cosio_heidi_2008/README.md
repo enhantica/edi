@@ -30,6 +30,21 @@ and Table 4 moment. This L1 envelope allows unknown parameter correlations.
 Measurement sigma never enters the F²calc reference, scale or tolerance.
 A separate strict comparison checks the nominal printed-input closed form.
 
+The fit-to-Table 4 comparison uses a separate uncertainty calculation.
+`fit_moment_uncertainties` linearizes the independent Pnma/Brown/Larson model
+at the published parameters and the externally calibrated scale. It propagates
+the estimated 2.5 K observation sigmas from the collection file through
+`(Jᵀ W J)⁻¹`, using scale, extinction, position and ADP columns alongside the
+moment columns. The length uses the full Co1 covariance block and the
+gradient of its norm. It does not use edi's fitted values, residuals or
+reported uncertainties to set the width.
+
+The gate uses twice the sum of the propagated and Table 4 standard
+uncertainties, for each component and for Co1's length. The sum bounds the
+uncertainty of a difference when the correlation between the estimates is
+unknown. This uses the covariance law and an expansion factor of two from
+[JCGM 100:2008 §§5.2.2 and 6.2](https://www.bipm.org/documents/20126/2071204/JCGM_100_2008_E.pdf).
+
 Two unresolved published-input discrepancies at 2.5 K are excluded only from
 comparison with the external FullProf column:
 

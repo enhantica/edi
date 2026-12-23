@@ -6819,7 +6819,21 @@ private slots:
             model->redo();
             QCOMPARE(model->title(), userTitle);
             QVERIFY2(!model->canRedo(), "The saved user edit is the only Redo");
-            QVERIFY2(session.save(), qPrintable(session.lastError()));
+            const QString projectFile = QDir(dir).filePath("project.edi");
+            const QString beforeSave = fileText(projectFile);
+            QVERIFY2(!beforeSave.isEmpty() && !beforeSave.contains(userTitle),
+                     "The user's redone title must be unsaved on disk before the request");
+            QSignalSpy settledSave(&session, &edi_app::Session::deferredSaveSettled);
+            if (!session.save()) {
+                QVERIFY2(session.saveGoesOn() || !settledSave.isEmpty(), qPrintable(session.lastError()));
+                QTRY_VERIFY2_WITH_TIMEOUT(!settledSave.isEmpty(), "The deferred ordinary Save must finish", 30000);
+                QVERIFY2(settledSave.first().first().toBool(), qPrintable(session.lastError()));
+            }
+            QTRY_VERIFY2_WITH_TIMEOUT(!model->modified() && !model->saving() && !model->calculating(),
+                                      "The redone revision must be marked saved after calculation", 30000);
+            const QString afterSave = fileText(projectFile);
+            QVERIFY2(afterSave != beforeSave && afterSave.contains(userTitle),
+                     "Save must publish new project bytes containing the user's redone title");
             QVERIFY2(session.openProject(QUrl::fromLocalFile(dir)), qPrintable(session.lastError()));
             model = session.project();
             QTRY_VERIFY_WITH_TIMEOUT(!model->calculating() && model->viewSettled(), 30000);
