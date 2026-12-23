@@ -252,6 +252,15 @@ void check_native_cwl_inputs(const std::string& cif, const NativeCwlRecipe& reci
         !std::isfinite(recipe.phase_scale) || recipe.phase_scale <= 0 || (!recipe.background.empty() && recipe.background.size() < 2))
         throw edi::IoError("Supply actual wavelength, zero, positive phase scale and line-segment background anchors");
 }
+void set_recipe_values(edi::BraggPdExperiment& experiment, const NativeCwlRecipe& recipe) {
+    edi::select_peak_profile(experiment, recipe.peak_profile);
+    if (!experiment.instrument.setup_wavelength || !experiment.instrument.calib_twotheta_offset)
+        throw edi::IoError("The explicit recipe did not create the required CW instrument slots");
+    edi::assign_value(*experiment.instrument.setup_wavelength, recipe.wavelength);
+    edi::assign_value(*experiment.instrument.calib_twotheta_offset, recipe.zero_offset);
+    if (experiment.linked_structures.size() != 1) throw edi::IoError("The recipe does not identify exactly one phase");
+    edi::assign_value(experiment.linked_structures[0]->scale, recipe.phase_scale);
+}
 }
 NativeCwlCandidate prepare_native_cwl_project(const std::string& cif, const std::string& data,
                                              const NativeCwlRecipe& recipe, const Object& mapped) {
@@ -264,13 +273,7 @@ NativeCwlCandidate prepare_native_cwl_project(const std::string& cif, const std:
     const auto phase = structure.name.value();
     edi::Edit::add_structure(candidate.project, structure)();
     auto experiment = edi::simulation_experiment(recipe.experiment_name, recipe.type, phase);
-    edi::select_peak_profile(experiment, recipe.peak_profile);
-    if (!experiment.instrument.setup_wavelength || !experiment.instrument.calib_twotheta_offset)
-        throw edi::IoError("The explicit recipe did not create the required CW instrument slots");
-    edi::assign_value(*experiment.instrument.setup_wavelength, recipe.wavelength);
-    edi::assign_value(*experiment.instrument.calib_twotheta_offset, recipe.zero_offset);
-    if (experiment.linked_structures.size() != 1) throw edi::IoError("The recipe does not identify exactly one phase");
-    edi::assign_value(experiment.linked_structures[0]->scale, recipe.phase_scale);
+    set_recipe_values(experiment, recipe);
     if(!recipe.background.empty())edi::Edit::background_estimate_mode(experiment,"manual")();
     edi::select_background_type(experiment, "line-segment");
     experiment.background.clear();
