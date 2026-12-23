@@ -182,7 +182,8 @@ std::string fetch(const std::vector<std::string>& sources, const std::string& in
                   const std::string& into, const Transport& transport);
 
 /// Download the entry `name` (an id or a listing number of `kind`) and answer the path a user opens. The file of
-/// `format` is taken, or the entry's first. A kept file or folder is reused unless `overwrite` (see `store`).
+/// `format` is taken, or the entry's first. A kept file or folder is reused unless `overwrite` (see `store`). Throws
+/// IoError, unless `overwrite`, when another entry's file has the same name and the file there can be that one.
 std::string download(const std::vector<std::string>& sources, const std::string& index_text, const std::string& name,
                      const std::string& kind, const std::string& format, const std::string& destination,
                      bool overwrite, const Transport& transport);

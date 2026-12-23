@@ -29,7 +29,9 @@ prevent.
     transport, proxy or server failure or a 5xx answer), never after an answer such as a 404;
   - checking received bytes against the size and SHA-256 the index records, with a SHA-256 in the core;
   - where a downloaded file goes: `<destination>/<file name>`, the last component of its path in the collection. A
-    raw copy of an entry's file (`Collection.fetch`) goes the same way, replacing what is there and never unpacked;
+    raw copy of an entry's file (`Collection.fetch`) goes the same way, replacing what is there and never unpacked.
+    When files of two entries have the same name, a download without `overwrite` refuses a file there that the digest
+    does not show to be its own;
   - unpacking a project archive into `<destination>/<entry id>-<first 12 digest characters>/`, through the existing
     archive reader with its path checks, so a replaced archive never reuses an old folder;
   - turning names into paths in one place. An index is untrusted input, since anyone can point `source` at one, and a

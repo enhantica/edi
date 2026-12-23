@@ -183,6 +183,28 @@ std::string unpack_staged(std::string_view bytes, const fs::path& target, const 
     return inside.empty() || inside == "." ? target.string() : (target / inside).string();
 }
 
+// Refuse to take or replace a file at `where` that can be another entry's: one of the same name, in another folder of
+// the collection. Only this entry's digest shows that the file is its own. Case is ignored, as on macOS and Windows.
+void refuse_other_entry(const Index& index, const std::string& destination, const Entry& entry, const File& file,
+                        const Placement& where) {
+    std::error_code ec;
+    if (!where.folder.empty() || fs::symlink_status(where.file, ec).type() == fs::file_type::not_found) return;
+    const std::string place = lowercase(where.file);
+    for (const Entry& other : index.entries) {
+        if (other.id == entry.id) continue;
+        for (const File& theirs : other.files) {
+            if (theirs.path == file.path) continue;
+            const Placement taken = placement(destination, other, theirs);
+            if (!taken.folder.empty() || lowercase(taken.file) != place) continue;
+            if (!file.sha256.empty() && plain_file(where.file) &&
+                content_mismatch(read_file(where.file), file) == Mismatch::none)
+                return;
+            throw IoError(where.file + " exists and can be the file of '" + other.id +
+                          "', which has the same name; overwrite it or choose another destination");
+        }
+    }
+}
+
 bool digits_only(const std::string& text) {
     return !text.empty() && text.size() < 10 &&
            std::all_of(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; });
@@ -495,6 +517,7 @@ std::string download(const std::vector<std::string>& sources, const std::string&
     if (chosen == nullptr) throw std::invalid_argument("Entry '" + entry.id + "' has no " + format + " file");
     const Placement where = placement(destination, entry, *chosen);
     if (!overwrite) {
+        refuse_other_entry(index, destination, entry, *chosen, where);
         if (std::string kept = stored(where, *chosen); !kept.empty()) return kept;
     }
     const std::string bytes = read_through(FileRead(sources, *chosen), transport);
