@@ -890,7 +890,8 @@ void calculation_inputs_write(Output& out, const ItemVec<Structure>& structures,
         put_u64(out, link->epoch.value());
     }
     put_u64(out, experiment.absorption.epoch.value());
-    put_u64(out, experiment.surface_roughness.epoch.value());
+    // None adds nothing, as in the values above.
+    if (experiment.surface_roughness.declared()) put_u64(out, experiment.surface_roughness.epoch.value());
     put_u64(out, experiment.extinction.epoch.value());
     for (const auto& point : experiment.background) {
         put_u64(out, point->epoch.value());
