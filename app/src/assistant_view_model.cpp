@@ -10848,6 +10848,31 @@ struct AssistantViewModel::State {
         if(!flush_selected_rows(projection) && !owned())return;
         if(owned())native_finish(true,outcome);
     }
+    template<class Current,class Capture>
+    static void native_acquire_directory(const std::shared_ptr<LocalInputSource>& source,int& discovered,int& ignored,const Current& current,const Capture& capture) {
+        using Bounds=edi::assistant::SelectedFileLimits;
+        const int duplicate=duplicate_input_descriptor(source->descriptor);
+        DIR* directory=duplicate<0 ? nullptr : ::fdopendir(duplicate);
+        if(!directory){if(duplicate>=0)::close(duplicate);throw std::runtime_error("Input directory unavailable");}
+        const auto close=qScopeGuard([directory]{::closedir(directory);});
+        for(;;) {
+            errno=0;
+            const auto* entry=::readdir(directory);
+            if(!entry){if(errno)throw std::runtime_error("Input discovery failed");break;}
+            if(!current() || !source->current())throw std::runtime_error("Input scope changed");
+            if(discovered>=static_cast<int>(Limits::stream_items))throw std::length_error("Input discovery exceeds capacity");
+            ++discovered;
+            const auto name=QString::fromUtf8(entry->d_name);
+            if(name.toUtf8()!=QByteArray(entry->d_name))throw std::invalid_argument("Input filename is not valid Unicode");
+            if(name=="." || name==".." || input_reader_hint(name)=="unknown"){++ignored;continue;}
+            if(input_utf8_bytes(QStringView(name))>Bounds::name_bytes)throw std::length_error("Input filename exceeds capacity");
+            const int child=::openat(source->descriptor,entry->d_name,O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_NOFOLLOW);
+            if(child<0)throw std::runtime_error("Input child is unavailable or linked");
+            QFile input;
+            if(!input.open(child,QIODevice::ReadOnly|QIODevice::Unbuffered,QFileDevice::AutoCloseHandle)){::close(child);throw std::runtime_error("Input child unavailable");}
+            capture(input,name);
+        }
+    }
 #endif
     void native_acquire_inputs(const QJsonValue& rpc,const QString& id,const QString& purpose,const Object& original,const Object& args) {
         const auto callReceipt=native_receipt;
@@ -10959,27 +10984,7 @@ struct AssistantViewModel::State {
                 physical.insert(fileId,key);total+=file.bytes.size();files.push_back(std::move(file));
             };
             if(source->directory) {
-                const int duplicate=duplicate_input_descriptor(source->descriptor);
-                DIR* directory=duplicate<0 ? nullptr : ::fdopendir(duplicate);
-                if(!directory){if(duplicate>=0)::close(duplicate);throw std::runtime_error("Input directory unavailable");}
-                const auto close=qScopeGuard([directory]{::closedir(directory);});
-                for(;;) {
-                    errno=0;
-                    const auto* entry=::readdir(directory);
-                    if(!entry){if(errno)throw std::runtime_error("Input discovery failed");break;}
-                    if(!current() || !source->current())throw std::runtime_error("Input scope changed");
-                    if(discovered>=static_cast<int>(Limits::stream_items))throw std::length_error("Input discovery exceeds capacity");
-                    ++discovered;
-                    const auto name=QString::fromUtf8(entry->d_name);
-                    if(name.toUtf8()!=QByteArray(entry->d_name))throw std::invalid_argument("Input filename is not valid Unicode");
-                    if(name=="." || name==".." || input_reader_hint(name)=="unknown"){++ignored;continue;}
-                    if(input_utf8_bytes(QStringView(name))>Bounds::name_bytes)throw std::length_error("Input filename exceeds capacity");
-                    const int child=::openat(source->descriptor,entry->d_name,O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_NOFOLLOW);
-                    if(child<0)throw std::runtime_error("Input child is unavailable or linked");
-                    QFile input;
-                    if(!input.open(child,QIODevice::ReadOnly|QIODevice::Unbuffered,QFileDevice::AutoCloseHandle)){::close(child);throw std::runtime_error("Input child unavailable");}
-                    capture(input,name);
-                }
+                native_acquire_directory(source,discovered,ignored,current,capture);
             } else {
                 discovered=1;const int duplicate=duplicate_input_descriptor(source->descriptor);QFile input;
                 if(duplicate<0 || !input.open(duplicate,QIODevice::ReadOnly|QIODevice::Unbuffered,QFileDevice::AutoCloseHandle)){
