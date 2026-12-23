@@ -553,6 +553,81 @@ int run_instrument(int argc, char** argv) {
     return 0;
 }
 
+struct FitOptions {
+    bool dry = false;
+    bool machine = false;
+    std::string source;
+    std::string output;
+    edi::VerbosityEnum verbosity = edi::VerbosityEnum::COMPACT;
+    int threads = 0;
+    int parallel_fits = 1;
+    std::optional<int> cores;
+};
+
+// The options of the fit command; a bad argument throws std::invalid_argument.
+FitOptions parse_fit_options(int argc, char** argv) {
+    bool dry = false;
+    bool machine = false;
+    std::string source;
+    std::string output;
+    auto verbosity = edi::VerbosityEnum::COMPACT;
+    int threads = 0;
+    int parallel_fits = 1;
+    std::optional<int> cores;
+    if (argc < 3 || std::string_view(argv[1]) != "fit") {
+        throw std::invalid_argument("expected a fit or download command");
+    }
+    for (int i = 2; i < argc; ++i) {
+        std::string_view argument = argv[i];
+        std::optional<std::string_view> inline_value;
+        if (argument.starts_with("--threads=") || argument.starts_with("--parallel-fits=") ||
+            argument.starts_with("--cores=")) {
+            const auto separator = argument.find('=');
+            inline_value = argument.substr(separator + 1);
+            argument = argument.substr(0, separator);
+        }
+        if (argument == "--dry") {
+            dry = true;
+        } else if (argument == "--output" || argument == "--verbosity" || argument == "--report" ||
+                   argument == "--threads" || argument == "--parallel-fits" || argument == "--cores") {
+            if (!inline_value) {
+                ++i;
+                if (i == argc || std::string_view(argv[i]).starts_with("--")) {
+                    throw std::invalid_argument("missing value for " + std::string(argument));
+                }
+            }
+            const std::string_view value = inline_value ? *inline_value : argv[i];
+            if (argument == "--cores") {
+                cores = value == "auto" ? 0 : positive_count(value, argument);
+            } else if (argument == "--threads") {
+                threads = value == "auto" ? 0 : positive_count(value, argument);
+            } else if (argument == "--parallel-fits") {
+                parallel_fits = positive_count(value, argument);
+            } else if (argument == "--output") {
+                output = value;
+            } else if (argument == "--verbosity" && value == "off") {
+                verbosity = edi::VerbosityEnum::OFF;
+            } else if (argument == "--verbosity" && value == "compact") {
+                verbosity = edi::VerbosityEnum::COMPACT;
+            } else if (argument == "--verbosity" && value == "full") {
+                verbosity = edi::VerbosityEnum::FULL;
+            } else if (argument == "--report" && (value == "human" || value == "machine")) {
+                machine = value == "machine";
+            } else {
+                throw std::invalid_argument("invalid value for " + std::string(argument));
+            }
+        } else if (source.empty() && !argument.starts_with('-')) {
+            source = argument;
+        } else {
+            throw std::invalid_argument("unexpected argument " + std::string(argument));
+        }
+    }
+    if (source.empty() || (dry && !output.empty())) {
+        throw std::invalid_argument("give a project and choose either --dry or --output");
+    }
+    return FitOptions{dry, machine, source, output, verbosity, threads, parallel_fits, cores};
+}
+
 }  // namespace
 
 // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
@@ -604,78 +679,21 @@ int main(int argc, char** argv) {
 
     if (argc >= 2 && std::string_view(argv[1]) == "instrument") return run_instrument(argc, argv);
 
-    bool dry = false;
-    bool machine = false;
-    std::string source;
-    std::string output;
-    auto verbosity = edi::VerbosityEnum::COMPACT;
-    int threads = 0;
-    int parallel_fits = 1;
-    std::optional<int> cores;
+    FitOptions options;
     try {
-        if (argc < 3 || std::string_view(argv[1]) != "fit") {
-            throw std::invalid_argument("expected a fit or download command");
-        }
-        for (int i = 2; i < argc; ++i) {
-            std::string_view argument = argv[i];
-            std::optional<std::string_view> inline_value;
-            if (argument.starts_with("--threads=") || argument.starts_with("--parallel-fits=") ||
-                argument.starts_with("--cores=")) {
-                const auto separator = argument.find('=');
-                inline_value = argument.substr(separator + 1);
-                argument = argument.substr(0, separator);
-            }
-            if (argument == "--dry") {
-                dry = true;
-            } else if (argument == "--output" || argument == "--verbosity" || argument == "--report" ||
-                       argument == "--threads" || argument == "--parallel-fits" || argument == "--cores") {
-                if (!inline_value) {
-                    ++i;
-                    if (i == argc || std::string_view(argv[i]).starts_with("--")) {
-                        throw std::invalid_argument("missing value for " + std::string(argument));
-                    }
-                }
-                const std::string_view value = inline_value ? *inline_value : argv[i];
-                if (argument == "--cores") {
-                    cores = value == "auto" ? 0 : positive_count(value, argument);
-                } else if (argument == "--threads") {
-                    threads = value == "auto" ? 0 : positive_count(value, argument);
-                } else if (argument == "--parallel-fits") {
-                    parallel_fits = positive_count(value, argument);
-                } else if (argument == "--output") {
-                    output = value;
-                } else if (argument == "--verbosity" && value == "off") {
-                    verbosity = edi::VerbosityEnum::OFF;
-                } else if (argument == "--verbosity" && value == "compact") {
-                    verbosity = edi::VerbosityEnum::COMPACT;
-                } else if (argument == "--verbosity" && value == "full") {
-                    verbosity = edi::VerbosityEnum::FULL;
-                } else if (argument == "--report" && (value == "human" || value == "machine")) {
-                    machine = value == "machine";
-                } else {
-                    throw std::invalid_argument("invalid value for " + std::string(argument));
-                }
-            } else if (source.empty() && !argument.starts_with('-')) {
-                source = argument;
-            } else {
-                throw std::invalid_argument("unexpected argument " + std::string(argument));
-            }
-        }
-        if (source.empty() || (dry && !output.empty())) {
-            throw std::invalid_argument("give a project and choose either --dry or --output");
-        }
+        options = parse_fit_options(argc, argv);
     } catch (const std::exception& error) {
         std::cerr << "edi: " << error.what() << '\n' << usage << edi_cli::download_usage();
         return 2;
     }
     try {
-        edi::set_engine_threads(threads);
-        edi::set_scan_workers(parallel_fits);
-        if (cores) edi::set_cores_for_fitting(*cores);
-        fit(source, output, dry, verbosity, machine);
+        edi::set_engine_threads(options.threads);
+        edi::set_scan_workers(options.parallel_fits);
+        if (options.cores) edi::set_cores_for_fitting(*options.cores);
+        fit(options.source, options.output, options.dry, options.verbosity, options.machine);
     } catch (const std::exception& error) {
         std::cerr << "edi fit: " << error.what() << '\n';
-        if (machine) std::cout << edi::error_report(verbosity);
+        if (options.machine) std::cout << edi::error_report(options.verbosity);
         return 1;
     }
 }
