@@ -367,6 +367,16 @@ bool frame_token(const CifToken& token, const std::string& word, SaveFrame& fram
     return false;
 }
 
+// Writes a name in its one spelling into the token and the framed text.
+void spell_name(CifToken& token, std::string& framed) {
+    // Every reader of the framed text, MAUD's detection and conversion included, sees the name as spelled.
+    token.text = spelling(token.text);
+    for (std::size_t at = token.offset; at < token.end; ++at) {
+        const std::size_t k = at - token.offset;
+        framed[at] = k < token.text.size() ? token.text[k] : ' ';
+    }
+}
+
 // The file framed once, before anything reads it: each data block's items and loops, and its save frames checked
 // and set aside. A save frame's items are scoped to the frame (CIF 2.0 §3.4), so they are no declaration of the
 // bank; CIF nests no frame in another (CIF 2.0 §4(a), CIF 1.1). Codes and names compare without case. A framing
@@ -404,12 +414,7 @@ CifDocument frame_cif(const std::string& text, const std::string& where) {
     };
     for (CifToken token : cif_tokens(text, where)) {
         if (!token.quoted && token.text.starts_with('_')) {
-            // Every reader of the framed text, MAUD's detection and conversion included, sees the name as spelled.
-            token.text = spelling(token.text);
-            for (std::size_t at = token.offset; at < token.end; ++at) {
-                const std::size_t k = at - token.offset;
-                doc.framed[at] = k < token.text.size() ? token.text[k] : ' ';
-            }
+            spell_name(token, doc.framed);
         }
         const std::string word = token.quoted ? std::string() : lower(token.text);
         if (frame) {
