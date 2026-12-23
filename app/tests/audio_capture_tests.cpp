@@ -104,7 +104,7 @@ private slots:
         const auto expected = static_cast<std::size_t>(std::ceil(static_cast<double>(input.size()) * kOutputRate / rate));
         QCOMPARE(output.size(), expected);
         QVERIFY2(std::abs(frequency(output, kOutputRate) - 440.0) < 0.05, "the pitch moved");
-        QVERIFY2(std::abs(rms(output) / (0.5 / std::sqrt(2.0)) - 1.0) < 0.01, "the level changed");
+        QVERIFY2(std::abs(rms(output) / (0.5 / std::numbers::sqrt2) - 1.0) < 0.01, "the level changed");
         // The ideal 440 Hz wave at 16 kHz, sample for sample.
         const auto ideal = sine(440.0, kOutputRate, 2.0);
         double worst = 0.0;
@@ -125,10 +125,10 @@ private slots:
     void resamplerKeepsHighSoundsOutOfTheSpeechBand() {
         // A 12 kHz hiss at 48 kHz would land at 4 kHz.
         const auto output = resample(sine(12000.0, 48000, 1.0), 48000, 3U);
-        QVERIFY2(rms(output) < 0.5 / std::sqrt(2.0) * 1e-3, "the hiss came through");
+        QVERIFY2(rms(output) < 0.5 / std::numbers::sqrt2 * 1e-3, "the hiss came through");
         // Speech up to 7 kHz passes.
         const auto speech = resample(sine(7000.0, 48000, 1.0), 48000, 3U);
-        QVERIFY2(std::abs(rms(speech) / (0.5 / std::sqrt(2.0)) - 1.0) < 0.01, "7 kHz was cut");
+        QVERIFY2(std::abs(rms(speech) / (0.5 / std::numbers::sqrt2) - 1.0) < 0.01, "7 kHz was cut");
     }
 
     void resamplerPassesTheTargetRateThrough() {

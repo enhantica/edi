@@ -8,6 +8,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <map>
 #include <set>
@@ -24,6 +25,7 @@
 #include "identity_bridge.hpp"
 #include "import_symmetry.hpp"
 #include "instrument_text.hpp"
+#include "joined_text.hpp"
 
 namespace edi {
 namespace {
@@ -206,10 +208,11 @@ std::vector<Histogram> histograms(const Exp& exp) {
         const std::string status = record.first.size() > at + 3 ? record.first.substr(at + 3, 1) : " ";
         const std::string name = "histogram " + std::to_string(h);
         if (type != "PXC" && type != "PNC" && type != "PNT") {
-            exp.file.fail(name + " is of GSAS type '" + type + "' (PXC, PNC and PNT are read)", record.second);
+            exp.file.fail(detail::joined({name, " is of GSAS type '", type, "' (PXC, PNC and PNT are read)"}), record.second);
         }
         if (status != " ") {
-            exp.file.fail(name + " is marked '" + status + "', not used in the refinement; it is not read", record.second);
+            exp.file.fail(detail::joined({name, " is marked '", status,
+                "', not used in the refinement; it is not read"}), record.second);
         }
         out.push_back({h, type, record.second});
     }
@@ -279,7 +282,7 @@ const std::vector<Term>& profile_terms(bool tof, int type) {
 
 // One histogram's instrument, with the profile one phase holds, read by the `.prm` reader: its records are given the
 // key a `.prm` gives them, each on the line it has in the project, so a refusal names the project's own line.
-struct PhaseProfile {
+struct PhaseProfile {  // NOLINT(bugprone-exception-escape): an experiment's move may throw, by the model's rule.
     BraggPdExperiment experiment;
     int type = 0;
     std::vector<bool> free;  // per profile term
@@ -298,7 +301,7 @@ PhaseProfile phase_profile(const Exp& exp, const Histogram& histogram, int p) {
             std::string value = record.first;
             // ICONS columns 31 to 40 hold the refinement and damping flags, which the `.prm` reader does not take.
             if (rest == " ICONS" && value.size() > 30) value.replace(30, std::min<std::size_t>(10, value.size() - 30), std::min<std::size_t>(10, value.size() - 30), ' ');
-            lines[record.second] = "INS  1" + rest + value;
+            lines[record.second] = detail::joined({"INS  1", rest, value});
         } else if (key.starts_with(hap) && rest.starts_with("PRCF")) {
             std::string value = record.first;
             if (rest == "PRCF  ") {
@@ -309,7 +312,7 @@ PhaseProfile phase_profile(const Exp& exp, const Histogram& histogram, int p) {
                 out.line = record.second;
                 value = value.substr(0, std::min<std::size_t>(20, value.size()));
             }
-            lines[record.second] = "INS  1" + rest + value;
+            lines[record.second] = detail::joined({"INS  1", rest, value});
         }
     }
     if (out.line == 0) exp.file.fail("phase " + std::to_string(p) + " has no profile in histogram " + std::to_string(histogram.number), histogram.line);
@@ -589,8 +592,9 @@ std::vector<detail::SharedShiftGroup> atom_constraints(const Exp& exp, Project& 
                 const std::string phase = Exp::cut(term, 0, 1), atom = Exp::cut(term, 1, 4), name = Exp::cut(term, 4, 8);
                 const auto factor = parse_number(Exp::cut(term, 8, 16), Grammar::fortran);
                 const auto structure = structures.find(std::atoi(phase.c_str()));
-                std::size_t index = 0;
-                if (std::sscanf(atom.c_str(), "%zx", &index) != 1 || structure == structures.end() || !factor || *factor == 0.) {
+                char* rest = nullptr;
+                const auto index = static_cast<std::size_t>(std::strtoull(atom.c_str(), &rest, 16));
+                if (rest == atom.c_str() || structure == structures.end() || !factor || *factor == 0.) {
                     exp.file.fail("the constraint term '" + term + "' is not read", record->second);
                 }
                 auto& held = project.structures;
@@ -662,7 +666,8 @@ Project convert(const std::string& path) {
         auto experiment = experiment_model(exp, histogram, structures);
         const Record& file = exp.at(histogram_key(histogram.number) + "  HFIL", "the histogram");
         std::string name = detail::imported_name(fs::path(detail::referenced_basename(Exp::cut(file.first, 0, 80))).stem().string(), "hist_");
-        if (experiments.contains(name) || names.contains(name)) name = detail::imported_name(name + "_hist" + std::to_string(histogram.number), "hist_");
+        if (experiments.contains(name) || names.contains(name)) name = detail::imported_name(detail::joined({name,
+            "_hist", std::to_string(histogram.number)}), "hist_");
         experiment.name = name;
         experiments.insert(name);
         add_loaded_experiment(project, std::move(experiment));

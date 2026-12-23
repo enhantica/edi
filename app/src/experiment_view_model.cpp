@@ -17,6 +17,7 @@
 #include <stdexcept>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <array>
 #include <exception>
 #include <filesystem>
@@ -541,7 +542,7 @@ void ExperimentViewModel::selectBroadening(const char* item, const QString& toke
                                                     : edi::Edit::sample_broadening(experiment, *structure, name, chosen);
     const QString refusal = editor_.apply(edit, true);
     if (self) setLastError(refusal);
-}
+}  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks): the edit's std::function owns its lambda
 
 // The phase list follows the links (the first linked structure until another is chosen), then the shown
 // phase's models and fields.
@@ -1546,7 +1547,7 @@ MeasCalcPlotPoints ExperimentViewModel::measCalcPoints(int scale) const {
     };
     const auto scaledSu = [scale](double s, double v) {
         if (scale == 1) return v > 0.0 ? s / (2.0 * std::sqrt(v)) : qQNaN();
-        if (scale == 2) return s / (v * std::log(10.0));
+        if (scale == 2) return s / (v * std::numbers::ln10);
         return s;
     };
     const edi::PatternSource& source = pattern_source_;

@@ -76,6 +76,7 @@
 #include "file_places.hpp"
 #include "project_view_model.hpp"
 #include "load_wait.hpp"
+#include "measured_data.hpp"
 #include "neutral_formats.hpp"
 #include "scan_downloader.hpp"
 #include "session.hpp"
@@ -131,7 +132,7 @@ class RangeServer : public QObject {
         QByteArray range;
         for (const QByteArray& line : lines)
             if (line.toLower().startsWith("range:")) range = line.mid(6).trimmed();
-        requests.append(QString::fromLatin1(lines.value(0).trimmed() + (range.isEmpty() ? "" : " " + range)));
+        requests.append(QString::fromLatin1(lines.value(0).trimmed() + (range.isEmpty() ? QByteArray() : " " + range)));
         QByteArray reply;
         const bool ranged = range.startsWith("bytes=") && ranges_left != 0;
         if (ranged && ranges_left > 0) --ranges_left;
@@ -1045,7 +1046,7 @@ private slots:
         project.fitting_mode = "single";
         project.minimizer_max_iterations = 100;
         auto& original = project.experiment();
-        const auto& pattern = *original.data;
+        const auto& pattern = data_of(original);
         std::vector<double> x, y, sigma;
         // The known line-segment fixture reaches a completed staged fit in this short angular window.
         for (std::size_t i = 0; i < pattern.axis().size() && pattern.axis()[i] <= 70.0; i += 16) {
@@ -1242,12 +1243,14 @@ private slots:
         const auto basis = [](const edi::ExperimentBase& experiment) {
             const edi::BackgroundState state = edi::capture_background(experiment);
             std::vector<std::tuple<std::string, double>> rows;
+            rows.reserve(state.terms.size());
             for (const auto& term : state.terms) rows.emplace_back(term.id.value(), term.order.get());
             return std::tuple{state.type, rows, state.origin, state.x_min, state.x_max, state.mode};
         };
         const auto whole = [&basis](const edi::ExperimentBase& experiment) {
             const edi::BackgroundState state = edi::capture_background(experiment);
             std::vector<double> values;
+            values.reserve(state.terms.size());
             for (const auto& term : state.terms) values.push_back(term.coef.value.get());
             return std::tuple{basis(experiment), values, state.inputs, state.written};
         };
@@ -1293,7 +1296,7 @@ private slots:
             QCOMPARE(read.background_terms[i]->order.get(), fitted.background_terms[i]->order.get());
         QCOMPARE(read.background_x_min.has_value(), fitted.background_x_min.has_value());
         QCOMPARE(read.background_x_max.has_value(), fitted.background_x_max.has_value());
-        if (read.background_x_max) QVERIFY(std::abs(*read.background_x_max - *fitted.background_x_max) < 1e-3);
+        if (read.background_x_max && fitted.background_x_max) QVERIFY(std::abs(*read.background_x_max - *fitted.background_x_max) < 1e-3);
         QCOMPARE(read.background_estimate_inputs != 0, fitted.background_estimate_inputs != 0);
 
         QTRY_VERIFY_WITH_TIMEOUT(model.canUndo(), 10000);
@@ -1333,7 +1336,7 @@ private slots:
         const auto done = [&](const edi::FitReport& report, bool) { ended = report.status; };
         model.fit()->startNative(done);
         QTRY_VERIFY_WITH_TIMEOUT(ended.has_value(), 60000);
-        QVERIFY(*ended != edi::FitStatus::SUPERSEDED && *ended != edi::FitStatus::ERROR);
+        QVERIFY(ended != edi::FitStatus::SUPERSEDED && ended != edi::FitStatus::ERROR);
         QTRY_VERIFY_WITH_TIMEOUT(!model.fit()->finishing(), 10000);
         const auto files = [&directory] {
             return std::pair{bytes(directory.filePath(QStringLiteral("analysis/results.csv"))),
@@ -1351,7 +1354,7 @@ private slots:
         if (cancelled) model.fit()->cancel();
         else live.value = edited;
         QTRY_VERIFY_WITH_TIMEOUT(ended.has_value(), 60000);
-        QCOMPARE(*ended, cancelled ? edi::FitStatus::CANCELLED : edi::FitStatus::SUPERSEDED);
+        QCOMPARE(ended.value_or(edi::FitStatus::ERROR), cancelled ? edi::FitStatus::CANCELLED : edi::FitStatus::SUPERSEDED);
         if (!cancelled) QCOMPARE(live.value.get(), edited);
         QTRY_VERIFY_WITH_TIMEOUT(!model.calculating() && !model.fit()->finishing(), 15000);
         QVERIFY2(files() == kept, "The results files stay the adopted fit's");
@@ -1563,7 +1566,8 @@ private slots:
     void changeOfKindWhileReadingSaysWhy() {
         Session session(nullptr);
         ProjectViewModel* project = freshProject(session);
-        QVERIFY(project && project->createExperiment());
+        if (project == nullptr) QFAIL("no project");
+        QVERIFY(project->createExperiment());
         QVERIFY(project->setExperimentType(0, QStringLiteral("sampleForm"), QStringLiteral("single crystal")));
         QStringList order;
         connect(project, &ProjectViewModel::refused, this, [&order](const QString& message) { order.append(message); });
@@ -2039,7 +2043,7 @@ private slots:
                      qPrintable(QStringLiteral("%1 s recorded, %2 to %3 s taken").arg(traced.fit_result.fitting_time).arg(stages_took).arg(call_took)));
             QCOMPARE(traced.fit_result.iterations, reported);
             QVERIFY(first_stage.has_value());
-            QVERIFY(std::abs(*first_stage - pooled_start) <= 1e-6 * pooled_start);
+            QVERIFY(std::abs(first_stage.value_or(0.0) - pooled_start) <= 1e-6 * pooled_start);
             QVERIFY(std::abs(last_shown - last_stage) <= 1e-3 * last_stage);
         }
 
@@ -2149,7 +2153,8 @@ private slots:
         calls += seconds();
         QVERIFY(stages.report().result.has_value());
         const double recorded = stepped.fit_result.fitting_time;
-        QCOMPARE(stages.report().result->elapsed_ms / 1000.0, recorded);
+        const auto& result = stages.report().result;
+        QCOMPARE(result ? result->elapsed_ms / 1000.0 : -1.0, recorded);
         // Without the plan, or with the caller's own work, the time would fall outside.
         QVERIFY2(between > planning && recorded <= calls && recorded > calls - 0.5 * planning,
                  qPrintable(QStringLiteral("%1 s recorded of %2 s in calls, %3 s planning, %4 s between")
@@ -3159,7 +3164,7 @@ private slots:
                  qPrintable(project->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         const std::string loaded = edi::columns_digest(edi::measured_columns(*project->project().experiments.front()));
-        QCOMPARE(project->project().experiments.front()->data->intensity_meas.size(), std::size_t{4});
+        QCOMPARE(data_of(*project->project().experiments.front()).intensity_meas.size(), std::size_t{4});
 
         const edi::History::Step& step = *project->history_.next_undo();
         const std::vector<edi::Slot> changes = step.changes;
@@ -3479,7 +3484,7 @@ private slots:
         project->redo();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QCOMPARE(digest(), loaded);
-        QCOMPARE(project->project().experiments.front()->data->intensity_meas.size(), std::size_t{4});
+        QCOMPARE(data_of(*project->project().experiments.front()).intensity_meas.size(), std::size_t{4});
 
         project->undo();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
@@ -3792,7 +3797,7 @@ private slots:
         project->answerOneWay(question(), true);
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QCOMPARE(asked.count(), 2);
-        QCOMPARE(project->project().experiments.front()->data->intensity_meas.get().at(1), 125.0);
+        QCOMPARE(data_of(*project->project().experiments.front()).intensity_meas.get().at(1), 125.0);
 
         // The data changed while the question was open: it is asked again, about what is there now.
         QVERIFY(!project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(second)));
@@ -3805,7 +3810,7 @@ private slots:
         QVERIFY2(held_back_again.startsWith(QStringLiteral("Confirm")), qPrintable(held_back_again));
         project->answerOneWay(question(), true);
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
-        QCOMPARE(project->project().experiments.front()->data->intensity_meas.get().at(1), 120.0);
+        QCOMPARE(data_of(*project->project().experiments.front()).intensity_meas.get().at(1), 120.0);
         const std::string restored = data();
         project->answerOneWay(stale, true);
         QCOMPARE(asked.count(), 5);
@@ -4899,7 +4904,7 @@ private slots:
         const QString refusal = project->applyText(file, text);
         QVERIFY2(refusal.isEmpty(), qPrintable(refusal));
         QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
-        const auto& changed = *project->project().experiments[1]->data;
+        const auto& changed = data_of(*project->project().experiments[1]);
         QCOMPARE(std::ranges::count(changed.intensity_meas.get(), 153.0), 1);
         QCOMPARE(changed.intensity_calc.size(), changed.intensity_meas.get().size());
     }
@@ -5034,7 +5039,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QVERIFY2(project->lastError().isEmpty(), qPrintable(project->lastError()));
         QCOMPARE(project->project().experiments.size(), std::size_t{1});
-        QCOMPARE(project->project().experiments.front()->data->intensity_meas.size(), std::size_t{4});
+        QCOMPARE(data_of(*project->project().experiments.front()).intensity_meas.size(), std::size_t{4});
     }
 
     // In an opened project the copy's data are read from the project's experiment file.
@@ -5081,7 +5086,7 @@ private slots:
         QSignalSpy said(project, &ProjectViewModel::message);
         QCOMPARE(project->applyText(file, text), QString());
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
-        QCOMPARE(project->project().experiments.front()->data->intensity_meas.size(), std::size_t{3});
+        QCOMPARE(data_of(*project->project().experiments.front()).intensity_meas.size(), std::size_t{3});
         const edi::History::Step* last = project->history_.next_undo();
         // The step left, which created the experiment, ends at this state now and holds no data.
         QVERIFY(last == nullptr || std::none_of(last->changes.begin(), last->changes.end(), [](const edi::Slot& slot) {
@@ -5259,7 +5264,7 @@ private slots:
             for (const auto& [bank, tth] : {std::pair{"north", 60.0}, std::pair{"south", 90.0}})
                 for (const int run : {1, 2}) {
                     const QString path = root.filePath(QStringLiteral("%1/%2_%3.gss").arg(folder, QLatin1String(bank)).arg(run));
-                    if (writeGsasPoint(path, tth, run == 1 ? "    10.0     1.0    20.0     2.0    30.0     3.0" : later))
+                    if (writeGsasPoint(path, tth, run == 1 ? QByteArray("    10.0     1.0    20.0     2.0    30.0     3.0") : later))
                         files.append(QUrl::fromLocalFile(path));
                 }
             return files;
@@ -5831,7 +5836,7 @@ private slots:
             origin.url = QStringLiteral("https://example.org/run/") + file.fileName();
             if (web) origins.append(QVariant::fromValue(origin));
         }
-        const QVariant chosen = web ? QVariant(answer == QStringLiteral("copy")) : QVariant::fromValue(nullptr);
+        const QVariant chosen = web ? QVariant(answer == QStringLiteral("copy")) : QVariant::fromMetaType(QMetaType::fromType<std::nullptr_t>());
         const QVariant experiment = QVariant::fromValue<QObject*>(project->experimentModels().constFirst());
         if (patterns)
             QVERIFY(QMetaObject::invokeMethod(group, "askFileSeries", Q_ARG(QVariant, experiment), Q_ARG(QVariant, files.constFirst()),

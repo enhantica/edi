@@ -548,7 +548,7 @@ class Session : public QObject {
     // Opens `source` (a read-only folder) from a writable copy at `target`: the project and its results are copied, and
     // a scan's data files linked, not duplicated.
     bool openCopy(const QString& source,const QString& target,const QString& example,const std::function<bool()>& afterOpen = {},
-                  std::shared_ptr<RecoveryEntry> recovery = {});
+                  const std::shared_ptr<RecoveryEntry>& recovery = {});
     bool replaceProject(ProjectViewModel* project, const QStringList& warnings, const QString& example, bool nativePrepared=false, bool* committed=nullptr, quint64* committedReplacement=nullptr, bool ordinaryEmptyCreate=false, const QString& openedFrom={}, const std::shared_ptr<SessionResetInputs>& resetInputs={}, const QStringList& warningSources={});
     void setLastError(const QString& error);
     void setOpenedArchive(const QString& name);
@@ -572,6 +572,7 @@ class Session : public QObject {
         bool treeReceipt = true;
         bool stores = false;  // its writer stores what links to files reach (beginSave)
         std::function<bool()> replan;  // the save started again, planned from the project as it is now
+        bool begun = true;  // false while it only waits for a change to be calculated: its replan is then its start
         quint64 untitled = 0;          // the untitled operation this save writes for, if any (ADR-0100)
         // The project held from the plan until every copy of the operation that can still write is gone. A question
         // or a browser picker waiting on the user drops it; the answer takes it again and the save checks its plan.

@@ -1306,6 +1306,7 @@ private slots:
         for (auto stage = report.stages.begin(); stage != coordinates; ++stage)
             earlier.insert(earlier.end(), stage->accepted.begin(), stage->accepted.end());
         std::vector<std::string> listed;
+        listed.reserve(report.held.size());
         for (const auto& row : report.held) listed.push_back(row.path);
         for (const auto& stage : report.stages)
             if (stage.name == "reintroduction") listed.insert(listed.end(), stage.accepted.begin(), stage.accepted.end());

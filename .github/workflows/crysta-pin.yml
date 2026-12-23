@@ -50,6 +50,7 @@ jobs:
       sha: ${{ steps.commit.outputs.sha }}
       set: ${{ steps.commit.outputs.set }}
       run: ${{ steps.state.outputs.run }}
+      existing: ${{ steps.existing.outputs.existing }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -82,12 +83,23 @@ jobs:
       # With no repository named, the token would read every repository the app is installed on.
       - name: Refuse a source repository that is not named
         run: python3 tools/ci/crysta_fetch.py --source
+      # A commit edi already pinned, or one named by hand, may be older than crysta.yml's newest checks.
+      - name: Whether the commit was pinned before this change
+        id: existing
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+          ASKED: ${{ inputs.crysta-sha }}
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -n "$BASE" ] && ! git fetch --quiet --depth 1 origin "$BASE"; then BASE=; fi
+          python3 tools/ci/crysta_pin.py existing --sha "$SHA" --event "$EVENT" --asked "$ASKED" --base "$BASE" >> "$GITHUB_OUTPUT"
       - name: Mint a crysta read token
         id: token
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349  # v2.2.2
         with:
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ env.CRYSTA_SOURCE }}
           permission-contents: read
@@ -111,9 +123,11 @@ jobs:
           SHA: ${{ steps.commit.outputs.sha }}
           SET: ${{ steps.commit.outputs.set }}
           AGAIN: ${{ inputs.again == true && '--again' || '' }}
+          CHANGED: ${{ steps.existing.outputs.existing != 'true' && '--changed' || '' }}
+          BASE: ${{ steps.existing.outputs.base }}
         run: |
           # shellcheck disable=SC2086
-          python3 tools/ci/crysta_pin.py state --sha "$SHA" --set "$SET" $AGAIN >> "$GITHUB_OUTPUT"
+          python3 tools/ci/crysta_pin.py state --sha "$SHA" --set "$SET" $AGAIN $CHANGED --base "$BASE" >> "$GITHUB_OUTPUT"
           echo "$SHA" > testing.txt
       - name: Say that this run tests the commit
         if: steps.state.outputs.run == 'true'
@@ -141,6 +155,7 @@ jobs:
     secrets: inherit
     with:
       crysta-sha: ${{ needs.pin.outputs.sha }}
+      existing: ${{ needs.pin.outputs.existing == 'true' }}
       linux: ${{ needs.pin.outputs.set != 'wheels' }}
       macos: ${{ needs.pin.outputs.set == 'full' }}
       wheels: ${{ needs.pin.outputs.set == 'wheels' }}
@@ -179,7 +194,7 @@ jobs:
         with:
           sha: ${{ needs.pin.outputs.sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
       - name: Every test has one outcome
         run: |
           out="$PWD" parts="$RUNNER_TEMP/parts" aside=""
