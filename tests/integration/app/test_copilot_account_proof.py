@@ -10,10 +10,7 @@ from tests.integration.app import test_provider_runtime as provider_runtime
 # The runtime's server mode answers the auth status. Every other launch is the conversation's own
 # process, which gets no scenario here and so names the selected login on github.com.
 ONLY_SERVER_MODE = (
-    'case " $* " in\n'
-    '*" --headless "*) ;;\n'
-    "*) export EDI_PROVIDER_TEST_SCENARIO='' ;;\n"
-    'esac\n'
+    'case " $* " in\n*" --headless "*) ;;\n*) export EDI_PROVIDER_TEST_SCENARIO=\'\' ;;\nesac\n'
 )
 
 
