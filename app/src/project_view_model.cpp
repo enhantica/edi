@@ -4695,6 +4695,15 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     return true;
 }
 
+namespace {
+// A folder for a scan named `name` that `root` does not hold yet: scans/<name>, else scans/<name>_2, _3 and so on.
+QString free_scan_folder(const QDir& root, const QString& name) {
+    QString folder = QStringLiteral("scans/") + name;
+    for (int n = 2; root.exists(folder); ++n) folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
+    return folder;
+}
+}  // namespace
+
 bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan,
                                        bool copy, const QList<CollectionOrigin>& origins, bool joining,
                                        bool firstPattern) {
@@ -4861,11 +4870,8 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             }
         }
         QString scanFolder = QStringLiteral("scans/") + QString::fromStdString(source.name.value());
-        if (!copyRoot.empty()) {
-            const QDir root(QString::fromStdString(copyRoot));
-            for (int n = 2; root.exists(scanFolder); ++n)
-                scanFolder = QStringLiteral("scans/%1_%2").arg(QString::fromStdString(source.name.value())).arg(n);
-        }
+        if (!copyRoot.empty())
+            scanFolder = free_scan_folder(QDir(QString::fromStdString(copyRoot)), QString::fromStdString(source.name.value()));
         // What this load copies belongs to the load until the edit publishing it applies (settleApplied), as a
         // copied scan's folder does: a refusal, a cancellation or a replacement removes it.
         ScanCopy held;
@@ -5171,11 +5177,8 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                               .arg(oneFolder ? webFolder : entry, QString::fromUtf8(problem.what())));
         }
         QString scanFolder = QStringLiteral("scans/") + QString::fromStdString(source.name.value());
-        if (!project.path.empty()) {
-            const QDir root(QString::fromStdString(project.path));
-            for (int n = 2; root.exists(scanFolder); ++n)
-                scanFolder = QStringLiteral("scans/%1_%2").arg(QString::fromStdString(source.name.value())).arg(n);
-        }
+        if (!project.path.empty())
+            scanFolder = free_scan_folder(QDir(QString::fromStdString(project.path)), QString::fromStdString(source.name.value()));
         edi::Project next(base);
         const std::string first = (std::filesystem::path(folder) / members.front().name).string();
         try {
