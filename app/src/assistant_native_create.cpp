@@ -106,87 +106,88 @@ QJsonObject native_mapped_structure_schema() {
     return schema;
 }
 namespace {
+// Every refusal of a mapped structure names it as the field.
+constexpr auto mapped_field=RecipeField::MappedStructure;
+std::string mapped_text(const Object& object,const char* key,bool empty=false) {
+    const auto value=object.value(key);
+    if(!value.isString())throw RecipeRefusal(mapped_field,RecipeReason::TextRequired);
+    const auto input=value.toString();
+    if((!empty && input.trimmed().isEmpty()) || std::any_of(input.cbegin(),input.cend(),[](QChar c){return c.unicode()<32 || c.unicode()==127;}))throw RecipeRefusal(mapped_field,RecipeReason::InvalidText);
+    if(input.size()>static_cast<qsizetype>(Limits::id_bytes))throw RecipeRefusal(mapped_field,RecipeReason::TextCapacity);
+    const auto bytes=input.toUtf8();
+    if(bytes.size()>static_cast<qsizetype>(Limits::id_bytes) || QString::fromUtf8(bytes)!=input)
+        throw RecipeRefusal(mapped_field,RecipeReason::InvalidText);
+    return bytes.toStdString();
+}
+Object mapped_object(const Object& parent,const char* key) {
+    if(!parent.value(key).isObject())throw RecipeRefusal(mapped_field,RecipeReason::ObjectRequired);
+    return parent.value(key).toObject();
+}
+double mapped_number(const Object& parent,const char* key) {
+    const auto value=parent.value(key);
+    if(!value.isDouble() || !std::isfinite(value.toDouble()))throw RecipeRefusal(mapped_field,RecipeReason::FiniteNumber);
+    return value.toDouble();
+}
+Array mapped_rows(const Object& source,const char* key) {
+    const auto value=source.value(key);
+    if(!value.isArray())throw RecipeRefusal(mapped_field,RecipeReason::ArrayRequired);
+    const auto rows=value.toArray();
+    if(rows.isEmpty())throw RecipeRefusal(mapped_field,RecipeReason::MinimumItems,1);
+    return rows;
+}
 // The complete typed input adapter owns no live app object or copied default
 // factory. Original constructors attach every Parameter spec and ItemVec owns
 // the actual memberships. Expected dependent values are checked after final
 // overrides/relations below, never forced through a dependent setter.
 edi::Structure mapped_structure(const Object& source) {
-    constexpr auto field=RecipeField::MappedStructure;
-    exact(source,{"name","space_group","cell","atom_sites","atom_site_adps"},field);
-    const auto token=[&](const Object& object,const char* key,bool empty=false) {
-        const auto value=object.value(key);
-        if(!value.isString())throw RecipeRefusal(field,RecipeReason::TextRequired);
-        const auto input=value.toString();
-        if((!empty && input.trimmed().isEmpty()) || std::any_of(input.cbegin(),input.cend(),[](QChar c){return c.unicode()<32 || c.unicode()==127;}))throw RecipeRefusal(field,RecipeReason::InvalidText);
-        if(input.size()>static_cast<qsizetype>(Limits::id_bytes))throw RecipeRefusal(field,RecipeReason::TextCapacity);
-        const auto bytes=input.toUtf8();
-        if(bytes.size()>static_cast<qsizetype>(Limits::id_bytes) || QString::fromUtf8(bytes)!=input)
-            throw RecipeRefusal(field,RecipeReason::InvalidText);
-        return bytes.toStdString();
-    };
-    const auto object=[&](const Object& parent,const char* key) {
-        if(!parent.value(key).isObject())throw RecipeRefusal(field,RecipeReason::ObjectRequired);
-        return parent.value(key).toObject();
-    };
-    const auto finite=[&](const Object& parent,const char* key) {
-        const auto value=parent.value(key);
-        if(!value.isDouble() || !std::isfinite(value.toDouble()))throw RecipeRefusal(field,RecipeReason::FiniteNumber);
-        return value.toDouble();
-    };
-    const auto list=[&](const char* key) {
-        const auto value=source.value(key);
-        if(!value.isArray())throw RecipeRefusal(field,RecipeReason::ArrayRequired);
-        const auto rows=value.toArray();
-        if(rows.isEmpty())throw RecipeRefusal(field,RecipeReason::MinimumItems,1);
-        return rows;
-    };
-    edi::Structure result;result.name=token(source,"name");
-    if(!edi::persistable_name(result.name.value()))throw RecipeRefusal(field,RecipeReason::InvalidText);
-    const auto group=object(source,"space_group");exact(group,{"name_h_m","coord_system_code"},field);
-    const auto hm=token(group,"name_h_m"), code=token(group,"coord_system_code",true);
+    exact(source,{"name","space_group","cell","atom_sites","atom_site_adps"},mapped_field);
+    edi::Structure result;result.name=mapped_text(source,"name");
+    if(!edi::persistable_name(result.name.value()))throw RecipeRefusal(mapped_field,RecipeReason::InvalidText);
+    const auto group=mapped_object(source,"space_group");exact(group,{"name_h_m","coord_system_code"},mapped_field);
+    const auto hm=mapped_text(group,"name_h_m"), code=mapped_text(group,"coord_system_code",true);
     auto setting=edi::space_group_setting_for_name(hm);
-    if(!setting)throw RecipeRefusal(field,RecipeReason::InvalidText);
+    if(!setting)throw RecipeRefusal(mapped_field,RecipeReason::InvalidText);
     if(!code.empty())setting=edi::space_group_setting_for_code(setting->it_number,code);
-    if(!setting || !edi::same_space_group_name(hm,setting->name_h_m))throw RecipeRefusal(field,RecipeReason::InvalidText);
+    if(!setting || !edi::same_space_group_name(hm,setting->name_h_m))throw RecipeRefusal(mapped_field,RecipeReason::InvalidText);
     edi::Edit::space_group_setting(result.space_group,*setting,false)();
-    const auto cell=object(source,"cell");exact(cell,{"length_a","length_b","length_c","angle_alpha","angle_beta","angle_gamma"},field);
+    const auto cell=mapped_object(source,"cell");exact(cell,{"length_a","length_b","length_c","angle_alpha","angle_beta","angle_gamma"},mapped_field);
     const char* cell_keys[]={"length_a","length_b","length_c","angle_alpha","angle_beta","angle_gamma"};
     auto cell_values=result.cell.parameters();
-    for(std::size_t i=0;i<cell_values.size();++i)edi::assign_value(*cell_values[i],finite(cell,cell_keys[i]));
-    const auto sites=list("atom_sites"), adps=list("atom_site_adps");
-    if(sites.size()!=adps.size())throw RecipeRefusal(field,RecipeReason::Fields);
+    for(std::size_t i=0;i<cell_values.size();++i)edi::assign_value(*cell_values[i],mapped_number(cell,cell_keys[i]));
+    const auto sites=mapped_rows(source,"atom_sites"), adps=mapped_rows(source,"atom_site_adps");
+    if(sites.size()!=adps.size())throw RecipeRefusal(mapped_field,RecipeReason::Fields);
     for(const auto& value:sites) {
-        if(!value.isObject())throw RecipeRefusal(field,RecipeReason::ObjectRequired);
+        if(!value.isObject())throw RecipeRefusal(mapped_field,RecipeReason::ObjectRequired);
         const auto row=value.toObject();
         QSet<QString> allowed_keys{"id","type_symbol","fract_x","fract_y","fract_z","occupancy"};
         if (row.contains("wyckoff_letter")) allowed_keys.insert("wyckoff_letter");
-        exact(row, allowed_keys, field);
-        auto site=std::make_shared<edi::AtomSite>();site->id=token(row,"id");site->type_symbol=token(row,"type_symbol");
-        if (row.contains("wyckoff_letter")) site->wyckoff_letter=token(row,"wyckoff_letter",true);
+        exact(row, allowed_keys, mapped_field);
+        auto site=std::make_shared<edi::AtomSite>();site->id=mapped_text(row,"id");site->type_symbol=mapped_text(row,"type_symbol");
+        if (row.contains("wyckoff_letter")) site->wyckoff_letter=mapped_text(row,"wyckoff_letter",true);
         const char* keys[]={"fract_x","fract_y","fract_z","occupancy"};auto parameters=site->parameters();
-        for(std::size_t i=0;i<4;++i)edi::assign_value(*parameters[i],finite(row,keys[i]));
+        for(std::size_t i=0;i<4;++i)edi::assign_value(*parameters[i],mapped_number(row,keys[i]));
         if(!row.contains("wyckoff_letter"))site->wyckoff_letter=edi::detail::inferred_wyckoff_letter(result,*site);
         result.atom_sites.push_back(std::move(site)); // original ItemVec rejects duplicate keys
     }
     for(qsizetype index=0;index<adps.size();++index) {
         const auto value=adps.at(index);
-        if(!value.isObject())throw RecipeRefusal(field,RecipeReason::ObjectRequired);
-        const auto row=value.toObject();const auto id=token(row,"id"),type=token(row,"adp_type");
-        if(!edi::is_adp_type(type))throw RecipeRefusal(field,RecipeReason::Fields);
+        if(!value.isObject())throw RecipeRefusal(mapped_field,RecipeReason::ObjectRequired);
+        const auto row=value.toObject();const auto id=mapped_text(row,"id"),type=mapped_text(row,"adp_type");
+        if(!edi::is_adp_type(type))throw RecipeRefusal(mapped_field,RecipeReason::Fields);
         for(qsizetype before=0;before<index;++before)if(adps.at(before).toObject().value("id")==row.value("id"))
-            throw RecipeRefusal(field,RecipeReason::Fields);
+            throw RecipeRefusal(mapped_field,RecipeReason::Fields);
         edi::AtomSite* site=nullptr;for(const auto& candidate:result.atom_sites)if(candidate->id.value()==id)site=candidate.get();
-        if(!site)throw RecipeRefusal(field,RecipeReason::Fields);
+        if(!site)throw RecipeRefusal(mapped_field,RecipeReason::Fields);
         if(!edi::is_anisotropic_adp_type(type)) {
-            exact(row,{"id","adp_type","adp_iso"},field);
-            edi::Edit::adp_type(result,*site,type)();edi::assign_value(site->adp_iso,finite(row,"adp_iso"));
+            exact(row,{"id","adp_type","adp_iso"},mapped_field);
+            edi::Edit::adp_type(result,*site,type)();edi::assign_value(site->adp_iso,mapped_number(row,"adp_iso"));
         } else {
-            exact(row,{"id","adp_type","adp_11","adp_22","adp_33","adp_12","adp_13","adp_23"},field);
+            exact(row,{"id","adp_type","adp_11","adp_22","adp_33","adp_12","adp_13","adp_23"},mapped_field);
             edi::Edit::adp_type(result,*site,type)();
             edi::AtomSiteAniso* tensor=nullptr;for(const auto& candidate:result.atom_site_aniso)if(candidate->id.value()==id)tensor=candidate.get();
-            if(!tensor)throw RecipeRefusal(field,RecipeReason::Fields);
+            if(!tensor)throw RecipeRefusal(mapped_field,RecipeReason::Fields);
             const char* keys[]={"adp_11","adp_22","adp_33","adp_12","adp_13","adp_23"};auto parameters=tensor->parameters();
-            for(std::size_t i=0;i<parameters.size();++i)edi::assign_value(*parameters[i],finite(row,keys[i]));
+            for(std::size_t i=0;i<parameters.size();++i)edi::assign_value(*parameters[i],mapped_number(row,keys[i]));
         }
     }
     return result;
