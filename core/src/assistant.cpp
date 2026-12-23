@@ -1445,6 +1445,24 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         selected_skill_id = std::move(next);
         return result;
     }
+    Reply user_approve_plan(const J& command) {
+        shape(command, {"schema", "type", "plan_id", "project_id", "revision"});
+        if (string(command, "project_id") != version.project_id) refuse("stale_project", "Project changed");
+        if (detail::revision(command) != version.revision) refuse("stale_revision", "Project revision changed");
+        if (!plan || string(command, "plan_id") != plan->id) refuse("approval_required", "Plan is no longer pending");
+        if (plan->approved) {
+            const std::string plan_id = plan->id;
+            approved(command);
+            return success(O{{"plan_id", plan_id}});
+        }
+        current(); const auto started = hooks.monotonic_ms();
+        if (!plan) refuse("approval_required", "Plan is no longer pending");
+        user_scope_committed = true;
+        plan->approved = true; plan->started = started;
+        if (!safe_emit("plan_approved", [&] { return O{{"plan_id", plan ? plan->id : ""}}; }) ||
+            !status("streaming") || !continue_turn()) return output_refusal();
+        return success();
+    }
     Reply user(const J& command) {
         output_failure = OutputFailure::none;
         envelope(command); const auto type = string(command, "type");
@@ -1457,24 +1475,7 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
             shape(command, {"schema", "type"}); user_scope_committed = true;
             return stop() ? success() : output_refusal();
         }
-        if (type == "approve_plan") {
-            shape(command, {"schema", "type", "plan_id", "project_id", "revision"});
-            if (string(command, "project_id") != version.project_id) refuse("stale_project", "Project changed");
-            if (detail::revision(command) != version.revision) refuse("stale_revision", "Project revision changed");
-            if (!plan || string(command, "plan_id") != plan->id) refuse("approval_required", "Plan is no longer pending");
-            if (plan->approved) {
-                const std::string plan_id = plan->id;
-                approved(command);
-                return success(O{{"plan_id", plan_id}});
-            }
-            current(); const auto started = hooks.monotonic_ms();
-            if (!plan) refuse("approval_required", "Plan is no longer pending");
-            user_scope_committed = true;
-            plan->approved = true; plan->started = started;
-            if (!safe_emit("plan_approved", [&] { return O{{"plan_id", plan ? plan->id : ""}}; }) ||
-                !status("streaming") || !continue_turn()) return output_refusal();
-            return success();
-        }
+        if (type == "approve_plan") return user_approve_plan(command);
         if (type == "answer") {
             shape(command, {"schema", "type", "question_id", "answer"});
             const auto question_id = string(command, "question_id"); const auto answer = string(command, "answer");
