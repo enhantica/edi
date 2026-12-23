@@ -29,6 +29,7 @@ AppDialog {
     }
     signal chosen(int siteRow, string key)
     title: qsTr("Atom type")
+    modal: !AppState.tutorialRunning
     standardButtons: Dialog.Ok | Dialog.Cancel
     readonly property real em: EaStyle.Sizes.fontPixelSize
     readonly property real gap: Math.round(em * 0.25)
@@ -170,11 +171,16 @@ AppDialog {
     function shown(x) {
         return !isFinite(x) ? "" : x === 0 ? "0" : String(Number(Number(x).toPrecision(3)));
     }
+    // A length with the decimals its table gives, two at least.
+    function lengthPart(x) {
+        const digits = String(Number(x.toFixed(6))).split(".")[1] ?? "";
+        return x.toFixed(Math.max(2, digits.length));
+    }
     // A scattering length, complex for an absorber.
     function lengthText(real, imag) {
         if (!isFinite(real))
             return "";
-        return isFinite(imag) && imag !== 0 ? `${real.toFixed(2)} ${imag < 0 ? "−" : "+"} ${Math.abs(imag).toFixed(2)}i` : real.toFixed(2);
+        return isFinite(imag) && imag !== 0 ? `${lengthPart(real)} ${imag < 0 ? "−" : "+"} ${lengthPart(Math.abs(imag))}i` : lengthPart(real);
     }
     // What each isotope column can show over every element, so a column fits its content and the dialog keeps its size
     // when another element is chosen.
