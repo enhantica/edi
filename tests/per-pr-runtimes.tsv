@@ -258,9 +258,9 @@
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 352421
-# inventory_cpp = 261
+# inventory_cpp = 262
 # inventory_measured = 223628
-# inventory_unmeasured = 129054
+# inventory_unmeasured = 129055
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 40404
 # The surface roughness cases added nine measured nodes and five declared holes, from serial runs.
@@ -1874,6 +1874,7 @@ UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.p
 0.156	tests/integration/cpp/test_background_estimate_bound.cpp::A calculated profile's background estimate places a bounded number of points
 0.043	tests/integration/cpp/test_background_estimate_bound.cpp::A number of points the experiment asks for is placed as asked
 0.073	tests/integration/cpp/test_background_estimate_bound.cpp::The standard fit of a calculated profile frees a bounded background
+UNMEASURED:matching-native-test-host-not-built	tests/integration/cpp/test_caller_supplied_series.cpp::Automatic scan publication uses the recorded physical outcome of its point
 0.392	tests/integration/cpp/test_ceb6_child_settings.cpp::CeB6 57.387 loads in its quarter-entry magnetic setting
 0.379	tests/integration/cpp/test_ceb6_child_settings.cpp::CeB6 62.450 loads in its quarter-entry magnetic setting
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::A loaded instrument supplies the data-load wavelength after reopen
