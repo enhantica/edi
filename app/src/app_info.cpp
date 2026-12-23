@@ -1359,6 +1359,18 @@ bool readActivityType(const QPointer<QJSEngine>& engine, const QJSValue& payload
     }
     return true;
 }
+// Reads what a command did, such as reading files; false when a script threw.
+bool readCommandCategory(const QPointer<QJSEngine>& engine, const QJSValue& payload,
+                         edi_app::assistant_presentation::ActivityInput& input) {
+    QJSValue category = activityField(engine, payload, QStringLiteral("commandCategory"));
+    if (!messageScriptReady(engine)) return false;
+    if (category.isString()) {
+        category = activityField(engine, payload, QStringLiteral("commandCategory"));
+        if (!messageScriptReady(engine)) return false;
+        input.commandCategory = activityText(category);
+    }
+    return true;
+}
 }  // namespace
 
 edi_app::assistant_presentation::ActivityPresentation ApplicationInfo::assistantActivityPresentation(
@@ -1378,15 +1390,7 @@ edi_app::assistant_presentation::ActivityPresentation ApplicationInfo::assistant
     // classification, wording and result composition, not this property adapter.
     const bool command = kind == "activity" && input.type == "commandExecution";
     const bool decision = kind == "activity" && input.decisionIsString && input.itemIdIsString;
-    if (command && !decision) {
-        QJSValue category = activityField(engine, payload, QStringLiteral("commandCategory"));
-        if (!messageScriptReady(engine)) return {};
-        if (category.isString()) {
-            category = activityField(engine, payload, QStringLiteral("commandCategory"));
-            if (!messageScriptReady(engine)) return {};
-            input.commandCategory = activityText(category);
-        }
-    }
+    if (command && !decision && !readCommandCategory(engine, payload, input)) return {};
     if (!fixedCaption && !decision && !command && input.type == "dynamicToolCall") {
         const auto caption = messageNativeCaption(engine, payload, original);
         if (!messageScriptReady(engine) || !caption) return {};
