@@ -301,12 +301,16 @@ TestCase {
         mouseMove(appWindow.contentItem, screen.x, screen.y);
         tryVerify(() => SettingsProof.tooltipObjects(cell).some(tip => tip.visible && numericToken(tip.text) === expected),
                   2000, "Hover shows the full authored value even though its rounded token fits");
+        const openedOverlays = () => Ui.itemsWithProperty(Ui.windowRoot(appWindow), "owner")
+            .map(item => item.owner).filter(owner => owner && owner.opened);
+        const before = openedOverlays();
         mouseClick(appWindow.contentItem, screen.x, screen.y);
         let popup;
         tryVerify(() => {
-            popup = Ui.itemsWithProperty(Ui.windowRoot(appWindow), "owner").map(item => item.owner)
-                .find(owner => owner && owner.opened && owner.contentItem &&
-                    Render.texts(owner.contentItem).some(item => numericToken(item.text) === expected && Ui.rendered(item)));
+            const tips = SettingsProof.tooltipObjects(cell);
+            popup = openedOverlays().find(owner => !before.includes(owner) && !tips.includes(owner) &&
+                owner.contentItem && Render.texts(owner.contentItem).some(item =>
+                    numericToken(item.text) === expected && Ui.rendered(item)));
             return !!popup;
         }, 2000, "A pointer click opens the real popup showing the full authored value");
         popup.close();
