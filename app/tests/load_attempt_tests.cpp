@@ -1062,25 +1062,68 @@ private slots:
         QCOMPARE(clicked.size(), 0);
     }
 
-    // The clock of the shown steps stands still during a hold, and a limit that ran out leaves its step one more attempt
-    // after it.
+    // A button that is on only for its own click, as Undo during a shown fit: a dialog that comes while the click is being
+    // prepared drops what was prepared, and the next press turns the button on again and clicks once.
+    void preparedPressIsDroppedForADialog() {
+        QQmlApplicationEngine engine;
+        QQmlComponent shell(&engine);
+        shell.setData("import QtQuick.Controls\nApplicationWindow { width: 300; height: 200; visible: true\n"
+                      "Button { objectName: 'target'; x: 50; y: 50; width: 120; height: 40; enabled: false }\n"
+                      "Dialog { objectName: 'question'; enter: null; exit: null } }", QUrl());
+        QScopedPointer<QObject> root(shell.create());
+        QVERIFY2(root, qPrintable(shell.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window && QTest::qWaitForWindowActive(window));
+        auto* button = window->findChild<QQuickItem*>(QStringLiteral("target"));
+        auto* question = window->findChild<QObject*>(QStringLiteral("question"));
+        QVERIFY(button && question);
+        QSignalSpy clicked(button, SIGNAL(clicked()));
+        AssistantWidgetInput input(*window);
+        QStringList calls;
+        bool done = false, delivered = false;
+        AssistantWidgetInput::Request request;
+        request.kind = AssistantWidgetInput::Kind::Navigate;
+        request.target = button;
+        request.current = [] { return true; };
+        request.restoreCurrent = request.current;
+        request.arm = [&] { calls << "arm"; button->setEnabled(true); return true; };
+        request.prepareCommit = [&] {
+            calls << "prepare";
+            if (calls.count("prepare") == 1) {
+                QMetaObject::invokeMethod(question, "open");
+                QTimer::singleShot(300, window, [&] {
+                    calls << QStringLiteral("answer%1").arg(clicked.size());
+                    QMetaObject::invokeMethod(question, "close");
+                });
+            }
+            return true;
+        };
+        request.finishCommit = [&] { calls << "finish"; };
+        request.dropCommit = [&] { calls << "drop"; button->setEnabled(false); };
+        request.completed = [&](bool was, const QString&, ControlCause) { done = true; delivered = was; };
+        input.start(std::move(request));
+        QTRY_VERIFY_WITH_TIMEOUT(done, 10000);
+        QVERIFY(delivered);
+        QCOMPARE(clicked.size(), 1);
+        QCOMPARE(calls.join(' '), QStringLiteral("arm prepare finish drop answer0 arm prepare finish"));
+    }
+
+    // The clock of the shown steps stands still during a break, and tells its begin and its end once each.
     void shownClockStandsStillDuringAHold() {
         ShownClock clock;
-        ShownClock::Limit limit;
         QTest::qWait(30);
-        clock.hold(true);
+        QVERIFY(!clock.stand(false));
+        QVERIFY(clock.stand(true));
         const qint64 at = clock.now();
         QTest::qWait(60);
         QCOMPARE(clock.now(), at);
-        QVERIFY(!clock.ends(true, limit));
-        clock.hold(true);
-        QCOMPARE(clock.holds(), quint64{1});
-        clock.hold(false);
+        QVERIFY(clock.stands());
+        QVERIFY(!clock.stand(true));
+        QCOMPARE(clock.changes(), quint64{1});
+        QVERIFY(clock.stand(false));
+        QCOMPARE(clock.changes(), quint64{2});
         QVERIFY(clock.now() - at < 50);
-        QVERIFY(!clock.ends(true, limit));
-        QVERIFY(!clock.ends(false, limit));
-        QTRY_VERIFY_WITH_TIMEOUT(clock.ends(true, limit), 5000);
-        QVERIFY(!clock.ends(false, limit));
+        QTRY_VERIFY_WITH_TIMEOUT(clock.now() - at >= 50, 5000);
     }
 
     void stagedSinglePublishesOnlyItsOwnAutomaticBackground_data() {

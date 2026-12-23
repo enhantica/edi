@@ -44,6 +44,8 @@ class AssistantWidgetInput final : public QObject {
         // own recorded edit/real FitReport delivery before this returns true.
         std::function<bool()> prepareCommit;
         std::function<void()> finishCommit;
+        // Set where finishCommit alone does not undo prepareCommit: called after it when a prepared click is taken back.
+        std::function<void()> dropCommit;
         std::function<void(bool delivered, const QString& diagnostic, ControlCause cause)> completed;
         ControlCause failure = ControlCause::None;
     };
@@ -109,8 +111,12 @@ class AssistantWidgetInput final : public QObject {
     void watchDraft();
  private:
     void watchDialogs();
-    /// Takes a press back before its release: the control loses it without a click, and it is made again.
-    void letGo();
+    /// The one gate before each act of a request, and again once its commit is prepared. False: not now. A break since
+    /// the last look, one that is over too, takes the press back and the act begins again with its tries.
+    bool mayAct(const std::shared_ptr<Request>& request, std::uint64_t id, bool starts);
+    /// Goes back to the pointer's way to its target. A press loses its control without a click, and a prepared commit is
+    /// dropped.
+    void takeBack(const std::shared_ptr<Request>& request, std::uint64_t id);
     QList<QObject*> openDialogs() const;
     QList<const QObject*> own_dialogs_;  // open now, opened by a press of this input
     void pace(int milliseconds);
@@ -139,7 +145,7 @@ class AssistantWidgetInput final : public QObject {
     Gate gate_;
     QMetaObject::Connection draft_watch_;  // the focused editor's own notice of an unfinished text
     std::optional<qint64> settling_;  // when a press first had to wait for its target
-    ShownClock::Limit settling_limit_;
+    quint64 breaks_ = 0;  // clock_.changes() at the last look: what was pressed or tried before another one is void
     // Frames waited for a ComboBox popup to open after its release, before it is opened directly.
     int choice_open_waits_ = 0;
     QString original_text_;
@@ -169,6 +175,6 @@ class AssistantWidgetInput final : public QObject {
     QPointF press_point_;  // where the press went, so its release goes to the same place
     bool cleanup_release_ = false;
     bool pointer_inside_ = false;  // the last pointer movement in the window was this helper's
-    bool injecting_ = false, draft_ = false, commit_prepared_ = false, armed_ = false, pressed_ = false, choice_releasing_ = false, waited_ = false;
+    bool injecting_ = false, draft_ = false, commit_prepared_ = false, armed_ = false, pressed_ = false, choice_releasing_ = false;
 };
 }

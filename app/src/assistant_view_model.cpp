@@ -4519,7 +4519,7 @@ struct AssistantViewModel::State {
         bool edited = false;   // the project took an edit of the user's: the fit ends
         quint64 told_hold = 0;  // the last hold the chat spoke of, and its dialogs: it says once for each what the fit waits for
         QList<QPointer<QObject>> told_dialogs;
-        quint64 holds = 0;      // the holds there had been when the step under way began
+        quint64 breaks = 0;     // shown_clock.changes() when the step under way, or its pointer, last set off
         QPointer<ProjectViewModel> project;  // holds Save until the sequence's last cleanup; notes its writes
     };
     std::shared_ptr<VisibleSequence> visible_sequence;
@@ -4690,7 +4690,7 @@ struct AssistantViewModel::State {
     std::vector<std::weak_ptr<NativeCreateWidget>> creation_widget_frames;
 
     // A shown step waits shown_step_ms after the window last changed and shown_total_ms in all, whether the window is
-    // active or not: a flag behind the Analysis filters takes 21 s and an alias row 25 s on the development machine, the
+    // active or not (in a shown fit only while it is: shown_fit_hold): a flag behind the Analysis filters takes 21 s and an alias row 25 s on the development machine, the
     // slowest choice in a list 6 s of it. A dialog only the person can answer has dialog_wait_ms and no step's time.
     // shown_settle_ms: the pause after a click or a scroll, for the page to take its new shape.
     static constexpr int shown_step_ms = 10000, shown_total_ms = 45000, dialog_wait_ms = 300000, step_look_ms = 500;
@@ -4701,7 +4701,6 @@ struct AssistantViewModel::State {
         std::shared_ptr<NativeRecord> record;
         QString key;
         qint64 looked = 0;              // when the last look was, on shown_clock
-        ShownClock::Limit limit;
         qint64 still = 0, total = 0;    // ms without a change of the window, and in all; a calculation is not counted
         // What it last saw (step_look): the item's own facts; where its route leads; the control it is at. The last two
         // count only against the same route and the same control: going on to another is no progress.
@@ -5170,10 +5169,26 @@ struct AssistantViewModel::State {
         return false; // In particular the assistant composer is outside this tree.
     }
     bool shown_fit_plays() const noexcept { return visible_sequence && project && project->staged_fit_hold_; }
-    // Whether the user has a dialog or an unfinished text open during a shown fit; the clock stands still meanwhile.
+    // Whether the user has a dialog or an unfinished text open during a shown fit. The clock stands still meanwhile, and
+    // while the user is in another application. After such a break every limit of the step begins anew.
     bool shown_fit_hold() {
-        shown_clock.hold(shown_fit_plays() && widget_input && (widget_input->dialogToClose() || widget_input->manualDraftPresent()));
-        return shown_clock.held();
+        const bool plays = shown_fit_plays() && widget_input;
+        const bool held = plays && (widget_input->dialogToClose() || widget_input->manualDraftPresent());
+        if (shown_clock.stand(held || (plays && shown_fit_away()))) shown_tries_anew();
+        return held;
+    }
+    bool shown_fit_away() const { return action_window && !action_window->isActive(); }
+    void shown_tries_anew() {
+        if (shown_step) {
+            shown_step->still = shown_step->total = 0;
+            shown_step->looked = shown_clock.now();
+        }
+        if (native_widget) {
+            native_widget->reveal_steps = native_widget->still_waits = 0;
+            native_widget->still_bounds = {};
+        }
+        if (native_create_widget) native_create_widget->reveal_steps = 0;
+        if (visible_sequence) visible_sequence->waits = 0;
     }
     // The one gate of a shown fit (ADR-0057), asked directly before each act that changes something or ends a step by
     // time. In this order: the fit is stopped or its project closed; a dialog is open; the project is in the middle of a
@@ -5194,7 +5209,7 @@ struct AssistantViewModel::State {
     void shown_fit_tell_hold() {
         const auto run = visible_sequence;
         const auto open = widget_input->dialogsToClose();
-        const bool told = std::exchange(run->told_hold, shown_clock.holds()) == shown_clock.holds() &&
+        const bool told = std::exchange(run->told_hold, shown_clock.changes()) == shown_clock.changes() &&
             std::ranges::all_of(open, [&](const QObject* dialog) { return run->told_dialogs.contains(dialog); });
         run->told_dialogs = {open.begin(), open.end()};
         if (told) return;
@@ -5211,7 +5226,7 @@ struct AssistantViewModel::State {
         const QPointer<AssistantViewModel> receiver(&owner);
         QTimer::singleShot(ms, &owner, [this, receiver, next = std::move(next)]() mutable {
             if (!receiver || receiver->state_.get() != this) return;
-            if (shown_fit_gate() == ShownGate::Wait) shown_later(100, std::move(next));
+            if (shown_fit_gate() == ShownGate::Wait || (shown_fit_plays() && shown_fit_away())) shown_later(100, std::move(next));
             else next();
         });
     }
@@ -5487,7 +5502,7 @@ struct AssistantViewModel::State {
         if(shown_step && shown_step->record==native_call->record && shown_step->key==key)return shown_step;
         gui_control.clear();gui_target.clear();
         auto step=std::make_shared<ShownStep>();
-        step->record=native_call->record;step->key=key;step->looked=shown_clock.now();step->limit={shown_clock.holds(),0};
+        step->record=native_call->record;step->key=key;step->looked=shown_clock.now();
         // The first step waits since its controls were asked for, not since the window got to show them.
         if(actions_revealed) {
             if(const auto since=shown_clock.now()-*actions_revealed;since<qint64{4}*step_look_ms)step->still=step->total=std::min(since,qint64{2}*step_look_ms);
@@ -7262,6 +7277,12 @@ struct AssistantViewModel::State {
             return widget_entry_owned(run,entry);
         };
         request.finishCommit = [this, run, box] {if(box)widget_finish_input(run);};
+        if (run->tool == "run_fit") request.dropCommit = [this, run] {
+            const auto token = std::exchange(run->fit_token, 0);
+            if (!token || !run->project) return;
+            run->project->fit()->discardNativePreparation(token);
+            if (native_fit == run->project->fit()) native_fit.clear();
+        };
         request.completed = [this, run, entry, free_input, cell = QPointer<QQuickItem>(target)](bool delivered, const QString& message, ControlCause cause) {
             if (!widget_entry_owned(run, entry)) return;
             if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
@@ -9336,6 +9357,7 @@ struct AssistantViewModel::State {
         };
 
         request.arm = std::move(arm);
+        request.dropCommit = [undo] { undo->input.reset(); };  // the next press arms the button again
         request.current = std::move(current); request.restoreCurrent = std::move(restore); request.prepareCommit = std::move(prepare);
         request.finishCommit = std::move(finish); request.completed = std::move(completed);
 
@@ -10856,7 +10878,7 @@ struct AssistantViewModel::State {
             // The last look is at the limit itself.
             const qint64 left=std::min(shown_step_ms-step->still,shown_total_ms-step->total);
             gui_wait.timer->setInterval(left>0?static_cast<int>(std::clamp(left,qint64{20},qint64{step_look_ms})):step_look_ms);
-            if(!shown_clock.ends(left<=0,step->limit) || shown_fit_gate()==ShownGate::Wait)return;
+            if(left>0 || shown_clock.stands() || shown_fit_gate()==ShownGate::Wait)return;
             const qint64 limit=(step->still>=shown_step_ms?shown_step_ms:shown_total_ms)/1000;
             const QString control=gui_control.isEmpty()?record->tool:gui_control;
             const QString message=action_window && !action_window->isActive()?
@@ -11835,7 +11857,7 @@ struct AssistantViewModel::State {
             visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
             return;
         }
-        run->holds = shown_clock.holds();
+        run->breaks = shown_clock.changes();
         const bool finished = fit->stagedSequenceFinished();
         if (fit->showStagedBackground()) {
             visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
@@ -11977,7 +11999,7 @@ struct AssistantViewModel::State {
         if (!success) {
             // The user's press, dialog or unfinished text got in the way of the step and changed nothing in the project: the step
             // is played again.
-            const bool interrupted = run->touched || run->holds != shown_clock.holds() || shown_fit_gate() == ShownGate::Wait;
+            const bool interrupted = run->touched || run->breaks != shown_clock.changes() || shown_fit_gate() == ShownGate::Wait;
             if (interrupted && !run->edited && native_superseding == 0 && run->phase != VisibleSequence::Phase::Final &&
                 native_call && native_call->record == run->record && native_call->receipt && !native_call->receipt->retired &&
                 run->fit && !run->fit->running()) {
@@ -21421,6 +21443,10 @@ void AssistantViewModel::setActionWindow(QQuickWindow* window) {
         state_->widget_input = std::make_unique<AssistantWidgetInput>(
             *window, &holder->shown_clock, [holder](bool starts) { return holder->shown_fit_gate(starts); });
         connect(state_->widget_input.get(), &AssistantWidgetInput::holdChanged, this, [holder] { (void)holder->shown_fit_hold(); });
+        // The pointer sets off again after a break: what fails from here on is the step's own failure.
+        connect(state_->widget_input.get(), &AssistantWidgetInput::pointerMoved, this, [holder] {
+            if (holder->visible_sequence) holder->visible_sequence->breaks = holder->shown_clock.changes();
+        });
         const QPointer<AssistantWidgetInput> helper(state_->widget_input.get());const QPointer<QQuickWindow> original(window);
         connect(helper.data(),&AssistantWidgetInput::activeChanged,this,[this,helper,original] {
             try {state_->native_window_wait(helper,original);}catch(...){} // No stale edge boolean is authority.
@@ -21521,10 +21547,9 @@ bool AssistantViewModel::eventFilter(QObject* watched, QEvent* event) {
             }
         }
     } catch (...) {} // Observation failure never consumes or rewrites genuine input.
-    // Deactivation/app switching is not input takeover. Only actual window
-    // teardown retires the original visible request at this outer boundary.
-    if (watched == state_->action_window && state_->showing_actions &&
-        (event->type() == QEvent::Hide || event->type() == QEvent::Close) &&
+    // Deactivation/app switching is not input takeover, nor is a close the user can still cancel: only the hiding of
+    // the window that does close ends the visible request here.
+    if (watched == state_->action_window && state_->showing_actions && event->type() == QEvent::Hide &&
         (!state_->widget_input || !state_->widget_input->injecting())) {
         const QPointer<QObject> original_target(watched);
         state_->native_supersede_operation(state_->widget_outcome_error);
