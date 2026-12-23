@@ -1231,6 +1231,27 @@ SymmetryState symmetry_state(const json::Array& phases) {
 // The GSAS-II name of the value a term names.
 const std::string& name_of(const Term& t) { return t.variable[0].second.string("name"); }
 
+// Saved equivalences that share a value GSAS-II recasts as linear constraints solved with the holds
+// (GSASIImapvars.CheckEquivalences); edi has no exact form for that, so such a set is refused by that value.
+void refuse_overlapping_rows(const ReadConstraints& read) {
+    std::map<std::string, int> dependents;
+    std::set<std::string> sources;
+    for (const auto& row : read.rows) {
+        sources.insert(row.terms.front().raw);
+        for (std::size_t k = 1; k < row.terms.size(); ++k) ++dependents[row.terms[k].raw];
+    }
+    for (const auto& row : read.rows) {
+        for (std::size_t k = 1; k < row.terms.size(); ++k) {
+            const auto& t = row.terms[k];
+            if (dependents[t.raw] > 1 || sources.contains(t.raw)) {
+                refuse("GSAS-II equivalences overlap on " + name_of(t) +
+                       " (it follows two values, or follows one and leads another), which GSAS-II solves as "
+                       "linear constraints that EasyDiffraction does not read; join them into one equivalence");
+            }
+        }
+    }
+}
+
 // GSAS-II's equivalences and holds, decided as GSASIImapvars.CheckEquivalences decides them, on the bundle's
 // phases and histograms before anything is converted. First GSAS-II's whole fit is built: its own symmetry
 // equivalences and fixed terms, and from them and every refine flag the set of values it varies, once. Then, in
@@ -1241,26 +1262,7 @@ const std::string& name_of(const Term& t) { return t.variable[0].second.string("
 Object settle_constraints(const ReadConstraints& read, json::Array& phases, json::Array& histograms,
                           bool magnetic) {
     const auto symmetry = symmetry_state(phases);
-    // Saved equivalences that share a value GSAS-II recasts as linear constraints solved with the holds
-    // (GSASIImapvars.CheckEquivalences); edi has no exact form for that, so such a set is refused by that value.
-    {
-        std::map<std::string, int> dependents;
-        std::set<std::string> sources;
-        for (const auto& row : read.rows) {
-            sources.insert(row.terms.front().raw);
-            for (std::size_t k = 1; k < row.terms.size(); ++k) ++dependents[row.terms[k].raw];
-        }
-        for (const auto& row : read.rows) {
-            for (std::size_t k = 1; k < row.terms.size(); ++k) {
-                const auto& t = row.terms[k];
-                if (dependents[t.raw] > 1 || sources.contains(t.raw)) {
-                    refuse("GSAS-II equivalences overlap on " + name_of(t) +
-                           " (it follows two values, or follows one and leads another), which GSAS-II solves as "
-                           "linear constraints that EasyDiffraction does not read; join them into one equivalence");
-                }
-            }
-        }
-    }
+    refuse_overlapping_rows(read);
     // Where edi keeps each value's flag, read once.
     std::map<std::string, std::optional<Flag>> flags;
     const auto flag = [&](const Term& t) -> const std::optional<Flag>& {
