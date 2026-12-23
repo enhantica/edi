@@ -534,6 +534,39 @@ std::optional<TableAxis> tof_table_heading(const Source& file, std::size_t list_
     return heading;
 }
 
+// Settles which axis the table is listed by, and refuses all but d.
+void tof_table_axis(const Source& file, const Bank& bank, const std::optional<Row>& d2tof,
+                    const std::optional<TableAxis>& heading, std::size_t list_line, LookupTable& table) {
+    if (heading && table.axis != TableAxis::unstated && *heading != table.axis) {
+        file.fail("the look-up table's column heading and its N_POINTS state different axes", list_line);
+    }
+    if (heading && table.axis == TableAxis::unstated) table = {*heading, list_line, std::move(table.rows)};
+    // Range overlap can infer an unstated axis. Declared d tables hold their end knots outside the table.
+    if (table.axis == TableAxis::unstated && bank.range) {
+        const double low = (*bank.range)[0], high = (*bank.range)[2];
+        const double first = table.rows.front()[0], last = table.rows.back()[0];
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): tof_bank refused a bank without D2TOF
+        const bool as_d = first > 0. && tof_of(*d2tof, first) <= high && tof_of(*d2tof, last) >= low;
+        const bool as_tof = first <= high && last >= low;
+        if (as_d != as_tof) {
+            table.axis = as_d ? TableAxis::d_spacing : TableAxis::time_of_flight;
+            table.marked_at = list_line;
+        }
+    }
+    // Every axis is answered: only FullProf's d table is edi's.
+    switch (table.axis) {
+    case TableAxis::d_spacing:
+        break;
+    case TableAxis::time_of_flight:
+        file.fail("the look-up table's knots are times of flight (µs), CrysFML's table; edi reads FullProf's, by d",
+                  table.marked_at);
+    case TableAxis::unstated:
+        file.fail("the look-up table's first column may be d (FullProf) or time of flight (CrysFML): no column "
+                  "heading or N_POINTS declares it, and its bank's TOFRG does not place it",
+                  list_line);
+    }
+}
+
 Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_t from, std::size_t to, int res) {
     Bank bank;
     TofFields fields;
@@ -722,33 +755,7 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
     }
     if (!table.empty()) {
         const std::optional<TableAxis> heading = tof_table_heading(file, list_line);
-        if (heading && table.axis != TableAxis::unstated && *heading != table.axis) {
-            file.fail("the look-up table's column heading and its N_POINTS state different axes", list_line);
-        }
-        if (heading && table.axis == TableAxis::unstated) table = {*heading, list_line, std::move(table.rows)};
-        // Range overlap can infer an unstated axis. Declared d tables hold their end knots outside the table.
-        if (table.axis == TableAxis::unstated && bank.range) {
-            const double low = (*bank.range)[0], high = (*bank.range)[2];
-            const double first = table.rows.front()[0], last = table.rows.back()[0];
-            const bool as_d = first > 0. && tof_of(*d2tof, first) <= high && tof_of(*d2tof, last) >= low;
-            const bool as_tof = first <= high && last >= low;
-            if (as_d != as_tof) {
-                table.axis = as_d ? TableAxis::d_spacing : TableAxis::time_of_flight;
-                table.marked_at = list_line;
-            }
-        }
-        // Every axis is answered: only FullProf's d table is edi's.
-        switch (table.axis) {
-        case TableAxis::d_spacing:
-            break;
-        case TableAxis::time_of_flight:
-            file.fail("the look-up table's knots are times of flight (µs), CrysFML's table; edi reads FullProf's, by d",
-                      table.marked_at);
-        case TableAxis::unstated:
-            file.fail("the look-up table's first column may be d (FullProf) or time of flight (CrysFML): no column "
-                      "heading or N_POINTS declares it, and its bank's TOFRG does not place it",
-                      list_line);
-        }
+        tof_table_axis(file, bank, d2tof, heading, list_line, table);
         write_tof_table(bank, table);
     }
     return bank;
