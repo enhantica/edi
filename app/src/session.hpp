@@ -791,6 +791,8 @@ class Session : public QObject {
     quint64 path_generation_=0;
     // Gives `add` every folder and file the project of `owner` works with.
     static void addProjectFiles(ProjectViewModel* owner, const std::function<void(const QString&)>& add);
+    // Every path a pending open, the open project `target`, one set aside or one still ending works with.
+    QStringList pathsInUse(const QPointer<ProjectViewModel>& target, const QString& openedFrom) const;
     void releaseTemporaryRoots(const QStringList& candidates, const QString& openedFrom = {}) noexcept;
     // The open project is a temporary copy of a folder this user may not write: Save As is its way out.
     bool read_only_copy_ = false;

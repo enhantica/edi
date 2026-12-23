@@ -465,6 +465,32 @@ void Session::addProjectFiles(ProjectViewModel* owner,const std::function<void(c
         for(const auto& file:edi::project_archive_members(folder.toStdString()))add(QDir(folder).filePath(QString::fromStdString(file)));
 }
 
+QStringList Session::pathsInUse(const QPointer<ProjectViewModel>& target,const QString& openedFrom) const {
+    QStringList closure;
+    QSet<QString> added;
+    const auto add=[&](const QString& path) {
+        if(path.isEmpty() || added.contains(path))return;
+        added.insert(path);closure.append(path);
+    };
+    add(openedFrom);
+    for(const auto& source:pending_open_sources_)add(source);
+    if(target) {
+        addProjectFiles(target,add);
+        add(archive_location_);if(read_only_copy_)add(read_only_source_);
+        add(temporary_folder_);add(web_copy_);add(web_source_path_);
+    }
+    if(aside_) {  // a project a tutorial set aside still owns its folders
+        if(aside_->project)addProjectFiles(aside_->project,add);
+        add(aside_->temporary_folder);add(aside_->web_copy);add(aside_->archive_location);
+        if(aside_->read_only_copy)add(aside_->read_only_source);
+    }
+    // Retirement cancels delivery, but an in-flight worker joins only in
+    // the model's destructor. Every live child still owns its backing data.
+    for(QObject* child:children())if(auto* held=qobject_cast<ProjectViewModel*>(child))
+        if(held!=target)addProjectFiles(held,add);
+    return closure;
+}
+
 void Session::releaseTemporaryRoots(const QStringList& candidates,const QString& openedFrom) noexcept {
     const QPointer<Session> receiver(this);const QPointer<ProjectViewModel> target(project_);  // NOLINT(clang-analyzer-core.NullDereference): this is live here.
     const auto binding=replacement_generation_;
@@ -472,28 +498,7 @@ void Session::releaseTemporaryRoots(const QStringList& candidates,const QString&
     try {
         retainTemporaryRoots(candidates);
         if(retained_temporary_roots_.isEmpty())return;
-        QStringList closure;
-        QSet<QString> added;
-        const auto add=[&](const QString& path) {
-            if(path.isEmpty() || added.contains(path))return;
-            added.insert(path);closure.append(path);
-        };
-        add(openedFrom);
-        for(const auto& source:pending_open_sources_)add(source);
-        if(target) {
-            addProjectFiles(target,add);
-            add(archive_location_);if(read_only_copy_)add(read_only_source_);
-            add(temporary_folder_);add(web_copy_);add(web_source_path_);
-        }
-        if(aside_) {  // a project a tutorial set aside still owns its folders
-            if(aside_->project)addProjectFiles(aside_->project,add);
-            add(aside_->temporary_folder);add(aside_->web_copy);add(aside_->archive_location);
-            if(aside_->read_only_copy)add(aside_->read_only_source);
-        }
-        // Retirement cancels delivery, but an in-flight worker joins only in
-        // the model's destructor. Every live child still owns its backing data.
-        for(QObject* child:children())if(auto* held=qobject_cast<ProjectViewModel*>(child))
-            if(held!=target)addProjectFiles(held,add);
+        const auto closure=pathsInUse(target,openedFrom);
         for(qsizetype i=0;i<retained_temporary_roots_.size();) {
             if(!current())return;
             const auto root=retained_temporary_roots_.at(i);
