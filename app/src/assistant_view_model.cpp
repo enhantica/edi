@@ -534,6 +534,19 @@ static void check_builtin_skill_bond(const Entries& declared,const QString& rela
                     for(const auto& entry:declared)if(entry.at("path").string("skill text")==relative_bytes && entry.at("sha256").string("skill text")==digest_view) {bonded=true;break;}
                     if(!bonded)throw std::runtime_error("Built-in skill bytes differ from their manifest");
 }
+template<class Entries,class Validate>
+static void record_builtin_skill_version(const Entries& declared,const QString& relative,
+        const std::shared_ptr<AssistantSkillInventory>& result,const Validate& validate_catalog) {
+    using L=edi::assistant::Limits;
+                if(relative.endsWith("/SKILL.md"))for(const auto& entry:declared)if(entry.at("path").string("skill text")==relative.toStdString()) {
+                    const auto& fields=entry.object("skill entry");const auto versionField=std::find_if(fields.begin(),fields.end(),[](const auto& field){return field.first=="version";});
+                    if(versionField==fields.end())break;
+                    const auto* versionText=std::get_if<std::string>(&versionField->second.data);
+                    if(!versionText || versionText->size()>L::id_bytes)break;
+                    const auto& version=*versionText;
+                    result->versions[relative.section('/',0,0)]=work_report_observed(QString::fromStdString(version));validate_catalog();break;
+                }
+}
 static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJsonArray& sources) {
     using L=edi::assistant::Limits;
     auto result=std::make_shared<AssistantSkillInventory>();
@@ -592,14 +605,7 @@ static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJso
                     check_builtin_skill_bond(declared,relative,bytes);
                 }
                 addFile(relative,std::move(bytes));declaration(relative,result->files.last().bytes);
-                if(relative.endsWith("/SKILL.md"))for(const auto& entry:declared)if(entry.at("path").string("skill text")==relative.toStdString()) {
-                    const auto& fields=entry.object("skill entry");const auto versionField=std::find_if(fields.begin(),fields.end(),[](const auto& field){return field.first=="version";});
-                    if(versionField==fields.end())break;
-                    const auto* versionText=std::get_if<std::string>(&versionField->second.data);
-                    if(!versionText || versionText->size()>L::id_bytes)break;
-                    const auto& version=*versionText;
-                    result->versions[relative.section('/',0,0)]=work_report_observed(QString::fromStdString(version));validate_catalog();break;
-                }
+                record_builtin_skill_version(declared,relative,result,validate_catalog);
             }
         } else {
 #if defined(Q_OS_UNIX)
