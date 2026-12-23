@@ -342,6 +342,29 @@ QRectF sceneBox(const QQuickItem& item) {
     return item.mapRectToScene(QRectF(0, 0, item.width(), item.height()));
 }
 
+// The chat is a sheet over the sidebar, even while the underlying controls are visible.
+bool closeAssistantPanel(QQuickWindow& window) {
+    std::unique_ptr<QSignalSpy> closed;
+    if (window.property("assistantPanelShown").toBool()) {
+        QQuickItem* toggle = nullptr;
+        if (!QTest::qWaitFor([&] {
+                toggle = namedItem(window.contentItem(), "assistant.toggle");
+                return toggle && toggle->isVisible() && toggle->isEnabled();
+            }, 10000)) return false;
+        if (window.property("assistantPanelVisible").toBool()) {
+            auto* panel = window.property("assistantPanel").value<QObject*>();
+            if (!panel) return false;
+            closed = std::make_unique<QSignalSpy>(panel, SIGNAL(closed()));
+            if (!closed->isValid()) return false;
+        }
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*toggle).center().toPoint());
+    }
+    return QTest::qWaitFor([&] {
+        return !window.property("assistantPanelShown").toBool() &&
+               !window.property("assistantPanelVisible").toBool() && (!closed || !closed->isEmpty());
+    }, 10000);
+}
+
 // Wait for the loaded workflow page to own the window before looking for its controls.
 bool openWorkflowTab(QQuickWindow& window, const QString& name, bool basicSidebar = false) {
     constexpr int openingLimit = 20000;
@@ -6966,6 +6989,10 @@ private slots:
         });
         const ToolRunHook settled = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* model = session.project();
+            if (!assistantEdit) {
+                QVERIFY2(openWorkflowTab(window, "experiment"), "Open Experiment so its sidebar can be uncovered");
+                QVERIFY2(closeAssistantPanel(window), "The toolbar must close the chat before the manual table edit");
+            }
             QVERIFY2(openWorkflowTab(window, "experiment", true), "The background table is on the Experiment page");
             auto* content = window.contentItem();
             auto* group = namedItem(content, "group.background");
@@ -7119,6 +7146,7 @@ private slots:
                 QVERIFY2(openWorkflowTab(*window, "analysis"), "The Analysis page exposes the real Fit toolbar");
             if (control == "Undo") {
                 QVERIFY2(openWorkflowTab(*window, "project"), "The Project page exposes the title for a real Undo step");
+                QVERIFY2(closeAssistantPanel(*window), "The Project title must be uncovered for ordinary input");
                 QQuickItem* title = nullptr;
                 QTRY_VERIFY2_WITH_TIMEOUT(take(title, find("project.title")) && title->isVisible() &&
                                               window->contentItem()->boundingRect().contains(sceneBox(*title)),
@@ -7284,6 +7312,7 @@ private slots:
         QPointer<QQuickItem> foldedGroup;
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             QVERIFY2(openWorkflowTab(window, "analysis"), "Open Analysis before folding its group");
+            QVERIFY2(closeAssistantPanel(window), "The Analysis sidebar tab must be uncovered before clicking it");
             auto* content = window.contentItem();
             auto* analysis = namedItem(content, "appBar.tab.analysis");
             auto* loader = analysis ? analysis->property("page").value<QObject*>() : nullptr;
@@ -7300,8 +7329,12 @@ private slots:
             }, 10000), "The visible Analysis Extras tab opens the relation groups");
             if (!extras->property("checked").toBool())
                 QTest::mouseClick(&window, Qt::LeftButton, {}, sceneBox(*extras).center().toPoint());
+            QQuickItem* extraContent = nullptr;
+            QTRY_VERIFY2(take(extraContent, page->property("displayedSidebarItem").value<QQuickItem*>()) &&
+                             extraContent->objectName() == "sideBar.content.extras",
+                         "The click selects the Analysis Extras sidebar content");
             QQuickItem* section = nullptr;
-            QTRY_VERIFY2(take(section, namedItem(page, "group." + groupName)) && section->isVisible() &&
+            QTRY_VERIFY2(take(section, namedItem(extraContent, "group." + groupName)) && section->isVisible() &&
                              section->property("onScreen").toBool() && section->property("collapsible").toBool(),
                          "The actual sidebar group is present before playback");
             QVERIFY2(section->setProperty("collapsed", true), "Start from an intentionally folded group");
