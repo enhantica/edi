@@ -686,6 +686,16 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
             refuse("invalid_argument", "A message can include at most six pending attachments");
         return next_consumed;
     }
+    J changed_manifest(const std::string& collection_id, std::uint64_t generation,
+                       const std::vector<std::size_t>& kept, const std::vector<SelectedFile>& added) const {
+        A rows; rows.reserve(kept.size() + added.size());
+        for (const auto index : kept) rows.push_back(selected_descriptor(selected.files[index]));
+        for (const auto& file : added) rows.push_back(selected_descriptor(file));
+        J next_manifest = O{{"collection_id", collection_id}, {"generation", std::to_string(generation)}, {"files", std::move(rows)}};
+        // Only the files themselves decide whether they fit, whatever the open project holds.
+        (void)payload_size(next_manifest, Limits::context_bytes);
+        return next_manifest;
+    }
     Reply update_files(std::string collection_id, std::uint64_t expected_generation,
                        std::vector<SelectedFile> added, const std::vector<std::string>& removed) {
         check_files_request(collection_id, expected_generation, added, removed);
@@ -694,12 +704,7 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         if (added.empty() && removed.empty()) return success(selection());
         if (selected.generation == UINT64_MAX) refuse("resource_exhausted", "Selected-file generation exhausted");
         const auto generation = selected.generation + 1;
-        A rows; rows.reserve(kept.size() + added.size());
-        for (const auto index : kept) rows.push_back(selected_descriptor(selected.files[index]));
-        for (const auto& file : added) rows.push_back(selected_descriptor(file));
-        J next_manifest = O{{"collection_id", collection_id}, {"generation", std::to_string(generation)}, {"files", std::move(rows)}};
-        // Only the files themselves decide whether they fit, whatever the open project holds.
-        (void)payload_size(next_manifest, Limits::context_bytes);
+        J next_manifest = changed_manifest(collection_id, generation, kept, added);
         auto reply = success(next_manifest);
         SelectedFiles next{std::move(collection_id), generation, {}};
         next.files.reserve(kept.size() + added.size());
