@@ -1485,6 +1485,24 @@ void ProjectViewModel::noteUnscaled(const QString& name, const edi::CommonScaleO
                              .arg(name));
 }
 
+namespace {
+bool is_scalar_control(ProjectEditor::CreationAction::Kind kind) {
+    using Kind=ProjectEditor::CreationAction::Kind;
+    return kind==Kind::AbsorptionType || kind==Kind::ExtinctionType || kind==Kind::MosaicDistribution || kind==Kind::CutoffFwhm || kind==Kind::DatasetWeight;
+}
+// PhaseScale is the Estimate beside Add linked structure: no membership change, the common scale alone.
+bool is_phase_control(ProjectEditor::CreationAction::Kind kind) {
+    using Kind=ProjectEditor::CreationAction::Kind;
+    return kind==Kind::PhaseAppend || kind==Kind::PhaseRetarget ||
+        kind==Kind::PhaseEnabled || kind==Kind::PhaseRemove || kind==Kind::PhaseScale || kind==Kind::PhaseSolo;
+}
+bool is_experiment_control(ProjectEditor::CreationAction::Kind kind) {
+    using Kind=ProjectEditor::CreationAction::Kind;
+    return is_phase_control(kind) || is_scalar_control(kind) || kind==Kind::PeakProfile || kind==Kind::ExclusionAppend ||
+        kind==Kind::ExclusionStart || kind==Kind::ExclusionEnd || kind==Kind::ExclusionRemove;
+}
+}  // namespace
+
 QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool structural, const CreationAction& actual) {
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
@@ -1513,12 +1531,9 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
             self->captureWidgetEditProof(input->proof,input->applied_result);
     });
     using Kind=CreationAction::Kind;
-    const bool scalar_control=actual.kind==Kind::AbsorptionType || actual.kind==Kind::ExtinctionType || actual.kind==Kind::MosaicDistribution || actual.kind==Kind::CutoffFwhm || actual.kind==Kind::DatasetWeight;
-    // PhaseScale is the Estimate beside Add linked structure: no membership change, the common scale alone.
-    const bool phase_control=actual.kind==Kind::PhaseAppend || actual.kind==Kind::PhaseRetarget ||
-        actual.kind==Kind::PhaseEnabled || actual.kind==Kind::PhaseRemove || actual.kind==Kind::PhaseScale || actual.kind==Kind::PhaseSolo;
-    const bool experiment_control=phase_control || scalar_control || actual.kind==Kind::PeakProfile || actual.kind==Kind::ExclusionAppend ||
-        actual.kind==Kind::ExclusionStart || actual.kind==Kind::ExclusionEnd || actual.kind==Kind::ExclusionRemove;
+    const bool scalar_control=is_scalar_control(actual.kind);
+    const bool phase_control=is_phase_control(actual.kind);
+    const bool experiment_control=is_experiment_control(actual.kind);
     if(experiment_control) {
         edi::ExperimentBase* experiment=nullptr;const edi::ExcludedRegion* region=nullptr;const edi::LinkedStructure* link=nullptr;
         for(const auto& held:project_->experiments) {
