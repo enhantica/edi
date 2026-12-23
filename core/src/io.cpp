@@ -1817,6 +1817,62 @@ void read_aniso_rows(const Block& block, Structure& structure, const std::string
     }
 }
 
+void read_mode_families(const Block& block, Structure& structure, const std::string& where,
+                        const WarningSink& on_warning, const StructureTextEdit* edit, const Loop* loop) {
+    // A displacive, occupancy or strain family in the `_iso_` text gives the structure its amplitude rows.
+    try {
+        const auto* selection = block.find(detail::kModeFamiliesKey);
+        if (selection || block.find(detail::kModeReferenceKey)) {
+            std::vector<std::string> listed;
+            if (!selection) {
+                listed = detail::infer_mode_families(structure);
+            } else if (!(*selection == "." && block.bare_markers.contains(detail::kModeFamiliesKey))) {
+                std::istringstream input(*selection);
+                for (std::string token; input >> token;) listed.push_back(std::move(token));
+            }
+            if (edit) detail::suspend_text_mode_families(structure, edit->live, edit->saved, listed);
+            auto result = detail::restore_mode_families(structure, listed);
+            if (edit) {
+                if (edit->mode_families) {
+                    auto& report = *edit->mode_families;
+                    report.consumed_reference = result.consumed_reference;
+                    report.rebased = std::move(result.rebased);
+                    // A conversion can write these uncertainties on the amplitudes instead.
+                    const auto activated = [&result](std::string_view family) {
+                        return std::ranges::find(result.activated, family) != result.activated.end();
+                    };
+                    if (activated("strain")) {
+                        for (const char* tag : kCellTargetUncertainties) {
+                            if (block.find(tag)) report.consumed_uncertainties.emplace_back(tag);
+                        }
+                    }
+                    if (loop) {
+                        for (const char* tag : kSiteTargetUncertainties) {
+                            const bool occupancy = tag == std::string_view(kSiteTargetUncertainties.back());
+                            if (activated(occupancy ? "occ" : "displ") && loop->column(tag) >= 0) {
+                                report.consumed_uncertainties.emplace_back(tag);
+                            }
+                        }
+                    }
+                }
+            } else {
+                for (const auto& family : result.rebased) {
+                    const std::string message = "The structure changed while " + family +
+                        " modes were off. The edited structure is now their reference.";
+                    if (on_warning) on_warning(message);
+                    else std::cerr << "Warning: " << message << '\n';
+                }
+            }
+        } else {
+            if (structure_magnetic(structure)) (void)check_mode_family(structure);
+            sync_mode_amplitudes(structure);
+            if (edit) detail::suspend_text_mode_families(structure, edit->live, edit->saved, structure.mode_families);
+        }
+    } catch (const std::invalid_argument& error) {
+        fail_schema(where, "mode-family-refused", std::string(detail::kModeFamiliesKey) + ": " + error.what());
+    }
+}
+
 Structure structure_from_block(const Block& block, const std::string& where,
                                const WarningSink& on_warning = {}, const StructureTextEdit* edit = nullptr) {
     require_edi_schema(block, where);
@@ -2024,58 +2080,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
         keep_text_targets(structure, edit->live, edit->saved);
         require_realizable_cell(structure.cell, where);
     }
-    // A displacive, occupancy or strain family in the `_iso_` text gives the structure its amplitude rows.
-    try {
-        const auto* selection = block.find(detail::kModeFamiliesKey);
-        if (selection || block.find(detail::kModeReferenceKey)) {
-            std::vector<std::string> listed;
-            if (!selection) {
-                listed = detail::infer_mode_families(structure);
-            } else if (!(*selection == "." && block.bare_markers.contains(detail::kModeFamiliesKey))) {
-                std::istringstream input(*selection);
-                for (std::string token; input >> token;) listed.push_back(std::move(token));
-            }
-            if (edit) detail::suspend_text_mode_families(structure, edit->live, edit->saved, listed);
-            auto result = detail::restore_mode_families(structure, listed);
-            if (edit) {
-                if (edit->mode_families) {
-                    auto& report = *edit->mode_families;
-                    report.consumed_reference = result.consumed_reference;
-                    report.rebased = std::move(result.rebased);
-                    // A conversion can write these uncertainties on the amplitudes instead.
-                    const auto activated = [&result](std::string_view family) {
-                        return std::ranges::find(result.activated, family) != result.activated.end();
-                    };
-                    if (activated("strain")) {
-                        for (const char* tag : kCellTargetUncertainties) {
-                            if (block.find(tag)) report.consumed_uncertainties.emplace_back(tag);
-                        }
-                    }
-                    if (loop) {
-                        for (const char* tag : kSiteTargetUncertainties) {
-                            const bool occupancy = tag == std::string_view(kSiteTargetUncertainties.back());
-                            if (activated(occupancy ? "occ" : "displ") && loop->column(tag) >= 0) {
-                                report.consumed_uncertainties.emplace_back(tag);
-                            }
-                        }
-                    }
-                }
-            } else {
-                for (const auto& family : result.rebased) {
-                    const std::string message = "The structure changed while " + family +
-                        " modes were off. The edited structure is now their reference.";
-                    if (on_warning) on_warning(message);
-                    else std::cerr << "Warning: " << message << '\n';
-                }
-            }
-        } else {
-            if (structure_magnetic(structure)) (void)check_mode_family(structure);
-            sync_mode_amplitudes(structure);
-            if (edit) detail::suspend_text_mode_families(structure, edit->live, edit->saved, structure.mode_families);
-        }
-    } catch (const std::invalid_argument& error) {
-        fail_schema(where, "mode-family-refused", std::string(detail::kModeFamiliesKey) + ": " + error.what());
-    }
+    read_mode_families(block, structure, where, on_warning, edit, loop);
 
     read_scattering_lengths(block, structure, where);
     read_structure_view(block, structure, where);
