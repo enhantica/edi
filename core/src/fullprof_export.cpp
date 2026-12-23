@@ -1731,6 +1731,18 @@ void write_pattern_options(std::ostream& out, const Project& project, const std:
     }
 }
 
+void write_data_names(std::ostream& out, const std::vector<Bank>& banks) {
+    out << "!File names of data(patterns) files\n";
+    // FullProf (fp2k 8.50) reads no data file name for a simulated constant-wavelength pattern; it skips a stray one
+    // before the next block, but reads a following resolution file line in its place, so with a resolution file
+    // those names are left out. A simulated TOF pattern's name is read.
+    const bool resolution_files = std::any_of(banks.begin(), banks.end(), [](const Bank& bank) { return bank.res != 0; });
+    for (const auto& bank : banks) {
+        if (resolution_files && bank.simulation() && !bank.tof()) continue;
+        out << bank.file << '\n';
+    }
+}
+
 void write_pcr(Project& project, const fs::path& folder, bool fixed) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a complete project with measured experiments");
@@ -1750,15 +1762,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
     std::vector<Bank> banks = powder_banks(project);
     auto out = output_file(folder / "project.pcr");
     write_pattern_options(out, project, banks);
-    out << "!File names of data(patterns) files\n";
-    // FullProf (fp2k 8.50) reads no data file name for a simulated constant-wavelength pattern; it skips a stray one
-    // before the next block, but reads a following resolution file line in its place, so with a resolution file
-    // those names are left out. A simulated TOF pattern's name is read.
-    const bool resolution_files = std::any_of(banks.begin(), banks.end(), [](const Bank& bank) { return bank.res != 0; });
-    for (const auto& bank : banks) {
-        if (resolution_files && bank.simulation() && !bank.tof()) continue;
-        out << bank.file << '\n';
-    }
+    write_data_names(out, banks);
     // Every resolution file gets its own name before any is written, so no bank's file replaces another's. Names
     // compare without regard to case, as on a case-insensitive file system, and never reuse the PCR's or a data file's.
     const auto lower = [](std::string text) {
