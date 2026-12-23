@@ -14257,6 +14257,30 @@ struct AssistantViewModel::State {
         }
         return true;
     }
+    // Answers a refused step of an ordinary creation: what was done before it, and which argument is lacking or wrong.
+    void create_widget_refuse_ordinary(const std::shared_ptr<NativeCreateWidget>& run, const QString& message) {
+        create_widget_capture_step(run);
+        if(run->completed_steps && native_call)native_call->may_have_written=true;
+        else if (!run->individual_tool.isEmpty() &&
+            ((run->file_input && run->file_input->result_identity_refused) ||
+             (run->control_input && run->control_input->result_identity_refused)))
+            if (native_call) native_call->may_have_written=false; // The original pre-Edit refusal proves no write.
+        create_widget_retain(run);
+        auto outcome=create_widget_progress(run,false,message);
+        if(!run->individual_tool.isEmpty() && !run->completed_steps && !run->origin_unavailable &&
+            !(run->file_input && run->file_input->source_changed) &&
+            !(run->file_input && run->file_input->result_identity_refused) &&
+            !(run->control_input && run->control_input->result_identity_refused)) {
+            if(run->file_input && run->file_input->consumed) {
+                const bool lacking=!run->file_input->missing.isEmpty();
+                outcome["action_error"]=lacking?"input_required":"reader_refused";
+                outcome["action_field"]=lacking?"parameter":"file_id";
+                if(lacking)outcome["path"]=run->file_input->missing;  // the parameter to set first
+            }
+            else if(run->control_input && run->control_input->consumed) {outcome["action_error"]="unsupported_type";outcome["action_field"]="token";}
+        }
+        native_finish(false,outcome);
+    }
     void create_widget_refuse(const std::shared_ptr<NativeCreateWidget>& run, const QString& reason, bool uncertain = false,
                               const char* branch = "refuse", int delivered = -1, int target_survived = -1) noexcept {
         if (!create_widget_owned(run) || step_cancelling(run->call)) return;
@@ -14284,27 +14308,7 @@ struct AssistantViewModel::State {
         }
         if (!uncertain) try {
             if (run->ordinary) {
-                create_widget_capture_step(run);
-                if(run->completed_steps && native_call)native_call->may_have_written=true;
-                else if (!run->individual_tool.isEmpty() &&
-                    ((run->file_input && run->file_input->result_identity_refused) ||
-                     (run->control_input && run->control_input->result_identity_refused)))
-                    if (native_call) native_call->may_have_written=false; // The original pre-Edit refusal proves no write.
-                create_widget_retain(run);
-                auto outcome=create_widget_progress(run,false,message);
-                if(!run->individual_tool.isEmpty() && !run->completed_steps && !run->origin_unavailable &&
-                    !(run->file_input && run->file_input->source_changed) &&
-                    !(run->file_input && run->file_input->result_identity_refused) &&
-                    !(run->control_input && run->control_input->result_identity_refused)) {
-                    if(run->file_input && run->file_input->consumed) {
-                        const bool lacking=!run->file_input->missing.isEmpty();
-                        outcome["action_error"]=lacking?"input_required":"reader_refused";
-                        outcome["action_field"]=lacking?"parameter":"file_id";
-                        if(lacking)outcome["path"]=run->file_input->missing;  // the parameter to set first
-                    }
-                    else if(run->control_input && run->control_input->consumed) {outcome["action_error"]="unsupported_type";outcome["action_field"]="token";}
-                }
-                native_finish(false,outcome);
+                create_widget_refuse_ordinary(run,message);
             }
             else native_finish(false, {{"status", "refused"}, {"adopted", false}, {"message", bounded_error(message)}});
         }
