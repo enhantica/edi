@@ -10825,6 +10825,30 @@ struct AssistantViewModel::State {
             catch(...) { return {false,"The research tool could not answer"}; }
         }));
     }
+#if defined(Q_OS_UNIX)
+    template<class Owned>
+    void native_acquire_publish(const std::shared_ptr<NativeReceipt>& callReceipt,const FileProjection& publication,const QString& collection,
+                                const QJsonArray& descriptors,const Object& outcome,const Owned& owned) {
+        if(!owned() || !publication.input_current())return;
+        const auto actual=file_context();
+        if(actual.value("collection_id")!=collection)throw std::runtime_error("The committed input collection is unavailable");
+        const auto actualFiles=actual.value("files").toArray();
+        for(const auto& value:descriptors){bool found=false;for(const auto& member:actualFiles)if(member.toObject().value("id")==value.toObject().value("file_id")){found=true;break;}
+            if(!found)throw std::runtime_error("The committed input identity is unavailable");}
+        const auto context=outgoing_context();
+        if(!owned() || !publication.input_current())return;
+        auto next=prepare_disclosure_scope(project,context,generic_input_hashes);
+        if(!owned() || !publication.input_current() || approved_scope!=callReceipt->disclosure || backend_scope!=callReceipt->disclosure)
+            return; // Never recapture or overwrite a callback's B authority.
+        callReceipt->selected_context=actual;callReceipt->selected_hashes=generic_input_hashes;
+        callReceipt->disclosure=next;approved_scope=next;backend_scope=std::move(next);
+
+        if(!owned())return;
+        auto projection=publication;
+        if(!flush_selected_rows(projection) && !owned())return;
+        if(owned())native_finish(true,outcome);
+    }
+#endif
     void native_acquire_inputs(const QJsonValue& rpc,const QString& id,const QString& purpose,const Object& original,const Object& args) {
         const auto callReceipt=native_receipt;
         const QPointer<AssistantViewModel> receiver(&owner);
@@ -10987,24 +11011,7 @@ struct AssistantViewModel::State {
             selected_reply=std::move(result.value);selected_rows_dirty=true;
             originalCall.record->outcome=outcome;originalCall.record->response.swap(response);originalCall.record->terminal.swap(row);originalCall.record->outcome_ready=true;
             if (native_call) native_call->may_have_written=true;
-            if(!owned() || !publication.input_current())return;
-            const auto actual=file_context();
-            if(actual.value("collection_id")!=collection)throw std::runtime_error("The committed input collection is unavailable");
-            const auto actualFiles=actual.value("files").toArray();
-            for(const auto& value:descriptors){bool found=false;for(const auto& member:actualFiles)if(member.toObject().value("id")==value.toObject().value("file_id")){found=true;break;}
-                if(!found)throw std::runtime_error("The committed input identity is unavailable");}
-            const auto context=outgoing_context();
-            if(!owned() || !publication.input_current())return;
-            auto next=prepare_disclosure_scope(project,context,generic_input_hashes);
-            if(!owned() || !publication.input_current() || approved_scope!=callReceipt->disclosure || backend_scope!=callReceipt->disclosure)
-                return; // Never recapture or overwrite a callback's B authority.
-            callReceipt->selected_context=actual;callReceipt->selected_hashes=generic_input_hashes;
-            callReceipt->disclosure=next;approved_scope=next;backend_scope=std::move(next);
-
-            if(!owned())return;
-            auto projection=publication;
-            if(!flush_selected_rows(projection) && !owned())return;
-            if(owned())native_finish(true,outcome);
+            native_acquire_publish(callReceipt,publication,collection,descriptors,outcome,owned);
 #else
             outcome["code"]="unavailable";native_finish(false,outcome);
 #endif
