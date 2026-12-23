@@ -41,6 +41,7 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <tuple>
 #include "edi/display.hpp"
 #include "edi/project_archive.hpp"
 #ifndef __EMSCRIPTEN__
@@ -6667,17 +6668,46 @@ private slots:
 
     void shownFitStopPreservesRelationsAndBackground_data() {
         QTest::addColumn<QString>("action");
-        QTest::newRow("duplicate-disabled-constraint") << "duplicate";
-        QTest::newRow("retarget-linked-phase") << "retarget";
-        QTest::newRow("remove-linked-phase") << "remove";
-        QTest::newRow("rename-linked-structure") << "rename";
-        QTest::newRow("keep-existing-auto-background") << "existing";
-        QTest::newRow("remove-fit-created-auto-background") << "created";
+        QTest::addColumn<QString>("page");
+        QTest::addColumn<QString>("group");
+        QTest::addColumn<QString>("control");
+        const auto row = [](const char* action, const char* page = "", const char* group = "", const char* control = "") {
+            QTest::newRow(action) << QString::fromLatin1(action) << QString::fromLatin1(page)
+                                  << QString::fromLatin1(group) << QString::fromLatin1(control);
+        };
+        // The user edit categories in the 09:31 CET decision. An unlisted operation also reaches the same boundary.
+        row("add-linked-phase", "experiment", "linked_structure", "linkedStructure.append");
+        row("remove-linked-phase", "experiment", "linked_structure", "linkedStructure.remove.0");
+        row("retarget-linked-phase", "experiment", "linked_structure", "linkedStructure.structureId.0");
+        row("rename-linked-structure", "structure", "", "structures.name.0");
+        row("duplicate-atom", "structure", "atom_site", "atomSites.duplicate");
+        row("duplicate-alias", "analysis", "alias", "aliases.duplicate");
+        row("duplicate-disabled-constraint", "analysis", "constraint", "constraints.duplicate");
+        row("toggle-symmetry-mode", "structure", "", "structures.modes.2");
+        row("convert-to-crystal", "structure", "", "structures.structure.2");
+        row("add-relation");
+        row("remove-relation");
+        row("change-alias-target");
+        row("change-constraint-expression");
+        row("change-constraint-enabled");
+        row("replace-project");
+        row("unlisted-edit");
+        row("keep-existing-auto-background");
+        row("remove-fit-created-auto-background");
+        row("admit-value");
+        row("admit-free-flag");
+        row("admit-plain-setting");
     }
 
     void shownFitStopPreservesRelationsAndBackground() {
         QFETCH(QString, action);
-        const bool background = action == "existing" || action == "created";
+        QFETCH(QString, page);
+        QFETCH(QString, group);
+        QFETCH(QString, control);
+        const bool createdBackground = action == "remove-fit-created-auto-background";
+        const bool background = action == "keep-existing-auto-background" || createdBackground;
+        const bool modes = action == "toggle-symmetry-mode" || action == "convert-to-crystal";
+        const bool admitted = action.startsWith("admit-");
         QTemporaryDir storage;
         QVERIFY(storage.isValid());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
@@ -6690,12 +6720,14 @@ private slots:
         auto& bank = fixture.experiment();
         bank.linked_structures.front()->scale.value = background ? 0.75 : 4.0;
         if (background) {
-            if (action == "created") bank.background.clear();
+            if (createdBackground) bank.background.clear();
             // The empty background is the recorded starting state. Only the fit is to estimate it.
             edi::retain_background_estimate(bank);
         } else {
             for (const auto* name : {"second", "replacement"}) {
                 edi::Structure phase = *fixture.structures.front();
+                if (modes && std::string_view(name) == "replacement")
+                    phase = edi::load_structure_file(EDI_SOURCE_DIR "/tests/fixtures/magnetic_modes/cosio-nonzero-algebraic.mcif");
                 phase.name = name;
                 phase.entity.renew();
                 fixture.structures.push_back(std::move(phase));
@@ -6717,6 +6749,36 @@ private slots:
             disabled.expression = "original_scale = 4";
             disabled.enabled = false;
             fixture.constraints.push_back(std::move(disabled));
+            if (modes) {
+                auto& magnetic = *fixture.structures[2];
+                QVERIFY2(edi::structure_magnetic(magnetic) && !magnetic.mode_amplitudes.empty(),
+                         "The conversion and toggle must start with an editable magnetic mode");
+                QVERIFY2(std::ranges::find(magnetic.mode_families, "mag") != magnetic.mode_families.end(),
+                         "The magnetic family must be on before toggling it off");
+                const auto parameters = edi::named_slots(fixture);
+                const auto amplitude = std::ranges::find_if(parameters, [&](const auto& slot) {
+                    return slot.parameter == &magnetic.mode_amplitudes.front()->value;
+                });
+                QVERIFY2(amplitude != parameters.end(), "An alias can name the amplitude of the family being discarded");
+                edi::ParameterAlias alias;
+                alias.id = "mode_target";
+                alias.parameter_unique_name = amplitude->unique_name;
+                fixture.aliases.push_back(std::move(alias));
+                edi::ParameterConstraint rule;
+                rule.id = "mode_rule";
+                rule.expression = "mode_target = 0";
+                rule.enabled = false;
+                fixture.constraints.push_back(std::move(rule));
+
+                // Establish that the requested change really would discard both relations outside the fit.
+                edi::Project unheld = fixture;
+                if (action == "toggle-symmetry-mode")
+                    edi::set_structure_mode_families(*unheld.structures[2], {});
+                else
+                    edi::set_structure_magnetic(*unheld.structures[2], false);
+                QCOMPARE(unheld.aliases.size(), std::size_t{1});
+                QCOMPARE(unheld.constraints.size(), std::size_t{1});
+            }
         }
         for (const auto& slot : edi::named_slots(fixture)) slot.parameter->free = false;
         edi::clear_fit_result(fixture);
@@ -6728,8 +6790,12 @@ private slots:
                                            {"arguments", QJsonObject{{"givens", QJsonObject{{"subset", subset}}}}}}};
         const auto snapshot = [](edi::Project& project, int precision) {
             auto rows = stagedState(project, precision);
-            for (const auto& structure : project.structures)
+            for (const auto& structure : project.structures) {
                 rows.append("structure " + QString::fromStdString(structure->name.value()));
+                rows.append(edi::structure_magnetic(*structure) ? "magnetic" : "crystal");
+                for (const auto& family : structure->mode_families) rows.append(QString::fromStdString(family));
+                for (const auto& site : structure->atom_sites) rows.append(QString::fromStdString(site->id.value()));
+            }
             for (const auto& constraint : project.constraints)
                 rows.append("constraint id " + QString::fromStdString(constraint->id.value()));
             const auto& experiment = project.experiment();
@@ -6742,51 +6808,164 @@ private slots:
                 rows.append(QString::number(point->position.get(), 'g', precision));
             return rows;
         };
+        const auto visibleItem = [](QQuickWindow& window, const QString& name) -> QQuickItem* {
+            QList<QQuickItem*> candidates;
+            namedItems(window.contentItem(), name, candidates);
+            for (auto* item : candidates)
+                if (item->isVisible()) return item;
+            return nullptr;
+        };
+        const auto prepareControl = [&](QQuickWindow& window) {
+            auto* tab = visibleItem(window, "appBar.tab." + page);
+            if (!tab || !tab->isEnabled()) return false;
+            auto* loader = tab->property("page").value<QObject*>();
+            auto* panel = loader ? loader->property("item").value<QObject*>() : nullptr;
+            if (!panel) return false;
+            if (!panel->property("current").toBool())
+                QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*tab).center().toPoint());
+            if (!panel->property("current").toBool()) return false;
+            const auto sidebarTab = page == "analysis" ? "sideBar.tab.extras" : "sideBar.tab.basic";
+            if (auto* sidebar = visibleItem(window, sidebarTab); sidebar && !sidebar->property("checked").toBool()) {
+                if (!QMetaObject::invokeMethod(panel, "showSidebarTab", Q_ARG(QVariant, QVariant(page == "analysis"))))
+                    return false;
+            }
+            if (!group.isEmpty())
+                if (auto* section = visibleItem(window, "group." + group); section && section->property("collapsed").toBool())
+                    section->setProperty("collapsed", false);
+            auto* item = visibleItem(window, control);
+            return item && item->isEnabled();
+        };
+        int replacementIndex = -1;
+        const auto requestControl = [&](QQuickWindow& window, QQuickItem* item) {
+            // Deliver the existing controls' activation signals during the fit gap. No input event can retire the
+            // fit before the QML handler has offered the edit.
+            if (action == "retarget-linked-phase")
+                return QMetaObject::invokeMethod(item, "activated", Q_ARG(int, replacementIndex));
+            if (action == "rename-linked-structure")
+                return QMetaObject::invokeMethod(item, "committed", Q_ARG(QString, QStringLiteral("renamed")));
+            if (action == "toggle-symmetry-mode")
+                return QMetaObject::invokeMethod(item, "tokenToggled", Q_ARG(QString, QStringLiteral("mag")), Q_ARG(bool, false));
+            if (action == "convert-to-crystal") {
+                if (!QMetaObject::invokeMethod(item, "chosen", Q_ARG(QString, QStringLiteral("crystal")))) return false;
+                auto* confirm = window.findChild<QObject*>("structures.typeDialog.confirm");
+                return confirm && confirm->property("visible").toBool() && QMetaObject::invokeMethod(confirm, "accept");
+            }
+            return QMetaObject::invokeMethod(item, "clicked");
+        };
+        const auto offer = [&](edi::Project& live) {
+            if (action == "add-relation") {
+                edi::ParameterConstraint rule;
+                rule.id = "added_rule";
+                rule.expression = "original_scale = 3";
+                rule.enabled = false;
+                return edi::Edit::append(live.constraints, rule);
+            }
+            if (action == "remove-relation") return edi::Edit::erase_constraint(live, 0);
+            if (action == "change-alias-target")
+                return edi::Edit::alias_parameter(live, *live.aliases.front(), "lbco.cell.length_a");
+            if (action == "change-constraint-expression")
+                return edi::Edit::constraint_expression(live, *live.constraints.front(), "original_scale = 3");
+            if (action == "change-constraint-enabled")
+                return edi::Edit::constraint_enabled(live, *live.constraints.front(), true);
+            if (action == "replace-project") {
+                edi::Project replacement = live;
+                replacement.metadata.title = "Replacement project";
+                return edi::Edit::replace_project(live, std::move(replacement));
+            }
+            // A write with no admitted kind. Giving it the metadata footprint of a title edit must confer no permission.
+            return edi::Edit::timestamps(live, "03 Feb 2001 04:05:06").within(edi::Footprint::project({edi::Section::Metadata}));
+        };
         QObject observer;
-        std::unique_ptr<QSignalSpy> presses, refusals;
-        QStringList before, savedBefore, beforeAction, afterAction;
-        QString oldTitle, reason;
+        QTimer poll;
+        std::unique_ptr<QSignalSpy> presses, projectRefusals, pageRefusals;
+        QStringList before, savedBefore, beforeAction, afterAction, visibleReasons;
+        QString oldTitle, userParameter;
         const QString userTitle = QStringLiteral("Saved user title");
-        bool tried = false, started = false, sawEstimate = false, retargeted = false;
+        const QString redoTitle = QStringLiteral("Older redone title");
+        const QString editedTitle = QStringLiteral("Title edited during playback");
+        constexpr double userValue = 0.04;
+        bool tried = false, started = false, sawEstimate = false, applied = false, metadataUnchanged = false;
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* model = session.project();
             auto* fit = model->fit();
             oldTitle = model->title();
             model->setTitle(userTitle);
+            model->setTitle(redoTitle);
+            model->undo();
+            QCOMPARE(model->title(), userTitle);
+            QVERIFY2(model->canUndo() && model->canRedo(), "Seed an older user step on each side of the current revision");
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating() && model->viewSettled(), 30000);
             before = snapshot(*model->assistantProject(), 17);
             savedBefore = snapshot(*model->assistantProject(), 9);
+            if (!control.isEmpty())
+                QTRY_VERIFY2_WITH_TIMEOUT(prepareControl(window), qPrintable("Expose the production control " + control), 10000);
+            if (action == "retarget-linked-phase") {
+                const auto* links = model->currentExperiment()->linkedStructures();
+                replacementIndex = links->structureNames().indexOf("replacement");
+                QVERIFY2(replacementIndex >= 0 && links->structureRefusals().value(replacementIndex).isEmpty(),
+                         "The proposed phase is compatible apart from the shown fit hold");
+            }
+            if (admitted) {
+                auto& live = *model->assistantProject();
+                for (const auto& slot : edi::named_slots(live))
+                    if (slot.parameter == &live.experiment().linked_structures[1]->scale)
+                        userParameter = QString::fromStdString(slot.unique_name);
+                QVERIFY2(model->parameterNamed(userParameter), "The second phase supplies a value and a Free flag outside the fit subset");
+            }
             auto* fitButton = namedItem(window.contentItem(), "statusBar.fit.button");
             QVERIFY2(fitButton, "Observe the press count through the between-stage edit");
             presses = std::make_unique<QSignalSpy>(fitButton, SIGNAL(clicked()));
             QVERIFY2(presses->isValid(), "Count actual presses on the production Fit button");
-            refusals = std::make_unique<QSignalSpy>(model, &edi_app::ProjectViewModel::refused);
-            const auto exercise = [&, model, fit] {
+            projectRefusals = std::make_unique<QSignalSpy>(model, &edi_app::ProjectViewModel::refused);
+            pageRefusals = std::make_unique<QSignalSpy>(&session, &edi_app::Session::refused);
+            const auto recordVisible = [&](QObject* popup, const QString& name) {
+                auto* text = visibleItem(window, name + ".message");
+                if (!text) return;
+                const QString message = text->property("text").toString();
+                if (message.contains("Stop")) visibleReasons.append(message);
+                QMetaObject::invokeMethod(popup, "close");
+            };
+            const auto exercise = [&, model, fit, recordVisible] {
                 if (tried || !started || fit->running() || model->calculating() || presses->size() != 1) return;
-                auto* stop = namedItem(window.contentItem(), "assistant.stopVisibleAction");
-                if (!stop || !stop->isVisible() || !stop->isEnabled()) return;
+                const QPointer<QQuickItem> stop = visibleItem(window, "assistant.stopVisibleAction");
+                if (!stop || !stop->isEnabled()) return;
+                if (!control.isEmpty() && !prepareControl(window)) return;
+                if (fit->running() || presses->size() != 1 || !model->fitHoldsProject()) return;
                 tried = true;
+                poll.stop();
                 auto& live = *model->assistantProject();
                 beforeAction = snapshot(live, 17);
-                const auto previousRefusals = refusals->size();
-                const QString previousError = model->lastError();
+                projectRefusals->clear();
+                pageRefusals->clear();
                 if (background) {
                     const auto& current = live.experiment();
                     sawEstimate = edi::background_estimate_mode(current) == "auto" &&
                                   !current.background.empty() && current.background_estimate_points != 0;
-                } else if (action == "duplicate") {
-                    model->analysis()->constraints()->duplicate(0);
-                } else if (action == "retarget") {
-                    retargeted = model->currentExperiment()->linkedStructures()->setStructureId(0, "replacement");
-                } else if (action == "remove") {
-                    model->currentExperiment()->linkedStructures()->remove(0);
+                } else if (admitted) {
+                    if (action == "admit-value") model->parameterNamed(userParameter)->setValue(userValue);
+                    else if (action == "admit-free-flag") model->parameterNamed(userParameter)->setFree(true);
+                    else model->setTitle(editedTitle);
+                    return;
                 } else {
-                    model->structureAt(0)->setName("renamed");
+                    const auto metadata = [](const edi::Project& project) {
+                        return std::tuple(project.metadata.title, project.metadata.created, project.metadata.last_modified);
+                    };
+                    const auto savedMetadata = metadata(live);
+                    if (control.isEmpty()) {
+                        const auto result = model->applyRecordedEdit(offer(live), false);
+                        applied = result.applied;
+                    } else {
+                        QVERIFY2(requestControl(window, visibleItem(window, control)),
+                                 qPrintable("Activate the production control " + control));
+                    }
+                    metadataUnchanged = metadata(*model->assistantProject()) == savedMetadata;
+                    for (const QString& name : {QStringLiteral("refusal.dialog"), QStringLiteral("change.error")})
+                        if (auto* popup = window.findChild<QObject*>(name); popup && popup->property("visible").toBool())
+                            recordVisible(popup, name);
                 }
                 afterAction = snapshot(*model->assistantProject(), 17);
-                if (model->lastError() != previousError) reason = model->lastError();
-                for (auto i = previousRefusals; i < refusals->size(); ++i)
-                    if (refusals->at(i).at(0).toString().contains("Stop")) reason = refusals->at(i).at(0).toString();
-                QVERIFY2(QMetaObject::invokeMethod(stop, "clicked"), "The shown Stop control must end the current fit");
+                QVERIFY2(model->fitHoldsProject(), "A refused edit leaves the shown fit for the user to Stop");
+                QVERIFY2(stop && QMetaObject::invokeMethod(stop, "clicked"), "The shown Stop control must end the current fit");
             };
             connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, exercise, fit] {
                 if (fit->running()) started = true;
@@ -6795,32 +6974,65 @@ private slots:
             connect(model, &edi_app::ProjectViewModel::recalculated, &observer, [&, exercise] {
                 QTimer::singleShot(0, &observer, exercise);
             });
+            connect(&poll, &QTimer::timeout, &observer, exercise);
+            poll.start(10);
             if (background) {
                 const auto& current = model->project().experiment();
                 QCOMPARE(edi::background_estimate_mode(current), std::string("auto"));
-                QCOMPARE(current.background.empty(), action == "created");
+                QCOMPARE(current.background.empty(), createdBackground);
             }
         };
         const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
             auto* model = session.project();
-            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fitHoldsProject() && !model->calculating(), 30000);
             QVERIFY2(tried && beforeAction != before, "Exercise the gap with a live playback change after the first press");
             QCOMPARE(presses->size(), 1);
+            if (admitted) {
+                QStringList expected = before;
+                if (action != "admit-plain-setting") {
+                    const QString originalScale = QString::number(0.02, 'g', 17);
+                    const QString original = userParameter + " " + originalScale + " 0";
+                    const auto at = expected.indexOf(original);
+                    QVERIFY2(at >= 0, "The fixture starts with a fixed second-phase scale of 0.02");
+                    expected[at] = userParameter + " " +
+                        (action == "admit-value" ? QString::number(userValue, 'g', 17) + " 0" : originalScale + " 1");
+                }
+                QCOMPARE(model->title(), action == "admit-plain-setting" ? editedTitle : userTitle);
+                QCOMPARE(snapshot(*model->assistantProject(), 17), expected);
+                QVERIFY2(!model->canRedo() && model->canUndo(), "The admitted edit replaces the old redo branch");
+                model->undo();
+                QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+                QCOMPARE(model->title(), userTitle);
+                QCOMPARE(snapshot(*model->assistantProject(), 17), before);
+                model->redo();
+                QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+                QCOMPARE(model->title(), action == "admit-plain-setting" ? editedTitle : userTitle);
+                QCOMPARE(snapshot(*model->assistantProject(), 17), expected);
+                return;
+            }
             if (background) {
                 QVERIFY2(sawEstimate, "An automatic estimate must be present in the shown fit before Stop");
             } else {
-                QVERIFY2(!retargeted, "Retargeting a linked phase must be refused while the fit plays");
-                QVERIFY2(reason.contains("Stop"), qPrintable("The structural action must give the Stop reason: " + reason));
+                QVERIFY2(!applied && metadataUnchanged, "The project must refuse the edit without writing the document");
+                QCOMPARE(visibleReasons.size(), 1);
+                // Repeated delivery can present an already open popup. Count the deliveries to both display routes.
+                QCOMPARE(projectRefusals->size() + pageRefusals->size(), 1);
                 QVERIFY2(afterAction == beforeAction, "The refused structural action must change no live project state");
             }
             const auto after = snapshot(*model->assistantProject(), 17);
             QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
+            QCOMPARE(model->title(), userTitle);
+            model->redo();
+            QCOMPARE(model->title(), redoTitle);
+            QVERIFY2(!model->canRedo(), "Redo reaches the user's existing redo step and ends there");
+            model->undo();
+            QCOMPARE(model->title(), userTitle);
             model->undo();
             QCOMPARE(model->title(), oldTitle);
             QVERIFY2(!model->canUndo(), "Undo reaches the original project without a playback or refused edit step");
             model->redo();
             QCOMPARE(model->title(), userTitle);
-            QVERIFY2(!model->canRedo(), "The saved user edit is the only Redo");
+            QVERIFY2(model->canRedo(), "The user's older redo remains available after walking both directions");
             const QString projectFile = QDir(dir).filePath("project.edi");
             const QString beforeSave = fileText(projectFile);
             QVERIFY2(!beforeSave.isEmpty() && !beforeSave.contains(userTitle),
@@ -6846,6 +7058,9 @@ private slots:
         };
         QList<QJsonObject> out;
         toolAnswers(dir, storage.filePath("stop"), tools, true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(out.size(), 1);
+        QVERIFY2(!out.front().value("adopted").toBool(), "Stopping or taking over playback must not adopt a fit");
     }
 
     // A tie the project already has, switched off, is switched on again for a shown sequence: Stop switches it off, and
