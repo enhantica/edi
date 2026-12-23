@@ -29,6 +29,72 @@ Item {
         }
     }
 
+    // Cells of declared sizes, so every expected width and padding below is worked out by hand and no font takes part.
+    component SizedText: Item {
+        property real contentWidth: 0
+        property real leftPadding: 0
+        property real rightPadding: 0
+        property int horizontalAlignment: 0
+    }
+    component SizedNumber: Item {
+        property real measuredNumberWidth: 0
+        property real leftPadding: 0
+        property real rightPadding: 0
+        property int columnAlignment: 0
+    }
+    component SizedBox: Item {
+        property bool checked: false
+        property Item indicator: Item {
+            width: 16.25
+        }
+        property real leftPadding: 0
+        property real rightPadding: 0
+        property int horizontalAlignment: 0
+    }
+    component SizedIcon: Item {
+        property bool ring: false
+        property int horizontalAlignment: 0
+        implicitWidth: 20
+    }
+
+    Component {
+        id: declaredRow
+        Item {
+            id: sizedRow
+            property alias contentRowData: cells.data
+            property alias cellRow: cells
+            property real textWidth: 100.25
+            property real numberWidth: 50.25
+            width: 400
+            height: 25
+            Row {
+                id: cells
+                Item {
+                    implicitWidth: 30
+                }
+                SizedText {
+                    contentWidth: sizedRow.textWidth
+                }
+                SizedNumber {
+                    measuredNumberWidth: sizedRow.numberWidth
+                }
+                SizedBox {}
+                SizedIcon {}
+            }
+        }
+    }
+
+    Component {
+        id: declaredTable
+        DataTable {
+            width: 800
+            // The number is the last flexible column, which holds the table's spare width.
+            columns: [30, -1, -1, 40, 20]
+            header: declaredRow
+            delegate: declaredRow
+        }
+    }
+
     TestCase {
         id: test
         name: "TableWidthWork"
@@ -186,6 +252,73 @@ Item {
                 else
                     compare(sizes, reference, "Text measuring work is independent of the long model size: " + prefix);
             }
+        }
+
+        function cellsOf(row) {
+            return Array.from(row.cellRow.children);
+        }
+
+        function test_measured_rows_give_the_widest_cell_of_each_column() {
+            const table = createTemporaryObject(declaredTable, surface);
+            verify(table !== null, "The shared DataTable instantiates");
+            tryVerify(() => table.headerItem !== null, 3000, "The table makes its header");
+            compare(table.fillerIndex, 2, "The number column holds the spare width");
+            const wide = createTemporaryObject(declaredRow, surface);
+            const narrow = createTemporaryObject(declaredRow, surface, {textWidth: 40.25, numberWidth: 70.25});
+            const margin = AppSizes.tableCellMargin;
+            verify(margin > 1, "A cell margin is wider than the pixel a number's left side gives up");
+            // A text has the cell margin on both sides; a number one pixel less on its left; a box only the right one.
+            const text = Math.ceil(100.25 + 2 * margin);
+            const number = Math.ceil(70.25 + 2 * margin - 1);
+            const box = Math.ceil(16.25 + margin);
+            table.fillerWidth = 7;
+            compare(table.fitColumns([wide, narrow], null), [30, text, number, box, 20],
+                    "Each column is as wide as its widest cell, the spare width left out");
+            const [, textCell, numberCell, boxCell, glyphCell] = cellsOf(wide);
+            compare(textCell.horizontalAlignment, Text.AlignLeft, "A measured text aligns left");
+            compare(numberCell.columnAlignment, Text.AlignRight, "A measured number aligns right");
+            compare(boxCell.horizontalAlignment, Text.AlignRight, "A measured check box aligns right");
+            compare(glyphCell.horizontalAlignment, Text.AlignHCenter, "A measured icon is centred");
+            const [, textTitle, numberTitle] = cellsOf(table.headerItem);
+            compare(textTitle.horizontalAlignment, Text.AlignLeft, "A title aligns as its column's text");
+            compare(numberTitle.columnAlignment, Text.AlignRight, "A title aligns as its column's number");
+            compare(numberTitle.rightPadding, margin + 7, "The spare width follows the number's title");
+            // The widths measured before are the least the next rows give.
+            const next = createTemporaryObject(declaredRow, surface);
+            compare(table.fitColumns([next], [0, 300, 0, 0, 0]),
+                    [30, 300, Math.ceil(50.25 + 2 * margin - 1), box, 20], "Earlier widths are kept");
+        }
+
+        function test_shown_rows_are_styled_again_only_after_a_change() {
+            const table = createTemporaryObject(declaredTable, surface, {sourceModel: [{}, {}]});
+            verify(table !== null, "The shared DataTable instantiates");
+            tryVerify(() => table.itemAtIndex(1) !== null, 3000, "The table makes both rows");
+            const margin = AppSizes.tableCellMargin;
+            verify(margin > 1, "A cell margin is wider than the pixel a number's left side gives up");
+            const rows = [table.itemAtIndex(0), table.itemAtIndex(1)];
+            const numbers = rows.map(row => cellsOf(row)[2]);
+            table.fillerWidth = 11;
+            compare(table.fitColumns(), [0, 0, 0, 0, 0], "Shown rows are styled, not measured");
+            compare(table.fitColumns(null, [1, 2, 3, 4, 5]), [1, 2, 3, 4, 5], "Shown rows keep the widths given");
+            for (const row of rows) {
+                const [, textCell, numberCell, boxCell, glyphCell] = cellsOf(row);
+                compare(textCell.horizontalAlignment, Text.AlignLeft, "A shown text aligns left");
+                compare([textCell.leftPadding, textCell.rightPadding], [margin, margin], "A text has both margins");
+                compare(numberCell.columnAlignment, Text.AlignRight, "A shown number aligns right");
+                compare([numberCell.leftPadding, numberCell.rightPadding], [margin - 1, margin + 11],
+                        "The spare width follows the number");
+                compare(boxCell.horizontalAlignment, Text.AlignRight, "A shown check box aligns right");
+                compare(glyphCell.horizontalAlignment, Text.AlignHCenter, "A shown icon is centred");
+            }
+            // Pin of today's behaviour: a row whose styling inputs are unchanged is passed over, so a padding set from
+            // outside stays.
+            numbers.forEach(cell => cell.rightPadding = 99);
+            table.fitColumns();
+            compare(numbers.map(cell => cell.rightPadding), [99, 99], "Unchanged rows are not styled again");
+            table.fillerWidth = 4;
+            table.fitColumns();
+            compare(numbers.map(cell => cell.rightPadding), [margin + 4, margin + 4],
+                    "A new spare width styles every shown row again");
         }
     }
 }
