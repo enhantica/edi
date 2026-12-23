@@ -1109,10 +1109,9 @@ bool whole(const std::array<double, 3>& t) {
     return std::ranges::all_of(t, [](double v) { return std::abs(v - std::nearbyint(v)) < 1e-6; });
 }
 
-std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseTables& tables, Ids& ids,
-                                              Relations& relations) {
-    if (!structure_magnetic(structure)) return std::nullopt;
-    const auto name = structure.name.value() + ": ";
+// The structure's magnetic operations and centrings. A black-white lattice and a grey group are refused.
+std::pair<std::vector<crysta::MagneticOperation>, std::vector<crysta::MagneticOperation>> magnetic_operations(
+    const Structure& structure, const std::string& name) {
     const auto& magnetic = structure.magnetic.get();
     std::vector<crysta::MagneticOperation> operations, centrings;
     try {
@@ -1134,6 +1133,15 @@ std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseT
             unsupported(name + "a grey magnetic group (with 1') is not written to GSAS-II");
         }
     }
+    return {std::move(operations), std::move(centrings)};
+}
+
+std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseTables& tables, Ids& ids,
+                                              Relations& relations) {
+    if (!structure_magnetic(structure)) return std::nullopt;
+    const auto name = structure.name.value() + ": ";
+    const auto& magnetic = structure.magnetic.get();
+    const auto [operations, centrings] = magnetic_operations(structure, name);
     // Each GSAS-II operator of the setting in GSAS-II's order, centrings outermost, then the operators and their
     // inverses, with its time reversal from the structure's own operations.
     const auto& data = tables.entry->at("sgdata");
