@@ -6978,6 +6978,45 @@ struct AssistantViewModel::State {
         };
         control_start(run->call,control_target(run),std::move(request)); return false;
     }
+    void widget_start_parameter_input(const std::shared_ptr<NativeWidget>& run, const NativeWidget::ParameterEntry* entry,
+                                      QQuickItem* target, bool free_input) {
+        AssistantWidgetInput::Request request;
+        request.kind = run->tool == "run_fit" ? AssistantWidgetInput::Kind::Fit : AssistantWidgetInput::Kind::FileLoadCue;
+        request.target = target;
+        request.current = [this, run, entry, control = QPointer<QQuickItem>(target)] {
+            return widget_entry_current(run, entry) &&
+                (run->tool != "run_fit" || (control && widget_fit_enabled(*control)));
+        };
+        request.restoreCurrent = [this, run, entry] { return run->receiver && run->receiver->state_.get()==this && widget_parameter_entry(run)==entry && publishing && run->project && project == run->project && run->parameter && action_window == run->window; };
+        request.prepareCommit = [this, run, entry] {
+            if(!widget_entry_current(run,entry))return false;
+            if(run->tool=="run_fit")widget_commit_ready(run);
+            return widget_entry_owned(run,entry);
+        };
+        request.finishCommit = [] {};
+        request.completed = [this, run, entry, free_input, cell = QPointer<QQuickItem>(target)](bool delivered, const QString& message, ControlCause cause) {
+            if (!widget_entry_owned(run, entry)) return;
+            if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
+            const auto settle=[this,run,entry](bool done,const QString& text) {
+                if(!run->receiver || run->receiver->state_.get()!=this || !widget_entry_owned(run,entry))return;
+                if(run->tool=="edit_background" && run->background_step==4)widget_background_done(run,done,text);
+                else widget_input_finished(run,done,text);
+            };
+            try {
+                if(delivered && run->tool=="set_free") {
+                    widget_apply_parameter(run,false);
+                    settle(true,message);
+                }else if(delivered && run->tool!="run_fit")
+                    widget_popup_route(run,cell,free_input,[this,run,settle] {
+                        widget_apply_parameter(run,false);
+                        parameter_popup_close(run);
+                        settle(true,{});
+                    });
+                else settle(delivered,message);
+            } catch (...) { if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught()); }
+        };
+        control_start(run->call,control_target(run),std::move(request));
+    }
     void widget_reach_parameter(const std::shared_ptr<NativeWidget>& run) {
         const auto* entry=widget_parameter_entry(run);
         if (!widget_entry_current(run, entry)) { control_failure(run,ControlCause::Superseded); widget_refuse(run, QObject::tr("The visible action owner changed")); return; }
@@ -7129,42 +7168,7 @@ struct AssistantViewModel::State {
                 control_failure(run,ControlCause::Unavailable);widget_refuse(run,QObject::tr("The current status-bar Fit owner is unavailable, busy or has a manual draft."));return;
             }
         } else if (!widget_reveal_parameter(run, target)) return;
-        AssistantWidgetInput::Request request;
-        request.kind = run->tool == "run_fit" ? AssistantWidgetInput::Kind::Fit : AssistantWidgetInput::Kind::FileLoadCue;
-        request.target = target;
-        request.current = [this, run, entry, control = QPointer<QQuickItem>(target)] {
-            return widget_entry_current(run, entry) &&
-                (run->tool != "run_fit" || (control && widget_fit_enabled(*control)));
-        };
-        request.restoreCurrent = [this, run, entry] { return run->receiver && run->receiver->state_.get()==this && widget_parameter_entry(run)==entry && publishing && run->project && project == run->project && run->parameter && action_window == run->window; };
-        request.prepareCommit = [this, run, entry] {
-            if(!widget_entry_current(run,entry))return false;
-            if(run->tool=="run_fit")widget_commit_ready(run);
-            return widget_entry_owned(run,entry);
-        };
-        request.finishCommit = [] {};
-        request.completed = [this, run, entry, free_input, cell = QPointer<QQuickItem>(target)](bool delivered, const QString& message, ControlCause cause) {
-            if (!widget_entry_owned(run, entry)) return;
-            if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
-            const auto settle=[this,run,entry](bool done,const QString& text) {
-                if(!run->receiver || run->receiver->state_.get()!=this || !widget_entry_owned(run,entry))return;
-                if(run->tool=="edit_background" && run->background_step==4)widget_background_done(run,done,text);
-                else widget_input_finished(run,done,text);
-            };
-            try {
-                if(delivered && run->tool=="set_free") {
-                    widget_apply_parameter(run,false);
-                    settle(true,message);
-                }else if(delivered && run->tool!="run_fit")
-                    widget_popup_route(run,cell,free_input,[this,run,settle] {
-                        widget_apply_parameter(run,false);
-                        parameter_popup_close(run);
-                        settle(true,{});
-                    });
-                else settle(delivered,message);
-            } catch (...) { if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught()); }
-        };
-        control_start(run->call,control_target(run),std::move(request));
+        widget_start_parameter_input(run, entry, target, free_input);
     }
     std::pair<std::size_t,std::size_t> widget_free_group_range(const std::shared_ptr<NativeWidget>& run,ParameterFilterModel* originalFilter=nullptr) const {
         const auto at=run->parameter_at;
