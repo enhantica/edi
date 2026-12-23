@@ -105,7 +105,13 @@ for route in ('sequential', 'joint-series'):
 FIT_SPECIMENS['series'] = ('parametric-factors', 'single', False)
 FIT_SPECIMENS['historical-report'] = ('mixed-outcome', 'sequential', 2)
 FIT_SPECIMENS['nonround-joint'] = ('mixed-outcome', 'joint-series', 0)
-FIT_SPECIMENS['retry-retirement'] = ('mixed-outcome', 'sequential', 0)
+for folder in (
+    'retry-retirement',
+    'continue-retirement',
+    'engine-pattern-handoff',
+    'iteration-limit',
+):
+    FIT_SPECIMENS[folder] = ('mixed-outcome', 'sequential', 0)
 
 
 def project_files(name):
@@ -148,21 +154,20 @@ def stage_scan_gap(source, destination, missing):
     }
 
 
-def register_pattern_checkpoint(root, patterns, other):
+def register_pattern_checkpoint(root, patterns):
     # Fit admission still checks the independently authored start in full.
     # This one resumed folder additionally holds the known result tables and
     # the exact outputs of its first real pass.
-    assert root.name == 'retry-retirement', (
-        'Only the named stopped-pass recipe has this checkpoint'
+    assert root.name in {'retry-retirement', 'continue-retirement'}, (
+        'Only the named stopped-pass recipes have this checkpoint'
     )
     registered = generated_project(Path(__file__).resolve())['PATTERN_CHECKPOINTS']
     held = {
         f'analysis/{name}': (root / 'analysis' / name).read_bytes()
-        for name in SCAN_LEDGER_FILES
+        for name in (*SCAN_LEDGER_FILES, 'scan-notes.csv')
         if (root / 'analysis' / name).is_file()
     }
     held.update({path.relative_to(root).as_posix(): path.read_bytes() for path in patterns})
-    held[other.relative_to(root).as_posix()] = b'owner supplied this file\n'
     registered[root.name] = held
 
 
