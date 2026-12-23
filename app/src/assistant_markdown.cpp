@@ -336,6 +336,30 @@ class PassiveDocument final : public QTextDocument {
     QHash<QString,Picture> pictures_,nextPictures_;
     quint64 newBytes_=0,resourceBytes_=0;
 };
+// Puts formula sources back into what Qt keeps beside the text (link targets, titles).
+template<typename Current>
+void restoreMathMetadata(const QPointer<QTextDocument>& document,const MathSource& captured,const Current& current) {
+    struct Metadata {int position{},length{};QTextCharFormat format;};
+    std::vector<Metadata> metadata;
+    for(auto block=document->begin();block.isValid();block=block.next())for(auto it=block.begin();!it.atEnd();++it) {
+        const auto fragment=it.fragment();if(!fragment.isValid())continue;
+        auto format=fragment.charFormat();bool changed=false;
+        const auto properties=format.properties();
+        for(auto property=properties.cbegin();property!=properties.cend();++property) {
+            if(property.value().metaType().id()==QMetaType::QString) {
+                const auto original=property.value().toString();const auto restored=restoreMathTokens(original,captured);
+                if(original!=restored){format.setProperty(property.key(),restored);changed=true;}
+            } else if(property.value().metaType().id()==QMetaType::QStringList) {
+                auto values=property.value().toStringList();const auto original=values;
+                for(auto& value:values)value=restoreMathTokens(value,captured);
+                if(values!=original){format.setProperty(property.key(),values);changed=true;}
+            }
+        }
+        if(changed)metadata.push_back({fragment.position(),fragment.length(),format});
+    }
+    for(const auto& value:metadata) {QTextCursor target(document);target.setPosition(value.position);target.setPosition(value.position+value.length,QTextCursor::KeepAnchor);
+        target.setCharFormat(value.format);if(!current())return;}
+}
 }
 AssistantMarkdown::AssistantMarkdown(QQuickItem* parent)
     : QQuickItem(parent), callback_context_(std::make_unique<QObject>()) {
@@ -896,28 +920,7 @@ void AssistantMarkdown::render() noexcept {
     if (!document) return;
     const auto current = [&] { return receiver && document && receiver->document_ == document && receiver->presentation_revision_ == revision; };
     MathSource captured;bool parsed=false;
-    const auto restoreMetadata=[&] {
-        struct Metadata {int position{},length{};QTextCharFormat format;};
-        std::vector<Metadata> metadata;
-        for(auto block=document->begin();block.isValid();block=block.next())for(auto it=block.begin();!it.atEnd();++it) {
-            const auto fragment=it.fragment();if(!fragment.isValid())continue;
-            auto format=fragment.charFormat();bool changed=false;
-            const auto properties=format.properties();
-            for(auto property=properties.cbegin();property!=properties.cend();++property) {
-                if(property.value().metaType().id()==QMetaType::QString) {
-                    const auto original=property.value().toString();const auto restored=restoreMathTokens(original,captured);
-                    if(original!=restored){format.setProperty(property.key(),restored);changed=true;}
-                } else if(property.value().metaType().id()==QMetaType::QStringList) {
-                    auto values=property.value().toStringList();const auto original=values;
-                    for(auto& value:values)value=restoreMathTokens(value,captured);
-                    if(values!=original){format.setProperty(property.key(),values);changed=true;}
-                }
-            }
-            if(changed)metadata.push_back({fragment.position(),fragment.length(),format});
-        }
-        for(const auto& value:metadata) {QTextCursor target(document);target.setPosition(value.position);target.setPosition(value.position+value.length,QTextCursor::KeepAnchor);
-            target.setCharFormat(value.format);if(!current())return;}
-    };
+    const auto restoreMetadata=[&]{restoreMathMetadata(document,captured,current);};
     try {
         math_text_width_=document->textWidth();
         auto* passive=static_cast<PassiveDocument*>(document.data());passive->beginMath();
