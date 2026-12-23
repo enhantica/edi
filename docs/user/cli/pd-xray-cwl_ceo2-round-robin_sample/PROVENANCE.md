@@ -43,13 +43,14 @@ model for it: 11 parameters, reduced χ² 8.478740431. They were recomputed beca
 | none | – | 3.017 | −0.236(3), −0.310(20) | – | – |
 | Pitschke, this project | 0, 0 | 2.538 | 0.191(15), 0.257(25) | 0.168(8) | 0.115(3) |
 | Pitschke | 0.1, 0.05 | 2.538 | 0.191(15), 0.257(25) | 0.168(8) | 0.115(3) |
-| Pitschke, without the lines below 40° | 0, 0 | 1.943 | −0.02(4), 0.09(5) | −0.07(7) | 0.4(2) |
+| Pitschke, fitted from 38° | 0, 0 | 1.970 | −0.03(4), 0.08(5) | −0.09(8) | 0.39(14) |
 | Suortti | 0, 0 | 2.560 | 0.039(18), 0.092(27) | 0.2(6) | 0.08(7) |
 | Suortti | 0.5, 0.2 | 2.573 | −0.007(15), 0.040(25) | 1.3(2) | −0.14(9) |
 
 The Pitschke model is used because its two coefficients are determined and both starts end alike; the two of Suortti
-are not told apart by these data. The roughness is needed, but B iso depends on the range: without the two lowest lines
-that of Ce changes its sign and moves by five combined uncertainties. The correlations say why: a with b is 0.960, a
+are not told apart by these data. The roughness improves the fit on this range; that does not prove that
+roughness is what weakens the low-angle lines. B iso depends on the range: without the two lowest lines that of Ce
+changes its sign and moves by five combined uncertainties. The correlations say why: a with b is 0.960, a
 with the scale 0.969 and with B iso of Ce 0.94 and of O 0.61; b with the scale is 0.87 and with the two B iso 0.83 and
 0.51. The coefficients describe this pattern and are not a measured roughness. At the fitted pair the lowest line, at
 28.5°, keeps 0.747 of its intensity, and the loss would turn round only below 26.5°. The factor agrees with rietx's

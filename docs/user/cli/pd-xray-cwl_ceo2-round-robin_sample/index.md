@@ -19,8 +19,8 @@ O and the two coefficients of the surface roughness, **15 parameters**.
 The sample is a flat plate in reflection, and its low-angle lines are weaker than the model gives without a roughness.
 Fitted without one, B iso takes up that loss and goes negative, −0.24 Å² for Ce and −0.31 Å² for O, at a reduced χ² of
 3.02. With the Pitschke model both are positive, 0.19 Å² and 0.26 Å², at 2.54. Read them with care: B iso and the
-roughness act on the same angular trend, and the values depend on the fitted range. Without the two reflections below
-40°, B iso of Ce is −0.02(4) Å². [Surface roughness](../../guides/surface-roughness.md) explains the models.
+roughness act on the same angular trend, and the values depend on the fitted range. Fitted from 38°, without
+the two lowest reflections, B iso of Ce is −0.03(4) Å². [Surface roughness](../../guides/surface-roughness.md) explains the models.
 
 ## Run it
 

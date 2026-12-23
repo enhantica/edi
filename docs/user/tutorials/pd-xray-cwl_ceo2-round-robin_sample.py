@@ -12,6 +12,10 @@
 # The sample is the nanocrystalline CeO₂ of the size-strain round robin (D. Balzar et al.,
 # J. Appl. Cryst. 37, 911 (2004)), measured in Le Mans with the Cu K-alpha doublet. Its small
 # crystallites broaden its lines.
+#
+# The command-line example of the same name
+# goes one step further: it also fits the displacements and a surface roughness. Here the
+# displacements stay fixed and there is no roughness, so the reduced χ² is higher.
 
 # %% [markdown]
 # ## Import the library
