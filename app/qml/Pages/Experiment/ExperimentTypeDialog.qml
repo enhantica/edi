@@ -67,11 +67,14 @@ AppDialog {
             ok.enabled = !creating || !waiting;
     }
     onWaitingChanged: setOk()
-    // The dialog stays open on a draft that could not be finished.
+    // The dialog stays open on a draft that could not be finished, with the choices still open for it: those go only
+    // once the experiment is taken back.
     function finish(keep: bool) {
         finished = true;
         if (project && !project.finishExperimentDraft(keep))
             Qt.callLater(dialog.open);
+        else if (!keep)
+            cancelled();
     }
     onProjectChanged: {
         finished = true;
@@ -97,12 +100,11 @@ AppDialog {
             finish(true);
         else
             project.createExperiment();
+        finished = true;
     }
     onRejected: {
-        if (!creating)
-            return;
-        cancelled();
-        finish(false);
+        if (creating)
+            finish(false);
     }
     // Taken back from elsewhere, as the project was about to close or be replaced: the choices still open go with it.
     Connections {
@@ -115,10 +117,8 @@ AppDialog {
             dialog.close();
         }
     }
-    onClosed: if (creating && !finished && draft) {
-        cancelled();
-        finish(false);
-    }
+    onClosed: if (creating && !finished)
+        finish(false)
 
     // As wide as the side bar's content where the window has the room, else as the window allows: then two selectors
     // to a row, and each file's path under its button. What is too high is scrolled.

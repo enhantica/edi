@@ -5679,9 +5679,8 @@ bool ProjectViewModel::keepExperimentDraft() {
 }
 
 bool ProjectViewModel::dropExperimentDraft() {
+    if (!draft_) return true;
     const QPointer<ProjectViewModel> self(this);
-    cancelDataLoad();
-    if (!self || retired_ || !draft_) return true;
     const PublicationScope publication(*this);
     // Whatever calculation is due is one of the draft's edits.
     std::optional<EditCalculation> due = std::exchange(edit_calculation_, std::nullopt);
@@ -5719,7 +5718,7 @@ bool ProjectViewModel::dropExperimentDraft() {
     }
     if (!self || retired_) return true;
     if (!back) {
-        // The dialog stays open on the draft as it was.
+        // The dialog stays open on the draft as it was: its files, the one still read and the question about it.
         drafting.follow(history_);
         history_ = std::move(drafting);
         edit_calculation_ = std::move(due);
@@ -5748,6 +5747,9 @@ bool ProjectViewModel::dropExperimentDraft() {
         if (!self || retired_) return true;
     }
     if (policy) emit includeDataOnSaveChanged();
+    if (!self || retired_) return true;
+    // Only now, with the project back, what was still asked or read for the draft.
+    cancelDataLoad();
     if (!self || retired_) return true;
     for (const auto& waiting : {refused, due})
         for (std::optional<EditCalculation> each = waiting; each;) {
