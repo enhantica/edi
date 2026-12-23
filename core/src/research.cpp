@@ -505,6 +505,21 @@ void skip_element(std::string_view html, const std::string& lower_html, std::str
     at = at == std::string::npos ? html.size() : at + 1;
 }
 
+// Reads the tag that ends at `end`: a block begins a new line, a script or drawing is skipped, any other tag is a space.
+void read_tag(std::string_view html, const std::string& lower_html, std::size_t end, std::size_t& at, std::string& out) {
+    const auto tag = lower_html.substr(at + 1, end - at - 1);
+    const auto name = tag.substr(0, tag.find_first_of(" \t\r\n/>"));
+    at = end + 1;
+    if (name == "script" || name == "style" || name == "noscript" || name == "template" || name == "svg") {
+        skip_element(html, lower_html, name, at);
+        return;
+    }
+    static const std::set<std::string, std::less<>> blocks = {
+        "p", "/p", "br", "div", "/div", "li", "tr", "/tr", "h1", "h2", "h3", "h4", "h5", "h6", "/h1", "/h2",
+        "/h3", "/h4", "/h5", "/h6", "section", "article", "table", "/table", "pre", "/pre", "blockquote"};
+    out.push_back(blocks.contains(name) ? '\n' : ' ');
+}
+
 }  // namespace
 
 std::string text_from_html(std::string_view html) {
@@ -521,17 +536,7 @@ std::string text_from_html(std::string_view html) {
         if (html[at] == '<') {
             const auto end = html.find('>', at);
             if (end == std::string_view::npos) break;
-            const auto tag = lower_html.substr(at + 1, end - at - 1);
-            const auto name = tag.substr(0, tag.find_first_of(" \t\r\n/>"));
-            at = end + 1;
-            if (name == "script" || name == "style" || name == "noscript" || name == "template" || name == "svg") {
-                skip_element(html, lower_html, name, at);
-                continue;
-            }
-            static const std::set<std::string, std::less<>> blocks = {
-                "p", "/p", "br", "div", "/div", "li", "tr", "/tr", "h1", "h2", "h3", "h4", "h5", "h6", "/h1", "/h2",
-                "/h3", "/h4", "/h5", "/h6", "section", "article", "table", "/table", "pre", "/pre", "blockquote"};
-            out.push_back(blocks.contains(name) ? '\n' : ' ');
+            read_tag(html, lower_html, end, at, out);
             continue;
         }
         if (html[at] == '&') {
