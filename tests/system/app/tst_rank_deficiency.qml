@@ -54,12 +54,16 @@ Item {
 
         function fitDisplayWitness() {
             Preferences.engineThreads = 1;
-            tryVerify(() => Session.project.fit.available, 5000,
+            const fit = Session.project.fit;
+            tryVerify(() => fit.available, 5000,
                       "The application admits the measured analytic witness");
-            Session.project.fit.start();
-            tryVerify(() => !Session.project.fit.running && Session.project.fit.outcome !== "",
-                      10000, "The real fit publishes a terminal result");
-            compare(Session.project.fit.outcome, "success", "The display uses a successful fit");
+            const run = signalSpy.createObject(surface, {target: fit, signalName: "runningChanged"});
+            verify(run !== null && run.valid, "The fit exposes the new run's state changes");
+            fit.start();
+            tryVerify(() => run.count >= 2 && !fit.running && fit.outcome !== "",
+                      10000, "The new fit runs and publishes its terminal result");
+            compare(fit.outcome, "success", "The display uses a successful fit");
+            run.destroy();
         }
 
         function test_fitted_uncertainty_summary() {
