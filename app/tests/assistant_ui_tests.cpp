@@ -8191,10 +8191,10 @@ private slots:
                     QCOMPARE(items.size(), 1);
                     const auto outcome = QJsonDocument::fromJson(items.first().toObject().value("text").toString().toUtf8()).object();
                     QCOMPARE(outcome.value("status").toString(), QStringLiteral("unconfirmed"));
-                    QVERIFY2(!outcome.contains("adopted") || outcome.value("adopted") == QJsonValue(false),
-                             "The reply must not say the closed project adopted the result");
+                    QCOMPARE(outcome.value("code").toString(), QStringLiteral("uncertain"));
+                    QCOMPARE(outcome.value("schema").toString(), QStringLiteral("edi.assistant.outgoing/1"));
                     for (const auto& key : outcome.keys())
-                        QVERIFY2(key == "status" || key == "message" || key == "adopted",
+                        QVERIFY2(key == "status" || key == "message" || key == "code" || key == "schema",
                                  qPrintable("The close reply exposes an unexpected result field: " + key));
                     const auto message = outcome.value("message").toString();
                     QVERIFY2(!message.isEmpty() && !QRegularExpression(QStringLiteral("\\d")).match(message).hasMatch(),
