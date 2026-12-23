@@ -10095,6 +10095,37 @@ struct AssistantViewModel::State {
         for (const auto& value : history) if (value.toObject().value("id") == call.record->row) return true;
         return false;
     }
+    // Cancels the fit of the call. False when the cancellation replaced the fit, the call or this object.
+    bool native_retire_fit(const QPointer<AssistantViewModel>& receiver) {
+        if (native_fit) {
+            // Worker sets the real cancellation flag before its fallible trace
+            // notification. Keep its real report/RPC owner if that trace fails.
+            const auto fit = native_fit;
+            const auto callRecord = native_call ? native_call->record : nullptr;
+            try { fit->cancel(); }
+            catch (...) {
+                if (!receiver || native_fit != fit || (native_call ? native_call->record : nullptr) != callRecord) return false;
+                // No synchronous notification from this catch may replace the
+                // original retirement while it still owes its real response.
+                native_blocked = true; consented_context.clear();
+                try { error = native_capacity_error; } catch (...) {}
+            }
+            if (!receiver || native_fit != fit || (native_call ? native_call->record : nullptr) != callRecord) return false;
+        }
+        return true;
+    }
+    // Ends the provider's wait for a call that is already let go of, and answers it when that is still owed.
+    void native_retire_answer(const NativeCall& call, const QPointer<AssistantViewModel>& receiver, std::uint64_t binding,
+                              quint64 serial, quint64 account, bool respond) {
+        const QPointer<AssistantProvider> transport(agent.get());const auto transport_generation=transport?transport->outputGeneration():0;
+        if(transport)(void)transport->endNativeWork(call.rpc,transport_generation);
+        if(!receiver || receiver->state_.get()!=this || generation!=binding || native_serial!=serial || usage_epoch!=account || native_call ||
+            !transport || agent.get()!=transport.data() || transport->outputGeneration()!=transport_generation)return;
+        if (respond && !call.resolved && !call.record->answered) {
+            call.record->answered = true;
+            if (!agent->answer(call.rpc, call.record->response)) throw std::runtime_error("Native retirement response could not be delivered");
+        }
+    }
     void native_retire(bool respond, bool closing = false, bool discard = false) {
         const QPointer<AssistantViewModel> receiver(&owner);
         const auto binding = generation; const auto serial = native_serial; const auto account = usage_epoch;
@@ -10120,21 +10151,7 @@ struct AssistantViewModel::State {
         }
         native_cancel_creation();
         native_cancel_save();
-        if (native_fit) {
-            // Worker sets the real cancellation flag before its fallible trace
-            // notification. Keep its real report/RPC owner if that trace fails.
-            const auto fit = native_fit;
-            const auto callRecord = native_call ? native_call->record : nullptr;
-            try { fit->cancel(); }
-            catch (...) {
-                if (!receiver || native_fit != fit || (native_call ? native_call->record : nullptr) != callRecord) return;
-                // No synchronous notification from this catch may replace the
-                // original retirement while it still owes its real response.
-                native_blocked = true; consented_context.clear();
-                try { error = native_capacity_error; } catch (...) {}
-            }
-            if (!receiver || native_fit != fit || (native_call ? native_call->record : nullptr) != callRecord) return;
-        }
+        if (!native_retire_fit(receiver)) return;
         if (native_call) {
             native_call->receipt->retired = true; native_call->retiring = true;
             if (respond && (native_fit || native_worker_admitted()) && !closing) return; // Keep real report/RPC owner, never its discarded UI.
@@ -10146,14 +10163,7 @@ struct AssistantViewModel::State {
                 return;
             }
             auto call = std::move(*native_call); native_call.reset();
-            const QPointer<AssistantProvider> transport(agent.get());const auto transport_generation=transport?transport->outputGeneration():0;
-            if(transport)(void)transport->endNativeWork(call.rpc,transport_generation);
-            if(!receiver || receiver->state_.get()!=this || generation!=binding || native_serial!=serial || usage_epoch!=account || native_call ||
-                !transport || agent.get()!=transport.data() || transport->outputGeneration()!=transport_generation)return;
-            if (respond && !call.resolved && !call.record->answered) {
-                call.record->answered = true;
-                if (!agent->answer(call.rpc, call.record->response)) throw std::runtime_error("Native retirement response could not be delivered");
-            }
+            native_retire_answer(call,receiver,binding,serial,account,respond);
         }
     }
     void native_window_wait(const QPointer<AssistantWidgetInput>& helper,const QPointer<QQuickWindow>& window) {
