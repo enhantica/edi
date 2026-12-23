@@ -16695,6 +16695,26 @@ struct AssistantViewModel::State {
         }
         return true;
     }
+    bool generic_reply_login_start(const QJsonObject& result, const char*& reason_code, FileProjection& publication) {
+        reason_code = "LOGIN_KIND";
+        if (result.value("type") != account_kind()) throw std::runtime_error(QObject::tr("Sign in with a %1 account.").arg(provider_label()).toStdString());
+        reason_code = "LOGIN_ID";
+        generic_login = generic_id(result.value("loginId"));
+        reason_code = "LOGIN_URL";
+        const QUrl url(result.value("authUrl").toString());
+        if (!url.isValid() || url.scheme() != "https" || !url.userInfo().isEmpty() || !sign_in_host_allowed(url.host())) throw std::runtime_error("Agent login URL is unavailable");
+        reason_code = "BROWSER_OPEN";
+        // A runtime that opened the page itself gets no second tab; the page stays offered as a link.
+        if (!result.value("browserOpened").toBool() && !QDesktopServices::openUrl(url))
+            throw std::runtime_error("The sign-in browser could not be opened");
+        generic_login_info = result;
+        // No deadline while the user signs in (an e-mail link can take minutes); Cancel ends it. The account
+        // read after the sign-in gets a fresh one.
+        agent->settleOperation();
+        if (!publication.input_current()) return false;
+        notify();
+        return true;
+    }
     void generic_response(const QString& id, const QString& method, const Object& reply, const char*& reason_code, FileProjection& publication, quint64 settingsObservation=0) {
         if (!publishing || !generic_mode || (generic_retiring && method != "account/logout")) return;
         if (method == "account/rateLimits/read") { usage_response(id, reply); return; }
@@ -16757,23 +16777,7 @@ struct AssistantViewModel::State {
         } else if (method == "account/read") {
             if (!generic_reply_account_read(id, result, reason_code, publication)) return;
         } else if (method == "account/login/start") {
-            reason_code = "LOGIN_KIND";
-            if (result.value("type") != account_kind()) throw std::runtime_error(QObject::tr("Sign in with a %1 account.").arg(provider_label()).toStdString());
-            reason_code = "LOGIN_ID";
-            generic_login = generic_id(result.value("loginId"));
-            reason_code = "LOGIN_URL";
-            const QUrl url(result.value("authUrl").toString());
-            if (!url.isValid() || url.scheme() != "https" || !url.userInfo().isEmpty() || !sign_in_host_allowed(url.host())) throw std::runtime_error("Agent login URL is unavailable");
-            reason_code = "BROWSER_OPEN";
-            // A runtime that opened the page itself gets no second tab; the page stays offered as a link.
-            if (!result.value("browserOpened").toBool() && !QDesktopServices::openUrl(url))
-                throw std::runtime_error("The sign-in browser could not be opened");
-            generic_login_info = result;
-            // No deadline while the user signs in (an e-mail link can take minutes); Cancel ends it. The account
-            // read after the sign-in gets a fresh one.
-            agent->settleOperation();
-            if (!publication.input_current()) return;
-            notify();
+            if (!generic_reply_login_start(result, reason_code, publication)) return;
         } else if (method == "model/list") {
             if (!generic_reply_models(result, reason_code, publication)) return;
         } else if (method == "skills/list") {
