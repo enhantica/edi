@@ -1479,6 +1479,14 @@ bool Session::linkedDataMoves(const Staged& staged, const QString& where) {
     return moved;
 }
 
+bool Session::announcePlace(const QString& where, const std::function<bool()>& current) {
+    emit projectLocationChanged();if(!current())return false;
+    emit needsSaveAsChanged();if(!current())return false;
+    emit locationTextChanged();if(!current())return false;
+    emit projectDirectoryUsed(where);if(!current())return false;
+    return true;
+}
+
 bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& destination,bool zip,bool copy,
                                      bool notify,const std::shared_ptr<UntitledOperation>& untitled,bool replace) {
     if(!owns(operation))return false;
@@ -1571,10 +1579,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     // through one (saveUntitledAs).
     if(untitled)return current();
     if(notify) {
-        emit projectLocationChanged();if(!current())return false;
-        emit needsSaveAsChanged();if(!current())return false;
-        emit locationTextChanged();if(!current())return false;
-        emit projectDirectoryUsed(where);if(!current())return false;
+        if(!announcePlace(where,current))return false;
         noteLocalProjectSaved(where);
     }
     return current();

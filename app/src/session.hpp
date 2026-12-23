@@ -757,6 +757,8 @@ class Session : public QObject {
     // ADR-0137: settles what a stopped save of `path` left (its earlier project comes back) before a save decides
     // whether the destination is fresh; false with the error set when it cannot.
     bool settleDestination(const QString& path);
+    // Tells everyone the project's place is `where`; false as soon as `current` no longer holds after a signal.
+    bool announcePlace(const QString& where, const std::function<bool()>& current);
     void noteLocalProjectSaved(const QString& path);
     // `untitled`: an untitled operation's write (ADR-0100), which may replace the folder it approved and leaves naming
     // the project to the operation.
