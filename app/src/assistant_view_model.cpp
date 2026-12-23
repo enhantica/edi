@@ -525,6 +525,15 @@ static void check_skill_text(const QByteArray& bytes) {
         if(end<0 || (end+4<bytes.size() && bytes[end+4]!='\n' && bytes[end+4]!='\r') || bytes.contains('\0'))throw std::runtime_error("Skill front matter is incomplete or malformed");
         if(!edi::assistant::detail::utf8(std::string_view(bytes.constData(),static_cast<std::size_t>(bytes.size()))))throw std::runtime_error("Skill text is not canonical UTF-8");
 }
+template<class Entries>
+static void check_builtin_skill_bond(const Entries& declared,const QString& relative,const QByteArray& bytes) {
+                    const auto relative_bytes=relative.toStdString();
+                    const auto digest=QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex();
+                    const auto digest_view=std::string_view(digest.constData(),static_cast<std::size_t>(digest.size()));
+                    bool bonded=false;
+                    for(const auto& entry:declared)if(entry.at("path").string("skill text")==relative_bytes && entry.at("sha256").string("skill text")==digest_view) {bonded=true;break;}
+                    if(!bonded)throw std::runtime_error("Built-in skill bytes differ from their manifest");
+}
 static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJsonArray& sources) {
     using L=edi::assistant::Limits;
     auto result=std::make_shared<AssistantSkillInventory>();
@@ -580,12 +589,7 @@ static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJso
                 auto bytes=file.read(file.size()+1);if(bytes.size()!=file.size())throw std::runtime_error("Built-in skill resource changed");
                 if(relative.endsWith("/SKILL.md")) {
 
-                    const auto relative_bytes=relative.toStdString();
-                    const auto digest=QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex();
-                    const auto digest_view=std::string_view(digest.constData(),static_cast<std::size_t>(digest.size()));
-                    bool bonded=false;
-                    for(const auto& entry:declared)if(entry.at("path").string("skill text")==relative_bytes && entry.at("sha256").string("skill text")==digest_view) {bonded=true;break;}
-                    if(!bonded)throw std::runtime_error("Built-in skill bytes differ from their manifest");
+                    check_builtin_skill_bond(declared,relative,bytes);
                 }
                 addFile(relative,std::move(bytes));declaration(relative,result->files.last().bytes);
                 if(relative.endsWith("/SKILL.md"))for(const auto& entry:declared)if(entry.at("path").string("skill text")==relative.toStdString()) {
