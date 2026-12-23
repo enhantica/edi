@@ -5284,6 +5284,43 @@ bool ProjectViewModel::copyFilesAsScan(const DatasetsLoad& run) {
                        std::move(held));
 }
 
+// The replacement as a plan (edi ADR-0126): the options on `next` off the GUI thread, then one undoable change.
+// `after` runs once it is published; `on_refused` when it is not (a copied scan's folder goes).
+bool ProjectViewModel::stageReplacement(edi::Project next, std::vector<std::size_t> produced,
+                                        std::vector<std::string> sources, std::function<void()> after,
+                                        std::function<void()> on_refused,
+                                        const std::function<bool(const QString&)>& refuse, const GsasNotes& gsas,
+                                        bool copy, const edi::BraggPdExperiment& source) {
+    const QPointer<ProjectViewModel> self(this);
+    LoadPlan plan;
+    plan.revision = revision_;
+    plan.next = std::make_shared<edi::Project>(std::move(next));
+    plan.produced = std::move(produced);
+    plan.files = std::move(sources);
+    // Read as the routes read their first file; a place that does not give the data back is not kept.
+    plan.rereads.assign(plan.produced.size(), fileReread(source, false, {}));
+    plan.gsas = gsas;
+    plan.linked = !copy;
+    plan.publish = [this, self, refuse, after = std::move(after), on_refused = std::move(on_refused)](
+                       const LoadPlan& done, const LoadNotes& notes) {
+        edi::Project& live = *project_;
+        const StepRecorder step(*this, edi::Footprint::loaded());
+        const QString error = apply(edi::Edit::replace_project(live, edi::Project(*done.next)), true);
+        if (!self || retired_) return false;
+        if (!error.isEmpty()) {
+            if (on_refused) on_refused();
+            return refuse(error);
+        }
+        syncUndo();
+        if (!self || retired_) return true;
+        syncLoadState();
+        noteLoaded(notes, done.gsas);
+        if (self && !retired_ && after) after();
+        return true;
+    };
+    return stageLoadPlan(std::move(plan));
+}
+
 bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan,
                                        bool copy, const QList<CollectionOrigin>& origins, bool joining,
                                        bool firstPattern) {
@@ -5332,40 +5369,13 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                            std::all_of(origins.begin(), origins.end(), [&webFolder](const CollectionOrigin& origin) {
                                return origin.folder == webFolder && origin.id.isEmpty();
                            });
-    // The replacement as a plan (edi ADR-0126): the options on `next` off the GUI thread, then one undoable change.
-    // `after` runs once it is published; `on_refused` when it is not (a copied scan's folder goes).
     GsasNotes gsas;  // of the files read so far
     gsas.experiment = QString::fromStdString(source.name.value());
-    const auto stage = [this, self, refuse, &gsas, copy, &source](edi::Project next, std::vector<std::size_t> produced,
-                                                         std::vector<std::string> sources, std::function<void()> after,
-                                                         std::function<void()> on_refused) {
-        LoadPlan plan;
-        plan.revision = revision_;
-        plan.next = std::make_shared<edi::Project>(std::move(next));
-        plan.produced = std::move(produced);
-        plan.files = std::move(sources);
-        // Read as the routes below read their first file; a place that does not give the data back is not kept.
-        plan.rereads.assign(plan.produced.size(), fileReread(source, false, {}));
-        plan.gsas = gsas;
-        plan.linked = !copy;
-        plan.publish = [this, self, refuse, after = std::move(after), on_refused = std::move(on_refused)](
-                           const LoadPlan& done, const LoadNotes& notes) {
-            edi::Project& live = *project_;
-            const StepRecorder step(*this, edi::Footprint::loaded());
-            const QString error = apply(edi::Edit::replace_project(live, edi::Project(*done.next)), true);
-            if (!self || retired_) return false;
-            if (!error.isEmpty()) {
-                if (on_refused) on_refused();
-                return refuse(error);
-            }
-            syncUndo();
-            if (!self || retired_) return true;
-            syncLoadState();
-            noteLoaded(notes, done.gsas);
-            if (self && !retired_ && after) after();
-            return true;
-        };
-        return stageLoadPlan(std::move(plan));
+    const auto stage = [this, refuse, &gsas, copy, &source](edi::Project next, std::vector<std::size_t> produced,
+                                                            std::vector<std::string> sources, std::function<void()> after,
+                                                            std::function<void()> on_refused) {
+        return stageReplacement(std::move(next), std::move(produced), std::move(sources), std::move(after),
+                                std::move(on_refused), refuse, gsas, copy, source);
     };
     // A plan with a copy this call made (a series or a scan copied into the project): the copy is the load's until the
     // edit publishing the plan applies (settleApplied), so a refusal, a cancellation, a replacement or a failure before
