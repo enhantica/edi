@@ -892,6 +892,19 @@ void add_microstructure_coefficients(ReportCategory& next, const Category& liste
     else rows(experiment.strain_coefficients);
 }
 
+// The scattering tables the experiment names.
+void add_scattering_source(ReportCategory& next, const BraggPdExperiment& experiment) {
+    const std::pair<const char*, const std::optional<std::string>*> sources[] = {
+        {"scattering_source.xray_form_factor", &experiment.xray_form_factor},
+        {"scattering_source.xray_dispersion", &experiment.xray_dispersion},
+        {"scattering_source.neutron_scattering_length", &experiment.neutron_scattering_length}};
+    for (const auto& [uid, value] : sources) {
+        if (value->has_value() && !value->value().empty()) {
+            next.rows.push_back({label(uid), option_label(uid, value->value()), ""});
+        }
+    }
+}
+
 // An experiment's categories in its page's order, filled as the page shows them, and its calculated reflections when
 // they describe the model; a loop without rows is left out.
 ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& experiment, const std::string& rule) {
@@ -935,15 +948,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
                    listed.id == edi::microstructure::kStrainCoefficientCategory) {
             add_microstructure_coefficients(next, listed, experiment, rule);
         } else if (listed.id == "scattering_source") {
-            const std::pair<const char*, const std::optional<std::string>*> sources[] = {
-                {"scattering_source.xray_form_factor", &experiment.xray_form_factor},
-                {"scattering_source.xray_dispersion", &experiment.xray_dispersion},
-                {"scattering_source.neutron_scattering_length", &experiment.neutron_scattering_length}};
-            for (const auto& [uid, value] : sources) {
-                if (value->has_value() && !value->value().empty()) {
-                    next.rows.push_back({label(uid), option_label(uid, value->value()), ""});
-                }
-            }
+            add_scattering_source(next, experiment);
         }
         if (!next.rows.empty() || !next.table.rows.empty()) {
             out.categories.push_back(std::move(next));
