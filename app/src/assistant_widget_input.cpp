@@ -1082,6 +1082,19 @@ void AssistantWidgetInput::fail(const std::shared_ptr<Request>& expected, std::u
     if(!self || self->request_!=original || self->serial_!=expectedId)return;
     self->stop(original,expectedId,false,translated,restore,cause);
 }
+// The release that a held press still owes. It can delete this object: only `self` tells.
+void AssistantWidgetInput::releaseHeldButton(const QPointer<AssistantWidgetInput>& self, Kind kind, bool& delivered) noexcept {
+    // Retire first; balancing release must not replay an old delayed press.
+    pressed_ = false;
+    center_ = QPointF(-1, -1);
+    cleanup_release_ = true;
+    const auto release_cleanup = qScopeGuard([self] { if (self) self->cleanup_release_ = false; });
+    try { (void)mouse(QEvent::MouseButtonRelease, kind == Kind::ContextMenu ? Qt::RightButton : Qt::LeftButton); }
+    catch (...) {
+        delivered = false;
+        if (self && mouse_owner_) mouse_owner_->deferHeldCleanup(mouse_stamp_);
+    } // Still owe draft/editor/completion cleanup.
+}
 void AssistantWidgetInput::stop(const std::shared_ptr<Request>& expected, std::uint64_t expectedId,
                                 bool delivered, const QString& diagnostic, bool restore, ControlCause cause) noexcept {
     const QPointer<AssistantWidgetInput> self(this);
@@ -1096,16 +1109,7 @@ void AssistantWidgetInput::stop(const std::shared_ptr<Request>& expected, std::u
     try { timer_.stop(); } catch (...) { delivered = false; }
     if (mouse_owner_) mouse_owner_->retire(*this, mouse_stamp_);
     if (pressed_ || (mouse_owner_ && mouse_owner_->heldBy(*this, mouse_stamp_))) {
-        // Retire first; balancing release must not replay an old delayed press.
-        pressed_ = false;
-        center_ = QPointF(-1, -1);
-        cleanup_release_ = true;
-        const auto release_cleanup = qScopeGuard([self] { if (self) self->cleanup_release_ = false; });
-        try { (void)mouse(QEvent::MouseButtonRelease, original->kind == Kind::ContextMenu ? Qt::RightButton : Qt::LeftButton); }
-        catch (...) {
-            delivered = false;
-            if (self && mouse_owner_) mouse_owner_->deferHeldCleanup(mouse_stamp_);
-        } // Still owe draft/editor/completion cleanup.
+        releaseHeldButton(self, original->kind, delivered);
     }
     if (!self || request_ != original || serial_ != id) return;
     if (restore) restoreDraft();
