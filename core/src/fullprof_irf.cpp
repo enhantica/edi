@@ -232,6 +232,66 @@ std::optional<int> irf_law(const Source& file, const std::vector<Record>& record
 
 // ---- constant wavelength, Res=1 to 4 ----------------------------------------------------------------------------
 
+void write_cw_bank(Bank& bank, int res, const std::optional<std::string>& probe, const std::optional<Row>& wave,
+                   const std::optional<Row>& asym, const std::optional<Row>& widths,
+                   const std::optional<double>& polarization, const std::vector<Row>& table) {
+    const bool fcj = asym && ((*asym)[0] != 0. || (*asym)[1] != 0.);
+    bank.line("_experiment_type.sample_form powder");
+    bank.line("_experiment_type.beam_mode 'constant wavelength'");
+    if (probe) bank.line("_experiment_type.radiation_probe " + *probe);
+    bank.line("_experiment_type.scattering_type bragg");
+    bank.line(std::string("_peak_profile.function ") + (fcj ? "cwl_tch_pseudo_voigt_fcj" : "cwl_tch_pseudo_voigt"));
+    // FullProf's 2θ polynomials are in 2θ in degrees, as edi's are (FullProf manual, Res; fp2k 8.50 computes them so).
+    const bool gauss_2theta = res == 3, lorentz_2theta = res == 2 || res == 3;
+    if (res != 4) {
+        bank.line(std::string("_instrument_profile.broad_gauss_law ") + (gauss_2theta ? "two_theta" : "tan_theta"));
+        bank.line(std::string("_instrument_profile.broad_lorentz_law ") + (lorentz_2theta ? "two_theta" : "tan_theta"));
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): cw_bank refused a law without widths
+        const Row& w = *widths;
+        bank.item("_instrument_profile.broad_gauss_u", w[0]);
+        bank.item("_instrument_profile.broad_gauss_v", w[1]);
+        bank.item("_instrument_profile.broad_gauss_w", w[2]);
+        bank.item("_instrument_profile.broad_lorentz_x", w[3]);
+        bank.item("_instrument_profile.broad_lorentz_y", w[4]);
+        bank.item("_instrument_profile.broad_lorentz_z", w[5]);
+    } else {
+        for (const char* tag : {"_instrument_profile.broad_gauss_u", "_instrument_profile.broad_gauss_v", "_instrument_profile.broad_gauss_w",
+                                "_instrument_profile.broad_lorentz_x", "_instrument_profile.broad_lorentz_y"}) {
+            bank.item(tag, 0., false);
+        }
+        bank.line("_instrument_profile.kind table");
+    }
+    if (fcj) {
+        // One zero aperture: FullProf takes the other as the sum of two equal apertures.
+        double s = (*asym)[0], d = (*asym)[1];
+        if ((s == 0.) != (d == 0.)) s = d = (s + d) / 2.;
+        bank.item("_instrument_profile.asym_fcj_sl", s);
+        bank.item("_instrument_profile.asym_fcj_dl", d);
+    }
+    if (wave) {
+        bank.item("_instrument.setup_wavelength", (*wave)[0]);
+        if (probe == "xray" && (*wave)[2] != 0. && (*wave)[1] != (*wave)[0]) {
+            bank.item("_instrument.setup_wavelength_2", (*wave)[1]);
+            bank.item("_instrument.setup_wavelength_2_to_1_ratio", (*wave)[2]);
+        }
+    } else {
+        bank.line("_instrument.setup_wavelength ?");
+    }
+    bank.line("_instrument.calib_twotheta_offset 0");
+    if (polarization) {
+        // FullProf's CTHM is cos²(2θ_m) of a monochromator with K = 0.5, as the pcr importer reads its own CTHM.
+        bank.item("_instrument.setup_polarization_coefficient", 0.5);
+        bank.item("_instrument.setup_monochromator_twotheta", std::acos(std::sqrt(*polarization)) * 180. / std::numbers::pi);
+    }
+    if (res == 4) {
+        bank.line("loop_\n_instrument_profile_table.id\n_instrument_profile_table.two_theta\n_instrument_profile_table.broad_gauss_fwhm\n_instrument_profile_table.broad_lorentz_fwhm");
+        for (std::size_t k = 0; k < table.size(); ++k) {
+            const Row& r = table[k];
+            bank.line(std::to_string(k + 1) + " " + number(r[0]) + " " + number(r[1]) + " " + number(r[2]));
+        }
+    }
+}
+
 Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
     Bank bank;
     // The first wavelength's widths and the second's: CrysFML's UVWXYZ (or UVWXYZ1) sets both, UVWXYZ2 the second
@@ -391,60 +451,7 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
         polarization.reset();
     }
     if (doublet || polarization) probe = "xray";
-    const bool fcj = asym && ((*asym)[0] != 0. || (*asym)[1] != 0.);
-    bank.line("_experiment_type.sample_form powder");
-    bank.line("_experiment_type.beam_mode 'constant wavelength'");
-    if (probe) bank.line("_experiment_type.radiation_probe " + *probe);
-    bank.line("_experiment_type.scattering_type bragg");
-    bank.line(std::string("_peak_profile.function ") + (fcj ? "cwl_tch_pseudo_voigt_fcj" : "cwl_tch_pseudo_voigt"));
-    // FullProf's 2θ polynomials are in 2θ in degrees, as edi's are (FullProf manual, Res; fp2k 8.50 computes them so).
-    const bool gauss_2theta = res == 3, lorentz_2theta = res == 2 || res == 3;
-    if (res != 4) {
-        bank.line(std::string("_instrument_profile.broad_gauss_law ") + (gauss_2theta ? "two_theta" : "tan_theta"));
-        bank.line(std::string("_instrument_profile.broad_lorentz_law ") + (lorentz_2theta ? "two_theta" : "tan_theta"));
-        const Row& w = *widths;
-        bank.item("_instrument_profile.broad_gauss_u", w[0]);
-        bank.item("_instrument_profile.broad_gauss_v", w[1]);
-        bank.item("_instrument_profile.broad_gauss_w", w[2]);
-        bank.item("_instrument_profile.broad_lorentz_x", w[3]);
-        bank.item("_instrument_profile.broad_lorentz_y", w[4]);
-        bank.item("_instrument_profile.broad_lorentz_z", w[5]);
-    } else {
-        for (const char* tag : {"_instrument_profile.broad_gauss_u", "_instrument_profile.broad_gauss_v", "_instrument_profile.broad_gauss_w",
-                                "_instrument_profile.broad_lorentz_x", "_instrument_profile.broad_lorentz_y"}) {
-            bank.item(tag, 0., false);
-        }
-        bank.line("_instrument_profile.kind table");
-    }
-    if (fcj) {
-        // One zero aperture: FullProf takes the other as the sum of two equal apertures.
-        double s = (*asym)[0], d = (*asym)[1];
-        if ((s == 0.) != (d == 0.)) s = d = (s + d) / 2.;
-        bank.item("_instrument_profile.asym_fcj_sl", s);
-        bank.item("_instrument_profile.asym_fcj_dl", d);
-    }
-    if (wave) {
-        bank.item("_instrument.setup_wavelength", (*wave)[0]);
-        if (probe == "xray" && (*wave)[2] != 0. && (*wave)[1] != (*wave)[0]) {
-            bank.item("_instrument.setup_wavelength_2", (*wave)[1]);
-            bank.item("_instrument.setup_wavelength_2_to_1_ratio", (*wave)[2]);
-        }
-    } else {
-        bank.line("_instrument.setup_wavelength ?");
-    }
-    bank.line("_instrument.calib_twotheta_offset 0");
-    if (polarization) {
-        // FullProf's CTHM is cos²(2θ_m) of a monochromator with K = 0.5, as the pcr importer reads its own CTHM.
-        bank.item("_instrument.setup_polarization_coefficient", 0.5);
-        bank.item("_instrument.setup_monochromator_twotheta", std::acos(std::sqrt(*polarization)) * 180. / std::numbers::pi);
-    }
-    if (res == 4) {
-        bank.line("loop_\n_instrument_profile_table.id\n_instrument_profile_table.two_theta\n_instrument_profile_table.broad_gauss_fwhm\n_instrument_profile_table.broad_lorentz_fwhm");
-        for (std::size_t k = 0; k < table.size(); ++k) {
-            const Row& r = table[k];
-            bank.line(std::to_string(k + 1) + " " + number(r[0]) + " " + number(r[1]) + " " + number(r[2]));
-        }
-    }
+    write_cw_bank(bank, res, probe, wave, asym, widths, polarization, table);
     return bank;
 }
 
