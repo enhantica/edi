@@ -1025,6 +1025,17 @@ bool hashes_to(std::vector<ListedFile> chosen, const std::string& wanted) {
         return false;
     }
 }
+
+// The next combination of `pick.size()` indices out of `total`, in lexicographic order; false after the last one.
+bool next_combination(std::vector<std::size_t>& pick, std::size_t total) {
+    const std::size_t count = pick.size();
+    std::size_t at = count;
+    while (at > 0 && pick[at - 1] == total - count + at - 1) --at;
+    if (at == 0) return false;
+    ++pick[at - 1];
+    for (std::size_t i = at; i < count; ++i) pick[i] = pick[i - 1] + 1;
+    return true;
+}
 }  // namespace
 
 std::optional<std::string> cached_files(const DataLink& link) {
@@ -1074,12 +1085,7 @@ std::optional<std::string> cached_files(const DataLink& link) {
             touch(folder);
             return folder.string();
         }
-        // The next combination of `count` indices out of files.size(), in lexicographic order.
-        std::size_t at = count;
-        while (at > 0 && pick[at - 1] == files.size() - count + at - 1) --at;
-        if (at == 0) break;
-        ++pick[at - 1];
-        for (std::size_t i = at; i < count; ++i) pick[i] = pick[i - 1] + 1;
+        if (!next_combination(pick, files.size())) break;
     }
     return std::nullopt;
 }
