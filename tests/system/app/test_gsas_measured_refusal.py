@@ -13,7 +13,7 @@ import pytest
 from tests.fixtures.gsas_measured.patterns import manual_pattern
 from tests.fixtures.gsas_measured.refusal_projects import PLAIN, bank_file, columns, stage
 from tests.integration.app.online_load_host import run_online_host
-from tests.integration.app.test_gsas_measured_app import inputs
+from tests.integration.app.test_gsas_measured_app import fit_inputs, inputs
 from tests.system.app.test_release_application_behavior import ROOT, run_release_case
 
 VARIANTS = ((1, 'gss'), (1, 'dat'), (2, 'gss'), (2, 'dat'), (1, 'h5'))
@@ -294,3 +294,86 @@ def test_fits_a_later_gsas_point_after_saving_and_reopening(tmp_path, kind):
         mailbox, load_groups_only=True, session_type='GsasMeasuredSession', failure_entries=False
     ) as host:
         host.check('fit_reopened', kind)
+
+
+def stage_gsas_zero_count(mailbox, project, case):
+    fit_inputs(mailbox, project)
+    banked = case.startswith('banked')
+    reread = case == 'scan-reread'
+    control = case.endswith('measured') or reread
+    if banked:
+        experiment = next((project / 'experiments').glob('*.edi'))
+        first = experiment.read_text(encoding='ascii')
+        second = re.sub(r'^data_\S+', 'data_south', first, count=1)
+        second = second.replace(
+            '_instrument.setup_twotheta_bank 90', '_instrument.setup_twotheta_bank 120'
+        )
+        (project / 'experiments/south.edi').write_text(second, encoding='ascii')
+    bad = [(12000, 80, 0), (12001, 0, 1), (12002, 80, 0)]
+    healthy = [(12000, 10, 2), (12001, 20, 2), (12002, 30, 2)]
+    first = [(12000, 80, 0), (12001, 25, 2), (12002, 80, 0)]
+    later = [(12000, 80, 0), (12001, 35, 2), (12002, 80, 0)]
+    if reread:
+        # Two more measured bins give the constant fit positive residual degrees of freedom.
+        first += [(12003, 35, 2), (12004, 30, 2)]
+        later += [(12003, 45, 2), (12004, 40, 2)]
+    expected_mean = sum(y / sigma**2 for _, y, sigma in later if sigma) / sum(
+        1 / sigma**2 for _, _, sigma in later if sigma
+    )
+    bad_point = 2 if case == 'scan-later-refused' else 1
+    files = []
+    for bank, angle in enumerate((90, 120) if banked else (90,), 1):
+        for point in (1, 2):
+            path = mailbox / (f'{1000 + point}-{bank}.gss' if banked else f'detector-{point}.gss')
+            rows = (first if point == 1 else later) if bank == 1 and control else healthy
+            if bank == 1 and not control and point == bad_point:
+                rows = bad
+            path.write_text(
+                f'Authored detector\n# Total flight path 42.0m, tth {angle}deg, DIFC 5000.0\n'
+                f'BANK 1 {len(rows) + 1} {len(rows) + 1} RALF 383984 32 383984 0.0000833 FXYE\n'
+                + ''.join(f'{x - 0.5} {y} {sigma}\n' for x, y, sigma in rows)
+                + f'{rows[-1][0] + 0.5} 0 0\n',
+                encoding='ascii',
+            )
+            files.append(path.as_uri())
+    (mailbox / 'gsas-zero-count.json').write_text(
+        json.dumps({
+            'project': project.as_uri(),
+            'files': files,
+            'names': [file.rsplit('/', 1)[1] for file in files],
+            'banked': banked,
+            'control': control,
+            'reread': reread,
+            'badPoint': bad_point - 1,
+            'positiveRows': first,
+            'laterRows': later,
+            'laterMean': expected_mean,
+        }),
+        encoding='ascii',
+    )
+
+
+@pytest.mark.parametrize(
+    'case',
+    [
+        'banked-refused',
+        'scan-first-refused',
+        'scan-later-refused',
+        'banked-measured',
+        'scan-measured',
+        'scan-reread',
+    ],
+)
+def test_gsas_zero_count_cannot_make_dead_rows_measured(tmp_path, case):
+    mailbox, project = tmp_path / 'host', tmp_path / 'project'
+    mailbox.mkdir()
+    stage_gsas_zero_count(mailbox, project, case)
+    before = snapshot(project)
+    with run_online_host(
+        mailbox, load_groups_only=True, session_type='GsasMeasuredSession', failure_entries=False
+    ) as host:
+        host.check('zero_count_cannot_measure_bank')
+    if case.endswith('refused'):
+        assert snapshot(project) == before, (
+            'A bank without measured positive counts leaves the project and its scan copies intact'
+        )

@@ -3932,7 +3932,6 @@ Rectangle {
 
         function loadBankedUnmeasuredWindow(data, factor) {
             const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish/project"));
-            const angles = [27.081, 58.330, 90, 121.660, 152.827];
             const held = Array.from({length: 2021}, (_, i) => {
                 const tof = 9990 + i;
                 if (tof >= data.window[0] && tof <= data.window[1])
@@ -3951,9 +3950,34 @@ Rectangle {
             }, 0);
             const devRatio = area(devRows) / area(incoming);
             const devDivides = Math.abs(Math.log10(devRatio / 1000)) <= 0.5;
-            const filename = "held-with-gap.xye";
-            verify(SettingsProof.write(root, filename, held.map(row => row.join(" ")).join("\n") + "\n"),
-                "A plain TOF file holds the authored peak and a long window of unmeasured points");
+            const outcome = loadBankedUnitRows(root, held, held, incoming);
+            return {before: outcome.before, after: outcome.after, devDivides, devRatio};
+        }
+
+        function test_held_duplicate_keeps_the_banked_model_data() {
+            return [{tag: "plain"}, {tag: "nexus"}];
+        }
+
+        function test_held_duplicate_keeps_the_banked_model(data) {
+            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish/project"));
+            const incoming = Array.from({length: 21}, (_, i) => [12000 + i, 1, 1]);
+            const measured = incoming.map(([x, y, sigma]) => [x, x === 12010 ? 19981 : y, sigma]);
+            const held = [...measured.slice(0, 10), [12010, 1, 0], ...measured.slice(10)];
+            const nexus = data.tag === "nexus"
+                ? ApplicationInfo.localPath(Probe.repoUrl("tests/fixtures/gsas_measured/held-duplicate.nxs")) : "";
+            // Dev compares 20 with 20, because it keeps the first row at 12010.
+            // The later peak must still be shown even though it cannot justify a conversion.
+            const outcome = loadBankedUnitRows(root, held, measured, incoming, nexus);
+            compare(outcome.after, outcome.before,
+                "A same-unit replacement leaves the model unchanged when the held reader chose the measured duplicate");
+        }
+
+        function loadBankedUnitRows(root, held, heldObservations, incoming, nexus = "") {
+            const angles = [27.081, 58.330, 90, 121.660, 152.827];
+            const filename = nexus ? "held-duplicate.nxs" : "held-pattern.xye";
+            if (!nexus)
+                verify(SettingsProof.write(root, filename, held.map(row => row.join(" ")).join("\n") + "\n"),
+                    "The linked TOF file contains the independently authored held rows");
             const experimentFile = "experiments/wish.edi";
             const definition = SettingsProof.text(root, experimentFile);
             const firstData = definition.indexOf("\nloop_\n_data.time_of_flight\n");
@@ -3961,18 +3985,19 @@ Rectangle {
             verify(firstData > 0 && secondBank > firstData,
                 "The WISH fixture has a first embedded pattern before its second detector bank");
             verify(SettingsProof.write(root, experimentFile, definition.slice(0, firstData)
-                + "\n_data_source.file_name " + filename + "\n_data_source.path " + filename + "\n"
+                + "\n_data_source.file_name " + filename + "\n_data_source.path " + JSON.stringify(nexus || filename) + "\n"
                 + definition.slice(secondBank)),
-                "The first bank reads its held observations from the plain file while retaining its calibrated model");
+                "The first bank reads the linked file while retaining its calibrated model");
             const records = incoming.map(([tof, count, sigma]) => [(tof - 0.5).toFixed(1), count, sigma].join(" "));
-            records.push("12010.5 0 0");
+            records.push((incoming[incoming.length - 1][0] + 0.5) + " 0 0");
+            const ticks = (incoming[0][0] - 0.5) * 32;
             const files = [];
             for (const [bank, angle] of angles.entries()) {
                 for (const run of [1001, 1002]) {
                     const path = run + "-" + (bank + 1) + ".gss";
                     const geometry = "# Total flight path 42.0m, tth " + angle.toFixed(3) + "deg, DIFC 1000.0\n";
                     verify(SettingsProof.write(root, path, "title\n" + geometry
-                        + "BANK 1 2022 2022 RALF 319664 32 319664 0.0001001 FXYE\n"
+                        + ["BANK", 1, records.length, records.length, "RALF", ticks, 32, ticks, 0.0001, "FXYE"].join(" ") + "\n"
                         + records.join("\n") + "\n"),
                         "Each incoming bank is fully measured on the same one-microsecond grid");
                     files.push(Qt.resolvedUrl(root + "/" + path));
@@ -3987,11 +4012,11 @@ Rectangle {
                 project.currentExperimentIndex = bank;
                 return project.currentExperiment.instrument.parameterNamed("setup_twotheta_bank")?.value;
             });
-            compare(heldAngles, angles, "Every bank keeps its authored detector angle through the plain-column load");
+            compare(heldAngles, angles, "Every bank keeps its authored detector angle through the linked load");
             project.currentExperimentIndex = 0;
             const observations = () => Probe.rows(project.currentExperiment.pattern)
                 .map(row => [row.x, row.intensityMeas, row.intensityMeasSu]);
-            compare(observations(), held, "The plain-file reader keeps the peak, the bad band and the rest of the dead window with their authored counts and uncertainties");
+            compare(observations(), heldObservations, "The held pattern shows the authored counts and uncertainties, including the measured representative of a duplicate");
             const model = () => {
                 const phase = project.currentExperiment.linkedStructures.item(0, "scale");
                 const background = project.currentExperiment.background.item(0, "intensity");
@@ -4011,7 +4036,7 @@ Rectangle {
             project.currentBank = 0;
             compare(project.currentBank, 0, "The post-load comparison selects the same detector bank");
             compare(observations(), incoming, "All incoming measured observations are retained, including both parts of the formerly dead window");
-            return {before, after: model(), devDivides, devRatio};
+            return {before, after: model()};
         }
 
         function openTofMembership(series) {

@@ -79,6 +79,8 @@ CASES = (
             f'test_held_unmeasured_gap_does_not_change_banked_series_units:{case}'
             for case in ('positive-count-window', 'mixed-count-window', 'legacy-populations')
         ],
+        'test_held_duplicate_keeps_the_banked_model:plain',
+        'test_held_duplicate_keeps_the_banked_model:nexus',
         'test_map_interpolation_default',
         *[
             f'test_map_reverse_and_key:{direction}-{theme}'

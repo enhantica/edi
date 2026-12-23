@@ -266,6 +266,8 @@
 #
 # Recorded from: focused serial Linux replay of the held-window control.
 #
+# Recorded from: focused serial Linux replay of GSAS copy controls.
+#
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
 # the contract it is actually governed by, not a number that governs nothing.
@@ -279,12 +281,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352488
+# inventory_python = 352496
 # inventory_cpp = 261
-# inventory_measured = 223674
-# inventory_unmeasured = 129075
+# inventory_measured = 223676
+# inventory_unmeasured = 129081
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40471
+# inventory_pr_python = 40479
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -1174,6 +1176,8 @@ UNMEASURED:awaiting-qt-baseline-replay	tests/integration/app/test_scan_view_cont
 0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_every_pattern_is_drawn:stacked]
 0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_evolution_agreement_percent_and_dimensionless_chi_square]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_evolution_error_bars_and_range_survive_reload]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_held_duplicate_keeps_the_banked_model:nexus]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_held_duplicate_keeps_the_banked_model:plain]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_held_unmeasured_gap_does_not_change_banked_series_units:legacy-populations]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_held_unmeasured_gap_does_not_change_banked_series_units:mixed-count-window]
 0.005	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_held_unmeasured_gap_does_not_change_banked_series_units:positive-count-window]
@@ -245088,6 +245092,12 @@ UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_fits_a_later_gsas_point_after_saving_and_reopening[scan]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_fits_a_later_gsas_point_after_saving_and_reopening[series]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_fullprof_project_still_imports_its_gsas_data
+2.520	tests/system/app/test_gsas_measured_refusal.py::test_gsas_zero_count_cannot_make_dead_rows_measured[banked-measured]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_gsas_zero_count_cannot_make_dead_rows_measured[banked-refused]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_gsas_zero_count_cannot_make_dead_rows_measured[scan-first-refused]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_gsas_zero_count_cannot_make_dead_rows_measured[scan-later-refused]
+3.140	tests/system/app/test_gsas_measured_refusal.py::test_gsas_zero_count_cannot_make_dead_rows_measured[scan-measured]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_gsas_zero_count_cannot_make_dead_rows_measured[scan-reread]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_python_copies_gsas_and_refuses_a_saved_scan_reference[1-dat]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_python_copies_gsas_and_refuses_a_saved_scan_reference[1-gss]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_python_copies_gsas_and_refuses_a_saved_scan_reference[1-h5]
