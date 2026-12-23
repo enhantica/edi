@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 import gemmi
 
 from tests.conftest import crysta_reference_source
+from tools.testing.fit_policy import generated_project
 
 STAGE = """
 import csv
@@ -88,20 +89,53 @@ FIT_SPECIMENS = {
 }
 
 
+SCAN_GAPS = {}
+SCAN_LEDGER_FILES = ('results.csv', 'results_experiments.csv', 'results-provenance.csv')
+for route in ('sequential', 'joint-series'):
+    for signed_point in (1, 2):
+        FIT_SPECIMENS[f'scan-{route}-{signed_point}'] = ('mixed-outcome', route, signed_point)
+    FIT_SPECIMENS[f'legacy-{route}'] = ('legacy-factors', route, False)
+FIT_SPECIMENS['series'] = ('parametric-factors', 'single', False)
+FIT_SPECIMENS['historical-report'] = ('mixed-outcome', 'sequential', 2)
+
+
 def project_files(name):
     """Regenerate the exact reference bytes for the fit admission registry."""
-    recipe = FIT_SPECIMENS.get(name)
-    if recipe is None:
+    continuation = name.endswith(('-cli-resume', '-python-resume'))
+    start = name.rsplit('-', 2)[0] if continuation else name
+    recipe = FIT_SPECIMENS.get(start)
+    if recipe is None or (continuation and name not in SCAN_GAPS):
         return {}
     case, route, alternate = recipe
     with TemporaryDirectory(prefix='roughness-fit-reference-') as scratch:
         root = Path(scratch) / name
         specimen(root, case, route=route, alternate=alternate)
-        return {
+        reference = {
             path.relative_to(root).as_posix(): path.read_bytes()
             for path in root.rglob('*')
             if path.is_file()
         }
+        if continuation:
+            reference.update(SCAN_GAPS[name])
+        return reference
+
+
+def stage_scan_gap(source, destination, missing):
+    # Recreate the independently registered start and carry only the scan
+    # tables that the real first pass just wrote. Admission checks every
+    # scientific input and the exact retained table bytes.
+    case, route, alternate = FIT_SPECIMENS[source.name]
+    specimen(destination, case, route=route, alternate=alternate)
+    for name in SCAN_LEDGER_FILES:
+        previous = source / 'analysis' / name
+        if previous.is_file():
+            (destination / 'analysis' / name).write_bytes(previous.read_bytes())
+    remove_result_point(destination, missing)
+    generated_project(Path(__file__).resolve())['SCAN_GAPS'][destination.name] = {
+        f'analysis/{name}': (destination / 'analysis' / name).read_bytes()
+        for name in SCAN_LEDGER_FILES
+        if (destination / 'analysis' / name).is_file()
+    }
 
 
 def coefficient(project, name='bank', *, letter='a'):

@@ -27,6 +27,7 @@ from tests.fixtures.surface_roughness.project import (
     file_coefficient,
     remove_result_point,
     specimen,
+    stage_scan_gap,
     standalone_command,
 )
 
@@ -1048,7 +1049,7 @@ def check_module_save_reports_rounded_status(crossing, mode, command):
 def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
     tmp_path, route, signed_point
 ):
-    root = tmp_path / 'scan'
+    root = tmp_path / f'scan-{route}-{signed_point}'
     specimen(root, 'mixed-outcome', route=route, alternate=signed_point)
     project = edi.Project.load(root)
     result, histories = observe_point_histories(project)
@@ -1061,13 +1062,14 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
     assert points[deciding]['fit_result.termination'] == 'not_physical', (
         'The independently inverted point really owns the physical failure'
     )
-    remove_result_point(root, early)
+    cli_root = root.with_name(root.name + '-cli-resume')
+    stage_scan_gap(root, cli_root, early)
     command = [
         sys.executable,
         '-m',
         'edi',
         'fit',
-        str(root),
+        str(cli_root),
         '--report',
         'machine',
         '--verbosity',
@@ -1075,11 +1077,11 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
     ]
     resumed = subprocess.run(command, capture_output=True, text=True, timeout=30, check=False)
     assert resumed.returncode == 0, 'Edi fits the actual gap before reporting: ' + resumed.stderr
-    with ledger.open(newline='') as stream:
+    with (cli_root / 'analysis/results.csv').open(newline='') as stream:
         retained = {next(iter(row.values())): row for row in csv.DictReader(stream)}
     assert early in retained, 'The machine route actually fills the missing row'
     assert retained[terminal] == points[terminal], 'The retained terminal row is unchanged'
-    check_saved_scan_fit(root, deciding, retained[deciding])
+    check_saved_scan_fit(cli_root, deciding, retained[deciding])
     machine = dict(line.split('=', 1) for line in resumed.stdout.splitlines() if '=' in line)
     assert deciding in machine.get('x-crysta.where', ''), (
         'The machine record identifies the named fit that decides the scan'
@@ -1096,7 +1098,7 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
     )
 
     if signed_point == 1:
-        check_legacy_and_new_scan_factors(tmp_path / 'legacy', route)
+        check_legacy_and_new_scan_factors(tmp_path / f'legacy-{route}', route)
         if route == 'sequential':
             check_series_scopes(tmp_path / 'series')
     if route == 'sequential' and signed_point == 2:
@@ -1345,7 +1347,9 @@ def check_retained_history(machine, histories, terminal):
 def check_python_resume_and_exports(
     root, destination, early, terminal, points, deciding, signed_point
 ):
-    remove_result_point(root, early)
+    first = root
+    root = first.with_name(first.name + '-python-resume')
+    stage_scan_gap(first, root, early)
     resumed_project = edi.Project.load(root)
     python_resume = resumed_project.fit()
     with (root / 'analysis/results.csv').open(newline='') as stream:
