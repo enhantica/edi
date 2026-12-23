@@ -1207,14 +1207,9 @@ SpinFlips spin_flips(const Structure& structure, const PhaseTables& tables,
     return out;
 }
 
-std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseTables& tables, Ids& ids,
-                                              Relations& relations) {
-    if (!structure_magnetic(structure)) return std::nullopt;
-    const auto name = structure.name.value() + ": ";
-    const auto& magnetic = structure.magnetic.get();
-    const auto [operations, centrings] = magnetic_operations(structure, name);
-    const auto [flips, moments] = spin_flips(structure, tables, operations, centrings, name);
-    // GSAS-II's group with these spin flips, as GSAS-II names it.
+// GSAS-II's group with these spin flips, as GSAS-II names it.
+const json::Value* magnetic_choice(const PhaseTables& tables, const std::vector<int>& flips,
+                                   const std::string& name) {
     const auto& centres = tables.entry->at("sgdata").at("SGCen").array("SGCen");
     const std::size_t per_centre = flips.size() / centres.size();
     const auto& records = tables.entry->at("magnetic");
@@ -1228,6 +1223,18 @@ std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseT
         if (same) chosen = &choice;
     }
     if (chosen == nullptr) unsupported(name + "GSAS-II has no magnetic group of this setting with these spins");
+    return chosen;
+}
+
+std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseTables& tables, Ids& ids,
+                                              Relations& relations) {
+    if (!structure_magnetic(structure)) return std::nullopt;
+    const auto name = structure.name.value() + ": ";
+    const auto& magnetic = structure.magnetic.get();
+    const auto [operations, centrings] = magnetic_operations(structure, name);
+    const auto [flips, moments] = spin_flips(structure, tables, operations, centrings, name);
+    const auto& records = tables.entry->at("magnetic");
+    const json::Value* chosen = magnetic_choice(tables, flips, name);
     MagneticTables out;
     Dict record;
     for (auto& item : std::get<Dict>(tables.space_group.value).items) {
