@@ -264,6 +264,18 @@ struct FitJob::State {
         });
     }
 
+    // Worker thread: the fit's start, for the owner's `started`. The callback keeps references to its arguments.
+    static PreambleCallback start_sender(const std::shared_ptr<State>& self, const work::Emit& emit) {
+        return [&self, &emit](const FitPreamble& preamble) {
+            // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+            emit([self, preamble] {
+                if (self->open && self->hooks.started) {
+                    self->hooks.started(preamble);
+                }
+            });
+        };
+    }
+
     // Owner thread: the live project takes the fitted copy whole (its values, backgrounds, record and pattern) if nothing
     // the fit depends on was written since the snapshot, and the fit's results files are then written. False leaves the
     // project and the files of the fit before as they are.
@@ -434,14 +446,7 @@ bool FitJob::start(const Project* scan_template, bool save_patterns) {
                     preview.reset();
                 }
             }
-            const PreambleCallback on_start = [&self, &emit](const FitPreamble& preamble) {
-                // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-                emit([self, preamble] {
-                    if (self->open && self->hooks.started) {
-                        self->hooks.started(preamble);
-                    }
-                });
-            };
+            const PreambleCallback on_start = State::start_sender(self, emit);
             const IterationCallback on_iteration = [&self, &emit, &preview, fit, offload,
                                                     framed = self->hooks.frame && !outcome->scan](
                                                        const IterationRecord& record) {
