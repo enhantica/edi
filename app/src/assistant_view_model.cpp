@@ -14082,6 +14082,29 @@ struct AssistantViewModel::State {
             catch (...) { if (create_widget_owned(run)) create_widget_refuse(run, widget_caught(), false, "file-next-catch"); }
         });
     }
+    // Whether the file entry is still the one in the open menu of the right page, row and experiment.
+    bool create_widget_load_target_current(const std::shared_ptr<NativeCreateWidget>& run,const QPointer<QQuickItem>& load,
+            const QPointer<QQuickItem>& row,const QPointer<ExperimentViewModel>& targetExperiment,const QString& target_name,
+            bool measured,const QPointer<QObject>& menu) {
+            const auto runReceiver=run->receiver;
+            if(!runReceiver || runReceiver->state_.get()!=this || !load)return false;
+            const bool original=create_widget_current(run);
+            if(!runReceiver || runReceiver->state_.get()!=this || !original || !load || load->objectName()!=target_name ||
+                !widget_workflow_page_current(widget_workflow_tab("appBar.tab."+run->page),run->project))return false;
+            const auto content=menu?menu->property("contentItem").value<QQuickItem*>():nullptr;
+            if(!menu || !menu->property("visible").toBool() || !content || !content->isAncestorOf(load))return false;
+            if(!measured)return true;
+            // The data menu names the experiment its row opened it for.
+            if(!row || !targetExperiment || menu->property("target").value<QObject*>()!=targetExperiment)return false;
+            const auto member=row->property("experiment").value<QObject*>();
+            if(!runReceiver || runReceiver->state_.get()!=this || !row || !targetExperiment || member!=targetExperiment)return false;
+            const bool current=create_widget_current(run);
+            if(!runReceiver || runReceiver->state_.get()!=this || !current || !row || !targetExperiment || !load)return false;
+            const bool memberCurrent=run->individual_tool.isEmpty() || individual_member_current(run);
+            if(!runReceiver || runReceiver->state_.get()!=this || !memberCurrent || !run->project || !targetExperiment)return false;
+            return run->individual_tool.isEmpty() ||
+                (targetExperiment==run->operation_view && run->project->currentExperiment()==targetExperiment);
+    }
     void create_widget_load_structure(const std::shared_ptr<NativeCreateWidget>& run) {
         const auto receiver=run->receiver;
         if (!receiver || receiver->state_.get()!=this)return;
@@ -14109,24 +14132,7 @@ struct AssistantViewModel::State {
         if(!receiver || receiver->state_.get()!=this)return;
         const QPointer<QObject> menu(group->findChild<QObject*>(measured?QStringLiteral("experiments.load.dataMenu"):QStringLiteral("structures.load.menu")));
         const auto targetCurrent=[this,run,load,row,targetExperiment,target_name,measured,menu] {
-            const auto runReceiver=run->receiver;
-            if(!runReceiver || runReceiver->state_.get()!=this || !load)return false;
-            const bool original=create_widget_current(run);
-            if(!runReceiver || runReceiver->state_.get()!=this || !original || !load || load->objectName()!=target_name ||
-                !widget_workflow_page_current(widget_workflow_tab("appBar.tab."+run->page),run->project))return false;
-            const auto content=menu?menu->property("contentItem").value<QQuickItem*>():nullptr;
-            if(!menu || !menu->property("visible").toBool() || !content || !content->isAncestorOf(load))return false;
-            if(!measured)return true;
-            // The data menu names the experiment its row opened it for.
-            if(!row || !targetExperiment || menu->property("target").value<QObject*>()!=targetExperiment)return false;
-            const auto member=row->property("experiment").value<QObject*>();
-            if(!runReceiver || runReceiver->state_.get()!=this || !row || !targetExperiment || member!=targetExperiment)return false;
-            const bool current=create_widget_current(run);
-            if(!runReceiver || runReceiver->state_.get()!=this || !current || !row || !targetExperiment || !load)return false;
-            const bool memberCurrent=run->individual_tool.isEmpty() || individual_member_current(run);
-            if(!runReceiver || runReceiver->state_.get()!=this || !memberCurrent || !run->project || !targetExperiment)return false;
-            return run->individual_tool.isEmpty() ||
-                (targetExperiment==run->operation_view && run->project->currentExperiment()==targetExperiment);
+            return create_widget_load_target_current(run,load,row,targetExperiment,target_name,measured,menu);
         };
         if(!targetCurrent())throw ActionRefusal("target_unavailable","experiment");
         if (!widget_input->usableTarget(*load)) {
