@@ -1501,6 +1501,16 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         if (!continue_turn()) return output_refusal();
         return result;
     }
+    void check_model(const std::string& model_id, const std::string& selected_effort) const {
+        bool supported = false;
+        const auto mapped_model = openai_efforts(model_id);
+        if (mapped_model.array("efforts").empty()) refuse("invalid_argument", "Model has no reviewed capability mapping");
+        for (const J& item : capabilities.array("capabilities")) if (string(item, "id") == model_id) {
+            supported = selected_effort.empty();
+            for (const J& option : item.at("efforts").array("efforts")) if (option.string("effort") == selected_effort) supported = true;
+        }
+        if (!supported) refuse("invalid_argument", "Model or effort is not available");
+    }
     Reply user_message(const J& command) {
         shape(command, {"schema", "type", "text", "connection_id", "model"}, {"effort", "attachments"});
         if (!ready || string(command, "connection_id") != connection) refuse("connection_required", "Connect a provider first");
@@ -1510,14 +1520,7 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         if (!turn.empty() || !active_job.empty()) refuse("busy", "A conversation turn is running");
         auto model_id = string(command, "model");
         auto selected_effort = has(command, "effort") ? string(command, "effort") : "";
-        bool supported = false;
-        const auto mapped_model = openai_efforts(model_id);
-        if (mapped_model.array("efforts").empty()) refuse("invalid_argument", "Model has no reviewed capability mapping");
-        for (const J& item : capabilities.array("capabilities")) if (string(item, "id") == model_id) {
-            supported = selected_effort.empty();
-            for (const J& option : item.at("efforts").array("efforts")) if (option.string("effort") == selected_effort) supported = true;
-        }
-        if (!supported) refuse("invalid_argument", "Model or effort is not available");
+        check_model(model_id, selected_effort);
         if (has(command, "attachments") && !command.at("attachments").array("attachments").empty())
             refuse("out_of_scope", "Attachment transfer requires the pending selected-handle unit");
         // Selected handles are already admitted context, not a new attachments wire.
