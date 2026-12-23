@@ -86,5 +86,6 @@ private:
     static void deliverCapture(const std::shared_ptr<FinishCapture>&);
     void present(const QJsonObject&,const QVariantMap&);
     QVariantMap immediate(const QJsonObject&);
+    QVariantMap refuseReplacedScope(const std::shared_ptr<Control>&,const QString& expectedScope,quint64 expectedRevision);
 };
 } // namespace edi_app

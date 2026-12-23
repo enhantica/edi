@@ -602,6 +602,13 @@ void AssistantWorkReports::writeCapture(const std::shared_ptr<WorkCapture>& inpu
 }
 #endif
 
+// The conversation was replaced after the request.
+QVariantMap AssistantWorkReports::refuseReplacedScope(const std::shared_ptr<Control>& state,const QString& expectedScope,quint64 expectedRevision) {
+    if(newEvent().isEmpty())return work_report_serial_variant();
+    auto retired=receiptBase("wr/"+state->instance+u'/'+decimal(state->serial),expectedScope,expectedRevision,"superseded");
+    retired["scope_retired"]=true;retired["coverage"]=work_report_receipt_coverage("superseded");
+    return retired.toVariantMap(); // Do not present an old request on a replacement binding.
+}
 QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantWorkReportCoverage& counts,QStringView storageRoot,
         [[maybe_unused]] const std::function<AssistantWorkReportSnapshot(quint64)>& build,const QString& expectedScope,quint64 expectedRevision,bool projectionBlocked) {
     const QPointer<AssistantViewModel> receiver(owner_);
@@ -611,10 +618,7 @@ QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantW
     settleCompletion(state);
     if(!state){if(automaticTrigger)missedAutomaticCapture();return work_report_capacity_variant();}
     if(state->scope!=expectedScope) {
-        if(newEvent().isEmpty())return work_report_serial_variant();
-        auto retired=receiptBase("wr/"+state->instance+u'/'+decimal(state->serial),expectedScope,expectedRevision,"superseded");
-        retired["scope_retired"]=true;retired["coverage"]=work_report_receipt_coverage("superseded");
-        return retired.toVariantMap(); // Do not present an old request on a replacement binding.
+        return refuseReplacedScope(state,expectedScope,expectedRevision);
     }
     if(!projectionBlocked)bindStorageRoot(storageRoot);
     if(projectionBlocked) {
