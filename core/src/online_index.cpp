@@ -222,6 +222,20 @@ void read_order(const json::Value& item, Entry& entry) {
     }
 }
 
+// The formula of `entry` in Hill notation and its elements, from the formula when the index lists none.
+void read_composition(const json::Value& item, Entry& entry) {
+    entry.formula = text_member(item, "formula");
+    if (!entry.formula.empty()) entry.formula = hill_formula(entry.formula);
+    const json::Value& elements = item.get("elements");
+    if (!elements.is_null()) {
+        std::string symbols;
+        for (const json::Value& symbol : elements.array("elements")) symbols += symbol.string("elements") + ' ';
+        entry.elements = formula_elements(symbols);
+    } else if (!entry.formula.empty()) {
+        entry.elements = formula_elements(entry.formula);
+    }
+}
+
 }  // namespace
 
 Index parse_index(const std::string& text) {
@@ -248,16 +262,7 @@ Index parse_index(const std::string& text) {
         seen[entry.id] = true;
         entry.name = text_member(item, "name");
         entry.description = text_member(item, "description");
-        entry.formula = text_member(item, "formula");
-        if (!entry.formula.empty()) entry.formula = hill_formula(entry.formula);
-        const json::Value& elements = item.get("elements");
-        if (!elements.is_null()) {
-            std::string symbols;
-            for (const json::Value& symbol : elements.array("elements")) symbols += symbol.string("elements") + ' ';
-            entry.elements = formula_elements(symbols);
-        } else if (!entry.formula.empty()) {
-            entry.elements = formula_elements(entry.formula);
-        }
+        read_composition(item, entry);
         entry.space_group = text_member(item, "space_group");
         entry.radiation = text_member(item, "radiation");
         entry.technique = text_member(item, "technique");
