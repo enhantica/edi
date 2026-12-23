@@ -6522,6 +6522,31 @@ void take_reflections(PlainDataLoad& load, const DataFileRead& read, bool take_f
         }
     }
 }
+
+// The one bank of a GSAS file with a DIFC near `known`, the experiment's, or null. Throws when the file does not show
+// which bank the calibration is for, unless the file becomes a `separate` experiment.
+const PlainDataRows* calibrated_bank(PlainDataLoad& load, const PlainDataRows& rows, const BraggPdExperiment& experiment,
+                                     double known, bool separate) {
+    const PlainDataRows* matched = nullptr;
+    std::size_t given = 0, near = 0;
+    const auto compare = [&](const PlainDataRows& pattern) {
+        if (!pattern.preset.d_to_tof_linear) return;
+        ++given;
+        if (std::abs(*pattern.preset.d_to_tof_linear - known) > 0.05 * known) return;
+        ++near;
+        matched = &pattern;
+    };
+    compare(rows);
+    for (const PlainDataRows& bank : rows.banks) compare(bank);
+    if (near != 1) matched = nullptr;
+    if (!separate && (given == 0 || near > 1))
+        throw IoError(load.file_name + " has " + std::to_string(rows.banks.size() + 1) + " detector banks, and " +
+                      (given == 0 ? "gives no DIFC" : "more than one has a DIFC within 5 % of the experiment's") +
+                      ", so it does not show which bank the calibration of '" + experiment.name.value() +
+                      "' is for. Nothing was changed. Create a new experiment and load the file there.");
+    load.calibration_left_out = matched == nullptr;
+    return matched;
+}
 }  // namespace
 
 PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name,
@@ -6554,23 +6579,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     const PlainDataRows* matched = nullptr;
     const std::optional<double> known = experiment_calibration(experiment).d_to_tof_linear;
     if (read.gsas && !cw && known && banks.blocks.empty() && !rows.banks.empty()) {
-        std::size_t given = 0, near = 0;
-        const auto compare = [&](const PlainDataRows& pattern) {
-            if (!pattern.preset.d_to_tof_linear) return;
-            ++given;
-            if (std::abs(*pattern.preset.d_to_tof_linear - *known) > 0.05 * *known) return;
-            ++near;
-            matched = &pattern;
-        };
-        compare(rows);
-        for (const PlainDataRows& bank : rows.banks) compare(bank);
-        if (near != 1) matched = nullptr;
-        if (!banks.separate && (given == 0 || near > 1))
-            throw IoError(load.file_name + " has " + std::to_string(rows.banks.size() + 1) + " detector banks, and " +
-                          (given == 0 ? "gives no DIFC" : "more than one has a DIFC within 5 % of the experiment's") +
-                          ", so it does not show which bank the calibration of '" + experiment.name.value() +
-                          "' is for. Nothing was changed. Create a new experiment and load the file there.");
-        load.calibration_left_out = matched == nullptr;
+        matched = calibrated_bank(load, rows, experiment, *known, banks.separate);
     }
     // Constant wavelength has no DIFC to go by, and an experiment without a calibration none to compare.
     load.settings_left_out = read.gsas && !rows.banks.empty() && !known && banks.blocks.empty() && !banks.made_for_file &&
