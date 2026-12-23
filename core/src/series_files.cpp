@@ -272,35 +272,38 @@ std::string copy_gsas_point(const std::string& from, const std::string& director
 bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& before) {
     // The areas over the range both cover: a pattern per ms has 1000 times the area of one per µs.
     constexpr double fullprof = 1000.;
-    // The count of a point that was not measured can be anything, so these points are left out.
+    // The count of a point that was not measured can be anything, so these points are left out. In the old data that can
+    // leave a hole, which the area would bridge, so all its points have to say the same.
     using Points = std::pair<std::vector<double>, std::vector<double>>;
-    const auto measured = [](const PdDataBase& data) {
+    const auto points_of = [](const PdDataBase& data, bool all) {
         Points points;
         const std::vector<double> x = data.time_of_flight.get().value_or(std::vector<double>{});
         const std::vector<PointExclusion> rows = point_exclusions(x, data.intensity_meas_su.get());
         for (std::size_t i = 0; i < x.size(); ++i) {
-            if (rows[i].unmeasured) continue;
+            if (!all && rows[i].unmeasured) continue;
             points.first.push_back(x[i]);
             points.second.push_back(data.intensity_meas.get()[i]);
         }
         return points;
     };
     if (!experiment.data) return false;
-    const auto [old_x, old_y] = measured(before);
-    const auto [new_x, new_y] = measured(*experiment.data);
-    if (old_x.size() < 2 || new_x.size() < 2) return false;
-    const double low = std::max(old_x.front(), new_x.front());
-    const double high = std::min(old_x.back(), new_x.back());
-    const auto area = [low, high](const std::vector<double>& x, const std::vector<double>& y) {
-        double sum = 0.;
-        for (std::size_t i = 1; i < x.size(); ++i) {
-            if (x[i - 1] >= low && x[i] <= high) sum += .5 * (y[i] + y[i - 1]) * (x[i] - x[i - 1]);
-        }
-        return sum;
+    const Points loaded = points_of(*experiment.data, false);
+    const auto per_ms = [&loaded](const Points& held) {
+        if (held.first.size() < 2 || loaded.first.size() < 2) return false;
+        const double low = std::max(held.first.front(), loaded.first.front());
+        const double high = std::min(held.first.back(), loaded.first.back());
+        const auto area = [low, high](const Points& points) {
+            const auto& [x, y] = points;
+            double sum = 0.;
+            for (std::size_t i = 1; i < x.size(); ++i) {
+                if (x[i - 1] >= low && x[i] <= high) sum += .5 * (y[i] + y[i - 1]) * (x[i] - x[i - 1]);
+            }
+            return sum;
+        };
+        const double before_area = area(held), after_area = area(loaded);
+        return before_area > 0. && after_area > 0. && std::abs(std::log10(before_area / after_area / fullprof)) <= .5;
     };
-    const double held = area(old_x, old_y);
-    const double loaded = area(new_x, new_y);
-    if (!(held > 0.) || !(loaded > 0.) || std::abs(std::log10(held / loaded / fullprof)) > .5) return false;
+    if (!per_ms(points_of(before, true)) || !per_ms(points_of(before, false))) return false;
     const auto divide = [](Parameter& parameter) {
         parameter.value = parameter.value.get() / fullprof;
         if (const auto su = parameter.uncertainty.get()) parameter.uncertainty = *su / fullprof;

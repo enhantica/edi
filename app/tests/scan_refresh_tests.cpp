@@ -486,31 +486,49 @@ class ScanRefreshTests : public QObject {
 
     // Counts beside an uncertainty of zero neither change the unit of the scale and background nor hide a change of it.
     void unmeasuredCountsDoNotDecideTheIntensityUnit() {
-        const auto follows = [](double held, double loaded, double held_dead, double loaded_dead) {
-            const auto data = [](double count, double dead) {
-                edi::PdDataBase out;
-                std::vector<double> x(200), y(200, count), su(200, 1.0);
-                std::iota(x.begin(), x.end(), 1000.0);
-                y[50] = dead;
-                su[50] = 0.0;
-                out.time_of_flight = x;
-                out.intensity_meas = y;
-                out.intensity_meas_su = su;
-                return out;
-            };
+        const auto data = [](std::vector<double> x, std::vector<double> y, std::vector<double> su) {
+            edi::PdDataBase out;
+            out.time_of_flight = std::move(x);
+            out.intensity_meas = std::move(y);
+            out.intensity_meas_su = std::move(su);
+            return out;
+        };
+        const auto flat = [&data](double count, double dead) {
+            std::vector<double> x(200), y(200, count), su(200, 1.0);
+            std::iota(x.begin(), x.end(), 1000.0);
+            y[50] = dead;
+            su[50] = 0.0;
+            return data(x, y, su);
+        };
+        // Whether the function says that they follow, and the factor the scale and each background point then have.
+        const auto check = [](const edi::PdDataBase& held, const edi::PdDataBase& loaded, bool follows) {
             auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project",
                                              edi::ProjectLoadMode::Construction);
             auto& experiment = *project.experiments.front();
-            const double before = experiment.linked_structures.front()->scale.value.get();
-            experiment.data = data(loaded, loaded_dead);
-            const bool changed = edi::follow_intensity_unit(experiment, data(held, held_dead));
-            const double after = experiment.linked_structures.front()->scale.value.get();
-            return changed && after == before / 1000.0;
+            const auto values = [&experiment] {
+                std::vector<double> all{experiment.linked_structures.front()->scale.value.get()};
+                for (const auto& point : experiment.background) all.push_back(point->intensity.value.get());
+                for (const auto& term : experiment.background_terms) all.push_back(term->coef.value.get());
+                return all;
+            };
+            std::vector<double> expected = values();
+            QVERIFY(expected.size() > 1);
+            for (double& value : expected) value /= follows ? 1000.0 : 1.0;
+            experiment.data = loaded;
+            QCOMPARE(edi::follow_intensity_unit(experiment, held), follows);
+            QCOMPARE(values(), expected);
         };
-        QVERIFY(follows(2000, 2, 2000, 2));
-        QVERIFY(follows(2000, 2, 2000, 4.0e5));
-        QVERIFY(!follows(2, 2, 2, 2));
-        QVERIFY(!follows(2, 2, 4.0e5, 2));
+        check(flat(2000, 2000), flat(2, 2), true);
+        check(flat(2000, 2000), flat(2, 4.0e5), true);
+        check(flat(2, 2), flat(2, 2), false);
+        check(flat(2, 4.0e5), flat(2, 2), false);
+        // A strong peak before a long hole: without the hole's points the area would run from the peak across it.
+        std::vector<double> x(2021), y(2021, 1.0), su(2021, 1.0);
+        std::iota(x.begin(), x.end(), 9990.0);
+        y[10] = 10000.0;
+        const edi::PdDataBase whole = data(x, y, su);
+        std::fill(su.begin() + 11, su.begin() + 2010, 0.0);
+        check(data(x, y, su), whole, false);
     }
 
    private:
