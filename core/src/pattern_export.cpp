@@ -599,7 +599,8 @@ void write_pattern_file(const std::string& root, const std::string& folder, cons
     }
 }
 
-FittedPatternFiles::FittedPatternFiles(const Project& scan, std::string root) : root_(std::move(root)) {
+FittedPatternFiles::FittedPatternFiles(const Project& scan, std::string root, bool save)
+    : root_(std::move(root)), save_(save) {
     const ScanDatasets listing = scan_datasets(scan);
     experiment_names_ = experiment_names(scan, listing);
     names_ = pattern_file_names(listing.files, experiment_names_);
@@ -624,12 +625,10 @@ void FittedPatternFiles::fitted(std::vector<PatternSource> patterns) { patterns_
 
 void FittedPatternFiles::ended(const std::string& dataset, bool not_physical) {
     const std::vector<PatternSource> patterns = std::exchange(patterns_, {});
-    const auto place = places_.find(dataset);
-    // A dataset the scan no longer lists, one of its files gone: an earlier fit may have saved it.
-    const std::vector<std::string> names =
-        place != places_.end() ? names_[place->second] : names_of_unlisted(dataset);
+    if (!save_ || patterns.empty()) return;  // not saved, or the dataset could not be fitted
+    const std::vector<std::string> names = names_of(dataset);
     std::vector<std::string> texts;
-    bool refused = patterns.empty();  // the dataset could not be fitted: an earlier fit's files are not this one's
+    bool refused = false;
     for (std::size_t e = 0; e < names.size() && e < patterns.size() && e < axes_.size(); ++e) {
         try {
             if (not_physical && patterns[e].calc) throw NotPhysicalPattern(kFitNotPhysical);
@@ -641,14 +640,13 @@ void FittedPatternFiles::ended(const std::string& dataset, bool not_physical) {
         }
     }
     // The dataset's files go together: beside a refused one, the others would look like the whole dataset.
-    if (refused) {
-        for (const std::string& name : names) remove(name);
-        return;
-    }
+    if (refused) return;
     for (std::size_t e = 0; e < texts.size(); ++e) write(names[e], texts[e]);
 }
 
-std::vector<std::string> FittedPatternFiles::names_of_unlisted(const std::string& dataset) const {
+std::vector<std::string> FittedPatternFiles::names_of(const std::string& dataset) const {
+    if (const auto place = places_.find(dataset); place != places_.end()) return names_[place->second];
+    // A dataset the scan no longer lists, one of its files gone: an earlier fit may have saved it.
     std::vector<std::string> names = pattern_file_names({dataset}, experiment_names_).front();
     std::erase_if(names, [this](const std::string& name) {  // a listed dataset's file is not this one's
         return std::any_of(names_.begin(), names_.end(), [&name](const std::vector<std::string>& listed) {
@@ -658,20 +656,27 @@ std::vector<std::string> FittedPatternFiles::names_of_unlisted(const std::string
     return names;
 }
 
-void FittedPatternFiles::remove(const std::string& name) {
-    // What an earlier fit saved under the name, by the same writer; the new file would have replaced it.
-    const fs::path file = fs::path(root_) / kPatternsFolder / name;
+bool FittedPatternFiles::any(const std::string& root) {
     std::error_code error;
-    const fs::file_status there = fs::symlink_status(file, error);
-    try {
-        // No status at all is not a missing file: a folder that cannot be read may still hold it.
-        if (there.type() == fs::file_type::none) throw std::invalid_argument(error.message());
-        if (fs::is_directory(there)) throw std::invalid_argument("it is a folder");
-        if (fs::exists(there)) crysta::output::remove_file(root_, file.string());
-    } catch (const std::exception& refusal) {
-        if (problem_.empty()) problem_ = name + " of an earlier fit could not be removed: " + refusal.what();
+    return fs::symlink_status(fs::path(root) / kPatternsFolder, error).type() != fs::file_type::not_found;
+}
+
+std::string FittedPatternFiles::starting(const std::string& dataset) const {
+    for (const std::string& name : names_of(dataset)) {
+        const fs::path file = fs::path(root_) / kPatternsFolder / name;
+        std::error_code error;
+        const fs::file_status there = fs::symlink_status(file, error);
+        try {
+            // No status at all is not a missing file: a folder that cannot be read may still hold it.
+            if (there.type() == fs::file_type::none) throw std::invalid_argument(error.message());
+            if (fs::is_directory(there)) throw std::invalid_argument("it is a folder");
+            if (fs::exists(there)) crysta::output::remove_file(root_, file.string());
+        } catch (const std::exception& refusal) {
+            return dataset + " was not fitted: " + std::string(kPatternsFolder) + "/" + name +
+                   " of an earlier fit could not be removed: " + refusal.what();
+        }
     }
-    written_.erase(name);
+    return {};
 }
 
 std::string FittedPatternFiles::problem() const {
