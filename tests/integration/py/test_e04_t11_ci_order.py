@@ -219,11 +219,16 @@ def test_pages_visibility_and_webapp_default_retention_follow_the_public_profile
     if public_profile(jobs):
         assert uploads[0]['uses'] == STORE_ACTION, 'The CI webapp uses the checked upload'
         store = yaml.safe_load((ROOT / STORE_ACTION / 'action.yml').read_text())
-        upload = next(
+        uploads = [
             step
             for step in store['runs']['steps']
-            if step.get('uses') == 'actions/upload-artifact@v4'
-        )
+            if step.get('uses', '').partition('@')[0] == 'actions/upload-artifact'
+        ]
+        assert len(uploads) == 1, 'The checked store delegates artifact retention to one upload'
+        (upload,) = uploads
+        assert (
+            upload['uses'] == 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02'
+        ), 'The checked store uses the exact reviewed upload commit'
         assert (
             str(store['inputs']['retention-days']['default']) == '0'
             and upload['with']['retention-days'] == '${{ inputs.retention-days }}'
