@@ -4292,13 +4292,9 @@ void ApplicationInfo::editorEscape(EditorKind kind, const QJSValue& event) const
     // Cancel before the base control's ordinary focus-loss completion can commit.
     if (editorOriginal(f, life, consentNull(), owner)) panelUsageContextWrite(f, "focus", QJSValue(false));
 }
-void ApplicationInfo::editorCommit(EditorKind kind) const {
-    const auto f = panelUsageEngine(this);
-    const auto shape = editorShape(kind);
-    if (!editorNull(f, "commitInProgress") || editorFlag(f, "inputMethodComposing")
-        || (shape.locked && editorFlag(f, "locked")) || !panelUsageReady(f)) return;
-    if (editorFlag(f, "assistantEditing")) { panelUsageGlobalCall(f, "cancelAssistantEdit", {}); return; }
-    if (editorNull(f, "draft") && !editorFlag(f, "assistantCommitReady")) return;
+namespace {
+// Whether the draft belongs to another row, parameter or project than the one shown, or there is no draft at all.
+bool editorDraftStale(const PanelUsageFrame& f, const EditorShape& shape) {
     bool stale = editorNull(f, "draft");
     if (!stale) {
         const auto owner = panelUsageRead(f, editorGet(f, "draft"), "owner");
@@ -4308,7 +4304,17 @@ void ApplicationInfo::editorCommit(EditorKind kind) const {
         const auto item = panelUsageRead(f, editorGet(f, "draft"), "item");
         stale = !assistantSameName(f, item, "item") || editorNull(f, "item");
     }
-    if (stale) {
+    return stale;
+}
+} // namespace
+void ApplicationInfo::editorCommit(EditorKind kind) const {
+    const auto f = panelUsageEngine(this);
+    const auto shape = editorShape(kind);
+    if (!editorNull(f, "commitInProgress") || editorFlag(f, "inputMethodComposing")
+        || (shape.locked && editorFlag(f, "locked")) || !panelUsageReady(f)) return;
+    if (editorFlag(f, "assistantEditing")) { panelUsageGlobalCall(f, "cancelAssistantEdit", {}); return; }
+    if (editorNull(f, "draft") && !editorFlag(f, "assistantCommitReady")) return;
+    if (editorDraftStale(f, shape)) {
         const auto text = editorText(f, shape, shape.parameter
             ? "This draft no longer belongs to the displayed parameter. Escape cancels it."
             : "This draft belongs to a different row or project. Escape cancels it.");
