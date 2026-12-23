@@ -1585,43 +1585,44 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         if (type != "message") refuse("invalid_argument", "Unknown user command");
         return user_message(command);
     }
+    Reply provider_connection(const J& event) {
+        shape(event, {"schema", "type", "connection_id", "status", "capabilities"});
+        const auto state = string(event, "status");
+        if (state != "ready" && state != "disconnected" && state != "expired") refuse("invalid_argument", "Invalid connection status");
+        bounded(event.at("capabilities"), Limits::http_json_bytes, Limits::models);
+        std::set<std::string> model_ids;
+        for (const auto& item : event.at("capabilities").array("capabilities")) {
+            shape(item, {"id", "display_name", "efforts", "attachment_types"}); string(item, "id"); string(item, "display_name");
+            if (!model_ids.insert(string(item, "id")).second) refuse("invalid_argument", "Duplicate model ID");
+            bounded(item.at("efforts"), Limits::http_json_bytes, Limits::model_options);
+            bounded(item.at("attachment_types"), Limits::http_json_bytes, Limits::model_options);
+            const auto mapped = openai_efforts(string(item, "id"));
+            if (mapped.array("efforts").empty()) refuse("invalid_argument", "Model has no reviewed capability mapping");
+            for (const J& option : item.at("efforts").array("efforts")) {
+                const auto& tag = option.string("effort");
+                if (!effort_tag(tag)) refuse("invalid_argument", "Unsupported reasoning effort tag");
+                if (!mapped.array("efforts").empty() && std::none_of(mapped.array("efforts").begin(), mapped.array("efforts").end(), [&](const J& x) { return x.string("effort") == tag; }))
+                    refuse("invalid_argument", "Unsupported model effort combination");
+            }
+            for (const J& attachment : item.at("attachment_types").array("attachment_types")) attachment.string("attachment type");
+        }
+        // Validate by reference: copying a valid new identity is itself
+        // fallible and must not precede mandatory old-scope retirement.
+        const auto& next = event.at("connection_id").string("connection_id");
+        if (next.empty()) refuse("invalid_argument", "connection_id is empty");
+        if (next.size() > Limits::id_bytes) refuse("resource_exhausted", "Assistant identifier exceeds limit");
+        if (next != connection || state != "ready") reset_conversation();
+        auto next_connection = next;
+        auto next_capabilities = event.at("capabilities");
+        connection = std::move(next_connection); capabilities = std::move(next_capabilities);
+        ready = state == "ready";
+        if (!status(ready ? "idle" : "disconnected")) return output_refusal();
+        return success();
+    }
     Reply provider(const J& event) {
         output_failure = OutputFailure::none;
         envelope(event); const auto type = string(event, "type");
-        if (type == "connection") {
-            shape(event, {"schema", "type", "connection_id", "status", "capabilities"});
-            const auto state = string(event, "status");
-            if (state != "ready" && state != "disconnected" && state != "expired") refuse("invalid_argument", "Invalid connection status");
-            bounded(event.at("capabilities"), Limits::http_json_bytes, Limits::models);
-            std::set<std::string> model_ids;
-            for (const auto& item : event.at("capabilities").array("capabilities")) {
-                shape(item, {"id", "display_name", "efforts", "attachment_types"}); string(item, "id"); string(item, "display_name");
-                if (!model_ids.insert(string(item, "id")).second) refuse("invalid_argument", "Duplicate model ID");
-                bounded(item.at("efforts"), Limits::http_json_bytes, Limits::model_options);
-                bounded(item.at("attachment_types"), Limits::http_json_bytes, Limits::model_options);
-                const auto mapped = openai_efforts(string(item, "id"));
-                if (mapped.array("efforts").empty()) refuse("invalid_argument", "Model has no reviewed capability mapping");
-                for (const J& option : item.at("efforts").array("efforts")) {
-                    const auto& tag = option.string("effort");
-                    if (!effort_tag(tag)) refuse("invalid_argument", "Unsupported reasoning effort tag");
-                    if (!mapped.array("efforts").empty() && std::none_of(mapped.array("efforts").begin(), mapped.array("efforts").end(), [&](const J& x) { return x.string("effort") == tag; }))
-                        refuse("invalid_argument", "Unsupported model effort combination");
-                }
-                for (const J& attachment : item.at("attachment_types").array("attachment_types")) attachment.string("attachment type");
-            }
-            // Validate by reference: copying a valid new identity is itself
-            // fallible and must not precede mandatory old-scope retirement.
-            const auto& next = event.at("connection_id").string("connection_id");
-            if (next.empty()) refuse("invalid_argument", "connection_id is empty");
-            if (next.size() > Limits::id_bytes) refuse("resource_exhausted", "Assistant identifier exceeds limit");
-            if (next != connection || state != "ready") reset_conversation();
-            auto next_connection = next;
-            auto next_capabilities = event.at("capabilities");
-            connection = std::move(next_connection); capabilities = std::move(next_capabilities);
-            ready = state == "ready";
-            if (!status(ready ? "idle" : "disconnected")) return output_refusal();
-            return success();
-        }
+        if (type == "connection") return provider_connection(event);
         if (type != "text_delta" && type != "tool_call" && type != "turn_finished") refuse("invalid_argument", "Unknown provider event");
         if (type == "text_delta") shape(event, {"schema", "type", "connection_id", "turn_id", "request_id", "text"});
         else if (type == "turn_finished") shape(event, {"schema", "type", "connection_id", "turn_id", "request_id", "status"}, {"message"});
