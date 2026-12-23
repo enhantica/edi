@@ -15910,6 +15910,28 @@ struct AssistantViewModel::State {
             }
         });
     }
+    void connect_server_requests(const QPointer<AssistantProvider>& originalTransport) {
+        QObject::connect(agent.get(), &AssistantProvider::serverRequest, &owner,
+            [this,originalTransport](const QJsonValue& id, const QString& method, const Object& params) {
+                const auto publication = file_projection();
+                const auto transportGeneration = originalTransport ? originalTransport->outputGeneration() : 0;
+                ServerRequestFailure diagnostic;
+                try {
+                    diagnostic.method = method == "item/tool/call" ? "TOOL_CALL"
+                        : method == "item/commandExecution/requestApproval" ? "COMMAND_APPROVAL"
+                        : method == "item/fileChange/requestApproval" ? "FILE_APPROVAL"
+                        : method == "item/tool/requestUserInput" ? "USER_INPUT" : "OTHER";
+                    generic_server_request(id, method, params, diagnostic);
+                    if (publication.input_current() && originalTransport && agent.get() == originalTransport.data()) {
+                        generic_release_settled();
+
+                    }
+                }
+                catch (...) {
+                    generic_request_failed(id, method, params, diagnostic, publication, originalTransport, transportGeneration);
+                }
+            });
+    }
     void generic_initialize() {
         generic_stop_returned_card_text = false;  // a new connection carries no earlier Stop's notice
         generic_card_text_notice = false;  // nor another account's returned card text
@@ -15934,26 +15956,7 @@ struct AssistantViewModel::State {
         connect_transport_end(originalTransport);
         connect_responses(originalTransport);
         connect_events(originalTransport);
-        QObject::connect(agent.get(), &AssistantProvider::serverRequest, &owner,
-            [this,originalTransport](const QJsonValue& id, const QString& method, const Object& params) {
-                const auto publication = file_projection();
-                const auto transportGeneration = originalTransport ? originalTransport->outputGeneration() : 0;
-                ServerRequestFailure diagnostic;
-                try {
-                    diagnostic.method = method == "item/tool/call" ? "TOOL_CALL"
-                        : method == "item/commandExecution/requestApproval" ? "COMMAND_APPROVAL"
-                        : method == "item/fileChange/requestApproval" ? "FILE_APPROVAL"
-                        : method == "item/tool/requestUserInput" ? "USER_INPUT" : "OTHER";
-                    generic_server_request(id, method, params, diagnostic);
-                    if (publication.input_current() && originalTransport && agent.get() == originalTransport.data()) {
-                        generic_release_settled();
-
-                    }
-                }
-                catch (...) {
-                    generic_request_failed(id, method, params, diagnostic, publication, originalTransport, transportGeneration);
-                }
-            });
+        connect_server_requests(originalTransport);
     }
     void generic_sign_in(std::shared_ptr<DisclosureScope> approval, FileProjection& projection) {
         if (project && project->fit()->running()) throw std::runtime_error("Finish the active manual fit first");
