@@ -133,6 +133,33 @@ TestCase {
         }
     }
 
+    function test_scan_templates_ignore_project_fit() {
+        for (const input of inputs.projectFitTemplates) {
+            Session.closeProject();
+            open(input.location);
+            const project = Session.project;
+            verify(project.scan, "The production app presents the newly declared scan");
+            const datasets = Probe.rows(project.datasets);
+            compare(datasets.length, 2, "Both real datasets appear in the experiment selector");
+            const template = datasets.find(row => row.isTemplate);
+            verify(template, "The selected template has a selector row of its own");
+            compare(template.name, input.template, "The app lists the requested start dataset");
+            for (const dataset of datasets) {
+                verify(!dataset.fitted, "No dataset has had a fit run: " + dataset.name);
+                compare(dataset.fitOutcome, "", "The project fit does not badge " + dataset.name);
+            }
+
+            const evolution = project.evolution;
+            evolution.xMode = 1;
+            const parameters = Probe.rows(evolution.parameters);
+            const background = parameters.findIndex(row => /background.*intensity/.test(row.name));
+            verify(background >= 0, "Evolution offers the background parameter of the ordinary fit");
+            evolution.currentParameter = background;
+            verify(!evolution.fitted, "Evolution has no fitted dataset under the new scan");
+            compare(evolution.count, 0, "The ordinary fitted value is not plotted at the template");
+        }
+    }
+
     function test_selector_and_saved_series_owners() {
         const input = inputs.readers;
         open(input.banks);
