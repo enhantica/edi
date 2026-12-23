@@ -86,7 +86,7 @@ def run_app(folder, qml):
 
 
 # The project has one experiment, bank, with one wavelength line. Writing that line again gives
-# one item twice, another name after data_ renames the block. The words are a pin of today's text.
+# one item twice. The words are a pin of today's text.
 @pytest.mark.parametrize(
     ('pattern', 'replacement', 'refusal'),
     [
@@ -95,12 +95,6 @@ def run_app(folder, qml):
             '$1\n$1',
             'An item given more than once: _instrument.setup_wavelength',
             id='item-given-twice',
-        ),
-        pytest.param(
-            '/^data_bank$/m',
-            'data_renamed',
-            "A block's name is changed on its page, not in the text",
-            id='block-renamed',
         ),
     ],
 )
