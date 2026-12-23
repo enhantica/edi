@@ -11840,6 +11840,19 @@ struct AssistantViewModel::State {
             {"nonpositive", static_cast<double>(candidate.nonpositive)}, {"duplicates", static_cast<double>(candidate.duplicates)},
             {"reordered", static_cast<double>(candidate.reordered)}, {"derived_sigma", static_cast<double>(candidate.derived_sigma)}};
     }
+    template<class Scope>
+    void native_creation_settle(const Scope& completion_scope) {
+        if (!completion_scope()) return;
+        native_complete_discard();
+        if (!completion_scope()) return;
+        try {
+            generic_settle_revoke();
+            if (!completion_scope()) return;
+            generic_advance_clear();
+            if (!completion_scope()) return;
+            notify();
+        } catch (...) { if (completion_scope()) native_fence(); }
+    }
     void native_creation_finished(const std::shared_ptr<NativeCreation>& creation) noexcept {
         if (!publishing || native_creation != creation) return; // Permanently retired owner, never a replacement's action.
         const QPointer<AssistantViewModel> receiver(&owner);
@@ -11983,16 +11996,7 @@ struct AssistantViewModel::State {
                 else native_finish(false, {{"status", "refused"}, {"adopted", false}, {"message", "The native input recipe or created-project attachment could not be completed; the original project was preserved."}});
             }
         }
-        if (!completion_scope()) return;
-        native_complete_discard();
-        if (!completion_scope()) return;
-        try {
-            generic_settle_revoke();
-            if (!completion_scope()) return;
-            generic_advance_clear();
-            if (!completion_scope()) return;
-            notify();
-        } catch (...) { if (completion_scope()) native_fence(); }
+        native_creation_settle(completion_scope);
     }
     bool native_save_current(const std::shared_ptr<NativeSave>& task) const {
         return task && task->receiver && task->receiver->state_.get()==this && native_save==task && !task->cancelled && task->project && project==task->project &&
