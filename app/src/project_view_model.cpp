@@ -9219,8 +9219,7 @@ ExperimentListModel::Dataset ProjectViewModel::datasetRow(int index) const {
                                   "fit_result.reduced_chi_square", results[static_cast<std::size_t>(index)].reduced_chi_square));
     }
     if (const edi::FitReading single = edi::start_dataset_fit(
-            scanTemplateOrModel(), files[static_cast<std::size_t>(index)], scan_session_->run().single_file,
-            dataset.is_template);
+            scanTemplateOrModel(), files[static_cast<std::size_t>(index)], scan_session_->run().single_file);
         single.held()) {
         dataset.outcome = recorded_outcome(single);
     }

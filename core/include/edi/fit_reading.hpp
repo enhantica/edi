@@ -61,11 +61,10 @@ FitReading recorded_share(const Project& project, std::size_t index);
 FitReading experiment_fit(const Project& project, std::size_t index);
 
 /// The recorded fit as one of the scan's dataset `file`, whose values `scan` holds: nothing unless the
-/// record says that it is of the project's own values. They are those of `single_file`, the dataset
-/// the last single fit measured by the scan's run record, or without one of the start file
-/// (`is_start`).
+/// record says that it is of the project's own values and the scan's run record names `file` as the
+/// dataset that fit measured (`single_file`). A fit that names no dataset is the project's only.
 FitReading start_dataset_fit(const Project& scan, const std::string& file,
-                             const std::string& single_file, bool is_start);
+                             const std::string& single_file);
 
 /// How much an ending weighs when several fits give one: a negative surface roughness factor most,
 /// then any other failure, then a success. The fit pools its experiments by it too.

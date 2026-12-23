@@ -130,9 +130,9 @@ FitReading recorded_share(const Project& project, std::size_t index) {
 }
 
 FitReading start_dataset_fit(const Project& scan, const std::string& file,
-                             const std::string& single_file, bool is_start) {
+                             const std::string& single_file) {
     if (of_record(scan.fit_result) != FitReading::Of::own_values) return {};
-    if (single_file.empty() ? !is_start : file != single_file) return {};
+    if (single_file.empty() || file != single_file) return {};
     return whole(scan.fit_result, FitReading::Of::own_values);
 }
 
