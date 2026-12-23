@@ -60,13 +60,15 @@ def step_rows(actor, *, open_row=None):
 
 def check_pdf_handover(actor, settled, root):
     wire = [json.loads(line) for line in actor.trace.read_text().splitlines()]
-    instructions = next(
-        row['params']['developerInstructions']
-        for row in wire
-        if row.get('method') == 'thread/start'
-    )
-    assert re.search(r'attachment/header portions first', instructions, re.IGNORECASE), (
-        'The actual provider instructions put reading the attachment header ahead of asking'
+    thread = next(row['params'] for row in wire if row.get('method') == 'thread/start')
+    assert re.search(
+        r'attachment/header portions first.*'
+        r'Ask about file interpretation only after a real load failure',
+        thread['baseInstructions'],
+        re.IGNORECASE,
+    ), 'The actual provider instructions put reading the attachment header ahead of asking'
+    assert 'Do every part of the request that can be done' in thread['developerInstructions'], (
+        'The delivered project-assistance skill tells the provider to finish the available work'
     )
     assert PDF_HANDOVER in json.dumps(settled['ui']['messages'], ensure_ascii=False), (
         'The transcript preserves the scripted report of completed work and the exact PDF controls'
