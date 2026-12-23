@@ -4344,6 +4344,35 @@ void read_data_file_comment(const PCR& pcr, Pattern& pattern, std::size_t job_he
     }
 }
 
+// The resolution file (Res) of every pattern that has one.
+void read_resolution_files(const PCR& pcr, std::vector<Pattern>& patterns, std::size_t job_line,
+                           std::size_t output_header) {
+    auto resolution_row = job_line;
+    for (auto& pattern : patterns) {
+        if (pattern.resolution_format == 0) {
+            continue;
+        }
+        const auto header = pcr.require("resolution file", resolution_row + 1, output_header);
+        resolution_row = pcr.next(header + 1, output_header);
+        if (!pattern.enabled) {
+            continue;
+        }
+        const int res = pattern.resolution_format;
+        // Res=6 is FullProf's crossover, read with its own pcr profile (Npr 10).
+        if (pattern.tof() ? (pattern.profile == 9 && res == 5) || (pattern.profile == 10 && res == 6)
+                          : cw_resolution_file(pattern)) {
+            pattern.resolution = read_irf(resolution_path(pcr, resolution_row).string(), res);
+            if (pattern.resolution->banks.size() != 1) {
+                pcr.fail("The FullProf resolution file " + pattern.resolution->name + " holds " +
+                             std::to_string(pattern.resolution->banks.size()) + " banks; EDI reads a one-bank file here",
+                         resolution_row);
+            }
+        } else {
+            pcr.fail("Unsupported FullProf resolution model Res=" + std::to_string(pattern.resolution_format), header);
+        }
+    }
+}
+
 std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std::size_t>& phases,
                                          bool multi, bool integrated,
                                          Project& project, Refinement& refine) {
@@ -4380,30 +4409,7 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
         resolve_pattern_profiles(pcr, phases, patterns, false);
     }
 
-    auto resolution_row = job_line;
-    for (auto& pattern : patterns) {
-        if (pattern.resolution_format == 0) {
-            continue;
-        }
-        const auto header = pcr.require("resolution file", resolution_row + 1, output_header);
-        resolution_row = pcr.next(header + 1, output_header);
-        if (!pattern.enabled) {
-            continue;
-        }
-        const int res = pattern.resolution_format;
-        // Res=6 is FullProf's crossover, read with its own pcr profile (Npr 10).
-        if (pattern.tof() ? (pattern.profile == 9 && res == 5) || (pattern.profile == 10 && res == 6)
-                          : cw_resolution_file(pattern)) {
-            pattern.resolution = read_irf(resolution_path(pcr, resolution_row).string(), res);
-            if (pattern.resolution->banks.size() != 1) {
-                pcr.fail("The FullProf resolution file " + pattern.resolution->name + " holds " +
-                             std::to_string(pattern.resolution->banks.size()) + " banks; EDI reads a one-bank file here",
-                         resolution_row);
-            }
-        } else {
-            pcr.fail("Unsupported FullProf resolution model Res=" + std::to_string(pattern.resolution_format), header);
-        }
-    }
+    read_resolution_files(pcr, patterns, job_line, output_header);
 
     auto source_range = ncy;
     auto setup = output_line;
