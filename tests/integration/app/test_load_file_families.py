@@ -17,6 +17,10 @@ def prepare_inputs(mailbox):
     write_pattern(
         files, 'values.xye', ''.join(' '.join(map(str, row)) + '\n' for row in text_rows)
     )
+    low_angle_rows = [[1.5, 37, 1.25], [2.75, 43, 2.5], [4.125, 29, 1.5]]
+    write_pattern(
+        files, 'low-angle.xye', ''.join(' '.join(map(str, row)) + '\n' for row in low_angle_rows)
+    )
 
     shutil.copyfile(files / 'values.xye', files / 'second.xye')
     write_pattern(files, 'corrupt.xye', 'This file contains no observations.\n')
@@ -52,16 +56,17 @@ def prepare_inputs(mailbox):
     maud = ROOT / 'tests/fixtures/maud_asymmetry/default.par'
     for name in ('beam.par', 'maud.cif'):
         shutil.copyfile(maud, files / name)
-    write_pattern(
-        files,
-        'beam.prm',
-        'INS   BANK  1\n'
-        'INS   HTYPE   PNCR\n'
-        f'INS  1 ICONS{1.01:10.4f}{0.0:10.4f}{0.0:10.4f}\n'
-        'INS  1PRCF      2    5   0.001000\n'
-        'INS  1PRCF 1   120.0   10.0   280.0    1.4\n'
-        'INS  1PRCF 2     2.0\n',
-    )
+    for name, zero in [('beam.prm', 0.0), ('offset.prm', 500.0)]:
+        write_pattern(
+            files,
+            name,
+            'INS   BANK  1\n'
+            'INS   HTYPE   PNCR\n'
+            f'INS  1 ICONS{1.01:10.4f}{0.0:10.4f}{zero:10.4f}\n'
+            'INS  1PRCF      2    5   0.001000\n'
+            'INS  1PRCF 1   120.0   10.0   280.0    1.4\n'
+            'INS  1PRCF 2     2.0\n',
+        )
     write_pattern(
         files,
         'beam.cif',
@@ -94,6 +99,7 @@ def prepare_inputs(mailbox):
         'paths': {file.name: file.as_uri() for file in files.iterdir()},
         'rows': {
             'text': text_rows,
+            'lowAngle': low_angle_rows,
             'gsas': CENTRED,
             'nexus': [[10.04, 100, 10], [10.21, 400, 20]],
         },
@@ -202,10 +208,19 @@ def test_create_draft_default_layout_and_simulation(load_file_host):
     load_file_host.check('draft_defaults')
 
 
-@pytest.mark.parametrize('action', ['cwl-create', 'tof-cancel'])
+@pytest.mark.parametrize('action', ['cwl-create', 'tof-cancel', 'cwl-cancel-clean'])
 def test_create_draft_files_are_one_transaction(load_file_host, action):
     load_file_host.check('draft_files', action)
 
 
 def test_create_draft_refused_instrument_preserves_data(load_file_host):
     load_file_host.check('draft_instrument_refusal')
+
+
+@pytest.mark.parametrize('first', ['instrument', 'data'])
+def test_create_draft_calculation_refuses_only_the_second_file(load_file_host, first):
+    load_file_host.check('draft_calculation_refusal', first)
+
+
+def test_closing_create_draft_cancels_an_outstanding_file_choice(load_file_host):
+    load_file_host.check('draft_interrupted')

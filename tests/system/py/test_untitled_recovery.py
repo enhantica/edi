@@ -164,3 +164,24 @@ def test_recovery_waits_through_the_pause_in_a_shown_fit(
     assert recovered and recovered == expected, (
         f'{storage} recovery must preserve settled fit values and Free flags at file precision'
     )
+
+
+@pytest.mark.parametrize('storage', ['desktop', 'browser'])
+def test_recovery_omits_the_cancelled_create_experiment(
+    source_qualified_observer, tmp_path, monkeypatch, storage
+):
+    monkeypatch.setenv('XDG_CONFIG_HOME', str(tmp_path / 'config'))
+    monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path / 'data'))
+    monkeypatch.setenv('XDG_CACHE_HOME', str(tmp_path / 'cache'))
+    (result,) = transactions.observe(
+        source_qualified_observer, f'draft-recovery/{storage}', tmp_path
+    )
+    assert result['chooserWrites'] == result['draftWrites'] == 0, (
+        f'{storage} recovery must leave the saved copy alone while Create owns the project'
+    )
+    assert result['cancelledWrites'] == 1 and not result['manualSave'], (
+        'An open draft refuses manual Save, and cancelling lets ordinary recovery resume'
+    )
+    assert result['names'] == ['bank'] and result['title'] == 'Work before Create', (
+        'Reopening recovery keeps the authored edit and only the original experiment'
+    )

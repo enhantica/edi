@@ -114,6 +114,31 @@ def observe(observer, group, tmp_path, source=None):
     return rows
 
 
+def test_repeated_save_keeps_the_order_declared_in_the_project_record(observer, tmp_path):
+    source = tmp_path / 'ordered'
+    shutil.copytree(ROOT / 'tests/fixtures/loop_parameter_ids/line-segment', source)
+    experiment = source / 'experiments/bank.edi'
+    original = experiment.read_text(encoding='utf-8')
+    experiment.unlink()
+    order = ['zeta', 'alpha']
+    for name in order:
+        (source / f'experiments/{name}.edi').write_text(
+            original.replace('data_bank\n', f'data_{name}\n', 1), encoding='utf-8'
+        )
+    record = source / 'project.edi'
+    with record.open('a', encoding='utf-8') as stream:
+        stream.write('\nloop_\n_project_experiment.id\nzeta\nalpha\n')
+
+    (result,) = observe(observer, 'save-experiment-order', tmp_path, source=source)
+    assert result['saves'] == [
+        {'names': order, 'title': 'First write', 'orderLoops': 1},
+        {'names': order, 'title': 'Second write', 'orderLoops': 1},
+    ], 'Each Save must publish its own title and a single order loop for the same two experiments'
+    assert result['reopenedNames'] == order, (
+        'Reopening must keep project-record order even when the file names sort the other way'
+    )
+
+
 def test_newest_open_recent_or_recovery_intent_wins_in_both_completion_orders(observer, tmp_path):
     rows = observe(observer, 'overlap', tmp_path)
     assert len(rows) == 18, (

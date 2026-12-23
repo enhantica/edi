@@ -268,6 +268,8 @@
 # Collected tests: 352360; with a reported duration: 118045
 # Module-scoped fixture costs recorded: 269
 #
+# New Create experiment and ordered Save cases await CI.
+#
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
 # the contract it is actually governed by, not a number that governs nothing.
@@ -281,12 +283,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352441
+# inventory_python = 352448
 # inventory_cpp = 259
 # inventory_measured = 223611
-# inventory_unmeasured = 129089
+# inventory_unmeasured = 129096
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40426
+# inventory_pr_python = 40432
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -857,10 +859,14 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_linux_number_format.py:
 UNMEASURED:failed-in-this-run	tests/integration/app/test_linux_number_format.py::test_native_number_and_date_formats[nio_magnetic_bragg_peak-german]
 0.000	tests/integration/app/test_linux_number_format.py::test_native_number_and_date_formats[report_and_table_use_decimal_point-english]
 0.000	tests/integration/app/test_linux_number_format.py::test_native_number_and_date_formats[report_and_table_use_decimal_point-german]
+UNMEASURED:awaiting-ci	tests/integration/app/test_load_file_families.py::test_closing_create_draft_cancels_an_outstanding_file_choice
+UNMEASURED:awaiting-ci	tests/integration/app/test_load_file_families.py::test_create_draft_calculation_refuses_only_the_second_file[data]
+UNMEASURED:awaiting-ci	tests/integration/app/test_load_file_families.py::test_create_draft_calculation_refuses_only_the_second_file[instrument]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_load_file_families.py::test_create_draft_default_layout_and_simulation
-UNMEASURED:failed-in-this-run	tests/integration/app/test_load_file_families.py::test_create_draft_files_are_one_transaction[cwl-create]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_load_file_families.py::test_create_draft_files_are_one_transaction[tof-cancel]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_load_file_families.py::test_create_draft_refused_instrument_preserves_data
+UNMEASURED:awaiting-ci	tests/integration/app/test_load_file_families.py::test_create_draft_files_are_one_transaction[cwl-cancel-clean]
+UNMEASURED:awaiting-ci	tests/integration/app/test_load_file_families.py::test_create_draft_files_are_one_transaction[cwl-create]
+UNMEASURED:awaiting-ci	tests/integration/app/test_load_file_families.py::test_create_draft_files_are_one_transaction[tof-cancel]
+UNMEASURED:awaiting-ci	tests/integration/app/test_load_file_families.py::test_create_draft_refused_instrument_preserves_data
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_datasets_add_opens_the_shared_measured_menu
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[cif]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[foreign-instrument-suffix]
@@ -342315,6 +342321,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-as-folder-dirty]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-save-zip-clean]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-save-zip-dirty]
+UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_repeated_save_keeps_the_order_declared_in_the_project_record
 0.970	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-experiments-NotAllowedError]
 0.820	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-experiments-UnknownError]
 0.770	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-structures-NotAllowedError]
@@ -348658,6 +348665,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::t
 UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_desktop_offer_requires_the_lock_and_recovers_after_a_kill[discard]
 UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_desktop_offer_requires_the_lock_and_recovers_after_a_kill[open]
 UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_desktop_offer_requires_the_lock_and_recovers_after_a_kill[save]
+UNMEASURED:awaiting-ci	tests/system/py/test_untitled_recovery.py::test_recovery_omits_the_cancelled_create_experiment[browser]
+UNMEASURED:awaiting-ci	tests/system/py/test_untitled_recovery.py::test_recovery_omits_the_cancelled_create_experiment[desktop]
 UNMEASURED:awaiting-source-qualified-build	tests/system/py/test_untitled_recovery.py::test_recovery_waits_through_the_pause_in_a_shown_fit[browser]
 UNMEASURED:awaiting-source-qualified-build	tests/system/py/test_untitled_recovery.py::test_recovery_waits_through_the_pause_in_a_shown_fit[desktop]
 UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_untitled_edits_reach_autosave
