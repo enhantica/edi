@@ -4030,6 +4030,161 @@ private slots:
         QCOMPARE(typed, QString("phase.cell.length_b"));
         QCOMPARE(target->property("currentIndex").toInt(), 1);
     }
+    // One paced click from start to completion. The callback order is the contract of AssistantWidgetInput::Request:
+    // prepareCommit runs once, before the click, and finishCommit once after it. A file cue only shows the pointer.
+    // A target that is hidden or no longer current stops the sequence before any press. The causes pin today's output.
+    void widgetInputSequence_data() {
+        QTest::addColumn<QString>("fault");
+        for (const auto* fault : {"none", "cue", "prepare-refused", "hidden", "superseded"})
+            QTest::newRow(fault) << QString::fromLatin1(fault);
+    }
+    void widgetInputSequence() {
+        QFETCH(QString, fault);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            ApplicationWindow {
+                id: probeWindow
+                width: 800; height: 600; visible: true
+                property int clicks: 0
+                Button {
+                    objectName: "probe.button"
+                    x: 40; y: 40; width: 200; height: 40; text: "Probe"
+                    onClicked: probeWindow.clicks += 1
+                }
+            }
+        )", QUrl("qrc:/widget-input-sequence.qml"));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* target = root->findChild<QQuickItem*>("probe.button");
+        QVERIFY(target);
+        using Input = edi_app::AssistantWidgetInput;
+        Input input(*window);
+        int presses = 0, prepares = 0, finishes = 0, clicksAtPrepare = -1;
+        bool alive = true, done = false, delivered = false;
+        QString diagnostic;
+        auto cause = edi_app::ControlCause::None;
+        QObject::connect(&input, &Input::pointerPressed, &input, [&] { ++presses; });
+        Input::Request request;
+        request.kind = fault == QLatin1String("cue") ? Input::Kind::FileLoadCue : Input::Kind::Navigate;
+        request.target = target;
+        request.current = [&alive, target, window] { return alive && target->window() == window; };
+        request.restoreCurrent = request.current;
+        request.prepareCommit = [&] {
+            ++prepares;
+            clicksAtPrepare = root->property("clicks").toInt();
+            return fault != QLatin1String("prepare-refused");
+        };
+        request.finishCommit = [&] { ++finishes; };
+        request.completed = [&](bool ok, const QString& message, edi_app::ControlCause why) {
+            delivered = ok; diagnostic = message; cause = why; done = true;
+        };
+        input.start(std::move(request));
+        if (fault == QLatin1String("hidden")) target->setVisible(false);
+        if (fault == QLatin1String("superseded")) alive = false;
+        QVERIFY(QTest::qWaitFor([&] { return done; }, 5000));
+        QVERIFY(!input.active());
+        const int clicks = root->property("clicks").toInt();
+        if (fault == QLatin1String("none")) {
+            QVERIFY2(delivered, qPrintable(diagnostic));
+            QCOMPARE(cause, edi_app::ControlCause::None);
+            QCOMPARE(presses, 1); QCOMPARE(prepares, 1); QCOMPARE(clicksAtPrepare, 0);
+            QCOMPARE(finishes, 1); QCOMPARE(clicks, 1);
+        } else if (fault == QLatin1String("cue")) {
+            QVERIFY2(delivered, qPrintable(diagnostic));
+            QCOMPARE(presses, 1); QCOMPARE(prepares, 0); QCOMPARE(finishes, 0); QCOMPARE(clicks, 0);
+        } else if (fault == QLatin1String("prepare-refused")) {
+            // The press is out and the commit was begun, so finishCommit is still owed. Pins today's output.
+            QVERIFY(!delivered);
+            QCOMPARE(cause, edi_app::ControlCause::Commit);
+            QCOMPARE(presses, 1); QCOMPARE(prepares, 1); QCOMPARE(finishes, 1);
+        } else {
+            QVERIFY(!delivered);
+            QCOMPARE(cause, fault == QLatin1String("hidden") ? edi_app::ControlCause::Unavailable
+                                                             : edi_app::ControlCause::Superseded);
+            QCOMPARE(presses, 0); QCOMPARE(prepares, 0); QCOMPARE(finishes, 0); QCOMPARE(clicks, 0);
+        }
+    }
+    // A request that start() refuses leaves the helper idle: no serial is used and no completion is called. An
+    // identifier holds at most 256 characters, the box offers two options, and 0xD800 alone is half a surrogate pair.
+    // Which exception each refusal throws pins today's output.
+    void widgetInputStartRefusals() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import edi.app
+            ApplicationWindow {
+                width: 800; height: 600; visible: true
+                SearchableComboBox {
+                    objectName: "alias.parameter.0"
+                    searchThreshold: 0
+                    x: 40; y: 40; width: 500
+                    readonly property var names: ["phase.cell.length_a", "phase.cell.length_b"]
+                    model: ["cube a · phase.cell.length_a", "cube b · phase.cell.length_b"]
+                    currentIndex: 0
+                }
+            }
+        )", QUrl("qrc:/start-refusals.qml"));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* target = root->findChild<QQuickItem*>("alias.parameter.0");
+        QVERIFY(target);
+        using Input = edi_app::AssistantWidgetInput;
+        Input input(*window);
+        int completions = 0;
+        const auto make = [&](Input::Kind kind, const QString& value, int option = -1) {
+            Input::Request request;
+            request.kind = kind; request.target = target; request.option = option; request.value = value;
+            request.current = [target, window] { return target->window() == window; };
+            request.restoreCurrent = request.current;
+            request.prepareCommit = [] { return true; };
+            request.finishCommit = [] {};
+            request.completed = [&](bool, const QString&, edi_app::ControlCause) { ++completions; };
+            return request;
+        };
+        const auto refusal = [&](Input::Request request) {
+            try { input.start(std::move(request)); }
+            catch (const edi_app::ControlInputRefusal& refused) { return refused.cause; }
+            return edi_app::ControlCause::None;
+        };
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, input.start(make(Input::Kind::Value, QStringLiteral("1.5"))));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, input.start(make(Input::Kind::Text, QStringLiteral("abc"))));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, input.start(make(Input::Kind::StagedText, QString())));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, input.start(make(Input::Kind::ParameterFilter, QString())));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, input.start(make(Input::Kind::ParameterFilter, QString(257, QLatin1Char('a')))));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, input.start(make(Input::Kind::FormText, QStringLiteral("a\nb"))));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, input.start(make(Input::Kind::FormText, QString(1, QChar(0)))));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, input.start(make(Input::Kind::FormText, QString(1, QChar(0xD800)))));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, input.start(make(Input::Kind::Scroll, QString())));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, input.start(make(Input::Kind::Choose, QString(), 2)));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, input.start(make(Input::Kind::Choose, QString(), -1)));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, input.start(make(Input::Kind::SearchChoice, QString(), 1)));
+        QCOMPARE(refusal(make(Input::Kind::SearchChoice, QStringLiteral("phase.cell.length_a"), 1)), edi_app::ControlCause::Unavailable);
+        auto incomplete = make(Input::Kind::Navigate, QString());
+        incomplete.completed = nullptr;
+        QCOMPARE(refusal(std::move(incomplete)), edi_app::ControlCause::Unavailable);
+        auto cue = make(Input::Kind::Navigate, QString());
+        cue.visualOnlyDisabledTarget = true;
+        QCOMPARE(refusal(std::move(cue)), edi_app::ControlCause::Unavailable);
+        auto stale = make(Input::Kind::Navigate, QString());
+        stale.current = [] { return false; };
+        QCOMPARE(refusal(std::move(stale)), edi_app::ControlCause::Superseded);
+        QVERIFY(!input.active());
+        QCOMPARE(input.serial(), std::uint64_t{0});
+        QCOMPARE(completions, 0);
+    }
     void testModelDefaultsAndExplicitChoice() {
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
