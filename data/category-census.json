@@ -8395,6 +8395,11 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "FitResultBase::results_problem",
+      "type": "std::string",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "FitResultBase::pre_fit",
       "type": "IterationRecord",
       "not_storage": "a fit report"
@@ -9054,6 +9059,11 @@
       "member": "Project::single_fit_experiment",
       "type": "std::string",
       "category": "project"
+    },
+    {
+      "member": "Project::fitted_dataset",
+      "type": "std::string",
+      "not_storage": "the dataset a single fit is about to fit; its record names it"
     },
     {
       "member": "Project::shown_dataset",
