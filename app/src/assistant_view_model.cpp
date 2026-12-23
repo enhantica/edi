@@ -8867,16 +8867,9 @@ struct AssistantViewModel::State {
         if(!receiver || receiver->state_.get()!=this || !widget_owned(run))return;
         QTimer::singleShot(shown_settle_ms,&owner,std::move(next));
     }
-    void widget_relation_done(const std::shared_ptr<NativeWidget>& run, bool delivered, const QString& message) {
-        if (!widget_owned(run)) return;
-        const auto input = run->relation_input;
-        if (!input || !input->consumed || !input->outcome.applied) {
-            if(delivered)control_failure(run,ControlCause::Commit);
-            widget_refuse(run, message.isEmpty() ? QObject::tr("The original relation control refused its edit") : message); return;
-        }
-        ++run->completed_steps; run->step_counted = true;
-        if (native_call) native_call->may_have_written = true;
-        widget_sequence_retain(run);
+    // Whether the project holds what this step of the batch asked for; a finished alias is no longer a partial one.
+    static bool widget_relation_applied(const std::shared_ptr<NativeWidget>& run, const std::shared_ptr<ProjectViewModel::WidgetRelationInput>& input,
+                                        bool delivered) {
         bool actual = true;
         const auto& declaration = *run->project->assistantProject();
         const auto position = run->relation_base + run->relation_row;
@@ -8905,6 +8898,21 @@ struct AssistantViewModel::State {
         case Action::Kind::ConstraintEnabled: actual = position < static_cast<qsizetype>(edi::ActiveView(declaration).constraints().size()) && edi::ActiveView(declaration).constraints()[static_cast<std::size_t>(position)] == expected.row && edi::ActiveView(declaration).constraints()[static_cast<std::size_t>(position)]->enabled.get() == expected.enabled; break;
         default: actual = false;
         }
+        return actual;
+    }
+    void widget_relation_done(const std::shared_ptr<NativeWidget>& run, bool delivered, const QString& message) {
+        if (!widget_owned(run)) return;
+        const auto input = run->relation_input;
+        if (!input || !input->consumed || !input->outcome.applied) {
+            if(delivered)control_failure(run,ControlCause::Commit);
+            widget_refuse(run, message.isEmpty() ? QObject::tr("The original relation control refused its edit") : message); return;
+        }
+        ++run->completed_steps; run->step_counted = true;
+        if (native_call) native_call->may_have_written = true;
+        widget_sequence_retain(run);
+        const bool actual = widget_relation_applied(run, input, delivered);
+        const auto& expected = input->expected;
+        using Action = ProjectEditor::RelationAction;
         if (!delivered || !input->outcome.published || !actual) { if(delivered)control_failure(run,ControlCause::Commit); widget_refuse(run, widget_outcome_error); return; }
         if (native_call) native_refresh(*native_call);
         if (!widget_relation_current(run)) { if (widget_owned(run)) widget_refuse(run, widget_outcome_error); return; }
