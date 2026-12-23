@@ -7189,6 +7189,127 @@ void tighten_numbers(std::vector<double>& widths, const std::vector<bool>& numbe
     if (filler >= 0 && static_cast<std::size_t>(filler) < widths.size() && widths[static_cast<std::size_t>(filler)] > 0.5)
         widths[static_cast<std::size_t>(filler)] += std::max(0.0, room - used);
 }
+// A column's type: its own, or the table's default where it names none.
+QString tableColumnType(const QJSValue& types, const QString& fallback, std::size_t index) {
+    const auto type = types.property(static_cast<quint32>(index));
+    return type.isString() && !type.toString().isEmpty() ? type.toString() : fallback;
+}
+// Which columns are numbers, fitted or wider than an icon column; never the first, the row number.
+std::vector<bool> tableNumberColumns(const std::vector<double>& columns, double iconWidth, const QJSValue& types, const QString& fallback) {
+    const auto typeOf = [&](std::size_t index) { return tableColumnType(types, fallback, index); };
+    std::vector<bool> numberColumns(columns.size(), false);
+    for (std::size_t index = 1; index < columns.size(); ++index)
+        numberColumns[index] = (columns[index] == -1 || columns[index] > iconWidth) &&
+                               (typeOf(index) == QLatin1String("number") || typeOf(index) == QLatin1String("value") ||
+                                typeOf(index) == QLatin1String("uncertainty") || typeOf(index) == QLatin1String("displacement") ||
+                                typeOf(index) == QLatin1String("change"));
+    return numberColumns;
+}
+// A table whose parameter columns are reserved by kind narrows them together: one floor per kind, the widest of its
+// titles and the two-digit decimal, so a kind's columns stay equal and no title is cut; an empty column gives way as
+// a full one does (the owner's case 80, 2026-11-23: only Iso narrowed while empty components kept their room and
+// the row ran past the table).
+void tableKindFloors(const PanelUsageFrame& f, const std::vector<double>& columns, const std::vector<bool>& numberColumns, double leastNumber,
+                     const QJSValue& types, const QString& fallback, std::vector<double>& numberFloors) {
+    const auto typeOf = [&](std::size_t index) { return tableColumnType(types, fallback, index); };
+    if (panelUsageTruth(panelUsageContextRead(f, "kindFloors"))) {
+        const auto headings = tableNumbers(panelUsageContextRead(f, "kindHeadings"));
+        QHash<QString, double> kindFloor;
+        for (std::size_t index = 1; index < columns.size(); ++index) {
+            const QString kind = typeOf(index);
+            if (!numberColumns[index] || (kind != QLatin1String("value") && kind != QLatin1String("uncertainty") && kind != QLatin1String("change") &&
+                                          kind != QLatin1String("displacement") && kind != QLatin1String("number")))
+                continue;
+            kindFloor[kind] = std::max({kindFloor.value(kind), leastNumber, index < headings.size() ? std::ceil(headings[index]) : 0.0});
+        }
+        for (std::size_t index = 1; index < columns.size(); ++index)
+            if (kindFloor.contains(typeOf(index)) && numberColumns[index]) numberFloors[index] = kindFloor.value(typeOf(index));
+    }
+}
+// The spacings between the columns that take width: a column held at almost nothing (0.001) has its cells hidden,
+// and a row places no spacing beside a hidden cell.
+double tableShownGaps(const std::vector<double>& columns) {
+    double takingColumns = 0;
+    for (const double column : columns) takingColumns += (column < 0 || column > 0.5) ? 1 : 0;
+    return std::max(0.0, takingColumns - 1);
+}
+// The widths as a script array.
+QJSValue tableWidthsArray(const PanelUsageFrame& f, const std::vector<double>& values) {
+    auto result = f->newArray(static_cast<uint>(values.size()));
+    for (std::size_t index = 0; index < values.size(); ++index) result.setProperty(static_cast<quint32>(index), values[index]);
+    return result;
+}
+// The widths of a table of fixed columns only: as they are, or spanning the table's width where it asks for that.
+QJSValue tableFixedWidths(const PanelUsageFrame& f, const QJSValue& columnsValue, const std::vector<double>& columns, double shownGaps, double iconWidth,
+                          const QJSValue& types, const QString& fallback, const std::vector<bool>& numberColumns, const std::vector<double>& numberFloors) {
+    const auto typeOf = [&](std::size_t index) { return tableColumnType(types, fallback, index); };
+    if (!panelUsageContextRead(f, "spansWidth").toBool()) return columnsValue;
+    const auto sizes = assistantContextField(f, "EaStyle", "Sizes");
+    const double gaps = shownGaps;
+    const double room = panelUsageContextRead(f, "width").toNumber() - panelUsageRead(f, sizes, "tableColumnSpacing").toNumber() * gaps -
+                        panelUsageContextRead(f, "rowPadding").toNumber() * 2;
+    const double icon = iconWidth;
+    // Number columns keep their type's width and the standard padding; the spare width goes to the name (a text
+    // column). A table without one keeps every column minimal and leaves the spare at the right (the owner,
+    // 2026-11-22).
+    std::vector<bool> takes(columns.size(), false);
+    for (std::size_t index = 1; index < columns.size(); ++index)
+        if (columns[index] > icon && typeOf(index) == QLatin1String("text")) takes[index] = true;
+    double used = 0;
+    int sharing = 0;
+    for (std::size_t index = 0; index < columns.size(); ++index) {
+        used += std::max(0.0, columns[index]);
+        sharing += takes[index] ? 1 : 0;
+    }
+    if (room < used) {
+        // A table that scrolls sideways keeps every column whole instead (Measured data, ADR-0103).
+        if (panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar"))) return columnsValue;
+        std::vector<double> tight(columns.cbegin(), columns.cend());
+        tighten_numbers(tight, numberColumns, room, numberFloors);
+        return tableWidthsArray(f, tight);
+    }
+    if (sharing == 0) return columnsValue;
+    const double extra = std::floor((room - used) / sharing);
+    auto result = f->newArray(static_cast<uint>(columns.size()));
+    for (std::size_t index = 0; index < columns.size(); ++index)
+        result.setProperty(static_cast<quint32>(index), columns[index] + (takes[index] ? extra : 0));
+    return result;
+}
+// Which columns hold only text, whose width the table's share caps.
+std::vector<bool> tableTextCaps(const PanelUsageFrame& f, bool kindModel, const std::vector<double>& columns, const QJSValue& types, const QString& fallback) {
+    const auto typeOf = [&](std::size_t index) { return tableColumnType(types, fallback, index); };
+    auto caps = tableNativeTextCaps(panelUsageContextRead(f, "table").toQObject());
+    // The kind model: a name narrows, cut in its middle, when the row is too wide for it (a selector of long names
+    // included), and only then (the owner, 2026-11-23).
+    if (kindModel) {
+        caps.resize(std::max(caps.size(), columns.size()), false);
+        for (std::size_t index = 0; index < columns.size(); ++index)
+            if (typeOf(index) == QLatin1String("name")) caps[index] = true;
+    }
+    return caps;
+}
+// Gives the width the columns leave to the filler column, after the columns their cap cut.
+void tableGiveSpare(std::vector<double>& widths, const std::vector<bool>& fits, const std::vector<double>& fitted, int fillerIndex, std::size_t count,
+                    double margin, double width, double spacing, double gaps, double rowPadding) {
+    if (fillerIndex >= 0 && static_cast<std::size_t>(fillerIndex) < count) {
+        double used = 0;
+        for (const double value : widths) used += value;
+        double spare = std::max(0.0, width - spacing * gaps - rowPadding * 2 - used);
+        // The spare width goes first to the columns their cap cut, up to their whole text, then the rest to the filler
+        // (the owner, 2026-11-21: a rule's target was cut while its pattern column stood half empty).
+        for (std::size_t index = 0; index < count && spare > 0; ++index) {
+            if (!fits[index] || static_cast<int>(index) == fillerIndex) continue;
+            const double whole = std::floor(fitted[index] + margin);
+            if (widths[index] < whole) {
+                const double given = std::min(spare, whole - widths[index]);
+                widths[index] += given;
+                spare -= given;
+            }
+        }
+        // All of it, not rounded down: the row then reaches the table's edge and its trailing control sits there (T3).
+        widths[static_cast<std::size_t>(fillerIndex)] += spare;
+    }
+}
 }  // namespace
 QJSValue ApplicationInfo::tableColumnWidths() const {
     const auto f = panelUsageEngine(this);
@@ -7212,10 +7333,6 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
     // button columns, share the width the fixed ones leave.
     const auto types = panelUsageContextRead(f, "columnTypes");
     const QString fallback = panelUsageContextRead(f, "defaultColumnType").toString();
-    const auto typeOf = [&](std::size_t index) {
-        const auto type = types.property(static_cast<quint32>(index));
-        return type.isString() && !type.toString().isEmpty() ? type.toString() : fallback;
-    };
     const double iconWidth = assistantContextField(f, "AppSizes", "iconColumnWidth").toNumber() + 0.5;
     // The narrowest a number column may get: a two-digit decimal with half a cell's padding. A value that needs
     // ×10ⁿ at that width still shows whole in its popup; nine displacement columns at a two-digit ×10ⁿ form would not
@@ -7228,73 +7345,12 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
     std::vector<double> numberFloors(columns.size(), leastNumber);
     for (std::size_t index = 0; index < columns.size() && index < fitted.size(); ++index)
         if (index < measuredContent.size() && measuredContent[index] < leastNumber) numberFloors[index] = std::max(leastNumber, fitted[index]);
-    std::vector<bool> numberColumns(columns.size(), false);
-    for (std::size_t index = 1; index < columns.size(); ++index)
-        numberColumns[index] = (columns[index] == -1 || columns[index] > iconWidth) &&
-                               (typeOf(index) == QLatin1String("number") || typeOf(index) == QLatin1String("value") ||
-                                typeOf(index) == QLatin1String("uncertainty") || typeOf(index) == QLatin1String("displacement") ||
-                                typeOf(index) == QLatin1String("change"));
-    // A table whose parameter columns are reserved by kind narrows them together: one floor per kind, the widest of its
-    // titles and the two-digit decimal, so a kind's columns stay equal and no title is cut; an empty column gives way as
-    // a full one does (the owner's case 80, 2026-11-23: only Iso narrowed while empty components kept their room and
-    // the row ran past the table).
-    if (panelUsageTruth(panelUsageContextRead(f, "kindFloors"))) {
-        const auto headings = tableNumbers(panelUsageContextRead(f, "kindHeadings"));
-        QHash<QString, double> kindFloor;
-        for (std::size_t index = 1; index < columns.size(); ++index) {
-            const QString kind = typeOf(index);
-            if (!numberColumns[index] || (kind != QLatin1String("value") && kind != QLatin1String("uncertainty") && kind != QLatin1String("change") &&
-                                          kind != QLatin1String("displacement") && kind != QLatin1String("number")))
-                continue;
-            kindFloor[kind] = std::max({kindFloor.value(kind), leastNumber, index < headings.size() ? std::ceil(headings[index]) : 0.0});
-        }
-        for (std::size_t index = 1; index < columns.size(); ++index)
-            if (kindFloor.contains(typeOf(index)) && numberColumns[index]) numberFloors[index] = kindFloor.value(typeOf(index));
-    }
+    const auto numberColumns = tableNumberColumns(columns, iconWidth, types, fallback);
+    tableKindFloors(f, columns, numberColumns, leastNumber, types, fallback, numberFloors);
     const bool kindModel = panelUsageRead(f, panelUsageContextRead(f, "columnKinds"), "length").toInt() > 0;
-    // The spacings between the columns that take width: a column held at almost nothing (0.001) has its cells hidden,
-    // and a row places no spacing beside a hidden cell.
-    double takingColumns = 0;
-    for (const double column : columns) takingColumns += (column < 0 || column > 0.5) ? 1 : 0;
-    const double shownGaps = std::max(0.0, takingColumns - 1);
-    const auto asArray = [&](const std::vector<double>& values) {
-        auto result = f->newArray(static_cast<uint>(values.size()));
-        for (std::size_t index = 0; index < values.size(); ++index) result.setProperty(static_cast<quint32>(index), values[index]);
-        return result;
-    };
-    if (std::find(columns.cbegin(), columns.cend(), -1.0) == columns.cend()) {
-        if (!panelUsageContextRead(f, "spansWidth").toBool()) return columnsValue;
-        const auto sizes = assistantContextField(f, "EaStyle", "Sizes");
-        const double gaps = shownGaps;
-        const double room = panelUsageContextRead(f, "width").toNumber() - panelUsageRead(f, sizes, "tableColumnSpacing").toNumber() * gaps -
-                            panelUsageContextRead(f, "rowPadding").toNumber() * 2;
-        const double icon = iconWidth;
-        // Number columns keep their type's width and the standard padding; the spare width goes to the name (a text
-        // column). A table without one keeps every column minimal and leaves the spare at the right (the owner,
-        // 2026-11-22).
-        std::vector<bool> takes(columns.size(), false);
-        for (std::size_t index = 1; index < columns.size(); ++index)
-            if (columns[index] > icon && typeOf(index) == QLatin1String("text")) takes[index] = true;
-        double used = 0;
-        int sharing = 0;
-        for (std::size_t index = 0; index < columns.size(); ++index) {
-            used += std::max(0.0, columns[index]);
-            sharing += takes[index] ? 1 : 0;
-        }
-        if (room < used) {
-            // A table that scrolls sideways keeps every column whole instead (Measured data, ADR-0103).
-            if (panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar"))) return columnsValue;
-            std::vector<double> tight(columns.cbegin(), columns.cend());
-            tighten_numbers(tight, numberColumns, room, numberFloors);
-            return asArray(tight);
-        }
-        if (sharing == 0) return columnsValue;
-        const double extra = std::floor((room - used) / sharing);
-        auto result = f->newArray(static_cast<uint>(columns.size()));
-        for (std::size_t index = 0; index < columns.size(); ++index)
-            result.setProperty(static_cast<quint32>(index), columns[index] + (takes[index] ? extra : 0));
-        return result;
-    }
+    const double shownGaps = tableShownGaps(columns);
+    if (std::find(columns.cbegin(), columns.cend(), -1.0) == columns.cend())
+        return tableFixedWidths(f, columnsValue, columns, shownGaps, iconWidth, types, fallback, numberColumns, numberFloors);
     const double width = panelUsageContextRead(f, "width").toNumber();
     const double share = panelUsageContextRead(f, "maximumTextColumnShare").toNumber();
     const double padding = panelUsageContextRead(f, "autoColumnPadding").toNumber();
@@ -7306,14 +7362,7 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
     // Rows coming and going change which columns hold only text.
     (void)panelUsageRead(f, panelUsageContextRead(f, "contentItem"), "children");
     if (!panelUsageReady(f)) return {};
-    auto caps = tableNativeTextCaps(panelUsageContextRead(f, "table").toQObject());
-    // The kind model: a name narrows, cut in its middle, when the row is too wide for it (a selector of long names
-    // included), and only then (the owner, 2026-11-23).
-    if (kindModel) {
-        caps.resize(std::max(caps.size(), columns.size()), false);
-        for (std::size_t index = 0; index < columns.size(); ++index)
-            if (typeOf(index) == QLatin1String("name")) caps[index] = true;
-    }
+    const auto caps = tableTextCaps(f, kindModel, columns, types, fallback);
     const auto capped = [&](double value, std::size_t index, double limit) {
         return index < caps.size() && caps[index] ? std::min(value, limit) : value;
     };
@@ -7350,7 +7399,7 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
         for (std::size_t index = 0; index < count; ++index) widths[index] = fits[index] ? each : columns[index];
         if (!panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar")))
             tighten_numbers(widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors);
-        return asArray(widths);
+        return tableWidthsArray(f, widths);
     }
     const double margin = fitting > 0 ? std::max(0.0, std::min(padding, (room - texts) / fitting)) : 0;
     // A row too narrow narrows only its text columns, down to a few characters and an ellipsis each; a number, a selector or an icon
@@ -7372,28 +7421,11 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
         // The cap bounds a column's own text; the spare width a spread column is given comes on top of it, as on main.
         widths[index] = capped(roomy ? std::ceil(text + margin) : std::floor(text + margin), index, std::max(cap, minimumOf(index))) + (spreads ? std::floor(spread) : 0);
     }
-    if (fillerIndex >= 0 && static_cast<std::size_t>(fillerIndex) < count) {
-        double used = 0;
-        for (const double value : widths) used += value;
-        double spare = std::max(0.0, width - spacing * gaps - rowPadding * 2 - used);
-        // The spare width goes first to the columns their cap cut, up to their whole text, then the rest to the filler
-        // (the owner, 2026-11-21: a rule's target was cut while its pattern column stood half empty).
-        for (std::size_t index = 0; index < count && spare > 0; ++index) {
-            if (!fits[index] || static_cast<int>(index) == fillerIndex) continue;
-            const double whole = std::floor(fitted[index] + margin);
-            if (widths[index] < whole) {
-                const double given = std::min(spare, whole - widths[index]);
-                widths[index] += given;
-                spare -= given;
-            }
-        }
-        // All of it, not rounded down: the row then reaches the table's edge and its trailing control sits there (T3).
-        widths[static_cast<std::size_t>(fillerIndex)] += spare;
-    }
+    tableGiveSpare(widths, fits, fitted, fillerIndex, count, margin, width, spacing, gaps, rowPadding);
     // A flexible column at its floor beside fixed numbers too wide for the row: the numbers narrow first.
     if (!panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar")))
         tighten_numbers(widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors, fillerIndex);
-    return asArray(widths);
+    return tableWidthsArray(f, widths);
 }
 namespace {
 // A row's style key: what styles it, then the identity of each of its cells.
