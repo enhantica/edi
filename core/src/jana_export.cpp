@@ -584,6 +584,18 @@ struct Job {
     std::string m40, m41, m50, m90;
 };
 
+// The one structure the experiment has an enabled link to.
+Structure& only_phase(Project& project, const BraggPdExperiment& experiment, const std::string& name) {
+    Structure* phase = nullptr;
+    for (const auto& one : project.structures) {
+        if (!program_export::link_for(experiment, *one)) continue;
+        if (phase) unsupported(name + "several phases are not written to Jana2020");
+        phase = one.get();
+    }
+    if (!phase) unsupported(name + "no enabled phase");
+    return *phase;
+}
+
 Job build(Project& project, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with one measured powder pattern and one structure");
@@ -594,14 +606,7 @@ Job build(Project& project, program_export::Notes& notes) {
     const auto& experiment = *project.experiments.front();
     const auto name = experiment.name.value() + ": ";
 
-    Structure* phase = nullptr;
-    for (const auto& one : project.structures) {
-        if (!program_export::link_for(experiment, *one)) continue;
-        if (phase) unsupported(name + "several phases are not written to Jana2020");
-        phase = one.get();
-    }
-    if (!phase) unsupported(name + "no enabled phase");
-    Structure& structure = *phase;
+    Structure& structure = only_phase(project, experiment, name);
     const auto where = structure.name.value() + ": ";
     if (!structure.atom_site_moment.empty()) unsupported(where + "magnetic scattering is not written to Jana2020");
     if (extracts_intensities(structure)) {
