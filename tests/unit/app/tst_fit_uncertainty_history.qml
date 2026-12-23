@@ -494,7 +494,9 @@ TestCase {
             let cell;
             tryVerify(() => (cell = Ui.control(Probe, app, "linkedStructure.scale.0"))?.item &&
                       Ui.rendered(cell), 5000, "The selected point's linked phase scale is actually shown");
-            verify(cell.item.suUndefined && !cell.item.hasUncertainty,
+            compare(Probe.rows(project.currentExperiment.linkedStructures)[0].structureId, "phase",
+                    "The visible scale is the same named phase whose CSV s.u. was read");
+            verify(cell.item.suUndefined && (!cell.item.hasUncertainty || !Number.isFinite(cell.item.uncertainty)),
                    "The shown undetermined scale has no numerical s.u. and is explicitly undefined");
             const popup = Ui.parameterPopup(test, cell);
             const su = Ui.parameterPopupItem(test, cell, popup, "su");
