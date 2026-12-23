@@ -1010,6 +1010,36 @@ void finish_atoms(StructureScene& scene, const SceneSource& source, const SceneO
     scene.substituted_elements = std::move(substituted);
 }
 
+// Each image of `row` within `limit` of `centre`, in whichever cell it sits, passed to `take` with its distance
+// until `take` returns false. The cells it can sit in: along each axis, the fractional offset changes by at most
+// the limit times the length of that row of the inverse cell matrix (skewed cells too).
+template <class Take>
+void images_within(const SceneSource& source, const Matrix3& inverse, const Vec3& centre, std::size_t row, double limit,
+                   const Take& take) {
+    const auto& cartn = source.cartn_matrix;
+    const Vec3 offset = sub(centre, row_centre(source, row));
+    std::array<int, 3> low{}, high{};
+    for (std::size_t k = 0; k != 3; ++k) {
+        const Vec3 reciprocal{inverse[3 * k], inverse[3 * k + 1], inverse[3 * k + 2]};
+        const double middle = dot(reciprocal, offset), reach_k = (limit + 1e-4) * norm(reciprocal);
+        if (!std::isfinite(middle) || !std::isfinite(reach_k) || reach_k >= 1e6) return;
+        low[k] = static_cast<int>(std::ceil(middle - reach_k));
+        high[k] = static_cast<int>(std::floor(middle + reach_k));
+    }
+    for (int ta = low[0]; ta <= high[0]; ++ta) {
+        for (int tb = low[1]; tb <= high[1]; ++tb) {
+            for (int tc = low[2]; tc <= high[2]; ++tc) {
+                const Vec3 shift{cartn[0] * ta + cartn[1] * tb + cartn[2] * tc,
+                                 cartn[3] * ta + cartn[4] * tb + cartn[5] * tc,
+                                 cartn[6] * ta + cartn[7] * tb + cartn[8] * tc};
+                const Vec3 point = add(row_centre(source, row), shift);
+                const double distance = norm(sub(point, centre));
+                if (distance > 1e-6 && distance <= limit + 1e-4 && !take(point, distance)) return;
+            }
+        }
+    }
+}
+
 // One polyhedron per centre atom whose shell encloses a volume.
 void build_polyhedra(StructureScene& scene, const SceneOptions& options, const std::vector<std::vector<Vec3>>& shells,
                      const std::set<std::string>& centres) {
@@ -1094,32 +1124,6 @@ void add_polyhedra(StructureScene& scene, const SceneSource& source, const Scene
     // More corners than convex_hull takes is no polyhedron; a search stops there rather than walk every cell of a
     // huge distance.
     constexpr std::size_t kMaxShell = 64;
-    // Each image of `row` within `limit` of `centre`, in whichever cell it sits, passed to `take` with its distance
-    // until `take` returns false. The cells it can sit in: along each axis, the fractional offset changes by at most
-    // the limit times the length of that row of the inverse cell matrix (skewed cells too).
-    const auto images_within = [&](const Vec3& centre, std::size_t row, double limit, const auto& take) {
-        const Vec3 offset = sub(centre, row_centre(source, row));
-        std::array<int, 3> low{}, high{};
-        for (std::size_t k = 0; k != 3; ++k) {
-            const Vec3 reciprocal{inverse[3 * k], inverse[3 * k + 1], inverse[3 * k + 2]};
-            const double middle = dot(reciprocal, offset), reach_k = (limit + 1e-4) * norm(reciprocal);
-            if (!std::isfinite(middle) || !std::isfinite(reach_k) || reach_k >= 1e6) return;
-            low[k] = static_cast<int>(std::ceil(middle - reach_k));
-            high[k] = static_cast<int>(std::floor(middle + reach_k));
-        }
-        for (int ta = low[0]; ta <= high[0]; ++ta) {
-            for (int tb = low[1]; tb <= high[1]; ++tb) {
-                for (int tc = low[2]; tc <= high[2]; ++tc) {
-                    const Vec3 shift{cartn[0] * ta + cartn[1] * tb + cartn[2] * tc,
-                                     cartn[3] * ta + cartn[4] * tb + cartn[5] * tc,
-                                     cartn[6] * ta + cartn[7] * tb + cartn[8] * tc};
-                    const Vec3 point = add(row_centre(source, row), shift);
-                    const double distance = norm(sub(point, centre));
-                    if (distance > 1e-6 && distance <= limit + 1e-4 && !take(point, distance)) return;
-                }
-            }
-        }
-    };
     const auto add_once = [](std::vector<Vec3>& points, const Vec3& point) {
         if (std::none_of(points.begin(), points.end(), [&](const Vec3& kept) { return norm(sub(kept, point)) < 1e-6; })) {
             points.push_back(point);
@@ -1143,7 +1147,7 @@ void add_polyhedra(StructureScene& scene, const SceneSource& source, const Scene
             if (scene.atoms[i].parts[scene.atoms[i].major].row >= n) continue;
             for (std::size_t row = 0; row != n && shells[i].size() <= kMaxShell; ++row) {
                 if (!corner_element(element_of(row_type(row)))) continue;
-                images_within(scene.atoms[i].centre, row, max_distance, [&](const Vec3& point, double) {
+                images_within(source, inverse, scene.atoms[i].centre, row, max_distance, [&](const Vec3& point, double) {
                     add_once(shells[i], point);
                     return shells[i].size() <= kMaxShell;
                 });
@@ -1182,12 +1186,12 @@ void add_polyhedra(StructureScene& scene, const SceneSource& source, const Scene
                     const auto rule = source.bond_rules.find(element_pair(centre_element, bond_element(type)));
                     if (rule != source.bond_rules.end()) {
                         if (!rule->second.enabled) continue;
-                        images_within(atom.centre, row, rule->second.max_distance, [&](const Vec3& point, double d) {
+                        images_within(source, inverse, atom.centre, row, rule->second.max_distance, [&](const Vec3& point, double d) {
                             if (d >= rule->second.min_distance - 1e-4) add_once(ruled, point);
                             return ruled.size() <= kMaxShell;
                         });
                     } else {
-                        images_within(atom.centre, row, reach, [&](const Vec3& point, double d) {
+                        images_within(source, inverse, atom.centre, row, reach, [&](const Vec3& point, double d) {
                             near.emplace_back(d, point);
                             return near.size() <= 4 * kMaxShell;
                         });
