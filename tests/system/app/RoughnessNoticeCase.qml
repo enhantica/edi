@@ -75,11 +75,14 @@ TestCase {
         }), 5000, "The fit publishes its result tables before starting the save");
         SaveOutcome.verifySave(this, Session, () => {
             let saved = false;
+            let resolved = false;
             tryVerify(() => {
+                if (resolved) return true;
                 Session.setNextSaveData("linked");
                 saved = Session.saveProjectAs(inputs.saved, false, false);
-                return saved || Session.saveGoesOn() ||
+                resolved = saved || Session.saveGoesOn() ||
                     Session.lastError !== "The project cannot be saved while a fit is being finished";
+                return resolved;
             }, 5000, "The fit publisher releases Save As after its records are written");
             return saved;
         }, "Save As publishes the fitted coefficient");
