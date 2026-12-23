@@ -808,66 +808,10 @@ void AssistantWidgetInput::advance() noexcept {
             }
             if (request_->kind != Kind::ParameterFilter && request_->kind != Kind::StagedText && request_->kind != Kind::Choose && request_->kind != Kind::SearchChoice && request_->kind != Kind::FormText) { if(self)self->stop(request,id,true, {}, false); return; }
             step_ = Step::Select; pace(click_relaxation_ms); return;
-        case Step::ChoiceOpenWait: {
-            // The popup a click opens may show a frame or two later (a list rebuilt for it, a closing tooltip): wait for
-            // it, then open it directly as the combo box's own click does, before calling the click failed.
-            choice_popup_ = request->target->property("popup").value<QObject*>();
-            const bool open = choice_popup_ && choice_popup_->property("visible").toBool();
-            if (!open && choice_popup_ && choice_open_waits_ < 20) {
-                if (++choice_open_waits_ == 20) QMetaObject::invokeMethod(choice_popup_, "open");
-                timer_.start(50); return;
-            }
-            choice_content_ = choice_popup_ ? choice_popup_->property("contentItem").value<QQuickItem*>() : nullptr;
-            if (!choice_popup_ || !choice_popup_->property("visible").toBool() || !watchChoicePopup()) { if(self)self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The genuine ComboBox popup did not open with its original completion owner"), false); return; }
-            step_ = request->kind == Kind::SearchChoice ? Step::SearchReveal : Step::ChoiceReveal;
-            pace(click_relaxation_ms); return;
-        }
-        case Step::SearchReveal: {
-            if(!revealSearchEditor()) {if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Unavailable,QT_TR_NOOP("The original popup search editor could not be revealed"),false);return;}
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            if(!self || serial_!=id || request_!=request)return;
-            const bool composing=search_editor_->property("inputMethodComposing").toBool();
-            const bool manual=manualDraftPresent();
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            if(!self || serial_!=id || request_!=request)return;
-            if(composing || manual) {
-                self->fail(request,id,ControlCause::ManualInput,QT_TR_NOOP("Finish the current manual input before focusing the original popup search"),false);return;
-            }
-            if(window_->activeFocusItem()==search_editor_ && choiceKeyboardOwned()) {step_=Step::Select;timer_.start(0);return;}
-            // An open popup may legitimately own focus at its scope item. Focus
-            // this exact visible original editor by its ordinary physical click,
-            // not forceActiveFocus or an assumption about onOpened timing.
-            emit pointerMoved(center_);
-            if(self && serial_==id && request_==request){step_=Step::SearchPress;pace(move_ms);}return;
-        }
-        case Step::SearchPress: {
-            if(!searchEditorOwned()){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Unavailable,QT_TR_NOOP("The original popup search editor changed before pointer movement"),false);return;}
-            const bool manual=manualDraftPresent();
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            if(!self || serial_!=id || request_!=request)return;
-            if(manual){self->fail(request,id,ControlCause::ManualInput,QT_TR_NOOP("Finish the current manual input before focusing the original popup search"),false);return;}
-            if(!mouse(QEvent::MouseMove,Qt::NoButton)) {if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Delivery,QT_TR_NOOP("The original popup search editor did not receive pointer movement"),false);return;}
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            if(!self || serial_!=id || request_!=request)return;
-            if(!current(id) || !searchEditorOwned()){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Superseded,QT_TR_NOOP("The original popup search editor changed before its press"),false);return;}
-            emit pointerPressed();
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            if(!self || serial_!=id || request_!=request)return;
-            if(!current(id) || !searchEditorOwned()){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Superseded,QT_TR_NOOP("The original popup search editor changed during its cue"),false);return;}
-            if(!ownsHit(*search_editor_,Qt::LeftButton)){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Superseded,QT_TR_NOOP("The popup search editor moved or is covered, so nothing was pressed"),false);return;}
-            press_point_=center_;
-            pressed_=true;
-            if(!mouse(QEvent::MouseButtonPress,Qt::LeftButton,search_editor_.data())){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Delivery,QT_TR_NOOP("The original popup search editor did not receive its press"),false);return;}
-            if(self && serial_==id && request_==request){step_=Step::SearchRelease;pace(press_ms);}return;
-        }
-        case Step::SearchRelease:
-            pressed_=false;
-            center_=press_point_;
-            if(!mouse(QEvent::MouseButtonRelease,Qt::LeftButton)){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Delivery,QT_TR_NOOP("The original popup search editor did not receive its release"),false);return;}
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            if(!self || serial_!=id || request_!=request)return;
-            if(!searchEditorOwned() || window_->activeFocusItem()!=search_editor_ || !choiceKeyboardOwned()) {if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Delivery,QT_TR_NOOP("The original popup search editor did not receive keyboard focus"),false);return;}
-            step_=Step::Select;timer_.start(0);return;
+        case Step::ChoiceOpenWait: advanceChoiceOpenWait(request, id); return;
+        case Step::SearchReveal: advanceSearchReveal(request, id); return;
+        case Step::SearchPress: advanceSearchPress(request, id); return;
+        case Step::SearchRelease: advanceSearchRelease(request, id); return;
         case Step::ChoiceReveal: advanceChoiceReveal(request, id); return;
         case Step::ChoicePress: advanceChoicePress(request, id); return;
         case Step::ChoiceRelease: advanceChoiceRelease(request, id); return;
@@ -878,6 +822,71 @@ void AssistantWidgetInput::advance() noexcept {
         case Step::Commit: advanceCommit(request, id); return;
         }
     } catch (...) { if (self && serial_ == id && request_ == request) self->stop(request,id,false, failed_, true); }
+}
+void AssistantWidgetInput::advanceChoiceOpenWait(const std::shared_ptr<Request>& request, std::uint64_t id) {
+    const QPointer<AssistantWidgetInput> self(this);
+    // The popup a click opens may show a frame or two later (a list rebuilt for it, a closing tooltip): wait for
+    // it, then open it directly as the combo box's own click does, before calling the click failed.
+    choice_popup_ = request->target->property("popup").value<QObject*>();
+    const bool open = choice_popup_ && choice_popup_->property("visible").toBool();
+    if (!open && choice_popup_ && choice_open_waits_ < 20) {
+        if (++choice_open_waits_ == 20) QMetaObject::invokeMethod(choice_popup_, "open");
+        timer_.start(50); return;
+    }
+    choice_content_ = choice_popup_ ? choice_popup_->property("contentItem").value<QQuickItem*>() : nullptr;
+    if (!choice_popup_ || !choice_popup_->property("visible").toBool() || !watchChoicePopup()) { if(self)self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The genuine ComboBox popup did not open with its original completion owner"), false); return; }
+    step_ = request->kind == Kind::SearchChoice ? Step::SearchReveal : Step::ChoiceReveal;
+    pace(click_relaxation_ms); return;
+}
+void AssistantWidgetInput::advanceSearchReveal(const std::shared_ptr<Request>& request, std::uint64_t id) {
+    const QPointer<AssistantWidgetInput> self(this);
+    if(!revealSearchEditor()) {if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Unavailable,QT_TR_NOOP("The original popup search editor could not be revealed"),false);return;}
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+    if(!self || serial_!=id || request_!=request)return;
+    const bool composing=search_editor_->property("inputMethodComposing").toBool();
+    const bool manual=manualDraftPresent();
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+    if(!self || serial_!=id || request_!=request)return;
+    if(composing || manual) {
+        self->fail(request,id,ControlCause::ManualInput,QT_TR_NOOP("Finish the current manual input before focusing the original popup search"),false);return;
+    }
+    if(window_->activeFocusItem()==search_editor_ && choiceKeyboardOwned()) {step_=Step::Select;timer_.start(0);return;}
+    // An open popup may legitimately own focus at its scope item. Focus
+    // this exact visible original editor by its ordinary physical click,
+    // not forceActiveFocus or an assumption about onOpened timing.
+    emit pointerMoved(center_);
+    if(self && serial_==id && request_==request){step_=Step::SearchPress;pace(move_ms);}return;
+}
+void AssistantWidgetInput::advanceSearchPress(const std::shared_ptr<Request>& request, std::uint64_t id) {
+    const QPointer<AssistantWidgetInput> self(this);
+    if(!searchEditorOwned()){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Unavailable,QT_TR_NOOP("The original popup search editor changed before pointer movement"),false);return;}
+    const bool manual=manualDraftPresent();
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+    if(!self || serial_!=id || request_!=request)return;
+    if(manual){self->fail(request,id,ControlCause::ManualInput,QT_TR_NOOP("Finish the current manual input before focusing the original popup search"),false);return;}
+    if(!mouse(QEvent::MouseMove,Qt::NoButton)) {if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Delivery,QT_TR_NOOP("The original popup search editor did not receive pointer movement"),false);return;}
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+    if(!self || serial_!=id || request_!=request)return;
+    if(!current(id) || !searchEditorOwned()){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Superseded,QT_TR_NOOP("The original popup search editor changed before its press"),false);return;}
+    emit pointerPressed();
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+    if(!self || serial_!=id || request_!=request)return;
+    if(!current(id) || !searchEditorOwned()){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Superseded,QT_TR_NOOP("The original popup search editor changed during its cue"),false);return;}
+    if(!ownsHit(*search_editor_,Qt::LeftButton)){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Superseded,QT_TR_NOOP("The popup search editor moved or is covered, so nothing was pressed"),false);return;}
+    press_point_=center_;
+    pressed_=true;
+    if(!mouse(QEvent::MouseButtonPress,Qt::LeftButton,search_editor_.data())){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Delivery,QT_TR_NOOP("The original popup search editor did not receive its press"),false);return;}
+    if(self && serial_==id && request_==request){step_=Step::SearchRelease;pace(press_ms);}return;
+}
+void AssistantWidgetInput::advanceSearchRelease(const std::shared_ptr<Request>& request, std::uint64_t id) {
+    const QPointer<AssistantWidgetInput> self(this);
+    pressed_=false;
+    center_=press_point_;
+    if(!mouse(QEvent::MouseButtonRelease,Qt::LeftButton)){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Delivery,QT_TR_NOOP("The original popup search editor did not receive its release"),false);return;}
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+    if(!self || serial_!=id || request_!=request)return;
+    if(!searchEditorOwned() || window_->activeFocusItem()!=search_editor_ || !choiceKeyboardOwned()) {if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Delivery,QT_TR_NOOP("The original popup search editor did not receive keyboard focus"),false);return;}
+    step_=Step::Select;timer_.start(0);return;
 }
 void AssistantWidgetInput::advanceChoiceReveal(const std::shared_ptr<Request>& request, std::uint64_t id) {
     const QPointer<AssistantWidgetInput> self(this);
