@@ -1762,6 +1762,46 @@ void name_resolution_files(std::vector<Bank>& banks) {
     }
 }
 
+void write_excluded_regions(std::ostream& out, const Bank& bank, std::size_t index) {
+    const auto& exclusions = bank.model->excluded_regions;
+    if (!exclusions.empty()) {
+        out << "! Excluded regions (LowT HighT) for Pattern# " << index << '\n';
+        const auto& axis = bank.data().axis();
+        for (const auto& row : exclusions) {
+            const auto first = row->first.get();
+            const auto last = row->second.get();
+            const auto channel = std::lower_bound(axis.begin(), axis.end(), first);
+            // FullProf converts lower exclusion endpoints to a preceding bin.
+            // An exact channel value can round down on its float32 axis.
+            double start = first;
+            double end = last;
+            if (!bank.tof() && !bank.model->calculation_only) {
+                const auto locate_edge = [&](auto next) {
+                    const auto included = *std::prev(next);
+                    const auto following = next == axis.end() ? included + bank.step : *next;
+                    return std::midpoint(included, following);
+                };
+                const auto after = std::upper_bound(axis.begin(), axis.end(), last);
+                if (channel < after) {
+                    start = locate_edge(std::next(channel));
+                    end = locate_edge(after);
+                    // FullProf requires a nonempty coordinate interval even
+                    // when both edges select a single measured channel.
+                    if (start == end) {
+                        start = std::midpoint(*channel, end);
+                    }
+                } else {
+                    start = end = axis.back() + 2. * bank.step;
+                    end += bank.step;
+                }
+            } else if (channel != axis.end() && *channel == first && std::next(channel) != axis.end()) {
+                start = std::midpoint(first, std::min(last, *std::next(channel)));
+            }
+            out << start << ' ' << end << '\n';
+        }
+    }
+}
+
 void write_pcr(Project& project, const fs::path& folder, bool fixed) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a complete project with measured experiments");
@@ -1807,43 +1847,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
         if (banks[i].nba >= 2) {
             write_background(out, banks[i], codes, i + 1);
         }
-        const auto& exclusions = banks[i].model->excluded_regions;
-        if (!exclusions.empty()) {
-            out << "! Excluded regions (LowT HighT) for Pattern# " << i + 1 << '\n';
-            const auto& axis = banks[i].data().axis();
-            for (const auto& row : exclusions) {
-                const auto first = row->first.get();
-                const auto last = row->second.get();
-                const auto channel = std::lower_bound(axis.begin(), axis.end(), first);
-                // FullProf converts lower exclusion endpoints to a preceding bin.
-                // An exact channel value can round down on its float32 axis.
-                double start = first;
-                double end = last;
-                if (!banks[i].tof() && !banks[i].model->calculation_only) {
-                    const auto locate_edge = [&](auto next) {
-                        const auto included = *std::prev(next);
-                        const auto following = next == axis.end() ? included + banks[i].step : *next;
-                        return std::midpoint(included, following);
-                    };
-                    const auto after = std::upper_bound(axis.begin(), axis.end(), last);
-                    if (channel < after) {
-                        start = locate_edge(std::next(channel));
-                        end = locate_edge(after);
-                        // FullProf requires a nonempty coordinate interval even
-                        // when both edges select a single measured channel.
-                        if (start == end) {
-                            start = std::midpoint(*channel, end);
-                        }
-                    } else {
-                        start = end = axis.back() + 2. * banks[i].step;
-                        end += banks[i].step;
-                    }
-                } else if (channel != axis.end() && *channel == first && std::next(channel) != axis.end()) {
-                    start = std::midpoint(first, std::min(last, *std::next(channel)));
-                }
-                out << start << ' ' << end << '\n';
-            }
-        }
+        write_excluded_regions(out, banks[i], i + 1);
     }
     for (std::size_t i = 0; i < banks.size(); ++i) {
         write_neutron_lengths(out, banks[i].neutron_lengths, i + 1);
