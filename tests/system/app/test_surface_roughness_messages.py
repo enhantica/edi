@@ -160,6 +160,10 @@ def check_dataset_fit_then_project_fit(folder):
     assert record.find_value('_fit_result.exit_reason') == 'not_physical', (
         'The saved project carries the later failed outcome for the reopen check'
     )
+    message = gemmi.cif.as_string(record.find_value('_fit_result.message'))
+    assert 'negative-02.xye' not in message, (
+        'The subsequent project fit does not save the earlier dataset as its owner'
+    )
     (folder / 'input.json').write_text(
         json.dumps({'fitOwnerHandoff': source.as_uri(), 'earlier': earlier}), encoding='utf-8'
     )

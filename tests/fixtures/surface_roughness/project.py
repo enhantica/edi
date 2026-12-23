@@ -177,6 +177,12 @@ def register_dataset_handoff(root):
     assert Path(run['single_file']).name == 'negative-02.xye', (
         'The GUI previously published the fitted dataset as the owner of the recorded fit'
     )
+    record = (root / 'analysis/analysis.edi').read_text(encoding='utf-8')
+    block = gemmi.cif.read_string('data_analysis\n' + record).sole_block()
+    message = gemmi.cif.as_string(block.find_value('_fit_result.message'))
+    assert message.endswith('(negative-02.xye)'), (
+        'The GUI saved the name alongside the actual Single outcome'
+    )
     generated_project(Path(__file__).resolve())['DATASET_HANDOFF'][root.name] = {
         file.relative_to(root).as_posix(): file.read_bytes()
         for file in root.rglob('*')
