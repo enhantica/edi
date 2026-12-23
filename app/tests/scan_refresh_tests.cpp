@@ -6,6 +6,7 @@
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -23,12 +24,14 @@
 #include <vector>
 
 #include "edi/data_load.hpp"
+#include "edi/history.hpp"
 #include "edi/linked_data.hpp"
 #include "edi/io.hpp"
 #include "edi/online_link.hpp"
 #include "edi/scan.hpp"
 #include "edi/scan_demand.hpp"
 #include "edi/scan_views.hpp"
+#include "measured_data.hpp"
 #include "scan_session.hpp"
 #include "neutral_formats.hpp"
 #include "scan_view_model.hpp"
@@ -535,7 +538,105 @@ class ScanRefreshTests : public QObject {
         check(data(x, y, su), whole, false);
     }
 
+    // A GSAS bank whose only measured points have no counts gives no data: copied, its zeros would read as measured.
+    void gsasBankWithoutAMeasuredPointIsRefused() {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const std::string root = folder.path().toStdString();
+        const auto file = [&root](const std::string& name, const std::vector<std::array<double, 3>>& points) {
+            QStringList lines{"One bank", QString("BANK 1 %1 %1 CONST 12000.0 1.0 0 0 FXYE").arg(points.size())};
+            for (const auto& [x, y, su] : points) lines << QString("%1 %2 %3").arg(x, 0, 'f', 1).arg(y).arg(su);
+            std::ofstream out(root + "/" + name);
+            for (const QString& line : lines) out << line.leftJustified(80).toStdString() << '\n';
+            return root + "/" + name;
+        };
+        auto project = edi::load_project(kTwoBanks, edi::ProjectLoadMode::Construction);
+        const auto& experiment = *project.experiments.front();
+        const auto refused = [](const auto& read) {
+            try {
+                read();
+            } catch (const std::exception& refusal) {
+                return std::string(refusal.what()).find("holds no data rows") != std::string::npos;
+            }
+            return false;
+        };
+        const std::string dead = file("dead.gsa", {{12000, 80, 0}, {12001, 0, 1}, {12002, 80, 0}, {12003, 80, 0}});
+        QVERIFY(refused([&] { edi::copy_gsas_point(dead, root); }));
+        QVERIFY(refused([&] { edi::copy_scan_file(dead, root, edi::BeamModeEnum::TIME_OF_FLIGHT); }));
+        QVERIFY(refused([&] { edi::experiment_with_plain_data(experiment, dead, false); }));
+        QVERIFY(!std::filesystem::exists(root + "/dead.xye"));
+        std::ofstream(root + "/dead.dat") << "12000 80 0\n12001 0 1\n12002 80 0\n";
+        QVERIFY(refused([&] { edi::experiment_with_plain_data(experiment, root + "/dead.dat", false); }));
+        // Beside one measured point the zeros stay zeros, in the first pattern's reader and in the fit's.
+        const std::string copy =
+            edi::copy_gsas_point(file("one.gsa", {{12000, 80, 0}, {12001, 5, 1}, {12002, 80, 0}, {12003, 80, 0}}), root);
+        const std::vector<double> kept{0, 1, 0};
+        const auto first = edi::experiment_with_plain_data(experiment, root + "/" + copy, false);
+        const auto fitted = edi::read_scan_dataset(root, copy, edi::BeamModeEnum::TIME_OF_FLIGHT);
+        for (const auto* su : {&data_of(first.experiment).intensity_meas_su.get(), &fitted.intensity_meas_su.get()}) {
+            QVERIFY(su->size() >= kept.size());
+            QCOMPARE(std::vector<double>(su->begin(), su->begin() + 3), kept);
+        }
+        *project.experiments.front() = first.experiment;
+        edi::save_project_as(project, root + "/saved");
+        const auto saved = edi::load_project(root + "/saved", edi::ProjectLoadMode::Construction);
+        QCOMPARE(data_of(*saved.experiments.front()).intensity_meas_su.get(), data_of(first.experiment).intensity_meas_su.get());
+    }
+
+    // Of a coordinate a file repeats, the fit takes the measured point, and the scale does not follow an area with it.
+    void repeatedPointsKeepTheScale() {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const std::string root = folder.path().toStdString();
+        const auto file = [&root](const std::string& name, bool repeated) {
+            std::ofstream out(root + "/" + name);
+            for (int x = 12000; x <= 12020; ++x) {
+                if (repeated && x == 12010) out << x << " 1 0\n" << x << " 19981 1\n";
+                else out << x << " 1 1\n";
+            }
+            return root + "/" + name;
+        };
+        const std::string repeated = file("repeated.xye", true), once = file("once.xye", false);
+        auto project = edi::load_project(kTwoBanks, edi::ProjectLoadMode::Construction);
+        const auto loaded = [&](const std::string& path) {
+            return edi::experiment_with_plain_data(*project.experiments.front(), path, false).experiment;
+        };
+        const auto check = [&](const edi::BraggPdExperiment& held) {
+            QCOMPARE(data_of(held).intensity_meas.get().at(10), 19981.0);
+            QCOMPARE(data_of(held).intensity_meas_su.get().at(10), 1.0);
+            auto next = loaded(once);
+            const double scale = next.linked_structures.front()->scale.value.get();
+            QVERIFY(!edi::follow_intensity_unit(next, data_of(held)));
+            QCOMPARE(next.linked_structures.front()->scale.value.get(), scale);
+        };
+        // The project's copy, Undo and Redo, and a linked project opened again.
+        const auto& front = [&project]() -> edi::BraggPdExperiment& { return *project.experiments.front(); };
+        const auto before = edi::capture(project, edi::Footprint::loaded());
+        front().data = loaded(repeated).data;
+        check(front());
+        check(*edi::Project(project).experiments.front());
+        auto changes = edi::changed_slots(before, edi::capture(project, edi::Footprint::loaded()));
+        edi::restore_slots(project, changes, edi::Side::Before, edi::link_folder(project));
+        QVERIFY(!data_of(front()).repeated_x);
+        edi::restore_slots(project, changes, edi::Side::After, edi::link_folder(project));
+        check(front());
+        // The step can read the data again from a file that does not say it.
+        QVERIFY(edi::seal_data(changes, [](const edi::MeasuredColumns&) { return std::make_shared<const edi::DataSource>(); }));
+        edi::PdDataBase again = data_of(front());
+        again.repeated_x = false;
+        edi::MeasuredColumns saved;
+        saved.data = std::move(again);
+        const std::vector<edi::DataRead> read{{front().entity.value(), saved}};
+        edi::restore_slots(project, edi::with_data(changes, edi::Side::After, read), edi::Side::After, edi::link_folder(project));
+        check(front());
+        front().data_path = repeated;
+        front().data_file = "repeated.xye";
+        edi::save_project_as(project, root + "/linked");
+        check(*edi::load_project(root + "/linked", edi::ProjectLoadMode::Construction).experiments.front());
+    }
+
    private:
+    static constexpr const char* kTwoBanks = EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project";
     static constexpr const char* kSeries = EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project";
     static edi::Project seriesOfBanks(const std::string& path = kSeries) {
         auto project = edi::load_project(path, edi::ProjectLoadMode::Construction);

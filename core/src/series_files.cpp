@@ -298,7 +298,8 @@ bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& befo
         }
         return points;
     };
-    if (!experiment.data) return false;
+    // Of a repeated coordinate the old data hold one point, which need not be the one another reader kept.
+    if (!experiment.data || before.repeated_x) return false;
     const Points loaded = points_of(*experiment.data, gsas);  // a series on banks reads the copies of GSAS files
     const auto per_ms = [&loaded](const Points& held) {
         if (held.first.size() < 2 || loaded.first.size() < 2) return false;

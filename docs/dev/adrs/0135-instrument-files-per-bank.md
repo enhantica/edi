@@ -49,7 +49,7 @@ picking a bank from a menu, once per bank. The numbers do not help: Bank 1 of th
    plain columns; the temperature a file states is read into each point's results. A FullProf import holds its ISIS intensities per ms (ADR-0096) and other files are per µs,
    so then the scales and the background are divided by 1000. The old data do not say which reader
    they come from, and each kept other points without an uncertainty, so every such set of points must give the
-   factor: the model can then stay where it should change, but never change where one of the readers kept it.
+   factor. The model stays when they do not agree, or when the old data's file repeated a coordinate.
 
 ## Consequences
 

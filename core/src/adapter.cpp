@@ -6027,6 +6027,9 @@ PlainDataRows read_plain_data(const std::string& path) {
     } catch (const std::exception& refusal) {
         throw IoError(refusal.what());
     }
+    // The reader leaves a zero only beside points that were measured, and drops those of them without counts.
+    if (std::ranges::all_of(read.sigma, [](double sigma) { return sigma == 0.0; }))
+        throw IoError("data file '" + path + "' holds no data rows");
     return PlainDataRows{std::move(read.x),          std::move(read.y),         std::move(read.sigma),
                          read.counts.skipped,       read.counts.nonpositive, read.counts.duplicates,
                          read.counts.reordered,     read.counts.derived,     InstrumentPreset{}};
@@ -6151,7 +6154,8 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
         // One that was not measured gives way to one that was.
         if (kept[held->second].sigma == 0.0 && row.sigma > 0.0) kept[held->second] = row;
     }
-    if (kept.empty()) throw IoError(path + " holds no data rows");
+    // Points that were not measured are no data by themselves: read again from a copy, their zeros would say nothing.
+    if (std::ranges::all_of(kept, [](const Row& row) { return row.sigma == 0.0; })) throw IoError(path + " holds no data rows");
     std::vector<std::size_t> order(kept.size());
     std::iota(order.begin(), order.end(), std::size_t{0});
     std::stable_sort(order.begin(), order.end(), [&kept](std::size_t a, std::size_t b) { return kept[a].x < kept[b].x; });
@@ -6597,6 +6601,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         (cw ? data.two_theta : data.time_of_flight) = std::move(pattern.x);
         data.intensity_meas = std::move(pattern.y);
         data.intensity_meas_su = std::move(pattern.sigma);
+        data.repeated_x = pattern.duplicates > 0;
         into.data = std::move(data);
         into.calculation_only = false;
         into.data_file = load.file_name;

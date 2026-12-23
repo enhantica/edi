@@ -755,7 +755,8 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
         }
         data.push(x, source.y[i], source.sigma[i]);
     }
-    if (data.x.empty()) {
+    if (data.x.empty() ||
+        (weighted && std::none_of(data.sigma.begin(), data.sigma.end(), [](double sigma) { return sigma > 0.; }))) {
         pcr.fail("No observations in the FullProf calculation range: " + path.filename().string());
     }
     std::sort(channels.begin(), channels.end());

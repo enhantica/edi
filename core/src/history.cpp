@@ -237,7 +237,8 @@ struct Fields<ParametricFitStart> {
 template <>
 struct Fields<PdDataBase> {
     static constexpr auto list = std::tuple{&PdDataBase::two_theta, &PdDataBase::time_of_flight,
-                                            &PdDataBase::intensity_meas, &PdDataBase::intensity_meas_su};
+                                            &PdDataBase::intensity_meas, &PdDataBase::intensity_meas_su,
+                                            &PdDataBase::repeated_x};
 };
 template <>
 struct Fields<ReflnDataBase> {
@@ -628,21 +629,24 @@ using State = std::shared_ptr<const SectionState>;
 
 // A load's data as a step keeps it: where it can be read again, never the columns (edi ADR-0149). It is put back only
 // once with_data() has given it what was read. Whether its file held a calculation is the experiment's state, which a
-// calculation clears, so it is kept here and not read again. Without a source the columns are the ones the experiment
+// calculation clears, so it is kept here and not read again. So is PdDataBase::repeated_x: the file read now can be a
+// saved project, which does not say it. Without a source the columns are the ones the experiment
 // holds: an edit that left them as they were kept only that state.
 struct SourcedData final : PartState<ExperimentBase> {
     std::shared_ptr<const DataSource> source;
     bool carried_calculation = false;
+    bool repeated_x = false;
 
-    SourcedData(std::shared_ptr<const DataSource> from, bool carried)
-        : source(std::move(from)), carried_calculation(carried) {}
+    SourcedData(std::shared_ptr<const DataSource> from, bool carried, bool repeated)
+        : source(std::move(from)), carried_calculation(carried), repeated_x(repeated) {}
     std::size_t bytes() const noexcept override { return sizeof(*this) + (source ? source->bytes() : 0); }
     bool same(const PartState<ExperimentBase>& other) const override {
         const auto* with = dynamic_cast<const SourcedData*>(&other);
-        return with != nullptr && with->source == source && with->carried_calculation == carried_calculation;
+        return with != nullptr && with->source == source && with->carried_calculation == carried_calculation &&
+               with->repeated_x == repeated_x;
     }
     std::shared_ptr<PartState<ExperimentBase>> copy() const override {
-        return std::make_shared<SourcedData>(source, carried_calculation);
+        return std::make_shared<SourcedData>(source, carried_calculation, repeated_x);
     }
     std::vector<Parameter*> parameters() const override { return {}; }
     std::unique_ptr<Prepared> prepare(ExperimentBase& into, const std::string& /*from*/,
@@ -650,11 +654,14 @@ struct SourcedData final : PartState<ExperimentBase> {
         if (source) throw std::invalid_argument("the data have to be read again first");
         struct Flag final : Prepared {
             ExperimentBase& into;
-            bool carried;
-            Flag(ExperimentBase& experiment, bool with) : into(experiment), carried(with) {}
-            void write() noexcept override { into.carried_calculation = carried; }
+            bool carried, repeated;
+            Flag(ExperimentBase& experiment, bool with, bool again) : into(experiment), carried(with), repeated(again) {}
+            void write() noexcept override {
+                into.carried_calculation = carried;
+                if (into.data) into.data->repeated_x = repeated;
+            }
         };
-        return std::make_unique<Flag>(into, carried_calculation);
+        return std::make_unique<Flag>(into, carried_calculation, repeated_x);
     }
     void fill(ExperimentBase& into, const std::string& from, const std::string& to) const override {
         prepare(into, from, to)->write();
@@ -857,8 +864,10 @@ bool seal_data(std::vector<Slot>& changes,
         }
     }
     for (Seal& seal : seals) {
-        const bool carried = std::get<3>(static_cast<const Measured&>(**seal.side).held);
-        *seal.side = std::make_shared<const SourcedData>(std::move(seal.source), carried);
+        const auto& part = static_cast<const Measured&>(**seal.side).held;
+        const auto& data = std::get<0>(part);
+        const bool repeated = data.has_value() && data->repeated_x;
+        *seal.side = std::make_shared<const SourcedData>(std::move(seal.source), std::get<3>(part), repeated);
     }
     return true;
 }
@@ -880,7 +889,8 @@ std::vector<Slot> with_data(std::vector<Slot> changes, Side side, const std::vec
         const auto found = std::find_if(read.begin(), read.end(),
                                         [&slot](const DataRead& each) { return each.entity == slot.entity; });
         if (found == read.end()) throw std::invalid_argument("the data have to be read again first");
-        const MeasuredColumns& columns = found->columns;
+        MeasuredColumns columns = found->columns;
+        if (columns.data) columns.data->repeated_x = held->repeated_x;
         state = std::make_shared<const Measured>(
             Measured::Held{columns.data, columns.reflections, columns.carried_reflections, held->carried_calculation,
                            false},

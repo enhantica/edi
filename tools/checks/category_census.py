@@ -192,6 +192,7 @@ NOT_STORAGE = {
     'ExperimentBase::carried_calculation': 'whether its file held calculated results',
     'ExperimentBase::description_chosen': 'whether the user may choose its description (ADR-0054)',
     'ExperimentBase::pending_axis': "a NeXus axis held until the load's answers convert it",
+    'PdDataBase::repeated_x': 'whether its file gave a coordinate more than once, never saved',
     'ExperimentBase::admission': 'the reflections its last fit admitted, never saved',
     'ExperimentBase::extracted_intensities_before_fit': (
         'the rows the last fit replaced, for undo; never saved'
