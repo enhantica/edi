@@ -953,6 +953,7 @@ std::optional<Session::SaveOperation> Session::beginSave(bool wholeTree, bool st
         waiting.replacement = replacement_generation_;
         waiting.replan = std::move(replan);
         waiting.untitled = untitled;
+        waiting.begun = replanning_;
         project_->whenEditsDecided([receiver = QPointer<Session>(this), waiting, followed] {
             if (!receiver) return;
             // A save asked for again meanwhile goes on in its place.
@@ -1062,9 +1063,10 @@ void Session::queueReplan(const SaveOperation& operation) {
         current_untitled_->advance(UntitledOperation::State::Replanning);
     const auto queued = std::make_shared<std::function<bool()>>(
         [receiver = QPointer<Session>(this), project = operation.project, replacement = operation.replacement,
-         replan = operation.replan] {
+         replan = operation.replan, begun = operation.begun] {
             if (!receiver || project.isNull() || receiver->project_ != project || receiver->replacement_generation_ != replacement) return false;
-            receiver->replanning_ = true;  // the same save: it waits for the report no longer in all
+            // The same save once it has begun: it warns once and waits for the report no longer in all.
+            receiver->replanning_ = begun;
             const auto replanned = qScopeGuard([receiver] {
                 if (receiver) receiver->replanning_ = false;
             });
