@@ -74,8 +74,8 @@ TEST_CASE("Changed selected files keep their order and new files follow them") {
     REQUIRE_MESSAGE(reply.ok, "A new file can take the name of a file removed with it");
     CHECK_MESSAGE(reply.value == files.text(), "The reply is the new selection");
     CHECK_MESSAGE(files.generation() == "2", "One change is one generation");
-    CHECK_MESSAGE(files.listed("id") == Ids{"a", "c", "d"}, "Kept files come before new ones");
-    CHECK_MESSAGE(files.listed("name") == Ids{"one.cif", "three.cif", "two.cif"},
+    CHECK_MESSAGE((files.listed("id") == Ids{"a", "c", "d"}), "Kept files come before new ones");
+    CHECK_MESSAGE((files.listed("name") == Ids{"one.cif", "three.cif", "two.cif"}),
                   "Every file keeps its own name");
     const auto rows = edi::json::parse(files.text());
     const auto& sizes = rows.at("files").array("files");
