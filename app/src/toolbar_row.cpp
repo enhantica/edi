@@ -186,15 +186,9 @@ Unit* lonely(std::vector<Unit>& units, const QString& group) {
     return members >= 3 && shown == 1 ? last : nullptr;
 }
 
-}  // namespace
-
-QVariantMap ToolbarRow::layout(const QVariantList& list, double left, double right, double spacing,
-                               double groupSpacing, double moreWidth) const {
-    std::vector<Unit> units = readUnits(list);
-    const double room = right - left;
-    bool more = std::any_of(units.begin(), units.end(), [](const Unit& unit) { return unit.inMore; });
-    // With the ⋯ button the row ends in its own group.
-    const auto needed = [&] { return rowWidth(units, spacing, groupSpacing) + (more ? groupSpacing + moreWidth : 0); };
+// Takes controls out of the row until it fits `room`. `needed` gives the width of the row as it stands and reads
+// `more`, which turns true with the first control that leaves.
+void dropUnits(std::vector<Unit>& units, double room, const auto& needed, bool& more) {
     while (needed() > room) {
         // The lowest rank leaves first; of equal ranks, the rightmost.
         Unit* out = nullptr;
@@ -209,6 +203,18 @@ QVariantMap ToolbarRow::layout(const QVariantList& list, double left, double rig
         if (Unit* alone = lonely(units, out->group)) alone->shown = false;
         more = true;
     }
+}
+
+}  // namespace
+
+QVariantMap ToolbarRow::layout(const QVariantList& list, double left, double right, double spacing,
+                               double groupSpacing, double moreWidth) const {
+    std::vector<Unit> units = readUnits(list);
+    const double room = right - left;
+    bool more = std::any_of(units.begin(), units.end(), [](const Unit& unit) { return unit.inMore; });
+    // With the ⋯ button the row ends in its own group.
+    const auto needed = [&] { return rowWidth(units, spacing, groupSpacing) + (more ? groupSpacing + moreWidth : 0); };
+    dropUnits(units, room, needed, more);
     // A control that fits again comes back, the highest rank first: a wide one leaving could leave room for others,
     // and the row ended in ⋯ with room to spare (the owner, 2026-11-21).
     std::vector<Unit*> waiting;
