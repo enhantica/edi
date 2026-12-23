@@ -1925,6 +1925,21 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         return scan_template_.has_value() &&
                (extra == nullptr || (!extra->setting && !extra->shown_only && !extra->report));
     }
+    // What Undo and Redo share. Where one says false, this model may be gone: the caller returns at once and touches
+    // no member.
+    // The step's changes with the data one side needs read again from its files; none when a file cannot be read, which
+    // `refusal_text` (with %1 for the reason) then tells the user.
+    std::optional<std::vector<edi::Slot>> stepChangesReadAgain(const edi::History::Step& step, edi::Side side,
+                                                               const QString& refusal_text);
+    // Applies the edit that puts a step back; `done` says whether it applied. False once this model is gone.
+    bool putStepBack(const edi::Edit& edit, const StepExtra* extra, bool& done);
+    // Shows the fit record a step put back. False once this model is gone or retired.
+    bool showFitRecordPutBack();
+    // Takes the newest step back, all but its run record and its place in the history; `edited` is the Text tab's file,
+    // when that is what goes back. False when Undo ends there: a file could not be read, or as above.
+    bool undoStep(const std::shared_ptr<edi::History::Extra>& step_extra, bool& undone, QString& edited);
+    // The assistant's Undo of a fit, or of its whole trial, through the fit. False once this model is gone or retired.
+    bool undoFitStep(const StepExtra* extra, bool whole_trial, bool& undone);
     // The project as the running fit found it, and the shown model where a scan has no template for the fit to change.
     std::optional<edi::Capture> fit_start_, fit_shown_start_;
     bool template_refitted_ = false;  // the adopted fit gave the scan its template
@@ -2107,6 +2122,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The scan's result files are not those edi read: they are read again, and what was asked is refused with this.
     QString refuseChangedResults(const QString& refusal);
     std::optional<EditCalculation> edit_calculation_;
+    // Ends a change that Undo took back while its calculation was still due.
+    void endDueCalculation(const EditCalculation& due);
     // A change whose calculation refused, until its queued reversal runs or the user's Undo takes it back first.
     std::optional<EditCalculation> refused_edit_;
     std::uint64_t refused_serial_ = 0;
@@ -2712,6 +2729,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     EditOutcome* estimate_receipt_ = nullptr;
     // Every edit goes through here, and one that changes the project is a step of its own, or part of the open one.
     EditOutcome applyEdit(const edi::Edit& change, bool structural, bool restoring = false);
+    // Estimates again the backgrounds due after an edit; `applied_result` of that edit takes over what changed.
+    void refreshBackgroundEstimates(edi::Edit::AppliedResult* applied_result);
+    // What an edit settles as soon as it is applied; `load` is the load whose publication it is, or 0.
+    void settleAppliedEdit(int load);
+    // Brings a scan's template after an edit made while one of its datasets is shown.
+    void templateFollowsEdit(bool structural);
     // The edit itself, with what follows it, and no step.
     EditOutcome writeEdit(const edi::Edit& change, bool structural, bool restoring);
     QString editReadinessRefusal(bool restoring, bool trial = false) const;
