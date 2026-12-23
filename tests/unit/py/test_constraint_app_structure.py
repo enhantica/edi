@@ -236,6 +236,7 @@ def assert_shared_preview_route(apply_edit, write_edit):
             'refuse(critical)',
             'refuse(pending)',
             'refuse(full)',
+            'refuse(held)',
         ]
         and all(
             guard in guards
@@ -244,10 +245,17 @@ def assert_shared_preview_route(apply_edit, write_edit):
                 '!critical.isEmpty()) return refuse(critical);',
                 '!locating_missing_ && !pending.isEmpty()) return refuse(pending);',
                 '!full.isEmpty()) return refuse(full);',
+                (
+                    'if (!restoring) if (const QString held = holdForShownFit(change); '
+                    '!held.isEmpty()) return refuse(held);'
+                ),
             )
         )
         and not re.search(r'\b(?:goto|throw)\b', before_preview)
-    ), 'The writer must reach preview after its fit, publication, readiness and capacity refusals'
+    ), (
+        'The writer checks fit, publication, readiness, capacity and shown-fit admission in order '
+        'before forwarding the same edit to preview'
+    )
 
 
 def test_alias_picker_uses_core_candidates_and_the_closed_edit_door():
