@@ -366,8 +366,34 @@ def test_python_reports_fit_completion_and_reopen(tmp_path, capfd):
     check_signed_python(tmp_path / 'signed', tmp_path / 'signed-saved', capfd)
     check_signed_scan(tmp_path / 'signed-scan')
     check_unfitted_signed_project_cif(tmp_path / 'signed-calc')
+    check_new_scan_settings_keep_the_failed_fit(tmp_path / 'fit-then-declare-scan')
     for mode in ('single', 'joint'):
         check_refused_rounded_save(tmp_path / f'refused-{mode}', mode)
+
+
+def check_new_scan_settings_keep_the_failed_fit(root):
+    specimen(root, 'rounding-hides-line')
+    project = edi.Project.load(root)
+    assert project.fit().status == edi.FitStatus.NOT_PHYSICAL, (
+        'The unrounded ordinary fit really owns the failed physical outcome'
+    )
+    project.save()
+    check_saved_signed_fit(root)
+    assert file_coefficient(root) == 0.489998, (
+        'Rounding puts the persisted coefficient below the authored Bragg sine'
+    )
+    source = root.parent / 'scan-settings-source'
+    specimen(source, 'signed', route='sequential')
+    reopened = edi.Project.load(root)
+    assert not reopened.analysis.sequential_fit.data_dir, (
+        'The failed record is initially owned by an ordinary fit with no scan'
+    )
+    reopened.analysis.sequential_fit.data_dir = str(source / 'experiments/scan')
+    assert reopened.analysis.sequential_fit.data_dir, 'The edit actually declares a real scan'
+    reopened.analysis.calculate()
+    for handoff in (reopened._experiment_csv, reopened._structure_cif_text):
+        with pytest.raises((RuntimeError, ValueError), match=PHYSICAL_REASON):
+            handoff(0)
 
 
 def check_refused_rounded_save(root, mode):
@@ -486,19 +512,26 @@ def test_cli_reports_fit_completion_and_reopen(tmp_path):
         assert reason, f'{label} explains the physical outcome in its human fit summary'
 
     for mode in ('single', 'joint'):
-        crossing = tmp_path / f'rounded-{mode}'
-        specimen(crossing, 'rounding-sign', route=mode)
-        dry = command('fit', '--report', 'machine', '--dry', project=crossing)
-        assert 'converged=true' in dry.stdout, 'The unrounded command reports a successful fit'
-        saved = command('fit', '--report', 'machine', project=crossing)
-        assert re.search(
-            r'negative.*roughness|roughness.*negative', saved.stderr, re.IGNORECASE
-        ), 'The saving command reports the newly inverted rounded line'
-        if 'status=not_physical' not in saved.stdout:
-            assert re.search(
-                r'pre.rounding|before (?:save )?rounding', saved.stdout, re.IGNORECASE
-            ), 'A reported success explicitly belongs to the pre-rounding solve'
-        check_saved_signed_fit(crossing)
+        check_module_save_reports_rounded_status(tmp_path / f'rounded-{mode}', mode, command)
+
+
+def check_module_save_reports_rounded_status(crossing, mode, command):
+    specimen(crossing, 'rounding-sign', route=mode)
+    dry = command('fit', '--report', 'machine', '--dry', project=crossing)
+    assert 'converged=true' in dry.stdout, 'The unrounded command reports a successful fit'
+    saved = command('fit', '--report', 'machine', project=crossing)
+    assert re.search(r'negative.*roughness|roughness.*negative', saved.stderr, re.IGNORECASE), (
+        'The saving command reports the newly inverted rounded line'
+    )
+    terminal = dict(line.split('=', 1) for line in saved.stdout.splitlines() if '=' in line)
+    original = dict(line.split('=', 1) for line in dry.stdout.splitlines() if '=' in line)
+    assert terminal.get('status') == 'not_physical', (
+        'The Python command reports the physical status of the saved project'
+    )
+    assert terminal.get('x-crysta.status_before_save') == original['status'], (
+        'The Python command identifies its successful solve before rounding'
+    )
+    check_saved_signed_fit(crossing)
 
 
 @pytest.mark.parametrize('route', ['sequential', 'joint-series'])
@@ -574,6 +607,19 @@ def check_legacy_and_new_scan_factors(root, route):
     moved = root.parent / 'mode-changed'
     project.save_as(moved)
     assert_legacy_qualities(scan_record(moved), legacy)
+    if route == 'sequential':
+        cleared = edi.Project.load(moved)
+        assert cleared.analysis.sequential_fit.data_dir, 'The reopened record was a declared scan'
+        cleared.analysis.sequential_fit.data_dir = ''
+        cleared.analysis.calculate()
+        cleared.save()
+        after_clear = scan_record(moved)
+        if any(
+            item not in {'', '.', '?'} for tag in legacy for item in after_clear.find_values(tag)
+        ):
+            assert_legacy_qualities(after_clear, legacy)
+        else:
+            check_unscoped_factors_are_gone(after_clear)
     new = edi.Project.load(root)
     new.fit()
     new.save()
@@ -615,6 +661,12 @@ def check_series_scopes(root):
         'The series outcome identifies the independently signed first point'
     )
     check_series_parameter_scope(root)
+    assert str(series.values_of).endswith('negative-02.xye'), (
+        'Python names the terminal point supplying the whole-series coefficients'
+    )
+    assert series.rwp is None or not math.isfinite(series.rwp), (
+        'The whole-series Python result has no unscoped point Rwp'
+    )
 
 
 def check_series_parameter_scope(root):
@@ -658,6 +710,10 @@ def check_series_machine_values(fields):
     deciding = fields.get('x-crysta.where', '')
     assert deciding.endswith('negative-01.xye'), (
         'The series outcome identifies the independently signed first point'
+    )
+    rwp = fields.get('rwp', '')
+    assert rwp in {'', '.', '?'} or not math.isfinite(float(rwp)), (
+        'The whole-series machine result has no unscoped point Rwp'
     )
     values_of = fields.get('x-edi.values_of', '')
     assert values_of.endswith('negative-02.xye'), (
