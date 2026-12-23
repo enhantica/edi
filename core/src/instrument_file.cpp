@@ -930,6 +930,46 @@ void add_maud_banks(InstrumentFile& file, const CifDocument& doc, const CifBlock
     }
 }
 
+// Whether a value is given: an unquoted `?` or `.` is none.
+bool states_value(const CifToken& token) { return token.quoted || (token.text != "?" && token.text != "."); }
+
+void add_loop_columns(ParsedBlock& parsed, const CifLoop& loop, int schema_version) {
+    std::vector<std::string> tags, valued;
+    for (std::size_t c = 0; c < loop.columns.size(); ++c) {
+        tags.push_back(current_tag(loop.columns[c].text, schema_version));
+        bool all = true;
+        for (std::size_t v = c; v < loop.values.size(); v += loop.columns.size()) {
+            all = all && states_value(loop.values[v]);
+        }
+        if (all) {
+            valued.push_back(tags.back());
+            parsed.valued.insert(tags.back());
+        }
+    }
+    parsed.loops.push_back(std::move(valued));
+    parsed.loop_tags.push_back(std::move(tags));
+}
+
+// An offset or setup item named without a value states nothing, so the experiment keeps its own; it is left out of
+// what is read, as an item the file does not name: an item of the block by its place in `dropped`, one of the
+// calibration loop by leaving the record.
+ParsedBlock parsed_block(TypedBlock& typed, std::set<std::size_t>& dropped, int schema_version) {
+    ParsedBlock parsed;
+    for (std::size_t i = 0; i < typed.items.size(); ++i) {
+        const std::string tag = current_tag(typed.items[i].name.text, schema_version);
+        if (states_value(typed.items[i].value)) parsed.valued.insert(tag);
+        else if (field_role(tag) != FieldRole::Resolution) dropped.insert(i);
+    }
+    std::erase_if(typed.mapped, [](const auto& item) {
+        return item.second == "?" && field_role(item.first) != FieldRole::Resolution;
+    });
+    for (const auto& [tag, value] : typed.mapped) {
+        if (value != "?") parsed.valued.insert(tag);
+    }
+    for (const CifLoop* loop : typed.loops) add_loop_columns(parsed, *loop, schema_version);
+    return parsed;
+}
+
 // A CIF with an instrument block: each data block describing an instrument a bank, read as an experiment of which
 // only the instrument part is taken. A block that does not state the whole resolution, or does not read as one, is
 // refused when chosen; one that does not parse refuses the file only when it is the file's only bank.
@@ -970,38 +1010,8 @@ InstrumentFile read_cif(const std::string& path) {
         try {
             const int schema_version = block_schema_version(doc, block);
             TypedBlock typed = typed_block(doc, block, code_count, where, schema_version);
-            const auto has_value = [](const CifToken& token) { return token.quoted || (token.text != "?" && token.text != "."); };
-            // An offset or setup item named without a value states nothing, so the experiment keeps its own; it is
-            // left out of what is read, as an item the file does not name.
             std::set<std::size_t> dropped;
-            ParsedBlock parsed;
-            for (std::size_t i = 0; i < typed.items.size(); ++i) {
-                const std::string tag = current_tag(typed.items[i].name.text, schema_version);
-                if (has_value(typed.items[i].value)) parsed.valued.insert(tag);
-                else if (field_role(tag) != FieldRole::Resolution) dropped.insert(i);
-            }
-            std::erase_if(typed.mapped, [](const auto& item) {
-                return item.second == "?" && field_role(item.first) != FieldRole::Resolution;
-            });
-            for (const auto& [tag, value] : typed.mapped) {
-                if (value != "?") parsed.valued.insert(tag);
-            }
-            for (const CifLoop* loop : typed.loops) {
-                std::vector<std::string> tags, valued;
-                for (std::size_t c = 0; c < loop->columns.size(); ++c) {
-                    tags.push_back(current_tag(loop->columns[c].text, schema_version));
-                    bool all = true;
-                    for (std::size_t v = c; v < loop->values.size(); v += loop->columns.size()) {
-                        all = all && has_value(loop->values[v]);
-                    }
-                    if (all) {
-                        valued.push_back(tags.back());
-                        parsed.valued.insert(tags.back());
-                    }
-                }
-                parsed.loops.push_back(std::move(valued));
-                parsed.loop_tags.push_back(std::move(tags));
-            }
+            const ParsedBlock parsed = parsed_block(typed, dropped, schema_version);
             const std::string text = bank_text(doc, source, block, typed, dropped, schema_version);
             std::vector<std::string> missing_columns;
             bank.experiment = instrument_bank_experiment(text, where, &missing_columns);
