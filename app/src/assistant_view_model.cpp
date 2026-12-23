@@ -13616,6 +13616,24 @@ struct AssistantViewModel::State {
         auto result=individual_progress(run,true);result["status"]="no_change";result["applied"]=false;
         native_finish(true,result);if(receiver && create_widget_owned(run))create_widget_end(run);
     }
+    void individual_capture_file(const std::shared_ptr<NativeCreateWidget>& run,const NativeReceipt& receipt,const QString& file_id,const QString& name) {
+        auto captured=native_selected_bytes(receipt);
+        for(auto& file:captured)if(QString::fromStdString(file.id)==file_id) {
+            auto source=std::make_shared<const edi::assistant::SelectedFile>(std::move(file));
+            if(name=="load_structure")run->structure_source=std::move(source);else run->measurement_source=std::move(source);
+        }
+        if(!run->structure_source && !run->measurement_source)throw ActionRefusal("input_unavailable","file_id");
+        const auto origin=original_input(receipt,file_id);
+        const auto path=original_input_url(origin);
+        if(run->structure_source){run->structure_path=path;run->structure_origin=origin;}
+        else {
+            run->measurement_path=path;run->measurement_origin=origin;
+            run->input_snapshot=native_input_snapshot();
+            const auto captured_name=QFileInfo(run->measurement_path.toLocalFile()).suffix().compare(QStringLiteral("int"),Qt::CaseInsensitive)==0
+                ?QStringLiteral("measurement.int"):QStringLiteral("measurement.xye");
+            run->measurement_reader_path=native_snapshot_file(*run->input_snapshot,*run->measurement_source,captured_name);
+        }
+    }
     void native_start_individual(const QJsonValue& rpc,const QString& id,const QString& purpose,
                                  const Object& original,const Object& args,const QString& name) {
         const auto publication=file_projection();const auto receipt=native_receipt;
@@ -13678,22 +13696,7 @@ struct AssistantViewModel::State {
                 individual_answer_unchanged(run,receiver);return;
             }
             if(!file_id.isEmpty()) {
-                auto captured=native_selected_bytes(*receipt);
-                for(auto& file:captured)if(QString::fromStdString(file.id)==file_id) {
-                    auto source=std::make_shared<const edi::assistant::SelectedFile>(std::move(file));
-                    if(name=="load_structure")run->structure_source=std::move(source);else run->measurement_source=std::move(source);
-                }
-                if(!run->structure_source && !run->measurement_source)throw ActionRefusal("input_unavailable","file_id");
-                const auto origin=original_input(*receipt,file_id);
-                const auto path=original_input_url(origin);
-                if(run->structure_source){run->structure_path=path;run->structure_origin=origin;}
-                else {
-                    run->measurement_path=path;run->measurement_origin=origin;
-                    run->input_snapshot=native_input_snapshot();
-                    const auto captured_name=QFileInfo(run->measurement_path.toLocalFile()).suffix().compare(QStringLiteral("int"),Qt::CaseInsensitive)==0
-                        ?QStringLiteral("measurement.int"):QStringLiteral("measurement.xye");
-                    run->measurement_reader_path=native_snapshot_file(*run->input_snapshot,*run->measurement_source,captured_name);
-                }
+                individual_capture_file(run,*receipt,file_id,name);
             }
             if(!create_widget_current(run))throw ActionRefusal("operation_superseded","project");
             if(!run->visible_delivery) {
