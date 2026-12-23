@@ -193,6 +193,16 @@ void removeOldReport(int stageParent,const QByteArray& candidateName,const std::
     if(work_report_test_fault(WorkReportFaultPoint::OldCandidateCleanup))throw std::runtime_error("Work report test cleanup fault");
     if(oldId && ::unlinkat(stageParent,candidateName.constData(),0))throw std::runtime_error("Work report old cleanup refused");
 }
+// Removes the new file and the lock of an attempt that published nothing; false when either is in doubt.
+bool removeStagedFiles(int lockFolder,const QByteArray& lockName,const std::optional<Identity>& lockId,
+        int stageParent,const QByteArray& candidateName,bool created,const std::optional<Identity>& candidateId) {
+    try {
+        if(created){auto named=below(stageParent,QString::fromLatin1(candidateName));if(!candidateId || !candidateId->object(named.n) || ::unlinkat(stageParent,candidateName.constData(),0))throw std::runtime_error("Unverified candidate");}
+        auto same=below(lockFolder,QString::fromLatin1(lockName),true);
+        if(!lockId || !lockId->object(same.n) || ::unlinkat(lockFolder,lockName.constData(),AT_REMOVEDIR))throw std::runtime_error("Unverified lock");
+    }catch(...){return false;}
+    return true;
+}
 FileResult publishFile(const QString& projectRoot,const QByteArray& bytes,const QByteArray& digest,const QString& serializationRoot={},const ReportMirror* expected=nullptr) {
     FileResult result;
     bool locked=false,created=false,changed=false,indeterminate=false,verified=false,oldPresent=false;
@@ -255,11 +265,7 @@ FileResult publishFile(const QString& projectRoot,const QByteArray& bytes,const 
         if(indeterminate){result.disposition="publication_indeterminate";result.recovery=true;}
         else if(changed){result.disposition="committed_unverified";result.recovery=true;}
         else if(locked) {
-            try {
-                if(created){auto named=below(stageParent,QString::fromLatin1(candidateName));if(!candidateId || !candidateId->object(named.n) || ::unlinkat(stageParent,candidateName.constData(),0))throw std::runtime_error("Unverified candidate");}
-                auto same=below(lockFolder.n,QString::fromLatin1(lockName),true);
-                if(!lockId || !lockId->object(same.n) || ::unlinkat(lockFolder.n,lockName.constData(),AT_REMOVEDIR))throw std::runtime_error("Unverified lock");
-            }catch(...){result.recovery=true;}
+            if(!removeStagedFiles(lockFolder.n,lockName,lockId,stageParent,candidateName,created,candidateId))result.recovery=true;
         }
     }
     Q_UNUSED(verified);return result;
