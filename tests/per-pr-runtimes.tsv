@@ -269,12 +269,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352438
+# inventory_python = 352478
 # inventory_cpp = 261
 # inventory_measured = 223649
-# inventory_unmeasured = 129050
+# inventory_unmeasured = 129090
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40421
+# inventory_pr_python = 40461
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -237345,8 +237345,48 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_reg
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_standalone_export_refuses_to_drop_effective_calibration[cw-transparency-.instprm-(?i)transparency]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_standalone_export_refuses_to_drop_effective_calibration[tof-jorgensen-.instprm-(?i)(jorgensen|profile)]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_standalone_export_refuses_to_drop_effective_calibration[tof-pseudo-voigt-.irf-(?i)(pseudo.voigt|profile)]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_calibration_loop_names_the_reason[diffractogram-before-block]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_calibration_loop_names_the_reason[item-outside-loop]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_calibration_loop_names_the_reason[missing-diffractogram]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_calibration_loop_names_the_reason[no-power]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_calibration_loop_names_the_reason[power-out-of-range]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_calibration_loop_names_the_reason[quoted-coefficient]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_calibration_loop_names_the_reason[repeated-power]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_calibration_loop_names_the_reason[repeated-term]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_calibration_loop_names_the_reason[text-coefficient]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_calibration_loop_names_the_reason[text-uncertainty]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_calibration_loop_names_the_reason[two-diffractograms]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_calibration_loop_names_the_reason[two-loops]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_calibration_loop_names_the_reason[two-word-term]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_calibration_loop_names_the_reason[unknown-column]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_calibration_loop_names_the_reason[unstated-term]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_cif_names_the_line_and_the_reason[frame-before-block]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_cif_names_the_line_and_the_reason[frame-end-alone]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_cif_names_the_line_and_the_reason[frame-given-twice]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_cif_names_the_line_and_the_reason[frame-global]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_cif_names_the_line_and_the_reason[frame-in-frame]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_cif_names_the_line_and_the_reason[frame-loop-short-row]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_cif_names_the_line_and_the_reason[frame-loop-value-first]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_cif_names_the_line_and_the_reason[frame-loop-without-columns]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_cif_names_the_line_and_the_reason[frame-loop-without-values]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_cif_names_the_line_and_the_reason[frame-name-twice]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_cif_names_the_line_and_the_reason[frame-name-without-value]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_cif_names_the_line_and_the_reason[frame-open-at-block]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_cif_names_the_line_and_the_reason[frame-open-at-end]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_cif_names_the_line_and_the_reason[frame-value-without-name]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_cif_names_the_line_and_the_reason[loop-before-block]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_cif_names_the_line_and_the_reason[loop-short-row]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_cif_names_the_line_and_the_reason[loop-value-first]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_cif_names_the_line_and_the_reason[loop-without-columns]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_cif_names_the_line_and_the_reason[loop-without-values]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_cif_names_the_line_and_the_reason[name-without-value]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_cif_names_the_line_and_the_reason[stop]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_broken_cif_names_the_line_and_the_reason[value-without-name]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_calibration_loop_follows_its_diffractogram_link[same-block]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_calibration_loop_follows_its_diffractogram_link[shared-dataset]
 0.000	tests/integration/py/test_instrument_cif_source.py::test_direct_python_doublet_edits_use_the_held_partner[ratio]
 0.000	tests/integration/py/test_instrument_cif_source.py::test_direct_python_doublet_edits_use_the_held_partner[wavelength]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_cif_source.py::test_items_of_a_save_frame_leave_the_bank_unchanged
 0.100	tests/integration/py/test_instrument_cif_source.py::test_python_complete_instrument_source[cw-missing-setup-and-widths]
 0.090	tests/integration/py/test_instrument_cif_source.py::test_python_complete_instrument_source[cw-missing-table-widths]
 0.090	tests/integration/py/test_instrument_cif_source.py::test_python_complete_instrument_source[cw-missing-table]
