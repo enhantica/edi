@@ -169,7 +169,12 @@ TestCase {
             .find(row => row[0].replace(/^['"]|['"]$/g, "") === id && row.length === 4);
         if (!match)
             return null;
-        return {uncertainty: match[2] === "." || match[2] === "?" ? null : Number(match[2])};
+        const number = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/;
+        verify(number.test(match[1]) && Number.isFinite(Number(match[1])),
+               "The older reader can decode the start value as a number");
+        verify(match[2] === "." || (number.test(match[2]) && Number.isFinite(Number(match[2]))),
+               "The older reader treats only a dot as special in the start uncertainty column");
+        return {uncertainty: match[2] === "." ? null : Number(match[2])};
     }
 
     function equalNumber(actual, expected, message, rounding = 0) {
@@ -296,14 +301,20 @@ TestCase {
         const before = SettingsProof.text(folder, file);
         save(project, folder, () => !project.saving && SettingsProof.text(folder, file) !== before,
              "The ordinary Save actually writes the project with its next-fit Free choice");
-        compare(measured(0), source, "Save leaves the open fixed source's value and known uncertainty untouched");
-        compare(measured(1), other, "Save leaves the open second fit member's value and uncertainty untouched");
-        compare(measured(2), dependent, "Save leaves the open constrained value and uncertainty untouched");
-        compare(valueToken(folder, "bank", 1).state, "none", "A fixed independent remains bare on disk");
+        const bare = valueToken(folder, "bank", 1);
+        compare(bare.state, "none", "A fixed independent remains bare on disk");
+        equalNumber(measured(0).value, bare.value, "The open fixed source adopts its written value");
+        equalNumber(measured(0).uncertainty, source.uncertainty,
+                    "The open fixed source keeps its known uncertainty when its token is bare");
+        const writtenSlope = valueToken(folder, "bank", 2);
+        equalNumber(measured(1).value, writtenSlope.value, "The open second fit member adopts its written value");
+        equalNumber(measured(1).uncertainty, writtenSlope.uncertainty,
+                    "The open second fit member adopts its rounded known uncertainty");
         const written = valueToken(folder, "bank", 3);
+        equalNumber(measured(2).value, written.value, "The open constraint agrees with its written central value", written.unit / 2);
+        equalNumber(measured(2).uncertainty, written.uncertainty,
+                    "The open constraint keeps its known uncertainty at the written precision", written.unit / 2);
         compare(written.state, "known", "The held fit's dependent remains known in the saved experiment");
-        equalNumber(written.uncertainty, source.uncertainty / 1000,
-                    "The disk token uses the held covariance at the writer's precision", written.unit / 2);
         const analysis = SettingsProof.text(folder, "analysis/analysis.edi");
         const members = analysis.split(/\n(?:\s*\n)+/).find(block =>
             /^_fit_result_parameter\.id$/m.test(block));
@@ -312,12 +323,64 @@ TestCase {
                "The fitted source and slope still have separate held member rows after the source goes bare");
         verify(!/\bbank\.background\.3(?:\.coef)?\s/.test(members),
                "The target of the constraint is propagated, never listed as a separately fitted parameter");
+        const sourceRow = members.split("\n").find(line => /^bank\.background\.1(?:\.coef)?\s/.test(line.trim()));
+        const heldSourceSu = Number(sourceRow.trim().split(/\s+/)[2]);
+        verify(heldSourceSu >= source.uncertainty && heldSourceSu < source.uncertainty * 1.1,
+               "The held source row keeps its uncertainty rounded upwards at two significant digits");
+        equalNumber(written.uncertainty, heldSourceSu / 1000,
+                    "The disk constraint uses the rounded held source covariance", written.unit / 2);
         Session.closeProject();
         project = open(folder);
         const fixed = coefficient(project, 0, 0);
         verify(!fixed.item.free && !fixed.item.hasUncertainty,
                "Reopening alone applies the bare fixed-source exception");
         checkShown(project, {dependent: written}, false, "after reopening with the next-fit source held", "background.coef.0", true);
+    }
+
+    function test_free_empty_brackets_follow_saved_result_evidence_data() {
+        return [
+            {tag: "matching-unknown", row: "bank.background.2.coef 1 ?\n", result: true, unknown: true},
+            {tag: "different-value", row: "bank.background.2.coef 2 ?\n", result: true, unknown: false},
+            {tag: "present-empty-list", row: ". . .\n", result: true, unknown: false},
+            {tag: "older-result-without-list", row: null, result: true, unknown: true},
+            {tag: "unfitted-without-list", row: null, result: false, unknown: false}
+        ];
+    }
+
+    function test_free_empty_brackets_follow_saved_result_evidence(data) {
+        const folder = prepare(false, true);
+        const file = "experiments/bank.edi";
+        const input = SettingsProof.text(folder, file);
+        const authored = input.replace("1 0 4()", "1 0 4.000(20)")
+            .replace("2 1 1", "2 1 1()").replace("3 2 0.004()", "3 2 0.00400(90)");
+        verify(input !== authored && SettingsProof.write(folder, file, authored),
+               "The file holds the source's known s.u., the free probe's empty brackets and the dependent's own known s.u.");
+        const analysis = "analysis/analysis.edi";
+        const previous = SettingsProof.text(folder, analysis);
+        const result = data.result ?
+            "\n_fit_result.result_kind deterministic\n_fit_result.success true\n_fit_result.n_parameters 2\n" +
+            "_fit_result.n_free_parameters 2\n_fit_result.covariance_available false\n" : "";
+        const members = data.row === null ? "" : "\nloop_\n_fit_result_parameter.id\n" +
+            "_fit_result_parameter.value\n_fit_result_parameter.uncertainty\n" + data.row;
+        verify(SettingsProof.write(folder, analysis, previous + result + members),
+               "The ordinary reader receives the independently authored result and membership evidence");
+        const project = open(folder);
+        const probe = coefficient(project, 0, 1);
+        verify(probe.item.free, "Empty brackets keep the parameter available for a future fit");
+        equalNumber(probe.item.value, 1, "The current value stays the token's value even when an older fit row disagrees");
+        compare(probe.item.suUndefined, data.unknown, "Only the matching unknown row or older result makes the free token unknown");
+        const popup = Ui.parameterPopup(test, probe);
+        const uncertainty = Ui.parameterPopupItem(test, probe, popup, "su");
+        verify(uncertainty && Ui.rendered(uncertainty), "The matching parameter has a visible uncertainty field");
+        tryCompare(uncertainty, "text", data.unknown ? "undefined" : "", 5000,
+                   "The user sees the distinction between an unknown and an unset uncertainty");
+        popup.close();
+        tryCompare(popup, "visible", false, 2000, "The probe popup closes before opening the legacy dependent");
+        if (data.result && data.row === null) {
+            checkShown(project, {leader: {state: "known", value: 4, uncertainty: 0.02},
+                                 dependent: {state: "known", value: 0.004, uncertainty: 0.00090}}, false,
+                       "on the older result whose constraint token disagrees with a propagated s.u.");
+        }
     }
 
     function test_freeing_an_unfitted_parameter_keeps_known_uncertainties_without_running_fit() {
@@ -483,6 +546,15 @@ TestCase {
                 const cells = line.split(",");
                 compare(cells[scale].toLowerCase(), "nan", "The unidentifiable phase's s.u. uses the CSV unknown spelling");
                 verify(Number(cells[slope]) > 0, "The observable slope keeps a positive numerical s.u. in the adjacent fit");
+            }
+            const [memberHeader, ...members] = SettingsProof.text(folder, "analysis/results_members.csv").trim().split("\n");
+            compare(memberHeader, "point,parameter,value,uncertainty", "The uncertainty columns have their own distinct membership record");
+            for (let point = 1; point <= count; ++point) {
+                const name = csv[point].split(",")[0];
+                const member = members.map(line => line.split(",")).find(row =>
+                    row[0] === name && /\bphase\.scale$/.test(row[1]));
+                verify(member && member[3].toLowerCase() === "nan",
+                       "The identified undetermined phase is a recorded member of " + name);
             }
             return csv[1];
         };

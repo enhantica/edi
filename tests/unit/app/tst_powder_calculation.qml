@@ -414,9 +414,22 @@ TestCase {
         witness = widthControls(folder, names);
         verify(!witness.u.item.free && !witness.w.item.free, "Neither next-fit box can explain the reopened mark");
         checkLorentzFinding(witness, true, "after reopening the exact-zero refit");
+        if (!data.pawley) {
+            tryVerify(() => witness.project.readyForEdit() && !witness.project.fit.available, 8000,
+                      "The held Lorentzian result has no free parameters for the refused attempt");
+            const before = fitRecord(folder);
+            checkRefusalWithoutFreeParameters(witness.project, witness.project.fit.outcome);
+            checkLorentzFinding(witness, true, "after the refused attempt with no held member free");
+            compare(fitRecord(folder), before, "The refusal writes no replacement for the held fit");
+        }
     }
 
-    function test_old_zero_width_project_explains_the_missing_fit_members() {
+    function test_old_zero_width_project_explains_the_missing_fit_members_data() {
+        return [{tag: "legacy-missing-list", listed: false},
+                {tag: "recorded-empty-list", listed: true}];
+    }
+
+    function test_old_zero_width_project_explains_the_missing_fit_members(data) {
         const names = ["broad_lorentz_gamma_0", "broad_gauss_sigma_0"];
         const folder = zeroLorentzWitness(false, false);
         const file = "analysis/analysis.edi";
@@ -426,15 +439,31 @@ TestCase {
             "_fit_result.covariance_available false\nloop_\n_fit_parameter.id\n" +
             "_fit_parameter.start_value\n_fit_parameter.start_uncertainty\n_fit_parameter.start_tied\n" +
             "bank.broad_lorentz_gamma_0 0 . .\n";
-        verify(SettingsProof.write(folder, file, legacy), "An authored old fit has a plausible start row and no member list");
-        verify(Session.openProject(folder), "The ordinary reader can reopen the old project without its fit members");
+        const list = "\nloop_\n_fit_result_parameter.id\n_fit_result_parameter.value\n" +
+            "_fit_result_parameter.uncertainty\n. . .\n";
+        verify(SettingsProof.write(folder, file, legacy + (data.listed ? list : "")),
+               "The authored fit has a plausible start row and an empty or missing member list");
+        verify(Session.openProject(folder), "The ordinary reader can reopen the fit with the authored member list");
         const witness = widthControls(folder, names);
         verify(!witness.u.item.free && !witness.u.item.hasUncertainty && !witness.u.item.suUndefined,
                "The old bare fixed width gains neither a numerical uncertainty nor a fitted-unknown label");
-        checkLorentzFinding(witness, false, "when the old fit cannot say if it varied that zero width");
-        tryVerify(() => Probe.rows(Session.loadWarnings).filter(entry =>
-            /does not record.*(?:varied|fitted)/i.test(entry.message) && /new fit/i.test(entry.message)).length === 1,
-                  6000, "One visible Messages entry explains what the old fit cannot establish and how a new fit supplies it");
+        checkLorentzFinding(witness, false, "when the zero width is not recorded as fitted");
+        const diagnosis = () => Probe.rows(Session.loadWarnings).filter(entry =>
+            /does not record.*(?:varied|fitted)/i.test(entry.message) && /new fit/i.test(entry.message)).length;
+        tryCompare(witness.project, "calculating", false, 6000, "The held result finishes publishing its verdict");
+        tryVerify(() => diagnosis() === (data.listed ? 0 : 1), 6000,
+                  "Only the missing list gives one Messages line explaining why a new fit is needed");
+        const metadata = "project.edi";
+        const oldMetadata = SettingsProof.text(folder, metadata);
+        witness.project.title = "Member list round-trip";
+        verify(Session.save(), "A normal Save writes the edited project title alongside the held fit");
+        tryVerify(() => !witness.project.saving && SettingsProof.text(folder, metadata) !== oldMetadata,
+                  15000, "The Save of the held fit actually reaches disk");
+        const written = SettingsProof.text(folder, file);
+        compare(written.includes("_fit_result_parameter.id"), data.listed,
+                "Save preserves the distinction between an explicitly empty list and a missing list");
+        if (data.listed)
+            verify(/^\.\s+\.\s+\.$/m.test(written), "An explicitly empty result writes the empty-list sentinel");
     }
 
     function test_held_zero_width_is_independent_of_the_next_free_box_data() {
@@ -475,10 +504,12 @@ TestCase {
         }
         let varied;
         if (data.scan) {
-            const [header, row] = SettingsProof.text(folder, "analysis/results.csv").trim().split("\n");
-            verify(header && row, "The scan result includes the header and its one actual point row");
-            const column = header.split(",").findIndex(name => /\bbroad_lorentz_gamma_0\.uncertainty$/.test(name));
-            varied = column >= 0 && (row.split(",")[column] ?? "") !== "";
+            const [header, ...rows] = SettingsProof.text(folder, "analysis/results_members.csv").trim().split("\n");
+            compare(header, "point,parameter,value,uncertainty", "The scan publishes a separate membership record");
+            const point = SettingsProof.text(folder, "analysis/results.csv").trim().split("\n")[1]?.split(",")[0];
+            verify(point && rows.length > 0 && rows.every(row => row.split(",")[0] === point),
+                   "Membership is attached to the measured file's fit");
+            varied = rows.some(row => /\bbroad_lorentz_gamma_0$/.test(row.split(",")[1]));
         } else {
             const membership = fitRecord(folder).split(/\n(?:\s*\n)+/).find(block =>
                 /^_fit_result_parameter\.id$/m.test(block));
@@ -512,6 +543,19 @@ TestCase {
         }
         compare(witness.u.item.free, !data.fitted, "Reopen keeps the edited Free choice for the next fit");
         checkLorentzFinding(witness, data.fitted, "after reopening with the next Free choice");
+        if (data.scan && data.fitted) {
+            Session.closeProject();
+            verify(SettingsProof.remove(folder, "analysis/results_members.csv"),
+                   "Removing just the sidecar makes the fitted point a legacy result");
+            verify(Session.openProject(folder), "The original scan values still open without the sidecar");
+            witness = widthControls(folder, names);
+            chooseWidthScanPoint(witness.project, 0);
+            witness = widthControls(folder, names);
+            checkLorentzFinding(witness, false, "when the older scan cannot identify its members");
+            tryVerify(() => Probe.rows(Session.loadWarnings).filter(entry =>
+                /does not record.*(?:varied|fitted)/i.test(entry.message) && /new fit/i.test(entry.message)).length === 1,
+                      6000, "One Messages line explains why the older scan cannot judge membership");
+        }
     }
 
     // Review 11 F2: the ordinary adopting Save really changes the diagnosed term.
@@ -560,16 +604,20 @@ TestCase {
                   "Unchecking the only free parameter makes the next fit unavailable");
         checkGaussianFinding(widthControls(witness.folder));
 
-        fitRefusal.target = witness.project.fit;
+        checkRefusalWithoutFreeParameters(witness.project, shown);
+        checkGaussianFinding(witness);
+    }
+
+    function checkRefusalWithoutFreeParameters(project, shown) {
+        fitRefusal.target = project.fit;
         fitRefusal.clear();
         try {
-            witness.project.fit.start();
+            project.fit.start();
             tryCompare(fitRefusal, "count", 1, 2000, "The next ordinary fit request is refused before a worker starts");
             verify(/at least one free parameter/i.test(fitRefusal.signalArguments[0][0]),
                    "The refusal is the lack of a free parameter, with the shown model unchanged");
-            compare(witness.project.fit.running, false, "The refused attempt never runs");
-            compare(witness.project.fit.outcome, shown, "The prior fitted result remains the shown result");
-            checkGaussianFinding(witness);
+            compare(project.fit.running, false, "The refused attempt never runs");
+            compare(project.fit.outcome, shown, "The prior fitted result remains the shown result");
         } finally {
             fitRefusal.target = null;
         }

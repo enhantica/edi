@@ -60,13 +60,13 @@ def test_adapter_python_save_keeps_three_uncertainty_states(tmp_path):
         assert unknown.user_constrained and unknown.value == pytest.approx(0.03), (
             'The one-input instrument relation really writes the authored width divided by ten'
         )
-        assert (getattr(zero, 'uncertainty_state', None), zero.uncertainty) == ('known', 0), (
+        assert (zero.uncertainty_state, zero.uncertainty) == (('known', 0), 0), (
             'The adapter and Python preserve a constrained known-zero uncertainty'
         )
-        assert (unknown.uncertainty_state, unknown.uncertainty) == ('unknown', None), (
+        assert (unknown.uncertainty_state, unknown.uncertainty) == (('unknown', None), None), (
             'The adapter and Python preserve a constrained unknown as a separate state'
         )
-        assert untouched.uncertainty_state == 'none', (
+        assert (untouched.uncertainty_state, untouched.uncertainty) == (('none', None), None), (
             'The same calculation cannot turn an unfitted independent length into a known zero'
         )
 
@@ -78,6 +78,23 @@ def test_adapter_python_save_keeps_three_uncertainty_states(tmp_path):
     reopened = engine.Project.load(target)
     reopened.analysis.calculate()
     assert_states(reopened)
+    independent = reopened.structure.cell.length_b
+    for state, number in [('known', 0.125), ('unknown', None), ('known', 0.0), ('none', None)]:
+        independent.uncertainty_state = (state, number)
+        assert independent.uncertainty_state == (state, number), (
+            'The Edi property sets the state and number together'
+        )
+        assert independent.uncertainty == number, (
+            'The legacy numeric property agrees with the typed setter'
+        )
+    independent.uncertainty = 0.25
+    assert independent.uncertainty_state == ('known', 0.25), (
+        'The original numerical setter remains usable by existing Edi scripts'
+    )
+    independent.uncertainty = None
+    assert independent.uncertainty_state == ('none', None), (
+        'The original setter still clears both components through None'
+    )
 
 
 @pytest.mark.parametrize('category', ['data', 'refln'])
