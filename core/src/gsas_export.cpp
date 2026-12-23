@@ -1355,6 +1355,20 @@ MagneticLimits magnetic_limits(const Project& source) {
     return out;
 }
 
+// GSAS-II's independent A terms of a cell in the Laue class.
+std::vector<int> cell_tie_terms(const std::string& laue, const std::string& unique) {
+    std::vector<int> terms{0};
+    if (laue == "-1") terms = {0, 1, 2, 3, 4, 5};
+    if (laue == "2/m") terms = {0, 1, 2, unique == "a" ? 5 : unique == "b" ? 4 : 3};
+    if (laue == "mmm") terms = {0, 1, 2};
+    if (laue == "4/m" || laue == "4/mmm" || laue == "6/m" || laue == "6/mmm" || laue == "3m1" ||
+        laue == "31m" || laue == "3") {
+        terms = {0, 2};
+    }
+    if (laue == "3R" || laue == "3mR") terms = {0, 3};
+    return terms;
+}
+
 std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_limits, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with measured powder patterns and at least one structure");
@@ -1651,15 +1665,7 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
                 const auto& data = tables[p].entry->at("sgdata");
                 const auto laue = data.at("SGLaue").string("SGLaue");
                 const auto unique = data.at("SGUniq").string("SGUniq");
-                std::vector<int> terms{0};
-                if (laue == "-1") terms = {0, 1, 2, 3, 4, 5};
-                if (laue == "2/m") terms = {0, 1, 2, unique == "a" ? 5 : unique == "b" ? 4 : 3};
-                if (laue == "mmm") terms = {0, 1, 2};
-                if (laue == "4/m" || laue == "4/mmm" || laue == "6/m" || laue == "6/mmm" || laue == "3m1" ||
-                    laue == "31m" || laue == "3") {
-                    terms = {0, 2};
-                }
-                if (laue == "3R" || laue == "3mR") terms = {0, 3};
+                const std::vector<int> terms = cell_tie_terms(laue, unique);
                 for (const int a : terms) {
                     const std::string key = "A" + std::to_string(a);
                     relations.same("Phase", tables[p].id, magnetic->id, nullptr, key, nullptr, nullptr);
