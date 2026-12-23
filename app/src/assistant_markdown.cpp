@@ -360,6 +360,22 @@ void restoreMathMetadata(const QPointer<QTextDocument>& document,const MathSourc
     for(const auto& value:metadata) {QTextCursor target(document);target.setPosition(value.position);target.setPosition(value.position+value.length,QTextCursor::KeepAnchor);
         target.setCharFormat(value.format);if(!current())return;}
 }
+// The formula's picture on a canvas whose baseline Qt Quick can place; a null image when it cannot be made.
+QImage alignedMathImage(const MathSpan& span,bool centeredBlock,const PassiveDocument::Picture& picture,const QSizeF& logical,
+                        qreal available,qreal scale,qreal descent,qreal fontDescent,qreal dpr) {
+    const auto width=std::ceil((span.display && !centeredBlock?available:logical.width()*scale)*dpr),height=std::ceil((logical.height()*scale+fontDescent-descent)*dpr);
+    if(!std::isfinite(width) || !std::isfinite(height) || width<=0 || height<=0 ||
+        width>std::numeric_limits<int>::max() || height>std::numeric_limits<int>::max() || width*height*4>edi::assistant::Limits::ui_history_bytes) {
+        return {};
+    }
+    QImage aligned(QSize(static_cast<int>(width),static_cast<int>(height)),QImage::Format_ARGB32_Premultiplied);
+    if(aligned.isNull())return {};
+    aligned.setDevicePixelRatio(dpr);aligned.fill(Qt::transparent);
+    const auto size=aligned.deviceIndependentSize();const auto top=size.height()-fontDescent-(logical.height()-picture.descent)*scale;
+    QPainter painter(&aligned);painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.drawImage(QRectF(span.display && !centeredBlock?(size.width()-logical.width()*scale)/2:0,top,logical.width()*scale,logical.height()*scale),picture.image);painter.end();
+    return aligned;
+}
 }
 AssistantMarkdown::AssistantMarkdown(QQuickItem* parent)
     : QQuickItem(parent), callback_context_(std::make_unique<QObject>()) {
@@ -977,17 +993,9 @@ void AssistantMarkdown::render() noexcept {
                 // Qt Quick ImageObject uses imageHeight - FORMAT font descent.
                 // Pad/paint the image so that this supported baseline is the actual
                 // measured formula baseline, including width scaling and DPR rounding.
-                const auto width=std::ceil((span.display && !centeredBlock?available:logical.width()*scale)*dpr),height=std::ceil((logical.height()*scale+fontDescent-descent)*dpr);
-                if(!std::isfinite(width) || !std::isfinite(height) || width<=0 || height<=0 ||
-                    width>std::numeric_limits<int>::max() || height>std::numeric_limits<int>::max() || width*height*4>edi::assistant::Limits::ui_history_bytes) {
-                    slot.insertText(span.literal,originalFormat);continue;
-                }
-                QImage aligned(QSize(static_cast<int>(width),static_cast<int>(height)),QImage::Format_ARGB32_Premultiplied);
+                const auto aligned=alignedMathImage(span,centeredBlock,picture,logical,available,scale,descent,fontDescent,dpr);
                 if(aligned.isNull()){slot.insertText(span.literal,originalFormat);continue;}
-                aligned.setDevicePixelRatio(dpr);aligned.fill(Qt::transparent);
-                const auto size=aligned.deviceIndependentSize();const auto top=size.height()-fontDescent-(logical.height()-picture.descent)*scale;
-                QPainter painter(&aligned);painter.setRenderHint(QPainter::SmoothPixmapTransform);
-                painter.drawImage(QRectF(span.display && !centeredBlock?(size.width()-logical.width()*scale)/2:0,top,logical.width()*scale,logical.height()*scale),picture.image);painter.end();
+                const auto size=aligned.deviceIndependentSize();
                 const auto resource=passive->install(aligned);
                 if(resource.isEmpty()){slot.insertText(span.literal,originalFormat);continue;}
                 QTextImageFormat image;image.merge(originalFormat);image.setFont(placementFont);image.setName(resource.toString());
