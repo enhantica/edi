@@ -144,7 +144,7 @@ crysta::SpaceGroup standard_group(const Value& phase) {
 
 
 void apply_magnetic_model(Structure& structure, const crysta::SpaceGroup& group,
-                          const Value& model) {
+                          const Value& model, const detail::SiteTurns& turns) {
     if (model.is_null()) return;
     shape(model, {"operations", "moments", "group"}, {"paired", "d_min", "site_flags"});
     const auto& rows = model.at("operations").array("magnetic operations");
@@ -195,6 +195,8 @@ void apply_magnetic_model(Structure& structure, const crysta::SpaceGroup& group,
         const auto site = std::find_if(structure.atom_sites.begin(), structure.atom_sites.end(),
                                        [&](const auto& item) { return item->id.value() == id; });
         require(site != structure.atom_sites.end(), "magnetic moment has no nuclear site");
+        require(turns.at(id) == std::array<int, 9>{1, 0, 0, 0, 1, 0, 0, 0, 1},
+                "the magnetic site " + id + " is given on a symmetry image that changes the moment's axes");
         AtomSiteMoment moment;
         moment.id = id;
         auto axes = moment.parameters();
@@ -222,7 +224,7 @@ void apply_magnetic_model(Structure& structure, const crysta::SpaceGroup& group,
     complete_atom_site_moments(structure, true);  // an import: restored where lettered, else detected once
 }
 
-Structure structure_model(const Value& phase, bool nuclear_neutron_only) {
+Structure structure_model(const Value& phase, bool nuclear_neutron_only, detail::SiteTurns& turns) {
     shape(phase, {"name", "space_group", "cell", "atoms"},
           {"operators", "cell_refine", "atom_flags", "site_codes", "magnetic", "laue", "unique_axis"});
     Structure structure;
@@ -278,7 +280,6 @@ Structure structure_model(const Value& phase, bool nuclear_neutron_only) {
         require(site.occupancy.value.get() >= 0 && site.occupancy.value.get() <= 1 &&
                     site.adp_iso.value.get() >= 0,
                 "GPX occupancy or Uiso is outside the EasyDiffraction model domain");
-        site.wyckoff_letter = detail::inferred_wyckoff_letter(structure, site);
         if (!atom_flags.is_null()) {
             const auto& flags = atom_flags.array("atom flags")[index].string("atom flags");
             require(std::all_of(flags.begin(), flags.end(),
@@ -303,10 +304,11 @@ Structure structure_model(const Value& phase, bool nuclear_neutron_only) {
             site.adp_iso.free = false;
             structure.atom_site_aniso.push_back(tensor);
         }
+        turns[site.id.value()] = detail::place_on_wyckoff_position(structure, site);
         structure.atom_sites.push_back(site);
     }
     if (!structure.atom_site_aniso.empty()) complete_atom_site_aniso(structure);
-    apply_magnetic_model(structure, group, phase.get("magnetic"));
+    apply_magnetic_model(structure, group, phase.get("magnetic"), turns);
     return structure;
 }
 
@@ -998,7 +1000,8 @@ void apply_adp_ties(Project& project, const Value& ties) {
 // what this import converts, so the edi relation has the slope m0 / m * f0 / f. GSAS-II refines a position as a
 // shift, so a position keeps its own start value and follows only the change of its source. The reader has already
 // decided which equivalences GSAS-II applies and cleared the flags of the values it holds.
-void apply_relations(Project& project, const Value& relations, const json::Array& histograms) {
+void apply_relations(Project& project, const Value& relations, const json::Array& histograms,
+                     const std::vector<detail::SiteTurns>& turns) {
     struct Resolved {
         Parameter* parameter = nullptr;
         double factor = 1.;
@@ -1022,9 +1025,9 @@ void apply_relations(Project& project, const Value& relations, const json::Array
             // A moment is marked by a negative phase, -1 for the first structure's.
             const double marked = finite(phase, "constraint phase");
             const bool moment = marked < 0;
-            auto& structure = *project.structures[moment ? index(json::Value(-marked - 1), project.structures.size(),
-                                                                 "phase")
-                                                         : index(phase, project.structures.size(), "phase")];
+            const auto held = moment ? index(json::Value(-marked - 1), project.structures.size(), "phase")
+                                     : index(phase, project.structures.size(), "phase");
+            auto& structure = *project.structures[held];
             // A cell term: edi ties a cell only to its magnetic phase's copy, which the reader joins to one value.
             if (atom.is_null()) {
                 refuse("a GSAS-II equivalence on the cell term " + name +
@@ -1043,8 +1046,12 @@ void apply_relations(Project& project, const Value& relations, const json::Array
                                            [&](const auto& item) { return item->id.value() == label; });
             require(site != structure.atom_sites.end(), "a GSAS-II constraint names a missing site");
             if (name == "dAx" || name == "dAy" || name == "dAz") {
-                out.parameter = name == "dAx" ? &(*site)->fract_x : name == "dAy" ? &(*site)->fract_y
-                                                                                    : &(*site)->fract_z;
+                const auto carried = detail::carried_axis(turns.at(held).at(label),
+                                                          static_cast<std::size_t>(name.back() - 'x'));
+                require(carried.has_value(), "a GSAS-II constraint on " + name + " of " + label +
+                                                 ", which is given on another image of its position, is not read");
+                out.parameter = (*site)->parameters().at(carried->axis);
+                out.factor = carried->sign;
                 out.shift = true;
             } else if (name == "Afrac") {
                 out.parameter = &(*site)->occupancy;
@@ -1052,6 +1059,9 @@ void apply_relations(Project& project, const Value& relations, const json::Array
                 require((*site)->adp_type == "Uiso", "a GSAS-II Uiso constraint names an anisotropic site");
                 out.parameter = &(*site)->adp_iso;
             } else if (name.size() == 4 && name.starts_with("AU")) {
+                require(turns.at(held).at(label) == std::array<int, 9>{1, 0, 0, 0, 1, 0, 0, 0, 1},
+                        "a GSAS-II constraint on " + name + " of " + label +
+                            ", which is given on another image of its position, is not read");
                 static const std::array<std::string_view, 6> keys{"AU11", "AU22", "AU33", "AU12", "AU13", "AU23"};
                 const auto key = std::find(keys.begin(), keys.end(), name);
                 const auto tensor =
@@ -1284,8 +1294,9 @@ Project convert(const Value& bundle) {
                              histograms.front().at("name").string("histogram name");
     project.fitting_mode = histograms.size() == 1 ? "single" : "joint";
     std::vector<Structure> structures;
+    std::vector<detail::SiteTurns> turns;
     for (const auto& phase : phases) {
-        auto structure = structure_model(phase, !xray);
+        auto structure = structure_model(phase, !xray, turns.emplace_back());
         if (phases.size() > 1) structure.name = "phase-" + std::to_string(structures.size() + 1);
         add_loaded_structure(project, structure);
         structures.push_back(std::move(structure));
@@ -1298,7 +1309,7 @@ Project convert(const Value& bundle) {
         add_loaded_experiment(project, std::move(experiment));
     }
     apply_adp_ties(project, bundle.get("adp_ties"));
-    apply_relations(project, bundle.get("relations"), histograms);
+    apply_relations(project, bundle.get("relations"), histograms, turns);
     // Symmetry's ties and the relations above, as every other import ends.
     refresh_relations(project);
     check_magnetic_pairs(project, phases);

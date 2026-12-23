@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 #include <array>
+#include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -15,6 +17,23 @@ namespace detail {
 // declaration. Returns its letter only; the existing completion checks still
 // require all supplied coordinates, occupancy and ADPs to remain exact.
 std::string inferred_wyckoff_letter(const Structure& structure,const AtomSite& site);
+// Puts an imported site on its Wyckoff position, as the FullProf import does: the letter, and the image of the point
+// that the letter's constraints describe. Refinement flags, uncertainties and the site's anisotropic tensor turn with
+// the point. Returns the rotation that made the image, the identity for a point that is kept as given.
+std::array<int, 9> place_on_wyckoff_position(Structure& structure, AtomSite& site);
+// Those rotations by site id, for an import that ties coordinates once the project holds them.
+using SiteTurns = std::map<std::string, std::array<int, 9>>;
+// The coordinate of a placed site that moves with one coordinate of its file, and in which direction. None when
+// that coordinate goes only into a sum of two.
+struct CarriedAxis {
+    std::size_t axis = 0;
+    int sign = 1;
+};
+std::optional<CarriedAxis> carried_axis(const std::array<int, 9>& rotation, std::size_t axis);
+// The same for a file's value found again by its field (`x`, `y` or `z`) and held as factor * value + offset. A field
+// that no single coordinate carries gets a name that no parameter has.
+void carry_coordinate(const std::array<int, 9>& rotation, const AtomSite& placed, double value, std::string& field,
+                      double& factor, double& offset);
 // File import dialects may use a known alternate spelling of one exact setting.
 std::optional<SpaceGroupSettingName> unambiguous_space_group_alias(const std::string& name);
 std::optional<double> import_atomic_mass(const std::string& type_symbol);

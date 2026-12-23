@@ -259,7 +259,7 @@ Model atoms(const Source& file, Job& job) {
         } else {
             file.fail("atom " + label + " has ADP order " + ints[1] + "; 1 and 2 are read", n);
         }
-        site.wyckoff_letter = detail::inferred_wyckoff_letter(job.structure, site);
+        detail::place_on_wyckoff_position(job.structure, site);
         const auto geometry = detail::fullprof_site_geometry(job.structure, site);
         if (geometry.site_multiplicity < 1) file.fail("atom " + label + " has no site multiplicity", n);
         site.occupancy.value = ai * geometry.general_multiplicity / geometry.site_multiplicity;

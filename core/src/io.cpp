@@ -2056,8 +2056,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
     }
     if (structure.magnetic->operations.empty()) {
         for (const std::size_t index : sites_without_letter) {
-            AtomSite& site = *structure.atom_sites[index];
-            site.wyckoff_letter = detail::inferred_wyckoff_letter(structure, site);
+            detail::place_on_wyckoff_position(structure, *structure.atom_sites[index]);
         }
     }
     // An anisotropic site without a tensor row gets the tensor of its isotropic value, and every tensor loads as

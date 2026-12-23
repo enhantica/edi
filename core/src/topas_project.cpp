@@ -225,6 +225,7 @@ struct Tracked {
     // The project holds factor × the TOPAS value; 0 marks a conversion that is not a factor (a size, a strain), which
     // a name can share only with values converted the same way.
     double factor = 1.;
+    double offset = 0.;  // added to that by a coordinate moved to another image of its position
 };
 
 struct Phase {  // NOLINT(bugprone-exception-escape): a structure's move may throw, by the model's rule.
@@ -393,7 +394,14 @@ Phase phase(Inp& inp, std::vector<Tracked>& tracked, std::size_t count) {
         tracked.push_back(entry);
     }
     out.tracked_to = tracked.size();
-    for (auto& atom : out.structure.atom_sites) atom->wyckoff_letter = detail::inferred_wyckoff_letter(out.structure, *atom);
+    for (auto& atom : out.structure.atom_sites) {
+        const auto rotation = detail::place_on_wyckoff_position(out.structure, *atom);
+        for (std::size_t t = out.tracked_from; t < out.tracked_to; ++t) {
+            Tracked& entry = tracked[t];
+            if (entry.atom != atom->id.value()) continue;
+            detail::carry_coordinate(rotation, *atom, entry.value.number, entry.field, entry.factor, entry.offset);
+        }
+    }
     for (const auto& tie : structure_ties(out.structure)) {
         if (tie.kind != TieKind::Independent) const_cast<Parameter*>(tie.parameter)->free = false;
     }
@@ -726,7 +734,8 @@ std::vector<detail::SharedShiftGroup> shared_groups(const Source& file, Project&
             if (leader == nullptr) {
                 leader = parameter;
             } else {
-                parameter->value = factors ? leader->value.get() / lead.factor * entry->factor : leader->value.get();
+                parameter->value = factors ? (leader->value.get() - lead.offset) / lead.factor * entry->factor + entry->offset
+                                           : leader->value.get();
             }
             group.members.push_back({parameter, direction, shared});
         }

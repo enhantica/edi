@@ -112,7 +112,7 @@ std::string atom_type(std::string type, bool keep_charge) {
     return detail::gsas_ion_symbol(type);
 }
 
-Structure structure_model(const Exp& exp, int p, bool keep_charge) {
+Structure structure_model(const Exp& exp, int p, bool keep_charge, detail::SiteTurns& turns) {
     const std::string key = "CRS" + std::to_string(p);
     const std::string where = "phase " + std::to_string(p);
     Structure structure;
@@ -179,7 +179,7 @@ Structure structure_model(const Exp& exp, int p, bool keep_charge) {
         } else {
             exp.file.fail("atom " + site.id.value() + " has displacement type '" + kind + "' (I and A are read)", b.second);
         }
-        site.wyckoff_letter = detail::inferred_wyckoff_letter(structure, site);
+        turns[site.id.value()] = detail::place_on_wyckoff_position(structure, site);
         structure.atom_sites.push_back(site);
     }
     if (!structure.atom_site_aniso.empty()) complete_atom_site_aniso(structure);
@@ -574,7 +574,9 @@ BraggPdExperiment experiment_model(const Exp& exp, const Histogram& histogram, c
 // GSAS's atom constraints (`LNCN`): each ties the shifts of atom parameters, across phases too, each by its own
 // factor. They become edi relations as FullProf's shared codewords do. A term names its phase, its atom (hexadecimal)
 // and the parameter, then the factor (manual, LNCN; EXPGUI constrinfo).
-std::vector<detail::SharedShiftGroup> atom_constraints(const Exp& exp, Project& project, const std::map<int, Structure>& structures) {
+std::vector<detail::SharedShiftGroup> atom_constraints(const Exp& exp, Project& project,
+                                                       const std::map<int, Structure>& structures,
+                                                       const std::map<int, detail::SiteTurns>& turns) {
     std::map<int, std::vector<std::pair<const Record*, std::string>>> rows;  // constraint → its records, in order
     for (const auto& [key, record] : exp.records) {
         if (!key.starts_with("LNCN")) continue;
@@ -601,13 +603,25 @@ std::vector<detail::SharedShiftGroup> atom_constraints(const Exp& exp, Project& 
                 const auto found = std::find_if(held.begin(), held.end(), [&](const auto& item) { return item->name.value() == structure->second.name.value(); });
                 if (index < 1 || index > (*found)->atom_sites.size()) exp.file.fail("the constraint term '" + term + "' names no atom", record->second);
                 AtomSite& site = *(*found)->atom_sites[index - 1];
-                Parameter* parameter = name == "X" ? &site.fract_x : name == "Y" ? &site.fract_y : name == "Z" ? &site.fract_z
+                std::string field = name;
+                double direction = *factor;
+                if (name == "X" || name == "Y" || name == "Z") {
+                    const auto carried = detail::carried_axis(turns.at(structure->first).at(site.id.value()),
+                                                              static_cast<std::size_t>(name[0] - 'X'));
+                    if (!carried) {
+                        exp.file.fail("the constraint on " + name + " of atom " + site.id.value() +
+                                          ", which is given on another image of its position, is not read", record->second);
+                    }
+                    field = std::string(1, static_cast<char>('X' + static_cast<int>(carried->axis)));
+                    direction *= carried->sign;
+                }
+                Parameter* parameter = field == "X" ? &site.fract_x : field == "Y" ? &site.fract_y : field == "Z" ? &site.fract_z
                                      : name == "FRAC" ? &site.occupancy : name == "UISO" ? &site.adp_iso : nullptr;
                 if (parameter == nullptr) exp.file.fail("a constraint on " + name + " is not read (X, Y, Z, FRAC and UISO are)", record->second);
                 if (!parameter->free.get()) {
                     exp.file.fail("the constraint ties " + name + " of atom " + site.id.value() + ", which GSAS does not refine", record->second);
                 }
-                group.members.push_back({parameter, *factor, structure->second.name.value() + "." + site.id.value() + "." + name});
+                group.members.push_back({parameter, direction, structure->second.name.value() + "." + site.id.value() + "." + name});
             }
         }
         if (group.members.size() > 1) groups.push_back(std::move(group));
@@ -640,6 +654,7 @@ Project convert(const std::string& path) {
     const auto list = histograms(exp);
     const bool keep_charge = std::any_of(list.begin(), list.end(), [](const Histogram& h) { return h.type == "PXC"; });
     std::map<int, Structure> structures;
+    std::map<int, detail::SiteTurns> turns;
     std::set<std::string> names;
     for (int p = 1; p <= 9; ++p) {
         const std::string type = Exp::cut(phase_types.first, 5 * static_cast<std::size_t>(p - 1), 5 * static_cast<std::size_t>(p));
@@ -648,7 +663,7 @@ Project convert(const std::string& path) {
             const char* kind = type == "2" || type == "3" ? "magnetic" : type == "4" ? "macromolecular" : type == "10" ? "Pawley" : "other";
             exp.file.fail("phase " + std::to_string(p) + " is a " + kind + " phase (type " + type + "); nuclear phases are read", phase_types.second);
         }
-        Structure structure = structure_model(exp, p, keep_charge);
+        Structure structure = structure_model(exp, p, keep_charge, turns[p]);
         std::string name = structure.name.value();
         for (int k = 2; names.contains(name); ++k) name = structure.name.value() + "_" + std::to_string(k);
         structure.name = name;
@@ -672,7 +687,7 @@ Project convert(const std::string& path) {
         experiments.insert(name);
         add_loaded_experiment(project, std::move(experiment));
     }
-    auto groups = atom_constraints(exp, project, structures);
+    auto groups = atom_constraints(exp, project, structures, turns);
     detail::add_shared_shift_relations(project, groups, [&](const std::string& member) {
         exp.file.fail("the constrained parameter " + member + " has no name", 0);
     });

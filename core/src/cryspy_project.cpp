@@ -356,7 +356,7 @@ Structure crystal(const Block& block) {
         if (const auto value = atoms->column(tag)) {
             set(site.adp_iso, number(atoms->at(row, *value), "displacement of " + label));
         }
-        site.wyckoff_letter = detail::inferred_wyckoff_letter(structure, site);
+        detail::place_on_wyckoff_position(structure, site);
         structure.atom_sites.push_back(site);
     }
     return structure;
