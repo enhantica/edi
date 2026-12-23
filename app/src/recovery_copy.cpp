@@ -98,6 +98,83 @@ std::shared_ptr<RecoveryEntry> RecoveryEntry::create() {
     return std::shared_ptr<RecoveryEntry>(new RecoveryEntry(id, std::move(lock)));
 }
 
+namespace {
+
+// What a start finds in the recovery folder: the locks of its entries, and the deletions a stop left part way.
+void list_left(const fs::path& base, std::vector<fs::path>& locks, std::vector<fs::path>& gone) {
+    std::error_code ec;
+    for (const auto& item : fs::directory_iterator(base, ec)) {
+        const fs::path& path = item.path();
+        if (path.extension() == ".gone") gone.push_back(path);  // a deletion a stop left part way
+        else if (path.extension() == ".lock") locks.push_back(path);
+    }
+}
+
+// Deleted by the app that wrote it, which stopped before the folder went: whatever it holds goes now. True once the
+// mark is gone too, so the lock file can go.
+bool remove_closed(const fs::path& base, const fs::path& path, const fs::path& entry, const fs::path& mark,
+                   std::vector<fs::path>& gone) {
+    std::error_code ec;
+    const fs::path away = base / (path.stem().string() + ".gone");
+    if (fs::exists(entry, ec)) {
+        fs::rename(entry, away, ec);
+        if (ec) return false;  // the mark stays, so it is never offered; tried again at the next start
+        gone.push_back(away);
+    }
+    return fs::remove(mark, ec);
+}
+
+// A write stopped between its two renames leaves the earlier copy beside the folder: it comes back. False when it
+// cannot.
+bool put_earlier_back(const fs::path& entry, const fs::path& project) {
+    std::error_code ec;
+    if (const fs::path earlier = entry / ".earlier"; !fs::exists(project, ec) && fs::exists(earlier, ec)) {
+        fs::rename(earlier, project, ec);
+        if (ec) {
+            qCWarning(lcApp, "recovery copy in %s kept, not offered: %s", entry.string().c_str(),
+                      ec.message().c_str());
+            return false;
+        }
+    }
+    return true;
+}
+
+// Deleted only when all it holds is what writes left before they put a copy in place. `ec` is that of the search for
+// its copy. True once nothing is left at its place, so the lock file can go.
+bool remove_without_copy(const fs::path& base, const fs::path& path, const fs::path& entry, std::error_code& ec,
+                         std::vector<fs::path>& gone) {
+    bool parts = !ec;
+    for (fs::directory_iterator item(entry, ec), end; parts && !ec && item != end; item.increment(ec))
+        parts = item->path().filename().string().rfind(".part-", 0) == 0;
+    if (fs::exists(entry) && (!parts || ec)) {
+        qCWarning(lcApp, "recovery entry %s kept: it holds no copy, but more than unfinished writes",
+                  entry.string().c_str());
+        return false;
+    }
+    const fs::path away = base / (path.stem().string() + ".gone");
+    if (fs::exists(entry, ec)) fs::rename(entry, away, ec);
+    if (ec) return false;
+    if (fs::exists(away)) gone.push_back(away);
+    return true;
+}
+
+// What unfinished writes left goes on the same thread as deleted folders: the start waits for one rename each.
+void set_parts_aside(const fs::path& base, const fs::path& path, const fs::path& entry, std::vector<fs::path>& gone) {
+    std::error_code ec;
+    int n = 0;
+    std::vector<fs::path> parts;
+    for (fs::directory_iterator item(entry, ec), end; !ec && item != end; item.increment(ec))
+        if (item->path().filename().string().rfind(".part-", 0) == 0) parts.push_back(item->path());
+    for (const fs::path& part : parts) {
+        const fs::path away = base / (path.stem().string() + ".part" + std::to_string(++n) + ".gone");
+        std::error_code moved;
+        fs::rename(part, away, moved);
+        if (!moved) gone.push_back(away);
+    }
+}
+
+}  // namespace
+
 std::vector<std::shared_ptr<RecoveryEntry>> RecoveryEntry::claimLeft() {
     std::vector<std::shared_ptr<RecoveryEntry>> left;
     const QString folder = root();
@@ -106,11 +183,7 @@ std::vector<std::shared_ptr<RecoveryEntry>> RecoveryEntry::claimLeft() {
     std::error_code ec;
     if (!fs::is_directory(base, ec)) return left;
     std::vector<fs::path> locks, gone;
-    for (const auto& item : fs::directory_iterator(base, ec)) {
-        const fs::path& path = item.path();
-        if (path.extension() == ".gone") gone.push_back(path);  // a deletion a stop left part way
-        else if (path.extension() == ".lock") locks.push_back(path);
-    }
+    list_left(base, locks, gone);
     // Deleted folders may be large: they go on a thread of their own, and the start waits for none of them.
     const auto removeGone = qScopeGuard([&gone] {
         if (!gone.empty()) std::thread([gone] {
@@ -125,57 +198,15 @@ std::vector<std::shared_ptr<RecoveryEntry>> RecoveryEntry::claimLeft() {
         const fs::path entry = base / path.stem(), project = entry / "project";
         const fs::path mark = base / (path.stem().string() + ".closed");
         if (fs::exists(mark, ec)) {
-            // Deleted by the app that wrote it, which stopped before the folder went: whatever it holds goes now.
-            const fs::path away = base / (path.stem().string() + ".gone");
-            if (fs::exists(entry, ec)) {
-                fs::rename(entry, away, ec);
-                if (ec) continue;  // the mark stays, so it is never offered; tried again at the next start
-                gone.push_back(away);
-            }
-            if (fs::remove(mark, ec)) lock->release(true);
+            if (remove_closed(base, path, entry, mark, gone)) lock->release(true);
             continue;
         }
-        // A write stopped between its two renames leaves the earlier copy beside the folder: it comes back.
-        if (const fs::path earlier = entry / ".earlier"; !fs::exists(project, ec) && fs::exists(earlier, ec)) {
-            fs::rename(earlier, project, ec);
-            if (ec) {
-                qCWarning(lcApp, "recovery copy in %s kept, not offered: %s", entry.string().c_str(),
-                          ec.message().c_str());
-                continue;
-            }
-        }
-        // What unfinished writes left goes on the same thread as deleted folders: the start waits for one rename each.
-        const auto partsAway = [&] {
-            int n = 0;
-            std::vector<fs::path> parts;
-            for (fs::directory_iterator item(entry, ec), end; !ec && item != end; item.increment(ec))
-                if (item->path().filename().string().rfind(".part-", 0) == 0) parts.push_back(item->path());
-            for (const fs::path& part : parts) {
-                const fs::path away = base / (path.stem().string() + ".part" + std::to_string(++n) + ".gone");
-                std::error_code moved;
-                fs::rename(part, away, moved);
-                if (!moved) gone.push_back(away);
-            }
-        };
+        if (!put_earlier_back(entry, project)) continue;
         if (!fs::exists(project, ec)) {
-            // Deleted only when all it holds is what writes left before they put a copy in place.
-            bool parts = !ec;
-            for (fs::directory_iterator item(entry, ec), end; parts && !ec && item != end; item.increment(ec))
-                parts = item->path().filename().string().rfind(".part-", 0) == 0;
-            if (fs::exists(entry) && (!parts || ec)) {
-                qCWarning(lcApp, "recovery entry %s kept: it holds no copy, but more than unfinished writes",
-                          entry.string().c_str());
-                continue;
-            }
-            const fs::path away = base / (path.stem().string() + ".gone");
-            if (fs::exists(entry, ec)) fs::rename(entry, away, ec);
-            if (!ec) {
-                if (fs::exists(away)) gone.push_back(away);
-                lock->release(true);
-            }
+            if (remove_without_copy(base, path, entry, ec, gone)) lock->release(true);
             continue;
         }
-        partsAway();
+        set_parts_aside(base, path, entry, gone);
         left.push_back(std::shared_ptr<RecoveryEntry>(new RecoveryEntry(id, std::move(lock))));
     }
     std::stable_sort(left.begin(), left.end(), [](const auto& a, const auto& b) { return a->written() > b->written(); });
