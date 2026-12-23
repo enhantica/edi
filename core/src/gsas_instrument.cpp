@@ -673,46 +673,9 @@ void check_file_end(const Source& file, std::vector<std::pair<Items, std::size_t
     if (sections.empty()) file.fail("the file holds no items", 0);
 }
 
-// A Bank item, when given, is a bank number. In a file without sections it names the file's one bank. In a section
-// the header names the bank, as GSAS-II selects it: WriteInstprm writes its bank argument there and the
-// instrument's own Bank value as an item, so the two may differ.
-void read_bank_items(const Source& file, std::vector<std::pair<Items, std::size_t>>& sections, std::vector<std::string>& names,
-                     bool banked) {
-    for (std::size_t k = 0; k < sections.size(); ++k) {
-        Items& items = sections[k].first;
-        const auto found = items.values.find("Bank");
-        if (found == items.values.end() || !items.error.empty()) continue;
-        const std::string at = file.path + ":" + std::to_string(items.lines.at("Bank") + 1) + ": ";
-        const auto number = bank_number(found->second, false);
-        if (!number) {
-            items.error = at + "the Bank item " + found->second + " is not a bank number";
-            if (!banked) file.fail("the Bank item " + found->second + " is not a bank number", items.lines.at("Bank"));
-            continue;
-        }
-        if (!banked) names[k] = *number;
-    }
-}
-
-// Every section is typed before any bank is built from it.
-void type_sections(const Source& file, std::vector<std::pair<Items, std::size_t>>& sections, bool banked) {
-    for (auto& [items, at] : sections) {
-        if (!items.error.empty()) continue;
-        if (const auto refusal = typed(items, at)) {
-            if (!banked) file.fail(refusal->first, refusal->second);
-            items.error = file.path + ":" + std::to_string(refusal->second + 1) + ": " + refusal->first;
-        }
-    }
-}
-}  // namespace
-
-InstrumentFile read_instprm(const std::string& path) {
-    Source file(path);
-    file.grammar = Grammar::python;
-    if (file.lines.empty() || file.lines.front().find("GSAS-II") == std::string::npos) {
-        file.fail("not a GSAS-II instrument parameter file", 0);
-    }
-    std::vector<std::pair<Items, std::size_t>> sections;
-    std::vector<std::string> names;
+// Reads the lines of the file into its sections, each with its first line, and the name of each. Returns whether
+// the file has bank headers.
+bool read_sections(const Source& file, std::vector<std::pair<Items, std::size_t>>& sections, std::vector<std::string>& names) {
     bool banked = false;
     std::string open_quote;  // the triple quote of a multi-line item still open: its lines are its value, never a header
     // GSAS-II stops reading a bank at the first comment after its records, so a record past that comment is no record.
@@ -765,6 +728,50 @@ InstrumentFile read_instprm(const std::string& path) {
         if (const auto refusal = add_line_items(items, raw, i)) refuse(*refusal);
     }
     check_file_end(file, sections, names, banked, open_quote);
+    return banked;
+}
+
+// A Bank item, when given, is a bank number. In a file without sections it names the file's one bank. In a section
+// the header names the bank, as GSAS-II selects it: WriteInstprm writes its bank argument there and the
+// instrument's own Bank value as an item, so the two may differ.
+void read_bank_items(const Source& file, std::vector<std::pair<Items, std::size_t>>& sections, std::vector<std::string>& names,
+                     bool banked) {
+    for (std::size_t k = 0; k < sections.size(); ++k) {
+        Items& items = sections[k].first;
+        const auto found = items.values.find("Bank");
+        if (found == items.values.end() || !items.error.empty()) continue;
+        const std::string at = file.path + ":" + std::to_string(items.lines.at("Bank") + 1) + ": ";
+        const auto number = bank_number(found->second, false);
+        if (!number) {
+            items.error = at + "the Bank item " + found->second + " is not a bank number";
+            if (!banked) file.fail("the Bank item " + found->second + " is not a bank number", items.lines.at("Bank"));
+            continue;
+        }
+        if (!banked) names[k] = *number;
+    }
+}
+
+// Every section is typed before any bank is built from it.
+void type_sections(const Source& file, std::vector<std::pair<Items, std::size_t>>& sections, bool banked) {
+    for (auto& [items, at] : sections) {
+        if (!items.error.empty()) continue;
+        if (const auto refusal = typed(items, at)) {
+            if (!banked) file.fail(refusal->first, refusal->second);
+            items.error = file.path + ":" + std::to_string(refusal->second + 1) + ": " + refusal->first;
+        }
+    }
+}
+}  // namespace
+
+InstrumentFile read_instprm(const std::string& path) {
+    Source file(path);
+    file.grammar = Grammar::python;
+    if (file.lines.empty() || file.lines.front().find("GSAS-II") == std::string::npos) {
+        file.fail("not a GSAS-II instrument parameter file", 0);
+    }
+    std::vector<std::pair<Items, std::size_t>> sections;
+    std::vector<std::string> names;
+    const bool banked = read_sections(file, sections, names);
     read_bank_items(file, sections, names, banked);
     type_sections(file, sections, banked);
     std::vector<Bank> banks;
