@@ -2565,6 +2565,21 @@ std::optional<SpaceGroupSettingName> family_setting(const MagneticDescription& m
 }
 }  // namespace
 
+void state_older_settings(MagneticDescription& magnetic) {
+    const std::vector<std::string> operations = texts(magnetic.operations);
+    const std::vector<std::string> centerings = texts(magnetic.centerings);
+    if (const auto setting = crysta::stated_parent_setting(magnetic.parent, operations, centerings)) {
+        magnetic.parent.reference_setting = *setting;
+    }
+    for (auto& row : magnetic.transforms) {
+        if (row.second.source != "BNS") continue;
+        if (const auto transform =
+                crysta::stated_bns_transform(magnetic.group.number_bns, row.second.pp_abc, operations, centerings)) {
+            row.second.pp_abc = *transform;
+        }
+    }
+}
+
 bool bns_transform_consistent(const MagneticDescription& magnetic) {
     std::optional<crysta::MagneticSettingTransform> transform;
     std::string setting_text;
@@ -2604,8 +2619,11 @@ bool bns_transform_consistent(const MagneticDescription& magnetic) {
     } catch (const std::invalid_argument&) {
         // A number outside the magnetic table can still name an operators-only model.
     }
+    // An older file's transform can start from origin choice 1.
+    const std::vector<std::string> codes = crysta::written_standard_codes(number);
+    std::optional<bool> consistent;
     for (const SpaceGroupSettingName& setting : space_group_settings()) {
-        if (setting.it_number != number || !is_standard(setting)) continue;
+        if (setting.it_number != number || std::ranges::find(codes, setting.coord_system_code) == codes.end()) continue;
         try {
             const crysta::SpaceGroup claimed = crysta::space_group_in_setting(
                 crysta::space_group_from_file(setting.name_h_m, setting.coord_system_code.empty()
@@ -2613,13 +2631,13 @@ bool bns_transform_consistent(const MagneticDescription& magnetic) {
                                                                     : std::optional<std::string>(setting.coord_system_code)),
                 *transform);
             // Type IV and settings no table holds stay operators-only: no claim to check against.
-            return !crysta::operator_defined_symmetry(magnetic.operations, magnetic.centerings, claimed) ||
-                   !family_setting(magnetic, false).has_value();
+            if (!crysta::operator_defined_symmetry(magnetic.operations, magnetic.centerings, claimed)) return true;
+            consistent = consistent.value_or(false) || !family_setting(magnetic, false).has_value();
         } catch (const std::invalid_argument&) {
-            return false;
+            consistent = consistent.value_or(false);
         }
     }
-    return true;
+    return consistent.value_or(true);
 }
 
 namespace {

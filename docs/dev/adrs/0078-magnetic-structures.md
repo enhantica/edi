@@ -165,7 +165,10 @@ without computing any of them itself.
   A derived child keeps a snapshot of its Crystal parent with the group, setting, cell, site IDs, species,
   Wyckoff orbits and occupancies. Automatic discovery and confirmation use that snapshot through a fit and
   reopen. The parent display, setting choices, crystal-site view and FullProf parent record use Crysta's resolved
-  setting for both kinds of file, including an IT-only declaration. The empty vector table reports a missing parent
+  setting for both kinds of file, including an IT-only declaration. Where a group has two origin choices and the
+  record names neither, the written transforms and the signed operations are compared with both: the one that fits is
+  taken, choice 2 when both do, and the file saved afterwards names it. An older BNS transform that starts from origin
+  choice 1 is read the same way. The empty vector table reports a missing parent
   when none is declared and uses the exact child transform when deciding whether to show Gamma. The recorded transform must agree with
   the declared transform. When several rows match, Tools
   offers a choice among them. An imported file without a parent snapshot uses the exact affine comparison

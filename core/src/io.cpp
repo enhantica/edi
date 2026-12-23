@@ -1920,6 +1920,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
         }
     }
     read_magnetic(block, structure, where, type_case);
+    if (!structure.magnetic->operations.empty()) structure.magnetic.modify(state_older_settings);
     // A Magnetic structure is written without `_space_group` (edi ADR-0078): its family table setting is found again
     // from its operators, else its symmetry comes from them alone. Older files also declare `_space_group`: when a
     // BNS number is given, resolve the family the same way, before applying any displacement or coordinate ties.

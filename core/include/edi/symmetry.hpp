@@ -157,6 +157,9 @@ void set_magnetic_space_group(Structure& structure, const std::string& number_bn
 // coordinate ties come from the table and the cell and positions stay fittable. False, and nothing changed, when no
 // setting matches (a type IV group, a setting the table does not hold): the symmetry then comes from the operators.
 bool adopt_magnetic_family_setting(Structure& structure, bool after_edit = false);
+// States the settings an older file leaves out: files used to mean origin choice 1 by the parent's number alone and in
+// the BNS transform. The choice the operations fit is kept, choice 2 when both do, so a save names it.
+void state_older_settings(MagneticDescription& magnetic);
 // Whether the structure's BNS transform, when it parses and the family is a table setting, maps the BNS standard onto
 // its operations (edi ADR-0078). A transform that does not parse is descriptive text and claims nothing.
 bool bns_transform_consistent(const MagneticDescription& magnetic);

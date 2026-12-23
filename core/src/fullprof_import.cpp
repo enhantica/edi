@@ -2362,7 +2362,11 @@ MagneticGroupLines magnetic_group_lines(const PCR& pcr, std::size_t start, std::
                 if (qualified && (!setting || std::to_string(setting->it_number) != parent.it_number)) {
                     pcr.fail("Unsupported FullProf parent space-group setting", i);
                 }
-                if (setting && std::to_string(setting->it_number) == parent.it_number &&
+                // A name without its origin choice is read by the operations below, not by today's default.
+                const bool two_origins = setting && (setting->coord_system_code.starts_with('1') ||
+                                                     setting->coord_system_code.starts_with('2'));
+                const bool told = qualified || !two_origins;
+                if (told && setting && std::to_string(setting->it_number) == parent.it_number &&
                     !setting->coord_system_code.empty()) {
                     parent.reference_setting = parent.it_number + ":" + setting->coord_system_code;
                 }
@@ -2428,6 +2432,7 @@ void database_magnetic_symmetry(const PCR& pcr, Structure& structure, std::size_
         pcr.fail("FullProf magnetic group " + lines.bns + " in setting " + lines.bns_transform + ": " + error.what(),
                  start);
     }
+    state_older_settings(magnetic);
     structure.magnetic = std::move(magnetic);
 }
 
@@ -2475,6 +2480,7 @@ void combined_magnetic_symmetry(const PCR& pcr, Structure& structure, std::size_
         }
         add_magnetic_operation(magnetic, fields[1], counts[1] == 2.);
     }
+    state_older_settings(magnetic);
     if (!bns_transform_consistent(magnetic)) {
         pcr.fail("FullProf magnetic group operators disagree with its BNS setting", counts_line);
     }
