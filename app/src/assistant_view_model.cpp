@@ -10603,6 +10603,41 @@ struct AssistantViewModel::State {
                 native_finish(false,{{"status","refused"},{"message",bounded_error(message)}});
         } catch(...) {}
     }
+    // One block of UTF-8: is it text, and how many bytes of a cut character go to the front of the next block.
+    static void native_read_utf8_block(std::array<char,edi::assistant::SelectedFileLimits::read_bytes+3>& scratch,std::size_t added,std::size_t& carry,bool& valid_text) {
+        const auto bytes=carry+added;
+        std::size_t tail=0;
+        while(tail<bytes && (static_cast<unsigned char>(scratch[bytes-1-tail])&0xc0)==0x80)++tail;
+        if(tail>3 || tail==bytes)valid_text=false;
+        else {
+            const auto lead=static_cast<unsigned char>(scratch[bytes-1-tail]);
+            const std::size_t width=lead<0x80?1:lead>=0xc2 && lead<=0xdf?2:lead>=0xe0 && lead<=0xef?3:lead>=0xf0 && lead<=0xf4?4:0;
+            const auto complete=width>tail+1?bytes-tail-1:bytes;
+            const std::string_view block(scratch.data(),complete);
+            valid_text=block.find('\0')==std::string_view::npos && edi::assistant::detail::utf8(block);
+            carry=valid_text?bytes-complete:0;
+            if(carry>3)valid_text=false;
+            if(valid_text && carry)std::memmove(scratch.data(),scratch.data()+complete,carry);
+        }
+    }
+    // The longest start of the range that ends on a whole character. False when there is none.
+    static bool native_read_whole_prefix(const char* range,quint64 count,bool single,std::size_t& used) {
+        used=static_cast<std::size_t>(count);
+        // Whole-source validation proved at most one incomplete trailing scalar.
+        bool complete=single;
+        for(std::size_t trim=0;!single && trim<=std::min<std::size_t>(3,static_cast<std::size_t>(count));++trim) {
+            used=static_cast<std::size_t>(count)-trim;
+            if(edi::assistant::detail::utf8(std::string_view(range,used))){complete=true;break;}
+        }
+        return complete;
+    }
+    static bool native_read_available(bool found,const QJsonValue& size,const QString& path,const QByteArray& expected,const QByteArray& admitted) {
+        using B=edi::assistant::SelectedFileLimits;
+        return found && size.isDouble() && std::isfinite(size.toDouble()) && size.toDouble()>=0 &&
+            std::floor(size.toDouble())==size.toDouble() && size.toDouble()<=B::file_bytes && !path.isEmpty() &&
+            expected.size()==2*qsizetype{QCryptographicHash::hashLength(QCryptographicHash::Sha256)} &&
+            admitted==expected;
+    }
     void native_read_selected_file(const QJsonValue& rpc,const QString& id,const QString& purpose,const Object& original,const Object& args) {
         using B=edi::assistant::SelectedFileLimits;
         const auto receipt=native_receipt;
@@ -10645,10 +10680,7 @@ struct AssistantViewModel::State {
             const auto collection=receipt->selected_context.value("collection_id").toString();
             const auto generation_text=receipt->selected_context.value("generation").toString();
             const auto size=descriptor.value("bytes");
-            const bool available=found && size.isDouble() && std::isfinite(size.toDouble()) && size.toDouble()>=0 &&
-                std::floor(size.toDouble())==size.toDouble() && size.toDouble()<=B::file_bytes && !path.isEmpty() &&
-                expected.size()==2*qsizetype{QCryptographicHash::hashLength(QCryptographicHash::Sha256)} &&
-                generic_input_hashes.value(file_id)==expected;
+            const bool available=native_read_available(found,size,path,expected,generic_input_hashes.value(file_id));
             const auto total=available?static_cast<quint64>(size.toDouble()):0;
             const auto count=available && offset<=total?std::min(requested,total-offset):0;
             // All selected collection mutations retire the original FileProjection
@@ -10702,22 +10734,7 @@ struct AssistantViewModel::State {
                 // Keep proving the original bytes even if text validation fails:
                 // changed-source hash/size refusal precedes content classification.
                 if(single)valid_text=valid_text && edi::assistant::windows_1252_text(std::string_view(scratch.data(),added));
-                else if(valid_text) {
-                    const auto bytes=carry+added;
-                    std::size_t tail=0;
-                    while(tail<bytes && (static_cast<unsigned char>(scratch[bytes-1-tail])&0xc0)==0x80)++tail;
-                    if(tail>3 || tail==bytes)valid_text=false;
-                    else {
-                        const auto lead=static_cast<unsigned char>(scratch[bytes-1-tail]);
-                        const std::size_t width=lead<0x80?1:lead>=0xc2 && lead<=0xdf?2:lead>=0xe0 && lead<=0xef?3:lead>=0xf0 && lead<=0xf4?4:0;
-                        const auto complete=width>tail+1?bytes-tail-1:bytes;
-                        const std::string_view block(scratch.data(),complete);
-                        valid_text=block.find('\0')==std::string_view::npos && edi::assistant::detail::utf8(block);
-                        carry=valid_text?bytes-complete:0;
-                        if(carry>3)valid_text=false;
-                        if(valid_text && carry)std::memmove(scratch.data(),scratch.data()+complete,carry);
-                    }
-                }
+                else if(valid_text)native_read_utf8_block(scratch,added,carry,valid_text);
                 if(!valid_text)carry=0;
                 read+=added;
             }
@@ -10731,13 +10748,8 @@ struct AssistantViewModel::State {
                 return;
             }
             if(!boundary)throw ActionRefusal("invalid_range","offset",QT_TRANSLATE_NOOP("QObject","The offset is inside a character. Use a returned next_offset."));
-            std::size_t used=static_cast<std::size_t>(count);
-            // Whole-source validation proved at most one incomplete trailing scalar.
-            bool complete=single;
-            for(std::size_t trim=0;!single && trim<=std::min<std::size_t>(3,static_cast<std::size_t>(count));++trim) {
-                used=static_cast<std::size_t>(count)-trim;
-                if(edi::assistant::detail::utf8(std::string_view(range.get(),used))){complete=true;break;}
-            }
+            std::size_t used=0;
+            const bool complete=native_read_whole_prefix(range.get(),count,single,used);
             if(!complete || (requested && offset<total && !used))throw ActionRefusal("invalid_range","max_bytes",QT_TRANSLATE_NOOP("QObject","max_bytes is too small for the next character."));
             const auto end=offset+used;
             // Preserve a U+FEFF at this range's beginning rather than treating it
@@ -10813,6 +10825,98 @@ struct AssistantViewModel::State {
             catch(...) { return {false,"The research tool could not answer"}; }
         }));
     }
+    template<class Owned>
+    void native_acquire_attached(const std::shared_ptr<NativeReceipt>& callReceipt,const std::shared_ptr<LocalInputSource>& source,Object& outcome,const Owned& owned) {
+        for(const auto& value:callReceipt->selected_context.value("files").toArray()) {
+            const auto file=value.toObject();
+            if(file.value("id")!=source->attachment)continue;
+            outcome["status"]="already_admitted";outcome.remove("code");outcome["discovered"]=1;outcome["admitted"]=1;
+            outcome["files"]=QJsonArray{Object{{"file_id",source->attachment},{"ordinal",static_cast<double>(source->ordinal)},
+                {"reader_hint",input_reader_hint(file.value("name").toString())}}};
+            source->result=outcome;source->acquired=true;
+            if(owned())native_finish(true,outcome);
+            return;
+        }
+        native_finish(false,outcome);return;
+    }
+#if defined(Q_OS_UNIX)
+    template<class Owned>
+    void native_acquire_publish(const std::shared_ptr<NativeReceipt>& callReceipt,const FileProjection& publication,const QString& collection,
+                                const QJsonArray& descriptors,const Object& outcome,const Owned& owned) {
+        if(!owned() || !publication.input_current())return;
+        const auto actual=file_context();
+        if(actual.value("collection_id")!=collection)throw std::runtime_error("The committed input collection is unavailable");
+        const auto actualFiles=actual.value("files").toArray();
+        for(const auto& value:descriptors){bool found=false;for(const auto& member:actualFiles)if(member.toObject().value("id")==value.toObject().value("file_id")){found=true;break;}
+            if(!found)throw std::runtime_error("The committed input identity is unavailable");}
+        const auto context=outgoing_context();
+        if(!owned() || !publication.input_current())return;
+        auto next=prepare_disclosure_scope(project,context,generic_input_hashes);
+        if(!owned() || !publication.input_current() || approved_scope!=callReceipt->disclosure || backend_scope!=callReceipt->disclosure)
+            return; // Never recapture or overwrite a callback's B authority.
+        callReceipt->selected_context=actual;callReceipt->selected_hashes=generic_input_hashes;
+        callReceipt->disclosure=next;approved_scope=next;backend_scope=std::move(next);
+
+        if(!owned())return;
+        auto projection=publication;
+        if(!flush_selected_rows(projection) && !owned())return;
+        if(owned())native_finish(true,outcome);
+    }
+    template<class Current,class Capture>
+    static void native_acquire_directory(const std::shared_ptr<LocalInputSource>& source,int& discovered,int& ignored,const Current& current,const Capture& capture) {
+        using Bounds=edi::assistant::SelectedFileLimits;
+        const int duplicate=duplicate_input_descriptor(source->descriptor);
+        DIR* directory=duplicate<0 ? nullptr : ::fdopendir(duplicate);
+        if(!directory){if(duplicate>=0)::close(duplicate);throw std::runtime_error("Input directory unavailable");}
+        const auto close=qScopeGuard([directory]{::closedir(directory);});
+        for(;;) {
+            errno=0;
+            const auto* entry=::readdir(directory);
+            if(!entry){if(errno)throw std::runtime_error("Input discovery failed");break;}
+            if(!current() || !source->current())throw std::runtime_error("Input scope changed");
+            if(discovered>=static_cast<int>(Limits::stream_items))throw std::length_error("Input discovery exceeds capacity");
+            ++discovered;
+            const auto name=QString::fromUtf8(entry->d_name);
+            if(name.toUtf8()!=QByteArray(entry->d_name))throw std::invalid_argument("Input filename is not valid Unicode");
+            if(name=="." || name==".." || input_reader_hint(name)=="unknown"){++ignored;continue;}
+            if(input_utf8_bytes(QStringView(name))>Bounds::name_bytes)throw std::length_error("Input filename exceeds capacity");
+            const int child=::openat(source->descriptor,entry->d_name,O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_NOFOLLOW);
+            if(child<0)throw std::runtime_error("Input child is unavailable or linked");
+            QFile input;
+            if(!input.open(child,QIODevice::ReadOnly|QIODevice::Unbuffered,QFileDevice::AutoCloseHandle)){::close(child);throw std::runtime_error("Input child unavailable");}
+            capture(input,name);
+        }
+    }
+    template<class Current>
+    static void native_acquire_verify(QFile& input,const struct stat& before,const QByteArray& expected,const std::shared_ptr<LocalInputSource>& source,const Current& current) {
+        using Bounds=edi::assistant::SelectedFileLimits;
+        if(!input.seek(0))throw std::runtime_error("Input cannot be verified");
+        QCryptographicHash check(QCryptographicHash::Sha256);std::array<char,Bounds::read_bytes> chunk{};
+        quint64 verified=0;
+        for(;;){
+            if(!current() || !source->current())throw std::runtime_error("Input scope changed");
+            const auto count=input.read(chunk.data(),chunk.size());
+            if(count<0)throw std::runtime_error("Input read failed");
+            if(!count)break;
+            if(static_cast<quint64>(count)>static_cast<quint64>(before.st_size)-verified)throw std::runtime_error("Input changed");
+            verified+=static_cast<quint64>(count);check.addData(QByteArrayView(chunk.data(),count));
+        }
+        struct stat after{};
+        if(verified!=static_cast<quint64>(before.st_size) || ::fstat(input.handle(),&after)!=0 ||
+            !LocalInputSource::same(before,after) || check.result()!=expected)throw std::runtime_error("Input changed during capture");
+    }
+    static quint64 native_acquire_existing_bytes(const QJsonArray& oldFiles) {
+        using Bounds=edi::assistant::SelectedFileLimits;
+        quint64 total=0;
+        for(const auto& value:oldFiles) {
+            const auto bytes=value.toObject().value("bytes").toDouble(-1);
+            if(!std::isfinite(bytes) || bytes<0 || std::floor(bytes)!=bytes || bytes>static_cast<double>(Bounds::collection_bytes-total))
+                throw std::length_error("Existing local inputs exceed capacity");
+            total+=static_cast<quint64>(bytes);
+        }
+        return total;
+    }
+#endif
     void native_acquire_inputs(const QJsonValue& rpc,const QString& id,const QString& purpose,const Object& original,const Object& args) {
         const auto callReceipt=native_receipt;
         const QPointer<AssistantViewModel> receiver(&owner);
@@ -10846,19 +10950,7 @@ struct AssistantViewModel::State {
         bool adopted=false;
         try {
             if(!source->failure.isEmpty()){outcome["code"]=source->failure;native_finish(false,outcome);return;}
-            if(!source->attachment.isEmpty()) {
-                for(const auto& value:callReceipt->selected_context.value("files").toArray()) {
-                    const auto file=value.toObject();
-                    if(file.value("id")!=source->attachment)continue;
-                    outcome["status"]="already_admitted";outcome.remove("code");outcome["discovered"]=1;outcome["admitted"]=1;
-                    outcome["files"]=QJsonArray{Object{{"file_id",source->attachment},{"ordinal",static_cast<double>(source->ordinal)},
-                        {"reader_hint",input_reader_hint(file.value("name").toString())}}};
-                    source->result=outcome;source->acquired=true;
-                    if(owned())native_finish(true,outcome);
-                    return;
-                }
-                native_finish(false,outcome);return;
-            }
+            if(!source->attachment.isEmpty()) { native_acquire_attached(callReceipt,source,outcome,owned);return; }
 #if defined(Q_OS_UNIX)
             const auto current=[&]{return owned() && publication.input_current() && native_current(callReceipt);};
             if(!source->current()){outcome["code"]="source_changed";native_finish(false,outcome);return;}
@@ -10867,13 +10959,7 @@ struct AssistantViewModel::State {
             // names an actual bounded container or read buffer, not extra wire room.
             const auto old=file_context();
             const auto oldFiles=old.value("files").toArray();
-            quint64 total=0;
-            for(const auto& value:oldFiles) {
-                const auto bytes=value.toObject().value("bytes").toDouble(-1);
-                if(!std::isfinite(bytes) || bytes<0 || std::floor(bytes)!=bytes || bytes>static_cast<double>(Bounds::collection_bytes-total))
-                    throw std::length_error("Existing local inputs exceed capacity");
-                total+=static_cast<quint64>(bytes);
-            }
+            quint64 total=native_acquire_existing_bytes(oldFiles);
             std::vector<edi::assistant::SelectedFile> files;files.reserve(Bounds::files-static_cast<quint64>(oldFiles.size()));
             QMap<QString,QByteArray> physical;
 
@@ -10897,20 +10983,7 @@ struct AssistantViewModel::State {
                 read_selected_bytes(input,file.bytes,static_cast<std::size_t>(before.st_size),current);
                 const auto view=QByteArray::fromRawData(reinterpret_cast<const char*>(file.bytes.data()),static_cast<qsizetype>(file.bytes.size()));
                 const auto expected=QCryptographicHash::hash(view,QCryptographicHash::Sha256);
-                if(!input.seek(0))throw std::runtime_error("Input cannot be verified");
-                QCryptographicHash check(QCryptographicHash::Sha256);std::array<char,Bounds::read_bytes> chunk{};
-                quint64 verified=0;
-                for(;;){
-                    if(!current() || !source->current())throw std::runtime_error("Input scope changed");
-                    const auto count=input.read(chunk.data(),chunk.size());
-                    if(count<0)throw std::runtime_error("Input read failed");
-                    if(!count)break;
-                    if(static_cast<quint64>(count)>static_cast<quint64>(before.st_size)-verified)throw std::runtime_error("Input changed");
-                    verified+=static_cast<quint64>(count);check.addData(QByteArrayView(chunk.data(),count));
-                }
-                struct stat after{};
-                if(verified!=static_cast<quint64>(before.st_size) || ::fstat(input.handle(),&after)!=0 ||
-                    !LocalInputSource::same(before,after) || check.result()!=expected)throw std::runtime_error("Input changed during capture");
+                native_acquire_verify(input,before,expected,source,current);
 
                 auto origin=std::make_shared<LocalInputSource>();
                 origin->selected=source->directory?QDir(source->selected).filePath(name):source->selected;
@@ -10923,27 +10996,7 @@ struct AssistantViewModel::State {
                 physical.insert(fileId,key);total+=file.bytes.size();files.push_back(std::move(file));
             };
             if(source->directory) {
-                const int duplicate=duplicate_input_descriptor(source->descriptor);
-                DIR* directory=duplicate<0 ? nullptr : ::fdopendir(duplicate);
-                if(!directory){if(duplicate>=0)::close(duplicate);throw std::runtime_error("Input directory unavailable");}
-                const auto close=qScopeGuard([directory]{::closedir(directory);});
-                for(;;) {
-                    errno=0;
-                    const auto* entry=::readdir(directory);
-                    if(!entry){if(errno)throw std::runtime_error("Input discovery failed");break;}
-                    if(!current() || !source->current())throw std::runtime_error("Input scope changed");
-                    if(discovered>=static_cast<int>(Limits::stream_items))throw std::length_error("Input discovery exceeds capacity");
-                    ++discovered;
-                    const auto name=QString::fromUtf8(entry->d_name);
-                    if(name.toUtf8()!=QByteArray(entry->d_name))throw std::invalid_argument("Input filename is not valid Unicode");
-                    if(name=="." || name==".." || input_reader_hint(name)=="unknown"){++ignored;continue;}
-                    if(input_utf8_bytes(QStringView(name))>Bounds::name_bytes)throw std::length_error("Input filename exceeds capacity");
-                    const int child=::openat(source->descriptor,entry->d_name,O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_NOFOLLOW);
-                    if(child<0)throw std::runtime_error("Input child is unavailable or linked");
-                    QFile input;
-                    if(!input.open(child,QIODevice::ReadOnly|QIODevice::Unbuffered,QFileDevice::AutoCloseHandle)){::close(child);throw std::runtime_error("Input child unavailable");}
-                    capture(input,name);
-                }
+                native_acquire_directory(source,discovered,ignored,current,capture);
             } else {
                 discovered=1;const int duplicate=duplicate_input_descriptor(source->descriptor);QFile input;
                 if(duplicate<0 || !input.open(duplicate,QIODevice::ReadOnly|QIODevice::Unbuffered,QFileDevice::AutoCloseHandle)){
@@ -10975,24 +11028,7 @@ struct AssistantViewModel::State {
             selected_reply=std::move(result.value);selected_rows_dirty=true;
             originalCall.record->outcome=outcome;originalCall.record->response.swap(response);originalCall.record->terminal.swap(row);originalCall.record->outcome_ready=true;
             if (native_call) native_call->may_have_written=true;
-            if(!owned() || !publication.input_current())return;
-            const auto actual=file_context();
-            if(actual.value("collection_id")!=collection)throw std::runtime_error("The committed input collection is unavailable");
-            const auto actualFiles=actual.value("files").toArray();
-            for(const auto& value:descriptors){bool found=false;for(const auto& member:actualFiles)if(member.toObject().value("id")==value.toObject().value("file_id")){found=true;break;}
-                if(!found)throw std::runtime_error("The committed input identity is unavailable");}
-            const auto context=outgoing_context();
-            if(!owned() || !publication.input_current())return;
-            auto next=prepare_disclosure_scope(project,context,generic_input_hashes);
-            if(!owned() || !publication.input_current() || approved_scope!=callReceipt->disclosure || backend_scope!=callReceipt->disclosure)
-                return; // Never recapture or overwrite a callback's B authority.
-            callReceipt->selected_context=actual;callReceipt->selected_hashes=generic_input_hashes;
-            callReceipt->disclosure=next;approved_scope=next;backend_scope=std::move(next);
-
-            if(!owned())return;
-            auto projection=publication;
-            if(!flush_selected_rows(projection) && !owned())return;
-            if(owned())native_finish(true,outcome);
+            native_acquire_publish(callReceipt,publication,collection,descriptors,outcome,owned);
 #else
             outcome["code"]="unavailable";native_finish(false,outcome);
 #endif
@@ -11840,6 +11876,130 @@ struct AssistantViewModel::State {
             {"nonpositive", static_cast<double>(candidate.nonpositive)}, {"duplicates", static_cast<double>(candidate.duplicates)},
             {"reordered", static_cast<double>(candidate.reordered)}, {"derived_sigma", static_cast<double>(candidate.derived_sigma)}};
     }
+    template<class Scope>
+    void native_creation_settle(const Scope& completion_scope) {
+        if (!completion_scope()) return;
+        native_complete_discard();
+        if (!completion_scope()) return;
+        try {
+            generic_settle_revoke();
+            if (!completion_scope()) return;
+            generic_advance_clear();
+            if (!completion_scope()) return;
+            notify();
+        } catch (...) { if (completion_scope()) native_fence(); }
+    }
+    void native_creation_answer_failure(const std::shared_ptr<NativeCreation>& creation) {
+        if (creation->adopted) {
+            const auto& actual=creation->estimate_outcome;
+            const auto index=actual && actual->applied ? (actual->published?2u:1u) : 0u;
+            native_finish(false,creation->partial_outcomes[index]);
+        }
+        else native_finish(false, {{"status", "refused"}, {"adopted", false}, {"message", "The native input recipe or created-project attachment could not be completed; the original project was preserved."}});
+    }
+    template<class OriginalCall,class ReleaseOriginal,class EffectCurrent>
+    void native_creation_adopt_new(const std::shared_ptr<NativeCreation>& creation,const QPointer<AssistantViewModel>& receiver,
+                                   NativeAttachment*& installed_attachment,const OriginalCall& original_call,
+                                   const ReleaseOriginal& release_original,const EffectCurrent& effect_current) {
+        auto* session = result_session();
+        const auto current = [this, receiver, creation] { return receiver && receiver->state_.get() == this && native_creation_current(creation); };
+        auto outcome = native_creation_outcome(*creation->candidate);
+        const auto* estimateMember=creation->candidate->project.experiments.empty()?nullptr:creation->candidate->project.experiments[0].get();
+        if(creation->estimate_default && !estimateMember)throw std::runtime_error("The required native Estimate experiment is unavailable before setup adoption");
+        auto nativeModel = session->prepareAssistantNativeModel(std::move(creation->candidate->project), creation->epoch, current);
+        creation->candidate.reset();
+        if (!nativeModel || !current()) throw std::runtime_error("Native creation owner changed before attachment");
+        installed_attachment = prepare_creation_attachment(creation, nativeModel.get(), outcome);
+        const QPointer<ProjectViewModel> created_target(nativeModel.get());
+        bool presented = false;
+        const bool adopted = session->commitAssistantNativeModel(std::move(nativeModel), creation->epoch, current, presented);
+        std::optional<ProjectViewModel::EditOutcome> estimated;
+        if(adopted && creation->estimate_default && effect_current(created_target)) {
+            const auto scope=begin_own_edit();
+            estimated=created_target->estimateBackgroundFor(estimateMember,creation->estimate_outcome.get());
+            if(receiver && receiver->state_.get()==this) {
+                end_own_edit(scope);
+                if(effect_current(created_target) && native_call)native_refresh(*native_call);
+            }
+        }
+        // Session observers can genuinely admit B before returning to A.
+        // A's committed outcome is already owned by A's record; neither
+        // success nor refusal may release or answer B's current owners.
+        release_original();
+        if (original_call()) {
+            if (!adopted) native_finish(false, {{"status", "refused"}, {"adopted", false}, {"message", "The original empty Session changed; no project was replaced."}});
+            else {
+                outcome["presentation_complete"] = presented;
+                const bool complete=native_creation_estimate_outcome(outcome,creation->estimate_default,estimated);
+                native_finish(complete, outcome);
+            }
+        }
+    }
+    // Puts the default Estimate's result into the outcome. False when a required Estimate did not complete.
+    static bool native_creation_estimate_outcome(Object& outcome,bool required,const std::optional<ProjectViewModel::EditOutcome>& estimated) {
+        const bool complete=!required || (estimated && estimated->applied && estimated->published);
+        if(estimated)outcome["background_estimate"]=Object{{"applied",estimated->applied},{"published",estimated->published},{"message",bounded_error(estimated->message)}};
+        if(!complete){outcome["status"]="partial";outcome["complete"]=false;outcome["message"]="Setup was applied; the default native Estimate did not complete";}
+        return complete;
+    }
+    template<class OriginalCall,class ReleaseOriginal,class EffectCurrent>
+    void native_creation_complete_existing(const std::shared_ptr<NativeCreation>& creation,const OriginalCall& original_call,
+                                           const ReleaseOriginal& release_original,const EffectCurrent& effect_current) {
+        const QPointer<AssistantViewModel> recipient(&owner);
+        if (widget_input && widget_input->manualDraftPresent())
+            throw std::runtime_error("Finish the current manual draft before completing this project");
+        creation->population_outcome = native_creation_outcome(*creation->candidate);
+        creation->population_outcome["status"] = "applied_unconfirmed";
+        creation->population_outcome["completed_existing"] = true;
+        creation->population_outcome["saved"] = false;
+        creation->population_outcome["message"] = "The current project was populated and is modified; no files were saved.";
+        const auto* estimateMember=creation->candidate->project.experiments.empty()?nullptr:creation->candidate->project.experiments[0].get();
+        if(creation->estimate_default && !estimateMember)throw std::runtime_error("The required native Estimate experiment is unavailable before setup adoption");
+        creation->population = edi::EmptyProjectPopulation::prepare(std::move(creation->candidate->project));
+        creation->candidate.reset();
+         // actual extra outcome/shell owners before the scientific write
+        if (!native_creation_current(creation)) throw std::runtime_error("The current empty project changed before completion");
+        const QPointer<ProjectViewModel> completion_target=creation->completion_project;
+        const auto edit_scope = begin_own_edit();
+        ProjectViewModel::EditOutcome result;
+        try { result = completion_target->populateEmptyProject(creation->population); }
+        catch (...) {
+            creation->adopted = creation->population->committed();
+            if (!recipient) return;
+            end_own_edit(edit_scope);
+            if (original_call() && native_call) native_call->may_have_written = creation->adopted;
+            throw;
+        }
+        creation->adopted = creation->population->committed();
+        std::optional<ProjectViewModel::EditOutcome> estimated;
+        if(creation->adopted && creation->estimate_default && effect_current(completion_target)) {
+            estimated=completion_target->estimateBackgroundFor(estimateMember,creation->estimate_outcome.get());
+        }
+        if (!recipient || recipient->state_.get()!=this) return;
+        end_own_edit(edit_scope);
+        if (original_call() && native_call) native_call->may_have_written = creation->adopted;
+        // Actual commit was latched inside the closed operation before any UI
+        // observer; cancellation/replacement cannot relabel it as no write.
+        auto outcome = creation->population_outcome;
+        outcome["adopted"] = creation->adopted;
+        outcome["status"] = !creation->adopted ? "refused" : result.published ? "completed" : "applied_unconfirmed";
+        outcome["presentation_complete"] = result.published;
+        outcome["calculation_pending"] = creation->completion_project && creation->completion_project->calculating();
+        if (!result.message.isEmpty()) outcome["message"] = bounded_error(result.message);
+        const bool estimate_complete=native_creation_estimate_outcome(outcome,creation->estimate_default,estimated);
+        const bool complete=creation->adopted && result.published && estimate_complete;
+        release_original();
+        if (original_call()) native_finish(complete, outcome);
+    }
+    static Object native_creation_refusal(const std::shared_ptr<NativeCreation>& creation) {
+        const bool cancelled = creation->cancelled || creation->receipt->retired || creation->failure_size == 0;
+        Object outcome{{"status",cancelled?"cancelled":"refused"},{"adopted",false},
+            {"message",creation->failure_size==0?QString("Native creation was cancelled or its original owner changed."):bounded_error(QString::fromUtf8(creation->failure.data(),static_cast<qsizetype>(creation->failure_size)))}};
+        if(!cancelled && creation->recipe_refused) {
+            native_recipe_refusal(outcome,creation->refusal_field,creation->refusal_reason,creation->refusal_bound);
+        }
+        return outcome;
+    }
     void native_creation_finished(const std::shared_ptr<NativeCreation>& creation) noexcept {
         if (!publishing || native_creation != creation) return; // Permanently retired owner, never a replacement's action.
         const QPointer<AssistantViewModel> receiver(&owner);
@@ -11874,125 +12034,20 @@ struct AssistantViewModel::State {
         try {
             if (!native_creation_current(creation) || !creation->candidate) {
                 release_original();
-                if (original_call()) {
-                    const bool cancelled = creation->cancelled || creation->receipt->retired || creation->failure_size == 0;
-                    Object outcome{{"status",cancelled?"cancelled":"refused"},{"adopted",false},
-                        {"message",creation->failure_size==0?QString("Native creation was cancelled or its original owner changed."):bounded_error(QString::fromUtf8(creation->failure.data(),static_cast<qsizetype>(creation->failure_size)))}};
-                    if(!cancelled && creation->recipe_refused) {
-                        native_recipe_refusal(outcome,creation->refusal_field,creation->refusal_reason,creation->refusal_bound);
-                    }
-                    native_finish(false,outcome);
-                }
+                if (original_call()) native_finish(false,native_creation_refusal(creation));
             } else if (creation->visible_setup) {
                 start_prepared_visible_creation(creation);
                 return; // Original frame/ordinary controls now own this SAME RPC.
             } else if (creation->completing_existing) {
-                const QPointer<AssistantViewModel> recipient(&owner);
-                if (widget_input && widget_input->manualDraftPresent())
-                    throw std::runtime_error("Finish the current manual draft before completing this project");
-                creation->population_outcome = native_creation_outcome(*creation->candidate);
-                creation->population_outcome["status"] = "applied_unconfirmed";
-                creation->population_outcome["completed_existing"] = true;
-                creation->population_outcome["saved"] = false;
-                creation->population_outcome["message"] = "The current project was populated and is modified; no files were saved.";
-                const auto* estimateMember=creation->candidate->project.experiments.empty()?nullptr:creation->candidate->project.experiments[0].get();
-                if(creation->estimate_default && !estimateMember)throw std::runtime_error("The required native Estimate experiment is unavailable before setup adoption");
-                creation->population = edi::EmptyProjectPopulation::prepare(std::move(creation->candidate->project));
-                creation->candidate.reset();
-                 // actual extra outcome/shell owners before the scientific write
-                if (!native_creation_current(creation)) throw std::runtime_error("The current empty project changed before completion");
-                const QPointer<ProjectViewModel> completion_target=creation->completion_project;
-                const auto edit_scope = begin_own_edit();
-                ProjectViewModel::EditOutcome result;
-                try { result = completion_target->populateEmptyProject(creation->population); }
-                catch (...) {
-                    creation->adopted = creation->population->committed();
-                    if (!recipient) return;
-                    end_own_edit(edit_scope);
-                    if (original_call() && native_call) native_call->may_have_written = creation->adopted;
-                    throw;
-                }
-                creation->adopted = creation->population->committed();
-                std::optional<ProjectViewModel::EditOutcome> estimated;
-                if(creation->adopted && creation->estimate_default && effect_current(completion_target)) {
-                    estimated=completion_target->estimateBackgroundFor(estimateMember,creation->estimate_outcome.get());
-                }
-                if (!recipient || recipient->state_.get()!=this) return;
-                end_own_edit(edit_scope);
-                if (original_call() && native_call) native_call->may_have_written = creation->adopted;
-                // Actual commit was latched inside the closed operation before any UI
-                // observer; cancellation/replacement cannot relabel it as no write.
-                auto outcome = creation->population_outcome;
-                outcome["adopted"] = creation->adopted;
-                outcome["status"] = !creation->adopted ? "refused" : result.published ? "completed" : "applied_unconfirmed";
-                outcome["presentation_complete"] = result.published;
-                outcome["calculation_pending"] = creation->completion_project && creation->completion_project->calculating();
-                if (!result.message.isEmpty()) outcome["message"] = bounded_error(result.message);
-                if(estimated)outcome["background_estimate"]=Object{{"applied",estimated->applied},{"published",estimated->published},{"message",bounded_error(estimated->message)}};
-                if(creation->estimate_default && (!estimated || !estimated->applied || !estimated->published)) {
-                    outcome["status"]="partial";outcome["complete"]=false;outcome["message"]="Setup was applied; the default native Estimate did not complete";
-                }
-                const bool complete=creation->adopted && result.published && (!creation->estimate_default || (estimated && estimated->applied && estimated->published));
-                release_original();
-                if (original_call()) native_finish(complete, outcome);
+                native_creation_complete_existing(creation,original_call,release_original,effect_current);
             } else {
-                auto* session = result_session();
-                const auto current = [this, receiver, creation] { return receiver && receiver->state_.get() == this && native_creation_current(creation); };
-                auto outcome = native_creation_outcome(*creation->candidate);
-                const auto* estimateMember=creation->candidate->project.experiments.empty()?nullptr:creation->candidate->project.experiments[0].get();
-                if(creation->estimate_default && !estimateMember)throw std::runtime_error("The required native Estimate experiment is unavailable before setup adoption");
-                auto nativeModel = session->prepareAssistantNativeModel(std::move(creation->candidate->project), creation->epoch, current);
-                creation->candidate.reset();
-                if (!nativeModel || !current()) throw std::runtime_error("Native creation owner changed before attachment");
-                installed_attachment = prepare_creation_attachment(creation, nativeModel.get(), outcome);
-                const QPointer<ProjectViewModel> created_target(nativeModel.get());
-                bool presented = false;
-                const bool adopted = session->commitAssistantNativeModel(std::move(nativeModel), creation->epoch, current, presented);
-                std::optional<ProjectViewModel::EditOutcome> estimated;
-                if(adopted && creation->estimate_default && effect_current(created_target)) {
-                    const auto scope=begin_own_edit();
-                    estimated=created_target->estimateBackgroundFor(estimateMember,creation->estimate_outcome.get());
-                    if(receiver && receiver->state_.get()==this) {
-                        end_own_edit(scope);
-                        if(effect_current(created_target) && native_call)native_refresh(*native_call);
-                    }
-                }
-                // Session observers can genuinely admit B before returning to A.
-                // A's committed outcome is already owned by A's record; neither
-                // success nor refusal may release or answer B's current owners.
-                release_original();
-                if (original_call()) {
-                    if (!adopted) native_finish(false, {{"status", "refused"}, {"adopted", false}, {"message", "The original empty Session changed; no project was replaced."}});
-                    else {
-                        outcome["presentation_complete"] = presented;
-                        const bool complete=!creation->estimate_default || (estimated && estimated->applied && estimated->published);
-                        if(estimated)outcome["background_estimate"]=Object{{"applied",estimated->applied},{"published",estimated->published},{"message",bounded_error(estimated->message)}};
-                        if(!complete){outcome["status"]="partial";outcome["complete"]=false;outcome["message"]="Setup was applied; the default native Estimate did not complete";}
-                        native_finish(complete, outcome);
-                    }
-                }
+                native_creation_adopt_new(creation,receiver,installed_attachment,original_call,release_original,effect_current);
             }
         } catch (...) {
             release_original();
-            if (original_call()) {
-                if (creation->adopted) {
-                    const auto& actual=creation->estimate_outcome;
-                    const auto index=actual && actual->applied ? (actual->published?2u:1u) : 0u;
-                    native_finish(false,creation->partial_outcomes[index]);
-                }
-                else native_finish(false, {{"status", "refused"}, {"adopted", false}, {"message", "The native input recipe or created-project attachment could not be completed; the original project was preserved."}});
-            }
+            if (original_call()) native_creation_answer_failure(creation);
         }
-        if (!completion_scope()) return;
-        native_complete_discard();
-        if (!completion_scope()) return;
-        try {
-            generic_settle_revoke();
-            if (!completion_scope()) return;
-            generic_advance_clear();
-            if (!completion_scope()) return;
-            notify();
-        } catch (...) { if (completion_scope()) native_fence(); }
+        native_creation_settle(completion_scope);
     }
     bool native_save_current(const std::shared_ptr<NativeSave>& task) const {
         return task && task->receiver && task->receiver->state_.get()==this && native_save==task && !task->cancelled && task->project && project==task->project &&
