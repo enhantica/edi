@@ -7194,6 +7194,17 @@ QString tableColumnType(const QJSValue& types, const QString& fallback, std::siz
     const auto type = types.property(static_cast<quint32>(index));
     return type.isString() && !type.toString().isEmpty() ? type.toString() : fallback;
 }
+// Which columns are numbers wider than an icon column; never the first, the row number.
+std::vector<bool> tableNumberColumns(const std::vector<double>& columns, double iconWidth, const QJSValue& types, const QString& fallback) {
+    const auto typeOf = [&](std::size_t index) { return tableColumnType(types, fallback, index); };
+    std::vector<bool> numberColumns(columns.size(), false);
+    for (std::size_t index = 1; index < columns.size(); ++index)
+        numberColumns[index] = (columns[index] == -1 || columns[index] > iconWidth) &&
+                               (typeOf(index) == QLatin1String("number") || typeOf(index) == QLatin1String("value") ||
+                                typeOf(index) == QLatin1String("uncertainty") || typeOf(index) == QLatin1String("displacement") ||
+                                typeOf(index) == QLatin1String("change"));
+    return numberColumns;
+}
 }  // namespace
 QJSValue ApplicationInfo::tableColumnWidths() const {
     const auto f = panelUsageEngine(this);
@@ -7230,12 +7241,7 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
     std::vector<double> numberFloors(columns.size(), leastNumber);
     for (std::size_t index = 0; index < columns.size() && index < fitted.size(); ++index)
         if (index < measuredContent.size() && measuredContent[index] < leastNumber) numberFloors[index] = std::max(leastNumber, fitted[index]);
-    std::vector<bool> numberColumns(columns.size(), false);
-    for (std::size_t index = 1; index < columns.size(); ++index)
-        numberColumns[index] = (columns[index] == -1 || columns[index] > iconWidth) &&
-                               (typeOf(index) == QLatin1String("number") || typeOf(index) == QLatin1String("value") ||
-                                typeOf(index) == QLatin1String("uncertainty") || typeOf(index) == QLatin1String("displacement") ||
-                                typeOf(index) == QLatin1String("change"));
+    const auto numberColumns = tableNumberColumns(columns, iconWidth, types, fallback);
     // A table whose parameter columns are reserved by kind narrows them together: one floor per kind, the widest of its
     // titles and the two-digit decimal, so a kind's columns stay equal and no title is cut; an empty column gives way as
     // a full one does (the owner's case 80, 2026-11-23: only Iso narrowed while empty components kept their room and
