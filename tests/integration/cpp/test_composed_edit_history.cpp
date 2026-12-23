@@ -46,6 +46,9 @@ TEST_CASE("Undo and Redo loading a measured pattern with a common scale") {
     const auto input = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() /
                        "fixtures/e04_t1/editable-project";
     auto project = edi::load_project(input.string());
+    // The Text fixture declares La alone. This measured pattern needs the built-in
+    // neutron table for all four elements before a common scale can be estimated.
+    project.structure().scattering_lengths_fm = edi::Edit::Lengths{};
     auto measured = project.experiment();
     measured.name = "measured";
     const auto measured_columns = edi::columns_digest(edi::measured_columns(measured));
@@ -63,14 +66,15 @@ TEST_CASE("Undo and Redo loading a measured pattern with a common scale") {
     auto load = edi::Edit::load_data(project, project.experiment(), std::move(measured));
     auto history = record(
         project, edi::Edit::rescaled(project, project.experiment(), std::move(load), scaled));
-    const auto edited_scale = project.experiment().linked_structure().scale.value.get();
-    REQUIRE_MESSAGE((scaled->applied && edited_scale != original_scale),
-                    "The measured pattern triggers a material change to the phase scale");
     CHECK_MESSAGE(project.experiment().name.value() == "measured",
                   "Loading takes the measured experiment's name");
     CHECK_MESSAGE(
         edi::columns_digest(edi::measured_columns(project.experiment())) == measured_columns,
         "Loading installs the measured axis, intensities and uncertainties");
+    REQUIRE_MESSAGE(scaled->applied, "The loaded pattern admits a common scale estimate");
+    const auto edited_scale = project.experiment().linked_structure().scale.value.get();
+    REQUIRE_MESSAGE(edited_scale != original_scale,
+                    "The measured pattern triggers a material change to the phase scale");
     const auto edited = edi::capture(project, edi::Footprint::loaded());
 
     undo(project, history);
