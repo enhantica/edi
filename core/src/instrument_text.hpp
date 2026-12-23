@@ -124,6 +124,52 @@ inline std::optional<std::string> python_ascii(std::string_view text) {
     return out.substr(first, out.find_last_not_of(' ') - first + 1);
 }
 
+// The digits of `text` from `at` on, which moves past them. With `underscores`, one between two digits is skipped, and
+// one anywhere else marks the number as `broken`.
+inline std::string digit_run(std::string_view text, std::size_t& at, bool underscores, bool& broken) {
+    const auto is_digit = [&](std::size_t i) { return i < text.size() && text[i] >= '0' && text[i] <= '9'; };
+    std::string run;
+    while (at < text.size()) {
+        if (is_digit(at)) {
+            run += text[at++];
+        } else if (underscores && text[at] == '_' && !run.empty() && is_digit(at + 1)) {
+            ++at;
+        } else {
+            break;
+        }
+    }
+    if (underscores && at < text.size() && text[at] == '_') broken = true;
+    return run;
+}
+
+// The exponent at `at`, if one stands there: its digits go to `power`, and `down` says it is negative. False when it
+// has a letter or a sign but no digits.
+inline bool scan_exponent(std::string_view text, std::size_t& at, Grammar grammar, std::string& power, bool& down,
+                          bool& broken) {
+    const char letter = ascii_lower(text[at]);
+    const bool marker = letter == 'e' || (grammar == Grammar::fortran && letter == 'd');
+    if (marker) {
+        ++at;
+    }
+    if (marker || (grammar == Grammar::fortran && (letter == '+' || letter == '-'))) {
+        down = at < text.size() && text[at] == '-';
+        if (at < text.size() && (text[at] == '+' || text[at] == '-')) ++at;
+        power = digit_run(text, at, grammar == Grammar::python, broken);
+        if (power.empty()) return false;
+    }
+    return true;
+}
+
+// The exponent as a number, negative when `down`. Its leading zeros say nothing; past fifteen digits it only says
+// "beyond any double".
+inline long long exponent_value(std::string power, bool down) {
+    const std::size_t lead = power.find_first_not_of('0');
+    power = lead == std::string::npos ? std::string() : power.substr(lead);
+    long long exponent = power.empty() ? 0 : power.size() > 15 ? 1'000'000'000'000'000LL : std::stoll(power);
+    if (down) exponent = -exponent;
+    return exponent;
+}
+
 inline std::optional<Written> scan_number(std::string_view raw, Grammar grammar, bool integer = false) {
     std::string ascii;
     if (grammar == Grammar::python) {
@@ -144,43 +190,16 @@ inline std::optional<Written> scan_number(std::string_view raw, Grammar grammar,
     Written out;
     out.negative = at < text.size() && text[at] == '-';
     if (at < text.size() && (text[at] == '+' || text[at] == '-')) ++at;
-    const auto is_digit = [&](std::size_t i) { return i < text.size() && text[i] >= '0' && text[i] <= '9'; };
-    const auto digits = [&] {
-        std::string run;
-        while (at < text.size()) {
-            if (is_digit(at)) {
-                run += text[at++];
-            } else if (underscores && text[at] == '_' && !run.empty() && is_digit(at + 1)) {
-                ++at;
-            } else {
-                break;
-            }
-        }
-        if (underscores && at < text.size() && text[at] == '_') broken = true;
-        return run;
-    };
-    const std::string whole = digits();
+    const std::string whole = digit_run(text, at, underscores, broken);
     std::string fraction;
     if (!integer && at < text.size() && text[at] == '.') {
         ++at;
-        fraction = digits();
+        fraction = digit_run(text, at, underscores, broken);
     }
     if (whole.empty() && fraction.empty()) return std::nullopt;
     std::string power;
     bool down = false;
-    if (!integer && at < text.size()) {
-        const char letter = ascii_lower(text[at]);
-        const bool marker = letter == 'e' || (grammar == Grammar::fortran && letter == 'd');
-        if (marker) {
-            ++at;
-        }
-        if (marker || (grammar == Grammar::fortran && (letter == '+' || letter == '-'))) {
-            down = at < text.size() && text[at] == '-';
-            if (at < text.size() && (text[at] == '+' || text[at] == '-')) ++at;
-            power = digits();
-            if (power.empty()) return std::nullopt;
-        }
-    }
+    if (!integer && at < text.size() && !scan_exponent(text, at, grammar, power, down, broken)) return std::nullopt;
     if (broken || at != text.size()) return std::nullopt;
     std::string mantissa = whole + fraction;
     const std::size_t first = mantissa.find_first_not_of('0');
@@ -189,11 +208,7 @@ inline std::optional<Written> scan_number(std::string_view raw, Grammar grammar,
         out.value = out.negative ? -0. : 0.;
         return out;
     }
-    // The exponent's leading zeros say nothing; past fifteen digits it only says "beyond any double".
-    const std::size_t lead = power.find_first_not_of('0');
-    power = lead == std::string::npos ? std::string() : power.substr(lead);
-    long long exponent = power.empty() ? 0 : power.size() > 15 ? 1'000'000'000'000'000LL : std::stoll(power);
-    if (down) exponent = -exponent;
+    long long exponent = exponent_value(power, down);
     exponent -= static_cast<long long>(fraction.size());
     mantissa = mantissa.substr(first);
     const std::size_t last = mantissa.find_last_not_of('0');
