@@ -2211,6 +2211,15 @@ std::optional<edi::FitReport> FitViewModel::keepFitStep(const edi::FitReport& gi
     return not_applied;
 }
 
+void FitViewModel::showSavedPatterns(const edi::FitResultBase& result) {
+    patterns_saved_ = static_cast<int>(result.patterns_saved);
+    if (!result.patterns_problem.empty()) {
+        // The fit's results are whole; only its pattern files are not.
+        emit owner_.message(tr("The fitted patterns were not all saved in analysis/patterns: %1")
+                                .arg(QString::fromStdString(result.patterns_problem)));
+    }
+}
+
 void FitViewModel::ended(const edi::FitReport& given) {
     const ProjectViewModel::PublicationScope publication(owner_);
     const std::optional<edi::FitReport> not_applied = keepFitStep(given);
@@ -2246,12 +2255,7 @@ void FitViewModel::ended(const edi::FitReport& given) {
     --fit_writing_;
     presenting_ = previous_presentation;
     if (scan_completion && visible && report.result) {
-        patterns_saved_ = static_cast<int>(report.result->patterns_saved);
-        if (!report.result->patterns_problem.empty()) {
-            // The fit's results are whole; only its pattern files are not.
-            emit owner_.message(tr("The fitted patterns were not all saved in analysis/patterns: %1")
-                                    .arg(QString::fromStdString(report.result->patterns_problem)));
-        }
+        showSavedPatterns(*report.result);
     }
     if (scan_completion && visible && !owner_.retired_ && !failure) {
         ScanEnding ending{report.status, QString::fromStdString(report.refusal), static_cast<double>(run_clock_.elapsed()) / 1000.0,
