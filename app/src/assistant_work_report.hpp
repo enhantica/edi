@@ -74,6 +74,7 @@ public:
     static bool artifactCurrent(const QJsonObject&,QStringView storageRoot) noexcept;
 private:
     struct Control;
+    struct WorkCapture;
     struct FinishCapture;
     const AssistantWorkReportOptions options_;
     AssistantViewModel* const owner_;
@@ -81,6 +82,7 @@ private:
     std::uint64_t unavailable_captures_=0;
     std::shared_ptr<Control> control_;
     static void settleCompletion(const std::shared_ptr<Control>&) noexcept;
+    static void writeCapture(const std::shared_ptr<WorkCapture>&);
     static void deliverCapture(const std::shared_ptr<FinishCapture>&);
     void present(const QJsonObject&,const QVariantMap&);
     QVariantMap immediate(const QJsonObject&);

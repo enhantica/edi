@@ -560,20 +560,50 @@ void AssistantWorkReports::deliverCapture(const std::shared_ptr<FinishCapture>& 
     }
     doneTerminal={};
 }
+struct AssistantWorkReports::WorkCapture {
+    std::shared_ptr<WriterWorkerLease> lease;
+    std::shared_ptr<Control> state;
+    std::shared_ptr<WriterCompletion> completion;
+    Object document,receipt;
+    QString primaryRoot,serializationRoot,scope;
+    ReportMirror mirror;
+    QPointer<AssistantViewModel> receiver;
+};
+// Runs on the background thread: encodes and writes the report, then queues the delivery.
+void AssistantWorkReports::writeCapture(const std::shared_ptr<WorkCapture>& input) {
+    const auto& workState=input->state;const auto& workCompletion=input->completion;
+    auto& workDocument=input->document;const auto& workReceipt=input->receipt;const auto& workRoot=input->primaryRoot;
+    const auto& workScope=input->scope;const auto& workReceiver=input->receiver;
+    // Worker mutates only its local Qt owners and this original cell's
+    // fixed atomics. Never State/Project/QObject/owner-thread Qt data.
+    try {
+        auto terminal=workReceipt;QByteArray encoded;bool fallbackOnly=false;
+        try {
+            terminal["phase"]="terminal";
+            encoded=QJsonDocument(workDocument).toJson(QJsonDocument::Compact);
+            if(encoded.isEmpty())throw std::runtime_error("Report encoding failed");
+            const auto hash=QCryptographicHash::hash(encoded,QCryptographicHash::Sha256).toHex();
+            if(!QDir().mkpath(workRoot))throw std::runtime_error("The app-local report destination is unavailable");
+            const auto result=publishFile(workRoot,encoded,hash);
+            workCompletion->publication(result); // Primary outcome is latched before optional mirror work.
+            recordPublication(terminal,result,*workCompletion);
+            try {
+                const auto copyMirror=copyToProject(input->mirror,input->serializationRoot,workCompletion->rootIdentity,result,encoded,hash);
+                terminal["project_mirror"]=copyMirror;
+            }catch(...) {} // Optional mirror observation cannot discard the already assembled primary receipt.
+        }catch(...) {fallbackOnly=true;terminal={};} // Immutable fallback already owns every field/Variant.
+        workDocument={};
+        const auto output=std::make_shared<FinishCapture>(FinishCapture{workState,workCompletion,std::move(terminal),std::move(encoded),workScope,workReceiver,fallbackOnly});
+        auto deliver=[output] {deliverCapture(output);};
+        auto* app=QCoreApplication::instance();
+        if(!app || !QMetaObject::invokeMethod(app,std::move(deliver),Qt::QueuedConnection))workCompletion->unavailable();
+        else {auto expected=WriterCompletion::Pending;(void)workCompletion->delivery.compare_exchange_strong(expected,WriterCompletion::Queued,std::memory_order_acq_rel);}
+    }catch(...) {workCompletion->unavailable();} // No second enqueue/capture; original file outcome survives.
+}
 #endif
 
 QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantWorkReportCoverage& counts,QStringView storageRoot,
         [[maybe_unused]] const std::function<AssistantWorkReportSnapshot(quint64)>& build,const QString& expectedScope,quint64 expectedRevision,bool projectionBlocked) {
-    // The original worker and owner-thread completion retain their own snapshots.
-    struct WorkCapture {
-        std::shared_ptr<WriterWorkerLease> lease;
-        std::shared_ptr<Control> state;
-        std::shared_ptr<WriterCompletion> completion;
-        Object document,receipt;
-        QString primaryRoot,serializationRoot,scope;
-        ReportMirror mirror;
-        QPointer<AssistantViewModel> receiver;
-    };
     const QPointer<AssistantViewModel> receiver(owner_);
     if(QThread::currentThread()!=receiver->thread())throw std::logic_error("Work report capture requires its native owner thread");
     enableManualCollection();
@@ -681,36 +711,7 @@ QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantW
         const auto acceptedVariant=receipt.toVariantMap();acceptedReply=acceptedVariant;accepted=true;
         present(receipt,acceptedVariant);
         const auto input=std::make_shared<WorkCapture>(WorkCapture{workerLease,state,completion,std::move(document),receipt,primaryRoot,serializationRoot,scope,std::move(mirror),receiver});
-        auto work=[input]() mutable {
-            const auto& workState=input->state;const auto& workCompletion=input->completion;
-            auto& workDocument=input->document;const auto& workReceipt=input->receipt;const auto& workRoot=input->primaryRoot;
-            const auto& workScope=input->scope;const auto& workReceiver=input->receiver;
-            // Worker mutates only its local Qt owners and this original cell's
-            // fixed atomics. Never State/Project/QObject/owner-thread Qt data.
-            try {
-                auto terminal=workReceipt;QByteArray encoded;bool fallbackOnly=false;
-                try {
-                    terminal["phase"]="terminal";
-                    encoded=QJsonDocument(workDocument).toJson(QJsonDocument::Compact);
-                    if(encoded.isEmpty())throw std::runtime_error("Report encoding failed");
-                    const auto hash=QCryptographicHash::hash(encoded,QCryptographicHash::Sha256).toHex();
-                    if(!QDir().mkpath(workRoot))throw std::runtime_error("The app-local report destination is unavailable");
-                    const auto result=publishFile(workRoot,encoded,hash);
-                    workCompletion->publication(result); // Primary outcome is latched before optional mirror work.
-                    recordPublication(terminal,result,*workCompletion);
-                    try {
-                        const auto copyMirror=copyToProject(input->mirror,input->serializationRoot,workCompletion->rootIdentity,result,encoded,hash);
-                        terminal["project_mirror"]=copyMirror;
-                    }catch(...) {} // Optional mirror observation cannot discard the already assembled primary receipt.
-                }catch(...) {fallbackOnly=true;terminal={};} // Immutable fallback already owns every field/Variant.
-                workDocument={};
-                const auto output=std::make_shared<FinishCapture>(FinishCapture{workState,workCompletion,std::move(terminal),std::move(encoded),workScope,workReceiver,fallbackOnly});
-                auto deliver=[output] {deliverCapture(output);};
-                auto* app=QCoreApplication::instance();
-                if(!app || !QMetaObject::invokeMethod(app,std::move(deliver),Qt::QueuedConnection))workCompletion->unavailable();
-                else {auto expected=WriterCompletion::Pending;(void)workCompletion->delivery.compare_exchange_strong(expected,WriterCompletion::Queued,std::memory_order_acq_rel);}
-            }catch(...) {workCompletion->unavailable();} // No second enqueue/capture; original file outcome survives.
-        };
+        auto work=[input] {writeCapture(input);};
         run_in_background(std::move(work));return acceptedVariant;
     } catch(...) {
         if(accepted && completion) {
