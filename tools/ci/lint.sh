@@ -72,14 +72,14 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(lesson-timing)
     fi
-    # The workflows read crysta's source with CRYSTA_SOURCE_KEY in the environment crysta-source, and mint
-    # every other app token with EDI_APP_KEY. The old names are closed when the repositories are renamed, so
-    # an older branch must not bring them back, nor spell the source repository's address (ADR-0148).
+    # Every workflow signs in to the one GitHub App with the repository secret CRYSTA_READ_KEY and asks for a
+    # token of the one repository and right it needs. No branch may bring back another name for that key, nor
+    # the old environment, nor spell the source repository's address (ADR-0148).
     # One required step's name still does; it leaves with crysta-pin.yml.
-    if grep -rnE 'ENHANTICA_APP_KEY|CRYSTA_READ_KEY|environment: crysta-sdk|crysta-sdk'"'"' \}\}' .github \
+    if grep -rnE 'ENHANTICA_APP_KEY|CRYSTA_SOURCE_KEY|EDI_APP_KEY|environment: crysta-sdk|crysta-sdk'"'"' \}\}' .github \
         || grep -rnE 'enhantica/crysta\b|repositories: crysta$' .github tools/ci --exclude=lint.sh \
             | grep -v 'Refuse a commit enhantica/crysta does not have'; then
-        echo "lint: read crysta with CRYSTA_SOURCE_KEY and vars.CRYSTA_SOURCE in the environment crysta-source (ADR-0148)" >&2
+        echo "lint: sign in with CRYSTA_READ_KEY and read crysta by vars.CRYSTA_SOURCE in the environment crysta-source (ADR-0148)" >&2
         status=1
         failed+=(app-key-name)
     fi
