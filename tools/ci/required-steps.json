@@ -2287,13 +2287,13 @@
    "workflow": "crysta-pin.yml",
    "job": "crysta / compile · Linux",
    "date": "2026-12-23",
-   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+   "reason": "crysta is built and tested in its own public repository, whose build has the same job, crysta / compile · Linux, before it publishes (ADR-0148, ADR-0153)"
   },
   {
    "workflow": "crysta-pin.yml",
    "job": "crysta / compile · Windows",
    "date": "2026-12-23",
-   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+   "reason": "crysta is built and tested in its own public repository, whose build has the same job, crysta / compile · Windows, before it publishes (ADR-0148, ADR-0153)"
   },
   {
    "workflow": "crysta-pin.yml",
