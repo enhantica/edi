@@ -423,6 +423,91 @@ _constraint.expression
             fuzzyCompare(site(reopened.structureAt(0), "B").fractZ.value, 0.3395, 1e-6, "The written relation still describes B's original physical coordinate");
         }
 
+        SignalSpy {
+            id: parentMessages
+            signalName: "information"
+        }
+
+        function test_same_cell_magnetic_edit_checks_parent_data() {
+            return [
+                {
+                    tag: "parent-lacks-inversion",
+                    parent: "P 1",
+                    number: "1",
+                    replaced: true
+                },
+                {
+                    tag: "parent-holds-inversion",
+                    parent: "P -1",
+                    number: "2",
+                    replaced: false
+                }
+            ];
+        }
+
+        function test_same_cell_magnetic_edit_checks_parent(data) {
+            const copy = SettingsProof.copyProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project"));
+            // The Crystal file names a parent and gives no child transform. P 1 has no inversion, so it cannot be the
+            // parent of the grey group that Magnetic builds from P -1 in this same cell.
+            const structure = `data_nio
+_edi.schema_version 3
+_space_group.name_h_m 'P -1'
+_parent_space_group.name_H-M_alt '${data.parent}'
+_parent_space_group.IT_number ${data.number}
+_cell.length_a 5.42
+_cell.length_b 6.12
+_cell.length_c 7.18
+_cell.angle_alpha 81
+_cell.angle_beta 97
+_cell.angle_gamma 108
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.wyckoff_letter
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+A Ni i 0.279 0.715 0.385 1 0.3 Biso
+B O i 0.16 0.34 0.32 1 0.4 Biso
+`;
+
+            verify(SettingsProof.write(copy, "structures/nio.edi", structure), "The Crystal file declares its parent without a child transform");
+            verify(Session.openProject(copy), "The Crystal structure with a declared parent opens: " + Session.lastError);
+            const project = Session.project;
+            const source = project.structureAt(0);
+            tryVerify(() => !project.calculating, 15000, "The Crystal pattern is calculated before the edit");
+            compare(source.magnetic, false, "The starting structure is Crystal");
+            const crystalText = source.text.text;
+            const parentRow = new RegExp("^_parent_space_group\\.IT_number\\s+" + data.number + "\\s*$", "im");
+            verify(parentRow.test(crystalText), "Opening keeps the declared parent");
+
+            parentMessages.target = project;
+            parentMessages.clear();
+            verify(source.setMagnetic(true), "The P -1 structure can become Magnetic: " + source.magneticGroupRefusal);
+            compare(source.parentGroup.it_number, "2", "The parent of the grey P -1 group in the same cell is P -1");
+            const told = parentMessages.signalArguments.map(row => String(row[0])).filter(text => /parent/i.test(text));
+            compare(told.length, data.replaced ? 1 : 0, "Messages reports a replaced parent once and is silent for one that stays");
+            if (data.replaced) {
+                const names = told[0].match(/P -?1(?!\d)/g) ?? [];
+                verify(names.includes("P 1") && names.includes("P -1"), "The message names the old and the new parent: " + told[0]);
+            }
+            parentMessages.target = null;
+
+            project.undo();
+            compare(project.structureAt(0).text.text, crystalText, "One Undo restores the Crystal text and its declared parent");
+            project.redo();
+            verify(project.structureAt(0).magnetic, "Redo makes the structure Magnetic again");
+            compare(project.structureAt(0).parentGroup.it_number, "2", "Redo restores the parent that holds the group");
+            verify(Session.save(), "The Magnetic structure is saved");
+            Session.closeProject();
+            verify(Session.openProject(copy), "The Magnetic structure reopens: " + Session.lastError);
+            verify(Session.project.structureAt(0).magnetic, "The reopened structure is Magnetic");
+            compare(Session.project.structureAt(0).parentGroup.it_number, "2", "The reopened project keeps the parent that holds the group");
+        }
+
         function test_crystal_preserves_zero_moment_structure_data() {
             return [
                 {
