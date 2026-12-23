@@ -1486,6 +1486,17 @@ void add_parameters(ReportModel& model, const Project& project, const ActiveView
     }
 }
 
+// The project's name, title, authors and description.
+void add_heading(ReportModel& model, const Project& project) {
+    model.name = project.metadata.name;
+    // A title never set is the placeholder a new project gets: the report heads with the project's name instead.
+    model.title = project.metadata.title == ProjectMetadata().title ? std::string() : project.metadata.title;
+    // "." and "?" are CIF's empty values: a project that names no authors shows none.
+    const std::string& authors = project.metadata.authors;
+    model.authors = authors == "." || authors == "?" ? std::string() : authors;
+    model.description = project.metadata.description;
+}
+
 }  // namespace
 
 ReportModel build_report(const Project& input, const ReportOptions& options) {
@@ -1522,13 +1533,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
         model.contents.push_back({key, title, included});
         return included;
     };
-    model.name = project.metadata.name;
-    // A title never set is the placeholder a new project gets: the report heads with the project's name instead.
-    model.title = project.metadata.title == ProjectMetadata().title ? std::string() : project.metadata.title;
-    // "." and "?" are CIF's empty values: a project that names no authors shows none.
-    const std::string& authors = project.metadata.authors;
-    model.authors = authors == "." || authors == "?" ? std::string() : authors;
-    model.description = project.metadata.description;
+    add_heading(model, project);
     // A disabled linked structure appears nowhere in the report. What a disabled link hides is decided by the
     // one view every consumer reads (edi::ActiveView).
     const ActiveView view(project);
