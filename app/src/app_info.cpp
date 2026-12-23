@@ -1383,6 +1383,17 @@ bool readCommandStatus(const QPointer<QJSEngine>& engine, const QJSValue& payloa
     }
     return true;
 }
+// Reads how the project action behind a step ended; false when a script threw.
+bool readNativeOutcome(const QPointer<QJSEngine>& engine, const QJSValue& payload,
+                       edi_app::assistant_presentation::ActivityInput& input) {
+    const QJSValue outcome = activityField(engine, payload, QStringLiteral("nativeOutcome"));
+    if (!messageScriptReady(engine)) return false;
+    if (outcome.toBool()) {
+        input.nativeOutcomeStatus = activityText(activityField(engine, outcome, QStringLiteral("status")));
+        if (!messageScriptReady(engine)) return false;
+    }
+    return true;
+}
 }  // namespace
 
 edi_app::assistant_presentation::ActivityPresentation ApplicationInfo::assistantActivityPresentation(
@@ -1415,14 +1426,7 @@ edi_app::assistant_presentation::ActivityPresentation ApplicationInfo::assistant
     }
     if (command && !readCommandStatus(engine, payload, input)) return {};
     // Explanation consumes native outcome independently of the command-caption branch.
-    if (hasPayload) {
-        const QJSValue outcome = activityField(engine, payload, QStringLiteral("nativeOutcome"));
-        if (!messageScriptReady(engine)) return {};
-        if (outcome.toBool()) {
-            input.nativeOutcomeStatus = activityText(activityField(engine, outcome, QStringLiteral("status")));
-            if (!messageScriptReady(engine)) return {};
-        }
-    }
+    if (hasPayload && !readNativeOutcome(engine, payload, input)) return {};
     auto shown = edi_app::assistant_presentation::presentActivity(input);
     if (!messageScriptReady(engine)) return {};
     return shown;
