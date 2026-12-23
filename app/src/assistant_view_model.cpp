@@ -11240,6 +11240,38 @@ struct AssistantViewModel::State {
         }
         return inspection;
     }
+    // The answer of a reading tool in `read_result`. False: the call was refused here, or another took its place.
+    template<class InspectCurrent,class Reply>
+    bool native_read(const QString& name,const Object& args,bool inspecting,const FileProjection& publication,
+                     const std::shared_ptr<NativeReceipt>& original_receipt,const std::shared_ptr<NativeReceipt>& inspection,
+                     const InspectCurrent& inspect_current,const Reply& reply,Object& read_result) {
+        auto context = outgoing_context();
+        if(!publication.input_current())return false;
+        if (context.contains("error")) { reply(false, {{"status", "unavailable"}, {"code", "context_unready"}, {"message", "Complete native context is unavailable."}}); return false; }
+        if (inspecting) {
+            if (!inspect_current()) return false;
+            const auto actual = current_disclosure(&context);
+            if (!inspect_current()) return false;
+            if (!same_disclosure(original_receipt->disclosure, actual) ||
+                (project && (!inspection->stamps || !edi::unchanged_since(*project->assistantProject(), *inspection->stamps)))) {
+                reply(false, {{"status", "refused"}, {"code", "request_stale"}, {"message", "The inspected project or approved input scope changed; nothing was changed."}});
+                return false;
+            }
+            (void)generic_measured_size(context);
+
+            inspection->approved_context = QJsonDocument(context).toJson(QJsonDocument::Compact);
+        }
+        if(name=="inspect_data")read_result=native_data_slice(args,inspection);
+        else read_result = name == "inspect_project" ? context : Object{{name == "list_parameters" ? "parameters" : "diagnostics", context.value(name == "list_parameters" ? "parameters" : "diagnostics")}};
+        if(name=="diagnostics") {
+            read_result["native_state"]=context.value("native_state");
+            // Calculate's misfit (the 2026-11-02 record names fit and calculate results): every powder pattern
+            // as its current calculation left it.
+            const auto calculated=calculation_misfit();
+            if(!calculated.isEmpty())read_result["misfit"]=calculated;
+        }
+        return true;
+    }
     void native_dispatch(const QJsonValue& rpc, const Object& params, const char*& save_stage, const QString& expectedThread, const QString& expectedTurn) {
         const auto publication=file_projection();
         if(account_confirmation_pending){(void)agent->deferServerRequest(rpc,agent->outputGeneration());return;}
@@ -11359,31 +11391,7 @@ struct AssistantViewModel::State {
             inspection = native_inspection_receipt(original_receipt);
         }
         if (readonly) {
-            auto context = outgoing_context();
-            if(!publication.input_current())return;
-            if (context.contains("error")) { reply(false, {{"status", "unavailable"}, {"code", "context_unready"}, {"message", "Complete native context is unavailable."}}); return; }
-            if (inspecting) {
-                if (!inspect_current()) return;
-                const auto actual = current_disclosure(&context);
-                if (!inspect_current()) return;
-                if (!same_disclosure(original_receipt->disclosure, actual) ||
-                    (project && (!inspection->stamps || !edi::unchanged_since(*project->assistantProject(), *inspection->stamps)))) {
-                    reply(false, {{"status", "refused"}, {"code", "request_stale"}, {"message", "The inspected project or approved input scope changed; nothing was changed."}});
-                    return;
-                }
-                (void)generic_measured_size(context);
-
-                inspection->approved_context = QJsonDocument(context).toJson(QJsonDocument::Compact);
-            }
-            if(name=="inspect_data")read_result=native_data_slice(args,inspection);
-            else read_result = name == "inspect_project" ? context : Object{{name == "list_parameters" ? "parameters" : "diagnostics", context.value(name == "list_parameters" ? "parameters" : "diagnostics")}};
-            if(name=="diagnostics") {
-                read_result["native_state"]=context.value("native_state");
-                // Calculate's misfit (the 2026-11-02 record names fit and calculate results): every powder pattern
-                // as its current calculation left it.
-                const auto calculated=calculation_misfit();
-                if(!calculated.isEmpty())read_result["misfit"]=calculated;
-            }
+            if(!native_read(name,args,inspecting,publication,original_receipt,inspection,inspect_current,reply,read_result))return;
         }
         if(!native_prepare(rpc, id, name, purpose, original))return;
         if (inspecting) {
