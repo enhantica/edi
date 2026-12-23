@@ -502,6 +502,39 @@ void check_edit_relation(const Object& args) {
         else if(!remove)text(args.value("value"),expression?std::optional<quint64>{}:std::optional<quint64>{edi::assistant::Limits::id_bytes},expression);
         return;
 }
+void check_edit_experiment(const Object& args) {
+        const auto id_ok=[](const QJsonValue& value) {
+            return value.isString() && !value.toString().isEmpty() && !value.toString().contains(QChar(0)) &&
+                static_cast<quint64>(value.toString().toUtf8().size())<=edi::assistant::Limits::id_bytes;
+        };
+        if(!id_ok(args.value("experiment")))throw ActionRefusal("target_unavailable","experiment");
+        const auto op=args.value("operation").toString();
+        // NOLINTNEXTLINE(bugprone-branch-clone): one branch per operation, as the tool schema lists them.
+        if(op=="select")shape(args,{"purpose","experiment","operation"});
+        else if(op=="peak_profile" || op=="absorption_type" || op=="extinction_type" || op=="mosaic_distribution") {
+            shape(args,{"purpose","experiment","operation","value"});
+            if(!args.value("value").isString())throw ActionRefusal("unsupported_type","value");
+        } else if(op=="cutoff_widths" || op=="dataset_weight") {
+            shape(args,{"purpose","experiment","operation","value"});
+            if(!args.value("value").isDouble() || !std::isfinite(args.value("value").toDouble()))throw ActionRefusal("invalid_range","value");
+        } else if(op=="phase_append")shape(args,{"purpose","experiment","operation"});
+        else if(op=="phase_retarget" || op=="phase_enabled" || op=="phase_remove") {
+            if(op=="phase_remove")shape(args,{"purpose","experiment","operation","phase"});
+            else shape(args,{"purpose","experiment","operation","phase","value"});
+            if(!id_ok(args.value("phase")))throw ActionRefusal("target_unavailable","phase");
+            if(op=="phase_retarget" && !id_ok(args.value("value")))throw ActionRefusal("target_unavailable","value");
+            if(op=="phase_enabled" && !args.value("value").isBool())throw ActionRefusal("unsupported_input","value");
+        } else if(op=="exclusion_append")shape(args,{"purpose","experiment","operation"});
+        else if(op=="exclusion_start" || op=="exclusion_end") {
+            shape(args,{"purpose","experiment","operation","region","value"});
+            if(!id_ok(args.value("region")))throw ActionRefusal("target_unavailable","region");
+            if(!args.value("value").isDouble() || !std::isfinite(args.value("value").toDouble()))throw ActionRefusal("invalid_range","value");
+        } else if(op=="exclusion_remove") {
+            shape(args,{"purpose","experiment","operation","region"});
+            if(!id_ok(args.value("region")))throw ActionRefusal("target_unavailable","region");
+        } else throw ActionRefusal("unsupported_input","field");
+        return;
+}
 } // namespace
 void assistant_native_arguments(const QString& name, const Object& args) {
     (void)assistant_native_purpose(args);
@@ -547,39 +580,7 @@ void assistant_native_arguments(const QString& name, const Object& args) {
             throw ActionRefusal("target_unavailable","experiment");
     }
     if(name=="edit_relation"){check_edit_relation(args);return;}
-    if(name=="edit_experiment") {
-        const auto id_ok=[](const QJsonValue& value) {
-            return value.isString() && !value.toString().isEmpty() && !value.toString().contains(QChar(0)) &&
-                static_cast<quint64>(value.toString().toUtf8().size())<=edi::assistant::Limits::id_bytes;
-        };
-        if(!id_ok(args.value("experiment")))throw ActionRefusal("target_unavailable","experiment");
-        const auto op=args.value("operation").toString();
-        // NOLINTNEXTLINE(bugprone-branch-clone): one branch per operation, as the tool schema lists them.
-        if(op=="select")shape(args,{"purpose","experiment","operation"});
-        else if(op=="peak_profile" || op=="absorption_type" || op=="extinction_type" || op=="mosaic_distribution") {
-            shape(args,{"purpose","experiment","operation","value"});
-            if(!args.value("value").isString())throw ActionRefusal("unsupported_type","value");
-        } else if(op=="cutoff_widths" || op=="dataset_weight") {
-            shape(args,{"purpose","experiment","operation","value"});
-            if(!args.value("value").isDouble() || !std::isfinite(args.value("value").toDouble()))throw ActionRefusal("invalid_range","value");
-        } else if(op=="phase_append")shape(args,{"purpose","experiment","operation"});
-        else if(op=="phase_retarget" || op=="phase_enabled" || op=="phase_remove") {
-            if(op=="phase_remove")shape(args,{"purpose","experiment","operation","phase"});
-            else shape(args,{"purpose","experiment","operation","phase","value"});
-            if(!id_ok(args.value("phase")))throw ActionRefusal("target_unavailable","phase");
-            if(op=="phase_retarget" && !id_ok(args.value("value")))throw ActionRefusal("target_unavailable","value");
-            if(op=="phase_enabled" && !args.value("value").isBool())throw ActionRefusal("unsupported_input","value");
-        } else if(op=="exclusion_append")shape(args,{"purpose","experiment","operation"});
-        else if(op=="exclusion_start" || op=="exclusion_end") {
-            shape(args,{"purpose","experiment","operation","region","value"});
-            if(!id_ok(args.value("region")))throw ActionRefusal("target_unavailable","region");
-            if(!args.value("value").isDouble() || !std::isfinite(args.value("value").toDouble()))throw ActionRefusal("invalid_range","value");
-        } else if(op=="exclusion_remove") {
-            shape(args,{"purpose","experiment","operation","region"});
-            if(!id_ok(args.value("region")))throw ActionRefusal("target_unavailable","region");
-        } else throw ActionRefusal("unsupported_input","field");
-        return;
-    }
+    if(name=="edit_experiment"){check_edit_experiment(args);return;}
     if(structure_app_action(name)) {
         if(name=="create_structure")shape(args,{"purpose"});
         else {
