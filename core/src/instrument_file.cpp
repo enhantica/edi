@@ -868,6 +868,160 @@ std::string bank_text(const CifDocument& doc, const std::string& source, const C
     return out;
 }
 
+// A data block's framed text, after the items the file gives before its first block.
+std::string block_text(const CifDocument& doc, const CifBlock& block) {
+    const std::string preamble = doc.framed.substr(0, doc.blocks.front().begin);
+    return preamble + doc.framed.substr(block.begin, block.end - block.begin);
+}
+
+// Which data blocks describe an instrument, and which of these are MAUD's.
+struct BlockKinds {
+    std::vector<bool> maud, instrument;
+    std::size_t native = 0, instruments = 0;
+};
+
+BlockKinds block_kinds(const CifDocument& doc) {
+    BlockKinds kinds;
+    // Each block is told MAUD's or edi's by its own text: a MAUD block never hides a native one beside it.
+    for (const CifBlock& block : doc.blocks) {
+        kinds.maud.push_back(is_maud_instrument(block_text(doc, block)));
+        kinds.instrument.push_back(kinds.maud.back() || describes_instrument(block.names));
+    }
+    for (std::size_t k = 0; k < doc.blocks.size(); ++k) {
+        if (!kinds.maud[k] && kinds.instrument[k]) ++kinds.native;
+        if (kinds.instrument[k]) ++kinds.instruments;
+    }
+    return kinds;
+}
+
+// Every block of a file of MAUD blocks frames and has a code of its own.
+void check_maud_blocks(const CifDocument& doc, const std::map<std::string, int>& code_count, const std::string& path) {
+    for (const CifBlock& block : doc.blocks) {
+        if (!block.error.empty()) throw IoError(block.error);
+        if (code_count.at(unicode_text::caseless(block.code)) > 1) {
+            throw IoError(path + ": the data block code " + block.code + " is given twice (codes ignore case)");
+        }
+    }
+}
+
+// A bank that is listed and cannot be chosen, with the reason.
+InstrumentBank refused_bank(const std::string& name, const std::string& refusal) {
+    InstrumentBank refused;
+    refused.name = name;
+    refused.refusal = refusal;
+    return refused;
+}
+
+// A MAUD block beside native ones: its instruments are banks named by the block (and their place in it). A block that
+// does not read is a refused bank, or refuses the file when it is the file's only instrument.
+void add_maud_banks(InstrumentFile& file, const CifDocument& doc, const CifBlock& block, const std::string& path, bool only) {
+    InstrumentFile part;
+    try {
+        if (!block.error.empty()) throw IoError(block.error);
+        part = read_maud_text(path, block_text(doc, block));
+    } catch (const std::exception& error) {
+        if (only) throw;
+        file.banks.push_back(refused_bank(block.code, error.what()));
+        return;
+    }
+    for (InstrumentBank& bank : part.banks) {
+        bank.name = bank.name.empty() ? block.code : block.code + "/" + bank.name;
+        file.banks.push_back(std::move(bank));
+    }
+}
+
+// Whether a value is given: an unquoted `?` or `.` is none.
+bool states_value(const CifToken& token) { return token.quoted || (token.text != "?" && token.text != "."); }
+
+void add_loop_columns(ParsedBlock& parsed, const CifLoop& loop, int schema_version) {
+    std::vector<std::string> tags, valued;
+    for (std::size_t c = 0; c < loop.columns.size(); ++c) {
+        tags.push_back(current_tag(loop.columns[c].text, schema_version));
+        bool all = true;
+        for (std::size_t v = c; v < loop.values.size(); v += loop.columns.size()) {
+            all = all && states_value(loop.values[v]);
+        }
+        if (all) {
+            valued.push_back(tags.back());
+            parsed.valued.insert(tags.back());
+        }
+    }
+    parsed.loops.push_back(std::move(valued));
+    parsed.loop_tags.push_back(std::move(tags));
+}
+
+// An offset or setup item named without a value states nothing, so the experiment keeps its own; it is left out of
+// what is read, as an item the file does not name: an item of the block by its place in `dropped`, one of the
+// calibration loop by leaving the record.
+ParsedBlock parsed_block(TypedBlock& typed, std::set<std::size_t>& dropped, int schema_version) {
+    ParsedBlock parsed;
+    for (std::size_t i = 0; i < typed.items.size(); ++i) {
+        const std::string tag = current_tag(typed.items[i].name.text, schema_version);
+        if (states_value(typed.items[i].value)) parsed.valued.insert(tag);
+        else if (field_role(tag) != FieldRole::Resolution) dropped.insert(i);
+    }
+    std::erase_if(typed.mapped, [](const auto& item) {
+        return item.second == "?" && field_role(item.first) != FieldRole::Resolution;
+    });
+    for (const auto& [tag, value] : typed.mapped) {
+        if (value != "?") parsed.valued.insert(tag);
+    }
+    for (const CifLoop* loop : typed.loops) add_loop_columns(parsed, *loop, schema_version);
+    return parsed;
+}
+
+// The instrument items the block gives a value, the choices of its profile and its table included.
+std::set<std::string> supplied_items(BraggPdExperiment& experiment, const ParsedBlock& parsed) {
+    std::set<std::string> supplied = supplied_tags(experiment, parsed.valued);
+    for (const char* selector : kSelectorTags) {
+        if (parsed.valued.contains(selector)) supplied.insert(selector);
+    }
+    if (std::any_of(parsed.loop_tags.begin(), parsed.loop_tags.end(), [](const auto& loop) {
+            return std::any_of(loop.begin(), loop.end(), [](const std::string& tag) { return tag.starts_with("_instrument_profile_table."); });
+        })) {
+        supplied.insert(kTableTag);
+    }
+    return supplied;
+}
+
+// The bank of one of edi's own blocks. One that lacks a term or is complete and does not read is refused when chosen;
+// a block that is no instrument text throws.
+InstrumentBank native_bank(const CifDocument& doc, const std::string& source, const CifBlock& block,
+                           const std::map<std::string, int>& code_count, const std::string& where) {
+    InstrumentBank bank;
+    bank.name = block.code;
+    const int schema_version = block_schema_version(doc, block);
+    TypedBlock typed = typed_block(doc, block, code_count, where, schema_version);
+    std::set<std::size_t> dropped;
+    const ParsedBlock parsed = parsed_block(typed, dropped, schema_version);
+    const std::string text = bank_text(doc, source, block, typed, dropped, schema_version);
+    std::vector<std::string> missing_columns;
+    bank.experiment = instrument_bank_experiment(text, where, &missing_columns);
+    std::set<std::string> supplied = supplied_items(bank.experiment, parsed);
+    // Completeness is told first, then whether what is complete reads.
+    std::vector<std::string> missing = missing_terms(bank.experiment, parsed, supplied);
+    for (const std::string& column : missing_columns) {
+        if (std::find(missing.begin(), missing.end(), column) == missing.end()) missing.push_back(column);
+    }
+    bank.supplied = std::move(supplied);
+    if (!missing.empty()) {
+        std::string list;
+        for (const std::string& item : missing) list += (list.empty() ? "" : ", ") + item;
+        bank.refusal = std::string(where)
+                           .append(" is an incomplete instrument: a CIF instrument block states the whole resolution, "
+                                   "and this one is missing ")
+                           .append(list);
+    } else {
+        try {
+            refuse_ikeda_carpenter_domain(bank.experiment, where);
+            finish_instrument_bank(bank, where);
+        } catch (const std::exception& error) {
+            bank.refusal = error.what();
+        }
+    }
+    return bank;
+}
+
 // A CIF with an instrument block: each data block describing an instrument a bank, read as an experiment of which
 // only the instrument part is taken. A block that does not state the whole resolution, or does not read as one, is
 // refused when chosen; one that does not parse refuses the file only when it is the file's only bank.
@@ -875,34 +1029,15 @@ InstrumentFile read_cif(const std::string& path) {
     const std::string source = read_text(path);
     // The file is framed once (frame_cif); discovery and every bank read its typed blocks only.
     const CifDocument doc = frame_cif(source, path);
-    const std::string preamble = doc.blocks.empty() ? std::string() : doc.framed.substr(0, doc.blocks.front().begin);
-    const auto raw_text = [&](const CifBlock& block) {
-        return preamble + doc.framed.substr(block.begin, block.end - block.begin);
-    };
-    // Each block is told MAUD's or edi's by its own text: a MAUD block never hides a native one beside it.
-    std::vector<bool> maud, instrument;
-    for (const CifBlock& block : doc.blocks) {
-        maud.push_back(is_maud_instrument(raw_text(block)));
-        instrument.push_back(maud.back() || describes_instrument(block.names));
-    }
-    std::size_t native = 0, instruments = 0;
-    for (std::size_t k = 0; k < doc.blocks.size(); ++k) {
-        if (!maud[k] && instrument[k]) ++native;
-        if (instrument[k]) ++instruments;
-    }
+    const BlockKinds kinds = block_kinds(doc);
     // Block codes are unique without regard to case (CIF 1.1, and CIF 2.0's canonical caseless matching):
     // `data_PEARL` and `data_pearl` are one code twice, and neither block is a bank, while the other banks stand.
     std::map<std::string, int> code_count;
     for (const CifBlock& block : doc.blocks) ++code_count[unicode_text::caseless(block.code)];
     // MAUD exports its instrument as CIF-like text of its own, its instruments counted over the whole file. It is
     // still a CIF, framed as any other: a block that does not frame, or a code given twice, refuses it.
-    if (native == 0 && is_maud_instrument(doc.framed)) {
-        for (const CifBlock& block : doc.blocks) {
-            if (!block.error.empty()) throw IoError(block.error);
-            if (code_count[unicode_text::caseless(block.code)] > 1) {
-                throw IoError(path + ": the data block code " + block.code + " is given twice (codes ignore case)");
-            }
-        }
+    if (kinds.native == 0 && is_maud_instrument(doc.framed)) {
+        check_maud_blocks(doc, code_count, path);
         return read_maud_text(path, doc.framed);
     }
     InstrumentFile file;
@@ -911,110 +1046,23 @@ InstrumentFile read_cif(const std::string& path) {
     for (std::size_t k = 0; k < doc.blocks.size(); ++k) {
         const CifBlock& block = doc.blocks[k];
         const std::string& name = block.code;
-        if (!instrument[k]) continue;
+        if (!kinds.instrument[k]) continue;
         if (code_count[unicode_text::caseless(name)] > 1) {
-            InstrumentBank refused;
-            refused.name = name;
-            refused.refusal = std::string(path).append(": the data block code ").append(name).append(" is given twice (codes ignore case)");
-            file.banks.push_back(std::move(refused));
+            file.banks.push_back(refused_bank(
+                name, std::string(path).append(": the data block code ").append(name).append(" is given twice (codes ignore case)")));
             continue;
         }
-        if (maud[k]) {
-            // A MAUD block beside native ones: its instruments are banks named by the block (and their place in it).
-            InstrumentFile part;
-            try {
-                if (!block.error.empty()) throw IoError(block.error);
-                part = read_maud_text(path, raw_text(block));
-            } catch (const std::exception& error) {
-                if (instruments == 1) throw;
-                InstrumentBank refused;
-                refused.name = name;
-                refused.refusal = error.what();
-                file.banks.push_back(std::move(refused));
-                continue;
-            }
-            for (InstrumentBank& bank : part.banks) {
-                bank.name = bank.name.empty() ? name : name + "/" + bank.name;
-                file.banks.push_back(std::move(bank));
-            }
+        if (kinds.maud[k]) {
+            add_maud_banks(file, doc, block, path, kinds.instruments == 1);
             continue;
         }
         const std::string where = std::string(path).append(" (block ").append(name).append(")");
         InstrumentBank bank;
-        bank.name = name;
         try {
-            const int schema_version = block_schema_version(doc, block);
-            TypedBlock typed = typed_block(doc, block, code_count, where, schema_version);
-            const auto has_value = [](const CifToken& token) { return token.quoted || (token.text != "?" && token.text != "."); };
-            // An offset or setup item named without a value states nothing, so the experiment keeps its own; it is
-            // left out of what is read, as an item the file does not name.
-            std::set<std::size_t> dropped;
-            ParsedBlock parsed;
-            for (std::size_t i = 0; i < typed.items.size(); ++i) {
-                const std::string tag = current_tag(typed.items[i].name.text, schema_version);
-                if (has_value(typed.items[i].value)) parsed.valued.insert(tag);
-                else if (field_role(tag) != FieldRole::Resolution) dropped.insert(i);
-            }
-            std::erase_if(typed.mapped, [](const auto& item) {
-                return item.second == "?" && field_role(item.first) != FieldRole::Resolution;
-            });
-            for (const auto& [tag, value] : typed.mapped) {
-                if (value != "?") parsed.valued.insert(tag);
-            }
-            for (const CifLoop* loop : typed.loops) {
-                std::vector<std::string> tags, valued;
-                for (std::size_t c = 0; c < loop->columns.size(); ++c) {
-                    tags.push_back(current_tag(loop->columns[c].text, schema_version));
-                    bool all = true;
-                    for (std::size_t v = c; v < loop->values.size(); v += loop->columns.size()) {
-                        all = all && has_value(loop->values[v]);
-                    }
-                    if (all) {
-                        valued.push_back(tags.back());
-                        parsed.valued.insert(tags.back());
-                    }
-                }
-                parsed.loops.push_back(std::move(valued));
-                parsed.loop_tags.push_back(std::move(tags));
-            }
-            const std::string text = bank_text(doc, source, block, typed, dropped, schema_version);
-            std::vector<std::string> missing_columns;
-            bank.experiment = instrument_bank_experiment(text, where, &missing_columns);
-            std::set<std::string> supplied = supplied_tags(bank.experiment, parsed.valued);
-            for (const char* selector : kSelectorTags) {
-                if (parsed.valued.contains(selector)) supplied.insert(selector);
-            }
-            if (std::any_of(parsed.loop_tags.begin(), parsed.loop_tags.end(), [](const auto& loop) {
-                    return std::any_of(loop.begin(), loop.end(), [](const std::string& tag) { return tag.starts_with("_instrument_profile_table."); });
-                })) {
-                supplied.insert(kTableTag);
-            }
-            // Completeness is told first, then whether what is complete reads.
-            std::vector<std::string> missing = missing_terms(bank.experiment, parsed, supplied);
-            for (const std::string& column : missing_columns) {
-                if (std::find(missing.begin(), missing.end(), column) == missing.end()) missing.push_back(column);
-            }
-            bank.supplied = std::move(supplied);
-            if (!missing.empty()) {
-                std::string list;
-                for (const std::string& item : missing) list += (list.empty() ? "" : ", ") + item;
-                bank.refusal = std::string(where)
-                                   .append(" is an incomplete instrument: a CIF instrument block states the whole resolution, "
-                                           "and this one is missing ")
-                                   .append(list);
-            } else {
-                try {
-                    refuse_ikeda_carpenter_domain(bank.experiment, where);
-                    finish_instrument_bank(bank, where);
-                } catch (const std::exception& error) {
-                    bank.refusal = error.what();
-                }
-            }
+            bank = native_bank(doc, source, block, code_count, where);
         } catch (const std::exception& error) {
-            if (instruments == 1) throw;
-            bank = InstrumentBank{};
-            bank.name = name;
-            bank.refusal = error.what();
+            if (kinds.instruments == 1) throw;
+            bank = refused_bank(name, error.what());
         }
         file.banks.push_back(std::move(bank));
     }
@@ -1363,6 +1411,47 @@ void swap_in(ExperimentBase& experiment, const InstrumentProfile& profile) {
     experiment.peak_table.assign(std::move(table));
 }
 
+// A setup item the bank states is taken and locked; one it does not state is kept.
+void take_setup_item(InstrumentProfile& profile, Parameter& parameter, const std::string& tag, bool stated) {
+    if (!stated) {
+        profile.kept[tag] = InstrumentProfile::Keep::own;
+        return;
+    }
+    parameter.free = false;
+    parameter.uncertainty = std::nullopt;
+    profile.stated.emplace_back(tag, parameter.value.get());
+}
+
+// A resolution term the bank states is taken and locked, one its resolution does not use is 0 and locked, and one it
+// leaves unknown is kept, out of the fit.
+void take_resolution_term(InstrumentProfile& profile, Parameter& parameter, const std::string& tag, bool stated, bool unused) {
+    if (parameter.placeholder && !unused) {
+        profile.kept[tag] = InstrumentProfile::Keep::own_fixed;
+        return;
+    }
+    parameter.free = false;
+    parameter.uncertainty = std::nullopt;
+    if (unused) {
+        parameter.value = 0.;
+        parameter.placeholder = false;
+    } else if (stated) {
+        profile.stated.emplace_back(tag, parameter.value.get());
+    }
+}
+
+// A setup item or line shift the bank does not carry at all is not stated either.
+void keep_absent_items(InstrumentProfile& profile, InstrumentBase& instrument) {
+    for (OptionalParameter* slot : {&instrument.setup_polarization_coefficient, &instrument.setup_monochromator_twotheta,
+                                    &instrument.calib_sample_displacement, &instrument.calib_sample_transparency}) {
+        if (*slot) continue;
+        const auto* spec = slot == &instrument.setup_polarization_coefficient ? &spec::instrument_polarization_coefficient
+                           : slot == &instrument.setup_monochromator_twotheta ? &spec::instrument_monochromator_twotheta
+                           : slot == &instrument.calib_sample_displacement    ? &spec::instrument_sample_displacement
+                                                                              : &spec::instrument_sample_transparency;
+        profile.kept[spec->edi_names[0]] = InstrumentProfile::Keep::own;
+    }
+}
+
 // The profile a bank states (edi ADR-0129 item 7). Each field has one role (field_role): an offset the file states
 // is taken, one it does not is kept; a setup item likewise, taken locked; a resolution term the file states is taken
 // and locked, one it leaves unknown (a placeholder) is kept out of the fit, and any other is the file's own value
@@ -1388,13 +1477,7 @@ InstrumentProfile profile_of(const InstrumentBank& bank) {
                 parameter->uncertainty = std::nullopt;
                 break;
             case FieldRole::Setup:
-                if (!stated(*parameter)) {
-                    profile.kept[tag] = InstrumentProfile::Keep::own;
-                    break;
-                }
-                parameter->free = false;
-                parameter->uncertainty = std::nullopt;
-                profile.stated.emplace_back(tag, parameter->value.get());
+                take_setup_item(profile, *parameter, tag, stated(*parameter));
                 break;
             case FieldRole::Resolution: {
                 // Terms the file's resolution does not use are 0, whatever a reader filled in for them.
@@ -1402,32 +1485,12 @@ InstrumentProfile profile_of(const InstrumentBank& bank) {
                                     ((tof && tag == "_instrument.calib_d_to_tof_reciprocal") ||
                                      (crossover && polynomial_only(tag)) ||
                                      (single_line && tag == "_instrument.setup_wavelength_2_to_1_ratio"));
-                if (parameter->placeholder && !unused) {
-                    profile.kept[tag] = InstrumentProfile::Keep::own_fixed;
-                    break;
-                }
-                parameter->free = false;
-                parameter->uncertainty = std::nullopt;
-                if (unused) {
-                    parameter->value = 0.;
-                    parameter->placeholder = false;
-                } else if (stated(*parameter)) {
-                    profile.stated.emplace_back(tag, parameter->value.get());
-                }
+                take_resolution_term(profile, *parameter, tag, stated(*parameter), unused);
                 break;
             }
         }
     }
-    // A setup item or line shift the bank does not carry at all is not stated either.
-    for (OptionalParameter* slot : {&instrument.setup_polarization_coefficient, &instrument.setup_monochromator_twotheta,
-                                    &instrument.calib_sample_displacement, &instrument.calib_sample_transparency}) {
-        if (*slot) continue;
-        const auto* spec = slot == &instrument.setup_polarization_coefficient ? &spec::instrument_polarization_coefficient
-                           : slot == &instrument.setup_monochromator_twotheta ? &spec::instrument_monochromator_twotheta
-                           : slot == &instrument.calib_sample_displacement    ? &spec::instrument_sample_displacement
-                                                                              : &spec::instrument_sample_transparency;
-        profile.kept[spec->edi_names[0]] = InstrumentProfile::Keep::own;
-    }
+    keep_absent_items(profile, instrument);
     // A profile without a wavelength leaves the receiver's wavelength pair in place.
     if (!tof && !states(instrument.setup_wavelength)) {
         if (!states(instrument.setup_wavelength_2))
