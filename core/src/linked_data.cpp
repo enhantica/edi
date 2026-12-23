@@ -430,32 +430,40 @@ std::string linked_cache_name(const BraggPdExperiment& experiment) {
     return admitted_name(name) ? name : std::string("data");
 }
 
+namespace {
+
+// The index is read once, and only for a file the cache lacks. read_index puts the source that answered first; the
+// files are then read from there too. Reads may run on several threads: the first read of the index, and the
+// order of the sources, change under one lock (held across that read, a blocking call here).
+struct SharedCollection {
+    std::mutex lock;
+    std::optional<Index> index;
+    std::vector<std::string> bases;
+};
+
+// The sources in the order to read them, as read when the index is first read.
+std::shared_ptr<const std::vector<std::string>> bases_of(SharedCollection& shared) {
+    const std::lock_guard<std::mutex> held(shared.lock);
+    return std::make_shared<const std::vector<std::string>>(shared.bases);
+}
+
+// Entry `id` of the shared index, which is read here when it has not been yet.
+const Entry& entry_of(SharedCollection& shared, const Transport& transport, const std::string& id) {
+    {
+        const std::lock_guard<std::mutex> held(shared.lock);
+        if (!shared.index) shared.index = parse_index(read_index(shared.bases, transport));
+    }
+    const Entry* entry = find(*shared.index, id);  // set once, never changed after
+    if (entry == nullptr || entry->files.empty())
+        throw std::invalid_argument("which the collection does not list");
+    return *entry;
+}
+
+}  // namespace
+
 CollectionReader collection_reader(const std::vector<std::string>& sources, const Transport& transport) {
-    // The index is read once, and only for a file the cache lacks. read_index puts the source that answered first; the
-    // files are then read from there too. Reads may run on several threads: the first read of the index, and the
-    // order of the sources, change under one lock (held across that read, a blocking call here).
-    struct Shared {
-        std::mutex lock;
-        std::optional<Index> index;
-        std::vector<std::string> bases;
-    };
-    auto shared = std::make_shared<Shared>();
+    auto shared = std::make_shared<SharedCollection>();
     shared->bases = sources;
-    // The sources in the order to read them, as read when the index is first read.
-    const auto bases_of = [shared] {
-        const std::lock_guard<std::mutex> held(shared->lock);
-        return std::make_shared<const std::vector<std::string>>(shared->bases);
-    };
-    const auto entry_of = [shared, transport](const std::string& id) -> const Entry& {
-        {
-            const std::lock_guard<std::mutex> held(shared->lock);
-            if (!shared->index) shared->index = parse_index(read_index(shared->bases, transport));
-        }
-        const Entry* entry = find(*shared->index, id);  // set once, never changed after
-        if (entry == nullptr || entry->files.empty())
-            throw std::invalid_argument("which the collection does not list");
-        return *entry;
-    };
     CollectionReader reader;
     // Entry `id`'s file `own` as one entry lists it: the file of that name, or for a link saved without a name (older
     // projects) the entry's only file. A named file is never stood in for by another, even an entry's only one.
@@ -470,13 +478,13 @@ CollectionReader collection_reader(const std::vector<std::string>& sources, cons
     // Location `at`'s own listing of the file: the shared index for the location that served it, that location's own
     // index otherwise, so a location is only ever asked for the path its own index gives. Empty when its index does
     // not list the file; `reached` is false when that index could not be read.
-    const auto own_listing = [entry_of, transport, listed_in](const std::vector<std::string>& bases, std::size_t at,
-                                                              const std::string& id, const std::string& own,
-                                                              bool& reached) -> std::optional<File> {
+    const auto own_listing = [shared, transport, listed_in](const std::vector<std::string>& bases, std::size_t at,
+                                                            const std::string& id, const std::string& own,
+                                                            bool& reached) -> std::optional<File> {
         reached = true;
         if (at == 0) {
             try {
-                return listed_in(&entry_of(id), own);
+                return listed_in(&entry_of(*shared, transport, id), own);
             } catch (const std::invalid_argument&) {
                 return std::nullopt;
             }
@@ -493,15 +501,15 @@ CollectionReader collection_reader(const std::vector<std::string>& sources, cons
             return std::nullopt;  // a broken index lists nothing
         }
     };
-    reader.file = [entry_of, bases_of, transport, own_listing](const std::string& id, const std::string& own,
-                                                               std::uint64_t limit) {
+    reader.file = [shared, transport, own_listing](const std::string& id, const std::string& own,
+                                                   std::uint64_t limit) {
         // The first index that answers decides the order (none answering is an outage); one not listing the entry
         // still lets the other locations be asked.
         try {
-            entry_of(id);
+            entry_of(*shared, transport, id);
         } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): asked below, location by location
         }
-        const auto bases = bases_of();
+        const auto bases = bases_of(*shared);
         CollectionFile out;
         bool listed = false;
         // Each location in turn, read at the path its own index gives; the next only when one cannot be reached or
@@ -532,13 +540,15 @@ CollectionReader collection_reader(const std::vector<std::string>& sources, cons
         if (!listed && !out.reply.outage) throw std::invalid_argument("which does not list its file '" + own + "'");
         return out;
     };
-    reader.members = [entry_of](const std::string& id) { return entry_members(entry_of(id)); };
-    reader.address = [entry_of, bases_of, own_listing](const std::string& id, const std::string& own) {
+    reader.members = [shared, transport](const std::string& id) {
+        return entry_members(entry_of(*shared, transport, id));
+    };
+    reader.address = [shared, transport, own_listing](const std::string& id, const std::string& own) {
         try {
-            entry_of(id);
+            entry_of(*shared, transport, id);
         } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): asked below, location by location
         }
-        const auto bases = bases_of();
+        const auto bases = bases_of(*shared);
         const auto web = [](const std::string& url) { return url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0; };
         // Every web location whose own index lists the file, at the path that index gives, the one that served the
         // first index first; a folder location has no ranges.
@@ -555,9 +565,9 @@ CollectionReader collection_reader(const std::vector<std::string>& sources, cons
         if (!listed) throw std::invalid_argument("which does not list its file '" + own + "'");
         return addresses;
     };
-    reader.member = [entry_of, bases_of, transport](const std::string& id, const ListedFile& member) {
+    reader.member = [shared, transport](const std::string& id, const ListedFile& member) {
         MemberReply reply;
-        const Entry& listed = entry_of(id);
+        const Entry& listed = entry_of(*shared, transport, id);
         const auto file = std::find_if(listed.files.begin(), listed.files.end(), [&](const File& f) {
             return f.path == member.name || f.path.ends_with("/" + member.name);
         });
@@ -567,7 +577,7 @@ CollectionReader collection_reader(const std::vector<std::string>& sources, cons
         }
         try {
             // Never more than the saved file list records for it.
-            reply.bytes = read_through(FileRead(*bases_of(), *file).at_most(body_bound(member.bytes)), transport);
+            reply.bytes = read_through(FileRead(*bases_of(*shared), *file).at_most(body_bound(member.bytes)), transport);
             reply.ok = true;
         } catch (const Unreachable& error) {
             reply.error = error.what();
