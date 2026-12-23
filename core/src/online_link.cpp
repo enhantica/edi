@@ -947,10 +947,8 @@ void write_file_list(const fs::path& folder, const std::vector<ListedFile>& memb
     list << file_list_text(members);
 }
 
-// The entry when it holds every member its saved list `text` names, with everything else in it removed; nothing, and
-// nothing removed, when a member is missing or changed.
-std::optional<std::string> folder_by_saved_list(const fs::path& folder, const std::string& text, long long file_count) {
-    std::error_code ec;
+// The names and digests a saved list gives, or nothing when a line names no file the cache keeps.
+std::optional<std::map<std::string, std::string>> saved_list_members(const std::string& text) {
     std::map<std::string, std::string> members;
     std::istringstream lines(text);
     for (std::string line; std::getline(lines, line);) {
@@ -958,8 +956,17 @@ std::optional<std::string> folder_by_saved_list(const fs::path& folder, const st
         if (tab == std::string::npos || !admitted_name(line.substr(0, tab))) return std::nullopt;
         members[line.substr(0, tab)] = line.substr(tab + 1);
     }
-    if (static_cast<long long>(members.size()) != file_count) return std::nullopt;
-    for (const auto& [name, sha256] : members) {
+    return members;
+}
+
+// The entry when it holds every member its saved list `text` names, with everything else in it removed; nothing, and
+// nothing removed, when a member is missing or changed.
+std::optional<std::string> folder_by_saved_list(const fs::path& folder, const std::string& text, long long file_count) {
+    std::error_code ec;
+    const std::optional<std::map<std::string, std::string>> members = saved_list_members(text);
+    if (!members) return std::nullopt;
+    if (static_cast<long long>(members->size()) != file_count) return std::nullopt;
+    for (const auto& [name, sha256] : *members) {
         if (!fs::is_regular_file(fs::symlink_status(folder / name, ec))) return std::nullopt;
         try {
             if (file_sha256((folder / name).string()) != sha256) return std::nullopt;
@@ -969,7 +976,7 @@ std::optional<std::string> folder_by_saved_list(const fs::path& folder, const st
     }
     std::vector<fs::path> extra;
     for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
-        if (members.count(it->path().filename().string()) == 0) extra.push_back(it->path());
+        if (members->count(it->path().filename().string()) == 0) extra.push_back(it->path());
     if (ec) return std::nullopt;
     for (const fs::path& path : extra) {
         remove_cached(path, ec, true);
