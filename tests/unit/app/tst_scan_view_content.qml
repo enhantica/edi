@@ -3889,17 +3889,68 @@ Rectangle {
             }
         }
 
-        function test_held_unmeasured_gap_does_not_change_banked_series_units() {
+        function test_held_unmeasured_gap_does_not_change_banked_series_units_data() {
+            return [
+                {tag: "positive-count-window", window: [10001, 11999], band: [10001, 11999], count: 1},
+                {tag: "mixed-count-window", window: [10001, 11999], band: [10950, 11049], count: 60000},
+                {tag: "legacy-populations"}
+            ];
+        }
+
+        function test_held_unmeasured_gap_does_not_change_banked_series_units(data) {
+            if (data.window) {
+                const outcome = loadBankedUnmeasuredWindow(data, 1);
+                compare(outcome.devDivides, false, "Dev's admitted rows keep the model for this same-unit window");
+                compare(outcome.after, outcome.before,
+                    "A held measurement gap cannot change the phase scale or manual background of same-unit data");
+                return;
+            }
+            const windows = [
+                {tag: "zero", window: [10001, 10004], band: [10002, 10003], count: 0},
+                {tag: "small", window: [10300, 10400], band: [10330, 10337], count: 4},
+                {tag: "large", window: [10001, 11999], band: [10800, 10919], count: 55000}
+            ];
+            const decisions = [], unwanted = [];
+            for (const window of windows) {
+                for (const factor of [1, 1000]) {
+                    const outcome = loadBankedUnmeasuredWindow(window, factor);
+                    const unchanged = outcome.after.every((value, i) => value === outcome.before[i]);
+                    const divided = outcome.after.every((value, i) => value === outcome.before[i] / 1000);
+                    verify(unchanged || divided,
+                        "The two model values stay fixed or are both divided by 1000 for " + window.tag + ", factor " + factor);
+                    decisions.push(outcome.devDivides);
+                    if (!outcome.devDivides && !unchanged)
+                        unwanted.push({band: window.tag, factor, devRatio: outcome.devRatio, after: outcome.after});
+                    Session.closeProject();
+                }
+            }
+            verify(decisions.includes(true) && decisions.includes(false),
+                "The authored family exercises both legacy conversion decisions");
+            compare(unwanted, [], "The branch never divides the model where dev's admitted rows leave it unchanged: "
+                + JSON.stringify(unwanted));
+        }
+
+        function loadBankedUnmeasuredWindow(data, factor) {
             const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish/project"));
             const angles = [27.081, 58.330, 90, 121.660, 152.827];
-            const measured = Array.from({length: 2021}, (_, i) => {
+            const held = Array.from({length: 2021}, (_, i) => {
                 const tof = 9990 + i;
+                if (tof >= data.window[0] && tof <= data.window[1])
+                    return [tof, tof >= data.band[0] && tof <= data.band[1] ? data.count : 0, 0];
                 return [tof, tof === 10000 ? 10000 : 1, 1];
             });
-            // Both full grids have area 12019. Bridging the held gap makes its measured-row
-            // area 10006019.5, even though no intensity unit changed.
-            const held = measured.map(([tof, count, sigma]) =>
-                [tof, count, tof > 10000 && tof < 12000 ? 0 : sigma]);
+            const incoming = held.map(([tof]) => [tof, (tof === 10000 ? 10000 : 1) / factor, 1]);
+            // Dev's Bragg reader admitted positive counts and floored their supplied zeros.
+            // Its area rule joins consecutive admitted points inside the common range.
+            const devRows = held.filter(([, count]) => count > 0);
+            const low = Math.max(devRows[0][0], incoming[0][0]);
+            const high = Math.min(devRows[devRows.length - 1][0], incoming[incoming.length - 1][0]);
+            const area = rows => rows.slice(1).reduce((sum, [x, y], i) => {
+                const [previousX, previousY] = rows[i];
+                return previousX >= low && x <= high ? sum + (x - previousX) * (y + previousY) / 2 : sum;
+            }, 0);
+            const devRatio = area(devRows) / area(incoming);
+            const devDivides = Math.abs(Math.log10(devRatio / 1000)) <= 0.5;
             const filename = "held-with-gap.xye";
             verify(SettingsProof.write(root, filename, held.map(row => row.join(" ")).join("\n") + "\n"),
                 "A plain TOF file holds the authored peak and a long window of unmeasured points");
@@ -3913,7 +3964,7 @@ Rectangle {
                 + "\n_data_source.file_name " + filename + "\n_data_source.path " + filename + "\n"
                 + definition.slice(secondBank)),
                 "The first bank reads its held observations from the plain file while retaining its calibrated model");
-            const records = measured.map(([tof, count, sigma]) => [(tof - 0.5).toFixed(1), count, sigma].join(" "));
+            const records = incoming.map(([tof, count, sigma]) => [(tof - 0.5).toFixed(1), count, sigma].join(" "));
             records.push("12010.5 0 0");
             const files = [];
             for (const [bank, angle] of angles.entries()) {
@@ -3940,7 +3991,7 @@ Rectangle {
             project.currentExperimentIndex = 0;
             const observations = () => Probe.rows(project.currentExperiment.pattern)
                 .map(row => [row.x, row.intensityMeas, row.intensityMeasSu]);
-            compare(observations(), held, "The plain-file reader preserves the held peak and each supplied zero uncertainty");
+            compare(observations(), held, "The plain-file reader keeps the peak, the bad band and the rest of the dead window with their authored counts and uncertainties");
             const model = () => {
                 const phase = project.currentExperiment.linkedStructures.item(0, "scale");
                 const background = project.currentExperiment.background.item(0, "intensity");
@@ -3959,8 +4010,8 @@ Rectangle {
             verify(project.series, "The new datasets are installed as a banked series");
             project.currentBank = 0;
             compare(project.currentBank, 0, "The post-load comparison selects the same detector bank");
-            compare(observations(), measured, "All incoming measured observations are retained, including the formerly dead window");
-            compare(model(), before, "A held measurement gap cannot change the phase scale or manual background of same-unit data");
+            compare(observations(), incoming, "All incoming measured observations are retained, including both parts of the formerly dead window");
+            return {before, after: model(), devDivides, devRatio};
         }
 
         function openTofMembership(series) {

@@ -75,7 +75,10 @@ CASES = (
                 'per-ms-to-per-us',
             )
         ],
-        'test_held_unmeasured_gap_does_not_change_banked_series_units',
+        *[
+            f'test_held_unmeasured_gap_does_not_change_banked_series_units:{case}'
+            for case in ('positive-count-window', 'mixed-count-window', 'legacy-populations')
+        ],
         'test_map_interpolation_default',
         *[
             f'test_map_reverse_and_key:{direction}-{theme}'
