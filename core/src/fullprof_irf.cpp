@@ -500,10 +500,16 @@ double tof_of(const Row& d2tof, double d) {
     return zero + d2tof[0] * d + dtt2 * d * d + reciprocal / d;
 }
 
-Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_t from, std::size_t to, int res) {
-    Bank bank;
+// What a TOF bank's records gave: each is unset until its record is read.
+struct TofFields {
     std::optional<Row> d2tof, d2tot, sigma, gamma, alfbe, alfbt;
     std::optional<double> twoth;
+};
+
+Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_t from, std::size_t to, int res) {
+    Bank bank;
+    TofFields fields;
+    auto& [d2tof, d2tot, sigma, gamma, alfbe, alfbt, twoth] = fields;
     LookupTable table = lookup_axis(file, records, from, to);
     bool listing = false, listed = false, interrupted = false;
     std::optional<double> points;
