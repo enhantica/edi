@@ -261,8 +261,15 @@ TestCase {
         }
         tryCompare(project, "calculating", false, 10000, "The original experiment settles before loading");
         MeasuredLoad.run(this, appWindow, project, () => {
-            verify(project.loadDataInto(project.currentExperiment, file),
-                   "The actual measured-file reader starts: " + project.lastError);
+            const experiment = project.currentExperiment;
+            project.askReplacing(experiment, () => {
+                verify(project.loadDataInto(experiment, file),
+                       "The confirmed measured-file request starts: " + project.lastError);
+            });
+            const question = Ui.experimentDialog(this, appWindow, "datasets.replaceData");
+            question.accept();
+            tryVerify(() => !question || !question.visible, 3000,
+                      "The accepted replacement question closes before data options open");
         });
         checkVisiblePositions(expected);
         if (!gsas) {

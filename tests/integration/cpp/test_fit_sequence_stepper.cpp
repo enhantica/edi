@@ -235,13 +235,14 @@ _space_group.name_h_m "P m -3 m"
 loop_
 _atom_site.id
 _atom_site.type_symbol
+_atom_site.wyckoff_letter
 _atom_site.fract_x
 _atom_site.fract_y
 _atom_site.fract_z
 _atom_site.occupancy
 _atom_site.adp_type
 _atom_site.adp_iso
-Fe Fe 0 0 0 1 Biso 0
+Fe Fe a 0 0 0 1 Biso 0
 )EDI";
     const std::string experiment = R"EDI(data_bank
 _edi.schema_version 3
@@ -249,10 +250,11 @@ _experiment_type.sample_form powder
 _experiment_type.radiation_probe neutron
 _experiment_type.scattering_type bragg
 _experiment_type.beam_mode "time-of-flight"
-_peak.type tof-pseudo-voigt
-_peak.broad_gauss_sigma_0 25
-_peak.broad_gauss_sigma_1 0
-_peak.broad_gauss_sigma_2 0
+_peak_profile.function tof_pseudo_voigt
+_peak_profile.cutoff_widths 8
+_instrument_profile.broad_gauss_sigma_0 25
+_instrument_profile.broad_gauss_sigma_1 0
+_instrument_profile.broad_gauss_sigma_2 0
 _instrument.calib_d_to_tof_offset 0
 _instrument.calib_d_to_tof_linear 1000
 _instrument.calib_d_to_tof_quadratic 0
@@ -262,28 +264,26 @@ _linked_structure.structure_id
 _linked_structure.scale
 phase 1
 )EDI";
+    std::ostringstream data;
+    data << "\nloop_\n_data.time_of_flight\n_data.intensity_meas\n_data.intensity_meas_su\n";
+    for (int time = 1990; time <= 2010; ++time) data << time << " 0 1\n";
+
     const std::string gammaPath = "experiment.instrument_profile.broad_lorentz_gamma_0";
     for (const std::string scenario : {"pure", "cancellation", "free-zero"}) {
         CAPTURE(scenario);
         const bool cancellation = scenario == "cancellation";
         const bool freeZero = scenario == "free-zero";
         const std::string gamma0 = cancellation ? "2" : freeZero ? "0()" : "0";
-        auto input = edi::experiment_from_edi_text(experiment + "_peak.broad_lorentz_gamma_0 " +
-                                                   gamma0 + "\n_peak.broad_lorentz_gamma_1 " +
-                                                   (cancellation ? "-1" : "0") +
-                                                   "\n_peak.broad_lorentz_gamma_2 0\n");
+        auto input = edi::experiment_from_edi_text(
+            experiment + "_instrument_profile.broad_lorentz_gamma_0 " + gamma0 +
+            "\n_instrument_profile.broad_lorentz_gamma_1 " + (cancellation ? "-1" : "0") +
+            "\n_instrument_profile.broad_lorentz_gamma_2 0\n" + data.str());
         edi::Project project;
         project.structures.assign(
             {std::make_shared<edi::Structure>(edi::structure_from_edi_text(structure))});
         project.experiments.assign({std::make_shared<edi::BraggPdExperiment>(input)});
         auto& bank = project.experiment();
-        std::vector<double> grid;
-        for (int time = 1990; time <= 2010; ++time) grid.push_back(time);
-        edi::PdDataBase measured;
-        measured.time_of_flight = grid;
-        measured.intensity_meas = std::vector<double>(grid.size(), 0.0);
-        measured.intensity_meas_su = std::vector<double>(grid.size(), 1.0);
-        bank.data = measured;
+        auto measured = bank.data.value();
         project.calculate();
         REQUIRE_MESSAGE(!bank.refln.position.empty(),
                         "The fitted range contains the authored first shell");
