@@ -111,7 +111,9 @@ AppDialog {
 
     // As wide as the side bar's content where the window has the room, else as the window allows: then two selectors
     // to a row, and each file's path under its button. What is too high is scrolled.
-    readonly property bool narrow: column.width < EaStyle.Sizes.fontPixelSize * 30
+    readonly property bool narrow: parent !== null && parent.width < EaStyle.Sizes.fontPixelSize * 36
+    leftPadding: EaStyle.Sizes.fontPixelSize * (narrow ? 1 : 2)
+    rightPadding: leftPadding
     readonly property real roomWidth: (parent ? parent.width * 0.95 : 1200) - leftPadding - rightPadding
     readonly property real roomHeight: (parent ? parent.height * 0.95 : 800) - topPadding - bottomPadding - implicitHeaderHeight - implicitFooterHeight
     contentWidth: area.fittedWidth
@@ -129,7 +131,7 @@ AppDialog {
         Column {
             id: column
             spacing: AppSizes.groupContentSpacing * 1.5
-            width: Math.min(EaStyle.Sizes.sideBarContentWidth, dialog.roomWidth - area.barRoom)
+            width: Math.min(EaStyle.Sizes.sideBarContentWidth, dialog.roomWidth)
 
             Section {
                 text: qsTr("Type")

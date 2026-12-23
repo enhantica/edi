@@ -64,10 +64,11 @@ AppDialog {
     readonly property var matching: dialog.elements.filter(entry => dialog.matches(entry) && dialog.typed[entry.symbol])
     readonly property var chosenEntry: dialog.elements.find(entry => entry.symbol === dialog.element) ?? null
     // The room the window leaves the content.
-    readonly property real roomWidth: Math.min(parent ? parent.width * 0.95 : 1200, em * 90) - leftPadding - rightPadding
+    readonly property real roomWidth: Math.min(parent ? Math.max(parent.width * 0.95, parent.width - 2 * em) : 1200, em * 90) - leftPadding - rightPadding
     readonly property real roomHeight: (parent ? parent.height * 0.95 : 800) - topPadding - bottomPadding - implicitHeaderHeight - implicitFooterHeight
     // The smallest tile that holds its symbol between its two small numbers, with a margin around each.
     function tileFor(margin) {
+        void smallSymbolMetrics.height; // a measurement is not taken again by itself when the font is set
         return Math.ceil(Math.max(dialog.widestText(dialog.elements.map(entry => entry.symbol), smallSymbolMetrics) + 2 * margin, smallSymbolMetrics.tightBoundingRect("H").height + 2 * digitHeight + 4 * margin));
     }
     function besideWidth(tile, spacing) {
@@ -193,6 +194,7 @@ AppDialog {
         return texts;
     }
     function widestText(texts, metrics) {
+        void metrics.height; // as in tileFor
         return Math.ceil(texts.reduce((width, text) => Math.max(width, metrics.advanceWidth(text)), 0));
     }
     // Here, as the table's header is made on its own and the widths cannot read it.
@@ -235,7 +237,7 @@ AppDialog {
         font.pixelSize: EaStyle.Sizes.textMinorPixelSize
         font.bold: true
     }
-    readonly property real digitHeight: -digitMetrics.tightBoundingRect("0").y
+    readonly property real digitHeight: digitMetrics.height > 0 ? -digitMetrics.tightBoundingRect("0").y : 0 // read with the height, as in tileFor
     onElementChanged: fillIsotopes()
     onStructureChanged: fillIsotopes()
     // Enter takes the typed isotope, else the one element the text leaves.
@@ -288,7 +290,7 @@ AppDialog {
         // Scrolled so an element's tile is in view.
         function show(entry) {
             const left = entry ? (entry.column - 1) * (dialog.tile + dialog.tileSpacing) : 0;
-            contentX = Math.max(0, Math.min(left - (width - dialog.tile) / 2, contentWidth + rightMargin - width));
+            contentX = Math.max(0, Math.min(left - (width - dialog.tile) / 2, contentWidth - width));
             contentY = 0;
         }
 
@@ -297,7 +299,7 @@ AppDialog {
             objectName: "atomType.search"
             // In view however far the table is scrolled sideways.
             x: area.contentX
-            width: Math.min(dialog.tableWidth, area.width - area.rightMargin)
+            width: Math.min(dialog.tableWidth, area.width)
             height: EaStyle.Sizes.comboBoxHeight
             placeholderText: qsTr("Search")
             onTextChanged: dialog.search = text
