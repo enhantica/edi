@@ -943,6 +943,25 @@ struct BankReader {
         }
         return shift;
     }
+
+    void radiation(std::string& probe, bool& tube) const {
+        for (const std::string tag : {"_diffrn_radiation_type", "_pd_instr_geometry", "_diffrn_measurement_method"}) {
+            for (const auto& kind : all(tag)) {
+                const std::string text = lower(kind);
+                if (text.find("tof") != std::string::npos || text.find("time of flight") != std::string::npos) {
+                    file.fail("a time-of-flight MAUD instrument is not read (Caglioti PV is constant wavelength)",
+                              line_of(tag));
+                }
+                if (tag != "_diffrn_radiation_type") continue;
+                if (text.find("neutron") != std::string::npos) probe = "neutron";
+                if (text.find("tube") != std::string::npos) tube = true;
+                if (text.find("x-ray") != std::string::npos || text.find("xray") != std::string::npos ||
+                    text.find("synchrotron") != std::string::npos) {
+                    probe = "xray";
+                }
+            }
+        }
+    }
 };
 
 Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& instrument) {
@@ -982,22 +1001,7 @@ Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& ins
     }
     std::string probe;
     bool tube = false;
-    for (const std::string tag : {"_diffrn_radiation_type", "_pd_instr_geometry", "_diffrn_measurement_method"}) {
-        for (const auto& kind : all(tag)) {
-            const std::string text = lower(kind);
-            if (text.find("tof") != std::string::npos || text.find("time of flight") != std::string::npos) {
-                file.fail("a time-of-flight MAUD instrument is not read (Caglioti PV is constant wavelength)",
-                          line_of(tag));
-            }
-            if (tag != "_diffrn_radiation_type") continue;
-            if (text.find("neutron") != std::string::npos) probe = "neutron";
-            if (text.find("tube") != std::string::npos) tube = true;
-            if (text.find("x-ray") != std::string::npos || text.find("xray") != std::string::npos ||
-                text.find("synchrotron") != std::string::npos) {
-                probe = "xray";
-            }
-        }
-    }
+    reader.radiation(probe, tube);
     // MAUD writes its broadening and asymmetry coefficients as vectors, each a loop column
     // (InstrumentBroadeningPVCaglioti): one written as an item is not MAUD's record.
     for (const char* vector : {"_riet_par_caglioti_value", "_riet_par_gaussian_value", "_riet_par_asymmetry_value",
