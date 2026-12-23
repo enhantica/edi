@@ -85,6 +85,12 @@ FIT_SPECIMENS = {
     'switch-smooth_free': ('smooth_free', 'single', False),
     'smooth': ('smooth', 'single', False),
     'signed': ('signed', 'single', False),
+    'module': ('signed', 'single', False),
+    'standalone': ('signed', 'single', False),
+    'module-human': ('signed', 'single', False),
+    'standalone-human': ('signed', 'single', False),
+    'rounded-single': ('rounding-sign', 'single', False),
+    'rounded-joint': ('rounding-sign', 'joint', False),
     'signed-scan': ('signed', 'sequential', False),
 }
 

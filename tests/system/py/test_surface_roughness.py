@@ -899,7 +899,8 @@ def test_cli_reports_fit_completion_and_reopen(tmp_path):
         )
         check_signed_warning(fit.stderr)
         check_saved_signed_fit(signed)
-        reopened = command('calc', '--dry', project=signed, prefix=prefix)
+        operation = 'calc' if label == 'module' else 'fit'
+        reopened = command(operation, '--dry', project=signed, prefix=prefix)
         check_signed_warning(reopened.stderr)
         human_source = tmp_path / (label + '-human')
         specimen(human_source, 'signed')
@@ -909,9 +910,10 @@ def test_cli_reports_fit_completion_and_reopen(tmp_path):
 
     for mode in ('single', 'joint'):
         check_module_save_reports_rounded_status(tmp_path / f'rounded-{mode}', mode, command)
-    for label, prefix in [('module', module), ('standalone', standalone_command())]:
-        check_calc_experiment_handoff(tmp_path / f'{label}-writeback', command, prefix)
-        check_calc_inline_handoff(tmp_path / f'{label}-inline', command, prefix)
+    # Edi's calc command is provided by the module. Crysta's native calc
+    # exercises the corresponding standalone handoff in its own suite.
+    check_calc_experiment_handoff(tmp_path / 'module-writeback', command, module)
+    check_calc_inline_handoff(tmp_path / 'module-inline', command, module)
     check_program_export_keeps_failed_fit_refusal(tmp_path / 'other-program')
 
 
@@ -1317,7 +1319,7 @@ def observe_point_histories(project):
         histories[record.file_name] = tuple(pending)
         pending.clear()
 
-    result = project.fit(on_iteration=on_iteration, on_file_complete=on_file)
+    result = project.fit_sequential(on_iteration=on_iteration, on_file_complete=on_file)
     return result, histories
 
 
