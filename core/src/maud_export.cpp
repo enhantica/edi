@@ -476,11 +476,8 @@ struct Analysis {
     std::string par;
 };
 
-Analysis build(Project& project, program_export::Notes& notes) {
-    if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
-        unsupported("expected a project with one measured powder pattern and at least one structure");
-    }
-    Values values(project);
+// Refuses a project with anything MAUD cannot take from its patterns and phases.
+void check_project(const Project& project, const Values& values) {
     for (const auto& experiment : project.experiments) check_experiment(*experiment, values);
     if (project.experiments.size() > 1) {
         unsupported("several patterns are not written to MAUD, which holds one scale for each phase and one for each "
@@ -496,6 +493,14 @@ Analysis build(Project& project, program_export::Notes& notes) {
                         " phase extracts its intensities, which is not written to MAUD");
         }
     }
+}
+
+Analysis build(Project& project, program_export::Notes& notes) {
+    if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
+        unsupported("expected a project with one measured powder pattern and at least one structure");
+    }
+    Values values(project);
+    check_project(project, values);
     const auto& experiment = *project.experiments.front();
     const auto name = experiment.name.value() + ": ";
     if (!experiment.data) unsupported(name + "it has no measured pattern");
