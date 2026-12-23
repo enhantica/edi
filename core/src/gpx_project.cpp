@@ -1286,6 +1286,23 @@ bool in_laue_class(const Term& t, const json::Array& phases) {
     return listed;
 }
 
+// Whether GSAS-II's own refine flag of the value `t` is on; `f` is where edi keeps that flag, if it does.
+bool refined_in_gsas(const Term& t, const std::optional<Flag>& f) {
+    bool on = false;
+    if (f) {
+        on = f->refined();
+    } else if (t.refined.has_value()) {
+        on = *t.refined;
+    } else {
+        refuse("a GSAS-II constraint on " + name_of(t) + " is not read: EasyDiffraction has no value for it");
+    }
+    if (on && !f) {
+        refuse("a GSAS-II constraint on " + name_of(t) + " is not read: GSAS-II refines it, and "
+               "EasyDiffraction has no value for it");
+    }
+    return on;
+}
+
 // GSAS-II's equivalences and holds, decided as GSASIImapvars.CheckEquivalences decides them, on the bundle's
 // phases and histograms before anything is converted. First GSAS-II's whole fit is built: its own symmetry
 // equivalences and fixed terms, and from them and every refine flag the set of values it varies, once. Then, in
@@ -1316,18 +1333,7 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
             on = in_laue_class(t, phases);
         }
         if (on) {
-            const auto& f = flag(t);
-            if (f) {
-                on = f->refined();
-            } else if (t.refined.has_value()) {
-                on = *t.refined;
-            } else {
-                refuse("a GSAS-II constraint on " + name_of(t) + " is not read: EasyDiffraction has no value for it");
-            }
-            if (on && !f) {
-                refuse("a GSAS-II constraint on " + name_of(t) + " is not read: GSAS-II refines it, and "
-                       "EasyDiffraction has no value for it");
-            }
+            on = refined_in_gsas(t, flag(t));
         }
         varied_set.emplace(t.key, on);
     };
