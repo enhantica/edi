@@ -256,6 +256,8 @@ ScanViewModel::ScanViewModel(QObject* parent) : QObject(parent) {
         planReads();
         readNext();
     });
+    connect(this, &ScanViewModel::loadedChanged, this,
+            [this] { publish(had_patterns_, hasPatterns(), &ScanViewModel::hasPatternsChanged); });
 }
 
 ScanViewModel::~ScanViewModel() { stop(); }

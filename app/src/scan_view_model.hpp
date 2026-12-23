@@ -53,7 +53,7 @@ class ScanViewModel : public QObject {
     // How many datasets are processed so far (read or refused); `failed` of them could not be read, and draw nothing.
     Q_PROPERTY(int loaded READ loaded NOTIFY loadedChanged)
     // Some row has points to draw, also while an edit has them read again: the views stay up with the rows they have.
-    Q_PROPERTY(bool hasPatterns READ hasPatterns NOTIFY loadedChanged)
+    Q_PROPERTY(bool hasPatterns READ hasPatterns NOTIFY hasPatternsChanged)
     // The patterns asked for and not read yet: the views read only what they show (the owner, 2026-11-21).
     Q_PROPERTY(int pending READ pending NOTIFY pendingChanged)
     Q_PROPERTY(int failed READ failed NOTIFY failedChanged)
@@ -259,6 +259,7 @@ class ScanViewModel : public QObject {
     void wantedChanged();
     void countChanged();
     void loadedChanged();
+    void hasPatternsChanged();
     void pendingChanged();
     void failedChanged();
     void revisionChanged();
@@ -394,6 +395,7 @@ class ScanViewModel : public QObject {
     std::vector<double> rows_;
     std::vector<edi::ScanRowSpan> spans_;
     int loaded_ = 0;
+    bool had_patterns_ = false;  // hasPatterns() as last announced
     int failed_ = 0;
     int revision_ = 0;
     // The batches delivered since the views were last told (publishDelivery), told at most every 50 ms.
