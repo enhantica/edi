@@ -3317,6 +3317,113 @@ void tof_phase_profile(const PCR& pcr, Pattern& pattern, const std::shared_ptr<L
     }
 }
 
+// A phase's profile in a constant-wavelength pattern: widths, size and strain.
+void cw_phase_profile(const PCR& pcr, Pattern& pattern, const std::shared_ptr<LinkedStructure>& link,
+                      Refinement& refine, const std::shared_ptr<Structure>& structure, std::size_t begin,
+                      std::size_t limit, const CodedRow& scale, const CodedRow& shape, bool quadratic, bool stephens,
+                      bool multi, bool magnetic, double str) {
+    const auto width = pair_after(pcr, pcr.require("u ", begin, limit), limit, 7);
+    pcr.zero(width.values, 8, width.values.size(), "CWL width row");
+    if (pattern.profile != 7) {
+        pcr.zero(width.values, 5, 7, "non-TCH size coefficients");
+        pcr.zero(width.codes, 5, 6, "non-TCH size refinement");
+    }
+    CodedRow shared = cw_instrument_part(width);
+    if (pattern.profile == 7) {
+        // TCH X and Y are the phase's Lorentzian strain and size, so phases may differ in them.
+        for (std::size_t column = 3; column < 5 && column < shared.values.size(); ++column) {
+            shared.values[column] = 0.;
+        }
+        for (std::size_t column = 3; column < 5 && column < shared.codes.size(); ++column) {
+            shared.codes[column] = 0.;
+        }
+        // Beside a resolution file U is the phase's Gaussian strain.
+        if (pattern.resolution_bank() != nullptr) {
+            shared.values[0] = 0.;
+            if (!shared.codes.empty()) shared.codes[0] = 0.;
+        }
+    }
+    auto signature = profile_signature(shared, shape, {});
+    signature.push_back({scale.values[1], scale.codes[1]});
+    import_phase_peak(pcr, pattern, *link, refine, std::move(signature), begin,
+                      [&](BraggPdExperiment& experiment, Refinement& profile_refine) {
+                          cw_profile(pcr, pattern, experiment, profile_refine, scale, width, shape);
+                      });
+    const Coded gauss_size = width.at(5);
+    Coded lorentz_size = width.at(6);
+    if (anisotropic_size(pcr, pattern, refine, *structure, begin, limit,
+                         width.values.size() > 7 ? width.values[7] : 0., lorentz_size)) {
+        lorentz_size = {};
+    }
+    const auto set = [](const Coded& term) { return term.value != 0. || term.code != 0.; };
+    const double size_model = width.values.size() > 7 ? width.values[7] : 0.;
+    if (quadratic && size_model != 0.) {
+        pcr.fail("FullProf phase '" + structure->name.value() +
+                     "' has both the quadratic size (Str) and a Size-Model; EDI reads one size model",
+                 begin);
+    }
+    if (quadratic && pattern.profile != 7) {
+        quadratic_size(pcr, pattern, refine, *structure, begin, limit, lorentz_size);
+        lorentz_size = {};
+    }
+    if (pattern.profile == 7) {
+        // FullProf's H_L = X tan θ + (Y + LorSiz) / cos θ: X is the phase's Lorentzian strain, and Y and
+        // LorSiz add into its Lorentzian size, one of them at most varying. A harmonic or quadratic size,
+        // Lorentzian too, takes that isotropic size into its own form.
+        // Beside a resolution file U is the phase's Gaussian strain.
+        const Coded x = width.at(3);
+        const Coded y = width.at(4);
+        const Coded u = pattern.resolution_bank() != nullptr ? width.at(0) : Coded{};
+        if (stephens && set(x)) {
+            pcr.fail("FullProf X of phase '" + structure->name.value() +
+                         "' beside its Stephens strain is not read: X tan θ is an isotropic Lorentzian strain, "
+                         "which EDI's Stephens model does not add; set X to 0 or Str to 0",
+                     begin);
+        }
+        if (stephens && set(u)) {
+            pcr.fail("FullProf U of phase '" + structure->name.value() +
+                         "' beside a resolution file and its Stephens strain is not read: U tan²θ is an isotropic "
+                         "Gaussian strain, which EDI's Stephens model does not add; set U to 0 or Str to 0",
+                     begin);
+        }
+        if (y.code != 0. && lorentz_size.code != 0.) {
+            pcr.fail("FullProf varies both Y and LorSiz of phase '" + structure->name.value() +
+                         "', which are one Lorentzian size in EDI",
+                     begin);
+        }
+        Coded size{y.value + lorentz_size.value, y.code != 0. ? y.code : lorentz_size.code,
+                   y.code != 0. ? y.multiplier : lorentz_size.multiplier};
+        const bool harmonic = size_model != 0. && size_model != 1. && size_model != -1.;
+        if (quadratic || harmonic) {
+            if (set(gauss_size)) {
+                pcr.fail("FullProf GauSiz of phase '" + structure->name.value() + "' beside its " +
+                             (quadratic ? "quadratic" : "harmonic") +
+                             " size is not read: that size is Lorentzian",
+                         begin);
+            }
+            if (quadratic) {
+                quadratic_size(pcr, pattern, refine, *structure, begin, limit, size);
+            } else if (set(size)) {
+                isotropic_into_harmonic(pcr, pattern, refine, *structure, begin, size);
+            }
+            size = {};
+        }
+        if (set(gauss_size) || set(size) || set(x) || set(u)) {
+            SampleBroadening& row = broadening_row(pattern, *structure);
+            refine.set(row.broad_gauss_size, gauss_size);
+            refine.set(row.broad_lorentz_size, size);
+            refine.set(row.broad_lorentz_strain, x);
+            if (set(u)) refine.set(row.broad_gauss_strain, u);
+        }
+    }
+    if (stephens) stephens_strain(pcr, pattern, refine, *structure, begin, limit);
+    if (!multi && !pattern.xray() && !magnetic) {
+        // A classic magnetic overlay must match its nuclear phase's full source profile.
+        pattern.cw_source_profiles.emplace(
+            structure->name.value(), classic_cw_source_signature(pcr, begin, limit, width, shape, scale, str));
+    }
+}
+
 void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& patterns,
                      Refinement& refine, std::size_t start, std::size_t end, bool multi,
                      std::size_t ordinal, std::vector<ReflectionList>& lists) {
@@ -3847,106 +3954,8 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             tof_phase_profile(pcr, pattern, link, refine, structure, begin, limit, shape, special_counts, i, quadratic,
                               stephens);
         } else {
-            const auto width = pair_after(pcr, pcr.require("u ", begin, limit), limit, 7);
-            pcr.zero(width.values, 8, width.values.size(), "CWL width row");
-            if (pattern.profile != 7) {
-                pcr.zero(width.values, 5, 7, "non-TCH size coefficients");
-                pcr.zero(width.codes, 5, 6, "non-TCH size refinement");
-            }
-            CodedRow shared = cw_instrument_part(width);
-            if (pattern.profile == 7) {
-                // TCH X and Y are the phase's Lorentzian strain and size, so phases may differ in them.
-                for (std::size_t column = 3; column < 5 && column < shared.values.size(); ++column) {
-                    shared.values[column] = 0.;
-                }
-                for (std::size_t column = 3; column < 5 && column < shared.codes.size(); ++column) {
-                    shared.codes[column] = 0.;
-                }
-                // Beside a resolution file U is the phase's Gaussian strain.
-                if (pattern.resolution_bank() != nullptr) {
-                    shared.values[0] = 0.;
-                    if (!shared.codes.empty()) shared.codes[0] = 0.;
-                }
-            }
-            auto signature = profile_signature(shared, shape, {});
-            signature.push_back({scale.values[1], scale.codes[1]});
-            import_phase_peak(pcr, pattern, *link, refine, std::move(signature), begin,
-                              [&](BraggPdExperiment& experiment, Refinement& profile_refine) {
-                                  cw_profile(pcr, pattern, experiment, profile_refine, scale, width, shape);
-                              });
-            const Coded gauss_size = width.at(5);
-            Coded lorentz_size = width.at(6);
-            if (anisotropic_size(pcr, pattern, refine, *structure, begin, limit,
-                                 width.values.size() > 7 ? width.values[7] : 0., lorentz_size)) {
-                lorentz_size = {};
-            }
-            const auto set = [](const Coded& term) { return term.value != 0. || term.code != 0.; };
-            const double size_model = width.values.size() > 7 ? width.values[7] : 0.;
-            if (quadratic && size_model != 0.) {
-                pcr.fail("FullProf phase '" + structure->name.value() +
-                             "' has both the quadratic size (Str) and a Size-Model; EDI reads one size model",
-                         begin);
-            }
-            if (quadratic && pattern.profile != 7) {
-                quadratic_size(pcr, pattern, refine, *structure, begin, limit, lorentz_size);
-                lorentz_size = {};
-            }
-            if (pattern.profile == 7) {
-                // FullProf's H_L = X tan θ + (Y + LorSiz) / cos θ: X is the phase's Lorentzian strain, and Y and
-                // LorSiz add into its Lorentzian size, one of them at most varying. A harmonic or quadratic size,
-                // Lorentzian too, takes that isotropic size into its own form.
-                // Beside a resolution file U is the phase's Gaussian strain.
-                const Coded x = width.at(3);
-                const Coded y = width.at(4);
-                const Coded u = pattern.resolution_bank() != nullptr ? width.at(0) : Coded{};
-                if (stephens && set(x)) {
-                    pcr.fail("FullProf X of phase '" + structure->name.value() +
-                                 "' beside its Stephens strain is not read: X tan θ is an isotropic Lorentzian strain, "
-                                 "which EDI's Stephens model does not add; set X to 0 or Str to 0",
-                             begin);
-                }
-                if (stephens && set(u)) {
-                    pcr.fail("FullProf U of phase '" + structure->name.value() +
-                                 "' beside a resolution file and its Stephens strain is not read: U tan²θ is an isotropic "
-                                 "Gaussian strain, which EDI's Stephens model does not add; set U to 0 or Str to 0",
-                             begin);
-                }
-                if (y.code != 0. && lorentz_size.code != 0.) {
-                    pcr.fail("FullProf varies both Y and LorSiz of phase '" + structure->name.value() +
-                                 "', which are one Lorentzian size in EDI",
-                             begin);
-                }
-                Coded size{y.value + lorentz_size.value, y.code != 0. ? y.code : lorentz_size.code,
-                           y.code != 0. ? y.multiplier : lorentz_size.multiplier};
-                const bool harmonic = size_model != 0. && size_model != 1. && size_model != -1.;
-                if (quadratic || harmonic) {
-                    if (set(gauss_size)) {
-                        pcr.fail("FullProf GauSiz of phase '" + structure->name.value() + "' beside its " +
-                                     (quadratic ? "quadratic" : "harmonic") +
-                                     " size is not read: that size is Lorentzian",
-                                 begin);
-                    }
-                    if (quadratic) {
-                        quadratic_size(pcr, pattern, refine, *structure, begin, limit, size);
-                    } else if (set(size)) {
-                        isotropic_into_harmonic(pcr, pattern, refine, *structure, begin, size);
-                    }
-                    size = {};
-                }
-                if (set(gauss_size) || set(size) || set(x) || set(u)) {
-                    SampleBroadening& row = broadening_row(pattern, *structure);
-                    refine.set(row.broad_gauss_size, gauss_size);
-                    refine.set(row.broad_lorentz_size, size);
-                    refine.set(row.broad_lorentz_strain, x);
-                    if (set(u)) refine.set(row.broad_gauss_strain, u);
-                }
-            }
-            if (stephens) stephens_strain(pcr, pattern, refine, *structure, begin, limit);
-            if (!multi && !pattern.xray() && !magnetic) {
-                // A classic magnetic overlay must match its nuclear phase's full source profile.
-                pattern.cw_source_profiles.emplace(
-                    structure->name.value(), classic_cw_source_signature(pcr, begin, limit, width, shape, scale, str));
-            }
+            cw_phase_profile(pcr, pattern, link, refine, structure, begin, limit, scale, shape, quadratic, stephens,
+                             multi, magnetic, str);
         }
     }
     if (profile_number != profiles.size()) {
