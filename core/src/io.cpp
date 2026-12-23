@@ -3403,6 +3403,58 @@ static std::set<std::string> unstated_listed_terms(const Block& block) {
     return unstated;
 }
 
+// The one-loader ruling ("one loader, project contents select calculate vs fit"): a block may
+// declare its measured `_data` loop (fit-ready) or its `_data_range.<axis>_min/_max/_step`
+// calculation grid, never both. The generated axis carries EMPTY intensity vectors and marks
+// the experiment calculation-only, so a grid can never be read back as an observation.
+void read_data_range(const Block& block, BraggPdExperiment& experiment, BeamModeEnum mode,
+                     const std::string& where) {
+    const std::string axis_leaf = mode == BeamModeEnum::CONSTANT_WAVELENGTH
+                                      ? "two_theta"
+                                      : "time_of_flight";
+    const std::string prefix = "_data_range." + axis_leaf;
+    const std::string* min_text = block.find(prefix + "_min");
+    const std::string* max_text = block.find(prefix + "_max");
+    const std::string* step_text = block.find(prefix + "_step");
+    if (min_text != nullptr || max_text != nullptr || step_text != nullptr) {
+        if (experiment.data.has_value()) {
+            fail_domain(where, "data-and-range-declared",
+                        "declares both an embedded _data loop and a " + prefix +
+                            " grid - a project selects calculate or fit by declaring exactly "
+                            "one of them");
+        }
+        if (min_text == nullptr || max_text == nullptr || step_text == nullptr) {
+            fail_schema(where, "partial-data-range",
+                        prefix +
+                            "_min/_max/_step must be declared together - a partial range "
+                            "cannot generate a grid");
+        }
+        const double min_value = to_double(*min_text, where);
+        const double max_value = to_double(*max_text, where);
+        const double step_value = to_double(*step_text, where);
+        if (!(step_value > 0.0) || !(max_value > min_value)) {
+            fail_domain(where, "unusable-data-range",
+                        prefix + " needs step > 0 and max > min");
+        }
+        PdDataBase generated;
+        std::vector<double> axis_values;
+        const auto count =
+            static_cast<std::size_t>(std::floor((max_value - min_value) / step_value)) + 1;
+        axis_values.reserve(count);
+        for (std::size_t index = 0; index < count; ++index) {
+            // Multiply, then add, in two statements so no compiler fuses them: crysta builds
+            // this grid unfused on every platform, and a save checks they agree bit for bit.
+            const double offset = static_cast<double>(index) * step_value;
+            axis_values.push_back(min_value + offset);
+        }
+        (mode == BeamModeEnum::CONSTANT_WAVELENGTH ? generated.two_theta
+                                                            : generated.time_of_flight) =
+            std::move(axis_values);
+        experiment.data = std::move(generated);
+        experiment.calculation_only = true;
+    }
+}
+
 BraggPdExperiment parse_experiment_block(const Block& block, const std::string& where, bool embedded_only);
 
 BraggPdExperiment parse_experiment_block(const Block& block, const std::string& where, bool embedded_only) {
@@ -4298,56 +4350,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         throw IoError("assistant result requires embedded measured data; generated grids are unsupported: " + where);
     }
 
-    // The one-loader ruling ("one loader, project contents select calculate vs fit"): a block may
-    // declare its measured `_data` loop (fit-ready) or its `_data_range.<axis>_min/_max/_step`
-    // calculation grid, never both. The generated axis carries EMPTY intensity vectors and marks
-    // the experiment calculation-only, so a grid can never be read back as an observation.
-    {
-        const std::string axis_leaf = resolved.mode == BeamModeEnum::CONSTANT_WAVELENGTH
-                                          ? "two_theta"
-                                          : "time_of_flight";
-        const std::string prefix = "_data_range." + axis_leaf;
-        const std::string* min_text = block.find(prefix + "_min");
-        const std::string* max_text = block.find(prefix + "_max");
-        const std::string* step_text = block.find(prefix + "_step");
-        if (min_text != nullptr || max_text != nullptr || step_text != nullptr) {
-            if (experiment.data.has_value()) {
-                fail_domain(where, "data-and-range-declared",
-                            "declares both an embedded _data loop and a " + prefix +
-                                " grid - a project selects calculate or fit by declaring exactly "
-                                "one of them");
-            }
-            if (min_text == nullptr || max_text == nullptr || step_text == nullptr) {
-                fail_schema(where, "partial-data-range",
-                            prefix +
-                                "_min/_max/_step must be declared together - a partial range "
-                                "cannot generate a grid");
-            }
-            const double min_value = to_double(*min_text, where);
-            const double max_value = to_double(*max_text, where);
-            const double step_value = to_double(*step_text, where);
-            if (!(step_value > 0.0) || !(max_value > min_value)) {
-                fail_domain(where, "unusable-data-range",
-                            prefix + " needs step > 0 and max > min");
-            }
-            PdDataBase generated;
-            std::vector<double> axis_values;
-            const auto count =
-                static_cast<std::size_t>(std::floor((max_value - min_value) / step_value)) + 1;
-            axis_values.reserve(count);
-            for (std::size_t index = 0; index < count; ++index) {
-                // Multiply, then add, in two statements so no compiler fuses them: crysta builds
-                // this grid unfused on every platform, and a save checks they agree bit for bit.
-                const double offset = static_cast<double>(index) * step_value;
-                axis_values.push_back(min_value + offset);
-            }
-            (resolved.mode == BeamModeEnum::CONSTANT_WAVELENGTH ? generated.two_theta
-                                                                : generated.time_of_flight) =
-                std::move(axis_values);
-            experiment.data = std::move(generated);
-            experiment.calculation_only = true;
-        }
-    }
+    read_data_range(block, experiment, resolved.mode, where);
     settle_loaded_background_estimate(experiment);  // ADR-0040: once the points and data are loaded
     return experiment;
 }
