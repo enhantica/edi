@@ -32,7 +32,9 @@ a negative width looked like a good one (the owner, 2026-12-18).
    documented range (ADR-0053) gets a line too. The marks and lines belong to the fit result shown and the data it
    describes: one function (`ProjectViewModel::syncFitMarks`) sets and clears them after a fit of any kind, when a
    project opens, after Undo and Redo, when another point of a scan is shown and when new data or an edit drops the
-   result. A result shown before its pattern is calculated is judged when that calculation is done. The staged fit and
+   result. Both hold for the values and the data they were judged on: a save that takes its rounded values, or anything
+   else that changes them, has the result judged again. A fit stopped or refused without a result leaves the marks of
+   the one still shown. A result shown before its pattern is calculated is judged when that calculation is done. The staged fit and
    the plain fit read one predicate per value and one width scan; the stage stops at its first finding, the plain fit
    reports every one. A Lorentzian width of 0 is a pure Gaussian, and fine, only where every Lorentzian term the width
    reads, a special reflection's own included, is 0 and none was fitted; else a width of 0, as terms that cancel or a

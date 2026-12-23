@@ -3164,7 +3164,9 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
     setRunning(false);
     if (owner_.retired_) return;
     // A fit the calculation refused for its widths: the values that give them are named as after a finished one.
-    if (report.status == edi::FitStatus::ERROR && !report.adopted()) owner_.syncFitMarks(ProjectViewModel::FitMarks::Refused);
+    // One stopped without a result leaves the marks of the one shown, judged again if its values changed meanwhile.
+    if (!report.adopted())
+        owner_.syncFitMarks(report.status == edi::FitStatus::ERROR ? ProjectViewModel::FitMarks::Refused : ProjectViewModel::FitMarks::Changed);
     if (owner_.retired_) return;
     if (report.adopted()) {
         // The table, the χ², the chart and the texts all come from this one result, in this one step.

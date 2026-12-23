@@ -10597,6 +10597,8 @@ void ProjectViewModel::refuseDatasetView(std::uint64_t request, int index, const
 #endif
     view_applied_ = request;
     setLastError(refusal);
+    syncFitMarks(FitMarks::Changed);  // the point before it stays on view
+    if (retired_) return;
     publishCalculating();
     // A file still downloading is shown when it comes: nothing to tell the user.
     if (!retired_ && (fit_ == nullptr || !fit_->finishScanProjection(request, index, false, refusal)) && !awaited) {
@@ -14935,6 +14937,8 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
         saved.refresh_calculated_pattern(edi::DueEstimates::Defer);
     }
     if (changed || scan.shown) {
+        syncFitMarks(FitMarks::Adopted);
+        if (retired_) return;
         publish(false);
         // The save's own calculation reaches the charts as a preview's does.
         published(edi::PreviewResult{});
@@ -15364,17 +15368,21 @@ void ProjectViewModel::syncFitMarks(FitMarks why) {
     const bool ended = why == FitMarks::Ended || why == FitMarks::Refused;
     // A running fit keeps the marks of the result before it, and a point is judged once its data stand with its values.
     if (!ended && (applying_view_ || (fit_ != nullptr && fit_->running()))) return;
-    const FitMarksOf shown = shownFit();
-    if (why == FitMarks::Changed && shown == fit_marks_of_) return;
     if (why == FitMarks::Calculated && !fit_marks_due_) return;
+    FitMarksOf shown = shownFit();
+    // The marks and lines hold for the values and data they were judged on, whatever changed them.
+    if (shown.held || why == FitMarks::Refused || !fit_messages_.isEmpty()) shown.inputs = edi::work_stamps(*project_).experiment_inputs;
+    if (why == FitMarks::Changed && shown == fit_marks_of_) return;
     FitJudgement judged;
     bool due = false;
-    if (why == FitMarks::Refused) {
+    const bool refused = why == FitMarks::Refused || (why == FitMarks::Adopted && fit_marks_refused_);
+    if (refused) {
         try {
             const std::vector<std::string> widths = edi::fit_width_check(*project_);
-            if (std::ranges::none_of(widths, [](const std::string& width) { return width.starts_with("width"); })) return;
+            if (std::ranges::none_of(widths, [](const std::string& width) { return width.starts_with("width"); }))
+                return syncFitMarks(FitMarks::Changed);  // refused for another reason: the marks are the shown result's
         } catch (const std::exception&) {
-            return;  // a project the check cannot read: the refusal itself says what is wrong
+            return syncFitMarks(FitMarks::Changed);  // the refusal itself says what is wrong
         }
         judged = judgeFit();
     } else if (ended || shown.held) {
@@ -15385,8 +15393,9 @@ void ProjectViewModel::syncFitMarks(FitMarks why) {
               });
         if (!due) judged = judgeFit();
     }
-    fit_marks_of_ = shown;
+    fit_marks_of_ = std::move(shown);
     fit_marks_due_ = due;
+    fit_marks_refused_ = refused;
     registry_->setFitWarnings(*project_, std::move(judged.warnings));
     fit_messages_ = std::move(judged.messages);
     emit fitChecked();

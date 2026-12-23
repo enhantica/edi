@@ -1715,7 +1715,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The red marks of the shown fit result and their Messages lines (edi ADR-0152). syncFitMarks alone sets, keeps or
     // clears them: they describe one held result and the data it is shown with.
     enum class FitMarks {
-        Changed,     // any publication: judged again only when another result, or none, is shown
+        Changed,     // any publication: judged again only when another result, or none, is shown, or with other values
+        Adopted,     // a save took its rounded values
         Renewed,     // a result was opened, restored, left or removed
         Calculated,  // the calculation the judgement waited for is here
         Ended,       // a fit ended with this result
@@ -1726,6 +1727,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         int dataset = -1;  // a scan's shown point
         double seconds = 0.0, reduced_chi_square = 0.0;
         int iterations = 0;
+        std::vector<std::string> inputs = {};  // each experiment's calculation inputs, its data's positions included
         bool operator==(const FitMarksOf&) const = default;
     };
     struct FitJudgement;
@@ -1734,7 +1736,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     FitJudgement judgeFit();
     QStringList fit_messages_;
     FitMarksOf fit_marks_of_;
-    bool fit_marks_due_ = false;  // waiting for the calculation that places the reflections
+    bool fit_marks_due_ = false;      // waiting for the calculation that places the reflections
+    bool fit_marks_refused_ = false;  // they are a refused fit's
     QMap<QString, QString> text_refusals_;
     void keepTextRefusal(const QString& file, const QString& refusal);
     QString applyTextRefusal(const QString& file, const QString& text, const QString& shown);
