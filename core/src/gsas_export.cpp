@@ -181,14 +181,10 @@ struct Site {
 
 double python_mod(double x) { return x - std::floor(x); }
 
-Site site_symmetry(const json::Value& data, std::array<double, 3> xyz, const json::Value& tables) {
-    const auto& operators = data.at("SGOps").array("SGOps");
-    const auto& centres = data.at("SGCen").array("SGCen");
-    const std::string laue = data.at("SGLaue").string("SGLaue");
-    const bool inversion = data.at("SGInv").boolean("SGInv");
-    const bool fixed = data.get("SGFixed").is_null() ? false : data.at("SGFixed").boolean("SGFixed");
-    const bool gray = data.get("SGGray").is_null() ? false : data.at("SGGray").boolean("SGGray");
-    using Matrix = std::array<std::array<double, 3>, 3>;
+using Matrix = std::array<std::array<double, 3>, 3>;
+
+// The table's operators as rotation matrices and shifts.
+std::vector<std::pair<Matrix, std::array<double, 3>>> operator_list(const json::Array& operators) {
     std::vector<std::pair<Matrix, std::array<double, 3>>> ops;
     for (const auto& op : operators) {
         const auto& parts = op.array("SGOps entry");
@@ -201,21 +197,12 @@ Site site_symmetry(const json::Value& data, std::array<double, 3> xyz, const jso
         }
         ops.emplace_back(m, t);
     }
-    Site site;
-    std::vector<Matrix> stabilizer;
-    if (data.at("SpGrp").string("SpGrp") == "P 1") {
-        site.code = "1";
-        return site;
-    }
-    std::int64_t symmetry = 0;
-    const std::int64_t hexagonal = 1073741824;
-    if (laue == "3" || laue == "3m1" || laue == "31m" || laue == "6/m" || laue == "6/mmm") symmetry = hexagonal;
-    const int inversions = fixed ? 1 : (inversion ? 2 : 1);
-    std::size_t used_centres = centres.size();
-    if (gray && used_centres > 1) used_centres /= 2;
-    std::array<double, 3> x{python_mod(xyz[0]), python_mod(xyz[1]), python_mod(xyz[2])};
+    return ops;
+}
+
+// GSAS-II snaps x, y near 1/3, 2/3 or 2/3, 1/3 onto them in the trigonal and hexagonal groups.
+void snap_to_thirds(const std::string& laue, std::array<double, 3>& x) {
     if (laue[0] == '3' || laue[0] == '6') {
-        // GSAS-II snaps x, y near 1/3, 2/3 or 2/3, 1/3 onto them.
         const double ix = std::nearbyint(x[0] * 3.), iy = std::nearbyint(x[1] * 3.);
         const auto close = [](double a, double b) { return std::abs(a - b) <= 2.e-4 + 1.e-5 * std::abs(b); };
         if (((ix == 1. && iy == 2.) || (ix == 2. && iy == 1.)) && close(ix / 3., x[0]) && close(iy / 3., x[1])) {
@@ -223,45 +210,23 @@ Site site_symmetry(const json::Value& data, std::array<double, 3> xyz, const jso
             x[1] = iy / 3.;
         }
     }
-    const auto& names = tables.at("operator_names");
-    int duplicates = 0;
-    for (std::size_t c = 0; c < used_centres; ++c) {
-        const auto& centre = centres[c].array("SGCen row");
-        for (int invert = 0; invert < inversions; ++invert) {
-            const double sign = invert ? -1. : 1.;
-            for (const auto& [m, t] : ops) {
-                bool same = true;
-                for (std::size_t i = 0; i < 3; ++i) {
-                    double v = m[i][0] * x[0] + m[i][1] * x[1] + m[i][2] * x[2] + t[i];
-                    v = python_mod(sign * v + centre[i].number("SGCen value"));
-                    if (std::abs(v - x[i]) > 2.e-4 + 1.e-5 * std::abs(x[i])) same = false;
-                }
-                if (!same) continue;
-                ++duplicates;
-                long long packed = 0;
-                // GSASIIspc.PackRot: the matrix read column by column from the last, in base 3.
-                for (std::size_t j = 3; j-- > 0;) {
-                    for (std::size_t k = 3; k-- > 0;) packed = packed * 3 + std::lround(m[k][j]);
-                }
-                packed *= invert ? -1 : 1;
-                const auto& name = names.get(std::to_string(packed));
-                if (name.is_null()) unsupported("an operator GSAS-II has no name for");
-                const auto number = static_cast<int>(name.array("operator name")[1].number("operator number"));
-                if (number < 39) symmetry += std::int64_t{1} << (number - 1);
-                Matrix r = m;
-                for (auto& row : r) {
-                    for (auto& v : row) v *= sign;
-                }
-                stabilizer.push_back(r);
-            }
-        }
+}
+
+// GSAS-II's number of an operator, looked up by its packed matrix.
+int operator_number(const json::Value& names, const Matrix& m, bool invert) {
+    long long packed = 0;
+    // GSASIIspc.PackRot: the matrix read column by column from the last, in base 3.
+    for (std::size_t j = 3; j-- > 0;) {
+        for (std::size_t k = 3; k-- > 0;) packed = packed * 3 + std::lround(m[k][j]);
     }
-    if (symmetry == hexagonal) symmetry = 0;
-    if (duplicates == 0) unsupported("a site with no identity operator");
-    site.multiplicity = static_cast<int>(ops.size() * used_centres * static_cast<std::size_t>(inversions)) / duplicates;
-    const auto& code = tables.at("site_symmetries").get(std::to_string(symmetry));
-    site.code = code.is_null() ? "sp" : code.string("site symmetry");
-    // The directions every stabilizing rotation keeps: three less the rank of the stacked R - 1.
+    packed *= invert ? -1 : 1;
+    const auto& name = names.get(std::to_string(packed));
+    if (name.is_null()) unsupported("an operator GSAS-II has no name for");
+    return static_cast<int>(name.array("operator name")[1].number("operator number"));
+}
+
+// The number of directions every stabilizing rotation keeps: three less the rank of the stacked R - 1.
+int kept_directions(const std::vector<Matrix>& stabilizer) {
     std::vector<std::array<double, 3>> rows;
     for (const auto& r : stabilizer) {
         for (std::size_t i = 0; i < 3; ++i) {
@@ -284,7 +249,62 @@ Site site_symmetry(const json::Value& data, std::array<double, 3> xyz, const jso
         }
         ++rank;
     }
-    site.free_directions = 3 - rank;
+    return 3 - rank;
+}
+
+Site site_symmetry(const json::Value& data, std::array<double, 3> xyz, const json::Value& tables) {
+    const auto& operators = data.at("SGOps").array("SGOps");
+    const auto& centres = data.at("SGCen").array("SGCen");
+    const std::string laue = data.at("SGLaue").string("SGLaue");
+    const bool inversion = data.at("SGInv").boolean("SGInv");
+    const bool fixed = data.get("SGFixed").is_null() ? false : data.at("SGFixed").boolean("SGFixed");
+    const bool gray = data.get("SGGray").is_null() ? false : data.at("SGGray").boolean("SGGray");
+    const auto ops = operator_list(operators);
+    Site site;
+    std::vector<Matrix> stabilizer;
+    if (data.at("SpGrp").string("SpGrp") == "P 1") {
+        site.code = "1";
+        return site;
+    }
+    std::int64_t symmetry = 0;
+    const std::int64_t hexagonal = 1073741824;
+    if (laue == "3" || laue == "3m1" || laue == "31m" || laue == "6/m" || laue == "6/mmm") symmetry = hexagonal;
+    const int inversions = fixed ? 1 : (inversion ? 2 : 1);
+    std::size_t used_centres = centres.size();
+    if (gray && used_centres > 1) used_centres /= 2;
+    std::array<double, 3> x{python_mod(xyz[0]), python_mod(xyz[1]), python_mod(xyz[2])};
+    snap_to_thirds(laue, x);
+    const auto& names = tables.at("operator_names");
+    int duplicates = 0;
+    for (std::size_t c = 0; c < used_centres; ++c) {
+        const auto& centre = centres[c].array("SGCen row");
+        for (int invert = 0; invert < inversions; ++invert) {
+            const double sign = invert ? -1. : 1.;
+            for (const auto& [m, t] : ops) {
+                bool same = true;
+                for (std::size_t i = 0; i < 3; ++i) {
+                    double v = m[i][0] * x[0] + m[i][1] * x[1] + m[i][2] * x[2] + t[i];
+                    v = python_mod(sign * v + centre[i].number("SGCen value"));
+                    if (std::abs(v - x[i]) > 2.e-4 + 1.e-5 * std::abs(x[i])) same = false;
+                }
+                if (!same) continue;
+                ++duplicates;
+                const int number = operator_number(names, m, invert != 0);
+                if (number < 39) symmetry += std::int64_t{1} << (number - 1);
+                Matrix r = m;
+                for (auto& row : r) {
+                    for (auto& v : row) v *= sign;
+                }
+                stabilizer.push_back(r);
+            }
+        }
+    }
+    if (symmetry == hexagonal) symmetry = 0;
+    if (duplicates == 0) unsupported("a site with no identity operator");
+    site.multiplicity = static_cast<int>(ops.size() * used_centres * static_cast<std::size_t>(inversions)) / duplicates;
+    const auto& code = tables.at("site_symmetries").get(std::to_string(symmetry));
+    site.code = code.is_null() ? "sp" : code.string("site symmetry");
+    site.free_directions = kept_directions(stabilizer);
     return site;
 }
 
@@ -846,45 +866,43 @@ Dict phase_histogram(const BraggPdExperiment& experiment, const Structure& struc
                  {"hId", pattern.id}}};
 }
 
-// One site as GSAS-II's atom row: name, type, refine flags, x y z, occupancy, site symmetry, multiplicity, I or A,
-// Uiso, U11 U22 U33 U12 U13 U23 and the random id. Displacements are U in Å².
-List atom_row(const Structure& structure, const AtomSite& site, const Site& symmetry, const std::string& symbol,
-              std::int64_t phase_id, std::int64_t id, Relations& relations) {
-    const auto name = structure.name.value() + ": " + site.id.value() + ": ";
-    const std::string kind = site.adp_type.value();
-    const double to_u = kind.front() == 'B' ? 1. / (8 * std::numbers::pi * std::numbers::pi) : 1.;
+// The site's row of anisotropic displacements, or null. A displacement type GSAS-II has no place for is refused.
+const AtomSiteAniso* displacement_tensor(const Structure& structure, const AtomSite& site, const std::string& kind,
+                                         bool anisotropic, const std::string& name) {
     const AtomSiteAniso* tensor = nullptr;
     for (const auto& row : structure.atom_site_aniso) {
         if (row->id.value() == site.id.value()) tensor = row.get();
     }
-    const bool anisotropic = kind == "Uani" || kind == "Bani";
     if (kind != "Uiso" && kind != "Biso" && !anisotropic) unsupported(name + "displacement type " + kind);
     if (anisotropic && tensor == nullptr) unsupported(name + "the anisotropic displacements are missing");
-    const auto atom = [&](const Parameter& p, const char* key, double factor, bool shift) {
-        relations.name(p, Variable{phase_id, nullptr, key, id, factor, shift, "Phase"});
-    };
+    return tensor;
+}
 
-    // GSAS-II's X and U each refine every direction the site symmetry leaves free, so the values that move must be
-    // all of the site's own values or none.
-    const auto all_or_none = [&](const std::vector<std::pair<const Parameter*, const char*>>& values,
-                                 const char* what) {
-        std::string own;
-        bool any = false, all = true;
-        for (const auto& [p, label] : values) {
-            if (p->dependence == Dependence::SymmetryFixed || p->dependence == Dependence::SymmetryTied) continue;
-            own += std::string(own.empty() ? "" : ", ") + label;
-            const bool moves = relations.moves(*p);
-            any = any || moves;
-            all = all && moves;
-        }
-        if (any && !all) {
-            unsupported(name + "GSAS-II refines all of the site's " + what + " (" + own +
-                        ") or none; free them all or fix them");
-        }
-        return any;
-    };
+// GSAS-II's X and U each refine every direction the site symmetry leaves free, so the values that move must be
+// all of the site's own values or none.
+bool all_or_none(const std::vector<std::pair<const Parameter*, const char*>>& values, const char* what,
+                 const std::string& name, const Relations& relations) {
+    std::string own;
+    bool any = false, all = true;
+    for (const auto& [p, label] : values) {
+        if (p->dependence == Dependence::SymmetryFixed || p->dependence == Dependence::SymmetryTied) continue;
+        own += std::string(own.empty() ? "" : ", ") + label;
+        const bool moves = relations.moves(*p);
+        any = any || moves;
+        all = all && moves;
+    }
+    if (any && !all) {
+        unsupported(name + "GSAS-II refines all of the site's " + what + " (" + own +
+                    ") or none; free them all or fix them");
+    }
+    return any;
+}
+
+// Whether GSAS-II refines the site's coordinates. The ones that move must be all that the site symmetry leaves free.
+bool coordinates_move(const AtomSite& site, const Site& symmetry, const std::string& name,
+                      const Relations& relations) {
     const bool moving = all_or_none({{&site.fract_x, "x"}, {&site.fract_y, "y"}, {&site.fract_z, "z"}},
-                                    "coordinates");
+                                    "coordinates", name, relations);
     int own = 0;
     for (const Parameter* p : {&site.fract_x, &site.fract_y, &site.fract_z}) {
         if (p->dependence != Dependence::SymmetryFixed && p->dependence != Dependence::SymmetryTied) ++own;
@@ -894,6 +912,39 @@ List atom_row(const Structure& structure, const AtomSite& site, const Site& symm
                     " free coordinate directions and EasyDiffraction " + std::to_string(own) +
                     "; fix its coordinates to export");
     }
+    return moving;
+}
+
+// Writes the six anisotropic displacements as U into `uij`, names each for GSAS-II with `atom`, and says whether they
+// move.
+bool tensor_moves(const AtomSiteAniso& tensor, double to_u, const std::string& name, const Relations& relations,
+                  const auto& atom, std::vector<double>& uij) {
+    auto& t = const_cast<AtomSiteAniso&>(tensor);
+    const auto components = t.parameters();
+    static const std::array<const char*, 6> keys{"AU11", "AU22", "AU33", "AU12", "AU13", "AU23"};
+    static const std::array<const char*, 6> labels{"U11", "U22", "U33", "U12", "U13", "U23"};
+    std::vector<std::pair<const Parameter*, const char*>> values;
+    for (std::size_t i = 0; i < 6; ++i) {
+        uij[i] = components[i]->value.get() * to_u;
+        values.emplace_back(components[i], labels[i]);
+        atom(*components[i], keys[i], to_u, false);
+    }
+    return all_or_none(values, "anisotropic displacements", name, relations);
+}
+
+// One site as GSAS-II's atom row: name, type, refine flags, x y z, occupancy, site symmetry, multiplicity, I or A,
+// Uiso, U11 U22 U33 U12 U13 U23 and the random id. Displacements are U in Å².
+List atom_row(const Structure& structure, const AtomSite& site, const Site& symmetry, const std::string& symbol,
+              std::int64_t phase_id, std::int64_t id, Relations& relations) {
+    const auto name = structure.name.value() + ": " + site.id.value() + ": ";
+    const std::string kind = site.adp_type.value();
+    const double to_u = kind.front() == 'B' ? 1. / (8 * std::numbers::pi * std::numbers::pi) : 1.;
+    const bool anisotropic = kind == "Uani" || kind == "Bani";
+    const AtomSiteAniso* tensor = displacement_tensor(structure, site, kind, anisotropic, name);
+    const auto atom = [&](const Parameter& p, const char* key, double factor, bool shift) {
+        relations.name(p, Variable{phase_id, nullptr, key, id, factor, shift, "Phase"});
+    };
+    const bool moving = coordinates_move(site, symmetry, name, relations);
     atom(site.fract_x, "dAx", 1., true);
     atom(site.fract_y, "dAy", 1., true);
     atom(site.fract_z, "dAz", 1., true);
@@ -904,17 +955,7 @@ List atom_row(const Structure& structure, const AtomSite& site, const Site& symm
     bool u = false;
     std::vector<double> uij(6, 0.);
     if (anisotropic) {
-        auto& t = const_cast<AtomSiteAniso&>(*tensor);
-        const auto components = t.parameters();
-        static const std::array<const char*, 6> keys{"AU11", "AU22", "AU33", "AU12", "AU13", "AU23"};
-        static const std::array<const char*, 6> labels{"U11", "U22", "U33", "U12", "U13", "U23"};
-        std::vector<std::pair<const Parameter*, const char*>> values;
-        for (std::size_t i = 0; i < 6; ++i) {
-            uij[i] = components[i]->value.get() * to_u;
-            values.emplace_back(components[i], labels[i]);
-            atom(*components[i], keys[i], to_u, false);
-        }
-        u = all_or_none(values, "anisotropic displacements");
+        u = tensor_moves(*tensor, to_u, name, relations, atom, uij);
     } else {
         atom(site.adp_iso, "AUiso", to_u, false);
         u = relations.moves(site.adp_iso);
@@ -1068,10 +1109,9 @@ bool whole(const std::array<double, 3>& t) {
     return std::ranges::all_of(t, [](double v) { return std::abs(v - std::nearbyint(v)) < 1e-6; });
 }
 
-std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseTables& tables, Ids& ids,
-                                              Relations& relations) {
-    if (!structure_magnetic(structure)) return std::nullopt;
-    const auto name = structure.name.value() + ": ";
+// The structure's magnetic operations and centrings. A black-white lattice and a grey group are refused.
+std::pair<std::vector<crysta::MagneticOperation>, std::vector<crysta::MagneticOperation>> magnetic_operations(
+    const Structure& structure, const std::string& name) {
     const auto& magnetic = structure.magnetic.get();
     std::vector<crysta::MagneticOperation> operations, centrings;
     try {
@@ -1093,14 +1133,44 @@ std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseT
             unsupported(name + "a grey magnetic group (with 1') is not written to GSAS-II");
         }
     }
-    // Each GSAS-II operator of the setting in GSAS-II's order, centrings outermost, then the operators and their
-    // inverses, with its time reversal from the structure's own operations.
+    return {std::move(operations), std::move(centrings)};
+}
+
+// The time reversal of the magnetic operation with this rotation and shift, up to a centring, or nothing.
+std::optional<int> time_reversal(const std::vector<crysta::MagneticOperation>& operations,
+                                 const std::vector<crysta::MagneticOperation>& centrings,
+                                 const std::array<int, 9>& rotation, const std::array<double, 3>& shift) {
+    std::optional<int> theta;
+    for (const auto& operation : operations) {
+        if (operation.rotation != rotation) continue;
+        for (const auto& centring : centrings) {
+            std::array<double, 3> rest{};
+            for (std::size_t i = 0; i < 3; ++i) {
+                rest[i] = shift[i] - operation.translation[i] - centring.translation[i];
+            }
+            if (whole(rest)) theta = operation.theta;
+        }
+    }
+    return theta;
+}
+
+// The time reversal of each GSAS-II operator, and its product with the determinant of the rotation.
+struct SpinFlips {
+    std::vector<int> flips;
+    std::vector<double> moments;
+};
+
+// Each GSAS-II operator of the setting in GSAS-II's order, centrings outermost, then the operators and their
+// inverses, with its time reversal from the structure's own operations.
+SpinFlips spin_flips(const Structure& structure, const PhaseTables& tables,
+                     const std::vector<crysta::MagneticOperation>& operations,
+                     const std::vector<crysta::MagneticOperation>& centrings, const std::string& name) {
     const auto& data = tables.entry->at("sgdata");
     const auto& centres = data.at("SGCen").array("SGCen");
     const auto& ops = data.at("SGOps").array("SGOps");
     const bool inversion = data.at("SGInv").boolean("SGInv");
-    std::vector<int> flips;
-    std::vector<double> moments;
+    SpinFlips out;
+    auto& [flips, moments] = out;
     for (const auto& centre : centres) {
         for (const double sign : {1., -1.}) {
             if (sign < 0 && !inversion) break;
@@ -1116,17 +1186,7 @@ std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseT
                     shift[i] = sign * parts[1].array("SGOps shift").at(i).number("SGOps shift") +
                                centre.array("SGCen row").at(i).number("SGCen value");
                 }
-                std::optional<int> theta;
-                for (const auto& operation : operations) {
-                    if (operation.rotation != rotation) continue;
-                    for (const auto& centring : centrings) {
-                        std::array<double, 3> rest{};
-                        for (std::size_t i = 0; i < 3; ++i) {
-                            rest[i] = shift[i] - operation.translation[i] - centring.translation[i];
-                        }
-                        if (whole(rest)) theta = operation.theta;
-                    }
-                }
+                const auto theta = time_reversal(operations, centrings, rotation, shift);
                 if (!theta) {
                     unsupported(name + "the magnetic operations are not those of " +
                                 structure.space_group.name_h_m.value() + " as GSAS-II sets it");
@@ -1144,7 +1204,13 @@ std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseT
                     " operations and GSAS-II's setting of " + structure.space_group.name_h_m.value() + " " +
                     std::to_string(flips.size()));
     }
-    // GSAS-II's group with these spin flips, as GSAS-II names it.
+    return out;
+}
+
+// GSAS-II's group with these spin flips, as GSAS-II names it.
+const json::Value* magnetic_choice(const PhaseTables& tables, const std::vector<int>& flips,
+                                   const std::string& name) {
+    const auto& centres = tables.entry->at("sgdata").at("SGCen").array("SGCen");
     const std::size_t per_centre = flips.size() / centres.size();
     const auto& records = tables.entry->at("magnetic");
     const json::Value* chosen = nullptr;
@@ -1157,62 +1223,86 @@ std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseT
         if (same) chosen = &choice;
     }
     if (chosen == nullptr) unsupported(name + "GSAS-II has no magnetic group of this setting with these spins");
-    MagneticTables out;
+    return chosen;
+}
+
+// GSAS-II's record of the magnetic group: that of the space group with the spins, the flips and the names.
+Dict magnetic_record(const PhaseTables& tables, const json::Value& chosen, const std::vector<int>& flips,
+                     const std::vector<double>& moments) {
+    const auto& records = tables.entry->at("magnetic");
     Dict record;
     for (auto& item : std::get<Dict>(tables.space_group.value).items) {
         if (std::get<std::string>(item.first.value) != "SGSpin") record.items.push_back(item);
     }
     std::vector<double> flip_values(flips.begin(), flips.end());
-    record.items.emplace_back("SGSpin", pickled(chosen->at("spins")));
+    record.items.emplace_back("SGSpin", pickled(chosen.at("spins")));
     record.items.emplace_back("GenSym", pickled(records.at("generators")));
     record.items.emplace_back("GenFlg", pickled(records.at("generator_flags")));
     record.items.emplace_back("SpnFlp", Array{"i4", {flip_values.size()}, flip_values, std::nullopt});
     record.items.emplace_back("MagMom", Array{"f8", {moments.size()}, moments, std::nullopt});
-    record.items.emplace_back("MagSpGrp", chosen->at("name").string("magnetic group name"));
-    record.items.emplace_back("MagPtGp", chosen->at("point_group").string("magnetic point group"));
-    out.space_group = std::move(record);
+    record.items.emplace_back("MagSpGrp", chosen.at("name").string("magnetic group name"));
+    record.items.emplace_back("MagPtGp", chosen.at("point_group").string("magnetic point group"));
+    return record;
+}
+
+// The site's magnetic ion as GSAS-II spells it. A site GSAS-II's magnetic phase cannot hold is refused.
+std::string magnetic_ion(Structure& structure, const AtomSite& site, const Relations& relations,
+                         const std::string& where) {
+    const auto& table = gsas_ii_tables();
+    const auto& ions = table.at("magnetic_ions").array("magnetic ions");
+    const auto& magnetic = structure.magnetic.get();
+    if (site.adp_type.value() != "Uiso" && site.adp_type.value() != "Biso") {
+        unsupported(where + "GSAS-II's magnetic phase holds isotropic sites only");
+    }
+    const auto& type = site.type_symbol.value();
+    std::string ion = crysta::magnetic_type_ion(type);
+    for (const auto& factor : structure.magnetic_form_factors) {
+        if (factor->id.value() != type) continue;
+        // A dipole form with no j2, j4 or j6 term is <j0>, which is what GSAS-II calculates with g = 2.
+        const auto parameters = factor->parameters();
+        const bool plain = std::ranges::all_of(parameters, [&](const Parameter* term) {
+            return term->value.get() == 0. && !relations.moves(*term);
+        });
+        if (factor->approximation.value() != "j0" && !plain) {
+            unsupported(where + "GSAS-II's magnetic form factor is <j0>; set the j2, j4 and j6 terms to 0 and "
+                                "fix them to export");
+        }
+        if (!factor->ion.empty()) ion = factor->ion.value();
+    }
+    for (const auto& [held, coefficients] : magnetic.radial_coefficients) {
+        if (held == type) unsupported(where + "GSAS-II uses its own magnetic form factors, not the structure's");
+    }
+    std::string symbol = program_export::ion_name(ion);
+    for (std::size_t k = 0; k < symbol.size(); ++k) {
+        symbol[k] = static_cast<char>(k == 0 ? std::toupper(static_cast<unsigned char>(symbol[k]))
+                                             : std::tolower(static_cast<unsigned char>(symbol[k])));
+    }
+    const bool known = std::ranges::any_of(ions, [&](const auto& v) { return v.string("ion") == symbol; });
+    if (ion.empty() || !known || table.at("elements").get(symbol).is_null()) {
+        unsupported(where + "GSAS-II has no magnetic form factor for " + (ion.empty() ? type : symbol));
+    }
+    return symbol;
+}
+
+std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseTables& tables, Ids& ids,
+                                              Relations& relations) {
+    if (!structure_magnetic(structure)) return std::nullopt;
+    const auto name = structure.name.value() + ": ";
+    const auto [operations, centrings] = magnetic_operations(structure, name);
+    const auto [flips, moments] = spin_flips(structure, tables, operations, centrings, name);
+    const json::Value* chosen = magnetic_choice(tables, flips, name);
+    MagneticTables out;
+    out.space_group = magnetic_record(tables, *chosen, flips, moments);
     out.name = structure.name.value() + " magnetic";
 
     // The sites with a moment, each under its magnetic ion, which GSAS-II takes the form factor of (GetMFtable).
-    const auto& table = gsas_ii_tables();
-    const auto& ions = table.at("magnetic_ions").array("magnetic ions");
     for (std::size_t i = 0; i < structure.atom_sites.size(); ++i) {
         const auto& site = *structure.atom_sites[i];
         const auto moment = std::find_if(structure.atom_site_moment.begin(), structure.atom_site_moment.end(),
                                          [&](const auto& row) { return row->id.value() == site.id.value(); });
         if (moment == structure.atom_site_moment.end()) continue;
         const auto where = name + site.id.value() + ": ";
-        if (site.adp_type.value() != "Uiso" && site.adp_type.value() != "Biso") {
-            unsupported(where + "GSAS-II's magnetic phase holds isotropic sites only");
-        }
-        const auto& type = site.type_symbol.value();
-        std::string ion = crysta::magnetic_type_ion(type);
-        for (const auto& factor : structure.magnetic_form_factors) {
-            if (factor->id.value() != type) continue;
-            // A dipole form with no j2, j4 or j6 term is <j0>, which is what GSAS-II calculates with g = 2.
-            const auto parameters = factor->parameters();
-            const bool plain = std::ranges::all_of(parameters, [&](const Parameter* term) {
-                return term->value.get() == 0. && !relations.moves(*term);
-            });
-            if (factor->approximation.value() != "j0" && !plain) {
-                unsupported(where + "GSAS-II's magnetic form factor is <j0>; set the j2, j4 and j6 terms to 0 and "
-                                    "fix them to export");
-            }
-            if (!factor->ion.empty()) ion = factor->ion.value();
-        }
-        for (const auto& [held, coefficients] : magnetic.radial_coefficients) {
-            if (held == type) unsupported(where + "GSAS-II uses its own magnetic form factors, not the structure's");
-        }
-        std::string symbol = program_export::ion_name(ion);
-        for (std::size_t k = 0; k < symbol.size(); ++k) {
-            symbol[k] = static_cast<char>(k == 0 ? std::toupper(static_cast<unsigned char>(symbol[k]))
-                                                 : std::tolower(static_cast<unsigned char>(symbol[k])));
-        }
-        const bool known = std::ranges::any_of(ions, [&](const auto& v) { return v.string("ion") == symbol; });
-        if (ion.empty() || !known || table.at("elements").get(symbol).is_null()) {
-            unsupported(where + "GSAS-II has no magnetic form factor for " + (ion.empty() ? type : symbol));
-        }
-        out.sites.emplace_back(i, symbol);
+        out.sites.emplace_back(i, magnetic_ion(structure, site, relations, where));
     }
     out.id = ids.take();
     for (std::size_t i = 0; i < out.sites.size(); ++i) out.atom_ids.push_back(ids.take());
