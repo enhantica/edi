@@ -3,13 +3,11 @@
 import csv
 import json
 import math
-import os
 import re
 import shutil
 import subprocess
 import sys
 import warnings
-from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
 
@@ -19,7 +17,6 @@ import numpy as np
 import pytest
 
 from tests.fixtures.online_links.hdf5 import h5dump
-from tests.fixtures.read_access import deny_windows_replacement
 from tests.fixtures.surface_roughness.project import (
     PHYSICAL_REASON,
     alter_pattern_input,
@@ -310,25 +307,6 @@ def check_signed_refit_with_patterns_off(root):
     assert second.read_bytes() == retained, 'The other fitted point keeps its own earlier CSV'
 
 
-@contextmanager
-def deny_pattern_removal(file):
-    if os.name == 'nt':
-        with deny_windows_replacement(file):
-            with pytest.raises(PermissionError):
-                file.unlink()
-            yield
-        return
-    folder = file.parent
-    mode = folder.stat().st_mode
-    folder.chmod(mode & ~0o222)
-    try:
-        with pytest.raises(PermissionError):
-            file.unlink()
-        yield
-    finally:
-        folder.chmod(mode)
-
-
 def check_machine_names_refused_pattern_removal(root, command, prefix):
     pattern_specimen(root)
     project = edi.Project.load(root)
@@ -340,20 +318,26 @@ def check_machine_names_refused_pattern_removal(root, command, prefix):
     identity = 'experiments/scan/negative-01.xye'
     alter_pattern_input(root, 'signed-first')
     remove_result_point(root, identity)
-    register_pattern_checkpoint(root, (first, second), stage='signed-first')
-    with deny_pattern_removal(first):
-        result = command(
-            'fit', '--report', 'machine', '--verbosity', 'full', project=root, prefix=prefix
-        )
+    # Obstruct only the old pattern path. Both CLI routes can still copy their
+    # writable project to staging and reach the pattern writer.
+    first.unlink()
+    first.mkdir()
+    witness = first / 'earlier.csv'
+    witness.write_bytes(original)
+    with pytest.raises(OSError, match=re.escape(first.name)):
+        first.rmdir()
+    register_pattern_checkpoint(root, (witness, second), stage='signed-first')
+    result = command(
+        'fit', '--report', 'machine', '--verbosity', 'full', project=root, prefix=prefix
+    )
     fields = dict(line.split('=', 1) for line in result.stdout.splitlines() if '=' in line)
     assert fields.get('status') == 'not_physical', 'The resumed scan reports the actual signed fit'
     problem = fields.get('x-edi.patterns_problem', '')
     assert first.name in problem and 'could not be removed' in problem, (
         'The machine record names the earlier CSV and the removal refusal'
     )
-    assert first.read_bytes() == original and second.read_bytes() == retained, (
-        'The earlier CSV and the CSV of the other point both survive the real removal refusal'
-    )
+    assert witness.read_bytes() == original, 'The refused path preserves its earlier CSV bytes'
+    assert second.read_bytes() == retained, 'The other fitted point keeps its own earlier CSV'
 
 
 def notes_only_scan(root, *, missing=False, keep_rows=False):
@@ -730,7 +714,7 @@ def test_cli_reports_fit_completion_and_reopen(tmp_path):
 
     for label, prefix in [('module', module), ('standalone', standalone_command())]:
         check_machine_names_refused_pattern_removal(
-            tmp_path / 'pattern-refusal' / label / 'signed-patterns-off', command, prefix
+            tmp_path / 'pattern-refusal' / f'signed-patterns-off-{label}', command, prefix
         )
 
 
