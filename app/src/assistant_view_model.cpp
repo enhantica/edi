@@ -17977,6 +17977,29 @@ struct AssistantViewModel::State {
         } else error = input_refusal(QObject::tr("Approve the current project information to start a new conversation."));
         notify();
     }
+    void queue_message(const QString& text, const std::shared_ptr<const DisclosureScope>& disclosure, bool* accountWaiting) {
+        // A message sent while a fit or another app action runs waits for it (edi #147). The consent path
+        // keeps its own draft and resends it; an ordinary Send joins the queue, sent once the action settles.
+        if (accountWaiting) { *accountWaiting = true; return; }
+        if (queue_delivering) return; // the queued message stays first in line
+        if (queued_messages.size() >= queued_message_limit) {
+            error = input_refusal(QObject::tr("Too many messages are waiting for the running action. Your draft is kept."));
+            notify(); return;
+        }
+        if (queued_serial == UINT64_MAX) throw std::length_error("Queued message capacity is exhausted");
+        // Its own attachments are the pending files that no earlier waiting message already holds.
+        QSet<QString> held;
+        for (const auto& waiting : queued_messages) for (const auto& file : waiting.files) held.insert(file);
+        QStringList files;
+        for (const auto& file : pending_file_ids()) if (!held.contains(file)) files.append(file);
+        if (text.trimmed().isEmpty() && files.isEmpty()) {
+            error = input_refusal(QObject::tr("These files already go with a waiting message. Your draft is kept."));
+            notify(); return;
+        }
+        queued_messages.append({QStringLiteral("queued-%1").arg(++queued_serial), text, generic_thread, generation, files, disclosure});
+        emit owner.queuedMessagesChanged();
+        notify();
+    }
     QString generic_send(const QString& text, FileProjection& projection, bool* accountWaiting=nullptr) {
         if(!message_input_ready(text,projection))return {};
         if(!send_ready(accountWaiting))return {};
@@ -18014,27 +18037,8 @@ struct AssistantViewModel::State {
 
         const auto context = QString::fromUtf8(contextBytes);
         if (action_running()) {
-            // A message sent while a fit or another app action runs waits for it (edi #147). The consent path
-            // keeps its own draft and resends it; an ordinary Send joins the queue, sent once the action settles.
-            if (accountWaiting) { *accountWaiting = true; return {}; }
-            if (queue_delivering) return {}; // the queued message stays first in line
-            if (queued_messages.size() >= queued_message_limit) {
-                error = input_refusal(QObject::tr("Too many messages are waiting for the running action. Your draft is kept."));
-                notify(); return {};
-            }
-            if (queued_serial == UINT64_MAX) throw std::length_error("Queued message capacity is exhausted");
-            // Its own attachments are the pending files that no earlier waiting message already holds.
-            QSet<QString> held;
-            for (const auto& waiting : queued_messages) for (const auto& file : waiting.files) held.insert(file);
-            QStringList files;
-            for (const auto& file : pending_file_ids()) if (!held.contains(file)) files.append(file);
-            if (text.trimmed().isEmpty() && files.isEmpty()) {
-                error = input_refusal(QObject::tr("These files already go with a waiting message. Your draft is kept."));
-                notify(); return {};
-            }
-            queued_messages.append({QStringLiteral("queued-%1").arg(++queued_serial), text, generic_thread, generation, files, disclosure});
-            emit owner.queuedMessagesChanged();
-            notify(); return {};
+            queue_message(text,disclosure,accountWaiting);
+            return {};
         }
         const bool steering = generic_busy;
         work_begin();
