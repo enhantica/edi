@@ -261,21 +261,24 @@ bool editableBoxCenter(const QQuickItem& item, QPointF& center) {
     center = box.center();
     return true;
 }
+// The centre of the part of a text editor that the window and the items around it leave visible.
+bool exposedTextCenter(QQuickItem& item, const QQuickWindow& window, QPointF& center) {
+    // A multiline editor can grow beyond its unchanged ScrollView. Its
+    // actual clipped editor area remains the genuine pointer target.
+    auto exposed=item.mapRectToScene(QRectF(0,0,item.width(),item.height()));
+    exposed=exposed.intersected(QRectF(0,0,window.width(),window.height()));
+    for(auto* ancestor=&item;ancestor;ancestor=ancestor->parentItem())
+        if(ancestor->clip())exposed=exposed.intersected(ancestor->mapRectToScene(ancestor->clipRect()));
+    if(exposed.isEmpty())return false;
+    center=item.mapFromScene(exposed.center());
+    return true;
+}
 } // namespace
 bool AssistantWidgetInput::visibleCenter(QQuickItem& item, QPointF& center, bool scrollGutter, bool allowDisabledTarget) const {
     if (!window_ || item.window() != window_ || !window_->isVisible() || item.width() <= 0 || item.height() <= 0) return false;
     QPointF localCenter(scrollGutter ? std::min(1.0, item.width() / 2) : item.width() / 2, item.height() / 2);
     if (!scrollGutter && item.inherits("QQuickTextField") && !editableBoxCenter(item, localCenter)) return false;
-    if(item.inherits("QQuickTextEdit")) {
-        // A multiline editor can grow beyond its unchanged ScrollView. Its
-        // actual clipped editor area remains the genuine pointer target.
-        auto exposed=item.mapRectToScene(QRectF(0,0,item.width(),item.height()));
-        exposed=exposed.intersected(QRectF(0,0,window_->width(),window_->height()));
-        for(auto* ancestor=&item;ancestor;ancestor=ancestor->parentItem())
-            if(ancestor->clip())exposed=exposed.intersected(ancestor->mapRectToScene(ancestor->clipRect()));
-        if(exposed.isEmpty())return false;
-        localCenter=item.mapFromScene(exposed.center());
-    }
+    if(item.inherits("QQuickTextEdit") && !exposedTextCenter(item, *window_, localCenter)) return false;
     center = item.mapToScene(localCenter);
     if (!std::isfinite(center.x()) || !std::isfinite(center.y()) || !QRectF(0, 0, window_->width(), window_->height()).contains(center)) return false;
     for (auto* ancestor = &item; ancestor; ancestor = ancestor->parentItem()) {
