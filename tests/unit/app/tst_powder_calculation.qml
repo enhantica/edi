@@ -895,14 +895,36 @@ TestCase {
         verify(Number(Session.project.fit.iterations) <= 50, "The magnetic fit stops within the owner's iteration bound");
         const outcome = Ui.control(Probe, app, "statusBar.fit.outcome");
         verify(outcome, "The fit outcome is visible in the actual status bar");
-        verify(Session.save(), "The delivered fit saves its recorded stopping rule");
-        const saved = SettingsProof.text(copy, analysis);
         const rule = /^(_fit_result\.stopping_rule[ \t]+)(\S+)/m;
         // Crysta ADR-0138 §7 records convergence for this held-asymmetry CoSiO input.
-        compare(saved.match(rule)?.[2], "chi_square_change", "The held-asymmetry fit records its documented convergence rule");
         tryCompare(outcome, "valueText", "Success", 2000, "The converged fit displays its successful outcome");
+        const project = Session.project;
+        tryVerify(() => project.readyForEdit(), 10000, "The converged result finishes publication before Save");
+        const beforeSave = SettingsProof.text(copy, analysis);
+        verify(!rule.test(beforeSave), "The authored analysis has no stopping rule before the fit is saved");
+        let requested = false;
+        tryVerify(() => {
+            if (requested)
+                return true;
+            requested = Session.save();
+            if (requested)
+                return true;
+            const refusal = Session.lastError;
+            if (/while a fit is being finished|still being published/i.test(refusal))
+                return false;
+            verify(!refusal, "Saving the converged fit is refused: " + refusal);
+            requested = true; // A deferred Save has no refusal and is checked on disk below.
+            return true;
+        }, 10000, "Save accepts the converged fit after its publication");
+        let saved;
+        tryVerify(() => {
+            saved = SettingsProof.text(copy, analysis);
+            return !!saved && saved !== beforeSave && !project.saving;
+        }, 10000, "The ordinary Save writes the newly delivered fit to disk");
+        compare(saved.match(rule)?.[2], "chi_square_change", "The held-asymmetry fit records its documented convergence rule");
 
         Session.closeProject();
+        // The separate readback control authors the best-state record directly.
         verify(SettingsProof.write(copy, analysis, saved.replace(rule, "$1best_state")),
                "The disposable saved record exercises the distinct best-state stopping rule");
         verify(Session.openProject(copy), "The application opens the saved best-state control");
