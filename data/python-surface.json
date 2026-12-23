@@ -4615,6 +4615,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "calculated_not_physical": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "component_intensities_magnetic": {
      "need": {
       "by": "deviation",
@@ -4720,6 +4729,15 @@
      "need": {
       "by": "counterpart",
       "ref": "PdDataBase.calc_status",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "calculated_not_physical": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
       "verdict": "keep"
      },
      "reason": "C",
@@ -5084,6 +5102,15 @@
      "need": {
       "by": "counterpart",
       "ref": "PdDataBase.calc_status",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "calculated_not_physical": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
       "verdict": "keep"
      },
      "reason": "C",
@@ -10227,6 +10254,7 @@
    "members": [
     "axis",
     "calc_status",
+    "calculated_not_physical",
     "component_intensities_magnetic",
     "component_intensities_net",
     "component_intensities_nuclear",
@@ -10244,6 +10272,7 @@
    "members": [
     "axis",
     "calc_status",
+    "calculated_not_physical",
     "component_intensities_magnetic",
     "component_intensities_net",
     "component_intensities_nuclear",
@@ -10294,6 +10323,7 @@
    "members": [
     "axis",
     "calc_status",
+    "calculated_not_physical",
     "component_intensities_magnetic",
     "component_intensities_net",
     "component_intensities_nuclear",
