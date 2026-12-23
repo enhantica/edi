@@ -442,6 +442,7 @@ fit.results.evolution	Show evolution		chart-line
 fit.results.header.metric	Metric		
 fit.results.header.value	Value		
 fit_parameter	Fit start values		history
+fit_parameter.fitted	Fitted		
 fit_parameter.id	Parameter		
 fit_parameter.start_tied	Start tied		
 fit_parameter.start_uncertainty	Start error		

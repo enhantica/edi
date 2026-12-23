@@ -16,6 +16,7 @@ from tests.fixtures.constraint_expressions.ncaf_follower_bytes import historical
 from tests.fixtures.cwl_family.historical import current_tokens
 from tests.fixtures.loop_parameter_ids.historical_bytes import (
     current_fit_state_bytes,
+    historical_fit_membership,
     old_fit_state_bytes,
     without_nonjoint_weights,
 )
@@ -227,7 +228,9 @@ def comparison_records(name, previous, emitted, source):
             ),
         )
         if name == 'analysis/analysis.edi':
-            b = old_fit_state_bytes(a, historical_fit_profile(b), source)
+            b = old_fit_state_bytes(
+                a, historical_fit_membership(historical_fit_profile(b)), source
+            )
             expected = current_analysis_order(a)
             if b == expected:
                 return expected, b

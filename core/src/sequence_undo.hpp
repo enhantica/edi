@@ -59,7 +59,8 @@ std::optional<RelationsUndo> sequence_undo(Project& live, Project& target, const
         if (!entry.parameter || to == wanted.end()) continue;
         auto fields = owned(entry);
         fields.value = fields.value && entry.parameter->value.get() != to->second->value.get();
-        fields.uncertainty = fields.uncertainty && entry.parameter->uncertainty.get() != to->second->uncertainty.get();
+        fields.uncertainty = fields.uncertainty && (!same_su(entry.parameter->uncertainty.get(), to->second->uncertainty.get()) ||
+                                                    entry.parameter->fitted.get() != to->second->fitted.get());
         if (!fields.value && !fields.uncertainty) continue;
         back.emplace(entry.parameter, Back{to->second, fields});
         moved = moved || entry.parameter->dependence == Dependence::Independent;
@@ -86,7 +87,9 @@ std::optional<RelationsUndo> sequence_undo(Project& live, Project& target, const
     for (auto& state : undo.parameters) {
         const Back& to = named.at(state.unique_name);
         if (to.fields.value) state.value = to.to->value.get();
-        if (to.fields.uncertainty) state.uncertainty = to.to->uncertainty.get();
+        if (!to.fields.uncertainty) continue;
+        state.uncertainty = to.to->uncertainty.get();
+        state.fitted = to.to->fitted.get();
     }
     return undo;
 }

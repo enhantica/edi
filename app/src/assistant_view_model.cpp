@@ -11547,12 +11547,12 @@ struct AssistantViewModel::State {
     // 2 its Free flag.
     static bool visible_same_field(const edi::RelationsUndo::ParameterState& a, const edi::RelationsUndo::ParameterState& b, int field) {
         if (field == 0) return a.value == b.value && a.placeholder == b.placeholder;
-        if (field == 1) return a.uncertainty == b.uncertainty;
+        if (field == 1) return edi::same_su(a.uncertainty, b.uncertainty) && a.fitted == b.fitted;
         return a.free == b.free;
     }
     static void visible_copy_field(edi::RelationsUndo::ParameterState& to, const edi::RelationsUndo::ParameterState& from, int field) {
         if (field == 0) { to.value = from.value; to.placeholder = from.placeholder; }
-        else if (field == 1) to.uncertainty = from.uncertainty;
+        else if (field == 1) { to.uncertainty = from.uncertainty; to.fitted = from.fitted; }
         else to.free = from.free;
     }
     template <class Rows, class Id>

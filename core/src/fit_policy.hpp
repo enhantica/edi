@@ -15,6 +15,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -65,6 +66,11 @@ struct RefinedValue {
 
 // Write the refined value/esd back onto the edi model Parameters (every label already resolved).
 void write_back(const std::vector<RefinedValue>& refined);
+
+// The one place that says which parameters the last fit refined (`Parameter::fitted`, ADR-0124): exactly those whose
+// values and uncertainties the published result holds. It runs last in every path that publishes a fit; copies, Undo
+// and files only carry the flag.
+void publish_fitted(Project& project, const std::set<const Parameter*>& population);
 
 // Whether the experiment's pattern takes the structure: an enabled link names it, or leaves the lone one unnamed.
 bool takes_structure(const Project& project, const ExperimentBase& experiment, const std::string& name);

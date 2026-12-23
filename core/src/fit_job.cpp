@@ -56,6 +56,7 @@ FitInputs inputs_of(Project& project) {
         inputs.identities.push_back(parameter->free.written());
         inputs.identities.push_back(parameter->start_value.written());
         inputs.identities.push_back(parameter->start_uncertainty.written());
+        inputs.identities.push_back(parameter->fitted.written());
     }
     std::ostringstream settings;
     settings.imbue(std::locale::classic());
@@ -1064,10 +1065,11 @@ SequenceFields still_owned(const Parameter& live, const SequenceWrites& own) {
     return {dependent || live.value.written() == own.value, dependent || live.uncertainty.written() == own.uncertainty};
 }
 
-// The values and uncertainties of `from` onto the live project, field by field: what a shown stage puts there, and
-// what one that is not adopted takes back. Only a field still the sequence's is written, and it stays the sequence's;
-// one written by anyone else since keeps what it holds, and what a relation calculates from such a value follows it,
-// the relations `leaving` with the sequence aside. A row added or removed by someone else stays so; the rest go on.
+// The values and uncertainties of `from`, these with their fitted marks, onto the live project, field by field: what
+// a shown stage puts there, and what one that is not adopted takes back. Only a field still the sequence's is written,
+// and it stays the sequence's; one written by anyone else since keeps what it holds, and what a relation calculates
+// from such a value follows it, the relations `leaving` with the sequence aside. A row added or removed by someone else
+// stays so; the rest go on.
 void write_sequence_values(Project& live, Project& from, std::map<std::string, SequenceWrites>& own,
                            const std::set<std::string>& leaving) {
     const std::vector<ParameterEntry> targets = parameter_entries(live);
@@ -1095,7 +1097,8 @@ void write_sequence_values(Project& live, Project& from, std::map<std::string, S
             held->second.value = target.value.written();
         }
         if (fields.uncertainty) {
-            if (target.uncertainty.get() != source.uncertainty.get()) target.uncertainty = source.uncertainty.get();
+            if (!same_su(target.uncertainty.get(), source.uncertainty.get())) target.uncertainty = source.uncertainty.get();
+            if (target.fitted.get() != source.fitted.get()) target.fitted = source.fitted.get();
             held->second.uncertainty = target.uncertainty.written();
         }
     }
@@ -1192,7 +1195,8 @@ bool same_fit_values(Project& a, Project& b) {
     for (std::size_t i = 0; i < left.size(); ++i) {
         const Parameter& x = *left[i];
         const Parameter& y = *right[i];
-        if (x.value.get() != y.value.get() || x.uncertainty.get() != y.uncertainty.get() || x.free.get() != y.free.get() ||
+        if (x.value.get() != y.value.get() || !same_su(x.uncertainty.get(), y.uncertainty.get()) ||
+            x.fitted.get() != y.fitted.get() || x.free.get() != y.free.get() ||
             x.start_value.get() != y.start_value.get() || x.start_uncertainty.get() != y.start_uncertainty.get())
             return false;
     }

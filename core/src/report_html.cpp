@@ -607,7 +607,8 @@ public:
                         category(category_part, 3);
                     }
                 }
-                fitted_parameters();
+                // No fitted values to list where the fit produced none (a refused scan dataset).
+                if (model_.fitted) fitted_parameters();
                 break;
             case ReportViewKind::Correlations:
                 heading(3, "", category_label("fit_parameter_correlation"));
@@ -824,8 +825,10 @@ private:
             return parameter.free && parameter.su_cell == kUndefinedSu;
         });
         if (undefined) {
+            const bool rank = std::any_of(model_.parameters.begin(), model_.parameters.end(),
+                                          [](const auto& parameter) { return parameter.free && parameter.su_rank; });
             out_ += "<li><span class=\"term\">" + std::string(kUndefinedSu) + "</span>" + std::string(kUndefinedSuNote) +
-                    "</li>\n";
+                    (rank ? "; " + std::string(kRankSuNote) : std::string()) + "</li>\n";
         }
         const bool flagged = std::any_of(model_.parameters.begin(), model_.parameters.end(), [](const auto& parameter) {
             return parameter.free && (parameter.su_poor || !parameter.su_partner.empty());

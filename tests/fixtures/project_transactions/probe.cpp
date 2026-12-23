@@ -14,10 +14,12 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMap>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlExpression>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QThread>
@@ -28,6 +30,7 @@
 #include <atomic>
 #include <bit>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstdint>
 #include <filesystem>
@@ -60,6 +63,7 @@
 #include "crysta/background_estimate.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/pattern_export.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/scan.hpp"
 #include "experiment_view_model.hpp"
@@ -2087,6 +2091,8 @@ bool boundary_download(const QByteArray& bytes, const QString&, std::function<vo
 #include "public_save_contract.hpp"
 #include "untitled_recovery.hpp"
 #include "desktop_recovery.hpp"
+#include "scan_history.hpp"
+#include "scan_projection.hpp"
 #include "shown_fit_recovery.hpp"
 // clang-format on
 
@@ -2120,6 +2126,16 @@ int main(int argc, char** argv) {
         QJsonArray rows;
         if (group == "untitled-recovery")
             rows.append(untitledRecovery());
+        else if (group.startsWith("standalone-scan-history/"))
+            rows.append(standaloneScanHistory(source));
+        else if (group.startsWith("scan-projection-refresh/"))
+            rows.append(heldScanEdit(source));
+        else if (group.startsWith("scan-live-iterate/"))
+            rows.append(liveIterateCells(source, group.endsWith("/followed")));
+        else if (group.startsWith("scan-projection-rank/"))
+            rows.append(foreignRankProjection(source, group.section('/', 1)));
+        else if (group.startsWith("scan-pending-history/"))
+            rows.append(pendingScanHistory(source, group.section('/', 1)));
         else if (group.startsWith("shown-fit-recovery/"))
             rows.append(shownFitRecovery(source, group.endsWith("/browser")));
         else if (group.startsWith("tutorial/"))

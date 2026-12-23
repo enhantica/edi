@@ -621,6 +621,66 @@ private slots:
     }
     // A plain Fit pressed while a shown standard fit is open between its stages is the user's, not the sequence's: it
     // is refused, no stage runs, and the sequence stays the assistant's to go on with or close.
+    // A stage shows which parameters its fit varied, and Stop puts back the marks the last fit left, with their s.u.
+    void stoppedStageLeavesTheFittedMarks_data() {
+        QTest::addColumn<bool>("final");
+        QTest::newRow("after a stage") << false;
+        QTest::newRow("before the final result") << true;
+    }
+    void stoppedStageLeavesTheFittedMarks() {
+        QFETCH(const bool, final);
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        project.path = directory.path().toStdString();
+        project.metadata.path = project.path;
+        edi::Parameter& scale = project.experiment().linked_structure().scale;
+        edi::FitSequenceOptions options;
+        for (edi::NamedSlot& slot : edi::named_slots(project)) {
+            slot.parameter->free = false;
+            slot.parameter->fitted = false;
+            slot.parameter->uncertainty = std::nullopt;
+            if (slot.parameter == &scale) options.subset.push_back(slot.unique_name);
+        }
+        QCOMPARE(options.subset.size(), std::size_t{1});
+        scale.value = scale.value.get() * 1.2;
+        // The last fit varied a background point only.
+        project.experiment().background[0]->intensity.fitted = true;
+        project.experiment().background[0]->intensity.uncertainty = 0.5;
+        auto model = std::make_unique<ProjectViewModel>(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 60000);
+        using Mark = std::tuple<std::string, double, std::optional<double>, bool>;
+        const auto marks = [&] {
+            std::vector<Mark> out;
+            for (const edi::NamedParameter& each : edi::named_parameters(model->project()))
+                out.emplace_back(each.unique_name, each.parameter->value.get(), each.parameter->uncertainty.get(),
+                                 each.parameter->fitted.get());
+            return out;
+        };
+        const auto before = marks();
+        auto* fit = model->fit();
+        const auto attempt = fit->beginAttempt();
+        QVERIFY(fit->beginStagedSequence(options, attempt, [](const std::vector<edi::FitSequenceStageOutcome>&) {}));
+        QVERIFY(fit->startStagedFit(attempt));
+        QTRY_VERIFY_WITH_TIMEOUT(!fit->running(), 120000);
+        const auto& live = model->project().experiment();
+        QVERIFY(live.linked_structure().scale.fitted.get() && live.linked_structure().scale.uncertainty.get());
+        QVERIFY(!live.background[0]->intensity.fitted.get());
+        if (final) {
+            while (!fit->stagedSequenceFinished()) {
+                QVERIFY(fit->startStagedFit(attempt));
+                QTRY_VERIFY_WITH_TIMEOUT(!fit->running(), 120000);
+            }
+            bool done = false;
+            fit->finishStagedSequence([&](const edi::FitReport&, bool) { done = true; }, attempt, {}, false);
+            fit->cancel();
+            QTRY_VERIFY_WITH_TIMEOUT(done && !fit->running(), 120000);
+        } else {
+            QVERIFY(fit->abandonStagedSequence());
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 60000);
+        QVERIFY(marks() == before);
+    }
     void plainFitDoesNotRunAStagedStage() {
         QTemporaryDir copy;
         QVERIFY(!lbcoCopy(copy).isEmpty());
@@ -2833,7 +2893,7 @@ private slots:
                                  60000);
         QVERIFY(project.structure_texts_made_off_gui_ > before);
     }
-    // A fit that leaves free parameters without an s.u. shows "undefined" for each, as the s.u. column and the popup read
+    // A fit that leaves free parameters without an s.u. shows "undetermined" for each, as the s.u. column and the popup read
     // it, and its results name them, saying the data cannot separate them and one should be fixed (decision
     // 2026-12-11). cosio-d20 with Gs freed beside U and W: Gs sec² = Gs + Gs tan², so the three have no s.u.
     void aFitWithoutSomeUncertaintiesNamesThem() {
@@ -2875,7 +2935,7 @@ private slots:
                 for (const auto& name : project.project().fit_result.undefined_su_names) listed += QString::fromStdString(name) + u' ';
                 QVERIFY2(item->suUndefined(), qPrintable(QStringLiteral("%1: s.u. %2, listed: %3").arg(QString::fromStdString(slot.unique_name),
                                                                                                        su ? QString::number(*su) : QStringLiteral("none"), listed)));
-                QCOMPARE(item->fileSu(), QStringLiteral("undefined"));
+                QCOMPARE(item->fileSu(), QStringLiteral("undetermined"));
             }
         }
         QCOMPARE(undefined.size(), 3);
