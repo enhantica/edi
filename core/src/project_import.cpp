@@ -39,6 +39,7 @@
 #include "jana_project.hpp"
 #include "maud_objects.hpp"
 #include "topas_project.hpp"
+#include "joined_text.hpp"
 
 namespace edi {
 namespace fs = std::filesystem;
@@ -342,7 +343,7 @@ void finish_imported_project(Project& project, const ProjectImporter& importer, 
 
 std::optional<SpaceGroupSettingName> space_group_with_setting(const std::string& symbol) {
     const auto colon = symbol.find(':');
-    const auto setting = space_group_setting_for_name(symbol.substr(0, colon));
+    auto setting = space_group_setting_for_name(symbol.substr(0, colon));
     if (!setting || colon == std::string::npos) return setting;
     return space_group_setting_for_code(setting->it_number, lowercase(symbol.substr(colon + 1)));
 }
@@ -496,7 +497,8 @@ void add_volume_scale_relations(Project& project, const std::string& id, const s
             Structure& own = structure_of(members[k].structure);
             const double c = members[k].scale->value.get() / s0 * std::pow(cell_volume(own) / v0, power);
             relate(members[k].scale, members[k].path,
-                   relation_number(c) + " * " + leader + " * (" + V0 + " / " + volume(own, members[k].path) + ")**" + p);
+                   detail::joined({relation_number(c), " * ", leader, " * (", V0, " / ", volume(own, members[k].path),
+                       ")**", p}));
         }
         return;
     }

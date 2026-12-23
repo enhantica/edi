@@ -575,7 +575,9 @@ struct Whole final : PartState<Owner> {
                     ((std::get<I>(live) = std::move(std::get<I>(held))), ...);
                 }(std::make_index_sequence<std::tuple_size_v<Held>>());
             }
-            if constexpr (S == Section::FitRecord) into->fit_result.correlations = std::move(*correlations);
+            if constexpr (S == Section::FitRecord) {
+                if (correlations) into->fit_result.correlations = std::move(*correlations);
+            }
             if constexpr (S == Section::Data) {
                 into->refln.clear();
                 into->computed_source.reset();
@@ -1678,6 +1680,7 @@ std::size_t stack_bytes(const std::vector<const History::Step*>& steps) {
 
 std::size_t History::bytes() const {
     std::vector<const Step*> all;
+    all.reserve(undo_.size() + redo_.size());
     for (const Step& step : undo_) all.push_back(&step);
     for (const Step& step : redo_) all.push_back(&step);
     if (trial_) {

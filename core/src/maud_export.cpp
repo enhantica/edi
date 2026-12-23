@@ -23,6 +23,7 @@
 #include "fullprof_project_io.hpp"
 #include "maud_laws.hpp"
 #include "program_export.hpp"
+#include "joined_text.hpp"
 
 namespace edi {
 namespace {
@@ -255,7 +256,8 @@ Delft delft(const BraggPdExperiment& experiment, const Structure& structure, std
         for (const auto& [model, kind] : {std::pair{row->size_model.value(), "size"},
                                           std::pair{row->strain_model.value(), "strain"}}) {
             if (model != "none" && model != "isotropic") {
-                unsupported(name + "anisotropic " + kind + " broadening (" + model + ") is not written to MAUD");
+                unsupported(detail::joined({name, "anisotropic ", kind, " broadening (", model,
+                    ") is not written to MAUD"}));
             }
         }
     }
@@ -421,17 +423,19 @@ std::string phase_text(const BraggPdExperiment& experiment, const Structure& str
     const double b = 8 * std::numbers::pi * std::numbers::pi;
     for (const auto& site : structure.atom_sites) {
         const std::string label = site->id.value();
-        const std::string where = name + " " + label;
+        const std::string where = detail::joined({name, " ", label});
         const std::string kind = site->adp_type.value();
         if (kind == "Uani" || kind == "Bani") {
-            unsupported(name + ": " + label + ": anisotropic displacements (Uij) are not written to MAUD");
+            unsupported(detail::joined({name, ": ", label,
+                ": anisotropic displacements (Uij) are not written to MAUD"}));
         }
         if (kind != "Uiso" && kind != "Biso") {
-            unsupported(name + ": " + label + ": displacement type " + kind + " is not written to MAUD");
+            unsupported(detail::joined({name, ": ", label, ": displacement type ", kind, " is not written to MAUD"}));
         }
         const std::string symbol = site->type_symbol.value();
         if (symbol.empty() || symbol.find_first_of(" \t'\"") != std::string::npos) {
-            unsupported(name + ": " + label + ": the atom type '" + symbol + "' cannot be written to MAUD");
+            unsupported(detail::joined({name, ": ", label, ": the atom type '", symbol,
+                "' cannot be written to MAUD"}));
         }
         // The site names its one scatterer, as MAUD reads it, with MAUD's own spelling of the ion (AtomSite).
         std::string inside = "_atom_site_label " + quoted(label) + "\n_atom_site_type_symbol " + symbol + "\n";
@@ -473,6 +477,7 @@ Analysis build(Project& project, program_export::Notes& notes) {
     }
     const auto& experiment = *project.experiments.front();
     const auto name = experiment.name.value() + ": ";
+    if (!experiment.data) unsupported(name + "it has no measured pattern");
     const auto& data = *experiment.data;
     const auto& x = data.axis();
     const auto& y = data.intensity_meas.get();
@@ -509,6 +514,7 @@ Analysis build(Project& project, program_export::Notes& notes) {
     set += "_riet_par_background_interpolated false\n";
     set += "_pd_proc_2theta_range_min 0\n_pd_proc_2theta_range_max 0\n\n";
     std::vector<std::string> terms;
+    terms.reserve(bkg.power.size());
     for (const double a : bkg.power) terms.push_back(number(a) + (bkg.free ? "(0)" : ""));
     set += loop("_riet_par_background_pol", terms);
     int region_count = 0;

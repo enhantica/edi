@@ -107,7 +107,7 @@ std::vector<std::shared_ptr<RecoveryEntry>> RecoveryEntry::claimLeft() {
     if (!fs::is_directory(base, ec)) return left;
     std::vector<fs::path> locks, gone;
     for (const auto& item : fs::directory_iterator(base, ec)) {
-        const fs::path path = item.path();
+        const fs::path& path = item.path();
         if (path.extension() == ".gone") gone.push_back(path);  // a deletion a stop left part way
         else if (path.extension() == ".lock") locks.push_back(path);
     }

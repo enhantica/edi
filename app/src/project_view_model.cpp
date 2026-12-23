@@ -6903,7 +6903,8 @@ bool ProjectViewModel::publishPlan(const LoadPlan& plan, const LoadNotes& notes)
     for (std::size_t i = 0; i < plan.produced.size() && plan.produced[i] < plan.next->experiments.size(); ++i) {
         const edi::BraggPdExperiment& loaded = *plan.next->experiments[plan.produced[i]];
         if (plan.places) {
-            if (i < plan.places->size() && (*plan.places)[i]) noteDataPlace(loaded, *(*plan.places)[i]);
+            if (i >= plan.places->size()) continue;
+            if (const auto& place = (*plan.places)[i]) noteDataPlace(loaded, *place);
         } else if (i < plan.rereads.size() && plan.rereads[i] && !plan.files.empty()) {
             if (auto place = checkedPlace(loaded, plan.files[std::min(i, plan.files.size() - 1)], plan.rereads[i]))
                 noteDataPlace(loaded, std::move(*place));
@@ -10481,13 +10482,14 @@ void ProjectViewModel::noteShownBeforeEdit() {
 
 edi::Project ProjectViewModel::promotedTemplate() {
     // Only what the edit changed at the shown dataset goes to the template: the rest there is the dataset's.
-    edi::Project promoted = *scan_template_;
+    edi::Project& kept_template = scan_template_ ? *scan_template_ : *project_;
+    edi::Project promoted = kept_template;
     if (!shown_before_edit_) return promoted;
     const ShownBeforeEdit& was = *shown_before_edit_;
     edi::restore_slots(promoted, edi::changed_slots(was.parts, edi::capture(*project_, edi::Footprint::document())),
                        edi::Side::After, edi::link_folder(*project_));
     std::map<std::string, const edi::Parameter*> kept;
-    for (const edi::NamedSlot& slot : edi::named_slots(*scan_template_)) kept.emplace(slot.unique_name, slot.parameter);
+    for (const edi::NamedSlot& slot : edi::named_slots(kept_template)) kept.emplace(slot.unique_name, slot.parameter);
     std::map<std::string, std::size_t> named;
     for (std::size_t at = 0; at < was.rows.size(); ++at) named.emplace(was.rows[at].name, at);
     // Each parameter now, and the one it was: the same object, else the one of its name, else the one at its place with
@@ -10534,10 +10536,10 @@ edi::Project ProjectViewModel::promotedTemplate() {
         }
     }
     // Every experiment keeps the template's own file: a series point showed one file of each.
-    const std::size_t count = std::min(promoted.experiments.size(), scan_template_->experiments.size());
+    const std::size_t count = std::min(promoted.experiments.size(), kept_template.experiments.size());
     for (std::size_t at = 0; at < count; ++at) {
-        promoted.experiments[at]->data = scan_template_->experiments[at]->data;
-        promoted.experiments[at]->calculation_only = scan_template_->experiments[at]->calculation_only;
+        promoted.experiments[at]->data = kept_template.experiments[at]->data;
+        promoted.experiments[at]->calculation_only = kept_template.experiments[at]->calculation_only;
     }
     return promoted;
 }
@@ -10723,7 +10725,7 @@ void ProjectViewModel::checkRunFiles() {
 std::optional<bool> ProjectViewModel::runWroteFiles() const {
     QByteArray now;
     if (!scan_session_->noteFiles(*project_, now).isEmpty()) return std::nullopt;
-    return now != *run_note_;
+    return run_note_.has_value() && now != *run_note_;
 }
 
 void ProjectViewModel::holdUnreadRun(const ScanSession::Run& provenance) {
@@ -11576,8 +11578,7 @@ ProjectViewModel::OneWayAsk ProjectViewModel::replacingAsk(ExperimentViewModel* 
 void ProjectViewModel::askReplacing(ExperimentViewModel* experiment, const QJSValue& proceed) {
     replacing_agreed_.reset();
     const auto go = [proceed] {
-        QJSValue call = proceed;
-        if (call.isCallable()) (void)call.call();
+        if (proceed.isCallable()) (void)proceed.call();
     };
     if (!losesData(experiment)) return go();
     OneWayAsk ask = replacingAsk(experiment, {});
@@ -12757,7 +12758,8 @@ void ProjectViewModel::noteFitStart() {
 QString ProjectViewModel::adoptFit(bool staged, bool accepted) {
     template_refitted_ = false;
     if (!fit_start_) return {};
-    const edi::Capture start = *std::exchange(fit_start_, std::nullopt);
+    const edi::Capture start = std::move(*fit_start_);
+    fit_start_.reset();
     const auto shown = std::exchange(fit_shown_start_, std::nullopt);
     const auto held = std::exchange(fit_template_before_, std::nullopt);
     edi::History::Step step;
@@ -12863,7 +12865,7 @@ void ProjectViewModel::applyUnappliedFit() {
         if (!retired_ && record_unsettled_.isEmpty()) emit unappliedFitChanged();  // asked again, with the reason
         return;
     }
-    const bool accepted = unapplied_->accepted;
+    const bool accepted = unapplied_ && unapplied_->accepted;
     unapplied_.reset();
     if (accepted) fit_->acceptProject();
     emit unappliedFitChanged();
@@ -13022,7 +13024,8 @@ bool ProjectViewModel::putTrialRecord(std::function<void()> again) {
 
 void ProjectViewModel::showTrialRecord() {
     if (!trial_opening_) return;
-    const TrialOpening opening = *std::exchange(trial_opening_, std::nullopt);
+    const TrialOpening opening = std::move(*trial_opening_);
+    trial_opening_.reset();
     if (!opening.run || !scan_) return;
     scan_session_->rememberRun(opening.run->run);
     dataset_rows_signature_.clear();
@@ -13042,6 +13045,7 @@ void ProjectViewModel::keepDescriptions(edi::Project& project, const edi::Projec
 }
 
 void ProjectViewModel::showRunRecord(const StepExtra& extra, edi::Side side) {
+    if (!extra.run) return;
     scan_session_->rememberRun((side == edi::Side::Before ? extra.run->before : extra.run->after).run);
     publishTemplate(true);
     if (!retired_) showScanResults();
@@ -13780,6 +13784,7 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
         };
         const auto again = [this, file, text, settled, tell] {
             const QPointer<ProjectViewModel> self(this);
+            // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): the analyzer takes this object for null; it is the one running
             const QString refusal = applyText(file, text);
             if (!self || retired_) return;
             if (text_asked_) {  // the data changed since and it asks anew, or its calculation is due
@@ -15009,7 +15014,8 @@ void ProjectViewModel::reverseRefusedEdit() {
         queueReversal(50);
         return;
     }
-    const EditCalculation edit = *std::exchange(refused_edit_, std::nullopt);
+    const EditCalculation edit = std::move(*refused_edit_);
+    refused_edit_.reset();
     reversing_ = true;
     const auto reversed = qScopeGuard([self] {
         if (!self) return;
