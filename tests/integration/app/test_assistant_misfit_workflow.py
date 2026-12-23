@@ -336,9 +336,7 @@ def test_assistant_scan_settlement_names_both_fits_and_unknown_metrics(tmp_path)
         assert outcome.get('values_of', '').endswith('negative-02.xye'), (
             'The native assistant separately names the terminal point owning its coefficients'
         )
-        assert 'rwp' in outcome and outcome['rwp'] is None, (
-            'The native assistant reports a null whole-series Rwp when it is unavailable'
-        )
+        assert 'rwp' not in outcome, 'The native assistant omits Rwp for a whole-series outcome'
     finally:
         actor.close()
 
