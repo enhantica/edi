@@ -17,7 +17,7 @@
 
 #include "assistant_process.hpp"
 
-class AssistantOutputReader final : public QObject {
+class AssistantOutputReader : public QObject {
     Q_OBJECT
 
     static QVariantMap runOne(edi_app::AssistantProcess& process, const QString& program,
