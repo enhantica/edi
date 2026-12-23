@@ -239,8 +239,8 @@ NativeCwlRecipe parse_native_cwl_recipe(const Object& recipe) {
     }
     return result;
 }
-NativeCwlCandidate prepare_native_cwl_project(const std::string& cif, const std::string& data,
-                                             const NativeCwlRecipe& recipe, const Object& mapped) {
+namespace {
+void check_native_cwl_inputs(const std::string& cif, const NativeCwlRecipe& recipe, const Object& mapped) {
     if ((cif.empty() && mapped.isEmpty()) || (!cif.empty() && !mapped.isEmpty()) || cif.size() > edi::assistant::SelectedFileLimits::file_bytes ||
         recipe.project_name.size() > Limits::id_bytes || recipe.experiment_name.size() > Limits::id_bytes ||
         recipe.peak_profile.size() > Limits::id_bytes)
@@ -251,6 +251,11 @@ NativeCwlCandidate prepare_native_cwl_project(const std::string& cif, const std:
     if (!std::isfinite(recipe.wavelength) || recipe.wavelength <= 0 || !std::isfinite(recipe.zero_offset) ||
         !std::isfinite(recipe.phase_scale) || recipe.phase_scale <= 0 || (!recipe.background.empty() && recipe.background.size() < 2))
         throw edi::IoError("Supply actual wavelength, zero, positive phase scale and line-segment background anchors");
+}
+}
+NativeCwlCandidate prepare_native_cwl_project(const std::string& cif, const std::string& data,
+                                             const NativeCwlRecipe& recipe, const Object& mapped) {
+    check_native_cwl_inputs(cif, recipe, mapped);
     NativeCwlCandidate candidate;
     candidate.project = edi::empty_project(recipe.project_name, recipe.description);
     // Existing classic-CIF/dot vocabulary reader owns space group/site/ADP and
