@@ -26,7 +26,6 @@
 #include "edi/safe_names.hpp"
 #include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
-#include "pattern_index.hpp"
 
 namespace edi {
 
@@ -600,180 +599,35 @@ void write_pattern_file(const std::string& root, const std::string& folder, cons
     }
 }
 
-FittedPatternFiles::FittedPatternFiles(const Project& scan, std::string root)
-    : root_(std::move(root)), entries_(std::make_unique<Entries>()) {
+FittedPatternFiles::FittedPatternFiles(const Project& scan, std::string root) : root_(std::move(root)) {
     const ScanDatasets listing = scan_datasets(scan);
     experiment_names_ = experiment_names(scan, listing);
+    names_ = pattern_file_names(listing.files, experiment_names_);
+    places_ = scan_places(listing);
     for (const auto& experiment : scan.experiments) {
         axes_.push_back(axis_name(*experiment));
         experiments_.push_back(experiment->name.value());
     }
+}
+
+void FittedPatternFiles::write(const std::string& name, const std::string& text) {
+    if (!problem_.empty()) return;  // a full or read-only disk is reported once, not tried again for every file
     try {
-        if (std::optional<Entries> entries = detail::read_pattern_index(root_)) {
-            *entries_ = std::move(*entries);
-            indexed_ = true;
-        }
+        write_pattern_file(root_, kPatternsFolder, name, text);
+        written_.insert(name);
     } catch (const std::exception& refusal) {
         problem_ = refusal.what();
-    }
-    name_datasets(listing);
-}
-
-FittedPatternFiles::~FittedPatternFiles() = default;
-
-void FittedPatternFiles::name_datasets(const ScanDatasets& listing) {
-    datasets_ = listing.files;
-    for (const auto& point : listing.incomplete) datasets_.push_back(point.key);
-    std::set<std::string> taken;
-    for (const detail::PatternEntry& entry : *entries_) taken.insert(ascii_lower(entry.file));
-    for (const std::string& dataset : datasets_) {
-        std::vector<std::string>& names = names_[dataset];
-        const std::string base = without_extension(dataset);
-        for (std::size_t e = 0; e < std::max<std::size_t>(experiment_names_.size(), 1); ++e) {
-            const std::string experiment = experiment_names_.size() > 1 ? experiment_names_[e] : std::string();
-            const auto held = std::find_if(entries_->begin(), entries_->end(), [&](const detail::PatternEntry& entry) {
-                return entry.dataset == dataset && entry.experiment == experiment;
-            });
-            if (held != entries_->end()) {
-                names.push_back(held->file);
-                continue;
-            }
-            const std::string stem = file_stem(experiment.empty() ? base : base + "_" + experiment);
-            std::string name = stem + ".csv";
-            for (std::size_t copy = 2; !taken.insert(ascii_lower(name)).second; ++copy)
-                name = stem + "_" + std::to_string(copy) + ".csv";
-            names.push_back(name);
-        }
-    }
-}
-
-detail::PatternEntry* FittedPatternFiles::entry_of(const std::string& name) {
-    const auto found = std::find_if(entries_->begin(), entries_->end(),
-                                    [&name](const detail::PatternEntry& entry) { return entry.file == name; });
-    return found == entries_->end() ? nullptr : &*found;
-}
-
-// A project saved before the index has files that name no dataset. One whose name can only be one dataset's is taken
-// for it. One that several datasets can have had is nobody's, and is removed: the results may be of either. A file with
-// any other name is not this scan's writing, and stays.
-void FittedPatternFiles::adopt_unlisted_files() {
-    std::error_code error;
-    fs::directory_iterator folder(fs::path(root_) / kPatternsFolder, error);
-    if (error) return;  // no folder, or one that lists nothing: no file is taken for a result
-    struct Owner {
-        std::string dataset;
-        std::string experiment;
-    };
-    std::map<std::string, std::vector<Owner>> owners;  // by the name each would have alone
-    for (const std::string& dataset : datasets_)
-        for (std::size_t e = 0; e < std::max<std::size_t>(experiment_names_.size(), 1); ++e) {
-            const std::string experiment = experiment_names_.size() > 1 ? experiment_names_[e] : std::string();
-            const std::string base = without_extension(dataset);
-            owners[ascii_lower(file_stem(experiment.empty() ? base : base + "_" + experiment))].push_back(
-                {dataset, experiment});
-        }
-    // `<name>_2` of a known name that is no dataset's own: a repeated name's file.
-    const auto repeated = [&owners](const std::string& stem) -> std::string {
-        const std::size_t mark = stem.rfind('_');
-        if (owners.contains(stem) || mark == std::string::npos || mark + 1 == stem.size() ||
-            stem.find_first_not_of("0123456789", mark + 1) != std::string::npos)
-            return {};
-        return owners.contains(stem.substr(0, mark)) ? stem.substr(0, mark) : std::string();
-    };
-    std::vector<std::pair<std::string, std::string>> files;  // each file's stem and name
-    std::set<std::string> shared;                            // names that more than one dataset had
-    for (; folder != fs::directory_iterator(); folder.increment(error)) {
-        const std::string name = folder->path().filename().string();
-        const std::string lower = ascii_lower(name);
-        if (!lower.ends_with(".csv")) continue;
-        const std::string stem = lower.substr(0, lower.size() - 4);
-        files.emplace_back(stem, name);
-        if (const std::string base = repeated(stem); !base.empty()) shared.insert(base);
-    }
-    for (const auto& [stem, name] : files) {
-        const std::string base = repeated(stem);
-        const auto owner = owners.find(base.empty() ? stem : base);
-        if (owner == owners.end()) continue;
-        const bool one = base.empty() && owner->second.size() == 1 && !shared.contains(stem);
-        entries_->push_back({name, one ? owner->second.front().dataset : std::string(),
-                             one ? owner->second.front().experiment : std::string(), one, std::nullopt});
-    }
-}
-
-// Holds the index and the folder to the results: what is not a fit's that the results hold is removed.
-void FittedPatternFiles::settle() {
-    try {
-        if (!settled_ && !indexed_ && problem_.empty()) adopt_unlisted_files();
-        const auto fits = detail::pattern_fits(root_);
-        std::vector<std::string> stale;
-        for (detail::PatternEntry& entry : *entries_) {
-            if (entry.current && fits) {
-                const auto row = fits->find(entry.dataset);
-                entry.current = row != fits->end() && row->second &&
-                                (!entry.fit || entry.fit->same(*row->second));
-                if (entry.current) entry.fit = row->second;
-            }
-            if (!entry.current) stale.push_back(entry.file);
-        }
-        // Said before the files go, so that a removal that fails or never comes is not forgotten.
-        if (problem_.empty() && (!settled_ || !stale.empty()) && (indexed_ || !entries_->empty()))
-            crysta::output::replace_file(root_, (fs::path(root_) / detail::kPatternsIndex).string(),
-                                         detail::pattern_index_text(*entries_));
-        indexed_ = indexed_ || !entries_->empty();
-        for (const std::string& name : stale) remove(name);
-    } catch (const std::exception& refusal) {
-        if (problem_.empty()) problem_ = refusal.what();
-    }
-    settled_ = true;
-}
-
-void FittedPatternFiles::record(const detail::PatternEntry& entry, bool gone) {
-    const detail::PatternEntry said = entry;  // may be a row of entries_
-    std::erase_if(*entries_, [&said](const detail::PatternEntry& each) { return each.file == said.file; });
-    if (!gone) entries_->push_back(said);
-    try {
-        const std::string file = (fs::path(root_) / detail::kPatternsIndex).string();
-        if (indexed_)
-            crysta::output::append_file(root_, file, detail::pattern_index_line(said, gone));
-        else
-            crysta::output::replace_file(root_, file, detail::pattern_index_text(*entries_));
-        indexed_ = true;
-    } catch (const std::exception& refusal) {
-        if (problem_.empty()) problem_ = refusal.what();
-    }
-}
-
-void FittedPatternFiles::write(const detail::PatternEntry& entry, const std::string& text) {
-    if (const detail::PatternEntry* older = entry_of(entry.file); older != nullptr && older->current) {
-        detail::PatternEntry replaced = *older;  // until the new one is there, the file is of the fit before
-        replaced.current = false;
-        record(replaced, false);
-    }
-    if (!problem_.empty()) {  // a full or read-only disk is reported once, not tried again for every file
-        if (entry_of(entry.file) != nullptr) remove(entry.file);
-        return;
-    }
-    try {
-        write_pattern_file(root_, kPatternsFolder, entry.file, text);
-        written_.insert(entry.file);
-        record(entry, false);
-    } catch (const std::exception& refusal) {
-        problem_ = refusal.what();
-        if (entry_of(entry.file) != nullptr) remove(entry.file);
     }
 }
 
 void FittedPatternFiles::fitted(std::vector<PatternSource> patterns) { patterns_ = std::move(patterns); }
 
-void FittedPatternFiles::ended(const std::string& dataset, bool not_physical, double reduced_chi_square,
-                               int iterations) {
+void FittedPatternFiles::ended(const std::string& dataset, bool not_physical) {
     const std::vector<PatternSource> patterns = std::exchange(patterns_, {});
-    if (!settled_) settle();
-    const auto listed = names_.find(dataset);
-    std::vector<std::string> names = listed != names_.end() ? listed->second : std::vector<std::string>();
-    if (names.empty())  // a dataset the scan no longer lists: an earlier fit may have saved it
-        for (const detail::PatternEntry& entry : *entries_)
-            if (entry.dataset == dataset) names.push_back(entry.file);
+    const auto place = places_.find(dataset);
+    // A dataset the scan no longer lists, one of its files gone: an earlier fit may have saved it.
+    const std::vector<std::string> names =
+        place != places_.end() ? names_[place->second] : names_of_unlisted(dataset);
     std::vector<std::string> texts;
     bool refused = patterns.empty();  // the dataset could not be fitted: an earlier fit's files are not this one's
     for (std::size_t e = 0; e < names.size() && e < patterns.size() && e < axes_.size(); ++e) {
@@ -791,16 +645,17 @@ void FittedPatternFiles::ended(const std::string& dataset, bool not_physical, do
         for (const std::string& name : names) remove(name);
         return;
     }
-    for (std::size_t e = 0; e < texts.size(); ++e) {
-        const std::string experiment = experiment_names_.size() > 1 ? experiment_names_[e] : std::string();
-        detail::PatternEntry entry{names[e], dataset, experiment, true, std::nullopt};
-        if (iterations >= 0) entry.fit = detail::PatternFit{reduced_chi_square, iterations};
-        write(entry, texts[e]);
-    }
+    for (std::size_t e = 0; e < texts.size(); ++e) write(names[e], texts[e]);
 }
 
-void FittedPatternFiles::finish() {
-    if (indexed_ || !settled_) settle();
+std::vector<std::string> FittedPatternFiles::names_of_unlisted(const std::string& dataset) const {
+    std::vector<std::string> names = pattern_file_names({dataset}, experiment_names_).front();
+    std::erase_if(names, [this](const std::string& name) {  // a listed dataset's file is not this one's
+        return std::any_of(names_.begin(), names_.end(), [&name](const std::vector<std::string>& listed) {
+            return std::find(listed.begin(), listed.end(), name) != listed.end();
+        });
+    });
+    return names;
 }
 
 void FittedPatternFiles::remove(const std::string& name) {
@@ -808,20 +663,13 @@ void FittedPatternFiles::remove(const std::string& name) {
     const fs::path file = fs::path(root_) / kPatternsFolder / name;
     std::error_code error;
     const fs::file_status there = fs::symlink_status(file, error);
-    const detail::PatternEntry* held = entry_of(name);
-    detail::PatternEntry entry = held != nullptr ? *held : detail::PatternEntry{name, {}, {}, false, std::nullopt};
     try {
         // No status at all is not a missing file: a folder that cannot be read may still hold it.
         if (there.type() == fs::file_type::none) throw std::invalid_argument(error.message());
         if (fs::is_directory(there)) throw std::invalid_argument("it is a folder");
         if (fs::exists(there)) crysta::output::remove_file(root_, file.string());
-        if (held != nullptr) record(entry, true);
     } catch (const std::exception& refusal) {
         if (problem_.empty()) problem_ = name + " of an earlier fit could not be removed: " + refusal.what();
-        if (held == nullptr || held->current) {  // kept in the index, for the next run to remove
-            entry.current = false;
-            record(entry, false);
-        }
     }
     written_.erase(name);
 }

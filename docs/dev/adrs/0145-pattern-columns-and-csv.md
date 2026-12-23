@@ -62,17 +62,9 @@ join three places to know what a number is.
    theirs from Save data. Each file is written whole under a temporary name and then put in place, so a stopped write
    never leaves part of one. Files are replaced. A dataset's files are written once its row says how its fit ended. They
    are deleted when the run is done with the dataset and its fit ended not physical or it could not be fitted, one with
-   only a note or with a file missing included, as the older files would pass for the new fit's. A dataset whose row the
-   run kept keeps its files. A file that cannot be made or written does not stop the fit; the fit says why.
-
-   `analysis/patterns-index.csv` says whose pattern each of these files holds: the file, its dataset and experiment,
-   whether it is current, and the χ² and iterations of its fit. The files have no place for it, and a name alone does
-   not tell: when a scan loses a dataset, another one may get its name. A dataset keeps the name the index gives it. A
-   file is current while the results have a row of that dataset with that fit. One that is not is removed when the first
-   dataset of a run ends and again when the run ends; one that cannot be removed stays in the index as `pending` until
-   it can. The index is beside the folder and not in it, so it can still be written when the folder refuses a change. In
-   a project saved before the index, a file is taken for a dataset when its name can only be that dataset's; one that
-   several datasets can have had is removed, and Save data writes it again. Files with other names are left alone. Only a sequential fit writes them. A parametric fit (Joint over a scan) writes none: its points are solved
+   only a note or with a file missing included, as the older files would pass for the new fit's. A dataset the run did
+   not reach, or whose row it kept, keeps its files. A file that cannot be made or written does not stop the fit; the fit
+   says why. Only a sequential fit writes them. A parametric fit (Joint over a scan) writes none: its points are solved
    together and published as one set at its end, so there is no per-file result to save as it goes, and after it the
    user saves the patterns with Save data as CSV, All datasets; the setting's tooltip says so (decision of 2026-12-18).
    The setting is an output choice: changing it does not make the fitted rows out of date.
