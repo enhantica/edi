@@ -483,6 +483,8 @@ class FitViewModel : public QObject {
     void iterated(const edi::IterationRecord& record);
     void frame(const edi::FitFrame& frame);
     void showFrame();
+    // Keeps an adopted fit's step; the refused report that replaces `given` when the step cannot be kept.
+    std::optional<edi::FitReport> keepFitStep(const edi::FitReport& given);
     void ended(const edi::FitReport& given);
     void presentEnded(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt);
     void startNativeFit(std::optional<edi::FitSequenceOptions> sequence,

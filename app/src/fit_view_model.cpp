@@ -2197,10 +2197,9 @@ void FitViewModel::scanEnded(const ScanEnding& ending, const QString& projection
     presented = !owner_.retired_;
 }
 
-void FitViewModel::ended(const edi::FitReport& given) {
-    const ProjectViewModel::PublicationScope publication(owner_);
-    // The step first: a presentation that fails leaves the fit to be undone. A fit whose step cannot be kept, as a file
-    // of it is not written, is not adopted, and everyone hears of it as one that was refused.
+// The step first: a presentation that fails leaves the fit to be undone. A fit whose step cannot be kept, as a file
+// of it is not written, is not adopted, and everyone hears of it as one that was refused.
+std::optional<edi::FitReport> FitViewModel::keepFitStep(const edi::FitReport& given) {
     std::optional<edi::FitReport> not_applied;
     if (given.adopted() && submitted_single_joint_ && submitted_attempt_ != 0 && !owner_.retired_) {
         if (const QString why = owner_.adoptFit(given.sequence != nullptr, given.status != edi::FitStatus::CANCELLED);
@@ -2209,6 +2208,12 @@ void FitViewModel::ended(const edi::FitReport& given) {
             not_applied->refusal = why.toStdString();
         }
     }
+    return not_applied;
+}
+
+void FitViewModel::ended(const edi::FitReport& given) {
+    const ProjectViewModel::PublicationScope publication(owner_);
+    const std::optional<edi::FitReport> not_applied = keepFitStep(given);
     const edi::FitReport& report = not_applied ? *not_applied : given;
     // From the first announcement of the ending to the last rollback, the fit is still publishing.
     const QPointer<FitViewModel> finishing(this);
