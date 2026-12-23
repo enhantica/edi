@@ -4257,6 +4257,27 @@ std::vector<Pattern> declared_patterns(const PCR& pcr, std::size_t job_header, b
     return patterns;
 }
 
+// The rest of the job row of a pattern that is not switched off.
+void read_active_job(const PCR& pcr, Pattern& pattern, const Row& job, std::size_t job_line, bool multi,
+                     bool integrated) {
+    const std::size_t uni = multi ? 10 : 15;
+    if (pcr.refinement_enabled && job[multi ? 6 : 8] != 0.) {
+        pcr.fail("FullProf refinement weighting (Iwg) needs an equivalent residual", job_line);
+    }
+    pattern.polarization_model = integer(job[multi ? 7 : 9], pcr.path.string());
+    pattern.profile = integer(job[1], pcr.path.string());
+    pattern.orientation = integer(job[multi ? 5 : 6], pcr.path.string());
+    if (pattern.scattering_count < 0 || pattern.scattering_count > 99 ||
+        (pattern.xray() && pattern.scattering_count != 0)) {
+        pcr.fail("Unsupported FullProf tabulated or X-ray scattering factors", job_line);
+    }
+    if (pattern.job < -3 || pattern.job == -2 || pattern.job > 3 ||
+        job[uni] != (pattern.tof() && !integrated ? 1. : 0.) ||
+        pattern.exclusions < 0 || pattern.background > 10000) {
+        pcr.fail("Unsupported FullProf Job or axis Uni, or invalid point count", job_line);
+    }
+}
+
 std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std::size_t>& phases,
                                          bool multi, bool integrated,
                                          Project& project, Refinement& refine) {
@@ -4277,7 +4298,6 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
     for (auto& pattern : patterns) {
         job_line = pcr.next(job_line + 1, output_header);
         const auto job = pcr.row(job_line, multi ? 12 : 19);
-        const std::size_t uni = multi ? 10 : 15;
         pattern.job = integer(job[0], pcr.path.string());
         pattern.background = integer(job[multi ? 2 : 3], pcr.path.string());
         pattern.exclusions = integer(job[multi ? 3 : 4], pcr.path.string());
@@ -4288,21 +4308,7 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
             output_line = pcr.next(output_line + 1, ncy);
             continue;
         }
-        if (pcr.refinement_enabled && job[multi ? 6 : 8] != 0.) {
-            pcr.fail("FullProf refinement weighting (Iwg) needs an equivalent residual", job_line);
-        }
-        pattern.polarization_model = integer(job[multi ? 7 : 9], pcr.path.string());
-        pattern.profile = integer(job[1], pcr.path.string());
-        pattern.orientation = integer(job[multi ? 5 : 6], pcr.path.string());
-        if (pattern.scattering_count < 0 || pattern.scattering_count > 99 ||
-            (pattern.xray() && pattern.scattering_count != 0)) {
-            pcr.fail("Unsupported FullProf tabulated or X-ray scattering factors", job_line);
-        }
-        if (pattern.job < -3 || pattern.job == -2 || pattern.job > 3 ||
-            job[uni] != (pattern.tof() && !integrated ? 1. : 0.) ||
-            pattern.exclusions < 0 || pattern.background > 10000) {
-            pcr.fail("Unsupported FullProf Job or axis Uni, or invalid point count", job_line);
-        }
+        read_active_job(pcr, pattern, job, job_line, multi, integrated);
         output_line = pcr.next(output_line + 1, ncy);
         const auto output = pcr.row(output_line, multi ? 11 : 17);
         pattern.format = integer(output[multi ? 7 : 10], pcr.path.string());
