@@ -1622,6 +1622,19 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         if (!status(ready ? "idle" : "disconnected")) return output_refusal();
         return success();
     }
+    Reply provider_text_delta(const J& event) {
+        if (response_done) refuse("interrupted", "Text arrived after response completion");
+        const auto delta = string(event, "text", true);
+        auto& rows = std::get<A>(history.data);
+        if (!rows.empty() && rows.back().get("type").string("type") == "message" && rows.back().get("role").string("role") == "assistant" &&
+            rows.back().get("turn_id").string("turn_id") == turn && rows.back().get("request_id").string("request_id") == request) {
+            const auto& previous = rows.back().at("text").string("text");
+            const auto growth = payload_size(J(delta)) - 2;
+
+            J next = rows.back(); set(next, "text", previous + delta); rows.back() = std::move(next); history_used += growth;
+        } else history_item(O{{"type", "message"}, {"role", "assistant"}, {"text", delta}, {"turn_id", turn}, {"request_id", request}});
+        emit("message_delta", {{"text", delta}}); return success();
+    }
     Reply provider(const J& event) {
         output_failure = OutputFailure::none;
         envelope(event); const auto type = string(event, "type");
@@ -1633,19 +1646,7 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         if (!ready || string(event, "connection_id") != connection) refuse("connection_required", "Connection changed");
         if (turn.empty() || string(event, "turn_id") != turn || string(event, "request_id") != request)
             refuse(type == "tool_call" && !turn.empty() ? "invalid_argument" : "interrupted", "Provider event does not belong to the active request");
-        if (type == "text_delta") {
-            if (response_done) refuse("interrupted", "Text arrived after response completion");
-            const auto delta = string(event, "text", true);
-            auto& rows = std::get<A>(history.data);
-            if (!rows.empty() && rows.back().get("type").string("type") == "message" && rows.back().get("role").string("role") == "assistant" &&
-                rows.back().get("turn_id").string("turn_id") == turn && rows.back().get("request_id").string("request_id") == request) {
-                const auto& previous = rows.back().at("text").string("text");
-                const auto growth = payload_size(J(delta)) - 2;
-
-                J next = rows.back(); set(next, "text", previous + delta); rows.back() = std::move(next); history_used += growth;
-            } else history_item(O{{"type", "message"}, {"role", "assistant"}, {"text", delta}, {"turn_id", turn}, {"request_id", request}});
-            emit("message_delta", {{"text", delta}}); return success();
-        }
+        if (type == "text_delta") return provider_text_delta(event);
         if (type == "turn_finished") {
             if (response_done) refuse("interrupted", "Response is already terminal");
             const auto result = string(event, "status");
