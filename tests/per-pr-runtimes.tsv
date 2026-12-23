@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-23T01:33:44Z
+# measured_utc = 2026-12-23T02:08:08Z
 #
+# Recorded from: timed scoped native report gate for due scan-template backgrounds
 # Recorded from: timed exact correlation controls and four expected-red scan saves at edi 58034dbe8
 # Recorded from: authored FCJ report fixture and two expected-red scan report fallbacks at edi 58034dbe8
 # Recorded from: timed rowless report red-first and collected Qt and transaction cases
@@ -254,8 +255,8 @@
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 352546
-# inventory_cpp = 260
-# inventory_measured = 223716
+# inventory_cpp = 261
+# inventory_measured = 223717
 # inventory_unmeasured = 129090
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 40520
@@ -349687,6 +349688,7 @@ UNMEASURED:scoped-native-replay-without-runner-timing	tests/unit/cpp/test_e04_t9
 0.001	tests/unit/cpp/test_online_link_protocol.cpp::Online file list binds lexical member names and digests
 0.000	tests/unit/cpp/test_online_link_protocol.cpp::Online ranges align interior and cross-block reads
 0.006	tests/unit/cpp/test_program_export_publication.cpp::Project export refuses unlisted files before publication
+0.341	tests/unit/cpp/test_report_model_json.cpp::A scan report keeps held background values when its dataset cannot be read
 0.000	tests/unit/py/test_assistant_sequence_peer.py::test_claude_peer_retains_prompt_bytes_and_delivering_flag[--append-system-prompt-file]
 0.000	tests/unit/py/test_assistant_sequence_peer.py::test_claude_peer_retains_prompt_bytes_and_delivering_flag[--system-prompt-file]
 0.000	tests/unit/py/test_assistant_sequence_peer.py::test_exact_instruction_framing_keeps_only_registered_tools_and_skill_bodies

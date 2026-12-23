@@ -1,17 +1,30 @@
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <iterator>
 #include <limits>
+#include <map>
+#include <optional>
+#include <sstream>
 #include <string>
+#include <string_view>
 #include <type_traits>
 
 #if __has_include("edi/report_model.hpp")
+#include "../../project_copy.hpp"
+#include "canonical_encoding.hpp"
+#include "edi/background_estimate.hpp"
 #include "edi/io.hpp"
 #include "edi/presentation.hpp"
 #include "edi/report_model.hpp"
+#include "edi/scan.hpp"
 #include "edi/structure_scene.hpp"
 #define HAS_REPORT_MODEL 1
 #endif
@@ -231,5 +244,183 @@ TEST_CASE("Report JSON retains existing presentation and drawing outputs at nont
     carry_presentations(edi::ReportModel{});
 #else
     FAIL_CHECK("The planned report presentation and drawing model must exist");
+#endif
+}
+
+#ifdef HAS_REPORT_MODEL
+namespace {
+namespace fs = std::filesystem;
+
+std::string report_fixture_bytes(const fs::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    REQUIRE_MESSAGE(file.is_open(), "The scan fixture file can be read");
+    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+
+std::map<fs::path, std::string> report_fixture_files(const fs::path& root) {
+    std::map<fs::path, std::string> files;
+    for (const auto& entry : fs::recursive_directory_iterator(root)) {
+        if (entry.is_regular_file())
+            files.emplace(entry.path().lexically_relative(root),
+                          report_fixture_bytes(entry.path()));
+    }
+    return files;
+}
+
+enum class ScanReportInput { RefusedResults, UnreadableMeasurement, LegacyAuto, Readable };
+
+void check_due_scan_report(ScanReportInput input) {
+    const auto source = fs::path(__FILE__).parent_path() /
+                        "../../fixtures/background_estimate/projects/fitted-auto-polynomial";
+    const test_support::ProjectCopy copy(source);
+    const auto root = copy.path();
+    const auto bank = root / "experiments/d20.edi";
+    const auto analysis = root / "analysis/analysis.edi";
+    const auto results = root / "analysis/results.csv";
+    constexpr std::array values{401.0, -117.0, -9.0};
+    constexpr std::array errors{0.25, 0.5, 0.75};
+    constexpr std::array starts{400.0, -116.0, -8.0};
+    constexpr std::array names{"d20.background.0.coef", "d20.background.1.coef",
+                               "d20.background.2.coef"};
+    const bool legacy = input == ScanReportInput::LegacyAuto;
+    const bool refused_csv = input == ScanReportInput::RefusedResults || legacy;
+    const bool unreadable_measurement = input == ScanReportInput::UnreadableMeasurement;
+    const bool fallback = input != ScanReportInput::Readable;
+
+    auto text = report_fixture_bytes(bank);
+    const auto begin = text.find("_background.coef\n");
+    REQUIRE(begin != std::string::npos);
+    const auto end = text.find("\n\n", begin);
+    REQUIRE(end != std::string::npos);
+    text.replace(begin, end - begin,
+                 "_background.coef\n0 0 401.00(25)\n1 1 -117.0(5)\n2 2 -9.00(75)");
+    for (const auto* tag :
+         {"_background_estimate.inputs_digest ", "_background_estimate.points_digest "}) {
+        const auto start = text.find(tag);
+        REQUIRE(start != std::string::npos);
+        text.erase(start, text.find('\n', start) + 1 - start);
+    }
+    std::ofstream(bank) << text;
+    auto settled = edi::load_project(root.string());
+    auto& seed = settled.experiment();
+    edi::retain_background_estimate(seed);
+    REQUIRE_FALSE(edi::background_estimate_due(seed));
+    if (!legacy) {
+        std::ostringstream digests;
+        digests << std::hex << std::setfill('0') << "_background_estimate.inputs_digest "
+                << std::setw(16) << seed.background_estimate_inputs
+                << "\n_background_estimate.points_digest " << std::setw(16)
+                << seed.background_estimate_points << '\n';
+        const auto settings = text.find("_background_estimate.max_terms 3\n");
+        REQUIRE(settings != std::string::npos);
+        if (fallback)
+            text[settings + std::string_view("_background_estimate.max_terms ").size()] = '1';
+        text.insert(settings, digests.str());
+        std::ofstream(bank) << text;
+    }
+
+    std::ofstream(analysis)
+        << "_edi.schema_version 3\n_fitting_mode.type sequential\n"
+           "_sequential_fit.data_dir scan\n_sequential_fit.file_pattern *.xy\n"
+           "_sequential_fit.template_file p0.xy\n"
+           "loop_\n_fit_parameter.id\n_fit_parameter.start_value\n_fit_parameter.start_"
+           "uncertainty\n"
+           "d20.background.0 400 .\nd20.background.1 -116 .\nd20.background.2 -8 .\n";
+    fs::create_directory(root / "scan");
+    {
+        std::ofstream measured(root / "scan/p0.xy");
+        if (unreadable_measurement) {
+            measured << "the selected scan has no readable measured data\n";
+        } else {
+            const auto& data = *seed.data;
+            measured << std::setprecision(17);
+            for (std::size_t i = 0; i < data.axis().size(); ++i)
+                measured << data.axis()[i] << ' ' << data.intensity_meas[i] << ' '
+                         << data.intensity_meas_su[i] << '\n';
+        }
+    }
+    if (refused_csv) {
+        std::ofstream(results) << "bad_scan_header\n";
+    } else {
+        std::ofstream csv(results);
+        csv << "file_path,fit_result.reduced_chi_square,fit_result.success,fit_result.iterations";
+        for (const auto* name : names) csv << ',' << name << ',' << name << ".uncertainty";
+        for (const auto* name : names) csv << ",start." << name;
+        csv << "\nscan/p0.xy,2,True,1,401,0.25,-117,0.5,-9,0.75,400,-116,-8\n";
+    }
+
+    auto project = edi::load_project(root.string());
+    const auto& experiment = project.experiment();
+    const auto datasets = edi::scan_datasets(project);
+    REQUIRE(datasets.files == std::vector<std::string>{"p0.xy"});
+    if (refused_csv) {
+        REQUIRE_THROWS(edi::scan_notes_report(project));
+    } else {
+        REQUIRE_NOTHROW(edi::scan_notes_report(project));
+    }
+    if (unreadable_measurement) {
+        REQUIRE_THROWS(
+            edi::read_scan_dataset(datasets.directory, "p0.xy", experiment.effective_beam_mode()));
+    }
+    REQUIRE(edi::background_estimate_mode(experiment) == "auto");
+    REQUIRE(edi::background_estimate_due(experiment) == fallback);
+    REQUIRE(experiment.background_estimate_points == seed.background_estimate_points);
+    const auto check_held_values = [&] {
+        REQUIRE(experiment.background_terms.size() == values.size());
+        for (std::size_t i = 0; i < values.size(); ++i) {
+            const auto& coefficient = experiment.background_terms[i]->coef;
+            CHECK(coefficient.value.get() == values[i]);
+            CHECK(coefficient.uncertainty.get() == std::optional(errors[i]));
+            CHECK(coefficient.start_value.get() == std::optional(starts[i]));
+        }
+    };
+    check_held_values();
+    const auto input_digest = experiment.background_estimate_inputs;
+    const auto held = edi::detail::canonical_encoding(project);
+    const auto disk = report_fixture_files(root);
+    edi::ReportOptions options;
+    options.hidden = {"charts", "data", "reflections", "correlations", "evolution"};
+    const auto report = edi::build_report(project, options);
+    CHECK_MESSAGE(edi::detail::canonical_encoding(project) == held,
+                  "Preparing the report leaves the loaded project unchanged");
+    CHECK(edi::background_estimate_due(experiment) == fallback);
+    CHECK(experiment.background_estimate_inputs == input_digest);
+    CHECK(experiment.background_estimate_points == seed.background_estimate_points);
+    CHECK_MESSAGE(report_fixture_files(root) == disk,
+                  "Preparing the report leaves every project file unchanged");
+
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        CAPTURE(names[i]);
+        const auto parameter =
+            std::find_if(report.parameters.begin(), report.parameters.end(),
+                         [&](const auto& row) { return row.unique_name == names[i]; });
+        CHECK_MESSAGE(parameter != report.parameters.end(),
+                      "The report keeps the authored background term");
+        if (parameter == report.parameters.end()) continue;
+        CHECK_MESSAGE(parameter->value == values[i], "The report keeps the held background value");
+        CHECK_MESSAGE(parameter->su == std::optional(errors[i]),
+                      "The report keeps the finite fitted s.u.");
+        CHECK_FALSE(parameter->su_rank);
+        CHECK(parameter->start == (fallback ? std::nullopt : std::optional(starts[i])));
+        CHECK(parameter->start_cell.empty() == fallback);
+    }
+}
+}  // namespace
+#endif
+
+TEST_CASE("A scan report keeps held background values when its dataset cannot be read") {
+#ifdef HAS_REPORT_MODEL
+    SUBCASE("Refused results with changed estimate settings") {
+        check_due_scan_report(ScanReportInput::RefusedResults);
+    }
+    SUBCASE("Unreadable measurement with changed estimate settings") {
+        check_due_scan_report(ScanReportInput::UnreadableMeasurement);
+    }
+    SUBCASE("Refused results with no recorded estimate digest") {
+        check_due_scan_report(ScanReportInput::LegacyAuto);
+    }
+    SUBCASE("Readable scan") { check_due_scan_report(ScanReportInput::Readable); }
+#else
+    FAIL_CHECK("The native report builder must be available");
 #endif
 }
