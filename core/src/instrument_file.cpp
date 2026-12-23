@@ -293,40 +293,104 @@ bool is_keyword(const CifToken& token) {
            word == "global_" || word == "stop_";
 }
 
+// A framing error as the reader tells it: the file, the line the offset is on, and what is wrong there.
+std::string framing_error(const std::string& text, const std::string& where, std::size_t offset, const std::string& what) {
+    const auto line = 1 + std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(offset), '\n');
+    return where + ":" + std::to_string(line) + ": " + what;
+}
+
+// A save frame's own items and loops are framed as a block's are.
+struct SaveFrame {
+    std::size_t begin = 0;
+    std::set<std::string> names;
+    std::optional<CifToken> pending;
+    bool in_loop = false;
+    std::size_t loop_at = 0, columns = 0, values = 0;
+};
+
+// Refuses a frame whose last name has no value or whose last loop is incomplete, and leaves the loop.
+void settle_frame(SaveFrame& frame, const std::string& text, const std::string& where) {
+    const auto fail = [&](std::size_t offset, const std::string& what) {
+        throw IoError(framing_error(text, where, offset, what));
+    };
+    if (frame.pending) fail(frame.pending->offset, frame.pending->text + " has no value");
+    if (frame.in_loop) {
+        if (frame.columns == 0) fail(frame.loop_at, "a loop names no columns");
+        if (frame.values == 0) fail(frame.loop_at, "a loop has no values");
+        if (frame.values % frame.columns != 0) fail(frame.loop_at, "a loop's values do not fill its rows");
+    }
+    frame.in_loop = false;
+}
+
+// Takes one token inside a save frame, its word in lower case. True when the token closes the frame, whose text is
+// then blank.
+bool frame_token(const CifToken& token, const std::string& word, SaveFrame& frame, std::string& framed,
+                 const std::string& text, const std::string& where) {
+    const auto fail = [&](std::size_t offset, const std::string& what) {
+        throw IoError(framing_error(text, where, offset, what));
+    };
+    if (!is_keyword(token)) {
+        if (frame.in_loop) {
+            if (frame.columns == 0) fail(token.offset, "a loop has values and no column names");
+            ++frame.values;
+        } else if (frame.pending) {
+            frame.pending.reset();
+        } else {
+            fail(token.offset, "a value stands without a name in a save frame");
+        }
+    } else if (word == "save_") {
+        settle_frame(frame, text, where);
+        for (std::size_t at = frame.begin; at < token.end; ++at) {
+            if (framed[at] != '\n' && framed[at] != '\r') framed[at] = ' ';
+        }
+        return true;
+    } else if (word.starts_with("save_")) {
+        fail(token.offset, "a save frame inside another (CIF does not nest them)");
+    } else if (word.starts_with("data_")) {
+        fail(frame.begin, "a save frame does not close before the next data block");
+    } else if (word == "loop_") {
+        settle_frame(frame, text, where);
+        frame.in_loop = true;
+        frame.loop_at = token.offset;
+        frame.columns = frame.values = 0;
+    } else if (word.starts_with('_')) {
+        if (!frame.names.insert(name_key(token.text)).second) fail(token.offset, token.text + " is given twice in its save frame");
+        if (frame.in_loop && frame.values == 0) {
+            ++frame.columns;
+        } else {
+            settle_frame(frame, text, where);
+            frame.pending = token;
+        }
+    } else {
+        fail(token.offset, token.text + " cannot stand in a save frame");
+    }
+    return false;
+}
+
+// Writes a name in its one spelling into the token and the framed text.
+void spell_name(CifToken& token, std::string& framed) {
+    // Every reader of the framed text, MAUD's detection and conversion included, sees the name as spelled.
+    token.text = spelling(token.text);
+    for (std::size_t at = token.offset; at < token.end; ++at) {
+        const std::size_t k = at - token.offset;
+        framed[at] = k < token.text.size() ? token.text[k] : ' ';
+    }
+}
+
 // The file framed once, before anything reads it: each data block's items and loops, and its save frames checked
 // and set aside. A save frame's items are scoped to the frame (CIF 2.0 §3.4), so they are no declaration of the
 // bank; CIF nests no frame in another (CIF 2.0 §4(a), CIF 1.1). Codes and names compare without case. A framing
 // error outside a block, or in a save frame, refuses the file; one inside a block refuses that block's bank.
 CifDocument frame_cif(const std::string& text, const std::string& where) {
-    const auto line_at = [&](std::size_t offset) {
-        return std::to_string(1 + std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(offset), '\n'));
-    };
     const auto fail = [&](std::size_t offset, const std::string& what) {
-        throw IoError(where + ":" + line_at(offset) + ": " + what);
+        throw IoError(framing_error(text, where, offset, what));
     };
     CifDocument doc;
     doc.framed = text;
     const std::size_t heading = cif_lexer::cif2_heading_end(text);
     doc.heading = heading != std::string::npos ? heading : cif_lexer::utf8_bom_size(text);
 
-    // A save frame's own items and loops are framed as a block's are.
-    struct Frame {
-        std::size_t begin = 0;
-        std::set<std::string> names;
-        std::optional<CifToken> pending;
-        bool in_loop = false;
-        std::size_t loop_at = 0, columns = 0, values = 0;
-    };
-    const auto settle_frame = [&](Frame& frame) {
-        if (frame.pending) fail(frame.pending->offset, frame.pending->text + " has no value");
-        if (frame.in_loop) {
-            if (frame.columns == 0) fail(frame.loop_at, "a loop names no columns");
-            if (frame.values == 0) fail(frame.loop_at, "a loop has no values");
-            if (frame.values % frame.columns != 0) fail(frame.loop_at, "a loop's values do not fill its rows");
-        }
-        frame.in_loop = false;
-    };
-    std::optional<Frame> frame;
+    std::optional<SaveFrame> frame;
     std::set<std::string> frame_codes;  // the current block's
 
     // The block (or the preamble) being framed.
@@ -335,7 +399,7 @@ CifDocument frame_cif(const std::string& text, const std::string& where) {
     const auto block_fail = [&](std::size_t offset, const std::string& what) {
         if (doc.blocks.empty()) fail(offset, what);
         CifBlock& block = doc.blocks.back();
-        if (block.error.empty()) block.error = where + ":" + line_at(offset) + ": " + what;
+        if (block.error.empty()) block.error = framing_error(text, where, offset, what);
     };
     const auto settle = [&] {
         if (pending) block_fail(pending->offset, pending->text + " has no value");
@@ -350,51 +414,11 @@ CifDocument frame_cif(const std::string& text, const std::string& where) {
     };
     for (CifToken token : cif_tokens(text, where)) {
         if (!token.quoted && token.text.starts_with('_')) {
-            // Every reader of the framed text, MAUD's detection and conversion included, sees the name as spelled.
-            token.text = spelling(token.text);
-            for (std::size_t at = token.offset; at < token.end; ++at) {
-                const std::size_t k = at - token.offset;
-                doc.framed[at] = k < token.text.size() ? token.text[k] : ' ';
-            }
+            spell_name(token, doc.framed);
         }
         const std::string word = token.quoted ? std::string() : lower(token.text);
-        const bool keyword = is_keyword(token);
         if (frame) {
-            if (!keyword) {
-                if (frame->in_loop) {
-                    if (frame->columns == 0) fail(token.offset, "a loop has values and no column names");
-                    ++frame->values;
-                } else if (frame->pending) {
-                    frame->pending.reset();
-                } else {
-                    fail(token.offset, "a value stands without a name in a save frame");
-                }
-            } else if (word == "save_") {
-                settle_frame(*frame);
-                for (std::size_t at = frame->begin; at < token.end; ++at) {
-                    if (doc.framed[at] != '\n' && doc.framed[at] != '\r') doc.framed[at] = ' ';
-                }
-                frame.reset();
-            } else if (word.starts_with("save_")) {
-                fail(token.offset, "a save frame inside another (CIF does not nest them)");
-            } else if (word.starts_with("data_")) {
-                fail(frame->begin, "a save frame does not close before the next data block");
-            } else if (word == "loop_") {
-                settle_frame(*frame);
-                frame->in_loop = true;
-                frame->loop_at = token.offset;
-                frame->columns = frame->values = 0;
-            } else if (word.starts_with('_')) {
-                if (!frame->names.insert(name_key(token.text)).second) fail(token.offset, token.text + " is given twice in its save frame");
-                if (frame->in_loop && frame->values == 0) {
-                    ++frame->columns;
-                } else {
-                    settle_frame(*frame);
-                    frame->pending = token;
-                }
-            } else {
-                fail(token.offset, token.text + " cannot stand in a save frame");
-            }
+            if (frame_token(token, word, *frame, doc.framed, text, where)) frame.reset();
             continue;
         }
         if (word.starts_with("data_")) {
@@ -417,7 +441,7 @@ CifDocument frame_cif(const std::string& text, const std::string& where) {
             if (!frame_codes.insert(unicode_text::caseless(token.text.substr(5))).second) {
                 fail(token.offset, "the save frame " + token.text + " is given twice");
             }
-            frame = Frame{};
+            frame = SaveFrame{};
             frame->begin = token.offset;
             continue;
         }
@@ -617,12 +641,9 @@ std::string current_tag(const std::string& name, int schema_version) {
     return detail::project_item_spelling(lower(name), schema_version, true).name;
 }
 
-TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std::map<std::string, int>& code_count,
-                       const std::string& where, int schema_version) {
-    if (!block.error.empty()) throw IoError(block.error);
+// The one loop of the block holding `_pd_calib_d_to_tof` fields, or none. Such a field stands nowhere else.
+const CifLoop* calibration_loop(const CifDocument& doc, const CifBlock& block, const std::string& where) {
     const auto fail = [&](const std::string& what) { throw IoError(where + ": " + what); };
-    std::set<std::string> seen;
-    if (const auto duplicate = collect_names(doc, block, seen)) fail(*duplicate + " is given twice");
     for (const CifItem& item : doc.preamble) {
         if (is_diffractogram_id(item.name)) fail("the diffractogram id belongs in a data block (_pd_diffractogram.id)");
         if (is_calibration_field(item.name)) fail(item.name.text + " belongs in the _pd_calib_d_to_tof loop");
@@ -640,6 +661,94 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
         }
         calibration = &loop;
     }
+    return calibration;
+}
+
+// A calibration row's key, its term id or diffractogram id in column c, is one stated value.
+void check_row_keys(const CifLoop& loop, std::size_t c, const std::string& name, const std::string& where) {
+    const auto fail = [&](const std::string& what) { throw IoError(where + ": " + what); };
+    for (std::size_t v = c; v < loop.values.size(); v += loop.columns.size()) {
+        const CifToken& cell = loop.values[v];
+        if (cell.compound) {
+            fail(name + " " + cell.text + " is a list or table; a calibration row's key is one value");
+        }
+        if (!cell.quoted && (cell.text == "?" || cell.text == ".")) {
+            fail(name + " is " + cell.text + " in a row: a calibration row's key must be stated");
+        }
+    }
+}
+
+// The calibration loop's rows, their diffractogram ids in column c, belong to one diffractogram the file declares.
+void check_diffractogram_link(const CifDocument& doc, const CifBlock& block, const CifLoop& loop, std::size_t c,
+                              const std::string& name, const std::set<std::string>& ids, const CifToken* local_key,
+                              const std::map<std::string, int>& code_count, const std::string& where) {
+    const auto fail = [&](const std::string& what) { throw IoError(where + ": " + what); };
+    std::set<std::string> owners;
+    for (std::size_t v = c; v < loop.values.size(); v += loop.columns.size()) owners.insert(loop.values[v].text);
+    if (owners.size() > 1) {
+        fail("_pd_calib_d_to_tof holds the calibrations of " + std::to_string(owners.size()) +
+             " diffractograms; a bank reads one");
+    }
+    for (const std::string& owner : owners) {
+        if (!resolves_diffractogram(doc, block, ids, local_key, code_count, owner, where)) {
+            fail(std::string(name).append(" ").append(owner).append(
+                " links to a diffractogram the file does not declare (_pd_diffractogram.id)"));
+        }
+    }
+}
+
+// The term's id is the rest of the row's key, typed Code (pdCIF; DDLm: a case-insensitive sequence with no
+// ASCII white space, two equal under canonical caseless matching): under one diffractogram it names one
+// term. The diffractogram's id is Text, compared as written (check_diffractogram_link).
+void check_term_ids(const CifLoop& loop, std::size_t c, const std::string& where) {
+    const auto fail = [&](const std::string& what) { throw IoError(where + ": " + what); };
+    std::set<std::string> ids;
+    for (std::size_t v = c; v < loop.values.size(); v += loop.columns.size()) {
+        const CifToken& id = loop.values[v];
+        if (id.text.empty() || id.text.find_first_of(" \t\n\r") != std::string::npos) {
+            fail("_pd_calib_d_to_tof term '" + id.text + "' is no Code: a code is one word");
+        }
+        if (!ids.insert(unicode_text::caseless(id.text)).second) {
+            fail("_pd_calib_d_to_tof term " + id.text + " is given twice (codes match without regard to case)");
+        }
+    }
+}
+
+// One row of the calibration loop as an instrument item: the name its power stands for, and its coefficient.
+std::pair<std::string, std::string> calibration_term(const CifToken& power_token, const CifToken& coeff_token,
+                                                     const std::string& where) {
+    const auto fail = [&](const std::string& what) { throw IoError(where + ": " + what); };
+    // pdCIF types the power Real: 1, 1.0, +1 and 2e0 are the same powers. It is compared exactly, never
+    // rounded to a double first, so 1.00000000000000001 is a power edi does not draw.
+    std::string exponent;
+    if (!power_token.quoted) {
+        const std::string& written = power_token.text;
+        const auto read = instrument_text::scan_number(written.substr(0, written.find('(')),
+                                                       instrument_text::Grammar::cif);
+        if (read && instrument_text::decode_field(written, false)) exponent = read->whole().value_or(std::string());
+    }
+    const auto decoded = coeff_token.quoted ? std::nullopt : instrument_text::decode_field(coeff_token.text, false);
+    if (!decoded || decoded->kind == instrument_text::Decoded::Kind::absent) {
+        fail("_pd_calib_d_to_tof coefficient " +
+             (coeff_token.quoted ? "'" + coeff_token.text + "'" : coeff_token.text) + " is not a number");
+    }
+    static const std::map<std::string, std::string> by_power{
+        {"-1", "reciprocal"}, {"0", "offset"}, {"1", "linear"}, {"2", "quadratic"}};
+    const auto name = by_power.find(exponent);
+    if (name == by_power.end()) {
+        fail("_pd_calib_d_to_tof power " + (power_token.quoted ? "'" + power_token.text + "'" : power_token.text) +
+             " is not one of -1, 0, 1, 2");
+    }
+    return {"_instrument.calib_d_to_tof_" + name->second, decoded->known() ? number(decoded->number) : "?"};
+}
+
+TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std::map<std::string, int>& code_count,
+                       const std::string& where, int schema_version) {
+    if (!block.error.empty()) throw IoError(block.error);
+    const auto fail = [&](const std::string& what) { throw IoError(where + ": " + what); };
+    std::set<std::string> seen;
+    if (const auto duplicate = collect_names(doc, block, seen)) fail(*duplicate + " is given twice");
+    const CifLoop* calibration = calibration_loop(doc, block, where);
     const CifToken* local_key = diffractogram_key(block, where);
     const auto membership = dataset_membership(block);
     if (!membership.error.empty()) fail(membership.error);
@@ -692,76 +801,21 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
             const bool term_id = name == "_pd_calib_d_to_tof.id";
             const bool diffractogram_id = name == "_pd_calib_d_to_tof.diffractogram_id";
             if (!su && !term_id && !diffractogram_id) fail(name + " is no column of the _pd_calib_d_to_tof loop");
-            for (std::size_t v = c; !su && v < loop.values.size(); v += columns.size()) {
-                const CifToken& cell = loop.values[v];
-                if (cell.compound) {
-                    fail(name + " " + cell.text + " is a list or table; a calibration row's key is one value");
-                }
-                if (!cell.quoted && (cell.text == "?" || cell.text == ".")) {
-                    fail(name + " is " + cell.text + " in a row: a calibration row's key must be stated");
-                }
-            }
+            if (!su) check_row_keys(loop, c, name, where);
             if (diffractogram_id) {
-                std::set<std::string> owners;
-                for (std::size_t v = c; v < loop.values.size(); v += columns.size()) owners.insert(loop.values[v].text);
-                if (owners.size() > 1) {
-                    fail("_pd_calib_d_to_tof holds the calibrations of " + std::to_string(owners.size()) +
-                         " diffractograms; a bank reads one");
-                }
-                for (const std::string& owner : owners) {
-                    if (!resolves_diffractogram(doc, block, membership.ids, local_key, code_count, owner, where)) {
-                        fail(std::string(name).append(" ").append(owner).append(
-                            " links to a diffractogram the file does not declare (_pd_diffractogram.id)"));
-                    }
-                }
+                check_diffractogram_link(doc, block, loop, c, name, membership.ids, local_key, code_count, where);
             }
-            // The term's id is the rest of the row's key, typed Code (pdCIF; DDLm: a case-insensitive sequence with no
-            // ASCII white space, two equal under canonical caseless matching): under one diffractogram it names one
-            // term. The diffractogram's id is Text, compared as written (above).
-            if (term_id) {
-                std::set<std::string> ids;
-                for (std::size_t v = c; v < loop.values.size(); v += columns.size()) {
-                    const CifToken& id = loop.values[v];
-                    if (id.text.empty() || id.text.find_first_of(" \t\n\r") != std::string::npos) {
-                        fail("_pd_calib_d_to_tof term '" + id.text + "' is no Code: a code is one word");
-                    }
-                    if (!ids.insert(unicode_text::caseless(id.text)).second) {
-                        fail("_pd_calib_d_to_tof term " + id.text + " is given twice (codes match without regard to case)");
-                    }
-                }
-            }
+            if (term_id) check_term_ids(loop, c, where);
             if (!su) continue;
             for (std::size_t v = c; v < loop.values.size(); v += columns.size()) {
                 if (const auto refusal = number_refusal(loop.columns[c], loop.values[v])) fail(*refusal);
             }
         }
         for (std::size_t row = 0; row < loop.values.size(); row += columns.size()) {
-            // pdCIF types the power Real: 1, 1.0, +1 and 2e0 are the same powers. It is compared exactly, never
-            // rounded to a double first, so 1.00000000000000001 is a power edi does not draw.
-            const CifToken& power_token = loop.values[row + std::size_t(power)];
-            std::string exponent;
-            if (!power_token.quoted) {
-                const std::string& written = power_token.text;
-                const auto read = instrument_text::scan_number(written.substr(0, written.find('(')),
-                                                               instrument_text::Grammar::cif);
-                if (read && instrument_text::decode_field(written, false)) exponent = read->whole().value_or(std::string());
-            }
-            const CifToken& coeff_token = loop.values[row + std::size_t(coeff)];
-            const auto decoded = coeff_token.quoted ? std::nullopt : instrument_text::decode_field(coeff_token.text, false);
-            if (!decoded || decoded->kind == instrument_text::Decoded::Kind::absent) {
-                fail("_pd_calib_d_to_tof coefficient " +
-                     (coeff_token.quoted ? "'" + coeff_token.text + "'" : coeff_token.text) + " is not a number");
-            }
-            static const std::map<std::string, std::string> by_power{
-                {"-1", "reciprocal"}, {"0", "offset"}, {"1", "linear"}, {"2", "quadratic"}};
-            const auto name = by_power.find(exponent);
-            if (name == by_power.end()) {
-                fail("_pd_calib_d_to_tof power " + (power_token.quoted ? "'" + power_token.text + "'" : power_token.text) +
-                     " is not one of -1, 0, 1, 2");
-            }
-            const std::string tag = "_instrument.calib_d_to_tof_" + name->second;
+            const auto [tag, value] =
+                calibration_term(loop.values[row + std::size_t(power)], loop.values[row + std::size_t(coeff)], where);
             if (!seen.insert(name_key(tag)).second) fail(tag + " is given twice");
-            out.mapped.emplace_back(tag, decoded->known() ? number(decoded->number) : "?");
+            out.mapped.emplace_back(tag, value);
         }
     }
     return out;
