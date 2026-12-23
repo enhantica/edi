@@ -1827,7 +1827,7 @@ std::vector<std::string> place_sites_except(Structure& structure, const std::set
     };
     for (std::size_t i = 0; i < structure.atom_sites.size(); ++i) {
         AtomSite& site = *structure.atom_sites[i];
-        if (site.wyckoff_letter.value().empty()) site.wyckoff_letter = engine.atom_sites[i].wyckoff_letter.get();
+        if (!crysta::assigned_wyckoff_letter(site.wyckoff_letter.value())) site.wyckoff_letter = engine.atom_sites[i].wyckoff_letter.get();
     }
     const bool marked = !tied_free().empty();
     adopt_sites(structure, engine, whole);
@@ -1856,7 +1856,7 @@ detail::FullProfSiteGeometry detail::fullprof_site_geometry(const Structure& str
         // or where they do not fit it.
         const auto group = resolve_group(structure);
         crysta::WyckoffMatch match = native_wyckoff_match(structure, site, group);
-        if (!site.wyckoff_letter.empty()) {
+        if (crysta::assigned_wyckoff_letter(site.wyckoff_letter.value())) {
             const std::array<double, 3> fract{site.fract_x.value.get(), site.fract_y.value.get(), site.fract_z.value.get()};
             if (auto written = crysta::position_on(group, site.wyckoff_letter.value(), fract,
                                                    crysta::wyckoff_tolerance(completed_cell(structure)))) {
@@ -2922,7 +2922,7 @@ bool adopt_magnetic_family_setting(Structure& s, bool after_edit) {
     });
     // The letters from the table again: every site's after an edit changed the setting, a missing one after a read.
     for (const auto& site : s.atom_sites) {
-        if (after_edit || site->wyckoff_letter.value().empty() || site->wyckoff_letter.value() == ".") {
+        if (after_edit || !crysta::assigned_wyckoff_letter(site->wyckoff_letter.value())) {
             try {
                 site->wyckoff_letter = detail::inferred_wyckoff_letter(s, *site);
             } catch (const std::invalid_argument&) {
@@ -15159,7 +15159,10 @@ void adopt_admitted_letters(Project& project, const crysta::Project& fitted) {
         std::size_t i = 0;
         for (const crysta::AtomSite& done : engine.atom_sites) {
             AtomSite& site = *structure.atom_sites[i++];
-            if (site.wyckoff_letter.empty() && !done.wyckoff_letter->empty()) site.wyckoff_letter = done.wyckoff_letter.get();
+            if (!crysta::assigned_wyckoff_letter(site.wyckoff_letter.value()) &&
+                crysta::assigned_wyckoff_letter(done.wyckoff_letter.get())) {
+                site.wyckoff_letter = done.wyckoff_letter.get();
+            }
         }
     }
 }
