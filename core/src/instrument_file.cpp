@@ -1422,6 +1422,23 @@ void take_setup_item(InstrumentProfile& profile, Parameter& parameter, const std
     profile.stated.emplace_back(tag, parameter.value.get());
 }
 
+// A resolution term the bank states is taken and locked, one its resolution does not use is 0 and locked, and one it
+// leaves unknown is kept, out of the fit.
+void take_resolution_term(InstrumentProfile& profile, Parameter& parameter, const std::string& tag, bool stated, bool unused) {
+    if (parameter.placeholder && !unused) {
+        profile.kept[tag] = InstrumentProfile::Keep::own_fixed;
+        return;
+    }
+    parameter.free = false;
+    parameter.uncertainty = std::nullopt;
+    if (unused) {
+        parameter.value = 0.;
+        parameter.placeholder = false;
+    } else if (stated) {
+        profile.stated.emplace_back(tag, parameter.value.get());
+    }
+}
+
 // The profile a bank states (edi ADR-0129 item 7). Each field has one role (field_role): an offset the file states
 // is taken, one it does not is kept; a setup item likewise, taken locked; a resolution term the file states is taken
 // and locked, one it leaves unknown (a placeholder) is kept out of the fit, and any other is the file's own value
@@ -1455,18 +1472,7 @@ InstrumentProfile profile_of(const InstrumentBank& bank) {
                                     ((tof && tag == "_instrument.calib_d_to_tof_reciprocal") ||
                                      (crossover && polynomial_only(tag)) ||
                                      (single_line && tag == "_instrument.setup_wavelength_2_to_1_ratio"));
-                if (parameter->placeholder && !unused) {
-                    profile.kept[tag] = InstrumentProfile::Keep::own_fixed;
-                    break;
-                }
-                parameter->free = false;
-                parameter->uncertainty = std::nullopt;
-                if (unused) {
-                    parameter->value = 0.;
-                    parameter->placeholder = false;
-                } else if (stated(*parameter)) {
-                    profile.stated.emplace_back(tag, parameter->value.get());
-                }
+                take_resolution_term(profile, *parameter, tag, stated(*parameter), unused);
                 break;
             }
         }
