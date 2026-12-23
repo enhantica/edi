@@ -1341,6 +1341,24 @@ QJSValue activityField(const QPointer<QJSEngine>& engine, const QJSValue& from, 
 QString activityText(const QJSValue& value) {
     return value.isString() ? value.toString() : QString();
 }
+// Reads what kind of step it is and whether it asks for a decision; false when a script threw.
+bool readActivityType(const QPointer<QJSEngine>& engine, const QJSValue& payload, bool fixedCaption,
+                      edi_app::assistant_presentation::ActivityInput& input) {
+    if (input.kind == "activity") {
+        input.type = activityText(activityField(engine, payload, QStringLiteral("type")));
+        if (!messageScriptReady(engine)) return false;
+        input.decisionIsString = activityField(engine, payload, QStringLiteral("decision")).isString();
+        if (!messageScriptReady(engine)) return false;
+        if (input.decisionIsString) {
+            input.itemIdIsString = activityField(engine, payload, QStringLiteral("item_id")).isString();
+            if (!messageScriptReady(engine)) return false;
+        }
+    } else if (!fixedCaption) {
+        input.type = activityText(activityField(engine, payload, QStringLiteral("type")));
+        if (!messageScriptReady(engine)) return false;
+    }
+    return true;
+}
 }  // namespace
 
 edi_app::assistant_presentation::ActivityPresentation ApplicationInfo::assistantActivityPresentation(
@@ -1355,19 +1373,7 @@ edi_app::assistant_presentation::ActivityPresentation ApplicationInfo::assistant
     const bool hasPayload = payload.toBool();
     const bool fixedCaption = kind == "error" || kind == "plan" || kind == "question" ||
         kind == "tool" || kind == "trial";
-    if (kind == "activity" && hasPayload) {
-        input.type = activityText(activityField(engine, payload, QStringLiteral("type")));
-        if (!messageScriptReady(engine)) return {};
-        input.decisionIsString = activityField(engine, payload, QStringLiteral("decision")).isString();
-        if (!messageScriptReady(engine)) return {};
-        if (input.decisionIsString) {
-            input.itemIdIsString = activityField(engine, payload, QStringLiteral("item_id")).isString();
-            if (!messageScriptReady(engine)) return {};
-        }
-    } else if (!fixedCaption && hasPayload) {
-        input.type = activityText(activityField(engine, payload, QStringLiteral("type")));
-        if (!messageScriptReady(engine)) return {};
-    }
+    if (hasPayload && !readActivityType(engine, payload, fixedCaption, input)) return {};
     // Capture requirements follow the FIRST consumed branches; the helper still owns
     // classification, wording and result composition, not this property adapter.
     const bool command = kind == "activity" && input.type == "commandExecution";
