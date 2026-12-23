@@ -446,6 +446,25 @@ bool folder_in_use(const QString& root,const QStringList& closure) {
 }
 }  // namespace
 
+void Session::addProjectFiles(ProjectViewModel* owner,const std::function<void(const QString&)>& add) {
+    const auto& model=owner->project();
+    add(owner->path());add(QString::fromStdString(model.metadata.path));
+    add(QString::fromStdString(model.scan_data_root));add(QString::fromStdString(model.archive));
+    if(model.sequential_fit.declared()) {
+        const auto scan=edi::scan_datasets(model);add(QString::fromStdString(scan.directory));
+        // A series in one HDF5 file names that file as its directory: its datasets are no files of their own.
+        if(!QFileInfo(QString::fromStdString(scan.directory)).isFile())
+            for(const auto& file:scan.files)add(QDir(QString::fromStdString(scan.directory)).filePath(QString::fromStdString(file)));
+    }
+    if(const auto& staged=owner->retired_result_) {
+        add(staged->directory);add(staged->recovery_directory);
+        if(staged->lease)add(staged->lease->path());
+    }
+    // The ordinary archive owner supplies the actual file/link closure.
+    for(const auto& folder:{owner->path(),QString::fromStdString(model.scan_data_root)})if(!folder.isEmpty())
+        for(const auto& file:edi::project_archive_members(folder.toStdString()))add(QDir(folder).filePath(QString::fromStdString(file)));
+}
+
 void Session::releaseTemporaryRoots(const QStringList& candidates,const QString& openedFrom) noexcept {
     const QPointer<Session> receiver(this);const QPointer<ProjectViewModel> target(project_);  // NOLINT(clang-analyzer-core.NullDereference): this is live here.
     const auto binding=replacement_generation_;
@@ -461,38 +480,20 @@ void Session::releaseTemporaryRoots(const QStringList& candidates,const QString&
         };
         add(openedFrom);
         for(const auto& source:pending_open_sources_)add(source);
-        const auto addModel=[&](ProjectViewModel* owner) {
-            const auto& model=owner->project();
-            add(owner->path());add(QString::fromStdString(model.metadata.path));
-            add(QString::fromStdString(model.scan_data_root));add(QString::fromStdString(model.archive));
-            if(model.sequential_fit.declared()) {
-                const auto scan=edi::scan_datasets(model);add(QString::fromStdString(scan.directory));
-                // A series in one HDF5 file names that file as its directory: its datasets are no files of their own.
-                if(!QFileInfo(QString::fromStdString(scan.directory)).isFile())
-                    for(const auto& file:scan.files)add(QDir(QString::fromStdString(scan.directory)).filePath(QString::fromStdString(file)));
-            }
-            if(const auto& staged=owner->retired_result_) {
-                add(staged->directory);add(staged->recovery_directory);
-                if(staged->lease)add(staged->lease->path());
-            }
-            // The ordinary archive owner supplies the actual file/link closure.
-            for(const auto& folder:{owner->path(),QString::fromStdString(model.scan_data_root)})if(!folder.isEmpty())
-                for(const auto& file:edi::project_archive_members(folder.toStdString()))add(QDir(folder).filePath(QString::fromStdString(file)));
-        };
         if(target) {
-            addModel(target);
+            addProjectFiles(target,add);
             add(archive_location_);if(read_only_copy_)add(read_only_source_);
             add(temporary_folder_);add(web_copy_);add(web_source_path_);
         }
         if(aside_) {  // a project a tutorial set aside still owns its folders
-            if(aside_->project)addModel(aside_->project);
+            if(aside_->project)addProjectFiles(aside_->project,add);
             add(aside_->temporary_folder);add(aside_->web_copy);add(aside_->archive_location);
             if(aside_->read_only_copy)add(aside_->read_only_source);
         }
         // Retirement cancels delivery, but an in-flight worker joins only in
         // the model's destructor. Every live child still owns its backing data.
         for(QObject* child:children())if(auto* held=qobject_cast<ProjectViewModel*>(child))
-            if(held!=target)addModel(held);
+            if(held!=target)addProjectFiles(held,add);
         for(qsizetype i=0;i<retained_temporary_roots_.size();) {
             if(!current())return;
             const auto root=retained_temporary_roots_.at(i);
