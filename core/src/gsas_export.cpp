@@ -1417,16 +1417,8 @@ void conversion_notes(bool series_backgrounds, bool segment_backgrounds,
                               "before fitting.");
 }
 
-std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_limits, program_export::Notes& notes) {
-    if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
-        unsupported("expected a project with measured powder patterns and at least one structure");
-    }
-    Relations relations(project);
-    Ids ids;
-    bool series_backgrounds = false, segment_backgrounds = false;
-    std::vector<TreeItem> tree;
-    tree.push_back({"Notebook", List{{""}}, {}});
-    tree.push_back({"Controls",
+TreeItem controls_item() {
+    return TreeItem{"Controls",
                     Dict{{{"deriv type", "analytic Hessian"},
                           {"min dM/M", 0.001},
                           {"shift factor", 1.},
@@ -1447,7 +1439,19 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
                           {"FreePrm2", "Sample voltage (V)"},
                           {"FreePrm3", "Applied load (MN)"},
                           {"ShowCell", false}}},
-                    {}});
+                    {}};
+}
+
+std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_limits, program_export::Notes& notes) {
+    if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
+        unsupported("expected a project with measured powder patterns and at least one structure");
+    }
+    Relations relations(project);
+    Ids ids;
+    bool series_backgrounds = false, segment_backgrounds = false;
+    std::vector<TreeItem> tree;
+    tree.push_back({"Notebook", List{{""}}, {}});
+    tree.push_back(controls_item());
     tree.push_back({"Covariance", Dict{}, {}});
     const std::size_t constraints_at = tree.size();
     tree.push_back({"Constraints", Dict{}, {}});
