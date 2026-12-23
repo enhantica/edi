@@ -668,6 +668,19 @@ void decide_fitted(std::deque<One>& fits, const std::string& surface, const std:
     }
 }
 
+// How each measured experiment with nothing free agrees with its model as it stands.
+void hold_unfitted(std::deque<One>& fits, const std::string& surface) {
+    for (One& one : fits) {
+        const BraggPdExperiment& experiment = one.copy.experiment();
+        if (one.fitted || experiment.calculation_only || !has_measured_data(experiment)) continue;
+        try {
+            one.held = present_agreement(one.copy);
+        } catch (const std::invalid_argument& error) {
+            throw std::invalid_argument(surface + ", experiment '" + experiment.name.value() + "': " + error.what());
+        }
+    }
+}
+
 }  // namespace
 
 // edi ADR-0081: the independent mode without a scan. Each experiment fits alone, as a single fit of a copy holding it
@@ -722,15 +735,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         }
     }
     if (pooled) {
-        for (One& one : fits) {
-            const BraggPdExperiment& experiment = one.copy.experiment();
-            if (one.fitted || experiment.calculation_only || !has_measured_data(experiment)) continue;
-            try {
-                one.held = present_agreement(one.copy);
-            } catch (const std::invalid_argument& error) {
-                throw std::invalid_argument(surface + ", experiment '" + experiment.name.value() + "': " + error.what());
-            }
-        }
+        hold_unfitted(fits, surface);
     }
     std::vector<FitFigures> figures;  // pooled progress: each experiment's latest, its start at first
     FitPreamble start;
