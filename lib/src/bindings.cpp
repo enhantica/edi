@@ -1244,8 +1244,7 @@ static void save_project_advancing_last_modified(edi::Project& self,
     {
         // The save waits for the project's lock: another Python thread may hold it while it needs the interpreter.
         const nb::gil_scoped_release unlocked;
-        edi::save_project(candidate, directory);
-        edi::adopt_saved_project(candidate, directory);
+        edi::save_settled_project(candidate, directory);
     }
     self.metadata.last_modified = candidate.metadata.last_modified;
     edi::adopt_settled_project(self, candidate);
@@ -6469,6 +6468,9 @@ NB_MODULE(_edi, m) {
         .def_ro("status", &edi::FitResultBase::status)
         .def_ro("where", &edi::FitResultBase::where,
                 "The dataset or experiment this fit or its failure belongs to; empty for one fit.")
+        .def_ro("values_of", &edi::FitResultBase::values_of,
+                "The dataset of a parametric fit whose values and uncertainties this result holds; empty for any other "
+                "fit.")
         .def_prop_ro(
             "scan_outcome", [](const edi::FitResultBase& self) { return self.scan_outcome.get(); },
             nb::rv_policy::reference_internal, nb::sig("def scan_outcome(self) -> FitResultBase | None"),
@@ -7386,7 +7388,8 @@ NB_MODULE(_edi, m) {
                 std::string folder = !self.path.empty() ? self.path : self.scan_data_root;
                 if (folder.empty()) {
                     folder = edi::fresh_archive_directory("export");
-                    edi::save_project(self, folder);
+                    edi::Project written = self;
+                    edi::save_settled_project(written, folder);
                 }
                 const std::filesystem::path target = new_name_target(archive);
                 refuse_taken_name(target);
@@ -7415,6 +7418,15 @@ NB_MODULE(_edi, m) {
                 save_project_advancing_last_modified(self, self.path);
             },
             "Internal: write the project back silently (the machine channel's save).")
+        .def(
+            "_save_fitted",
+            [](edi::Project& self, edi::FitResultBase& outcome) {
+                save_project_advancing_last_modified(self, self.path);
+                (void)edi::take_saved_outcome(self, outcome);
+            },
+            "outcome"_a,
+            "Internal: write a fitted project folder back silently; `outcome` takes how the fit ended at the values the "
+            "files hold. The commands report the fit after it.")
         .def(
             "save",
             [](edi::Project& self) {

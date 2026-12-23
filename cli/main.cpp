@@ -346,19 +346,8 @@ void fit(const std::string& source, const std::string& output, bool dry,
     const auto result = [&] {
         try {
             auto fitted = run();
-            if (!dry) {
-                edi::save_project_as(project, project.path);
-                // The values the file rounds can make a roughness factor negative, so such a project is calculated
-                // from them once more; the file and the report then tell the same ending.
-                const bool rough =
-                    std::any_of(project.experiments.begin(), project.experiments.end(), [](const auto& item) {
-                        return item->surface_roughness.type.value_or("none") != "none";
-                    });
-                if (rough && !scan) {
-                    edi::adopt_saved_project(project, project.path);
-                    (void)edi::take_saved_outcome(project, fitted);
-                }
-            }
+            // Saved before it is reported: the values the files round can change how the fit ended.
+            if (!dry) edi::save_fitted_project(project, fitted);
             return fitted;
         } catch (...) {
             if (!stage.empty()) {
@@ -544,7 +533,7 @@ int main(int argc, char** argv) {
                 if (!std::isfinite(margin) || margin < 0.0) throw std::invalid_argument("MARGIN must be finite and >= 0");
                 structure->geom.bond_distance_inc = margin;
             }
-            edi::save_project_as(project, project.path);
+            edi::save_project_in_place(project);
         } catch (const std::exception& error) {
             std::cerr << "edi bonds " << action << ": " << error.what() << '\n';
             return 1;
@@ -588,7 +577,7 @@ int main(int argc, char** argv) {
                 if (load) {
                     edi::load_initial_instrument(*experiment, edi::read_instrument_file(argv[5]),
                                                  argc == 8 ? std::string(argv[7]) : std::string());
-                    edi::save_project_as(project, project.path);
+                    edi::save_project_in_place(project);
                 } else {
                     const auto format = edi::instrument_format_for(argv[5]);
                     if (!format) throw std::invalid_argument(std::string(argv[5]) + " is not an instrument file edi writes");
