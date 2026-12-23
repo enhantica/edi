@@ -1226,6 +1226,25 @@ const json::Value* magnetic_choice(const PhaseTables& tables, const std::vector<
     return chosen;
 }
 
+// GSAS-II's record of the magnetic group: that of the space group with the spins, the flips and the names.
+Dict magnetic_record(const PhaseTables& tables, const json::Value& chosen, const std::vector<int>& flips,
+                     const std::vector<double>& moments) {
+    const auto& records = tables.entry->at("magnetic");
+    Dict record;
+    for (auto& item : std::get<Dict>(tables.space_group.value).items) {
+        if (std::get<std::string>(item.first.value) != "SGSpin") record.items.push_back(item);
+    }
+    std::vector<double> flip_values(flips.begin(), flips.end());
+    record.items.emplace_back("SGSpin", pickled(chosen.at("spins")));
+    record.items.emplace_back("GenSym", pickled(records.at("generators")));
+    record.items.emplace_back("GenFlg", pickled(records.at("generator_flags")));
+    record.items.emplace_back("SpnFlp", Array{"i4", {flip_values.size()}, flip_values, std::nullopt});
+    record.items.emplace_back("MagMom", Array{"f8", {moments.size()}, moments, std::nullopt});
+    record.items.emplace_back("MagSpGrp", chosen.at("name").string("magnetic group name"));
+    record.items.emplace_back("MagPtGp", chosen.at("point_group").string("magnetic point group"));
+    return record;
+}
+
 std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseTables& tables, Ids& ids,
                                               Relations& relations) {
     if (!structure_magnetic(structure)) return std::nullopt;
@@ -1233,22 +1252,9 @@ std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseT
     const auto& magnetic = structure.magnetic.get();
     const auto [operations, centrings] = magnetic_operations(structure, name);
     const auto [flips, moments] = spin_flips(structure, tables, operations, centrings, name);
-    const auto& records = tables.entry->at("magnetic");
     const json::Value* chosen = magnetic_choice(tables, flips, name);
     MagneticTables out;
-    Dict record;
-    for (auto& item : std::get<Dict>(tables.space_group.value).items) {
-        if (std::get<std::string>(item.first.value) != "SGSpin") record.items.push_back(item);
-    }
-    std::vector<double> flip_values(flips.begin(), flips.end());
-    record.items.emplace_back("SGSpin", pickled(chosen->at("spins")));
-    record.items.emplace_back("GenSym", pickled(records.at("generators")));
-    record.items.emplace_back("GenFlg", pickled(records.at("generator_flags")));
-    record.items.emplace_back("SpnFlp", Array{"i4", {flip_values.size()}, flip_values, std::nullopt});
-    record.items.emplace_back("MagMom", Array{"f8", {moments.size()}, moments, std::nullopt});
-    record.items.emplace_back("MagSpGrp", chosen->at("name").string("magnetic group name"));
-    record.items.emplace_back("MagPtGp", chosen->at("point_group").string("magnetic point group"));
-    out.space_group = std::move(record);
+    out.space_group = magnetic_record(tables, *chosen, flips, moments);
     out.name = structure.name.value() + " magnetic";
 
     // The sites with a moment, each under its magnetic ion, which GSAS-II takes the form factor of (GetMFtable).
