@@ -268,12 +268,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352419
+# inventory_python = 352447
 # inventory_cpp = 261
 # inventory_measured = 223639
-# inventory_unmeasured = 129041
+# inventory_unmeasured = 129069
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40402
+# inventory_pr_python = 40430
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -349431,6 +349431,34 @@ UNMEASURED:not-measured-in-this-join	tests/test_fullprof_shared_profile.py::test
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_shared_profile.py::test_tof_shared_widths_reopen_with_each_phases_own_directions
 UNMEASURED:not-completed-in-this-run	tests/test_fullprof_tof_extinction_special.py::test_each_bank_carries_its_extinction
 UNMEASURED:not-completed-in-this-run	tests/test_fullprof_tof_extinction_special.py::test_special_reflections_keep_every_row
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_cw_bank_of_profile_3_takes_its_columns[0-0.3]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_cw_bank_of_profile_3_takes_its_columns[90-0.7]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_cw_bank_refuses_what_its_records_do_not_state[doublet-without-ratio]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_cw_bank_refuses_what_its_records_do_not_state[gaussian-size]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_cw_bank_refuses_what_its_records_do_not_state[neutron-doublet]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_cw_bank_refuses_what_its_records_do_not_state[no-wavelength]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_cw_bank_refuses_what_its_records_do_not_state[other-profile]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_cw_bank_refuses_what_its_records_do_not_state[other-source]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_cw_bank_refuses_what_its_records_do_not_state[polarization-type]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_cw_bank_refuses_what_its_records_do_not_state[sample-shift]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_cw_bank_refuses_what_its_records_do_not_state[short-profile-2]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_cw_bank_refuses_what_its_records_do_not_state[short-profile-3]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_project_holds_the_line_shifts_of_its_profile
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_tof_bank_of_profile_1_takes_its_terms_in_the_manuals_order[no-spectrum]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_tof_bank_of_profile_1_takes_its_terms_in_the_manuals_order[spectrum]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_tof_bank_refuses_what_its_records_do_not_state[extra-term]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_tof_bank_refuses_what_its_records_do_not_state[no-bank-angle]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_tof_bank_refuses_what_its_records_do_not_state[no-flight-path]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_tof_bank_refuses_what_its_records_do_not_state[no-geometry]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_tof_bank_refuses_what_its_records_do_not_state[other-profile]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_tof_bank_refuses_what_its_records_do_not_state[reciprocal-term]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_tof_bank_refuses_what_its_records_do_not_state[short-calibration]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_tof_bank_refuses_what_its_records_do_not_state[short-profile]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_tof_bank_refuses_what_its_records_do_not_state[spectrum-short-correlations]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_tof_bank_refuses_what_its_records_do_not_state[spectrum-short-row]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_tof_bank_refuses_what_its_records_do_not_state[spectrum-without-a-bound]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_tof_bank_refuses_what_its_records_do_not_state[spectrum-without-coefficients]
+UNMEASURED:awaiting-candidate-run	tests/test_gsas_instrument_records.py::test_a_tof_bank_refuses_what_its_records_do_not_state[spectrum-without-correlations]
 UNMEASURED:not-measured-in-this-join	tests/test_instrument_resolution_boundaries.py::test_fullprof_export_pairs_native_table_and_pcr[cw-fcj]
 UNMEASURED:not-measured-in-this-join	tests/test_instrument_resolution_boundaries.py::test_fullprof_export_pairs_native_table_and_pcr[cw]
 UNMEASURED:not-measured-in-this-join	tests/test_instrument_resolution_boundaries.py::test_fullprof_export_pairs_native_table_and_pcr[tof-gaussian]
