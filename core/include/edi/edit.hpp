@@ -2314,21 +2314,27 @@ class Edit {
         project.structures.assign(std::move(structures));
         project.experiments.assign(std::move(experiments));
     }
+    // The experiments `before` holds rows of, each found by identity. Refuses one no longer in the project, and an
+    // undo that holds only one of the related values and the fit result.
+    static std::vector<ExperimentBase*> experiments_to_restore(const Project& project, const StructuresUndo& before) {
+        if (before.related.has_value() != before.fit_result.has_value())
+            throw std::invalid_argument("undo: the structure scientific history is incomplete");
+        std::vector<ExperimentBase*> experiments;
+        for (const StructuresUndo::ExperimentRows& rows : before.experiments) {
+            const auto found = std::find_if(project.experiments.begin(), project.experiments.end(),
+                                            [&rows](const auto& held) { return held.get() == rows.experiment; });
+            if (found == project.experiments.end())
+                throw std::invalid_argument("undo: an experiment the structures were linked to is no longer in the project");
+            experiments.push_back(found->get());
+        }
+        return experiments;
+    }
     // The structures, links and texture rows put back as `before` holds them (an undo of Create or Remove
     // structure): each experiment is found by identity first, so one removed since refuses with nothing written.
     static Edit restore_structures(Project& project, StructuresUndo before) {
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
         return Edit(Footprint::none(), [&project, before = std::make_shared<StructuresUndo>(std::move(before))] {
-            if (before->related.has_value() != before->fit_result.has_value())
-                throw std::invalid_argument("undo: the structure scientific history is incomplete");
-            std::vector<ExperimentBase*> experiments;
-            for (const StructuresUndo::ExperimentRows& rows : before->experiments) {
-                const auto found = std::find_if(project.experiments.begin(), project.experiments.end(),
-                                                [&rows](const auto& held) { return held.get() == rows.experiment; });
-                if (found == project.experiments.end())
-                    throw std::invalid_argument("undo: an experiment the structures were linked to is no longer in the project");
-                experiments.push_back(found->get());
-            }
+            const std::vector<ExperimentBase*> experiments = experiments_to_restore(project, *before);
             std::vector<ItemVec<Structure>::Ptr> structures;
             for (const auto& structure : before->structures) structures.push_back(std::make_shared<Structure>(structure));
             ItemVec<Structure> prepared_structures(std::move(structures));
