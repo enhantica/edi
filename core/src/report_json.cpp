@@ -353,6 +353,16 @@ Object trace_errors(const ReportPattern& report, const PatternSeries& series, co
     if (style) errors.emplace_back("color", style->light);
     return errors;
 }
+// The app's one read-out box (hover_readout): the page writes a measured point's or a tick's lines from the
+// model's `hover`, each piece in its colour (`readout_colours`). The other curves show none; the page gives the
+// residual its measured point's box.
+void set_trace_readout(Object& trace, const ReportPattern& report, const PatternSeries& series, std::size_t index) {
+    const bool readout = index < report.hover.size() && !report.hover[index].empty();
+    for (auto& [key, value] : trace) {
+        if (key == "hovertemplate") value = readout ? "%{text}<extra></extra>" : "";
+    }
+    if (!readout && series.kind != SeriesKind::Residual) trace.emplace_back("hoverinfo", "skip");
+}
 Value browser_trace(const ReportPattern& report, const PatternSeries& series, std::size_t index, const std::vector<SeriesStyle>& styles) {
     const auto* style = browser_style(styles, series.style);
     std::string name = trace_name(report, series, style, styles);
@@ -378,14 +388,7 @@ Value browser_trace(const ReportPattern& report, const PatternSeries& series, st
         trace.emplace_back("error_y", trace_errors(report, series, style));
     }
     if (series.kind == SeriesKind::BraggTicks) trace[1].second = browser_colour("Bragg peaks · " + bragg_name(series.label, series.id.ends_with("/magnetic")), style);
-    // The app's one read-out box (hover_readout): the page writes a measured point's or a tick's lines from the
-    // model's `hover`, each piece in its colour (`readout_colours`). The other curves show none; the page gives the
-    // residual its measured point's box.
-    const bool readout = index < report.hover.size() && !report.hover[index].empty();
-    for (auto& [key, value] : trace) {
-        if (key == "hovertemplate") value = readout ? "%{text}<extra></extra>" : "";
-    }
-    if (!readout && series.kind != SeriesKind::Residual) trace.emplace_back("hoverinfo", "skip");
+    set_trace_readout(trace, report, series, index);
     return trace;
 }
 Value browser_pattern(const ReportPattern& report, const std::vector<SeriesStyle>& styles) {
