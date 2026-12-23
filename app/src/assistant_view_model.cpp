@@ -9511,6 +9511,48 @@ struct AssistantViewModel::State {
         };
         control_start(run->call,control_target(run),std::move(request));
     }
+    // Checks the aliases and constraints of a shown add_relations, and finds the selector entry of each alias.
+    void widget_prepare_relations(const std::shared_ptr<NativeWidget>& run, const Object& args) {
+        const auto aliases = args.value("aliases").toArray(), constraints = args.value("constraints").toArray();
+        // Same admitted batch shape as the native tool. No extra
+        // singleton/fixture restriction is imposed by the ordinary form.
+        if (aliases.isEmpty() && constraints.isEmpty())
+            throw std::invalid_argument("Supply at least one alias or constraint");
+        run->relation_args = args;
+        auto actualAliases = aliases;
+        const auto paths = edi::parameter_entries(*project->assistantProject());
+        const auto named = edi::named_slots(*project->assistantProject());
+        for (qsizetype i = 0; i < actualAliases.size(); ++i) {
+            auto row = actualAliases[i].toObject();
+            const auto path = row.value("path").toString().toStdString();
+            const auto found = std::find_if(paths.begin(), paths.end(), [&](const auto& p) { return p.path == path; });
+            if (found == paths.end()) throw std::invalid_argument("Unknown relation parameter path");
+            const auto slot = std::find_if(named.begin(), named.end(), [&](const auto& p) { return p.parameter == found->parameter; });
+            if (slot == named.end()) throw std::invalid_argument("No original alias parameter control");
+            row["parameter"] = QString::fromStdString(slot->unique_name); actualAliases[i] = row;
+        }
+        run->relation_args["aliases"] = actualAliases;
+        run->relation_base = static_cast<qsizetype>(edi::ActiveView(*project->assistantProject()).aliases().size());
+        for (const auto& category : {actualAliases, constraints}) for (const auto& value : category) {
+            const auto row = value.toObject();
+            for (auto field = row.constBegin(); field != row.constEnd(); ++field) if (field->isString()) {
+                const auto text = field->toString();
+                if ((field.key() != "expression" && static_cast<quint64>(text.size()) > Limits::id_bytes) || std::any_of(text.cbegin(), text.cend(), [](QChar c) { return c.unicode() < 32 || c.unicode() == 127; }))
+                    throw std::invalid_argument("The original single-line relation controls cannot type this spelling");
+            }
+        }
+    }
+    // Finds the control of every parameter of a batch before the first input is sent.
+    void widget_prepare_batch(const std::shared_ptr<NativeWidget>& run, const QJsonArray& entries, const QString& tool) {
+        run->parameter_entries.reserve(static_cast<std::size_t>(entries.size()));
+        for(const auto& value:entries) {
+            const auto row=value.toObject();const auto path=row.value("path").toString();
+            NativeWidget::ParameterEntry entry;
+            if(!widget_parameter_bind(entry,path,tool))throw std::runtime_error("An original live parameter route is not exposed; no batch input was sent");
+            entry.value=row.value("value").toDouble();entry.free=row.value("free").toBool();
+            run->parameter_entries.push_back(std::move(entry));
+        }
+    }
     void native_start_widget(const QString& tool, const Object& args) {
         if (tool != "set_parameters" && tool != "set_free" && tool != "run_fit" && tool != "add_relations" && tool != "edit_background" && tool != "estimate_background")
             throw std::runtime_error("Visible mode exposes original parameter/free input sequences, complete relation append batches, defined background operations and single/joint fits; this operation has no genuine widget route");
@@ -9543,47 +9585,13 @@ struct AssistantViewModel::State {
                 project->assistantProject()->aliases.size(), true);
             if(!background.names)widget_background_prepare(run);
         } else if (tool == "add_relations") {
-            const auto aliases = args.value("aliases").toArray(), constraints = args.value("constraints").toArray();
-            // Same admitted batch shape as the native tool. No extra
-            // singleton/fixture restriction is imposed by the ordinary form.
-            if (aliases.isEmpty() && constraints.isEmpty())
-                throw std::invalid_argument("Supply at least one alias or constraint");
-            run->relation_args = args;
-            auto actualAliases = aliases;
-            const auto paths = edi::parameter_entries(*project->assistantProject());
-            const auto named = edi::named_slots(*project->assistantProject());
-            for (qsizetype i = 0; i < actualAliases.size(); ++i) {
-                auto row = actualAliases[i].toObject();
-                const auto path = row.value("path").toString().toStdString();
-                const auto found = std::find_if(paths.begin(), paths.end(), [&](const auto& p) { return p.path == path; });
-                if (found == paths.end()) throw std::invalid_argument("Unknown relation parameter path");
-                const auto slot = std::find_if(named.begin(), named.end(), [&](const auto& p) { return p.parameter == found->parameter; });
-                if (slot == named.end()) throw std::invalid_argument("No original alias parameter control");
-                row["parameter"] = QString::fromStdString(slot->unique_name); actualAliases[i] = row;
-            }
-            run->relation_args["aliases"] = actualAliases;
-            run->relation_base = static_cast<qsizetype>(edi::ActiveView(*project->assistantProject()).aliases().size());
-            for (const auto& category : {actualAliases, constraints}) for (const auto& value : category) {
-                const auto row = value.toObject();
-                for (auto field = row.constBegin(); field != row.constEnd(); ++field) if (field->isString()) {
-                    const auto text = field->toString();
-                    if ((field.key() != "expression" && static_cast<quint64>(text.size()) > Limits::id_bytes) || std::any_of(text.cbegin(), text.cend(), [](QChar c) { return c.unicode() < 32 || c.unicode() == 127; }))
-                        throw std::invalid_argument("The original single-line relation controls cannot type this spelling");
-                }
-            }
+            widget_prepare_relations(run,args);
             run->go(widget_route(run));
         } else if (tool != "run_fit") {
             const auto entries = args.value(tool == "set_parameters" ? "values" : "flags").toArray();
             if(entries.isEmpty())throw std::runtime_error("The visible parameter array is invalid");
             if(batch) {
-                run->parameter_entries.reserve(static_cast<std::size_t>(entries.size()));
-                for(const auto& value:entries) {
-                    const auto row=value.toObject();const auto path=row.value("path").toString();
-                    NativeWidget::ParameterEntry entry;
-                    if(!widget_parameter_bind(entry,path,tool))throw std::runtime_error("An original live parameter route is not exposed; no batch input was sent");
-                    entry.value=row.value("value").toDouble();entry.free=row.value("free").toBool();
-                    run->parameter_entries.push_back(std::move(entry));
-                }
+                widget_prepare_batch(run,entries,tool);
             } else {
             const auto row = entries[0].toObject(); const auto path = row.value("path").toString();
             if(!widget_parameter_bind(run->scalar_entry,path,tool))throw std::runtime_error("The actual native parameter has no current exposed GUI binding");
