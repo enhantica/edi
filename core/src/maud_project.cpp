@@ -472,6 +472,52 @@ void share_delft_terms(const Maud& maud, const std::vector<Phase>& phases, Proje
     }
 }
 
+std::map<std::string, detail::SharedShiftGroup> tied_groups(const Maud& maud, const std::vector<Tracked>& tracked,
+                                                            const std::vector<Follower>& followers,
+                                                            const Leaders& leaders) {
+    // A value moves in a fit when MAUD refines it or when it follows one that moves.
+    std::set<const MaudItem*> moving;
+    for (const auto& entry : tracked) {
+        if (Maud::free(*entry.item)) moving.insert(entry.item);
+    }
+    for (bool grew = true; grew;) {
+        grew = false;
+        for (const auto& follower : followers) {
+            const auto leader = leaders.find(follower.reference);
+            if (leader != leaders.end() && moving.contains(leader->second.second->item) && moving.insert(follower.entry->item).second) grew = true;
+        }
+    }
+    const auto conversion_fixed = [&](const Tracked& entry) {
+        if (!entry.factor_fixed) return false;
+        if (entry.field != "scale") return true;
+        return std::none_of(tracked.begin(), tracked.end(), [&](const Tracked& cell) {
+            return cell.experiment.empty() && cell.atom.empty() && cell.structure == entry.structure && moving.contains(cell.item);
+        });
+    };
+    std::map<std::string, detail::SharedShiftGroup> tied;
+    for (const auto& follower : followers) {
+        const auto leader = leaders.find(follower.reference);
+        if (leader == leaders.end() || leader->second.first == nullptr || follower.parameter == nullptr) {
+            maud.file.fail("#ref" + follower.reference + " names no value the project holds", follower.line);
+        }
+        const Tracked& lead = *leader->second.second;
+        const Tracked& own = *follower.entry;
+        // MAUD ties its own values; the project holds each times its factor, so the tie is converted with them.
+        if (!conversion_fixed(lead) || !conversion_fixed(own)) {
+            maud.file.fail("a tie of a phase scale whose conversion moves with refined values (cell, quantity or incident "
+                           "intensity) is not read",
+                           follower.line);
+        }
+        Parameter* leading = leader->second.first;
+        // MAUD computes the follower from its leader, so the follower starts at c + r × leader in MAUD's units.
+        follower.parameter->value = own.factor * (follower.offset + follower.ratio * leading->value.get() / lead.factor);
+        auto& group = tied[follower.reference];
+        if (group.members.empty()) group = {"maud_ref" + follower.reference, {{leading, 1., "#ref" + follower.reference}}};
+        group.members.push_back({follower.parameter, follower.ratio * own.factor / lead.factor, follower.path});
+    }
+    return tied;
+}
+
 Project convert(const std::string& path, const WarningSink& warn) {
     Source file(path);
     file.grammar = Grammar::cif;
@@ -598,46 +644,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
             leaders.emplace(match[1].str(), std::pair{tracked_parameter(project, entry), &entry});
         }
     }
-    // A value moves in a fit when MAUD refines it or when it follows one that moves.
-    std::set<const MaudItem*> moving;
-    for (const auto& entry : tracked) {
-        if (Maud::free(*entry.item)) moving.insert(entry.item);
-    }
-    for (bool grew = true; grew;) {
-        grew = false;
-        for (const auto& follower : followers) {
-            const auto leader = leaders.find(follower.reference);
-            if (leader != leaders.end() && moving.contains(leader->second.second->item) && moving.insert(follower.entry->item).second) grew = true;
-        }
-    }
-    const auto conversion_fixed = [&](const Tracked& entry) {
-        if (!entry.factor_fixed) return false;
-        if (entry.field != "scale") return true;
-        return std::none_of(tracked.begin(), tracked.end(), [&](const Tracked& cell) {
-            return cell.experiment.empty() && cell.atom.empty() && cell.structure == entry.structure && moving.contains(cell.item);
-        });
-    };
-    std::map<std::string, detail::SharedShiftGroup> tied;
-    for (const auto& follower : followers) {
-        const auto leader = leaders.find(follower.reference);
-        if (leader == leaders.end() || leader->second.first == nullptr || follower.parameter == nullptr) {
-            file.fail("#ref" + follower.reference + " names no value the project holds", follower.line);
-        }
-        const Tracked& lead = *leader->second.second;
-        const Tracked& own = *follower.entry;
-        // MAUD ties its own values; the project holds each times its factor, so the tie is converted with them.
-        if (!conversion_fixed(lead) || !conversion_fixed(own)) {
-            file.fail("a tie of a phase scale whose conversion moves with refined values (cell, quantity or incident "
-                      "intensity) is not read",
-                      follower.line);
-        }
-        Parameter* leading = leader->second.first;
-        // MAUD computes the follower from its leader, so the follower starts at c + r × leader in MAUD's units.
-        follower.parameter->value = own.factor * (follower.offset + follower.ratio * leading->value.get() / lead.factor);
-        auto& group = tied[follower.reference];
-        if (group.members.empty()) group = {"maud_ref" + follower.reference, {{leading, 1., "#ref" + follower.reference}}};
-        group.members.push_back({follower.parameter, follower.ratio * own.factor / lead.factor, follower.path});
-    }
+    std::map<std::string, detail::SharedShiftGroup> tied = tied_groups(maud, tracked, followers, leaders);
     // One refined phase scale or quantity is one value however many data sets MAUD fits: each data set's scale is its
     // incident intensity times it, so the others follow the first in proportion.
     std::map<const MaudItem*, detail::SharedShiftGroup> shared;
