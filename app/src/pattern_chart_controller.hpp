@@ -534,6 +534,7 @@ class PatternChartController : public QObject {
     // What one drawing of a presentation puts in each series (fillsOf).
     struct Fills {
         QList<QPair<QPointer<QXYSeries>, QList<QPointF>>> series;
+        void put(const QPointer<QXYSeries>& target, const QList<QPointF>& points) { series.append({target, points}); }
         bool marks_set = false;
         QList<QPointF> marks;
         QList<double> marks_low, marks_high;
@@ -541,6 +542,13 @@ class PatternChartController : public QObject {
         bool missing = false;  // a structure curve whose series the chart has not handed over yet
         double bar_width = std::numeric_limits<double>::quiet_NaN();
     };
+    static void addMarks(Fills& out, const edi::PatternSeries& measured);
+    void fillBand(Fills& out, const edi::PatternSeries* series, std::size_t pane, double floor, double lift, bool held,
+                  bool clear_fills) const;
+    void fillBars(Fills& out, const edi::PatternSeries* series, std::size_t pane, double low_edge, double high_edge,
+                  bool parts, bool held, bool clear_fills) const;
+    void fillStructure(Fills& out, const edi::PatternSeries& series, const StructureSeries& target, bool held,
+                       bool clear_fills) const;
     Fills fillsOf(const edi::PatternPresentation& shown, bool held, bool clear_fills) const;
     // Qt Graphs lays a view out inside the call that changes its height, with the points its areas hold at that moment.
     // So an area's points are for the axes in force, or there are none: an axis that is about to move empties its areas
