@@ -1371,6 +1371,18 @@ bool readCommandCategory(const QPointer<QJSEngine>& engine, const QJSValue& payl
     }
     return true;
 }
+// Reads the command's own status, apart from the status of its row; false when a script threw.
+bool readCommandStatus(const QPointer<QJSEngine>& engine, const QJSValue& payload,
+                       edi_app::assistant_presentation::ActivityInput& input) {
+    QJSValue actual = activityField(engine, payload, QStringLiteral("status"));
+    if (!messageScriptReady(engine)) return false;
+    if (actual.isString()) {
+        actual = activityField(engine, payload, QStringLiteral("status"));
+        if (!messageScriptReady(engine)) return false;
+        input.payloadStatus = activityText(actual);
+    }
+    return true;
+}
 }  // namespace
 
 edi_app::assistant_presentation::ActivityPresentation ApplicationInfo::assistantActivityPresentation(
@@ -1401,15 +1413,7 @@ edi_app::assistant_presentation::ActivityPresentation ApplicationInfo::assistant
         if (!messageScriptReady(engine)) return {};
         if (steps.isNumber()) input.steps = steps.toInt();
     }
-    if (command) {
-        QJSValue actual = activityField(engine, payload, QStringLiteral("status"));
-        if (!messageScriptReady(engine)) return {};
-        if (actual.isString()) {
-            actual = activityField(engine, payload, QStringLiteral("status"));
-            if (!messageScriptReady(engine)) return {};
-            input.payloadStatus = activityText(actual);
-        }
-    }
+    if (command && !readCommandStatus(engine, payload, input)) return {};
     // Explanation consumes native outcome independently of the command-caption branch.
     if (hasPayload) {
         const QJSValue outcome = activityField(engine, payload, QStringLiteral("nativeOutcome"));
