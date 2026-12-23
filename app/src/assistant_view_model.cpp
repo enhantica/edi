@@ -14752,6 +14752,45 @@ struct AssistantViewModel::State {
         });
         return true;
     }
+    // Opens the folded group that holds the control: a shown press on its title, then the same step again.
+    bool create_widget_open_group(const std::shared_ptr<NativeCreateWidget>& run, QQuickItem* group, const QString& groupName) {
+        // The group opens as the user's click on its title opens it, the title scrolled into view and cued first.
+        // Opening another group (Instrument for a parameter) may have folded it, so its row controls do not exist.
+        const QPointer<QQuickItem> title(qobject_cast<QQuickItem*>(group->property("titleArea").value<QObject*>()));
+        if (!title || title->window()!=run->window || !title->isVisible() || (!run->project && !widget_input->usableTarget(*title)))
+            return sidebar_group_open(group) && create_widget_await(run,groupName);
+        if (!widget_input->usableTarget(*title)) return !create_widget_reveal(run,title);
+        const QPointer<QQuickItem> originalGroup(group);
+        AssistantWidgetInput::Request request;
+        request.kind=AssistantWidgetInput::Kind::FileLoadCue;request.target=title;
+        request.current=[this,run,title] { return title && create_widget_current(run); };
+        request.prepareCommit=[] { return true; };request.finishCommit=[] {};
+        request.completed=[this,run,originalGroup](bool delivered,const QString& message,ControlCause cause) noexcept {
+            if(!create_widget_owned(run))return;
+            control_failure(run,delivered?ControlCause::None:cause);
+            try {
+                if(!delivered || !sidebar_group_open(originalGroup)) {
+                    if(create_widget_owned(run))create_widget_refuse(run,message.isEmpty()?widget_outcome_error:message,false,"group-open");
+                    return;
+                }
+                QTimer::singleShot(shown_settle_ms,&owner,[this,run] {
+                    if(!create_widget_current(run))return;
+                    try{create_widget_next(run);}catch(...){if(create_widget_owned(run))create_widget_refuse(run,widget_caught(),false,"group-open-next");}
+                });
+            } catch(...) { if(create_widget_owned(run))create_widget_refuse(run,widget_caught(),false,"group-open-catch"); }
+        };
+        control_start(run->call,control_target(run),std::move(request));
+        return true;
+    }
+    // Whether a row control belongs to the member that the action edits.
+    bool create_widget_own_row(const std::shared_ptr<NativeCreateWidget>& run, const QString& tableName, qsizetype index) const {
+        if(index>=0) {
+            if(tableName=="structures.list" && structure_app_action(run->individual_tool) && index!=structure_member_index(run))return false;
+            if(tableName=="experiments.list" && !run->individual_tool.isEmpty() && index!=individual_member_index(run))return false;
+            if(tableName=="jointFit.list" && index!=individual_member_index(run))return false;
+        }
+        return true;
+    }
     bool create_widget_missing_target(const std::shared_ptr<NativeCreateWidget>& run, const NativeCreateWidget::Input& step) {
         // The control's home from the one route table: its group, and its table for a row control.
         const ControlRoute* route=side_step(step) || step.target.startsWith(QLatin1StringView("appBar.tab."))?nullptr:step.route;
@@ -14760,41 +14799,11 @@ struct AssistantViewModel::State {
         bool indexed=false;const auto requested=step.target.section('.',-1).toLongLong(&indexed);
         const qsizetype index=indexed && !tableName.isEmpty()?requested:-1;
         // A row control of another member than the one this operation edits is never revealed.
-        if(index>=0) {
-            if(tableName=="structures.list" && structure_app_action(run->individual_tool) && index!=structure_member_index(run))return false;
-            if(tableName=="experiments.list" && !run->individual_tool.isEmpty() && index!=individual_member_index(run))return false;
-            if(tableName=="jointFit.list" && index!=individual_member_index(run))return false;
-        }
+        if(!create_widget_own_row(run,tableName,index))return false;
         auto* group=sidebar_group(*route);
         if (!group) return create_widget_await(run,groupName);
         if (group->property("collapsed").toBool()) {
-            // The group opens as the user's click on its title opens it, the title scrolled into view and cued first.
-            // Opening another group (Instrument for a parameter) may have folded it, so its row controls do not exist.
-            const QPointer<QQuickItem> title(qobject_cast<QQuickItem*>(group->property("titleArea").value<QObject*>()));
-            if (!title || title->window()!=run->window || !title->isVisible() || (!run->project && !widget_input->usableTarget(*title)))
-                return sidebar_group_open(group) && create_widget_await(run,groupName);
-            if (!widget_input->usableTarget(*title)) return !create_widget_reveal(run,title);
-            const QPointer<QQuickItem> originalGroup(group);
-            AssistantWidgetInput::Request request;
-            request.kind=AssistantWidgetInput::Kind::FileLoadCue;request.target=title;
-            request.current=[this,run,title] { return title && create_widget_current(run); };
-            request.prepareCommit=[] { return true; };request.finishCommit=[] {};
-            request.completed=[this,run,originalGroup](bool delivered,const QString& message,ControlCause cause) noexcept {
-                if(!create_widget_owned(run))return;
-                control_failure(run,delivered?ControlCause::None:cause);
-                try {
-                    if(!delivered || !sidebar_group_open(originalGroup)) {
-                        if(create_widget_owned(run))create_widget_refuse(run,message.isEmpty()?widget_outcome_error:message,false,"group-open");
-                        return;
-                    }
-                    QTimer::singleShot(shown_settle_ms,&owner,[this,run] {
-                        if(!create_widget_current(run))return;
-                        try{create_widget_next(run);}catch(...){if(create_widget_owned(run))create_widget_refuse(run,widget_caught(),false,"group-open-next");}
-                    });
-                } catch(...) { if(create_widget_owned(run))create_widget_refuse(run,widget_caught(),false,"group-open-catch"); }
-            };
-            control_start(run->call,control_target(run),std::move(request));
-            return true;
+            return create_widget_open_group(run,group,groupName);
         }
         if (!sidebar_group_ready(group)) return create_widget_await(run,groupName);
         auto* table=tableName.isEmpty() ? nullptr : create_widget_named(run,tableName);
