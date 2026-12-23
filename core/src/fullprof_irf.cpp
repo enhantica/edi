@@ -960,6 +960,42 @@ std::string row(std::initializer_list<double> values) {
 }  // namespace
 
 namespace {
+// The sample's displacement and transparency, like the zero, belong to the sample in FullProf (its .pcr), so
+// they are not written: each sample is fitted for its own (edi ADR-0129, the Offset role). A resolution term
+// the file cannot hold is refused, naming it, rather than written without it.
+void refuse_irf_table_losses(const ExperimentBase& experiment, const std::string& type) {
+    const PeakBase& peak = experiment.peak;
+    const InstrumentBase& instrument = experiment.instrument;
+    if (type == "cwl_tch_pseudo_voigt_fcj" &&
+        (held(peak.asym_fcj_1) != 0. || held(peak.asym_fcj_2) != 0.)) {
+        throw IoError("FullProf's Res=4 table holds no FCJ asymmetry; this experiment has S/L, D/L");
+    }
+    if (held(instrument.setup_polarization_coefficient) != 0.) {
+        throw IoError("FullProf's Res=4 table holds no monochromator polarization; this experiment has one");
+    }
+    if (held(instrument.setup_wavelength_2_to_1_ratio) > 0.) {
+        throw IoError("FullProf's Res=4 table holds no second wavelength; this experiment has a doublet");
+    }
+}
+
+void write_irf_wave(std::ostringstream& out, const ExperimentBase& experiment, bool standalone, bool owns_wavelength) {
+    const InstrumentBase& instrument = experiment.instrument;
+    if (!owns_wavelength || !instrument.setup_wavelength ||
+        (standalone && instrument.setup_wavelength->placeholder)) return;
+    const double first = held(instrument.setup_wavelength);
+    const double second = held(instrument.setup_wavelength_2);
+    const double ratio = held(instrument.setup_wavelength_2_to_1_ratio);
+    if (const char* problem = detail::fullprof_wavelength_export_problem(first, second, ratio)) {
+        throw IoError(std::string("FullProf WAVE: ") + problem);
+    }
+    const bool doublet = detail::fullprof_doublet(first, second, ratio);
+    if (doublet && experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::NEUTRON) {
+        throw IoError("FullProf WAVE: a neutron pattern has one wavelength");
+    }
+    out << "!     lambda1    lambda2    Ratio\nWAVE"
+        << row({first, doublet ? second : first, doublet ? ratio : 0.}) << "\n";
+}
+
 // A constant-wavelength file, Res=1 to 4.
 void write_irf_cw(std::ostringstream& out, const ExperimentBase& experiment, bool standalone, bool owns_wavelength) {
     const PeakBase& peak = experiment.peak;
@@ -972,37 +1008,7 @@ void write_irf_cw(std::ostringstream& out, const ExperimentBase& experiment, boo
     const bool g2 = peak.gauss_law == "two_theta", l2 = peak.lorentz_law == "two_theta";
     if (!table && g2 && !l2) throw IoError("FullProf has no Res for a 2θ Gaussian law with a tan Lorentzian law");
     const int res = table ? 4 : (g2 ? 3 : (l2 ? 2 : 1));
-    // The sample's displacement and transparency, like the zero, belong to the sample in FullProf (its .pcr), so
-    // they are not written: each sample is fitted for its own (edi ADR-0129, the Offset role). A resolution term
-    // the file cannot hold is refused, naming it, rather than written without it.
-    if (standalone && table) {
-        if (type == "cwl_tch_pseudo_voigt_fcj" &&
-            (held(peak.asym_fcj_1) != 0. || held(peak.asym_fcj_2) != 0.)) {
-            throw IoError("FullProf's Res=4 table holds no FCJ asymmetry; this experiment has S/L, D/L");
-        }
-        if (held(instrument.setup_polarization_coefficient) != 0.) {
-            throw IoError("FullProf's Res=4 table holds no monochromator polarization; this experiment has one");
-        }
-        if (held(instrument.setup_wavelength_2_to_1_ratio) > 0.) {
-            throw IoError("FullProf's Res=4 table holds no second wavelength; this experiment has a doublet");
-        }
-    }
-    const auto write_wave = [&] {
-        if (!owns_wavelength || !instrument.setup_wavelength ||
-            (standalone && instrument.setup_wavelength->placeholder)) return;
-        const double first = held(instrument.setup_wavelength);
-        const double second = held(instrument.setup_wavelength_2);
-        const double ratio = held(instrument.setup_wavelength_2_to_1_ratio);
-        if (const char* problem = detail::fullprof_wavelength_export_problem(first, second, ratio)) {
-            throw IoError(std::string("FullProf WAVE: ") + problem);
-        }
-        const bool doublet = detail::fullprof_doublet(first, second, ratio);
-        if (doublet && experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::NEUTRON) {
-            throw IoError("FullProf WAVE: a neutron pattern has one wavelength");
-        }
-        out << "!     lambda1    lambda2    Ratio\nWAVE"
-            << row({first, doublet ? second : first, doublet ? ratio : 0.}) << "\n";
-    };
+    if (standalone && table) refuse_irf_table_losses(experiment, type);
     out << "! Instrument resolution written by EasyDiffraction\n";
     out << "! To be used with IRESO=" << res << " in FullProf\n";
     if (table) {
@@ -1013,9 +1019,9 @@ void write_irf_cw(std::ostringstream& out, const ExperimentBase& experiment, boo
             out << row({knot->two_theta.get(), knot->broad_gauss_fwhm.get(), knot->broad_lorentz_fwhm.get()}) << "\n";
         }
         // FullProf's Res=4 reader expects the counted rows first.
-        write_wave();
+        write_irf_wave(out, experiment, standalone, owns_wavelength);
     } else {
-        write_wave();
+        write_irf_wave(out, experiment, standalone, owns_wavelength);
         if (held(instrument.setup_polarization_coefficient) != 0.) {
             if (held(instrument.setup_polarization_coefficient) != 0.5) {
                 throw IoError("FullProf's CTHM is a monochromator with K = 0.5; this experiment's K is " +
