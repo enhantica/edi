@@ -1058,6 +1058,12 @@ void write_sequence_values(Project& live, Project& from, std::map<std::string, S
                            const std::set<std::string>& leaving) {
     const std::vector<ParameterEntry> targets = parameter_entries(live);
     const auto sources = parameters_by_path(from);
+    // An automatic background the sequence writes is the background now, as after a fit or its Undo (ADR-0040), or the
+    // next calculation reads it as edited by hand.
+    const auto estimated = recorded_backgrounds(live);
+    const auto record_backgrounds = [&estimated] {
+        for (ExperimentBase* experiment : estimated) record_fitted_background(*experiment);
+    };
     bool edited = false;
     for (const ParameterEntry& entry : targets) {
         const auto found = sources.find(entry.path);
@@ -1079,6 +1085,7 @@ void write_sequence_values(Project& live, Project& from, std::map<std::string, S
             held->second.uncertainty = target.uncertainty.written();
         }
     }
+    record_backgrounds();
     if (!edited) return;
     try {
         Project settled(live);
@@ -1097,6 +1104,7 @@ void write_sequence_values(Project& live, Project& from, std::map<std::string, S
             target.epoch = detail::Epoch();
             if (const auto held = own.find(targets[i].path); held != own.end()) held->second.value = target.value.written();
         }
+        record_backgrounds();
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — the caller's calculation says what is wrong
     }
 }

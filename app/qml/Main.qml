@@ -179,7 +179,8 @@ EaComponents.ApplicationWindow {
         // Undo and Redo: the newest change either way, named by what it changed (edi ADR-0149).
         EaElements.ToolButton {
             objectName: "appBar.button.undo"
-            enabled: window.undoBlocked === "" && Session.project !== null && Session.project.canUndo
+            // Or for the assistant's own click, on the one step it prepared.
+            enabled: Session.project !== null && (Session.project.undoPrepared || (window.undoBlocked === "" && Session.project.canUndo))
             fontIcon: "ed:undo"
             ToolTip.text: enabled ? qsTr("Undo: %1").arg(Session.project.undoLabel) : window.undoBlocked !== "" ? window.undoBlocked : qsTr("Nothing to undo: edit the project or run a fit first")
             Accessible.name: qsTr("Undo the last change")

@@ -1252,11 +1252,6 @@ History::Id History::commit(Step step) {
     step.to = next_revision_++;
     const Id id = step.id;
     const Revision to = step.to;
-    if (shown_) {
-        Step by = step;
-        by.changes.clear();
-        cleared_.push_back({std::move(by), trial_.has_value(), redo_});
-    }
     unsettled_.push_back({id, trial_ && trial_->trimmed, std::move(redo_), {}});
     redo_.clear();
     undo_.push_back(std::move(step));
@@ -1436,7 +1431,6 @@ void History::commit_one_way(std::vector<Step> left) noexcept {
         step.from = revision_;
         step.to = revision_ = next_revision_++;
     }
-    cleared_.clear();
     if (!shown_) return;
     // The older steps are changed for good, whichever way the shown fit ends.
     auto older = std::make_shared<History>(*shown_);
@@ -1453,7 +1447,6 @@ bool History::take_back(Id id) {
     if (undo_.empty() || undo_.back().id != id || undo_.back().to != revision_) return false;
     revision_ = undo_.back().from;
     undo_.pop_back();
-    std::erase_if(cleared_, [id](const Cleared& each) { return each.by.id == id; });
     if (!unsettled_.empty() && unsettled_.back().id == id) {
         Unsettled held = std::move(unsettled_.back());
         unsettled_.pop_back();
@@ -1489,7 +1482,6 @@ void History::redone(Id id) {
 
 void History::drop(Id id) {
     for (auto* stack : {&undo_, &redo_}) std::erase_if(*stack, [id](const Step& step) { return step.id == id; });
-    for (Cleared& each : cleared_) std::erase_if(each.redo, [id](const Step& step) { return step.id == id; });
     settle(id);
     if (shown_ && shown_->find(id) != nullptr) {
         auto older = std::make_shared<History>(*shown_);
@@ -1636,7 +1628,6 @@ void History::rebase(const LinkMoves& moves) {
 void History::revise(const std::function<bool(Step&)>& keep) {
     std::vector<std::vector<Step>*> stacks{&undo_, &redo_};
     for (Unsettled& each : unsettled_) stacks.insert(stacks.end(), {&each.gone, &each.redo});
-    for (Cleared& each : cleared_) stacks.push_back(&each.redo);
     for (auto* stack : stacks) std::erase_if(*stack, [&keep](Step& step) { return !keep(step); });
     if (!shown_) return;
     auto older = std::make_shared<History>(*shown_);
@@ -1670,7 +1661,6 @@ void History::reject_trial() noexcept {
     revision_ = trial_->opened_at;
     trial_.reset();
     unsettled_.clear();
-    std::erase_if(cleared_, [](const Cleared& each) { return each.trial; });
     if (!shown_ || !shown_->trial_) return;
     // A shown fit inside the trial began on steps that are gone now.
     auto older = std::make_shared<History>(*shown_);
@@ -1698,98 +1688,36 @@ void History::keep_shown() {
     if (shown_) *this = set_aside();
 }
 
-std::vector<History::Step> History::take_cleared(bool trial, std::vector<Step> redo,
-                                                 const std::function<bool(const Step&)>& own) {
-    std::vector<Step> left;
-    for (Cleared& each : cleared_) {
-        if (each.trial != trial) continue;
-        if (!own(each.by)) left.clear();
-        else left.insert(left.end(), std::make_move_iterator(each.redo.begin()), std::make_move_iterator(each.redo.end()));
-    }
-    std::erase_if(cleared_, [trial](const Cleared& each) { return each.trial == trial; });
-    // A step redone or put back since is in one place only.
-    std::erase_if(left, [&](const Step& step) {
-        const auto same = [&step](const Step& other) { return other.id == step.id; };
-        return std::any_of(undo_.begin(), undo_.end(), same) || std::any_of(redo.begin(), redo.end(), same);
-    });
-    left.insert(left.end(), std::make_move_iterator(redo.begin()), std::make_move_iterator(redo.end()));
-    return left;
-}
-
-void History::recall_redo(const std::function<bool(const Step&)>& own) {
-    if (!shown_ || cleared_.empty()) return;
-    if (!trial_) {
-        for (Cleared& each : cleared_) each.trial = false;
-        redo_ = take_cleared(false, std::move(redo_), own);
-        return;
-    }
-    trial_->redo = take_cleared(false, std::move(trial_->redo), own);
-    redo_ = take_cleared(true, std::move(redo_), own);
-}
-
-History::Id History::commit_below_redo(Step step) {
-    std::vector<Step> redo = redo_;
-    const Id id = commit(std::move(step));
-    if (id == 0) return 0;
-    settle(id);
-    Revision reached = revision_;
-    for (auto each = redo.rbegin(); each != redo.rend(); ++each) {
-        each->from = reached;
-        each->to = reached = next_revision_++;
-    }
-    redo_ = std::move(redo);
-    trim();
-    return id;
-}
-
-void History::add_since(const std::vector<Step>& undo, const std::vector<Step>& redo, Id first,
-                        const std::function<bool(const Step&)>& own) {
+void History::end_shown(const std::function<bool(const Step&)>& own) {
+    if (!shown_) return;
     const auto among = [](const std::vector<Step>& stack, Id id) {
         return std::any_of(stack.begin(), stack.end(), [id](const Step& step) { return step.id == id; });
     };
-    const std::size_t older = trial_ ? trial_->older : 0;
+    History back = set_aside();
+    const std::size_t older = back.trial_ ? back.trial_->older : 0;
     // The user's own Undo or Redo of an earlier step stands.
-    while (undo_.size() > older && !among(undo, undo_.back().id)) undone(undo_.back().id);
-    while (!redo_.empty() && among(undo, redo_.back().id)) redone(redo_.back().id);
+    while (back.undo_.size() > older && !among(undo_, back.undo_.back().id)) back.undone(back.undo_.back().id);
+    while (!back.redo_.empty() && among(undo_, back.redo_.back().id)) back.redone(back.redo_.back().id);
     const auto others = [&](const std::vector<Step>& stack) {
         std::vector<Step> out;
         for (const Step& step : stack)
-            if (step.id >= first && !step.empty() && !own(step) && find(step.id) == nullptr) out.push_back(step);
+            if (step.id >= shown_->next_id_ && !step.empty() && !own(step)) out.push_back(step);
         return out;
     };
-    std::vector<Step> made = others(undo), taken = others(redo);
+    std::vector<Step> made = others(undo_), taken = others(redo_);
     if (!made.empty() || !taken.empty())  // as those edits left it
-        std::erase_if(redo_, [&](const Step& step) { return !among(redo, step.id); });
+        std::erase_if(back.redo_, [&](const Step& step) { return !among(redo_, step.id); });
     for (Step& step : made) {
-        step.from = revision_;
-        step.to = revision_ = next_revision_++;
-        undo_.push_back(std::move(step));
+        step.from = back.revision_;
+        step.to = back.revision_ = back.next_revision_++;
+        back.undo_.push_back(std::move(step));
     }
-    Revision reached = redo_.empty() ? revision_ : redo_.front().to;
+    Revision reached = back.redo_.empty() ? back.revision_ : back.redo_.front().to;
     for (auto step = taken.rbegin(); step != taken.rend(); ++step) {
         step->from = reached;
-        step->to = reached = next_revision_++;
+        step->to = reached = back.next_revision_++;
     }
-    redo_.insert(redo_.begin(), std::make_move_iterator(taken.begin()), std::make_move_iterator(taken.end()));
-}
-
-void History::end_shown(const std::function<bool(const Step&)>& own) {
-    if (!shown_) return;
-    recall_redo(own);
-    const Id first = shown_->next_id_;
-    History back;
-    if (trial_ && !shown_->trial_) {
-        // The trial opened on what the user had done by then.
-        back = *shown_;
-        back.follow(*this);
-        back.set_limits(limits_);
-        const auto opened = undo_.begin() + static_cast<std::ptrdiff_t>(trial_->older);
-        back.add_since({undo_.begin(), opened}, trial_->redo, first, own);
-        back.open_trial();
-    } else {
-        back = set_aside();
-    }
-    back.add_since(undo_, redo_, first, own);
+    back.redo_.insert(back.redo_.begin(), std::make_move_iterator(taken.begin()), std::make_move_iterator(taken.end()));
     back.trim();
     *this = std::move(back);
 }
@@ -1799,7 +1727,6 @@ void History::clear() noexcept {
     redo_.clear();
     trial_.reset();
     unsettled_.clear();
-    cleared_.clear();
     if (!shown_) return;
     auto older = std::make_shared<History>(*shown_);
     older->clear();
@@ -1841,8 +1768,6 @@ std::size_t History::bytes() const {
     if (shown_)
         for (const auto* stack : {&shown_->undo_, &shown_->redo_})
             for (const Step& step : *stack) all.push_back(&step);
-    for (const Cleared& each : cleared_)
-        for (const Step& step : each.redo) all.push_back(&step);
     for (const Unsettled& each : unsettled_)
         for (const auto* stack : {&each.gone, &each.redo})
             for (const Step& step : *stack) all.push_back(&step);

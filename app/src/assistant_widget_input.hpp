@@ -36,6 +36,8 @@ class AssistantWidgetInput final : public QObject {
         QString value; // Actual numeric spelling, declaration text or popup search; never executable input.
         std::function<bool()> current;
         std::function<bool()> restoreCurrent; // Same exact widget/owner; independent of retired mutation authority.
+        // Set for a control that is off until its own press: called right before it, it turns the control on.
+        std::function<bool()> arm;
         // These narrowly wrap the genuine final input event. The adapter must
         // own recorded edit/real FitReport delivery before this returns true.
         std::function<bool()> prepareCommit;
@@ -67,6 +69,7 @@ class AssistantWidgetInput final : public QObject {
     bool active() const noexcept { return static_cast<bool>(request_); }
     std::uint64_t serial() const noexcept { return serial_; }  // of the last request
     bool usableTarget(QQuickItem& item, bool visualOnlySave = false) const; // Same actual window/clip check used immediately before input.
+    bool visibleTarget(QQuickItem& item) const;  // The same for a control that may be off still.
     bool manualDraftPresent() const; // App-private current-focus preflight, never a provider selector.
  signals:
     void activeChanged(bool active);
@@ -138,6 +141,6 @@ class AssistantWidgetInput final : public QObject {
     QPointF press_point_;  // where the press went, so its release goes to the same place
     bool cleanup_release_ = false;
     bool pointer_inside_ = false;  // the last pointer movement in the window was this helper's
-    bool injecting_ = false, draft_ = false, commit_prepared_ = false, pressed_ = false, choice_releasing_ = false;
+    bool injecting_ = false, draft_ = false, commit_prepared_ = false, armed_ = false, pressed_ = false, choice_releasing_ = false;
 };
 }

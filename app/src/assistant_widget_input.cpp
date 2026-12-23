@@ -308,6 +308,10 @@ bool AssistantWidgetInput::usableTarget(QQuickItem& item, bool visualOnlySave) c
     if(visualOnlySave && item.objectName()!=QStringLiteral("appBar.button.save"))return false;
     return visibleCenter(item, center, false, visualOnlySave);
 }
+bool AssistantWidgetInput::visibleTarget(QQuickItem& item) const {
+    QPointF center;
+    return visibleCenter(item, center, false, true);
+}
 bool AssistantWidgetInput::manualDraftPresent() const {
     if (!window_) return false;
     // TextInput may be a visual child of an app-owned editor. The common
@@ -334,7 +338,7 @@ std::uint64_t AssistantWidgetInput::start(Request request) {
     const bool admitted=request.current();
     if(!self || serial_!=originalSerial || request_)return 0;
     QPointF center;
-    if (!admitted || !request.target || !visibleCenter(*request.target, center, request.kind == Kind::Scroll, request.visualOnlyDisabledTarget))
+    if (!admitted || !request.target || !visibleCenter(*request.target, center, request.kind == Kind::Scroll, request.visualOnlyDisabledTarget || request.arm))
         throw ControlInputRefusal(admitted ? ControlCause::Unavailable : ControlCause::Superseded,"The genuine input control is not visible and current");
     if(!self || serial_!=originalSerial || request_)return 0;
     if(!request.value.isValidUtf16())throw std::invalid_argument("The original control text has invalid Unicode");
@@ -392,7 +396,7 @@ std::uint64_t AssistantWidgetInput::start(Request request) {
     const auto original = request_;
     const auto id = ++serial_;
     choice_popup_.clear(); choice_content_.clear(); choice_row_.clear(); search_header_.clear(); search_editor_.clear(); choice_text_=std::move(optionText);
-    center_ = center; step_ = Step::Move; draft_ = false; commit_prepared_ = false; tooltip_waits_ = 0; choice_open_waits_ = 0;
+    center_ = center; step_ = Step::Move; draft_ = false; commit_prepared_ = false; armed_ = false; tooltip_waits_ = 0; choice_open_waits_ = 0;
     shown_moves_ = 0;
     emit activeChanged(true);
     if (!self) return id;
@@ -717,7 +721,7 @@ void AssistantWidgetInput::advance() noexcept {
         const bool rowStep=step_==Step::ChoicePress || step_==Step::ChoiceRelease;
         const bool searchStep=step_==Step::SearchPress || step_==Step::SearchRelease;
         const auto geometryTarget=rowStep?choice_row_:searchStep?search_editor_:request?request->target:QPointer<QQuickItem>{};
-        if (!valid || !request || !request->target || (rowStep && !choiceRowOwned()) || !geometryTarget || !visibleCenter(*geometryTarget, center_, request->kind == Kind::Scroll, request->visualOnlyDisabledTarget)) { if (self && serial_ == id && request_ == request) self->fail(request,id,valid ? ControlCause::Unavailable : ControlCause::Superseded, QT_TR_NOOP("Visible action target changed or is unavailable"), true); return; }
+        if (!valid || !request || !request->target || (rowStep && !choiceRowOwned()) || !geometryTarget || !visibleCenter(*geometryTarget, center_, request->kind == Kind::Scroll, request->visualOnlyDisabledTarget || (request->arm && !armed_))) { if (self && serial_ == id && request_ == request) self->fail(request,id,valid ? ControlCause::Unavailable : ControlCause::Superseded, QT_TR_NOOP("Visible action target changed or is unavailable"), true); return; }
         // Keep the same step and original authority while another application
         // is active. Never request activation or inject into an inactive window.
         if (!window_->isActive()) { timer_.start(navigation_ms); return; }
@@ -787,6 +791,12 @@ void AssistantWidgetInput::advance() noexcept {
             // A tooltip left by the previous step (shown below the control it belongs to, and still fading out) can lie
             // over the target and would take the press. A person's press comes later; this one waits for it to go.
             if (tooltip_waits_ < 20 && coveredByToolTip()) { ++tooltip_waits_; timer_.start(50); return; }
+            if (request->arm && !armed_) {
+                armed_ = true;
+                if (!request->arm()) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return; }
+                // cppcheck-suppress identicalConditionAfterEarlyExit ; what it turns on can delete this object
+                if (!self || serial_ != id || request_ != request) return;
+            }
             emit pointerPressed();
             // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
             if (!self) return;

@@ -9246,22 +9246,30 @@ struct AssistantViewModel::State {
             if (widget_owned(run)) widget_refuse(run, widget_outcome_error);
             return;
         }
-        const QPointer<QQuickItem> target(widget_named(QStringLiteral("appBar.button.undo")));
-        if (!target || !widget_input->usableTarget(*target)) { widget_refuse(run, widget_outcome_error); return; }
+        QPointer<QQuickItem> target;  // off still, so not one widget_named finds
+        for (auto* item : widget_items())
+            if (item->objectName() == QLatin1StringView("appBar.button.undo") && widget_input->visibleTarget(*item)) { target = item; break; }
+        if (!target) { widget_refuse(run, widget_outcome_error); return; }
         const QPointer<AssistantWidgetInput> helper(widget_input.get());
         widget_showing(true);
         if (!receiver || receiver->state_.get() != this || !widget_current(run) || !target || !helper || widget_input.get() != helper) return;
-        // The button is clicked: its own handler undoes, through the input prepared at the click.
+        // The button is clicked: its own handler undoes, through the input prepared at the press. Until then the button
+        // is as it is for the user, off while the trial or the shown fit is open.
         AssistantWidgetInput::Request request; request.kind = AssistantWidgetInput::Kind::Navigate; request.target = target;
         auto current = [this, run, undo, target, helper] {
             if (!run->receiver || run->receiver->state_.get() != this || !helper || widget_input.get() != helper) return false;
             if (undo->input && undo->input->consumed) return widget_owned(run);
-            return target && widget_current(run) && run->project->fitUndoAvailable() && helper->usableTarget(*target);
+            return target && widget_current(run) && run->project->fitUndoAvailable() &&
+                (undo->input ? helper->usableTarget(*target) : helper->visibleTarget(*target));
         };
         auto restore = current;
-        auto prepare = [this, run, undo, current] {
+        auto arm = [run, undo, current] {
             if (!current() || undo->input) return false;
             undo->input = run->project->prepareFitUndo();
+            return current();
+        };
+        auto prepare = [this, run, undo, current] {
+            if (!undo->input || !current()) return false;
             run->edit_scope = begin_own_edit();
             return current();
         };
@@ -9274,7 +9282,8 @@ struct AssistantViewModel::State {
             if (!run->receiver || run->receiver->state_.get() != this || !widget_owned(run)) return;
             control_failure(run, delivered ? ControlCause::None : cause);
             try {
-                const auto& input = undo->input;
+                const auto input = undo->input;
+                if (run->project) run->project->finishFitUndo(input);  // a press that never became a click
                 if (!input || !input->outcome.applied) {
                     const auto said = input ? input->outcome.message : QString();
                     undo->input.reset();
@@ -9285,6 +9294,7 @@ struct AssistantViewModel::State {
             } catch (...) { if (run->receiver && run->receiver->state_.get() == this && widget_owned(run)) widget_refuse(run, widget_caught()); }
         };
 
+        request.arm = std::move(arm);
         request.current = std::move(current); request.restoreCurrent = std::move(restore); request.prepareCommit = std::move(prepare);
         request.finishCommit = std::move(finish); request.completed = std::move(completed);
 
@@ -11557,7 +11567,7 @@ struct AssistantViewModel::State {
     void visible_sequence_rebase_users(edi::History::Id cleanup) {
         auto& writes = project->staged_writes_;
         if (writes.empty()) return;
-        auto& steps = project->history_;
+        const auto& steps = project->history_;
         const auto [alias_ids, constraint_ids] = visible_created(writes);
         // Per parameter field, the playback's writes in order: the step each followed or made, what the field held
         // before the playback first wrote it, and what each write left.
@@ -11574,13 +11584,11 @@ struct AssistantViewModel::State {
                 }
             }
         }
-        // The user's steps made after the playback's first write, undone ones included.
-        steps.recall_redo([this, cleanup](const auto& step) { return project->shownFitStep(step, cleanup); });
+        // The user's steps made after the playback's first write.
         const edi::History::Id first = writes.front().step;
         std::vector<edi::History::Id> users;
-        for (const auto* stack : {&steps.undo_steps(), &steps.redo_steps()})
-            for (const auto& step : *stack)
-                if (step.id > first && !project->shownFitStep(step, cleanup)) users.push_back(step.id);
+        for (const auto& step : steps.undo_steps())
+            if (step.id > first && !project->shownFitStep(step, cleanup)) users.push_back(step.id);
         for (const auto id : users)
             project->rebaseStep(id, [&](edi::RelationsUndo& before, edi::RelationsUndo& after) {
                 for (auto* rows : {&before, &after}) {
@@ -11631,35 +11639,21 @@ struct AssistantViewModel::State {
             std::set<std::string> restored_names;
             bool changed = false;
             const auto& writes = project->staged_writes_;
-            // Rows the playback created (an alias is appended, renamed and pointed in separate edits) go when they
-            // are still as its newest write of them left them.
-            const auto created = visible_created(writes);
+            // The rows the playback created go, and one of the project's own it switched goes back: nobody else changes an
+            // alias or a constraint while it plays (edi ADR-0149).
+            const auto [aliases, constraints] = visible_created(writes);
+            changed = std::erase_if(now.constraints, [&](const auto& row) { return constraints.count(std::string(row.id.value())) != 0; }) +
+                          std::erase_if(now.aliases, [&](const auto& row) { return aliases.count(std::string(row.id.value())) != 0; }) != 0;
             for (auto write = writes.rbegin(); write != writes.rend(); ++write) {
                 for (const auto& row : write->after.constraints) {
-                    if (!created.second.count(std::string(row.id.value()))) continue;
-                    // One the user only switched off goes too: the aliases it names go below.
-                    const auto at = std::find_if(now.constraints.begin(), now.constraints.end(), [&](const auto& r) {
-                        return r.id.value() == row.id.value() && r.expression.value() == row.expression.value();
-                    });
-                    if (at != now.constraints.end()) { now.constraints.erase(at); changed = true; }
-                }
-                // One of the project's own that the playback switched on or off goes back, unless it was changed since.
-                for (const auto& row : write->after.constraints) {
-                    const auto same = [&](const auto& r) { return r.id.value() == row.id.value() && r.expression.value() == row.expression.value(); };
+                    const auto same = [&](const auto& each) { return each.id.value() == row.id.value(); };
                     const auto was = std::find_if(write->before.constraints.begin(), write->before.constraints.end(), same);
                     const auto at = std::find_if(now.constraints.begin(), now.constraints.end(), same);
-                    if (created.second.count(std::string(row.id.value())) || was == write->before.constraints.end() ||
-                        at == now.constraints.end() || was->enabled.get() == row.enabled.get() || at->enabled.get() != row.enabled.get()) continue;
+                    if (was == write->before.constraints.end() || at == now.constraints.end() || was->enabled.get() == row.enabled.get()) continue;
                     at->enabled = was->enabled.get();
                     changed = true;
                 }
-                for (const auto& row : write->after.aliases) {
-                    if (!created.first.count(std::string(row.id.value()))) continue;
-                    const auto at = std::find_if(now.aliases.begin(), now.aliases.end(), [&](const auto& r) {
-                        return r.id.value() == row.id.value() && r.parameter_unique_name.value() == row.parameter_unique_name.value();
-                    });
-                    if (at != now.aliases.end()) { now.aliases.erase(at); changed = true; }
-                }
+                if (write->stage) continue;  // the fit has taken its values back itself
                 for (const auto& first : write->before.parameters) {
                     const auto& name = first.unique_name;
                     const auto* then = visible_state(write->after, name);
@@ -11678,8 +11672,7 @@ struct AssistantViewModel::State {
                         if (!restored.count(key)) {
                             if (live_ids[static_cast<std::size_t>(field)] != ids->second[static_cast<std::size_t>(field)]) {
                                 // Someone wrote it since. Holding what the playback wrote, it cannot be told whose it is.
-                                // A stage's values the fit took back itself.
-                                if (!write->stage && visible_same_field(*state, *then, field)) complete = false;
+                                if (visible_same_field(*state, *then, field)) complete = false;
                                 kept.insert(key);
                                 continue;
                             }

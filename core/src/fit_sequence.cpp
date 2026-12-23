@@ -873,6 +873,19 @@ void clear_result(FitSequenceReport& report) {
     report.reduced_chi_square_start = std::numeric_limits<double>::quiet_NaN();
 }
 
+// A fit looks at every Free flag, those of the experiments left out of the scope too: these are fixed for it. Returns
+// the paths it fixed.
+std::set<std::string> hold_outside_scope(Project& project) {
+    const auto experiments = fitted_experiments(project);
+    std::set<std::string> held;
+    for (auto& entry : parameter_entries(project)) {
+        if (!entry.parameter || !entry.parameter->free || in_scope(project, entry, experiments)) continue;
+        held.insert(entry.path);
+        entry.parameter->free = false;
+    }
+    return held;
+}
+
 // `start_only` asks for the fit's starting record alone, over the whole scope, and takes no descent step.
 FitOutcome fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, const std::string& mode, int iterations,
                     std::map<std::string, int> bank_limits = {}, bool start_only = false) {
@@ -889,14 +902,7 @@ FitOutcome fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, c
     candidate.fitting_mode = mode;
     const int declared = candidate.minimizer_max_iterations;
     candidate.minimizer_max_iterations = iterations;
-    // Native fit eligibility inspects all free flags, including those outside the selected experiments.
-    const auto experiments = fitted_experiments(candidate);
-    std::set<std::string> held_outside_scope;
-    for (auto& entry : parameter_entries(candidate)) {
-        if (!entry.parameter->free || in_scope(candidate, entry, experiments)) continue;
-        held_outside_scope.insert(entry.path);
-        entry.parameter->free = false;
-    }
+    const auto held_outside_scope = hold_outside_scope(candidate);
     const CancelCallback should_cancel = start_only ? CancelCallback([] { return true; }) : callbacks.should_cancel;
     if (mode == "independent") {
         require_fittable_free(candidate);
@@ -1783,14 +1789,16 @@ struct SequenceAdoption {
         }
         // What the fitted copy's estimate came from goes with its rows. An auto-mode background the fit refined is the
         // background now (ADR-0040), as after a single fit: the record is taken on the adopted points and flags, or the
-        // next calculation reads them as edited by hand. A background the fit left alone keeps its own record.
+        // next calculation reads them as edited by hand. A shown fit has put them on the project already, and recorded
+        // them there. A background the fit left alone keeps its own record.
         for (std::size_t i = 0; i < image.experiments.size(); ++i) {
             auto& bank = *image.experiments[i];
             const auto& fitted = *source.experiments[i];
             bank.background_estimate_mode = fitted.background_estimate_mode;
             bank.background_estimate_inputs = fitted.background_estimate_inputs;
             bank.background_estimate_points = fitted.background_estimate_points;
-            if (!same_background_values(*live.experiments[i], bank)) record_fitted_background(bank);
+            if (!same_background_values(*live.experiments[i], bank) || background_as_recorded(*live.experiments[i]))
+                record_fitted_background(bank);
         }
         // A moment's components follow its spherical form, and a symmetry-mode family its amplitudes.
         for (std::size_t i = 0; i < image.structures.size(); ++i) {
@@ -2083,6 +2091,7 @@ struct FitSequenceRun::State {
             if (!state.options.shown || state.waiting->mode != "independent") return;
             try {
                 Project scope(candidate);
+                hold_outside_scope(scope);
                 for (const auto& bank : detail::fit_experiments_independently(scope, {}, {}, {}, {}, detail::IndependentProgress::Scope).banks)
                     state.waiting->fitted.push_back(bank.name);
             } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the fit itself says what is wrong
@@ -2244,13 +2253,7 @@ struct FitSequenceRun::State {
     static void put_back(Project& project, const std::map<std::string, double>& values, const std::set<std::string>& free) {
         // An automatic background put back is the background now, as after an ordinary Undo (ADR-0040), or its next fit
         // reads it as edited by hand. One that was edited before this stays refused.
-        std::vector<ExperimentBase*> estimated;
-        for (const auto& experiment : project.experiments) {
-            const auto record = experiment->background_estimate_points;
-            record_fitted_background(*experiment);
-            if (experiment->background_estimate_points == record) estimated.push_back(experiment.get());
-            else experiment->background_estimate_points = record;
-        }
+        const auto estimated = recorded_backgrounds(project);
         bool moved = false;
         for (auto& entry : parameter_entries(project)) {
             const auto found = values.find(entry.path);
@@ -2739,8 +2742,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         Project untouched(from);
         if (mode == "independent") {
             // Over every measured dataset, on the first fit's own parameters: one it does not fit counts where it stands.
-            untouched.fitting_mode = mode;
-            begin_from(detail::fit_experiments_independently(untouched, {}, {}, {}, {}, detail::IndependentProgress::StartOnly));
+            begin_from(fit_once(untouched, {}, mode, kIterationCeiling, {}, true).result);
             return;
         }
         begin_from(fit_once(untouched, {{}, [] { return true; }, {}, {}, {}}, mode, kIterationCeiling).result);

@@ -62,6 +62,7 @@ class Sections {
     }
     constexpr bool has(Section section) const { return (bits_ & bit(section)) != 0; }
     constexpr bool empty() const { return bits_ == 0; }
+    friend constexpr bool operator==(Sections, Sections) = default;
     friend constexpr Sections operator|(Sections a, Sections b) {
         a.bits_ |= b.bits_;
         return a;
@@ -133,6 +134,8 @@ class Footprint {
     }
 
     bool empty() const { return everywhere_.empty() && structures_.empty() && experiments_.empty(); }
+    // The parts it names of the project and of every structure and experiment.
+    Sections everywhere() const { return everywhere_; }
     Sections of_project() const { return everywhere_ & kProjectSections; }
     Sections of(const Structure& structure) const { return named(structures_, &structure, kStructureSections); }
     Sections of(const ExperimentBase& experiment) const {

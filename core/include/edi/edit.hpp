@@ -2841,6 +2841,7 @@ class Edit {
                     if (state != before.parameters.end()) restore(*slot.parameter, *state);
                 }
             });
+            const auto estimated = recorded_backgrounds(project);
             project.aliases = std::move(prepared_aliases);
             project.constraints = std::move(prepared_constraints);
             project.sequential_fit.shared = std::move(prepared_shared);
@@ -2848,6 +2849,8 @@ class Edit {
             for (const auto& [parameter, state] : targets) {
                 restore(*parameter, *state);
             }
+            // An automatic background put back is the background again, not one edited by hand (ADR-0040).
+            for (ExperimentBase* experiment : estimated) record_fitted_background(*experiment);
         });
     }
 

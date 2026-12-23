@@ -1914,7 +1914,7 @@ extern "C" void transaction_real_save_project_as_migrated(edi::Project&, const s
                                                           std::vector<std::string>&);
 extern "C" bool transaction_real_adopt_saved_values(edi::Project&, const std::string&);
 extern "C" bool transaction_real_adopt_saved_project(edi::Project&, const std::string&,
-                                                     std::vector<std::string>*);
+                                                     std::vector<std::string>*, std::vector<std::string>*);
 extern "C" bool transaction_real_save_report_settings(const edi::Project&, const std::string&);
 namespace edi {
 Project load_project(const std::string& path, const WarningSink& warnings) {
@@ -1955,13 +1955,14 @@ bool adopt_saved_values(Project& p, const std::string& path) {
     fallibleBoundary("adopt_saved_values");
     return transaction_real_adopt_saved_values(p, path);
 }
-bool adopt_saved_project(Project& p, const std::string& path, std::vector<std::string>* rewritten) {
+bool adopt_saved_project(Project& p, const std::string& path, std::vector<std::string>* rewritten,
+                         std::vector<std::string>* fit_records) {
     fallibleBoundary("adopt_saved_project");
     if (lateFault == "readback") {
         const auto hidden = path + ".held-readback";
         std::filesystem::rename(path, hidden);
         try {
-            const bool answer = transaction_real_adopt_saved_project(p, path, rewritten);
+            const bool answer = transaction_real_adopt_saved_project(p, path, rewritten, fit_records);
             std::filesystem::rename(hidden, path);
             return answer;
         } catch (...) {
@@ -1969,7 +1970,7 @@ bool adopt_saved_project(Project& p, const std::string& path, std::vector<std::s
             throw;
         }
     }
-    return transaction_real_adopt_saved_project(p, path, rewritten);
+    return transaction_real_adopt_saved_project(p, path, rewritten, fit_records);
 }
 bool save_report_settings(const Project& p, const std::string& path) {
     fallibleBoundary("save_report_settings");
