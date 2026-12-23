@@ -3403,6 +3403,79 @@ static std::set<std::string> unstated_listed_terms(const Block& block) {
     return unstated;
 }
 
+// The declared model, its constants and its term rows (the selector body was proven
+// consistent by validate_experiment_selectors).
+void read_background(const Block& block, BraggPdExperiment& experiment, const std::string& where) {
+    if (const std::string* background_type = block.find("_background.type")) {
+        experiment.background_type = *background_type;
+    }
+    const auto background_constant = [&](const char* tag) -> std::optional<double> {
+        const std::string* text = block.find(tag);
+        return text == nullptr ? std::nullopt : std::optional<double>(to_double(*text, where));
+    };
+    experiment.background_origin = background_constant("_background.origin");
+    experiment.background_x_min = background_constant("_background.x_min");
+    experiment.background_x_max = background_constant("_background.x_max");
+    if (experiment.background_origin && *experiment.background_origin == 0.0) {
+        fail_domain(where, "background-origin-zero", "_background.origin must be non-zero");
+    }
+    if (experiment.background_x_min && experiment.background_x_max &&
+        !(*experiment.background_x_min < *experiment.background_x_max)) {
+        fail_domain(where, "background-domain-empty",
+                    "_background.x_min must be below _background.x_max");
+    }
+    if (const Loop* terms = block.loop_with("_background.coef"); terms != nullptr) {
+        // Every term row carries its id, as every loop row does; the id names the coefficient.
+        if (terms->column("_background.id") < 0) {
+            fail_domain(where, "background-term-id-missing",
+                        "the background term loop declares no _background.id: an id is required on every term row");
+        }
+        std::set<int> orders;
+        for (const auto& row : terms->rows) {
+            PolynomialTerm term;
+            const std::string order_text = loop_cell(*terms, row, "_background.order", where);
+            const double order = to_double(order_text, where);
+            // Review 1 F2: each model's terms — the Chebyshev series' 0..23 (FullProf's 24), the
+            // polynomial's 0..5 (its six); a term may be left out, never added.
+            const double highest = experiment.background_type == "chebyshev" ? 23.0 : 5.0;
+            if (!(order >= 0.0) || order != std::floor(order) || order > highest) {
+                fail_domain(where, "background-order-invalid",
+                            "_background.order '" + order_text + "' of a " +
+                                experiment.background_type + " background is not an integer in 0.." +
+                                std::to_string(static_cast<int>(highest)));
+            }
+            term.order = static_cast<int>(order);
+            if (!orders.insert(term.order).second) {
+                fail_domain(where, "background-order-duplicate",
+                            "two background terms declare order " + std::to_string(term.order.get()));
+            }
+            read_into(term.coef,
+                      parse_parameter(loop_cell(*terms, row, spec::background_coef.edi_names[0], where), where),
+                      where);
+            term.id = loop_cell(*terms, row, "_background.id", where);
+            experiment.background_terms.push_back(term);
+        }
+    }
+
+    const Loop* background = block.loop_with("_background.position");
+    if (background != nullptr) {
+        std::vector<std::shared_ptr<LineSegment>> points;
+        for (const auto& row : background->rows) {
+            LineSegment point;
+            if (background->column("_background.id") >= 0)
+                point.id = loop_cell(*background, row, "_background.id", where);
+            point.position = to_double(loop_cell(*background, row, "_background.position", where), where);
+            read_into(point.intensity,
+                      parse_parameter(loop_cell(*background, row,
+                                                spec::background_intensity.edi_names[0], where),
+                                      where),
+                      where);
+            points.push_back(std::make_shared<LineSegment>(std::move(point)));
+        }
+        experiment.background.assign(std::move(points));
+    }
+}
+
 // The one-loader ruling ("one loader, project contents select calculate vs fit"): a block may
 // declare its measured `_data` loop (fit-ready) or its `_data_range.<axis>_min/_max/_step`
 // calculation grid, never both. The generated axis carries EMPTY intensity vectors and marks
@@ -4269,76 +4342,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         experiment.carried_reflections = std::move(carried);
     }
 
-    // The declared model, its constants and its term rows (the selector body was proven
-    // consistent by validate_experiment_selectors).
-    if (const std::string* background_type = block.find("_background.type")) {
-        experiment.background_type = *background_type;
-    }
-    const auto background_constant = [&](const char* tag) -> std::optional<double> {
-        const std::string* text = block.find(tag);
-        return text == nullptr ? std::nullopt : std::optional<double>(to_double(*text, where));
-    };
-    experiment.background_origin = background_constant("_background.origin");
-    experiment.background_x_min = background_constant("_background.x_min");
-    experiment.background_x_max = background_constant("_background.x_max");
-    if (experiment.background_origin && *experiment.background_origin == 0.0) {
-        fail_domain(where, "background-origin-zero", "_background.origin must be non-zero");
-    }
-    if (experiment.background_x_min && experiment.background_x_max &&
-        !(*experiment.background_x_min < *experiment.background_x_max)) {
-        fail_domain(where, "background-domain-empty",
-                    "_background.x_min must be below _background.x_max");
-    }
-    if (const Loop* terms = block.loop_with("_background.coef"); terms != nullptr) {
-        // Every term row carries its id, as every loop row does; the id names the coefficient.
-        if (terms->column("_background.id") < 0) {
-            fail_domain(where, "background-term-id-missing",
-                        "the background term loop declares no _background.id: an id is required on every term row");
-        }
-        std::set<int> orders;
-        for (const auto& row : terms->rows) {
-            PolynomialTerm term;
-            const std::string order_text = loop_cell(*terms, row, "_background.order", where);
-            const double order = to_double(order_text, where);
-            // Review 1 F2: each model's terms — the Chebyshev series' 0..23 (FullProf's 24), the
-            // polynomial's 0..5 (its six); a term may be left out, never added.
-            const double highest = experiment.background_type == "chebyshev" ? 23.0 : 5.0;
-            if (!(order >= 0.0) || order != std::floor(order) || order > highest) {
-                fail_domain(where, "background-order-invalid",
-                            "_background.order '" + order_text + "' of a " +
-                                experiment.background_type + " background is not an integer in 0.." +
-                                std::to_string(static_cast<int>(highest)));
-            }
-            term.order = static_cast<int>(order);
-            if (!orders.insert(term.order).second) {
-                fail_domain(where, "background-order-duplicate",
-                            "two background terms declare order " + std::to_string(term.order.get()));
-            }
-            read_into(term.coef,
-                      parse_parameter(loop_cell(*terms, row, spec::background_coef.edi_names[0], where), where),
-                      where);
-            term.id = loop_cell(*terms, row, "_background.id", where);
-            experiment.background_terms.push_back(term);
-        }
-    }
-
-    const Loop* background = block.loop_with("_background.position");
-    if (background != nullptr) {
-        std::vector<std::shared_ptr<LineSegment>> points;
-        for (const auto& row : background->rows) {
-            LineSegment point;
-            if (background->column("_background.id") >= 0)
-                point.id = loop_cell(*background, row, "_background.id", where);
-            point.position = to_double(loop_cell(*background, row, "_background.position", where), where);
-            read_into(point.intensity,
-                      parse_parameter(loop_cell(*background, row,
-                                                spec::background_intensity.edi_names[0], where),
-                                      where),
-                      where);
-            points.push_back(std::make_shared<LineSegment>(std::move(point)));
-        }
-        experiment.background.assign(std::move(points));
-    }
+    read_background(block, experiment, where);
     if (block.find(detail::single_crystal_resolution_key()) != nullptr) {  // the resolution limit
         fail_domain(where, "resolution-limit",
                     std::string(detail::single_crystal_resolution_key()) +
