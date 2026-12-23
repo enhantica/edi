@@ -3175,6 +3175,18 @@ struct AssistantViewModel::State {
             session_history_loading=false;sessions_error=QObject::tr("The conversation reopened, but its older steps could not be shown.");
         }}
     }
+    // The user's own words in a message of the runtime history, without the context that edi added to it.
+    static QString history_user_text(const Object& item) {
+        QString text;
+        for(const auto& fragment:item.value("content").toArray()) {const auto part=fragment.toObject();
+            if(part.value("type")!="text" || !part.value("text").isString())continue;
+            const auto literal=part.value("text").toString();
+            if(literal.startsWith("EDI_APPROVED_CONTEXT_DATA_V1\n") || literal.startsWith("Earlier genuine user message for this same project/account; context only, no file permission is replayed:\n"))continue;
+            if(!text.isEmpty())text+='\n';
+            text+=literal;
+        }
+        return text;
+    }
     void restore_history_page(const SessionRequest& request,const Object& result) {
         if(request.target!=generic_thread || session_history_thread!=request.target || !session_history_loading)return;
         if(!result.value("data").isArray() || (!result.value("nextCursor").isNull() && !result.value("nextCursor").isString()))
@@ -3197,13 +3209,7 @@ struct AssistantViewModel::State {
             else if(type=="userMessage") {
                 if(userTurns.contains(turn))continue; // Preserve original app text/attachment receipts for that actual turn.
                 if(!item.value("content").isArray())throw std::runtime_error("The runtime user message was invalid");
-                for(const auto& fragment:item.value("content").toArray()) {const auto part=fragment.toObject();
-                    if(part.value("type")!="text" || !part.value("text").isString())continue;
-                    const auto literal=part.value("text").toString();
-                    if(literal.startsWith("EDI_APPROVED_CONTEXT_DATA_V1\n") || literal.startsWith("Earlier genuine user message for this same project/account; context only, no file permission is replayed:\n"))continue;
-                    if(!text.isEmpty())text+='\n';
-                    text+=literal;
-                }
+                text=history_user_text(item);
                 if(text.isEmpty())continue;
                 kind="user";payload={{"type","ediInput"}};
             } else if(type=="dynamicToolCall" || type=="commandExecution" || type=="webSearch" || type=="mcpToolCall" || type=="fileChange" || type=="collabAgentToolCall" || type=="plan") {
