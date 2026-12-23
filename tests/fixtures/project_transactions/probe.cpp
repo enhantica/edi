@@ -330,6 +330,9 @@ QString preciseInput(const QString& source, const QString& destination) {
 QJsonValue optionalNumber(const std::optional<double>& value) {
     return value ? QJsonValue(bits(*value)) : QJsonValue();
 }
+QJsonValue knownNumber(const crysta::Uncertainty& uncertainty) {
+    return uncertainty.is_known() ? QJsonValue(*uncertainty.number()) : QJsonValue();
+}
 
 QJsonObject state(Session& session) {
     QJsonArray parameters;
@@ -340,8 +343,7 @@ QJsonObject state(Session& session) {
             parameters.append(QJsonObject{
                 {"path", QString::fromStdString(entry.path)},
                 {"value", static_cast<double>(parameter.value)},
-                {"uncertainty",
-                 optionalNumber(parameter.uncertainty.get().number())},
+                {"uncertainty", knownNumber(parameter.uncertainty)},
                 {"free", static_cast<bool>(parameter.free)}});
         }
     }
@@ -874,8 +876,7 @@ QJsonObject saveConflict(const QString& source, const QStringList& spec) {
             parameters.append(QJsonObject{
                 {"path", QString::fromStdString(entry.path)},
                 {"value", static_cast<double>(parameter.value)},
-                {"uncertainty",
-                 optionalNumber(parameter.uncertainty.get().number())},
+                {"uncertainty", knownNumber(parameter.uncertainty)},
                 {"free", static_cast<bool>(parameter.free)}});
         }
         return parameters;
@@ -1101,7 +1102,7 @@ QJsonObject afterPublication(const QString& source, const QStringList& spec) {
             publishedParameters.append(QJsonObject{
                 {"path", QString::fromStdString(entry.path)},
                 {"value", double(p.value)},
-                {"uncertainty", optionalNumber(p.uncertainty.get().number())},
+                {"uncertainty", knownNumber(p.uncertainty)},
                 {"free", bool(p.free)}});
         }
     }
@@ -1619,7 +1620,7 @@ QJsonObject fitPublication(const QString& source, const QStringList& spec) {
             archivedParameters.append(QJsonObject{
                 {"path", QString::fromStdString(entry.path)},
                 {"value", static_cast<double>(p.value)},
-                {"uncertainty", optionalNumber(p.uncertainty.get().number())},
+                {"uncertainty", knownNumber(p.uncertainty)},
                 {"free", static_cast<bool>(p.free)}});
         }
     }

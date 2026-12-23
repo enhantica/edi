@@ -96,7 +96,7 @@ def test_pre_change_correlation_bytes_survive_unchanged_reload(tmp_path, case):
         destination = tmp_path / name
         loaded.save_as(destination)
         expected = current_analysis_bytes(saved_record(analysis.read_bytes()), source, case)
-        # These archived records predate fitted membership. Their Starts are Undo-only.
+        # These archived records predate fitted membership. Their Starts serve Undo only.
         saved = historical_fit_membership((destination / 'analysis/analysis.edi').read_bytes())
         assert (
             prior_bytes(

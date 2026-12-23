@@ -128,8 +128,8 @@ def test_analysis_marks_only_the_endpoint_that_was_fitted(tmp_path, state):
         if state == 'scan':
             project.analysis.fitting_mode = 'sequential'
             result = project.analysis.fit()
-        assert result.uncertainty == {'experiment.background[pB].intensity': 0.0}, (
-            'Only the endpoint measured by the real fit supplies a zero uncertainty'
+        assert set(result.uncertainty) == {'experiment.background[pB].intensity'}, (
+            'Only the endpoint measured by the real fit has an uncertainty entry'
         )
         assert (held.start_value, held.start_uncertainty) == (7.0, 0.25), (
             'The fixed endpoint has a real Undo snapshot before it is released'

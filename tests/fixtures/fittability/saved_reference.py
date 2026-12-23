@@ -27,7 +27,10 @@ from tests.fixtures.table_display.metadata_bytes import record_spans, records
 
 ROOT = Path(__file__).resolve().parents[3]
 # The archived single-crystal input frees the linked scale and the domain radius.
-FITTED_START_SLOTS = frozenset({'experiment.structure.scale', 'experiment.domain_radius'})
+FITTED_NAMES = frozenset({
+    'experiment.linked_structure.structure.scale',
+    'experiment.extinction.domain_radius',
+})
 
 
 def staged(source, target, rule, *, link_data=False, hold_scan=True):
@@ -272,7 +275,7 @@ def fit_snapshot(api, source, scratch, rule, *, order_reference=None, observed=N
         scratch / 'saved',
         order_reference=order_reference,
         source=source,
-        fitted_ids=FITTED_START_SLOTS,
+        fitted_ids=FITTED_NAMES,
     )
 
 

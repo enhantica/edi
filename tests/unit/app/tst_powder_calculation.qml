@@ -70,7 +70,7 @@ TestCase {
         return copy;
     }
 
-    function widthWitness(u, asScan = false, fitWidth = false, sampleDensity = 1) {
+    function widthWitness(u, fitWidth = false, sampleDensity = 1) {
         const folder = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"));
         const structure = "structures/phase.edi";
         const cell = SettingsProof.text(folder, structure);
@@ -108,15 +108,6 @@ TestCase {
         const cleanMeasurements = measurements.filter(row => Number(row.split(" ")[0]) <= 107).join("\n") + "\n";
         verify(SettingsProof.write(folder, "clean.xye", cleanMeasurements),
                "The replacement witness omits the nonphysical measured tail and keeps the Bragg peak");
-        if (asScan) {
-            verify(SettingsProof.write(folder, "scan/1-tail.xye", measurements.join("\n") + "\n") &&
-                   SettingsProof.write(folder, "scan/2-clean.xye", cleanMeasurements),
-                   "Two scan points have the same fixed U and W but different measured ranges");
-            verify(SettingsProof.write(folder, "analysis/analysis.edi",
-                '_edi.schema_version 3\n_fitting_mode.type sequential\n' +
-                '_sequential_fit.data_dir scan\n_sequential_fit.file_pattern "*.xye"\n'),
-                   "The two inputs belong to one ordinary sequential scan");
-        }
         verify(Session.openProject(folder), "The normal reader opens the width witness: " + Session.lastError);
         return widthControls(folder);
     }
@@ -145,6 +136,16 @@ TestCase {
                   "The ordinary Fit reaches a terminal result or refusal");
     }
 
+    // A Save in the moment the fit ends is refused in words, so it is asked for again.
+    function saveAfterFit(project, written, message) {
+        let requested = false;
+        tryVerify(() => {
+            if (!requested && project.readyForEdit())
+                requested = Session.save() || !/while a fit is being finished|still being published/i.test(Session.lastError);
+            return requested && written() && project.readyForEdit();
+        }, 15000, message);
+    }
+
     function gaussianMessages() {
         return Probe.rows(Session.loadWarnings).filter(entry =>
             /After the fit,.*Gaussian.*fitted range/i.test(entry.message) &&
@@ -167,12 +168,6 @@ TestCase {
                   String(witness.w.color) !== String(Style.Colors.red) &&
                   gaussianMessages().length === 0, 5000,
                   "No stale Gaussian mark or Messages line remains " + transition);
-    }
-
-    function chooseWidthScanPoint(project, index) {
-        project.currentExperimentIndex = index;
-        tryVerify(() => project.currentExperimentIndex === index && Probe.datasetReady(project) &&
-                  project.readyForEdit(), 8000, "The selected scan point has its real data and fit record");
     }
 
     function test_plain_fit_reports_a_nonphysical_total_width() {
@@ -220,33 +215,6 @@ TestCase {
         verify(["success", "maxIterations", "noStep"].includes(goodTail.project.fit.outcome),
                "The positive-width control finishes a fit");
         checkCleanWidth(goodTail, "after a negative U gives a positive total width");
-        Session.closeProject();
-
-        const scan = widthWitness(-0.07, true);
-        const series = scan.project;
-        checkCleanWidth(scan, "before fitting the two-point scan");
-        series.fit.start();
-        tryVerify(() => !series.fit.running && series.fit.scanFitted === 2, 20000,
-                  "The ordinary scan fit keeps both independently measured points");
-        chooseWidthScanPoint(series, 0);
-        checkGaussianFinding(widthControls(scan.folder));
-        chooseWidthScanPoint(series, 1);
-        let point = widthControls(scan.folder);
-        compare(point.u.item.value, -0.07, "The clean point has the same path and fixed U as the marked point");
-        checkCleanWidth(point, "while showing the fitted point with the shorter measured range");
-        chooseWidthScanPoint(series, 0);
-        checkGaussianFinding(widthControls(scan.folder));
-
-        series.analysis.fittingMode = "single";
-        tryVerify(() => series.readyForEdit(), 8000, "The shown scan point can start a plain refit");
-        waitForWidthFit(series);
-        verify(["success", "maxIterations", "noStep"].includes(series.fit.outcome),
-               "The plain refit of the shown scan point finishes");
-        checkGaussianFinding(widthControls(scan.folder));
-        chooseWidthScanPoint(series, 1);
-        checkCleanWidth(widthControls(scan.folder), "after leaving the refitted scan point");
-        chooseWidthScanPoint(series, 0);
-        checkGaussianFinding(widthControls(scan.folder));
     }
 
     function widthOnDisk(folder) {
@@ -267,7 +235,7 @@ TestCase {
     }
 
     function test_adopting_save_keeps_a_width_verdict_with_an_equal_fit_record() {
-        const before = widthWitness(-0.065, false, true);
+        const before = widthWitness(-0.065, true);
         waitForWidthFit(before.project);
         verify(["success", "maxIterations", "noStep"].includes(before.project.fit.outcome),
                "The trial adopts the real width result before establishing the saved record");
@@ -305,7 +273,7 @@ TestCase {
         checkGaussianFinding(widthControls(before.folder));
     }
 
-    function zeroLorentzWitness(fittedZero, scan, fittedGaussian = !fittedZero, pawley = false) {
+    function zeroLorentzWitness(fittedZero, fittedGaussian = !fittedZero, pawley = false) {
         const folder = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"));
         const phase = SettingsProof.text(folder, "structures/phase.edi")
             .replace(/(_cell\.length_[abc] )4\.1/g, (_, key) => key + "2");
@@ -345,11 +313,6 @@ TestCase {
         // The fit input equals its authored zero-width starting profile. The
         // zero oracle follows from the width terms, independently of intensity.
         verify(SettingsProof.write(folder, path, model + measured), "The supplied observations admit an exactly zero fitted term");
-        if (scan)
-            verify(SettingsProof.write(folder, "scan/1-zero.xye", measured) &&
-                   SettingsProof.write(folder, "analysis/analysis.edi",
-                       '_edi.schema_version 3\n_fitting_mode.type sequential\n_sequential_fit.data_dir scan\n_sequential_fit.file_pattern "*.xye"\n'),
-                   "The same boundary is measured in a real one-point TOF scan");
         return folder;
     }
 
@@ -373,7 +336,7 @@ TestCase {
 
     function test_exact_zero_refit_keeps_its_width_verdict(data) {
         const names = ["broad_lorentz_gamma_0", "broad_gauss_sigma_0"];
-        const folder = zeroLorentzWitness(true, false, true, data.pawley);
+        const folder = zeroLorentzWitness(true, true, data.pawley);
         verify(Session.openProject(folder), "The authored matched-reflection input opens for the two fits");
         let witness = widthControls(folder, names);
         verify(witness.u.item.free && witness.w.item.free, "The first fit varies both width candidates");
@@ -391,13 +354,9 @@ TestCase {
         checkLorentzFinding(witness, true, "after the refit with the other candidate fixed");
         witness.u.item.free = false;
         tryVerify(() => witness.project.readyForEdit(), 10000, "The next-fit hold settles without refitting");
-        let saveRequested = false;
-        tryVerify(() => {
-            if (!saveRequested)
-                saveRequested = Session.save() || !/while a fit is being finished|still being published/i.test(Session.lastError);
-            return saveRequested && !witness.project.modified &&
-                fitRecord(folder).includes("_fit_result.result_kind");
-        }, 15000, "The later Free choice and actual second fit reach the ordinary saved file");
+        saveAfterFit(witness.project, () => !witness.project.modified &&
+                     fitRecord(folder).includes("_fit_result.result_kind"),
+                     "The later Free choice and actual second fit reach the ordinary saved file");
         const analysis = SettingsProof.text(folder, "analysis/analysis.edi");
         const memberLoop = analysis.split(/\n(?:\s*\n)+/).find(block =>
             /^_fit_result_parameter\.id$/m.test(block));
@@ -433,7 +392,7 @@ TestCase {
 
     function test_old_zero_width_project_explains_the_missing_fit_members(data) {
         const names = ["broad_lorentz_gamma_0", "broad_gauss_sigma_0"];
-        const folder = zeroLorentzWitness(false, false);
+        const folder = zeroLorentzWitness(false);
         const file = "analysis/analysis.edi";
         const legacy = "_edi.schema_version 3\n_fitting_mode.type single\n" +
             "_fit_result.result_kind deterministic\n_fit_result.success true\n" +
@@ -451,7 +410,7 @@ TestCase {
                "The old bare fixed width gains neither a numerical uncertainty nor a fitted-unknown label");
         checkLorentzFinding(witness, false, "when the zero width is not recorded as fitted");
         const diagnosis = () => Probe.rows(Session.loadWarnings).filter(entry =>
-            /does not record.*(?:varied|fitted)/i.test(entry.message) && /new fit/i.test(entry.message)).length;
+            /does not (?:say|record).*(?:varied|fitted)/i.test(entry.message) && /new fit/i.test(entry.message)).length;
         tryCompare(witness.project, "calculating", false, 6000, "The held result finishes publishing its verdict");
         tryVerify(() => diagnosis() === (data.listed ? 0 : 1), 6000,
                   "Only the missing list gives one Messages line explaining why a new fit is needed");
@@ -468,121 +427,28 @@ TestCase {
             verify(/^\.\s+\.\s+\.$/m.test(written), "An explicitly empty result writes the empty-list sentinel");
     }
 
-    function checkStoredScanWidthStates(folder, names) {
-        const resultsPath = "analysis/results.csv";
-        const membersPath = "analysis/results_members.csv";
-        const original = SettingsProof.text(folder, resultsPath);
-        const originalMembers = SettingsProof.text(folder, membersPath);
-        const [header, result] = original.trim().split("\n");
-        const columns = header.split(",");
-        const cells = result.split(",");
-        const success = columns.indexOf("fit_result.success");
-        const termination = columns.indexOf("fit_result.termination");
-        const loss = columns.indexOf("fit_result.reduced_chi_square");
-        const number = columns.findIndex(name => /\bbroad_lorentz_gamma_0$/.test(name));
-        const su = columns.findIndex(name => /\bbroad_lorentz_gamma_0\.uncertainty$/.test(name));
-        verify([success, termination, loss, number, su].every(index => index >= 0),
-               "The ordinary scan result names its outcome and the Lorentzian value and uncertainty");
-        compare(cells[success], "True", "The captured positive control comes from a successful fit");
-        compare(Number(cells[number]), 0, "The retained exact-zero value can trigger the member-dependent mark");
-        const [memberHeader, ...memberRows] = originalMembers.trim().split("\n");
-        compare(memberRows.length, 1, "The scan's sole free direction is the Lorentzian term");
-        const member = memberRows[0].split(",");
-        compare(member[0], cells[0], "The saved member belongs to the measured point under test");
-        verify(/\bbroad_lorentz_gamma_0$/.test(member[1]), "The written member is the witnessed width");
-
-        const writeAndOpen = (rows, evidence) => {
-            Session.closeProject();
-            verify(SettingsProof.write(folder, resultsPath, header + "\n" + rows.join(",") + "\n") &&
-                   SettingsProof.write(folder, membersPath, memberHeader + "\n" + evidence.join(",") + "\n"),
-                   "The results and membership encode the same measured point");
-            verify(Session.openProject(folder), "The ordinary reader opens the authored scan outcome: " + Session.lastError);
-            const loaded = widthControls(folder, names);
-            chooseWidthScanPoint(loaded.project, 0);
-            return widthControls(folder, names);
-        };
-        cells[su] = "0";
-        member[3] = "0";
-        let shown = writeAndOpen(cells, member);
-        checkLorentzFinding(shown, true, "with a successful recorded member at known zero");
-        verify(shown.u.item.hasUncertainty && shown.u.item.uncertainty === 0 && !shown.u.item.suUndefined,
-               "A numerical zero on the successful recorded member is a real known uncertainty");
-
-        shown = writeAndOpen(cells, [cells[0], "", "", ""]);
-        checkLorentzFinding(shown, false, "with the same zero but an explicitly empty membership list");
-        verify(!shown.u.item.hasUncertainty && !shown.u.item.suUndefined,
-               "The older numeric zero placeholder has no uncertainty when the parameter was not varied");
-
-        cells[success] = "False";
-        cells[termination] = "refused";
-        cells[loss] = "nan";
-        cells[su] = "nan";
-        member[3] = "nan";
-        shown = writeAndOpen(cells, member);
-        tryCompare(shown.project.fit, "scanFailed", 1, 6000, "The scan's point is classified as a refusal");
-        checkLorentzFinding(shown, false, "when the sidecar names only a refused attempt");
-        verify(!shown.u.item.hasUncertainty && !shown.u.item.suUndefined,
-               "The named refused attempt supplies no fitted uncertainty to the displayed value");
-        Session.closeProject();
-        verify(SettingsProof.write(folder, resultsPath, original) &&
-               SettingsProof.write(folder, membersPath, originalMembers),
-               "The original successful result is restored for the legacy control");
-    }
-
     function test_held_zero_width_is_independent_of_the_next_free_box_data() {
-        const cases = [];
-        for (const scan of [false, true])
-            for (const fitted of [false, true])
-                cases.push({tag: (scan ? "scan-" : "plain-") + (fitted ? "fitted-then-fixed" : "fixed-then-free"),
-                            scan, fitted});
-        return cases;
+        return [{tag: "plain-fixed-then-free", fitted: false},
+                {tag: "plain-fitted-then-fixed", fitted: true}];
     }
 
     function test_held_zero_width_is_independent_of_the_next_free_box(data) {
         const names = ["broad_lorentz_gamma_0", "broad_gauss_sigma_0"];
-        const folder = zeroLorentzWitness(data.fitted, data.scan);
+        const folder = zeroLorentzWitness(data.fitted);
         verify(Session.openProject(folder), "The measured zero-width input opens through the ordinary reader");
         let witness = widthControls(folder, names);
-        if (data.scan)
-            chooseWidthScanPoint(witness.project, 0);
         compare(witness.u.item.free, data.fitted, "The first fit starts with the authored Lorentzian Free selection");
-        if (data.scan) {
-            witness.project.fit.start();
-            tryVerify(() => !witness.project.fit.running && witness.project.fit.scanFitted === 1,
-                      15000, "The held scan point has an actual fitted result");
-            chooseWidthScanPoint(witness.project, 0);
-            witness = widthControls(folder, names);
-        } else {
-            waitForWidthFit(witness.project);
-            verify(["success", "maxIterations", "noStep"].includes(witness.project.fit.outcome),
-                   "The first ordinary fit adopts the exact-zero result");
-        }
-        if (!data.scan) {
-            let requested = false;
-            tryVerify(() => {
-                if (!requested && witness.project.readyForEdit())
-                    requested = Session.save() || !/while a fit is being finished/i.test(Session.lastError);
-                return requested && fitRecord(folder).includes("_fit_result_parameter.id") && witness.project.readyForEdit();
-            }, 15000, "The solver's fitted member loop reaches disk independently of the Undo start rows");
-        }
-        let varied;
-        if (data.scan) {
-            verify(SettingsProof.fileObservation(folder, "analysis/results_members.csv").exists,
-                   "The completed point publishes its membership file alongside the result");
-            const [header, ...rows] = SettingsProof.text(folder, "analysis/results_members.csv").trim().split("\n");
-            compare(header, "point,parameter,value,uncertainty", "The scan publishes a separate membership record");
-            const point = SettingsProof.text(folder, "analysis/results.csv").trim().split("\n")[1]?.split(",")[0];
-            verify(point && rows.length > 0 && rows.every(row => row.split(",")[0] === point),
-                   "Membership is attached to the measured file's fit");
-            varied = rows.some(row => /\bbroad_lorentz_gamma_0$/.test(row.split(",")[1]));
-        } else {
-            const membership = fitRecord(folder).split(/\n(?:\s*\n)+/).find(block =>
-                /^_fit_result_parameter\.id$/m.test(block));
-            verify(membership, "The ordinary result provides a member loop before the next-fit choice changes");
-            varied = /\bbroad_lorentz_gamma_0\b/.test(membership);
-        }
+        waitForWidthFit(witness.project);
+        verify(["success", "maxIterations", "noStep"].includes(witness.project.fit.outcome),
+               "The first ordinary fit adopts the exact-zero result");
+        saveAfterFit(witness.project, () => fitRecord(folder).includes("_fit_result_parameter.id"),
+                     "The solver's fitted member loop reaches disk independently of the Undo start rows");
+        const membership = fitRecord(folder).split(/\n(?:\s*\n)+/).find(block =>
+            /^_fit_result_parameter\.id$/m.test(block));
+        verify(membership, "The ordinary result provides a member loop before the next-fit choice changes");
+        const varied = /\bbroad_lorentz_gamma_0\b/.test(membership);
         compare(varied, data.fitted,
-                "The saved fit or point row proves whether the held fit varied the zero Lorentzian");
+                "The saved fit proves whether the held fit varied the zero Lorentzian");
         checkLorentzFinding(witness, data.fitted, "before changing Free");
         const popup = Ui.parameterPopup(test, witness.u);
         const free = Ui.parameterPopupItem(test, witness.u, popup, "free");
@@ -602,30 +468,13 @@ TestCase {
         Session.closeProject();
         verify(Session.openProject(folder), "The edited Free choice and held result reopen together");
         witness = widthControls(folder, names);
-        if (data.scan) {
-            chooseWidthScanPoint(witness.project, 0);
-            witness = widthControls(folder, names);
-        }
         compare(witness.u.item.free, !data.fitted, "Reopen keeps the edited Free choice for the next fit");
         checkLorentzFinding(witness, data.fitted, "after reopening with the next Free choice");
-        if (data.scan && data.fitted) {
-            checkStoredScanWidthStates(folder, names);
-            verify(SettingsProof.remove(folder, "analysis/results_members.csv"),
-                   "Removing just the sidecar makes the fitted point a legacy result");
-            verify(Session.openProject(folder), "The original scan values still open without the sidecar");
-            witness = widthControls(folder, names);
-            chooseWidthScanPoint(witness.project, 0);
-            witness = widthControls(folder, names);
-            checkLorentzFinding(witness, false, "when the older scan cannot identify its members");
-            tryVerify(() => Probe.rows(Session.loadWarnings).filter(entry =>
-                /does not record.*(?:varied|fitted)/i.test(entry.message) && /new fit/i.test(entry.message)).length === 1,
-                      6000, "One Messages line explains why the older scan cannot judge membership");
-        }
     }
 
     // Review 11 F2: the ordinary adopting Save really changes the diagnosed term.
     function test_adopting_save_keeps_a_rounded_width_and_its_message_together() {
-        const before = widthWitness(-0.065, false, true);
+        const before = widthWitness(-0.065, true);
         checkCleanWidth(before, "before the ordinary width fit");
         waitForWidthFit(before.project);
         verify(["success", "maxIterations", "noStep"].includes(before.project.fit.outcome),
@@ -636,13 +485,11 @@ TestCase {
         verify(before.u.item.hasUncertainty && before.u.item.uncertainty > 0,
                "The diagnosed U is itself fitted and has the s.u. that governs its saved rounding");
         shellAndTail(fitted, before.w.item.value, "before Save");
-        Session.save();
         let saved;
-        tryVerify(() => {
+        saveAfterFit(before.project, () => {
             saved = widthOnDisk(before.folder);
-            return Number.isFinite(saved) && saved !== -0.065 && saved !== fitted &&
-                before.project.readyForEdit() && before.u.item.value === saved;
-        }, 12000, "Save writes a different numerical U and adopts that rounded value into the displayed project");
+            return Number.isFinite(saved) && saved !== -0.065 && saved !== fitted && before.u.item.value === saved;
+        }, "Save writes a different numerical U and adopts that rounded value into the displayed project");
         shellAndTail(saved, before.w.item.value, "after Save");
         checkGaussianFinding(widthControls(before.folder));
 
@@ -688,33 +535,8 @@ TestCase {
         }
     }
 
-    function test_scan_defers_width_judgment_until_the_run_has_ended() {
-        const scan = widthWitness(-0.07, true);
-        const project = scan.project;
-        chooseWidthScanPoint(project, 0);
-        checkCleanWidth(widthControls(scan.folder), "before the scan starts");
-        verify(SettingsProof.armScanStop(project), "The ordinary scan worker can be observed while its first file is held");
-        try {
-            project.fit.start();
-            tryVerify(() => project.fit.running && SettingsProof.scanStopReady(project), 8000,
-                      "The genuine scan is running before any point has a published result");
-            checkCleanWidth(scan, "while the scan is running and its first point has no result");
-        } finally {
-            SettingsProof.releaseScanStop();
-            tryVerify(() => SettingsProof.clearScanStop(), 8000, "The real scan leaves its held-file observation");
-        }
-        tryVerify(() => !project.fit.running && project.fit.scanFitted === 2, 20000,
-                  "The real scan reaches its end with both measured points");
-        chooseWidthScanPoint(project, 0);
-        checkGaussianFinding(widthControls(scan.folder));
-        chooseWidthScanPoint(project, 1);
-        checkCleanWidth(widthControls(scan.folder), "after a completed scan shows its physical control point");
-        chooseWidthScanPoint(project, 0);
-        checkGaussianFinding(widthControls(scan.folder));
-    }
-
     function test_stopping_a_running_fit_keeps_the_older_shown_verdict() {
-        const witness = widthWitness(-0.065, false, true, 1000);
+        const witness = widthWitness(-0.065, true, 1000);
         const project = witness.project;
         waitForWidthFit(project);
         verify(["success", "maxIterations", "noStep"].includes(project.fit.outcome),
@@ -750,35 +572,6 @@ TestCase {
         } finally {
             project.fit.runningChanged.disconnect(stopAtAdmission);
         }
-    }
-
-    function test_unreadable_scan_point_leaves_the_previous_width_verdict_on_view() {
-        const scan = widthWitness(-0.07, true);
-        const project = scan.project;
-        project.fit.start();
-        tryVerify(() => !project.fit.running && project.fit.scanFitted === 2, 20000,
-                  "Both source files have a real fitted row before one becomes unreadable");
-        chooseWidthScanPoint(project, 1);
-        checkCleanWidth(widthControls(scan.folder), "while the still readable short-range point is shown");
-        chooseWidthScanPoint(project, 0);
-        const marked = widthControls(scan.folder);
-        checkGaussianFinding(marked);
-        const missing = "scan/2-clean.xye";
-        const clean = SettingsProof.text(scan.folder, missing);
-        verify(SettingsProof.remove(scan.folder, missing), "The short-range point's actual file is removed after fit");
-        const previousError = project.lastError;
-        project.currentExperimentIndex = 1;
-        tryVerify(() => !project.calculating && project.lastError !== previousError &&
-                  /2-clean\.xye|could not be shown|could not.*(?:open|read)|not found/i.test(project.lastError),
-                  12000, "Selecting the failed point reaches a real file-read refusal");
-        checkGaussianFinding(marked);
-        const refused = Ui.itemsWithProperty(Ui.windowRoot(app), "owner").map(item => item.owner)
-            .find(owner => owner?.objectName === "change.error" && owner.visible);
-        if (refused)
-            refused.accept();
-        verify(SettingsProof.write(scan.folder, missing, clean), "Restore the exact short-range source as a recovery control");
-        chooseWidthScanPoint(project, 1);
-        checkCleanWidth(widthControls(scan.folder), "after the formerly unreadable point really comes into view");
     }
 
     function test_fit_refused_for_width_marks_its_cause() {

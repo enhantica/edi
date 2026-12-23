@@ -23,7 +23,7 @@ from tests.fixtures.fittability.calculated_bytes import (
     restore_calculated_reflections,
 )
 from tests.fixtures.fittability.saved_reference import (
-    FITTED_START_SLOTS,
+    FITTED_NAMES,
     fingerprints,
     fit_snapshot,
     historical_solver_record,
@@ -259,7 +259,7 @@ def test_main_fitted_descriptor_bytes_regression_pin(tmp_path, case, rule):
     analysis = historical_solver_record(
         historical_fit_membership(
             native_edi_bytes((tmp_path / 'saved/analysis/analysis.edi').read_bytes()),
-            fitted_ids=FITTED_START_SLOTS,
+            fitted_ids=FITTED_NAMES,
         ),
         observed,
     )

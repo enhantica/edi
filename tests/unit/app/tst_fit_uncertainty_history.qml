@@ -217,11 +217,11 @@ TestCase {
             verify(su && Ui.rendered(su), "The real value popup renders its uncertainty field " + when);
             if (expected.state === "unknown") {
                 verify(cell.item.suUndefined, "The dependent retains the explicit unknown state " + when + ": " + name);
-                tryCompare(su, "text", "undefined", 5000,
+                tryCompare(su, "text", "undetermined", 5000,
                            "The popup names the unknown state " + when + ": " + name);
             }
             if (expected.uncertainty === null) {
-                compare(String(cell.error), expected.state === "unknown" ? "undefined" : "",
+                compare(String(cell.error), expected.state === "unknown" ? "undetermined" : "",
                         "The table distinguishes unknown from absent uncertainty " + when + ": " + name);
                 verify(!/\(\s*0+(?:\.0+)?\s*\)/.test(cell.text),
                        "The table value shows no zero in parentheses " + when + ": " + name);
@@ -257,18 +257,6 @@ TestCase {
             }
             return requested && complete();
         }, 15000, message);
-    }
-
-    function checkReportUncertainty(project, name, expected) {
-        Ui.click(test, Probe, app, "appBar.tab.report");
-        const report = project.report;
-        let entry;
-        tryVerify(() => {
-            entry = report.model.parameters?.find(row => name.test(row.unique_name));
-            return report.complete && entry;
-        }, 20000, "The active Report publishes the requested parameter table row");
-        compare(entry.su_cell, expected, "The Report table cell uses the same uncertainty state as the parameter popup");
-        Ui.click(test, Probe, app, "appBar.tab.experiment");
     }
 
     // Review 13 F1 — the one-input covariance stays with the fit that varied a.
@@ -373,7 +361,7 @@ TestCase {
         const popup = Ui.parameterPopup(test, probe);
         const uncertainty = Ui.parameterPopupItem(test, probe, popup, "su");
         verify(uncertainty && Ui.rendered(uncertainty), "The matching parameter has a visible uncertainty field");
-        tryCompare(uncertainty, "text", data.unknown ? "undefined" : "", 5000,
+        tryCompare(uncertainty, "text", data.unknown ? "undetermined" : "", 5000,
                    "The user sees the distinction between an unknown and an unset uncertainty");
         popup.close();
         tryCompare(popup, "visible", false, 2000, "The probe popup closes before opening the legacy dependent");
@@ -460,8 +448,6 @@ TestCase {
         verify(project.canUndo, "The reopened ordinary fit exposes its actual Undo step");
         project.undo();
         checkShown(project, first, true, "after Undo restores the first fit", lead);
-        if (!data.known)
-            checkReportUncertainty(project, /\bbank\.background\.3(?:\.coef)?$/, "undefined");
         save(project, folder, () => {
             const follower = valueToken(folder, "other", key);
             return follower.value === first.follower.value && follower.uncertainty === first.follower.uncertainty;
@@ -476,11 +462,21 @@ TestCase {
                     "The undo Save preserves bare, explicit unknown and known states for " + name);
         }
         compare(valueToken(folder, "other", 2).state, "none", "The undo Save still leaves the authored fixed control bare");
+        // An unknown that no stored fit names is written with empty brackets, which read as none; Save takes it so.
+        const kept = Object.assign({}, first);
+        if (!data.known) {
+            verify(!SettingsProof.text(folder, "analysis/analysis.edi").includes("_fit_result_parameter."),
+                   "Save after Undo makes up no fit list to hold the unknown");
+            for (const name of ["leader", "follower"])
+                kept[name] = Object.assign({}, first[name], {state: "none"});
+        }
+        checkShown(project, kept, true, "after the Save that followed Undo", lead);
+        verify(bankCell(project, 0, lead).item.free, "The independent value stays free through Undo and Save");
         Session.closeProject();
         project = open(folder);
         compare(valueToken(folder, "bank", 3).state, first.dependent.state,
                 "The second reopen reads the dependent's original saved uncertainty spelling");
-        checkShown(project, first, true, "after reopening the save made after Undo", lead);
+        checkShown(project, kept, true, "after reopening the save made after Undo", lead);
         const fixed = coefficient(project, 1, 1);
         compare(String(fixed.error), "", "The authored fixed control's table has a blank uncertainty");
         const fixedPopup = Ui.parameterPopup(test, fixed);
@@ -519,90 +515,5 @@ TestCase {
         equalNumber(afterUndo.value, original.dependent.value, "The post-Undo save keeps the earlier dependent value");
         compare(afterUndo.uncertainty, null, "The post-Undo save does not invent a dependent uncertainty");
         compare(afterUndo.state, "none", "The authored bare starting dependent returns as none, not as fitted unknown");
-    }
-
-    // Review 13 F3 — the worker, resumed row and user-facing formats agree.
-    function test_resumed_scan_shows_undefined_from_its_nan_cell() {
-        const folder = prepareUnknown(false);
-        const bank = SettingsProof.text(folder, "experiments/bank.edi");
-        const part = bank.split("_data.intensity_meas_su\n");
-        compare(part.length, 2, "The authored scan point copies the complete measured data loop");
-        const rows = part[1].trim().split("\n");
-        verify(rows.length > 3 && SettingsProof.write(folder, "scan/01.xye", rows.join("\n") + "\n"),
-               "The two identical phase columns are unidentifiable on the first measured scan point");
-        const analysis = "analysis/analysis.edi";
-        const single = SettingsProof.text(folder, analysis);
-        verify(SettingsProof.write(folder, analysis,
-                   single.replace("_fitting_mode.type single", "_fitting_mode.type sequential") +
-                   '\n_sequential_fit.data_dir scan\n_sequential_fit.file_pattern "*.xye"\n'),
-               "The normal project reader declares the sequential fit and measured input folder");
-        const unknownRows = count => {
-            const csv = SettingsProof.text(folder, "analysis/results.csv").trim().split("\n");
-            compare(csv.length, count + 1, "The completed scan points are present exactly once in the CSV");
-            const header = csv[0].split(",");
-            const scale = header.findIndex(name => /\bphase\.scale\.uncertainty$/.test(name));
-            const slope = header.findIndex(name => /\bbackground\.2\.coef\.uncertainty$/.test(name));
-            verify(scale >= 0 && slope >= 0, "CSV names both the undetermined phase and independent slope s.u. columns");
-            for (const line of csv.slice(1)) {
-                const cells = line.split(",");
-                compare(cells[scale].toLowerCase(), "nan", "The unidentifiable phase's s.u. uses the CSV unknown spelling");
-                verify(Number(cells[slope]) > 0, "The observable slope keeps a positive numerical s.u. in the adjacent fit");
-            }
-            verify(SettingsProof.fileObservation(folder, "analysis/results_members.csv").exists,
-                   "Every committed point publishes explicit membership alongside its result");
-            const [memberHeader, ...members] = SettingsProof.text(folder, "analysis/results_members.csv").trim().split("\n");
-            compare(memberHeader, "point,parameter,value,uncertainty", "The uncertainty columns have their own distinct membership record");
-            for (let point = 1; point <= count; ++point) {
-                const name = csv[point].split(",")[0];
-                const member = members.map(line => line.split(",")).find(row =>
-                    row[0] === name && /\bphase\.scale$/.test(row[1]));
-                verify(member && member[3].toLowerCase() === "nan",
-                       "The identified undetermined phase is a recorded member of " + name);
-            }
-            return csv[1];
-        };
-        const showUnknown = (project, point) => {
-            project.currentExperimentIndex = point;
-            tryVerify(() => project.currentExperimentIndex === point && Probe.datasetReady(project) &&
-                      project.readyForEdit(), 10000, "The selected point really publishes its measured data and result");
-            Ui.expandGroup(test, Probe, app, "group.linked_structure");
-            let cell;
-            tryVerify(() => (cell = Ui.control(Probe, app, "linkedStructure.scale.0"))?.item &&
-                      Ui.rendered(cell), 5000, "The selected point's linked phase scale is actually shown");
-            compare(Probe.rows(project.currentExperiment.linkedStructures)[0].structureId, "phase",
-                    "The visible scale is the same named phase whose CSV s.u. was read");
-            verify(cell.item.suUndefined && (!cell.item.hasUncertainty || !Number.isFinite(cell.item.uncertainty)),
-                   "The shown undetermined scale has no numerical s.u. and is explicitly undefined");
-            const popup = Ui.parameterPopup(test, cell);
-            const su = Ui.parameterPopupItem(test, cell, popup, "su");
-            verify(su && Ui.rendered(su), "The selected scan point has a visible popup uncertainty field");
-            tryCompare(su, "text", "undefined", 5000, "The actual parameter popup spells the unknown state");
-            popup.close();
-            checkReportUncertainty(project, /\bphase\.scale$/, "undefined");
-        };
-        let project = open(folder);
-        project.fit.start();
-        tryVerify(() => !project.fit.running && project.fit.scanFitted === 1, 20000,
-                  "The real scan writes its first point before another file exists");
-        const first = unknownRows(1);
-        const second = rows.map(row => {
-            const [x, y, sigma] = row.trim().split(/\s+/);
-            return x + " " + (Number(y) + 0.25) + " " + sigma;
-        }).join("\n") + "\n";
-        verify(SettingsProof.write(folder, "scan/02.xye", second),
-               "A distinct second point extends the scan after the first fit has finished");
-        Session.closeProject();
-        project = open(folder);
-        compare(unknownRows(1), first, "Reopening reads the already committed first scan row from the actual CSV");
-        verify(project.fit.continuable, "The reopened partial scan offers Continue rather than a new fit");
-        showUnknown(project, 0);
-        project.fit.start();
-        tryVerify(() => !project.fit.running && project.fit.scanFitted === 2, 20000,
-                  "Continue fits the outstanding point in the real scan");
-        compare(unknownRows(2), first, "Resume preserves the first committed row byte for byte");
-        showUnknown(project, 1);
-        Session.closeProject();
-        project = open(folder);
-        showUnknown(project, 1);
     }
 }

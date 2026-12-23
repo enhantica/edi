@@ -79,7 +79,7 @@ def test_adapter_python_save_keeps_three_uncertainty_states(tmp_path):
     reopened.analysis.calculate()
     assert_states(reopened)
     independent = reopened.structure.cell.length_b
-    for state, number in [('known', 0.125), ('unknown', None), ('known', 0.0), ('none', None)]:
+    for state, number in [('known', 0.125), ('known', 0.0), ('none', None)]:
         independent.uncertainty_state = (state, number)
         assert independent.uncertainty_state == (state, number), (
             'The Edi property sets the state and number together'
@@ -87,6 +87,12 @@ def test_adapter_python_save_keeps_three_uncertainty_states(tmp_path):
         assert independent.uncertainty == number, (
             'The legacy numeric property agrees with the typed setter'
         )
+        with pytest.raises(ValueError, match='only a fit makes an uncertainty unknown'):
+            independent.uncertainty_state = ('unknown', None)
+        assert (independent.uncertainty_state, independent.uncertainty) == (
+            (state, number),
+            number,
+        ), 'A refused unknown leaves the state and the number as they were'
     independent.uncertainty = 0.25
     assert independent.uncertainty_state == ('known', 0.25), (
         'The original numerical setter remains usable by existing Edi scripts'
