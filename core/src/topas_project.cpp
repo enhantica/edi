@@ -626,6 +626,31 @@ Parameter* tracked_parameter(Project& project, const Tracked& entry) {
     return nullptr;
 }
 
+void fix_own_profile(const Inp& inp, const Tchz& profile, const Tchz& own, BraggPdExperiment& experiment,
+                     LinkedStructure& link) {
+    refuse_zero(inp, own.z, "TCHZ's Z term (a Gaussian 1/cos²θ width)");
+    detail::FixedPeakProfile overrides;
+    auto& peak = experiment.peak;
+    const std::pair<OptionalParameter*, const Value*> terms[] = {
+        {&peak.broad_gauss_u, &own.u}, {&peak.broad_gauss_v, &own.v}, {&peak.broad_gauss_w, &own.w},
+        {&peak.broad_lorentz_x, &own.x}, {&peak.broad_lorentz_y, &own.y}};
+    const std::pair<const Value*, const Value*> widths[] = {
+        {&profile.u, &own.u}, {&profile.v, &own.v}, {&profile.w, &own.w}, {&profile.x, &own.x}, {&profile.y, &own.y}};
+    for (std::size_t k = 0; k < 5; ++k) {
+        OptionalParameter& shared = *terms[k].first;
+        const Value& v = *terms[k].second;
+        if (!shared) continue;
+        // The phase uses the pattern's width only when the source makes it one value: the same name, or
+        // both fixed at one value. Otherwise its own value stays, even when it starts equal.
+        const Value& base = *widths[k].first;
+        if (!v.name.empty() && v.name == base.name) continue;
+        if (v.free) inp.file.fail("the phase " + link.structure_id.value() + " refines its own TCHZ width", own.line);
+        if (!shared->free.get() && shared->value.get() == v.number) continue;
+        overrides.emplace(detail::fullprof_phase_peak_key(*shared->spec), v.number);
+    }
+    link.fixed_peak_profile = detail::format_fixed_peak_profile(overrides);
+}
+
 Project convert(const std::string& path) {
     Source file(path);
     Inp inp{file, tokens_of(file), 0};
@@ -727,30 +752,7 @@ Project convert(const std::string& path) {
             if (*size) tracked.push_back({**size, phase.structure.name.value(), {}, field, name, 0.});
         }
         const Tchz* const own_profile = phase.profile ? &*phase.profile : nullptr;
-        if (own_profile != nullptr && own_profile != &profile) {
-            const Tchz& own = *own_profile;
-            refuse_zero(inp, own.z, "TCHZ's Z term (a Gaussian 1/cos²θ width)");
-            detail::FixedPeakProfile overrides;
-            auto& peak = experiment.peak;
-            const std::pair<OptionalParameter*, const Value*> terms[] = {
-                {&peak.broad_gauss_u, &own.u}, {&peak.broad_gauss_v, &own.v}, {&peak.broad_gauss_w, &own.w},
-                {&peak.broad_lorentz_x, &own.x}, {&peak.broad_lorentz_y, &own.y}};
-            const std::pair<const Value*, const Value*> widths[] = {
-                {&profile.u, &own.u}, {&profile.v, &own.v}, {&profile.w, &own.w}, {&profile.x, &own.x}, {&profile.y, &own.y}};
-            for (std::size_t k = 0; k < 5; ++k) {
-                OptionalParameter& shared = *terms[k].first;
-                const Value& v = *terms[k].second;
-                if (!shared) continue;
-                // The phase uses the pattern's width only when the source makes it one value: the same name, or
-                // both fixed at one value. Otherwise its own value stays, even when it starts equal.
-                const Value& base = *widths[k].first;
-                if (!v.name.empty() && v.name == base.name) continue;
-                if (v.free) inp.file.fail("the phase " + link.structure_id.value() + " refines its own TCHZ width", own.line);
-                if (!shared->free.get() && shared->value.get() == v.number) continue;
-                overrides.emplace(detail::fullprof_phase_peak_key(*shared->spec), v.number);
-            }
-            link.fixed_peak_profile = detail::format_fixed_peak_profile(overrides);
-        }
+        if (own_profile != nullptr && own_profile != &profile) fix_own_profile(inp, profile, *own_profile, experiment, link);
         experiment.linked_structures.push_back(link);
         broadening(inp, phase, experiment);
     }
