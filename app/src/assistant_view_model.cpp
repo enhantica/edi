@@ -14125,17 +14125,8 @@ struct AssistantViewModel::State {
             (run->project ? session->project() == run->project
                           : session->assistantEpoch()==run->epoch && session->emptyAssistantOwner(run->epoch));
     }
-    static void create_widget_capture_step(const std::shared_ptr<NativeCreateWidget>& run) {
-        const bool applied=(run->control_input && run->control_input->outcome.applied) ||
-            (run->parameter_input && run->parameter_input->outcome.applied) || (run->file_input && run->file_input->outcome.applied);
-        if (applied && !run->step_counted) { ++run->completed_steps; run->step_counted=true; }
-        if(run->control_input && run->control_input->outcome.applied && run->individual_tool=="edit_experiment") {
-            run->result_member=run->operation_member;
-            if(run->control_input->applied_result.exclusion)run->result_region=run->control_input->applied_result.exclusion;
-            if(run->control_input->applied_result.linked_structure)run->result_phase=run->control_input->applied_result.linked_structure;
-        }
-        if (run->control_input && run->control_input->outcome.applied && run->control_input->applied_result.experiment)
-            run->result_member=run->control_input->applied_result.experiment;
+    // Records which structure and atom an applied control has made, changed or removed.
+    static void create_widget_capture_control(const std::shared_ptr<NativeCreateWidget>& run) {
         if(run->control_input && run->control_input->outcome.applied) {
             run->operation_published=run->control_input->outcome.published;
             if(run->control_input->applied_result.structure)run->result_structure=run->control_input->applied_result.structure;
@@ -14150,6 +14141,19 @@ struct AssistantViewModel::State {
                 }
             }
         }
+    }
+    static void create_widget_capture_step(const std::shared_ptr<NativeCreateWidget>& run) {
+        const bool applied=(run->control_input && run->control_input->outcome.applied) ||
+            (run->parameter_input && run->parameter_input->outcome.applied) || (run->file_input && run->file_input->outcome.applied);
+        if (applied && !run->step_counted) { ++run->completed_steps; run->step_counted=true; }
+        if(run->control_input && run->control_input->outcome.applied && run->individual_tool=="edit_experiment") {
+            run->result_member=run->operation_member;
+            if(run->control_input->applied_result.exclusion)run->result_region=run->control_input->applied_result.exclusion;
+            if(run->control_input->applied_result.linked_structure)run->result_phase=run->control_input->applied_result.linked_structure;
+        }
+        if (run->control_input && run->control_input->outcome.applied && run->control_input->applied_result.experiment)
+            run->result_member=run->control_input->applied_result.experiment;
+        create_widget_capture_control(run);
         if(run->complete_setup && run->control_input && run->control_input->outcome.applied && run->project &&
             run->step>=0 && run->step<run->inputs.size()) {
             const auto& step=run->inputs.at(run->step);
