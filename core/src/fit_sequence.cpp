@@ -2266,26 +2266,33 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
     return json::write(result);
 }
 
+namespace {
+
+std::string report_number(double value) { return std::isfinite(value) ? std::to_string(value) : std::string("—"); }
+
+std::string report_percent(const std::optional<double>& value) {
+    if (!value || !std::isfinite(*value)) return std::string("—");
+    std::ostringstream text;
+    text.setf(std::ios::fixed);
+    text.precision(2);
+    text << *value * 100.0 << " %";
+    return text.str();
+}
+
+void write_list(std::ostream& out, const std::vector<std::string>& values) {
+    for (std::size_t i = 0; i < values.size(); ++i) out << (i == 0 ? "" : ", ") << values[i];
+}
+
+}  // namespace
+
 std::string fit_sequence_report_text(const FitSequenceReport& report) {
     std::ostringstream out;
-    const auto number = [](double value) { return std::isfinite(value) ? std::to_string(value) : std::string("—"); };
-    const auto percent = [](const std::optional<double>& value) {
-        if (!value || !std::isfinite(*value)) return std::string("—");
-        std::ostringstream text;
-        text.setf(std::ios::fixed);
-        text.precision(2);
-        text << *value * 100.0 << " %";
-        return text.str();
-    };
-    const auto list = [&](const std::vector<std::string>& values) {
-        for (std::size_t i = 0; i < values.size(); ++i) out << (i == 0 ? "" : ", ") << values[i];
-    };
     out << "Fit: " << report.status;
     if (!report.reason.empty()) out << " (" << report.reason << ")";
     out << "\n";
     if (!report.experiments.empty()) {
         out << "Datasets ";
-        list(report.experiments);
+        write_list(out, report.experiments);
         out << "\n";
     }
     out << "Reduced chi-square: ";
@@ -2299,16 +2306,16 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
     }
     const double dof = static_cast<double>(report.n_points) - static_cast<double>(report.n_free);
     out << "  N " << report.n_points << "  P " << report.n_free << "  N − P " << dof << "\n";
-    out << "Weighted sum of squares " << number(report.weighted_sum_of_squares) << "\n";
-    if (single_crystal(report)) out << "R(F²) " << percent(report.rp) << "  wR(F²) " << percent(report.rwp) << "\n";
-    else out << "Rp " << percent(report.rp) << "  Rwp " << percent(report.rwp) << "  Rexp " << percent(report.rexp) << "\n";
+    out << "Weighted sum of squares " << report_number(report.weighted_sum_of_squares) << "\n";
+    if (single_crystal(report)) out << "R(F²) " << report_percent(report.rp) << "  wR(F²) " << report_percent(report.rwp) << "\n";
+    else out << "Rp " << report_percent(report.rp) << "  Rwp " << report_percent(report.rwp) << "  Rexp " << report_percent(report.rexp) << "\n";
     for (const auto& bank : report.banks) {
         out << "  " << bank.name << "  ";
         if (single_crystal(report))
-            out << "R(F²) " << percent(bank.rp) << "  wR(F²) " << percent(bank.rwp);
+            out << "R(F²) " << report_percent(bank.rp) << "  wR(F²) " << report_percent(bank.rwp);
         else
-            out << "Rp " << percent(bank.rp) << "  Rwp " << percent(bank.rwp) << "  Rexp " << percent(bank.rexp);
-        out << "  WSS " << number(bank.chi_square) << "  N " << bank.n_points << "\n";
+            out << "Rp " << report_percent(bank.rp) << "  Rwp " << report_percent(bank.rwp) << "  Rexp " << report_percent(bank.rexp);
+        out << "  WSS " << report_number(bank.chi_square) << "  N " << bank.n_points << "\n";
     }
     if (report.status == "handed_back") out << suggested_action(report).second << "\n";
     if (!report.relations.empty()) {
@@ -2320,44 +2327,44 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
     for (const auto& row : report.parameters) {
         std::string value;
         try {
-            value = row.su ? value_su_text(row.value, *row.su, kReportSuRule) : number(row.value);
+            value = row.su ? value_su_text(row.value, *row.su, kReportSuRule) : report_number(row.value);
         } catch (const std::invalid_argument&) {
-            value = number(row.value);
+            value = report_number(row.value);
         }
         if (!row.su) value += " (—)";
         out << row.name << " | " << row.start << " | " << value << " | " << row.unit << " | " << row.stage << "\n";
     }
     if (!report.held.empty()) {
         out << "\nHeld by a rule | Rule\n";
-        for (const auto& row : report.held) out << row.path << " | " << row.rule << " | " << number(row.value) << "\n";
+        for (const auto& row : report.held) out << row.path << " | " << row.rule << " | " << report_number(row.value) << "\n";
     }
     if (!report.moments.empty()) {
         out << "\nMoment set by the magnetic modes | Value | Unit\n";
-        for (const auto& row : report.moments) out << row.name << " | " << number(row.value) << " | " << row.unit << "\n";
+        for (const auto& row : report.moments) out << row.name << " | " << report_number(row.value) << " | " << row.unit << "\n";
     }
     // One row per stage, terminal trial and the closing one fit, so the text carries what the JSON carries.
     const auto row = [&](const FitSequenceStageOutcome& stage) {
         out << stage.name;
         if (!stage.scope.empty()) out << " (" << stage.scope << ")";
-        out << " | " << stage.status << " | " << number(stage.chi_square_before) << " → "
-            << number(stage.chi_square_after) << " | " << stage.reason;
+        out << " | " << stage.status << " | " << report_number(stage.chi_square_before) << " → "
+            << report_number(stage.chi_square_after) << " | " << stage.reason;
         if (!stage.stopping_rule.empty()) out << " " << stage.stopping_rule;
         out << "\n";
         if (!stage.tried.empty()) {
-            out << "  Tried "; list(stage.tried); out << "\n";
+            out << "  Tried "; write_list(out, stage.tried); out << "\n";
         }
         for (const auto& anchor : stage.cell_anchors) {
             out << (anchor.skipped.empty() ? "  Cell seeded on " : "  Cell seed skipped (" + anchor.skipped + ") on ")
                 << anchor.bank << " for ";
-            list(anchor.paths);
+            write_list(out, anchor.paths);
             out << "\n";
         }
         if (!stage.accepted.empty()) {
-            out << "  Accepted "; list(stage.accepted); out << "\n";
+            out << "  Accepted "; write_list(out, stage.accepted); out << "\n";
         }
         if (!stage.pair_first.empty())
             out << "  Strongest pair " << stage.pair_first << " / " << stage.pair_second
-                << " (" << number(stage.pair_correlation) << ")\n";
+                << " (" << report_number(stage.pair_correlation) << ")\n";
         if (stage.undone) {
             // The cause comes first and only from the retry record: the check the reason names, the strongest pair
             // when the retry removed one of its members. A reader took the trial's stopping rule for the cause.
@@ -2365,10 +2372,10 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
             if (stage.reason.find("physical_check:") != std::string::npos) causes.push_back("the check its reason names");
             if (contains(stage.retry_removed, stage.pair_first) || contains(stage.retry_removed, stage.pair_second))
                 causes.push_back("the strongest pair above");
-            out << "  Undid trial " << number(stage.chi_square_trial);
+            out << "  Undid trial " << report_number(stage.chi_square_trial);
             if (!causes.empty()) out << " for " << causes.front() << (causes.size() > 1 ? " and " + causes.back() : "");
             out << " (trial stopped by " << stage.first_stopping_rule << "), retry held ";
-            list(stage.retry_removed);
+            write_list(out, stage.retry_removed);
             out << "\n";
         }
         for (const auto& window : stage.residual_windows) {
@@ -2376,14 +2383,14 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
             const auto& background = summary.get("background");
             const auto& peaks = summary.get("worst_peaks");
             out << "  " << summary.at("dataset_id").string("dataset") << " residual RMS "
-                << number(summary.get("weighted_rms").number("residual RMS"));
-            if (!background.is_null()) out << "  quiet RMS " << number(background.get("weighted_rms").number("quiet RMS"));
+                << report_number(summary.get("weighted_rms").number("residual RMS"));
+            if (!background.is_null()) out << "  quiet RMS " << report_number(background.get("weighted_rms").number("quiet RMS"));
             out << "\n";
             if (!peaks.is_null())
                 for (const auto& peak : peaks.array("worst peaks"))
-                    out << "    peak shift " << number(peak.get("centroid_shift").number("shift"))
-                        << "  width " << number(peak.get("width_ratio").number("width"))
-                        << "  intensity " << number(peak.get("intensity_ratio").number("intensity")) << "\n";
+                    out << "    peak shift " << report_number(peak.get("centroid_shift").number("shift"))
+                        << "  width " << report_number(peak.get("width_ratio").number("width"))
+                        << "  intensity " << report_number(peak.get("intensity_ratio").number("intensity")) << "\n";
         }
     };
     out << "\nStage | Status | Chi-square before → after | Note\n";
