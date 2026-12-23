@@ -93,6 +93,29 @@ TestCase {
         verifySignedStatus();
     }
 
+    function test_read_opposite_scan_outcomes() {
+        for (const input of inputs.scans) {
+            Session.closeProject();
+            open(input.location);
+            const project = Session.project;
+            verify(project.scan, "The app reader opens the actual saved scan");
+            compare(project.fit.outcome, "notPhysical",
+                    "Opening the persisted scan retains the overall physical failure");
+            const rows = Probe.rows(project.fit.results);
+            verify(rows.some(row => /notPhysical/i.test(String(row.outcome))),
+                   "The results table reads the unsuccessful scan outcome from disk");
+            for (let point = 0; point < 2; ++point) {
+                project.currentExperimentIndex = point;
+                tryVerify(() => {
+                    const row = Probe.rows(project.currentExperiment.background)[0];
+                    return project.currentExperimentIndex === point &&
+                           project.readyForEdit() && row && row.intensity &&
+                           Math.abs(row.intensity.value - (9 + point)) < 0.005;
+                }, 8000, "Each requested scan point restores its own fitted coefficient");
+            }
+        }
+    }
+
     function test_fit_and_reopen_warning() {
         open(inputs.source);
         compare(coefficientWarnings().length, 0,

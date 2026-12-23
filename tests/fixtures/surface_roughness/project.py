@@ -24,6 +24,11 @@ if case == 'signed':
 
     write_negative_project(Path(root), route=route)
     print('{}')
+elif case == 'mixed-outcome':
+    from tests.fixtures.surface_roughness.specimens import write_mixed_outcome_scan
+
+    write_mixed_outcome_scan(Path(root), route=route, signed_point=int(alternate))
+    print('{}')
 else:
     reference = json.loads((FIXTURE / 'fit_reference.json').read_text())[case]
     write_fit(Path(root), case, reference, route=route, alternate=alternate == 'True')

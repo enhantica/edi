@@ -354,3 +354,63 @@ def test_cli_reports_fit_completion_and_reopen(tmp_path):
         human = command('fit', '--report', 'human', '--dry', project=human_source, prefix=prefix)
         reason = re.search(r'not.physical|negative.surface.roughness', human.stdout, re.IGNORECASE)
         assert reason, f'{label} explains the physical outcome in its human fit summary'
+
+
+@pytest.mark.parametrize('route', ['sequential', 'joint-series'])
+@pytest.mark.parametrize('signed_point', [1, 2], ids=['early-signed', 'terminal-signed'])
+def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
+    tmp_path, route, signed_point
+):
+    root = tmp_path / 'scan'
+    specimen(root, 'mixed-outcome', route=route, alternate=signed_point)
+    project = edi.Project.load(root)
+    result = project.fit()
+    ledger = root / 'analysis/results.csv'
+    with ledger.open(newline='') as stream:
+        points = {next(iter(row.values())): row for row in csv.DictReader(stream)}
+    (early,) = [name for name in points if name.endswith(('01', '01.xye'))]
+    (terminal,) = [name for name in points if name.endswith(('02', '02.xye'))]
+    deciding = early if signed_point == 1 else terminal
+    assert points[deciding]['fit_result.termination'] == 'not_physical', (
+        'The independently inverted point really owns the physical failure'
+    )
+    remove_result_point(root, early)
+    command = [sys.executable, '-m', 'edi', 'fit', str(root), '--report', 'machine']
+    resumed = subprocess.run(command, capture_output=True, text=True, timeout=30, check=False)
+    assert resumed.returncode == 0, 'Edi fits the actual gap before reporting: ' + resumed.stderr
+    with ledger.open(newline='') as stream:
+        retained = {next(iter(row.values())): row for row in csv.DictReader(stream)}
+    assert early in retained, 'The machine route actually fills the missing row'
+    assert retained[terminal] == points[terminal], 'The retained terminal row is unchanged'
+    check_saved_signed_fit(root)
+    machine = dict(line.split('=', 1) for line in resumed.stdout.splitlines() if '=' in line)
+    identity = machine.get('outcome.where') or machine.get('where') or machine.get('message', '')
+    assert deciding in identity, 'The machine record identifies the point deciding the pooled fit'
+    assert result.success == (points[terminal]['fit_result.success'] == 'True'), (
+        'Edi Python still describes the last point in its point result fields'
+    )
+    assert result.reduced_chi_square == pytest.approx(
+        float(points[terminal]['fit_result.reduced_chi_square']), rel=1e-5, abs=1e-12
+    ), 'The result quality describes that same point'
+    outcome = getattr(result, 'scan_outcome', None)
+    assert outcome is not None, 'Edi Python separately exposes the deciding scan outcome'
+    assert deciding in outcome.where, (
+        'The Edi Python scan outcome names the independently bad point'
+    )
+    assert outcome.stopping_rule == 'negative_surface_roughness', (
+        'The Edi Python scan outcome carries the physical cause'
+    )
+
+
+def remove_result_point(root, early):
+    for name in ('results.csv', 'results_experiments.csv', 'results-provenance.csv'):
+        path = root / 'analysis' / name
+        if not path.is_file():
+            continue
+        with path.open(newline='') as stream:
+            header, *rows = csv.reader(stream)
+        with path.open('w', newline='') as stream:
+            csv.writer(stream, lineterminator='\n').writerows([
+                header,
+                *(row for row in rows if row and row[0] != early),
+            ])
