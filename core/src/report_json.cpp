@@ -333,6 +333,12 @@ Object trace_line(const SeriesStyle* style) {
     if (style) { line.emplace_back("color", style->light); line.emplace_back("width", style->width_px); }
     return line;
 }
+void add_trace_fill(Object& trace, const SeriesStyle& style, Array back) {
+    for (auto& [key, value] : trace) if (key == "opacity") value = 1.0;
+    trace.emplace_back("fill", "toself");
+    trace.emplace_back("fill_back", std::move(back));
+    trace.emplace_back("fillcolor", browser_rgba(style.light, std::isfinite(style.opacity) ? style.opacity : 0.25));
+}
 Value browser_trace(const ReportPattern& report, const PatternSeries& series, std::size_t index, const std::vector<SeriesStyle>& styles) {
     const auto* style = browser_style(styles, series.style);
     std::string name = trace_name(report, series, style, styles);
@@ -350,12 +356,7 @@ Value browser_trace(const ReportPattern& report, const PatternSeries& series, st
     const char* pane = series.pane == Pane::Bragg ? "y2" : series.pane == Pane::Residual ? "y3" : "y";
     Object trace{{"type", "scatter"}, {"name", name}, {"x", std::move(x)}, {"y", std::move(y)}, {"xaxis", "x"}, {"yaxis", pane},
         {"mode", style_marked(style, "markers") ? "lines+markers" : "lines"}, {"connectgaps", false}, {"opacity", style && std::isfinite(style->opacity) ? style->opacity : 1.0}, {"line", std::move(line)}, {"hovertemplate", "%{x}, %{y}<extra>%{fullData.name}</extra>"}};
-    if (filled && style) {
-        for (auto& [key, value] : trace) if (key == "opacity") value = 1.0;
-        trace.emplace_back("fill", "toself");
-        trace.emplace_back("fill_back", std::move(back));
-        trace.emplace_back("fillcolor", browser_rgba(style->light, std::isfinite(style->opacity) ? style->opacity : 0.25));
-    }
+    if (filled && style) add_trace_fill(trace, *style, std::move(back));
     if (style_marked(style, "markers")) {
         Object marker; if (style) { marker.emplace_back("color", style->light); marker.emplace_back("size", style->marker_px); } trace.emplace_back("marker", std::move(marker));
     }
