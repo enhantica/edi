@@ -19703,12 +19703,65 @@ struct AssistantViewModel::State {
         retentions.clear(); failure_slot.reset();
         if(history_archive)history_archive->closeOwner(); // Accepted latest still drains without this VM.
     }
+    // One tick of the timer: takes the controller's news, brings the shown rows up to date and publishes the state.
+    void poll_and_sync() {
+        QElapsedTimer elapsed;
+        const bool observeElapsed=lcAssistantElapsed().isDebugEnabled();
+        if(observeElapsed)elapsed.start();
+        const auto elapsedObservation=qScopeGuard([&elapsed,observeElapsed]() noexcept {
+            if(observeElapsed)try { qCDebug(lcAssistantElapsed).nospace() << "stage=poll_sync elapsed_ns=" << elapsed.nsecsElapsed(); } catch(...) {}
+        });
+        // While a slider is held the context waits for the release (the owner, 2026-11-04).
+        if (project && project->adjusting()) return;
+        auto projection = file_projection();
+        try {
+            if (controller) controller->poll();
+            if (!projection.current()) return;
+            if (render_dirty) {
+                if (!refresh_file_presentation(projection)) return;
+                messages.assign(history);
+                if (!projection.current()) return;
+                render_dirty = false;
+            }
+            if (selected_rows_dirty && !flush_selected_rows(projection)) return;
+            if (!projection.current()) return;
+            // While a fit runs the project changes with every followed point: its context is made again at most
+            // once a second, and on the first tick after the run ends, so the panel ends on the final state.
+            if (project && project->fit() && project->fit()->running()) {
+                if (fit_sync_clock.isValid() && fit_sync_clock.elapsed() < 1000) return;
+                fit_sync_clock.start();
+            } else {
+                fit_sync_clock.invalidate();
+            }
+            sync();
+        } catch (...) { if (projection.current()) { error = storage_error; render_dirty = true; } }
+    }
     explicit State(AssistantViewModel& vm, AssistantWorkReportOptions options) : owner(vm),work_reports(options,&vm) { initialize_reports(options); initialize(); }
 #ifndef __EMSCRIPTEN__
     State(AssistantViewModel& vm, edi::assistant::native::NativeDependencies dependencies, AssistantWorkReportOptions options) : owner(vm),work_reports(options,&vm) {
         initialize_reports(options);
         edi::assistant::native::validate_dependencies(dependencies);
         initialize(std::move(dependencies));
+    }
+    // Reads which conversation was open last, and opens it again once the assistant is ready.
+    void restore_last_when_ready(const QPointer<AssistantViewModel>& receiver) {
+        if(generic_mode) {
+            try {
+                restore_last_target=session_associations().value("last").toString();restore_last_metadata_unavailable=false;
+                startup_restore_observation={{"settings_read","available"},{"settings_target",restore_last_target},
+                    {"history_owner_at_read",history_session},{"displayed_rows_at_read",messages.count()}};
+            }catch(const std::exception& failure){
+                restore_last_metadata_unavailable=true;sessions_error=bounded_error(QString::fromUtf8(failure.what()));
+                startup_restore_observation={{"settings_read","unavailable"}};
+            }
+            const auto whenReady=[this,receiver] {
+                if(receiver && receiver->state_.get()==this && restore_last_requested && !restore_last_attempted)
+                    receiver->restoreLastSession();
+            };
+            QObject::connect(&owner,&AssistantViewModel::stateChanged,&owner,whenReady,Qt::QueuedConnection);
+            QObject::connect(&owner,&AssistantViewModel::canCancelChanged,&owner,whenReady,Qt::QueuedConnection);
+            QObject::connect(&owner,&AssistantViewModel::draftAdmissionReadyChanged,&owner,whenReady,Qt::QueuedConnection);
+        }
     }
     void initialize(std::optional<edi::assistant::native::NativeDependencies> dependencies = {}) {
 #else
@@ -19807,55 +19860,10 @@ struct AssistantViewModel::State {
 #endif
         timer.setInterval(200);
         QObject::connect(&timer, &QTimer::timeout, &owner, [this] {
-            QElapsedTimer elapsed;
-            const bool observeElapsed=lcAssistantElapsed().isDebugEnabled();
-            if(observeElapsed)elapsed.start();
-            const auto elapsedObservation=qScopeGuard([&elapsed,observeElapsed]() noexcept {
-                if(observeElapsed)try { qCDebug(lcAssistantElapsed).nospace() << "stage=poll_sync elapsed_ns=" << elapsed.nsecsElapsed(); } catch(...) {}
-            });
-            // While a slider is held the context waits for the release (the owner, 2026-11-04).
-            if (project && project->adjusting()) return;
-            auto projection = file_projection();
-            try {
-                if (controller) controller->poll();
-                if (!projection.current()) return;
-                if (render_dirty) {
-                    if (!refresh_file_presentation(projection)) return;
-                    messages.assign(history);
-                    if (!projection.current()) return;
-                    render_dirty = false;
-                }
-                if (selected_rows_dirty && !flush_selected_rows(projection)) return;
-                if (!projection.current()) return;
-                // While a fit runs the project changes with every followed point: its context is made again at most
-                // once a second, and on the first tick after the run ends, so the panel ends on the final state.
-                if (project && project->fit() && project->fit()->running()) {
-                    if (fit_sync_clock.isValid() && fit_sync_clock.elapsed() < 1000) return;
-                    fit_sync_clock.start();
-                } else {
-                    fit_sync_clock.invalidate();
-                }
-                sync();
-            } catch (...) { if (projection.current()) { error = storage_error; render_dirty = true; } }
+            poll_and_sync();
         });
 #ifndef __EMSCRIPTEN__
-        if(generic_mode) {
-            try {
-                restore_last_target=session_associations().value("last").toString();restore_last_metadata_unavailable=false;
-                startup_restore_observation={{"settings_read","available"},{"settings_target",restore_last_target},
-                    {"history_owner_at_read",history_session},{"displayed_rows_at_read",messages.count()}};
-            }catch(const std::exception& failure){
-                restore_last_metadata_unavailable=true;sessions_error=bounded_error(QString::fromUtf8(failure.what()));
-                startup_restore_observation={{"settings_read","unavailable"}};
-            }
-            const auto whenReady=[this,receiver] {
-                if(receiver && receiver->state_.get()==this && restore_last_requested && !restore_last_attempted)
-                    receiver->restoreLastSession();
-            };
-            QObject::connect(&owner,&AssistantViewModel::stateChanged,&owner,whenReady,Qt::QueuedConnection);
-            QObject::connect(&owner,&AssistantViewModel::canCancelChanged,&owner,whenReady,Qt::QueuedConnection);
-            QObject::connect(&owner,&AssistantViewModel::draftAdmissionReadyChanged,&owner,whenReady,Qt::QueuedConnection);
-        }
+        restore_last_when_ready(receiver);
 #endif
         timer.start();
     }
