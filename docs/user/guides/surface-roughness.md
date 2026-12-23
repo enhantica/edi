@@ -36,6 +36,11 @@ falls at low angles.
 - Pitschke's loss is largest at s = 2b and shrinks again below that angle. A message says so when the pattern has peaks
   there.
 
+## An example
+
+[The CeO₂ round robin sample](../cli/pd-xray-cwl_ceo2-round-robin_sample/index.md) frees a, b and B iso. Without a
+roughness its B iso goes negative; with the Pitschke model it is positive and reduced χ² falls from 3.02 to 2.54.
+
 ## In Python and in the project file
 
 ```python
