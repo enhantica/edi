@@ -1115,6 +1115,33 @@ Bars bars_of(const edi::PatternSeries& series, double half, double zero, bool fi
 }
 }  // namespace
 
+// Each bar spans its value and the pane's zero (or its bottom, when zero is below it): a fixed width on the axis,
+// so bars widen when zoomed in, or one pixel at any zoom with thin bars. Its fill is a line
+// barWidth wide (the bottom series) and its outline is drawn round it. One area for all the bars was not used:
+// Qt Graphs filled the gaps between them as slivers fanned from the first point.
+// With `parts` the total's parts are bars of their own. Without a series there are no bars.
+void PatternChartController::fillBars(Fills& out, const edi::PatternSeries* series, std::size_t pane, double low_edge,
+                                      double high_edge, bool parts, bool held, bool clear_fills) const {
+    if (pane >= band_series_.size() || (held && pane == 0)) return;
+    const BandSeries& target = band_series_[pane];
+    const double pixel = plot_width_ > 0.0 ? (shown_x_max_ - shown_x_min_) / plot_width_ : 0.0;
+    // 0.006 Å⁻¹ either side in Q, the same width in sinθ/λ = Q / (4π).
+    const double fixed = axis_ == edi::PatternAxis::Q ? 0.006 : 0.006 / (4.0 * std::numbers::pi);
+    const double half = thin_bars_ ? 0.5 * pixel : std::max(fixed, 0.5 * pixel);
+    const double zero = std::clamp(0.0, low_edge, high_edge);
+    if (pixel > 0.0 && half > 0.0) out.bar_width = std::max(1.0, 2.0 * half / pixel);
+    Bars bars_drawn;
+    if (series != nullptr && half > 0.0 && !(parts && thin_bars_)) {
+        bars_drawn = bars_of(*series, half, zero, !parts);
+    }
+    if (clear_fills || !held) {
+        out.put(target.upper, {});
+        out.put(target.lower, {});
+    }
+    out.put(target.top, bars_drawn.outline);
+    out.put(target.bottom, bars_drawn.fill);
+}
+
 PatternChartController::Fills PatternChartController::fillsOf(const edi::PatternPresentation& shown, bool held,
                                                               bool clear_fills) const {
     // Every series buffer one drawing of `shown` gives, in the order refresh() gives them (a later one for the same
@@ -1153,43 +1180,19 @@ PatternChartController::Fills PatternChartController::fillsOf(const edi::Pattern
     fillBand(out, band ? measured : nullptr, 0, shown_y_min_,
              plot_height_ > 0.0 ? 0.05 * (shown_y_max_ - shown_y_min_) / plot_height_ : 0.0, held, clear_fills);
     fillBand(out, band ? residual : nullptr, 1, residual_min_, 0.0, held, clear_fills);
-    // Each bar spans its value and the pane's zero (or its bottom, when zero is below it): a fixed width on the axis,
-    // so bars widen when zoomed in, or one pixel at any zoom with thin bars (the owner, 2026-11-16). Its fill is a line
-    // barWidth wide (the bottom series) and its outline is drawn round it. One area for all the bars was not used:
-    // Qt Graphs filled the gaps between them as slivers fanned from the first point.
     const bool component_bars = bars && !structure_curves.empty();
     // A single crystal with no magnetic part: the total is its one structure's contribution, so hiding that structure's
     // entry hides the bars' fill as it hides a part's, and the total keeps only its outline (none in thin lines).
     const bool contribution_hidden = bars && structure_curves.empty() && bragg_ids.size() == 1 &&
                                      !bragg_ids.front().ends_with("/magnetic") && hiddenId(bragg_ids.front());
     out.component_bars = component_bars;
-    const auto fill_bars = [&](const edi::PatternSeries* series, std::size_t pane, double low_edge, double high_edge) {
-        if (pane >= band_series_.size() || (held && pane == 0)) return;
-        const BandSeries& target = band_series_[pane];
-        const double pixel = plot_width_ > 0.0 ? (shown_x_max_ - shown_x_min_) / plot_width_ : 0.0;
-        // 0.006 Å⁻¹ either side in Q, the same width in sinθ/λ = Q / (4π).
-        const double fixed = axis_ == edi::PatternAxis::Q ? 0.006 : 0.006 / (4.0 * std::numbers::pi);
-        const double half = thin_bars_ ? 0.5 * pixel : std::max(fixed, 0.5 * pixel);
-        const double zero = std::clamp(0.0, low_edge, high_edge);
-        if (pixel > 0.0 && half > 0.0) out.bar_width = std::max(1.0, 2.0 * half / pixel);
-        Bars bars_drawn;
-        // With its parts drawn as bars of their own, the total is its outline alone; in thin lines, the parts alone.
-        const bool parts = pane == 2 && (component_bars || contribution_hidden);
-        if (bars && series != nullptr && half > 0.0 && !(parts && thin_bars_)) {
-            bars_drawn = bars_of(*series, half, zero, !parts);
-        }
-        if (clear_fills || !held) {
-            out.put(target.upper, {});
-            out.put(target.lower, {});
-        }
-        out.put(target.top, bars_drawn.outline);
-        out.put(target.bottom, bars_drawn.fill);
-    };
     // Measured values stay points with their error bars (the marks above); the residual is drawn as bars.
     if (bars) {
-        fill_bars(residual, 1, residual_min_, residual_max_);
+        fillBars(out, residual, 1, residual_min_, residual_max_, false, held, clear_fills);
     }
-    fill_bars(calculated, 2, shown_y_min_, shown_y_max_);
+    // With its parts drawn as bars of their own, the total is its outline alone; in thin lines, the parts alone.
+    fillBars(out, bars ? calculated : nullptr, 2, shown_y_min_, shown_y_max_, component_bars || contribution_hidden, held,
+             clear_fills);
     // Each structure curve: its area between the background and the curve, and its outline.
     for (std::size_t index = 0; index < structure_curves.size(); ++index) {
         const edi::PatternSeries& series = *structure_curves[index];
