@@ -1838,7 +1838,7 @@ private:
         };
         callbacks.on_iteration = [&](const edi::IterationRecord& record) { steps.push_back(record); };
         edi::FitSequenceOptions options;
-        if (exact) options.subset = {"experiments[rough].background[1].coef"};
+        if (exact) options.subset = {"experiments[rough].background[c0].coef"};
         const edi::FitSequenceReport report = edi::run_fit_sequence(project, options, callbacks);
         QCOMPARE(starts, 1);
         QVERIFY(!steps.empty());

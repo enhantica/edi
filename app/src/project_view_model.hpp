@@ -405,6 +405,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(QString redoLabel READ redoLabel NOTIFY redoLabelChanged)
     // Why Undo and Redo wait although there is a step, or empty: a fit, a save or a dataset being read.
     Q_PROPERTY(QString undoBlocked READ undoBlocked NOTIFY undoBlockedChanged)
+    // The assistant has its pointer pressed on Undo, for the one step it prepared: the button takes that click while
+    // Undo and Redo are off for the user.
+    Q_PROPERTY(bool undoPrepared READ undoPrepared NOTIFY undoPreparedChanged)
     // A calculation is in flight or owed (edi ADR-0020): the pattern, the texts and the report show the last
     // published one until `recalculated`.
     Q_PROPERTY(bool calculating READ calculating NOTIFY calculatingChanged)
@@ -1212,6 +1215,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString undoLabel() const { return undo_label_; }
     QString redoLabel() const { return redo_label_; }
     QString undoBlocked() const { return undo_blocked_; }
+    bool undoPrepared() const { return fit_undo_input_ != nullptr; }
     Q_INVOKABLE void redo();
     bool fitUndoAvailable() const;
     // A Text tab's apply (edi ADR-0017 §7): the project file `file` replaced by `text`, read as opening the project
@@ -1367,6 +1371,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void undoLabelChanged();
     void redoLabelChanged();
     void undoBlockedChanged();
+    void undoPreparedChanged();
     // Each edit, as it is made: what keeps unsaved work follows it (the web app, edi ADR-0052 §9).
     void edited();
     void refused(const QString& message);
@@ -1657,6 +1662,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     struct FitUndoInput {
         std::uint64_t attempt = 0;
+        edi::History::Id step = 0;  // the one it takes back
         bool consumed = false, started = false;
         EditOutcome outcome;
     };
@@ -1806,8 +1812,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         edi::History::Id step = 0;
         edi::RelationsUndo before, after;
         std::map<std::string, std::array<std::uint64_t, 3>> written;
-        // A stage's fitted values put on the project, which the fit takes back itself. `written` then names only those
-        // that an Undo or Redo of the user's brought back after it had.
+        // A stage's fitted values put on the project, which the fit takes back itself.
         bool stage = false;
     };
     std::vector<StagedWrite> staged_writes_;
@@ -1819,6 +1824,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // `cleanup` is the step that took its writes back, 0 for none. Unless `restored`, what it left on the project
     // becomes a step.
     void endShownFit(bool restored, edi::History::Id cleanup = 0);
+    // Why the user's Undo, Redo and edits of aliases and constraints wait while a shown fit plays; empty otherwise.
+    QString shownFitRefusal() const;
     // Whether a step was made by the shown fit and not by the user.
     bool shownFitStep(const edi::History::Step& step, edi::History::Id cleanup) const;
     // The step a shown fit offered to take back a result it did not keep, until the Undo button is clicked for it.
@@ -1837,19 +1844,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void noteShownEdit(ShownEdit edit);
     // Each parameter's value, uncertainty and free flag write identities, by unique name.
     std::map<std::string, std::array<std::uint64_t, 3>> writeIds() const;
-    // Whose each field was before an Undo or Redo of the user's while the shown fit holds the project. A step puts whole
-    // parts of the project back, so every field in them is written again, the fit's own too.
-    struct ShownMarks {
-        std::vector<std::pair<std::string, bool>> owned;  // FitViewModel::stagedOwned
-        std::map<std::string, std::array<std::uint64_t, 3>> ids;
-        edi::RelationsUndo before;
-    };
-    std::optional<ShownMarks> shownMarks() const;
-    // After it, the fit's are those it had that did not change, and those that are again as it wrote them with no
-    // change of the user's left since.
-    void keepShownMarks(const ShownMarks& were);
-    // The relations and parameter states of both sides of a step.
-    std::pair<edi::RelationsUndo, edi::RelationsUndo> stepSides(const edi::History::Step& step) const;
     // A user's step made while the shown fit held the project, changed so that it no longer brings back what the
     // playback wrote: `rebase` gets the relations and parameter states of both its sides, to change.
     using StepRebase = std::function<void(edi::RelationsUndo& before, edi::RelationsUndo& after)>;

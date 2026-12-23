@@ -51,9 +51,15 @@ parameters records 30 628 correlations, which take 26 MB as rows.
    **A fit shown step by step keeps its own steps out of the history.** The boxes it ticks, the relations it adds, the
    Undo it clicks and the edit that takes them back are none of the project's steps. The stacks, the revision and the
    redo steps are set aside when it starts, and no older step makes room for what it writes. A kept fit is one step
-   from the revision it started at. One that is stopped or refused leaves the history as it found it, with the steps
-   the user made meanwhile after it, those the user undid still there to be redone. Until it has ended, Save, a recovery
-   copy and a tutorial that would set the project aside all leave the project alone; so they do while a trial is open.
+   from the revision it started at. One that is stopped or refused leaves the history as it found it, with the edits
+   the user made meanwhile after it.
+   **While it plays, Undo and Redo are off**: the buttons, the shortcuts and the calls alike, with a reason that names
+   Stop, as they would take one of its steps and not the user's. The assistant's own Undo takes back one step, named
+   when its pointer is pressed on the button, and only that press turns the button on. The aliases and constraints, and
+   anything that replaces them with the rest of the project, wait for its end too. So its relations are always its own,
+   and it takes them back by their names. The user can still edit every other value, which ends the fit and stays.
+   Until it has ended, Save, a recovery copy and a tutorial that would set the project aside all leave the project
+   alone; so they do while a trial is open.
 10. **Modified means not at the saved revision.** Undoing back to the saved state clears the mark. The number of a state
     is never given to another one.
 11. **Bounds.** 20 steps or 200 MB on the desktop, and 20 steps or 50 MB in the browser, over both stacks. The oldest

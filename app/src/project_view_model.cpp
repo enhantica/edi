@@ -12044,6 +12044,12 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         return refuse(pending);
     if (!restoring && !applying_view_)
         if (const QString full = pendingFullRefusal(); !full.isEmpty()) return refuse(full);
+    // The aliases and constraints are a shown fit's while it plays, and so is what replaces them with everything else.
+    if (staged_fit_hold_ && !restoring && !applying_view_ && !reversing_ && !widget_input_executing_ && assistant_edit_ == 0) {
+        const edi::Sections touched = change.footprint().everywhere();
+        if (touched == edi::Footprint::relations().everywhere() || touched.has(edi::Section::Data))
+            return refuse(shownFitRefusal());
+    }
     const QPointer<ProjectViewModel> self(this);
     editing_ = true;
     const auto release = qScopeGuard([self] { if (self) self->editing_ = false; });
@@ -12823,96 +12829,10 @@ void ProjectViewModel::rebaseStep(edi::History::Id id, const StepRebase& rebase)
     }
 }
 
-std::pair<edi::RelationsUndo, edi::RelationsUndo> ProjectViewModel::stepSides(const edi::History::Step& step) const {
-    edi::Project before(*project_), after(*project_);
-    edi::restore_slots(before, step.changes, edi::Side::Before, step.folder);
-    edi::restore_slots(after, step.changes, edi::Side::After, step.folder);
-    return {edi::capture_relations(before), edi::capture_relations(after)};
-}
-
-std::optional<ProjectViewModel::ShownMarks> ProjectViewModel::shownMarks() const {
-    if (staged_writes_.empty() || fit_ == nullptr) return std::nullopt;
-    return ShownMarks{fit_->stagedOwned(), writeIds(), edi::capture_relations(*project_)};
-}
-
-void ProjectViewModel::keepShownMarks(const ShownMarks& were) {
-    using State = edi::RelationsUndo::ParameterState;
-    const auto same = [](const State& a, const State& b, std::size_t field) {
-        return field == 0   ? a.value == b.value && a.placeholder == b.placeholder
-               : field == 1 ? a.uncertainty == b.uncertainty
-                            : a.free == b.free;
-    };
-    const auto state = [](const edi::RelationsUndo& rows, const std::string& name) -> const State* {
-        const auto at = std::find_if(rows.parameters.begin(), rows.parameters.end(),
-                                     [&](const State& each) { return each.unique_name == name; });
-        return at == rows.parameters.end() ? nullptr : &*at;
-    };
-    const edi::RelationsUndo now = edi::capture_relations(*project_);
-    // The user's changes still on the project, made since the fit's first write.
-    std::vector<std::pair<edi::History::Id, std::pair<edi::RelationsUndo, edi::RelationsUndo>>> left;
-    for (const edi::History::Step& step : history_.undo_steps())
-        if (step.id > staged_writes_.front().step && !shownFitStep(step, 0)) left.emplace_back(step.id, stepSides(step));
-    // Whether a field is as the fit's newest write of it left it, with no change of the user's to it since.
-    const auto as_written = [&](const std::string& name, std::size_t field) {
-        const State* const is = state(now, name);
-        if (is == nullptr) return false;
-        for (auto write = staged_writes_.rbegin(); write != staged_writes_.rend(); ++write) {
-            const State* const first = state(write->before, name);
-            const State* const then = state(write->after, name);
-            if (first == nullptr || then == nullptr || same(*first, *then, field)) continue;
-            return same(*is, *then, field) && std::none_of(left.begin(), left.end(), [&](const auto& each) {
-                       if (each.first <= write->step) return false;
-                       const State* const a = state(each.second.first, name);
-                       const State* const b = state(each.second.second, name);
-                       return a == nullptr || b == nullptr || !same(*a, *b, field);
-                   });
-        }
-        return false;
-    };
-    const auto unchanged = [&](const std::string& name, std::size_t field) {
-        const State* const was = state(were.before, name);
-        const State* const is = state(now, name);
-        return was != nullptr && is != nullptr && same(*was, *is, field);
-    };
-    const auto ids = writeIds();
-    const bool closed = !fit_->stagedSequenceOpen();
-    for (StagedWrite& write : staged_writes_) {
-        if (write.stage) {
-            // The fit took its values back when it closed; the step brought these again, for the rollback to take.
-            write.written.clear();
-            for (const State& each : write.after.parameters) {
-                const auto is = ids.find(each.unique_name);
-                if (!closed || is == ids.end()) continue;
-                std::array<std::uint64_t, 3> held{};
-                for (const std::size_t field : {std::size_t{0}, std::size_t{1}})
-                    if (as_written(each.unique_name, field)) held[field] = is->second[field];
-                if (held[0] != 0 || held[1] != 0) write.written.emplace(each.unique_name, held);
-            }
-            continue;
-        }
-        for (auto& [name, held] : write.written) {
-            const auto was = were.ids.find(name), is = ids.find(name);
-            if (was == were.ids.end() || is == ids.end()) continue;
-            for (std::size_t field = 0; field < held.size(); ++field)
-                if ((held[field] == was->second[field] && unchanged(name, field)) || as_written(name, field))
-                    held[field] = is->second[field];
-        }
-    }
-    // The values the fit put on the project itself, which it knows by their path.
-    std::map<const edi::Parameter*, std::string> names;
-    for (const edi::NamedSlot& slot : edi::named_slots(*project_)) names.emplace(slot.parameter, slot.unique_name);
-    std::vector<std::pair<std::string, bool>> owned;
-    for (const auto& entry : edi::parameter_entries(*project_)) {
-        const auto name = names.find(entry.parameter);
-        if (name == names.end()) continue;
-        for (const bool uncertainty : {false, true}) {
-            const std::size_t field = uncertainty ? 1 : 0;
-            const auto had = std::find(were.owned.begin(), were.owned.end(), std::pair{entry.path, uncertainty});
-            if ((had != were.owned.end() && unchanged(name->second, field)) || as_written(name->second, field))
-                owned.emplace_back(entry.path, uncertainty);
-        }
-    }
-    fit_->stagedWrote(owned);
+QString ProjectViewModel::shownFitRefusal() const {
+    return staged_fit_hold_ ? tr("The standard fit is still running: press Stop, or wait until it has finished, before you "
+                                 "undo, redo or change aliases and constraints")
+                            : QString();
 }
 
 void ProjectViewModel::openShownFit() {
@@ -12921,6 +12841,7 @@ void ProjectViewModel::openShownFit() {
     staged_undo_.reset();
     staged_start_ = fit_->starting_.before;
     staged_first_ = history_.open_shown();
+    syncUndoBlocked();
 }
 
 bool ProjectViewModel::shownFitStep(const edi::History::Step& step, edi::History::Id cleanup) const {
@@ -12947,7 +12868,7 @@ void ProjectViewModel::endShownFit(bool restored, edi::History::Id cleanup) {
                     if (step.id >= staged_first_) edi::restore_slots(expected, step.changes, edi::Side::After, step.folder);
                 left.changes = edi::changed_slots(edi::capture(expected, everything), edi::capture(*project_, everything));
                 std::erase_if(left.changes, [](const edi::Slot& slot) { return slot.section == edi::Section::Data; });
-                history_.commit_below_redo(std::move(left));
+                history_.settle(history_.commit(std::move(left)));
             } catch (const std::exception& error) {
                 qCInfo(lcApp, "what a shown fit left is in no undo step: %s", error.what());
                 unrecorded_change_ = true;
@@ -13552,6 +13473,7 @@ ProjectEditor::RelationOutcome ProjectViewModel::append_constraint(edi::Project&
     const QPointer<ProjectViewModel> self(this);
     const auto release = qScopeGuard([self, previous] { if (self) self->relation_result_ = previous; });
     const auto result = applyRecordedEdit(edi::Edit::constraint_append(project, complete), true);
+    if (self && !retired_ && !result.applied) setLastError(result.message);
     return {result.applied, result.published, result.message, pin.constraint};
 }
 
@@ -13623,11 +13545,15 @@ std::shared_ptr<ProjectViewModel::FitUndoInput> ProjectViewModel::prepareFitUndo
     if (fit_undo_input_ || !fitUndoAvailable()) throw std::runtime_error("The latest adopted fit is not undoable");
     auto input = std::make_shared<FitUndoInput>();
     input->attempt = fit_->undo_attempt_;
+    input->step = newestStep();
     fit_undo_input_ = input;
+    emit undoPreparedChanged();
     return input;
 }
 void ProjectViewModel::finishFitUndo(const std::shared_ptr<FitUndoInput>& input) noexcept {
-    if (fit_undo_input_ == input) fit_undo_input_.reset();
+    if (!input || fit_undo_input_ != input) return;
+    fit_undo_input_.reset();
+    try { emit undoPreparedChanged(); } catch (...) {}
 }
 void ProjectViewModel::undo() {
     const PublicationScope publication(*this);
@@ -13635,8 +13561,12 @@ void ProjectViewModel::undo() {
     closeDragUndo();
     const auto input = fit_undo_input_;
     if (input) {
-        if (input->consumed || fit_undo_invoking_ || !fitUndoAvailable() || input->attempt != fit_->undo_attempt_) return;
+        if (input->consumed || fit_undo_invoking_ || !fitUndoAvailable() || input->attempt != fit_->undo_attempt_ ||
+            input->step != newestStep()) return;
         input->consumed = true;
+    } else if (staged_fit_hold_ && !reversing_) {
+        setLastError(shownFitRefusal());
+        return;
     }
     const QPointer<ProjectViewModel> self(this);
     const auto release_input = qScopeGuard([self, input] {
@@ -13695,7 +13625,6 @@ void ProjectViewModel::undo() {
     const auto shown_owned = staged_back ? fit_->stagedOwned() : std::vector<std::pair<std::string, bool>>{};
     auto shown_before = staged_back ? edi::capture_relations(*project_) : edi::RelationsUndo{};
     const auto shown_were = staged_back ? writeIds() : std::map<std::string, std::array<std::uint64_t, 3>>{};
-    const auto shown_marks = staged_back ? std::nullopt : shownMarks();
     const bool whole_trial = input && !staged_back && fit_->undoesTrial();
     if (whole_trial || (extra != nullptr && extra->run)) {
         const edi::History::Step& step = *history_.next_undo();
@@ -13846,7 +13775,6 @@ void ProjectViewModel::undo() {
     // A fit's own Undo can have dropped its step on the way.
     if (undone && newestStep() == going) {
         history_.undone(going);
-        if (shown_marks) keepShownMarks(*shown_marks);
         if (fitted && !input) fit_->followHistory();
     }
     // Back at what was last saved, the project has nothing left to save.
@@ -14194,18 +14122,17 @@ void ProjectViewModel::syncUndo() {
 
 void ProjectViewModel::syncUndoBlocked() {
     if (retired_) return;
-    // The Undo that takes back what the assistant's own fit left is clicked on the same button while its trial is open.
-    const StepExtra* newest = extraOf(history_.next_undo());
-    const bool offered = staged_undo_ || (newest != nullptr && newest->trial_restore != 0);
     QString blocked = !results_missing_.isEmpty()    ? results_missing_
                       : !record_unsettled_.isEmpty() ? record_unsettled_
                       : unapplied_                   ? unappliedRefusal()
                                                      : operationRefusal();
     if (fit_ != nullptr && (fit_->running() || fit_->waitingForData()))
         blocked = tr("A fit is running: wait for it to finish, or stop it, before you undo or redo");
+    else if (blocked.isEmpty() && staged_fit_hold_)
+        blocked = shownFitRefusal();
     else if (blocked.isEmpty() && !refused_edit_ && !reversing_ && oneWayUndecided())
         blocked = tr("The last change is still being calculated: it cannot be undone");
-    else if (blocked.isEmpty() && fit_ != nullptr && fit_->trialLocks() && !offered)
+    else if (blocked.isEmpty() && fit_ != nullptr && fit_->trialLocks())
         blocked = trialLockRefusal();
     else if (blocked.isEmpty() && view_applied_ != view_request_)
         blocked = tr("The chosen dataset is still being read");
@@ -14267,6 +14194,7 @@ QString ProjectViewModel::stepLabel(const edi::History::Step* step) {
 void ProjectViewModel::redo() {
     const PublicationScope publication(*this);
     if (fit_undo_invoking_) return;
+    if (staged_fit_hold_) { setLastError(shownFitRefusal()); return; }
     closeDragUndo();
     if (const QString critical = criticalEditRefusal(true); !critical.isEmpty()) { setLastError(critical); return; }
     if (refused_edit_) return reverseRefusedEdit();
@@ -14308,7 +14236,6 @@ void ProjectViewModel::redo() {
             return syncUndo();
         }
     }
-    const auto shown_marks = shownMarks();
     bool redone = false;
     EditCalculation again;  // a step whose calculation was never accepted is refused as the edit was
     again.from = step.from;
@@ -14351,7 +14278,6 @@ void ProjectViewModel::redo() {
     }
     if (redone && history_.next_redo() != nullptr && history_.next_redo()->id == going) {
         history_.redone(going);
-        if (shown_marks) keepShownMarks(*shown_marks);
         if (extra != nullptr && (extra->fit || extra->staged)) fit_->followHistory();
         // The run record is not written back, so a refused calculation leaves the redone fit with its error.
         const bool stays = extra != nullptr && extra->run;
