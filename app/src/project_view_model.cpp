@@ -12179,13 +12179,13 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         if (result.applied) holdCacheEntries();  // a load or a link edit names other entries now
         if (result.applied && fit_) fit_->invalidateFitUndo();
         if (!self || retired_) { result.message = applied_warning; return result; }
-    // ADR-0040: an experiment in auto background mode re-estimates its points once an edit changed its data or
-    // settings, so the calculation the edit starts reads them; a hand edit of a point makes it manual. The edit
-    // stands whatever the estimate does; a refusal is reported.
-    if (!restores && edi::background_estimates_due(*project_)) {
-        pending_structural_ = true;
-        refreshBackgroundEstimates(applied_result);
-    }
+        // ADR-0040: an experiment in auto background mode re-estimates its points once an edit changed its data or
+        // settings, so the calculation the edit starts reads them; a hand edit of a point makes it manual. The edit
+        // stands whatever the estimate does; a refusal is reported.
+        if (!restores && edi::background_estimates_due(*project_)) {
+            pending_structural_ = true;
+            refreshBackgroundEstimates(applied_result);
+        }
         // An admitted edit while a scan dataset is shown (edi ADR-0017 §19): a project-wide setting goes to the
         // template too; an edit of the experiment or the structures makes the shown values the template's, over the
         // template's own data file. A refused edit never gets here. A stopped scan is then started afresh.
