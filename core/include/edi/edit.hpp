@@ -2536,6 +2536,38 @@ class Edit {
         if(owners!=1 || family!=before.related.has_value() || (!before.regions.has_value())!=before.fit_result.has_value())
             throw std::invalid_argument("undo: incomplete experiment-control footprint");
     }
+    // The rows an undo of a phase change puts back, made anew: the links, and the background and the size and strain
+    // rows with the shared names when the undo holds them.
+    struct RestoredLinkRows {
+        ItemVec<LinkedStructure> links;ItemVec<LineSegment> background;
+        std::optional<ItemVec<SampleBroadening>> broadening;std::optional<ItemVec<MicrostructureShape>> shape;
+        std::optional<ItemVec<SizeCoefficient>> size;
+        std::optional<ItemVec<StrainCoefficient>> strain;std::optional<ItemVec<ParametricSharedParameter>> shared;
+    };
+    static RestoredLinkRows restored_link_rows(const ExperimentControlsUndo& before) {
+        RestoredLinkRows restored;
+        auto& [links,background,broadening,shape,size,strain,shared]=restored;
+        std::vector<ItemVec<LinkedStructure>::Ptr> rows;rows.reserve(before.links->size());
+        for(const auto& row:*before.links)rows.push_back(std::make_shared<LinkedStructure>(row));
+        links=ItemVec<LinkedStructure>(std::move(rows));
+        if(before.background) {
+            std::vector<ItemVec<LineSegment>::Ptr> points;points.reserve(before.background->size());
+            for(const auto& row:*before.background)points.push_back(std::make_shared<LineSegment>(row));
+            background=ItemVec<LineSegment>(std::move(points));
+        }
+        if(before.broadening) {
+            const auto copied=[](const auto& held,auto& into) {
+                using Row=typename std::decay_t<decltype(held)>::value_type;
+                std::vector<std::shared_ptr<Row>> copies;copies.reserve(held.size());for(const auto& row:held)copies.push_back(std::make_shared<Row>(row));
+                into.emplace(std::move(copies));
+            };
+            copied(*before.broadening,broadening);copied(*before.shape,shape);copied(*before.size,size);copied(*before.strain,strain);
+            std::vector<ItemVec<ParametricSharedParameter>::Ptr> names;
+            for(const auto& name:*before.shared){auto row=std::make_shared<ParametricSharedParameter>();row->parameter_unique_name=name;names.push_back(std::move(row));}
+            shared.emplace(std::move(names));
+        }
+        return restored;
+    }
     static Edit restore_experiment_controls(Project& project,ExperimentControlsUndo state) {
         auto before=std::make_shared<const ExperimentControlsUndo>(std::move(state));
         return Edit(Footprint::none(), [&project,before] {
@@ -2547,10 +2579,7 @@ class Edit {
             std::unique_ptr<detail::PreparedPeakRestore> peak;
             std::unique_ptr<detail::PreparedAbsorptionRestore> absorption;
             std::unique_ptr<detail::PreparedExtinctionRestore> extinction;
-            ItemVec<ExcludedRegion> regions;ItemVec<LinkedStructure> links;ItemVec<LineSegment> background;
-            std::optional<ItemVec<SampleBroadening>> broadening;std::optional<ItemVec<MicrostructureShape>> shape;
-            std::optional<ItemVec<SizeCoefficient>> size;
-            std::optional<ItemVec<StrainCoefficient>> strain;std::optional<ItemVec<ParametricSharedParameter>> shared;
+            ItemVec<ExcludedRegion> regions;RestoredLinkRows link_rows;
             std::vector<std::pair<Parameter*,const RelationsUndo::ParameterState*>> targets;
             ItemVec<ParameterAlias> aliases;ItemVec<ParameterConstraint> constraints;
             std::optional<FitResultRecord> fit_result;
@@ -2558,27 +2587,7 @@ class Edit {
                 if(before->peak)peak=std::make_unique<detail::PreparedPeakRestore>(experiment.peak,*before->peak);
                 else if(before->absorption)absorption=std::make_unique<detail::PreparedAbsorptionRestore>(experiment.absorption,*before->absorption);
                 else if(before->extinction)extinction=std::make_unique<detail::PreparedExtinctionRestore>(experiment.extinction,*before->extinction);
-                else {
-                    std::vector<ItemVec<LinkedStructure>::Ptr> rows;rows.reserve(before->links->size());
-                    for(const auto& row:*before->links)rows.push_back(std::make_shared<LinkedStructure>(row));
-                    links=ItemVec<LinkedStructure>(std::move(rows));
-                    if(before->background) {
-                        std::vector<ItemVec<LineSegment>::Ptr> points;points.reserve(before->background->size());
-                        for(const auto& row:*before->background)points.push_back(std::make_shared<LineSegment>(row));
-                        background=ItemVec<LineSegment>(std::move(points));
-                    }
-                    if(before->broadening) {
-                        const auto copied=[](const auto& held,auto& into) {
-                            using Row=typename std::decay_t<decltype(held)>::value_type;
-                            std::vector<std::shared_ptr<Row>> copies;copies.reserve(held.size());for(const auto& row:held)copies.push_back(std::make_shared<Row>(row));
-                            into.emplace(std::move(copies));
-                        };
-                        copied(*before->broadening,broadening);copied(*before->shape,shape);copied(*before->size,size);copied(*before->strain,strain);
-                        std::vector<ItemVec<ParametricSharedParameter>::Ptr> names;
-                        for(const auto& name:*before->shared){auto row=std::make_shared<ParametricSharedParameter>();row->parameter_unique_name=name;names.push_back(std::move(row));}
-                        shared.emplace(std::move(names));
-                    }
-                }
+                else link_rows=restored_link_rows(*before);
                 std::map<std::string,Parameter*> named;
                 for(const auto& slot:named_slots(project))named.emplace(slot.unique_name,slot.parameter);
                 auto replaced=before->peak?experiment.peak.parameters():before->absorption?experiment.absorption.parameters():before->extinction?experiment.extinction.parameters():std::vector<Parameter*>{};
@@ -2609,10 +2618,10 @@ class Edit {
                 static_assert(std::is_nothrow_move_assignable_v<ItemVec<LineSegment>>);
                 static_assert(std::is_nothrow_move_assignable_v<FitResultRecord>);
                 if(peak)peak->commit();else if(absorption)absorption->commit();else if(extinction)extinction->commit();else {
-                    experiment.linked_structures=std::move(links);if(before->background)experiment.background=std::move(background);
-                    if(broadening){experiment.sample_broadening=std::move(*broadening);experiment.microstructure_shape=std::move(*shape);
-                        experiment.size_coefficients=std::move(*size);
-                        experiment.strain_coefficients=std::move(*strain);project.sequential_fit.shared=std::move(*shared);}
+                    experiment.linked_structures=std::move(link_rows.links);if(before->background)experiment.background=std::move(link_rows.background);
+                    if(link_rows.broadening){experiment.sample_broadening=std::move(*link_rows.broadening);experiment.microstructure_shape=std::move(*link_rows.shape);
+                        experiment.size_coefficients=std::move(*link_rows.size);
+                        experiment.strain_coefficients=std::move(*link_rows.strain);project.sequential_fit.shared=std::move(*link_rows.shared);}
                 }
                 project.aliases=std::move(aliases);project.constraints=std::move(constraints);project.fit_result=std::move(*fit_result);
                 for(const auto& [parameter,saved]:targets){parameter->value=saved->value;parameter->uncertainty=saved->uncertainty;parameter->free=saved->free;}
