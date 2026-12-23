@@ -231,19 +231,23 @@ LoadFileMenuSession {
         pressInWindow(draft.standardButton(Dialog.Ok), "Create keeps the experiment with the typed calibration");
         tryVerify(() => { settle(); return !draft.visible && !project.draftExperiment; }, 5000,
                   "Creating the accepted experiment finishes the draft before saving");
+        const experimentFile = "experiments/" + project.currentExperiment.name + ".edi";
         const location = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "calibrated");
         verify(Session.saveAs(location), "The ordinary Save As writes the project with its accepted measurement");
         const tags = keys.map(key => new RegExp("^_" + key.replace(".", "\\.") + "[\\t ]+(\\S+)", "m"));
         let tokens;
         tryVerify(() => {
             settle();
-            const file = SettingsProof.fileObservation(location, "experiments/experiment1.edi");
+            const file = SettingsProof.fileObservation(location, experimentFile);
             tokens = tags.map(tag => tag.exec(file.text));
             return file.exists && tokens.every(Boolean);
         }, 12000, "The saved experiment file publishes every required calibration tag");
         for (let index = 0; index < keys.length; ++index)
             compare(Number(tokens[index][1]), Number(calibration[keys[index]]),
                     "The saved experiment keeps every typed digit of " + keys[index]);
+        console.info("CREATE_CALIBRATION_SAVED " + JSON.stringify({
+            file: experimentFile, values: Object.fromEntries(keys.map((key, index) => [key, tokens[index][1]]))
+        }));
     }
 
     function usable(draft, project, leaves, count = 1, tof = false) {

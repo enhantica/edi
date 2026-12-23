@@ -162,10 +162,13 @@ LoadFileMenuSession {
                     settle();
                     return !project.loadingData && !project.listingDatasetFolder;
                 }, 10000, "The chosen inadmissible input has finished reading");
-                const refusal = findChild(app, "refusal.dialog");
-                if (refusal?.visible) {
-                    tryVerify(() => { settle(); return refusal.opened; }, 5000,
+                const instrument = route.kind === "instrument";
+                const refusal = findChild(app, instrument ? "change.error" : "refusal.dialog");
+                if (instrument || refusal?.visible) {
+                    tryVerify(() => { settle(); return !!refusal?.opened; }, 5000,
                               "A refused choice that shows an error lets the user acknowledge it");
+                    if (instrument)
+                        verify(refusal.message.includes("bad.prm"), "The instrument refusal names the actual invalid file");
                     click(refusal.standardButton(Dialog.Ok));
                     tryVerify(() => { settle(); return !refusal.visible; }, 5000,
                               "Acknowledging the refused choice closes the error");
