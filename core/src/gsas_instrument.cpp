@@ -505,6 +505,26 @@ void take_sample_shifts(Bank& bank, int type, Row& terms) {
     }
 }
 
+// The widths of CW profile function 2 or 3.
+void cw_profile(const Source& file, Bank& bank, int type, const Row& terms, std::size_t at) {
+    if (type == 2) {
+        // GU GV GW LX LY trns asym shft GP stec ptec sfec L11 L22 L33 L12 L13 L23.
+        if (terms.size() < 5) file.fail("profile 2 needs 5 terms", at);
+        zero_terms(file, terms, 5,
+                   {"trns", "asym (Howard asymmetry)", "shft", "GP", "stec", "ptec", "sfec", "L11", "L22", "L33", "L12",
+                    "L13", "L23"},
+                   at);
+        cw_widths(bank, terms[0], terms[1], terms[2], terms[3], terms[4], 0., 0., 0., false);
+    } else {
+        // GU GV GW GP LX LY S/L H/L trns shft stec ptec sfec L11 L22 L33 L12 L13 L23.
+        if (terms.size() < 8) file.fail("profile 3 needs 8 terms", at);
+        if (terms[3] != 0.) file.fail("a non-zero GP is not read", at);
+        zero_terms(file, terms, 8,
+                   {"trns", "shft", "stec", "ptec", "sfec", "L11", "L22", "L33", "L12", "L13", "L23"}, at);
+        cw_widths(bank, terms[0], terms[1], terms[2], terms[4], terms[5], 0., terms[6], terms[7], false);
+    }
+}
+
 // `sample_shifts` reads a CW profile's trns and shft as the sample's own line shifts, as a project (.EXP) holds them;
 // an instrument file has no place for them, so there each must be zero.
 Bank prm_bank(const Source& file, const Records& records, const std::string& htype, int index, bool sample_shifts = false) {
@@ -553,22 +573,7 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
     if (sample_shifts) {
         take_sample_shifts(bank, type, terms);
     }
-    if (type == 2) {
-        // GU GV GW LX LY trns asym shft GP stec ptec sfec L11 L22 L33 L12 L13 L23.
-        if (terms.size() < 5) file.fail("profile 2 needs 5 terms", at);
-        zero_terms(file, terms, 5,
-                   {"trns", "asym (Howard asymmetry)", "shft", "GP", "stec", "ptec", "sfec", "L11", "L22", "L33", "L12",
-                    "L13", "L23"},
-                   at);
-        cw_widths(bank, terms[0], terms[1], terms[2], terms[3], terms[4], 0., 0., 0., false);
-    } else {
-        // GU GV GW GP LX LY S/L H/L trns shft stec ptec sfec L11 L22 L33 L12 L13 L23.
-        if (terms.size() < 8) file.fail("profile 3 needs 8 terms", at);
-        if (terms[3] != 0.) file.fail("a non-zero GP is not read", at);
-        zero_terms(file, terms, 8,
-                   {"trns", "shft", "stec", "ptec", "sfec", "L11", "L22", "L33", "L12", "L13", "L23"}, at);
-        cw_widths(bank, terms[0], terms[1], terms[2], terms[4], terms[5], 0., terms[6], terms[7], false);
-    }
+    cw_profile(file, bank, type, terms, at);
     if (lam2 != 0. && lam2 != lam1) {
         if (!xray) file.fail("a neutron bank has one wavelength", at);
         if (kratio <= 0.) file.fail("a second wavelength needs its KRATIO", at);
