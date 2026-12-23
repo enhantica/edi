@@ -293,16 +293,19 @@ bool is_keyword(const CifToken& token) {
            word == "global_" || word == "stop_";
 }
 
+// A framing error as the reader tells it: the file, the line the offset is on, and what is wrong there.
+std::string framing_error(const std::string& text, const std::string& where, std::size_t offset, const std::string& what) {
+    const auto line = 1 + std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(offset), '\n');
+    return where + ":" + std::to_string(line) + ": " + what;
+}
+
 // The file framed once, before anything reads it: each data block's items and loops, and its save frames checked
 // and set aside. A save frame's items are scoped to the frame (CIF 2.0 §3.4), so they are no declaration of the
 // bank; CIF nests no frame in another (CIF 2.0 §4(a), CIF 1.1). Codes and names compare without case. A framing
 // error outside a block, or in a save frame, refuses the file; one inside a block refuses that block's bank.
 CifDocument frame_cif(const std::string& text, const std::string& where) {
-    const auto line_at = [&](std::size_t offset) {
-        return std::to_string(1 + std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(offset), '\n'));
-    };
     const auto fail = [&](std::size_t offset, const std::string& what) {
-        throw IoError(where + ":" + line_at(offset) + ": " + what);
+        throw IoError(framing_error(text, where, offset, what));
     };
     CifDocument doc;
     doc.framed = text;
@@ -335,7 +338,7 @@ CifDocument frame_cif(const std::string& text, const std::string& where) {
     const auto block_fail = [&](std::size_t offset, const std::string& what) {
         if (doc.blocks.empty()) fail(offset, what);
         CifBlock& block = doc.blocks.back();
-        if (block.error.empty()) block.error = where + ":" + line_at(offset) + ": " + what;
+        if (block.error.empty()) block.error = framing_error(text, where, offset, what);
     };
     const auto settle = [&] {
         if (pending) block_fail(pending->offset, pending->text + " has no value");
