@@ -575,6 +575,179 @@ void broadening(const Inp& inp, const Phase& phase, BraggPdExperiment& experimen
     experiment.sample_broadening.push_back(row);
 }
 
+Parameter* tracked_parameter(Project& project, const Tracked& entry) {
+    if (!entry.experiment.empty()) {
+        auto& held = *project.experiments.front();
+        if (entry.experiment == "experiment") {
+            const std::map<std::string, OptionalParameter*> slots{
+                {"u", &held.peak.broad_gauss_u}, {"v", &held.peak.broad_gauss_v}, {"w", &held.peak.broad_gauss_w},
+                {"x", &held.peak.broad_lorentz_x}, {"y", &held.peak.broad_lorentz_y},
+                {"zero", &held.instrument.calib_twotheta_offset},
+                {"displacement", &held.instrument.calib_sample_displacement}};
+            const auto slot = slots.find(entry.field);
+            return slot != slots.end() && *slot->second ? &slot->second->value() : nullptr;
+        }
+        if (entry.field == "scale") {
+            for (auto& link : held.linked_structures) {
+                if (link->structure_id.value() == entry.structure) return &link->scale;
+            }
+            return nullptr;
+        }
+        for (auto& row : held.sample_broadening) {
+            if (row->structure_id.value() != entry.structure) continue;
+            if (entry.field == "size_l") return &row->broad_lorentz_size;
+            if (entry.field == "size_g") return &row->broad_gauss_size;
+            if (entry.field == "strain_l") return &row->broad_lorentz_strain;
+            if (entry.field == "strain_g") return &row->broad_gauss_strain;
+        }
+        return nullptr;
+    }
+    for (auto& structure : project.structures) {
+        if (structure->name.value() != entry.structure) continue;
+        auto& cell = structure->cell;
+        if (entry.atom.empty()) {
+            if (entry.field == "a") return &cell.length_a;
+            if (entry.field == "b") return &cell.length_b;
+            if (entry.field == "c") return &cell.length_c;
+            if (entry.field == "al") return &cell.angle_alpha;
+            if (entry.field == "be") return &cell.angle_beta;
+            if (entry.field == "ga") return &cell.angle_gamma;
+            return nullptr;
+        }
+        for (auto& atom : structure->atom_sites) {
+            if (atom->id.value() != entry.atom) continue;
+            if (entry.field == "x") return &atom->fract_x;
+            if (entry.field == "y") return &atom->fract_y;
+            if (entry.field == "z") return &atom->fract_z;
+            if (entry.field == "occupancy") return &atom->occupancy;
+            if (entry.field == "adp") return &atom->adp_iso;
+        }
+    }
+    return nullptr;
+}
+
+void fix_own_profile(const Inp& inp, const Tchz& profile, const Tchz& own, BraggPdExperiment& experiment,
+                     LinkedStructure& link) {
+    refuse_zero(inp, own.z, "TCHZ's Z term (a Gaussian 1/cos²θ width)");
+    detail::FixedPeakProfile overrides;
+    auto& peak = experiment.peak;
+    const std::pair<OptionalParameter*, const Value*> terms[] = {
+        {&peak.broad_gauss_u, &own.u}, {&peak.broad_gauss_v, &own.v}, {&peak.broad_gauss_w, &own.w},
+        {&peak.broad_lorentz_x, &own.x}, {&peak.broad_lorentz_y, &own.y}};
+    const std::pair<const Value*, const Value*> widths[] = {
+        {&profile.u, &own.u}, {&profile.v, &own.v}, {&profile.w, &own.w}, {&profile.x, &own.x}, {&profile.y, &own.y}};
+    for (std::size_t k = 0; k < 5; ++k) {
+        OptionalParameter& shared = *terms[k].first;
+        const Value& v = *terms[k].second;
+        if (!shared) continue;
+        // The phase uses the pattern's width only when the source makes it one value: the same name, or
+        // both fixed at one value. Otherwise its own value stays, even when it starts equal.
+        const Value& base = *widths[k].first;
+        if (!v.name.empty() && v.name == base.name) continue;
+        if (v.free) inp.file.fail("the phase " + link.structure_id.value() + " refines its own TCHZ width", own.line);
+        if (!shared->free.get() && shared->value.get() == v.number) continue;
+        overrides.emplace(detail::fullprof_phase_peak_key(*shared->spec), v.number);
+    }
+    link.fixed_peak_profile = detail::format_fixed_peak_profile(overrides);
+}
+
+void link_phases(const Inp& inp, const Pattern& pattern, const Tchz& profile, const std::string& name,
+                 BraggPdExperiment& experiment, std::vector<Tracked>& tracked) {
+    for (const auto& phase : pattern.phases) {
+        LinkedStructure link;
+        link.structure_id = phase.structure.name.value();
+        if (!phase.scale) inp.file.fail("the phase " + phase.structure.name.value() + " has no scale", phase.line);
+        const Value& scale = *phase.scale;
+        link.scale.value = 4. * scale.number;  // the LP_Factor's constant (instrument, above)
+        link.scale.free = scale.free;
+        tracked.push_back({scale, phase.structure.name.value(), {}, "scale", name, 4.});
+        for (const auto& [size, field] : {std::pair{&phase.size_l, "size_l"}, std::pair{&phase.size_g, "size_g"},
+                                          std::pair{&phase.strain_l, "strain_l"}, std::pair{&phase.strain_g, "strain_g"}}) {
+            if (*size) tracked.push_back({**size, phase.structure.name.value(), {}, field, name, 0.});
+        }
+        const Tchz* const own_profile = phase.profile ? &*phase.profile : nullptr;
+        if (own_profile != nullptr && own_profile != &profile) fix_own_profile(inp, profile, *own_profile, experiment, link);
+        experiment.linked_structures.push_back(link);
+        broadening(inp, phase, experiment);
+    }
+}
+
+std::pair<double, double> measured_points(const std::string& path, const Source& file, const Pattern& pattern,
+                                          BraggPdExperiment& experiment) {
+    // The data file beside the input, by its name alone, read by the measured-data readers.
+    const fs::path data = detail::sibling_file(fs::path(path), detail::referenced_basename(pattern.file), [&] {
+        file.fail("several files beside the input match " + pattern.file, pattern.line);
+    });
+    if (data.empty()) file.fail("the data file " + pattern.file + " is not beside the input", pattern.line);
+    PlainDataLoad load = experiment_with_plain_data(experiment, data.string(), data.string(), false);
+    if (!load.more.empty()) file.fail(pattern.file + " holds several patterns; one is read", pattern.line);
+    experiment = std::move(load.experiment);
+    const std::vector<double> x = experiment.data ? experiment.data->two_theta.get().value_or(std::vector<double>{}) : std::vector<double>{};
+    if (x.size() < 2) file.fail(pattern.file + " holds fewer than two points", pattern.line);
+    const double first = x.front(), last = x.back();
+    const double low = pattern.start.value_or(first), high = pattern.finish.value_or(last);
+    // TOPAS fits the points from start_X to finish_X, both included, less those an `exclude` range covers.
+    std::vector<bool> fitted(x.size());
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        fitted[i] = x[i] >= low && x[i] <= high;
+        for (const auto& [from, to] : pattern.excluded) fitted[i] = fitted[i] && !(x[i] >= from && x[i] <= to);
+    }
+    if (!detail::exclude_unfitted(experiment, x, fitted)) file.fail("start_X, finish_X and exclude leave no point to fit", pattern.line);
+    return {low, high};
+}
+
+std::vector<detail::SharedShiftGroup> shared_groups(const Source& file, Project& project,
+                                                    const std::vector<Tracked>& tracked) {
+    std::map<std::string, std::vector<const Tracked*>> named;
+    for (const auto& entry : tracked) {
+        if (!entry.value.name.empty() && entry.value.free) named[entry.value.name].push_back(&entry);
+    }
+    std::vector<detail::SharedShiftGroup> groups;
+    for (const auto& [shared, entries] : named) {
+        if (entries.size() < 2) continue;
+        detail::SharedShiftGroup group{"topas_" + detail::imported_name(shared, "prm_"), {}};
+        // Values converted by factors keep TOPAS's one value through their factors; a size or a strain only with
+        // places converted the same way.
+        const bool factors = std::all_of(entries.begin(), entries.end(), [](const Tracked* e) { return e->factor != 0.; });
+        const Tracked& lead = *entries.front();
+        Parameter* leader = nullptr;
+        for (const Tracked* entry : entries) {
+            Parameter* parameter = tracked_parameter(project, *entry);
+            if (parameter == nullptr || !parameter->free.get()) {
+                file.fail("the parameter " + shared + " is shared by a value edi does not refine", entry->value.line);
+            }
+            if (!factors && entry->field != lead.field) {
+                file.fail("the parameter " + shared + " is shared by values edi converts differently (" + lead.field +
+                              " and " + entry->field + ")",
+                          entry->value.line);
+            }
+            const double direction = factors ? entry->factor : 1.;
+            // TOPAS gives a name one value; the first place states it.
+            if (leader == nullptr) {
+                leader = parameter;
+            } else {
+                parameter->value = factors ? leader->value.get() / lead.factor * entry->factor : leader->value.get();
+            }
+            group.members.push_back({parameter, direction, shared});
+        }
+        groups.push_back(std::move(group));
+    }
+    return groups;
+}
+
+std::set<std::string> unique_phase_names(Pattern& pattern, std::vector<Tracked>& tracked) {
+    std::set<std::string> names;
+    for (auto& phase : pattern.phases) {
+        const std::string first = phase.structure.name.value();
+        std::string name = first;
+        for (int n = 2; names.contains(name); ++n) name = first + "_" + std::to_string(n);
+        for (std::size_t t = phase.tracked_from; t < phase.tracked_to; ++t) tracked[t].structure = name;
+        phase.structure.name = name;
+        names.insert(name);
+    }
+    return names;
+}
+
 Project convert(const std::string& path) {
     Source file(path);
     Inp inp{file, tokens_of(file), 0};
@@ -585,15 +758,7 @@ Project convert(const std::string& path) {
     Pattern& pattern = patterns.front();
     if (pattern.phases.empty()) file.fail("the pattern " + pattern.file + " has no str phase", pattern.line);
 
-    std::set<std::string> names;
-    for (auto& phase : pattern.phases) {
-        const std::string first = phase.structure.name.value();
-        std::string name = first;
-        for (int n = 2; names.contains(name); ++n) name = first + "_" + std::to_string(n);
-        for (std::size_t t = phase.tracked_from; t < phase.tracked_to; ++t) tracked[t].structure = name;
-        phase.structure.name = name;
-        names.insert(name);
-    }
+    const std::set<std::string> names = unique_phase_names(pattern, tracked);
 
     BraggPdExperiment experiment = detail::imported_cw_powder_experiment(RadiationProbeEnum::XRAY);
     try {
@@ -628,25 +793,7 @@ Project convert(const std::string& path) {
         tracked.push_back({*pattern.displacement, {}, {}, "displacement", "experiment", -360. / std::numbers::pi / pattern.radius});
     }
 
-    // The data file beside the input, by its name alone, read by the measured-data readers.
-    const fs::path data = detail::sibling_file(fs::path(path), detail::referenced_basename(pattern.file), [&] {
-        file.fail("several files beside the input match " + pattern.file, pattern.line);
-    });
-    if (data.empty()) file.fail("the data file " + pattern.file + " is not beside the input", pattern.line);
-    PlainDataLoad load = experiment_with_plain_data(experiment, data.string(), data.string(), false);
-    if (!load.more.empty()) file.fail(pattern.file + " holds several patterns; one is read", pattern.line);
-    experiment = std::move(load.experiment);
-    const std::vector<double> x = experiment.data ? experiment.data->two_theta.get().value_or(std::vector<double>{}) : std::vector<double>{};
-    if (x.size() < 2) file.fail(pattern.file + " holds fewer than two points", pattern.line);
-    const double first = x.front(), last = x.back();
-    const double low = pattern.start.value_or(first), high = pattern.finish.value_or(last);
-    // TOPAS fits the points from start_X to finish_X, both included, less those an `exclude` range covers.
-    std::vector<bool> fitted(x.size());
-    for (std::size_t i = 0; i < x.size(); ++i) {
-        fitted[i] = x[i] >= low && x[i] <= high;
-        for (const auto& [from, to] : pattern.excluded) fitted[i] = fitted[i] && !(x[i] >= from && x[i] <= to);
-    }
-    if (!detail::exclude_unfitted(experiment, x, fitted)) file.fail("start_X, finish_X and exclude leave no point to fit", pattern.line);
+    const auto [low, high] = measured_points(path, file, pattern, experiment);
     // bkg is a Chebyshev series; it is taken over the fitted range, start_X to finish_X.
     experiment.background_type = "chebyshev";
     experiment.background_x_min = low;
@@ -663,46 +810,7 @@ Project convert(const std::string& path) {
     std::string name = detail::imported_name(fs::path(detail::referenced_basename(pattern.file)).stem().string(), "data_");
     if (names.contains(name)) name = detail::imported_name(name + "_data", "data_");
     experiment.name = name;
-    for (const auto& phase : pattern.phases) {
-        LinkedStructure link;
-        link.structure_id = phase.structure.name.value();
-        if (!phase.scale) file.fail("the phase " + phase.structure.name.value() + " has no scale", phase.line);
-        const Value& scale = *phase.scale;
-        link.scale.value = 4. * scale.number;  // the LP_Factor's constant (instrument, above)
-        link.scale.free = scale.free;
-        tracked.push_back({scale, phase.structure.name.value(), {}, "scale", name, 4.});
-        for (const auto& [size, field] : {std::pair{&phase.size_l, "size_l"}, std::pair{&phase.size_g, "size_g"},
-                                          std::pair{&phase.strain_l, "strain_l"}, std::pair{&phase.strain_g, "strain_g"}}) {
-            if (*size) tracked.push_back({**size, phase.structure.name.value(), {}, field, name, 0.});
-        }
-        const Tchz* const own_profile = phase.profile ? &*phase.profile : nullptr;
-        if (own_profile != nullptr && own_profile != &profile) {
-            const Tchz& own = *own_profile;
-            refuse_zero(inp, own.z, "TCHZ's Z term (a Gaussian 1/cos²θ width)");
-            detail::FixedPeakProfile overrides;
-            auto& peak = experiment.peak;
-            const std::pair<OptionalParameter*, const Value*> terms[] = {
-                {&peak.broad_gauss_u, &own.u}, {&peak.broad_gauss_v, &own.v}, {&peak.broad_gauss_w, &own.w},
-                {&peak.broad_lorentz_x, &own.x}, {&peak.broad_lorentz_y, &own.y}};
-            const std::pair<const Value*, const Value*> widths[] = {
-                {&profile.u, &own.u}, {&profile.v, &own.v}, {&profile.w, &own.w}, {&profile.x, &own.x}, {&profile.y, &own.y}};
-            for (std::size_t k = 0; k < 5; ++k) {
-                OptionalParameter& shared = *terms[k].first;
-                const Value& v = *terms[k].second;
-                if (!shared) continue;
-                // The phase uses the pattern's width only when the source makes it one value: the same name, or
-                // both fixed at one value. Otherwise its own value stays, even when it starts equal.
-                const Value& base = *widths[k].first;
-                if (!v.name.empty() && v.name == base.name) continue;
-                if (v.free) inp.file.fail("the phase " + link.structure_id.value() + " refines its own TCHZ width", own.line);
-                if (!shared->free.get() && shared->value.get() == v.number) continue;
-                overrides.emplace(detail::fullprof_phase_peak_key(*shared->spec), v.number);
-            }
-            link.fixed_peak_profile = detail::format_fixed_peak_profile(overrides);
-        }
-        experiment.linked_structures.push_back(link);
-        broadening(inp, phase, experiment);
-    }
+    link_phases(inp, pattern, profile, name, experiment, tracked);
 
     Project project = empty_project("topas_import", {});
     project.fitting_mode = "single";
@@ -710,90 +818,7 @@ Project convert(const std::string& path) {
     add_loaded_experiment(project, std::move(experiment));
 
     // One name in several places is one value: the first place leads and the others follow it.
-    const auto parameter_of = [&](const Tracked& entry) -> Parameter* {
-        if (!entry.experiment.empty()) {
-            auto& held = *project.experiments.front();
-            if (entry.experiment == "experiment") {
-                const std::map<std::string, OptionalParameter*> slots{
-                    {"u", &held.peak.broad_gauss_u}, {"v", &held.peak.broad_gauss_v}, {"w", &held.peak.broad_gauss_w},
-                    {"x", &held.peak.broad_lorentz_x}, {"y", &held.peak.broad_lorentz_y},
-                    {"zero", &held.instrument.calib_twotheta_offset},
-                    {"displacement", &held.instrument.calib_sample_displacement}};
-                const auto slot = slots.find(entry.field);
-                return slot != slots.end() && *slot->second ? &slot->second->value() : nullptr;
-            }
-            if (entry.field == "scale") {
-                for (auto& link : held.linked_structures) {
-                    if (link->structure_id.value() == entry.structure) return &link->scale;
-                }
-                return nullptr;
-            }
-            for (auto& row : held.sample_broadening) {
-                if (row->structure_id.value() != entry.structure) continue;
-                if (entry.field == "size_l") return &row->broad_lorentz_size;
-                if (entry.field == "size_g") return &row->broad_gauss_size;
-                if (entry.field == "strain_l") return &row->broad_lorentz_strain;
-                if (entry.field == "strain_g") return &row->broad_gauss_strain;
-            }
-            return nullptr;
-        }
-        for (auto& structure : project.structures) {
-            if (structure->name.value() != entry.structure) continue;
-            auto& cell = structure->cell;
-            if (entry.atom.empty()) {
-                if (entry.field == "a") return &cell.length_a;
-                if (entry.field == "b") return &cell.length_b;
-                if (entry.field == "c") return &cell.length_c;
-                if (entry.field == "al") return &cell.angle_alpha;
-                if (entry.field == "be") return &cell.angle_beta;
-                if (entry.field == "ga") return &cell.angle_gamma;
-                return nullptr;
-            }
-            for (auto& atom : structure->atom_sites) {
-                if (atom->id.value() != entry.atom) continue;
-                if (entry.field == "x") return &atom->fract_x;
-                if (entry.field == "y") return &atom->fract_y;
-                if (entry.field == "z") return &atom->fract_z;
-                if (entry.field == "occupancy") return &atom->occupancy;
-                if (entry.field == "adp") return &atom->adp_iso;
-            }
-        }
-        return nullptr;
-    };
-    std::map<std::string, std::vector<const Tracked*>> named;
-    for (const auto& entry : tracked) {
-        if (!entry.value.name.empty() && entry.value.free) named[entry.value.name].push_back(&entry);
-    }
-    std::vector<detail::SharedShiftGroup> groups;
-    for (const auto& [shared, entries] : named) {
-        if (entries.size() < 2) continue;
-        detail::SharedShiftGroup group{"topas_" + detail::imported_name(shared, "prm_"), {}};
-        // Values converted by factors keep TOPAS's one value through their factors; a size or a strain only with
-        // places converted the same way.
-        const bool factors = std::all_of(entries.begin(), entries.end(), [](const Tracked* e) { return e->factor != 0.; });
-        const Tracked& lead = *entries.front();
-        Parameter* leader = nullptr;
-        for (const Tracked* entry : entries) {
-            Parameter* parameter = parameter_of(*entry);
-            if (parameter == nullptr || !parameter->free.get()) {
-                file.fail("the parameter " + shared + " is shared by a value edi does not refine", entry->value.line);
-            }
-            if (!factors && entry->field != lead.field) {
-                file.fail("the parameter " + shared + " is shared by values edi converts differently (" + lead.field +
-                              " and " + entry->field + ")",
-                          entry->value.line);
-            }
-            const double direction = factors ? entry->factor : 1.;
-            // TOPAS gives a name one value; the first place states it.
-            if (leader == nullptr) {
-                leader = parameter;
-            } else {
-                parameter->value = factors ? leader->value.get() / lead.factor * entry->factor : leader->value.get();
-            }
-            group.members.push_back({parameter, direction, shared});
-        }
-        groups.push_back(std::move(group));
-    }
+    const std::vector<detail::SharedShiftGroup> groups = shared_groups(file, project, tracked);
     if (!groups.empty()) {
         detail::add_shared_shift_relations(project, groups, [&](const std::string& member) {
             file.fail("the shared parameter " + member + " has no name", 0);

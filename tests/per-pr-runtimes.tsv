@@ -269,12 +269,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352554
+# inventory_python = 352557
 # inventory_cpp = 261
 # inventory_measured = 223649
-# inventory_unmeasured = 129166
+# inventory_unmeasured = 129169
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40537
+# inventory_pr_python = 40540
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -238206,6 +238206,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.p
 0.370	tests/integration/py/test_legacy_powder_projects.py::test_maud_ties_preserve_chemical_occupancy_and_phase_scale
 UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_topas_mask_preserves_source_index_boundaries[limits-on-rows]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_topas_mask_preserves_source_index_boundaries[single-row-end-exclusion]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_legacy_powder_projects.py::test_topas_refuses_a_refined_monochromator_angle
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_legacy_powder_projects.py::test_topas_refuses_limits_that_leave_no_point
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_legacy_powder_projects.py::test_topas_refuses_one_name_for_a_size_and_a_strain
 0.340	tests/integration/py/test_legacy_powder_projects.py::test_topas_repeated_names_keep_one_parameter_in_source_units
 0.000	tests/integration/py/test_legacy_project_load.py::test_old_engine_start_state_is_refused_with_its_name[chebyshev]
 0.000	tests/integration/py/test_legacy_project_load.py::test_old_engine_start_state_is_refused_with_its_name[line-segment]
