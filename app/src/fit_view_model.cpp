@@ -864,6 +864,14 @@ void FitViewModel::startAuto() {
     }
 }
 
+void FitViewModel::releaseFitTarget() {
+    const QPointer<FitViewModel> self(this);
+    const std::string fitted = std::exchange(fit_target_, std::nullopt).value_or(std::string());
+    noteShownExperiment();
+    if (project_.single_fit_experiment != fitted) owner_.syncParameterTable();
+    if (self && !owner_.retired_) sync();
+}
+
 void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
     if (waiting_for_data_ || nativeRunning()) return;
     // The assistant's fit, by either of its routes (its own start, or the visible Fit button its action presses), is
@@ -897,10 +905,7 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
         self->fit_target_ = target;
         const auto release = qScopeGuard([self] {
             if (!self || self->owner_.retired_) return;
-            const std::string fitted = std::exchange(self->fit_target_, std::nullopt).value_or(std::string());
-            self->noteShownExperiment();
-            if (self->project_.single_fit_experiment != fitted) self->owner_.syncParameterTable();
-            if (self && !self->owner_.retired_) self->sync();
+            self->releaseFitTarget();
         });
         self->sync();
         if (!self || self->owner_.retired_) return;

@@ -496,6 +496,8 @@ class FitViewModel : public QObject {
     void startNativeFit(std::optional<edi::FitSequenceOptions> sequence,
                         std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt,
                         quint64 owner = 0);
+    // The experiment shown is the one to fit again, after a fit that waited for its data.
+    void releaseFitTarget();
     void startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence = std::nullopt);
     void startPrepared(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
     // Whether this attempt may start now; an edit still under way is refused with its reason.
