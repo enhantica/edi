@@ -984,6 +984,44 @@ std::set<std::string> supplied_items(BraggPdExperiment& experiment, const Parsed
     return supplied;
 }
 
+// The bank of one of edi's own blocks. One that lacks a term or is complete and does not read is refused when chosen;
+// a block that is no instrument text throws.
+InstrumentBank native_bank(const CifDocument& doc, const std::string& source, const CifBlock& block,
+                           const std::map<std::string, int>& code_count, const std::string& where) {
+    InstrumentBank bank;
+    bank.name = block.code;
+    const int schema_version = block_schema_version(doc, block);
+    TypedBlock typed = typed_block(doc, block, code_count, where, schema_version);
+    std::set<std::size_t> dropped;
+    const ParsedBlock parsed = parsed_block(typed, dropped, schema_version);
+    const std::string text = bank_text(doc, source, block, typed, dropped, schema_version);
+    std::vector<std::string> missing_columns;
+    bank.experiment = instrument_bank_experiment(text, where, &missing_columns);
+    std::set<std::string> supplied = supplied_items(bank.experiment, parsed);
+    // Completeness is told first, then whether what is complete reads.
+    std::vector<std::string> missing = missing_terms(bank.experiment, parsed, supplied);
+    for (const std::string& column : missing_columns) {
+        if (std::find(missing.begin(), missing.end(), column) == missing.end()) missing.push_back(column);
+    }
+    bank.supplied = std::move(supplied);
+    if (!missing.empty()) {
+        std::string list;
+        for (const std::string& item : missing) list += (list.empty() ? "" : ", ") + item;
+        bank.refusal = std::string(where)
+                           .append(" is an incomplete instrument: a CIF instrument block states the whole resolution, "
+                                   "and this one is missing ")
+                           .append(list);
+    } else {
+        try {
+            refuse_ikeda_carpenter_domain(bank.experiment, where);
+            finish_instrument_bank(bank, where);
+        } catch (const std::exception& error) {
+            bank.refusal = error.what();
+        }
+    }
+    return bank;
+}
+
 // A CIF with an instrument block: each data block describing an instrument a bank, read as an experiment of which
 // only the instrument part is taken. A block that does not state the whole resolution, or does not read as one, is
 // refused when chosen; one that does not parse refuses the file only when it is the file's only bank.
@@ -1020,37 +1058,8 @@ InstrumentFile read_cif(const std::string& path) {
         }
         const std::string where = std::string(path).append(" (block ").append(name).append(")");
         InstrumentBank bank;
-        bank.name = name;
         try {
-            const int schema_version = block_schema_version(doc, block);
-            TypedBlock typed = typed_block(doc, block, code_count, where, schema_version);
-            std::set<std::size_t> dropped;
-            const ParsedBlock parsed = parsed_block(typed, dropped, schema_version);
-            const std::string text = bank_text(doc, source, block, typed, dropped, schema_version);
-            std::vector<std::string> missing_columns;
-            bank.experiment = instrument_bank_experiment(text, where, &missing_columns);
-            std::set<std::string> supplied = supplied_items(bank.experiment, parsed);
-            // Completeness is told first, then whether what is complete reads.
-            std::vector<std::string> missing = missing_terms(bank.experiment, parsed, supplied);
-            for (const std::string& column : missing_columns) {
-                if (std::find(missing.begin(), missing.end(), column) == missing.end()) missing.push_back(column);
-            }
-            bank.supplied = std::move(supplied);
-            if (!missing.empty()) {
-                std::string list;
-                for (const std::string& item : missing) list += (list.empty() ? "" : ", ") + item;
-                bank.refusal = std::string(where)
-                                   .append(" is an incomplete instrument: a CIF instrument block states the whole resolution, "
-                                           "and this one is missing ")
-                                   .append(list);
-            } else {
-                try {
-                    refuse_ikeda_carpenter_domain(bank.experiment, where);
-                    finish_instrument_bank(bank, where);
-                } catch (const std::exception& error) {
-                    bank.refusal = error.what();
-                }
-            }
+            bank = native_bank(doc, source, block, code_count, where);
         } catch (const std::exception& error) {
             if (kinds.instruments == 1) throw;
             bank = refused_bank(name, error.what());
