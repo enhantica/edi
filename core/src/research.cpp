@@ -595,6 +595,81 @@ std::string text_from_html(std::string_view html) {
 
 namespace {
 
+// The text of a catalogued page read over HTTPS, or nothing when the answer already says why there is none.
+std::optional<std::string> read_page(Fetched& out, const Catalogue& catalogue, const Source& source, const Get& get,
+                                     const Limits& limits) {
+    auto url = source.url;
+    // Every hop shares the one fetch deadline.
+    const auto started = std::chrono::steady_clock::now();
+    auto spent = std::chrono::milliseconds(0);
+    for (std::size_t hop = 0;; ++hop) {
+        auto hop_limits = limits;
+        hop_limits.timeout_ms = limits.timeout_ms - static_cast<int>(spent.count());
+        if (hop_limits.timeout_ms <= 0) {
+            out.status = Status::timeout;
+            out.reason = "No answer within " + std::to_string(limits.timeout_ms / 1000) + " s";
+            return std::nullopt;
+        }
+        if (const auto why = denial(catalogue, url); !why.empty()) {
+            out.status = Status::source_denied;
+            out.reason = why;
+            out.reason.append(": ").append(url);
+            return std::nullopt;
+        }
+        const auto response = get(url, hop_limits);
+        spent = std::max(spent + std::chrono::milliseconds(1),
+                         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started));
+        if (response.timed_out) {
+            out.status = Status::timeout;
+            out.reason = "No answer within " + std::to_string(limits.timeout_ms / 1000) + " s";
+            return std::nullopt;
+        }
+        if (!response.error.empty()) {
+            out.status = Status::not_found;
+            out.reason = response.error;
+            return std::nullopt;
+        }
+        if (response.status >= 300 && response.status < 400 && !response.location.empty()) {
+            if (hop >= limits.redirects) {
+                out.status = Status::source_denied;
+                out.reason = "More than " + std::to_string(limits.redirects) + " redirects";
+                return std::nullopt;
+            }
+            url = resolve_location(url, response.location);
+            out.redirects.push_back(url);
+            continue;
+        }
+        if (response.status == 401 || response.status == 402 || response.status == 403) {
+            out.status = Status::metadata_only;
+            out.text = source.summary;
+            out.reason = "The publisher did not serve the full text (HTTP " + std::to_string(response.status) + ")";
+            return std::nullopt;
+        }
+        if (response.status != 200) {
+            out.status = Status::not_found;
+            out.reason = "HTTP " + std::to_string(response.status);
+            return std::nullopt;
+        }
+        std::string text;
+        const auto type = lower(response.content_type);
+        std::string_view body = response.body;
+        const bool oversized = body.size() > limits.body_bytes;
+        if (oversized) body = body.substr(0, limits.body_bytes);
+        if (type == "text/html" || type == "application/xhtml+xml") text = text_from_html(body);
+        else if (type == "text/plain" || type == "text/markdown") text = std::string(body);
+        else {
+            out.status = Status::metadata_only;
+            out.text = source.summary;
+            out.reason = "The page is " + (type.empty() ? std::string("of an unknown type") : type) +
+                         ", which is not read as text";
+            return std::nullopt;
+        }
+        if (oversized) out.reason = "The page is larger than " + std::to_string(limits.body_bytes) + " bytes";
+        out.url = url;
+        return text;
+    }
+}
+
 // Leaves only the wanted section in the text; without a match the answer lists the sections there are.
 bool narrow_to_section(Fetched& out, std::string& text, std::string_view section) {
     std::string title;
@@ -667,75 +742,9 @@ Fetched fetch(const Catalogue& catalogue, std::string_view target, const Get& ge
         text = source->text;
         out.revision = build_commit();
     } else {
-        auto url = source->url;
-        // Every hop shares the one fetch deadline.
-        const auto started = std::chrono::steady_clock::now();
-        auto spent = std::chrono::milliseconds(0);
-        for (std::size_t hop = 0;; ++hop) {
-            auto hop_limits = limits;
-            hop_limits.timeout_ms = limits.timeout_ms - static_cast<int>(spent.count());
-            if (hop_limits.timeout_ms <= 0) {
-                out.status = Status::timeout;
-                out.reason = "No answer within " + std::to_string(limits.timeout_ms / 1000) + " s";
-                return out;
-            }
-            if (const auto why = denial(catalogue, url); !why.empty()) {
-                out.status = Status::source_denied;
-                out.reason = why;
-                out.reason.append(": ").append(url);
-                return out;
-            }
-            const auto response = get(url, hop_limits);
-            spent = std::max(spent + std::chrono::milliseconds(1),
-                             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started));
-            if (response.timed_out) {
-                out.status = Status::timeout;
-                out.reason = "No answer within " + std::to_string(limits.timeout_ms / 1000) + " s";
-                return out;
-            }
-            if (!response.error.empty()) {
-                out.status = Status::not_found;
-                out.reason = response.error;
-                return out;
-            }
-            if (response.status >= 300 && response.status < 400 && !response.location.empty()) {
-                if (hop >= limits.redirects) {
-                    out.status = Status::source_denied;
-                    out.reason = "More than " + std::to_string(limits.redirects) + " redirects";
-                    return out;
-                }
-                url = resolve_location(url, response.location);
-                out.redirects.push_back(url);
-                continue;
-            }
-            if (response.status == 401 || response.status == 402 || response.status == 403) {
-                out.status = Status::metadata_only;
-                out.text = source->summary;
-                out.reason = "The publisher did not serve the full text (HTTP " + std::to_string(response.status) + ")";
-                return out;
-            }
-            if (response.status != 200) {
-                out.status = Status::not_found;
-                out.reason = "HTTP " + std::to_string(response.status);
-                return out;
-            }
-            const auto type = lower(response.content_type);
-            std::string_view body = response.body;
-            const bool oversized = body.size() > limits.body_bytes;
-            if (oversized) body = body.substr(0, limits.body_bytes);
-            if (type == "text/html" || type == "application/xhtml+xml") text = text_from_html(body);
-            else if (type == "text/plain" || type == "text/markdown") text = std::string(body);
-            else {
-                out.status = Status::metadata_only;
-                out.text = source->summary;
-                out.reason = "The page is " + (type.empty() ? std::string("of an unknown type") : type) +
-                             ", which is not read as text";
-                return out;
-            }
-            if (oversized) out.reason = "The page is larger than " + std::to_string(limits.body_bytes) + " bytes";
-            out.url = url;
-            break;
-        }
+        auto page = read_page(out, catalogue, *source, get, limits);
+        if (!page) return out;
+        text = std::move(*page);
     }
     if (!section.empty() && !narrow_to_section(out, text, section)) return out;
     const auto reason = out.reason;
