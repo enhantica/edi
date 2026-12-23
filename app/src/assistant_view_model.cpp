@@ -6276,6 +6276,34 @@ struct AssistantViewModel::State {
                 widget_parameter_next(run);
                 return;
     }
+    void widget_group_input_finished(const std::shared_ptr<NativeWidget>& run, const NativeWidget::ParameterEntry* entry, bool delivered, const QString& message) {
+                    const auto input=run->input;
+                    if(!widget_entry_owned(run,entry))return;
+                    if(input && input->outcome.applied){run->parameter_applied=true;if(native_call)native_call->may_have_written=true;}
+                    bool actual=input && !input->members.empty();
+                    const auto member=[&](const NativeWidget::ParameterEntry& expected) {
+                        return input && std::count(input->members.begin(),input->members.end(),expected.member)==1;
+                    };
+                    if(input)for(const auto* original:input->members) {
+                        const auto found=std::find_if(run->parameter_entries.begin(),run->parameter_entries.end(),[&](const auto& expected){return expected.member==original;});
+                        if(found==run->parameter_entries.end() || !widget_parameter_binding_current(*found) || found->free!=entry->free ||
+                           found->parameter->isFree()!=found->free || found->member->free.get()!=found->free)actual=false;
+                    }
+                    auto next=run->parameter_at;
+                    while(next<run->parameter_entries.size() && member(run->parameter_entries[next]))++next;
+                    if(next==run->parameter_at)actual=false;
+                    const bool settled=delivered && input && input->consumed && input->outcome.published && actual;
+                    run->parameter_uncertain=input && input->outcome.applied;
+                    if(delivered && !settled)control_failure(run,ControlCause::Commit);
+                    widget_sequence_retain(run);
+                    if(!widget_entry_owned(run,entry) || !native_call)return;
+                    if(!settled){widget_refuse(run,message.isEmpty()?widget_outcome_error:message);return;}
+                    const auto call=*native_call;native_refresh(call);
+                    if(!widget_entry_current(run,entry)){if(widget_entry_owned(run,entry))widget_refuse(run,widget_outcome_error);return;}
+                    run->completed_steps+=static_cast<qsizetype>(next-run->parameter_at);
+                    run->parameter_at=next;run->parameter_uncertain=false;run->parameter_group=false;run->input.reset();
+                    widget_parameter_next(run);return;
+    }
     void widget_input_finished(const std::shared_ptr<NativeWidget>& run, bool delivered, const QString& message) noexcept {
         if (!widget_owned(run)) return;
         if (const auto parent = run->create_parent.lock()) {
@@ -6324,32 +6352,7 @@ struct AssistantViewModel::State {
             if (!run->parameter_entries.empty()) {
                 const auto* entry=widget_parameter_entry(run);
                 if(run->parameter_group) {
-                    const auto input=run->input;
-                    if(!widget_entry_owned(run,entry))return;
-                    if(input && input->outcome.applied){run->parameter_applied=true;if(native_call)native_call->may_have_written=true;}
-                    bool actual=input && !input->members.empty();
-                    const auto member=[&](const NativeWidget::ParameterEntry& expected) {
-                        return input && std::count(input->members.begin(),input->members.end(),expected.member)==1;
-                    };
-                    if(input)for(const auto* original:input->members) {
-                        const auto found=std::find_if(run->parameter_entries.begin(),run->parameter_entries.end(),[&](const auto& expected){return expected.member==original;});
-                        if(found==run->parameter_entries.end() || !widget_parameter_binding_current(*found) || found->free!=entry->free ||
-                           found->parameter->isFree()!=found->free || found->member->free.get()!=found->free)actual=false;
-                    }
-                    auto next=run->parameter_at;
-                    while(next<run->parameter_entries.size() && member(run->parameter_entries[next]))++next;
-                    if(next==run->parameter_at)actual=false;
-                    const bool settled=delivered && input && input->consumed && input->outcome.published && actual;
-                    run->parameter_uncertain=input && input->outcome.applied;
-                    if(delivered && !settled)control_failure(run,ControlCause::Commit);
-                    widget_sequence_retain(run);
-                    if(!widget_entry_owned(run,entry) || !native_call)return;
-                    if(!settled){widget_refuse(run,message.isEmpty()?widget_outcome_error:message);return;}
-                    const auto call=*native_call;native_refresh(call);
-                    if(!widget_entry_current(run,entry)){if(widget_entry_owned(run,entry))widget_refuse(run,widget_outcome_error);return;}
-                    run->completed_steps+=static_cast<qsizetype>(next-run->parameter_at);
-                    run->parameter_at=next;run->parameter_uncertain=false;run->parameter_group=false;run->input.reset();
-                    widget_parameter_next(run);return;
+                    widget_group_input_finished(run, entry, delivered, message); return;
                 }
                 widget_entry_input_finished(run, entry, delivered, message);
                 return;
