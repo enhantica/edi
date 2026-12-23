@@ -269,12 +269,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352438
+# inventory_python = 352457
 # inventory_cpp = 261
 # inventory_measured = 223649
-# inventory_unmeasured = 129050
+# inventory_unmeasured = 129069
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40421
+# inventory_pr_python = 40440
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -237334,10 +237334,29 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_installer_identity.py::t
 0.000	tests/integration/py/test_instrument_admission_regressions.py::test_legacy_source_refuses_ineligible_provenance[tof-thermal-zero]
 0.000	tests/integration/py/test_instrument_admission_regressions.py::test_legacy_source_refuses_ineligible_provenance[tof-zero]
 0.000	tests/integration/py/test_instrument_admission_regressions.py::test_legacy_source_refuses_ineligible_provenance[unknown]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_names_the_broken_record_and_its_line[data-set-open-at-file-end]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_names_the_broken_record_and_its_line[data-set-open-at-next-block]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_names_the_broken_record_and_its_line[end-of-another-object]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_names_the_broken_record_and_its_line[end-without-instrument]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_names_the_broken_record_and_its_line[end-without-object]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_names_the_broken_record_and_its_line[inner-object-left-open]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_names_the_broken_record_and_its_line[inner-object-open-at-file-end]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_names_the_broken_record_and_its_line[instrument-open-at-file-end]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_names_the_broken_record_and_its_line[item-given-twice]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_names_the_broken_record_and_its_line[item-without-value]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_names_the_broken_record_and_its_line[loop-of-values-only]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_names_the_broken_record_and_its_line[loop-with-a-short-row]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_names_the_broken_record_and_its_line[loop-without-names]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_names_the_broken_record_and_its_line[loop-without-values]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_names_the_broken_record_and_its_line[object-without-name]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_names_the_broken_record_and_its_line[value-without-name]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_refuses_both_instruments_of_one_object[1]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_refuses_both_instruments_of_one_object[2]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_refuses_unusable_conversion_without_hanging[high-only]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_refuses_unusable_conversion_without_hanging[no-valid-width]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_refuses_unusable_conversion_without_hanging[rounded-zero]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_refuses_unusable_conversion_without_hanging[very-fine]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_skips_the_tables_of_a_computed_custom_object
 0.010	tests/integration/py/test_instrument_admission_regressions.py::test_pdcif_calibration_loop_transfers_supplied_powers
 0.280	tests/integration/py/test_instrument_admission_regressions.py::test_schema_three_instrument_load_writes_schema_six
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_standalone_export_refuses_to_drop_effective_calibration[cw-displacement-.instprm-(?i)displacement]
