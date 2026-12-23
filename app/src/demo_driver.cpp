@@ -1416,6 +1416,14 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                 steps_.push_back({QStringLiteral("value-mark-08-%1-%2").arg(theme, style.mid(3)), {"theme:" + theme, "preference:iconStyle=" + style, "wait-settled"}});
         steps_.push_back({"value-mark-09-light", {"theme:light"}});
     }
+    // The assistant while a connection is being made, in both themes. The provider is a program that never answers,
+    // named by EDI_CODEX_DEVELOPMENT_EXECUTABLE. Run only when asked (`--demo-only connecting-`).
+    if (only.startsWith(QLatin1String("connecting-"))) {
+        steps_.push_back({"connecting-1-light", {"resize:1280x800", "home.start", "wait-settled", "theme:light", "assistant.toggle", "wait-settled",
+                                                 "assistant.connection", "wait-settled", "assistant.addAccount", "wait-settled",
+                                                 "assistant.connection.accept", "wait-hidden:assistant.connection.accept", "capture-now"}});
+        steps_.push_back({"connecting-2-dark", {"theme:dark", "capture-now"}});
+    }
     if (only.startsWith(QLatin1String("report-open-"))) {
         const QString project = qEnvironmentVariable("EDI_DEMO_REPORT_PROJECT");
         steps_.push_back({"report-open-1-first", {"resize:1280x960", "open-project:" + project, "wait-settled",
