@@ -1301,7 +1301,7 @@ struct FitSequenceRun::State {
     double prior_chi_square();
     static bool strong_pair(const Covariance& covariance);
     FitSequenceStageOutcome final_attempt(const std::string& name, const std::vector<std::string>& group);
-    std::function<std::optional<FitSequenceReport>(std::size_t, FitSequenceStageOutcome&)> step;
+    std::optional<FitSequenceReport> step(std::size_t index, FitSequenceStageOutcome& outcome);
     std::function<FitSequenceReport()> close;
     bool one_fit();
 };
@@ -1336,130 +1336,6 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
 
     for (auto& entry : parameter_entries(*accepted)) path_of[edi_name_of(entry)] = entry.path;
 
-    step = [this](std::size_t index, FitSequenceStageOutcome& outcome) -> std::optional<FitSequenceReport> {
-        const auto& stage = plan.stages[index];
-        outcome.name = stage.name;
-        outcome.scope = stage.scope;
-        outcome.tried = stage.paths;
-        stage_tried_initial = outcome.tried;
-        stage_independents.clear();
-        outcome.chi_square_before = prior_chi_square();
-        if (!stage.skipped.empty()) {
-            outcome.status = "skipped";
-            outcome.reason = stage.skipped;
-            record(outcome);
-            return std::nullopt;
-        }
-        FitOutcome fitted;
-        Covariance covariance;
-        std::unique_ptr<Project> candidate;
-        auto group = stage.paths;
-        std::vector<std::string> ties;
-        auto failure = attempt(stage, group, fitted, covariance, candidate, outcome, ties);
-        if (failure == "cancelled") return restore("cancelled", failure);
-        // A stage that takes an ADP or an occupancy out of range (a poorly fixed Biso pushed below zero by the
-        // coordinates, an anisotropic tensor that is no longer positive definite), or a peak width below zero, is
-        // fitted once more with that parameter, the site's free tensor terms or the width's moved terms held at the
-        // accepted value, as a correlation retry is; the reintroduction fit at the end frees them.
-        // Each retry may meet another such parameter (a held width term, then a Biso); it is held too, so the
-        // retries end once a fit passes or names nothing new to hold.
-        const auto out_of_range = [&](const std::string& why) {
-            const std::string tensor = "check_failed:adp_tensor:";
-            if (!why.starts_with(tensor)) return out_of_range_parameters(why);
-            const auto prefix = why.substr(tensor.size()) + ".";
-            std::vector<std::string> held;
-            for (const auto& path : group)
-                if (path.starts_with(prefix)) held.push_back(path);
-            for (const auto& path : accepted_free)
-                if (path.starts_with(prefix) && !contains(held, path)) held.push_back(path);
-            return held;
-        };
-        // A refit that still fails, or a fit the engine refuses, undoes the stage: the accepted state stays and the
-        // later stages still run.
-        std::vector<std::string> held_from_accepted;
-        const auto undo = [&](const std::string& why) -> std::optional<FitSequenceReport> {
-            accepted_free.insert(held_from_accepted.begin(), held_from_accepted.end());
-            dropped_in.erase(report.stages.size());
-            outcome.status = "undone";
-            outcome.reason += (outcome.reason.empty() ? "" : "; ") + why;
-            outcome.accepted.clear();
-            record(outcome);
-            return std::nullopt;
-        };
-        for (auto held = out_of_range(failure); !held.empty(); held = out_of_range(failure)) {
-            // Free in this fit: the stage's group or a parameter an earlier stage freed.
-            if (std::any_of(held.begin(), held.end(),
-                            [&](const auto& path) { return !contains(group, path) && !accepted_free.contains(path); }))
-                return fell_back("reduced_set_failed:" + failure, outcome);
-            if (!outcome.undone) {
-                outcome.undone = true;
-                outcome.chi_square_trial = outcome.chi_square_after;
-                outcome.first_stopping_rule = outcome.stopping_rule;
-            }
-            // The stage records why it held them, as a correlation retry records its pair.
-            outcome.reason += (outcome.reason.empty() ? "physical_check:" : "; physical_check:") +
-                              failure.substr(failure.find(':') + 1);
-            outcome.retry_removed.insert(outcome.retry_removed.end(), held.begin(), held.end());
-            const std::string check = failure.substr(std::string("check_failed:").size());
-            for (const auto& path : held) hold_rule[path] = "physical_check:" + check.substr(0, check.find(':'));
-            auto& dropped = dropped_in[report.stages.size()];
-            dropped.insert(dropped.end(), held.begin(), held.end());
-            std::erase_if(group, [&](const std::string& path) { return contains(held, path); });
-            for (const auto& path : held)
-                if (accepted_free.erase(path)) held_from_accepted.push_back(path);
-            if (group.empty()) return fell_back("no_remaining_subset", outcome);
-            failure = attempt(stage, group, fitted, covariance, candidate, outcome, ties);
-            if (failure == "cancelled") return restore("cancelled", failure);
-            if (!failure.empty() && out_of_range(failure).empty()) return undo("reduced_set_failed:" + failure);
-        }
-        // FCJ's S/L and D/L from 0, before the magnetic peaks are fitted, give no covariance or a worse fit: the
-        // asymmetry stage is undone, with its reason recorded, and the later stages run, the magnetic one included.
-        if (stage.name == "asymmetry" && (failure == "missing_covariance" || failure == "objective_rose")) {
-            outcome.status = "rejected";
-            outcome.reason = failure;
-            record(outcome);
-            return std::nullopt;
-        }
-        if (failure.starts_with("engine_refusal")) return undo(failure);
-        if (!failure.empty()) return fell_back(failure, outcome);
-        try {
-            auto drops = fit_sequence_rules::correlation_drops(
-                {accepted_population.begin(), accepted_population.end()}, group, covariance.pairs, options.fixed);
-            if (!drops.empty()) {
-                outcome.undone = true;
-                outcome.chi_square_trial = outcome.chi_square_after;
-                outcome.first_stopping_rule = outcome.stopping_rule;
-                outcome.retry_removed.insert(outcome.retry_removed.end(), drops.begin(), drops.end());
-                for (const auto& path : drops) hold_rule[path] = "correlated";
-                auto& dropped = dropped_in[report.stages.size()];
-                dropped.insert(dropped.end(), drops.begin(), drops.end());
-                std::erase_if(group, [&](const std::string& path) { return contains(drops, path); });
-                if (group.empty()) return fell_back("no_remaining_subset", outcome);
-                // The pair that caused the drop stays the stage's pair; the retry's own is weaker by construction.
-                const auto dropped_pair = std::tuple{outcome.pair_first, outcome.pair_second, outcome.pair_correlation};
-                failure = attempt(stage, group, fitted, covariance, candidate, outcome, ties);
-                std::tie(outcome.pair_first, outcome.pair_second, outcome.pair_correlation) = dropped_pair;
-                if (failure == "cancelled") return restore("cancelled", failure);
-                if (failure.empty()) {
-                    outcome.retry_n_free = covariance.population.size();
-                    for (const auto& pair : covariance.pairs)
-                        outcome.retry_max_abs_correlation = std::max(
-                            outcome.retry_max_abs_correlation.value_or(0.0), std::abs(pair.correlation));
-                    if (strong_pair(covariance)) failure = "correlation_after_retry";
-                }
-                if (!failure.empty()) return fell_back("reduced_set_failed:" + failure, outcome);
-            }
-        } catch (const std::domain_error& error) {
-            return fell_back(error.what(), outcome);
-        }
-        outcome.status = outcome.undone ? "reduced" : "accepted";
-        std::erase_if(group, [&](const std::string& path) { return !covariance.population.contains(path); });
-        outcome.accepted = group;
-        report.relations_added.insert(report.relations_added.end(), ties.begin(), ties.end());
-        adopt(std::move(candidate), std::move(fitted), std::move(covariance), group, stage.name);
-        record(outcome);
-        return std::nullopt;
-    };
     close = [this]() -> FitSequenceReport {
         if (!any_accepted) {
             // A stage the fit itself refused says why, such as a constraint that ties another experiment.
@@ -1839,6 +1715,131 @@ double FitSequenceRun::State::prior_chi_square() {
 bool FitSequenceRun::State::strong_pair(const Covariance& covariance) {
     return std::any_of(covariance.pairs.begin(), covariance.pairs.end(),
                        [](const Pair& pair) { return std::abs(pair.correlation) > 0.99; });
+}
+
+std::optional<FitSequenceReport> FitSequenceRun::State::step(std::size_t index, FitSequenceStageOutcome& outcome) {
+    const auto& stage = plan.stages[index];
+    outcome.name = stage.name;
+    outcome.scope = stage.scope;
+    outcome.tried = stage.paths;
+    stage_tried_initial = outcome.tried;
+    stage_independents.clear();
+    outcome.chi_square_before = prior_chi_square();
+    if (!stage.skipped.empty()) {
+        outcome.status = "skipped";
+        outcome.reason = stage.skipped;
+        record(outcome);
+        return std::nullopt;
+    }
+    FitOutcome fitted;
+    Covariance covariance;
+    std::unique_ptr<Project> candidate;
+    auto group = stage.paths;
+    std::vector<std::string> ties;
+    auto failure = attempt(stage, group, fitted, covariance, candidate, outcome, ties);
+    if (failure == "cancelled") return restore("cancelled", failure);
+    // A stage that takes an ADP or an occupancy out of range (a poorly fixed Biso pushed below zero by the
+    // coordinates, an anisotropic tensor that is no longer positive definite), or a peak width below zero, is
+    // fitted once more with that parameter, the site's free tensor terms or the width's moved terms held at the
+    // accepted value, as a correlation retry is; the reintroduction fit at the end frees them.
+    // Each retry may meet another such parameter (a held width term, then a Biso); it is held too, so the
+    // retries end once a fit passes or names nothing new to hold.
+    const auto out_of_range = [&](const std::string& why) {
+        const std::string tensor = "check_failed:adp_tensor:";
+        if (!why.starts_with(tensor)) return out_of_range_parameters(why);
+        const auto prefix = why.substr(tensor.size()) + ".";
+        std::vector<std::string> held;
+        for (const auto& path : group)
+            if (path.starts_with(prefix)) held.push_back(path);
+        for (const auto& path : accepted_free)
+            if (path.starts_with(prefix) && !contains(held, path)) held.push_back(path);
+        return held;
+    };
+    // A refit that still fails, or a fit the engine refuses, undoes the stage: the accepted state stays and the
+    // later stages still run.
+    std::vector<std::string> held_from_accepted;
+    const auto undo = [&](const std::string& why) -> std::optional<FitSequenceReport> {
+        accepted_free.insert(held_from_accepted.begin(), held_from_accepted.end());
+        dropped_in.erase(report.stages.size());
+        outcome.status = "undone";
+        outcome.reason += (outcome.reason.empty() ? "" : "; ") + why;
+        outcome.accepted.clear();
+        record(outcome);
+        return std::nullopt;
+    };
+    for (auto held = out_of_range(failure); !held.empty(); held = out_of_range(failure)) {
+        // Free in this fit: the stage's group or a parameter an earlier stage freed.
+        if (std::any_of(held.begin(), held.end(),
+                        [&](const auto& path) { return !contains(group, path) && !accepted_free.contains(path); }))
+            return fell_back("reduced_set_failed:" + failure, outcome);
+        if (!outcome.undone) {
+            outcome.undone = true;
+            outcome.chi_square_trial = outcome.chi_square_after;
+            outcome.first_stopping_rule = outcome.stopping_rule;
+        }
+        // The stage records why it held them, as a correlation retry records its pair.
+        outcome.reason += (outcome.reason.empty() ? "physical_check:" : "; physical_check:") +
+                          failure.substr(failure.find(':') + 1);
+        outcome.retry_removed.insert(outcome.retry_removed.end(), held.begin(), held.end());
+        const std::string check = failure.substr(std::string("check_failed:").size());
+        for (const auto& path : held) hold_rule[path] = "physical_check:" + check.substr(0, check.find(':'));
+        auto& dropped = dropped_in[report.stages.size()];
+        dropped.insert(dropped.end(), held.begin(), held.end());
+        std::erase_if(group, [&](const std::string& path) { return contains(held, path); });
+        for (const auto& path : held)
+            if (accepted_free.erase(path)) held_from_accepted.push_back(path);
+        if (group.empty()) return fell_back("no_remaining_subset", outcome);
+        failure = attempt(stage, group, fitted, covariance, candidate, outcome, ties);
+        if (failure == "cancelled") return restore("cancelled", failure);
+        if (!failure.empty() && out_of_range(failure).empty()) return undo("reduced_set_failed:" + failure);
+    }
+    // FCJ's S/L and D/L from 0, before the magnetic peaks are fitted, give no covariance or a worse fit: the
+    // asymmetry stage is undone, with its reason recorded, and the later stages run, the magnetic one included.
+    if (stage.name == "asymmetry" && (failure == "missing_covariance" || failure == "objective_rose")) {
+        outcome.status = "rejected";
+        outcome.reason = failure;
+        record(outcome);
+        return std::nullopt;
+    }
+    if (failure.starts_with("engine_refusal")) return undo(failure);
+    if (!failure.empty()) return fell_back(failure, outcome);
+    try {
+        auto drops = fit_sequence_rules::correlation_drops(
+            {accepted_population.begin(), accepted_population.end()}, group, covariance.pairs, options.fixed);
+        if (!drops.empty()) {
+            outcome.undone = true;
+            outcome.chi_square_trial = outcome.chi_square_after;
+            outcome.first_stopping_rule = outcome.stopping_rule;
+            outcome.retry_removed.insert(outcome.retry_removed.end(), drops.begin(), drops.end());
+            for (const auto& path : drops) hold_rule[path] = "correlated";
+            auto& dropped = dropped_in[report.stages.size()];
+            dropped.insert(dropped.end(), drops.begin(), drops.end());
+            std::erase_if(group, [&](const std::string& path) { return contains(drops, path); });
+            if (group.empty()) return fell_back("no_remaining_subset", outcome);
+            // The pair that caused the drop stays the stage's pair; the retry's own is weaker by construction.
+            const auto dropped_pair = std::tuple{outcome.pair_first, outcome.pair_second, outcome.pair_correlation};
+            failure = attempt(stage, group, fitted, covariance, candidate, outcome, ties);
+            std::tie(outcome.pair_first, outcome.pair_second, outcome.pair_correlation) = dropped_pair;
+            if (failure == "cancelled") return restore("cancelled", failure);
+            if (failure.empty()) {
+                outcome.retry_n_free = covariance.population.size();
+                for (const auto& pair : covariance.pairs)
+                    outcome.retry_max_abs_correlation = std::max(
+                        outcome.retry_max_abs_correlation.value_or(0.0), std::abs(pair.correlation));
+                if (strong_pair(covariance)) failure = "correlation_after_retry";
+            }
+            if (!failure.empty()) return fell_back("reduced_set_failed:" + failure, outcome);
+        }
+    } catch (const std::domain_error& error) {
+        return fell_back(error.what(), outcome);
+    }
+    outcome.status = outcome.undone ? "reduced" : "accepted";
+    std::erase_if(group, [&](const std::string& path) { return !covariance.population.contains(path); });
+    outcome.accepted = group;
+    report.relations_added.insert(report.relations_added.end(), ties.begin(), ties.end());
+    adopt(std::move(candidate), std::move(fitted), std::move(covariance), group, stage.name);
+    record(outcome);
+    return std::nullopt;
 }
 
 FitSequenceStageOutcome FitSequenceRun::State::final_attempt(const std::string& name,
