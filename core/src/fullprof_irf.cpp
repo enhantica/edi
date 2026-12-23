@@ -633,6 +633,18 @@ void write_tof_law(const Source& file, Bank& bank, const TofFields& fields, int 
     }
 }
 
+void check_tof_complete(const Source& file, const TofFields& fields, const LookupTable& table, int res,
+                        std::size_t first_line) {
+    const auto& [d2tof, d2tot, sigma, gamma, alfbe, alfbt, twoth] = fields;
+    if (!d2tof || !twoth || (res == 6 && (!d2tot || !alfbe || !alfbt))) {
+        file.fail("an incomplete TOF bank: it needs D2TOF and TWOTH" + std::string(res == 6 ? ", D2TOT, ALFBE and ALFBT" : ""),
+                  first_line);
+    }
+    if (table.empty() && (!sigma || !gamma || (res == 5 && !alfbe))) {
+        file.fail("an incomplete TOF bank: it needs SIGMA, GAMMA and ALFBE, or a LIST_SIG_GAM_ALF_BET_SHIFT table", first_line);
+    }
+}
+
 Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_t from, std::size_t to, int res) {
     Bank bank;
     TofFields fields;
@@ -755,13 +767,7 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
         file.fail("the look-up table holds " + std::to_string(table.rows.size()) + " rows, not its stated " + number(*points),
                   first_line);
     }
-    if (!d2tof || !twoth || (res == 6 && (!d2tot || !alfbe || !alfbt))) {
-        file.fail("an incomplete TOF bank: it needs D2TOF and TWOTH" + std::string(res == 6 ? ", D2TOT, ALFBE and ALFBT" : ""),
-                  first_line);
-    }
-    if (table.empty() && (!sigma || !gamma || (res == 5 && !alfbe))) {
-        file.fail("an incomplete TOF bank: it needs SIGMA, GAMMA and ALFBE, or a LIST_SIG_GAM_ALF_BET_SHIFT table", first_line);
-    }
+    check_tof_complete(file, fields, table, res, first_line);
     write_tof_law(file, bank, fields, res, first_line);
     if (!table.empty()) {
         const std::optional<TableAxis> heading = tof_table_heading(file, list_line);
