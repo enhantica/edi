@@ -7039,7 +7039,10 @@ private slots:
         if (outsideMeasuredRange) {
             QCOMPARE(answers.front().value("status").toString(), QString("refused"));
             const auto reason = answers.front().value("message").toString();
-            QVERIFY2(reason.contains("outside", Qt::CaseInsensitive) && reason.contains("measured", Qt::CaseInsensitive),
+            const QRegularExpression rangeViolation(
+                R"((?:outside|beyond|must (?:lie|be) (?:in|within)).*\bmeasured (?:range|domain|axis)\b)",
+                QRegularExpression::CaseInsensitiveOption);
+            QVERIFY2(rangeViolation.match(reason).hasMatch(),
                      qPrintable("The refusal must identify the measured-range violation: " + reason));
         } else if (assistantEdit) {
             QCOMPARE(answers.front().value("background_id").toString(), QString("2"));
@@ -7055,6 +7058,7 @@ private slots:
         }
         QTest::newRow("choice-late-list") << "choice" << "late";
         QTest::newRow("search-late-list") << "search" << "late";
+        QTest::newRow("choice-in-owned-dialog") << "choice" << "owned-dialog";
         QTest::newRow("Fit-cover-then-dialog") << "Fit" << "dialog";
     }
     void shownPointerCuesMatchDeliveredPresses() {
@@ -7064,12 +7068,24 @@ private slots:
         const bool picker = search || control == "choice";
         const bool lasting = fault == "lasting-cover";
         const bool withDialog = fault == "dialog";
+        const bool ownedDialog = fault == "owned-dialog";
         const bool late = fault == "late";
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         edi_app::test::assistant_defaults();
         QQmlComponent shell(&engine);
-        if (picker) {
+        if (ownedDialog) {
+            // A genuine opener press must be able to continue into the dialog opened by that same request.
+            shell.setData("import QtQuick\nimport QtQuick.Controls\n"
+                          "ApplicationWindow { width: 800; height: 600; visible: true\n"
+                          "ComboBox { id: box; objectName: 'picker'; x: 60; y: 60; width: 300;"
+                          " model: ['one', 'two', 'three']; currentIndex: 0;"
+                          " popup: Dialog { id: choices; modal: true; y: box.height; width: box.width; height: 180;"
+                          " contentItem: ListView { model: box.model; interactive: false;"
+                          " delegate: ItemDelegate { required property int index; required property string modelData;"
+                          " width: ListView.view.width; height: 40; text: modelData;"
+                          " onClicked: { box.currentIndex = index; box.activated(index); choices.accept(); } } } } } }", QUrl());
+        } else if (picker) {
             // Use the app's ComboBox and popup rows. Start the searchable popup in its list so focus needs a press.
             shell.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
                           "ApplicationWindow { id: fixture; width: 800; height: 600; visible: true\n"
@@ -7120,6 +7136,13 @@ private slots:
             take(target, find(picker ? "picker" : control == "Fit" ? "statusBar.fit.button" : "appBar.button.undo"))
                 && target->isVisible() && target->isEnabled(), "The real input target must be available before the fault", 20000);
         QSignalSpy activation(target, picker ? SIGNAL(activated(int)) : SIGNAL(clicked()));
+        std::unique_ptr<QSignalSpy> ownedOpened;
+        if (ownedDialog) {
+            auto* dialog = target->property("popup").value<QObject*>();
+            QVERIFY2(dialog && !dialog->property("visible").toBool(), "The owned dialog starts closed");
+            ownedOpened = std::make_unique<QSignalSpy>(dialog, SIGNAL(opened()));
+            QVERIFY2(ownedOpened->isValid(), "Observe the dialog opened by the delivered opener press");
+        }
         edi_app::AssistantWidgetInput input(*window);
         QSignalSpy cues(&input, &edi_app::AssistantWidgetInput::pointerPressed);
         AssistantPressDeliveries received;
@@ -7151,6 +7174,7 @@ private slots:
                     QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, option), Q_ARG(int, 2));
                 if (!onSearch && (!option || !sceneBox(*option).contains(point))) return;
                 received.target = onSearch ? editor : option;
+                if (ownedDialog) return;
                 if (onSearch) root->setProperty("searchCueReached", true);
                 if (late) {
                     if (onSearch) return;  // Let typing finish before moving the list's offered row.
@@ -7202,7 +7226,11 @@ private slots:
         };
         input.start(std::move(request));
         QTRY_VERIFY2_WITH_TIMEOUT(done, "The original shown step must settle", 25000);
-        QVERIFY2(late ? shifted >= 3 : covered, "The specified obstruction must be exercised");
+        if (ownedDialog) {
+            QCOMPARE(ownedOpened->size(), 1);
+        } else {
+            QVERIFY2(late ? shifted >= 3 : covered, "The specified obstruction must be exercised");
+        }
         QVERIFY2(!withDialog || paused, "The open message must suspend the partially used cover timeout");
         QCOMPARE(cues.size(), static_cast<qsizetype>(received.stamps.size()));
         const qsizetype expectedPresses = lasting ? (picker ? 1 : 0) : search ? 3 : picker ? 2 : 1;
@@ -7350,6 +7378,7 @@ private slots:
         QTest::newRow("save-refusal-past-still-limit") << "save.error" << false << 12000;
         QTest::newRow("save-as-past-still-limit") << "saveAs.choice" << false << 12000;
         QTest::newRow("ordinary-question-past-still-limit") << "unsavedChanges" << false << 12000;
+        QTest::newRow("preferences-past-still-limit") << "preferences" << false << 12000;
         QTest::newRow("independent-modal-past-still-limit") << "independent-window-modal" << false << 12000;
         QTest::newRow("refusal-holds-final-adoption") << "last-refusal" << false << 12000;
         QTest::newRow("stop-under-modal") << "modal-stop" << false << 0;
@@ -7369,9 +7398,9 @@ private slots:
         const bool stops = action == "modal-stop";
         const bool closes = action.startsWith("modal-close-");
         const bool independentModal = action == "independent-window-modal";
-        const QString modalName = stops || closes ? QStringLiteral("saveAs.choice") : action;
-        const bool modal = stops || closes || independentModal ||
-                           action == "save.error" || action == "saveAs.choice" || action == "unsavedChanges";
+        const QString dialogName = stops || closes ? QStringLiteral("saveAs.choice") : action;
+        const bool opensDialog = stops || closes || independentModal || action == "preferences" ||
+                                 action == "save.error" || action == "saveAs.choice" || action == "unsavedChanges";
         const bool focuses = action == "focus" || draft || commits;
         const bool outside = action == "outside";
         const bool refused = !focuses && !outside;
@@ -7379,7 +7408,7 @@ private slots:
         const QString page = background ? "experiment" : action == "structure" ? "structure" :
                              action == "title" ? "project" : "analysis";
         const QString group = background ? "group.background" : action == "duplicate" ? "group.alias" :
-                              page == "analysis" && !outside && !modal && !lastRefusal ? "group.constraint" : "";
+                              page == "analysis" && !outside && !opensDialog && !lastRefusal ? "group.constraint" : "";
         const QMap<QString, QString> controls{
             {"append", "constraints.append"}, {"duplicate", "aliases.duplicate"}, {"remove", "constraint.remove.0"},
             {"structure", "structures.duplicate"}, {"focus", "background.position.1"}, {"title", "project.title"},
@@ -7388,6 +7417,7 @@ private slots:
             {"background-remove", "background.remove.1"},
             {"estimate-points", "background.estimate"}, {"estimate-terms", "background.estimate"},
             {"save.error", "appBar.button.save"},
+            {"preferences", "appBar.button.preferences"},
         };
         const QString control = controls.value(action);
         const QString newTitle = QStringLiteral("User title during shown fit");
@@ -7444,15 +7474,37 @@ private slots:
         edi::Project expected;
         QStringList before, after, problems;
         bool tried = false, started = false, stayedPaused = false;
+        bool saidHowToContinue = false;
         bool closed = false;
         qsizetype fitPressesAtEdit = -1;
         std::unique_ptr<QSignalSpy> fitPresses;
         std::unique_ptr<QSignalSpy> pointerPresses;
+        struct DialogAnswer {
+            explicit DialogAnswer(QObject* dialog)
+                : hiding(dialog, SIGNAL(aboutToHide())), accepted(dialog, SIGNAL(accepted())),
+                  rejected(dialog, SIGNAL(rejected())) {}
+            bool valid() const { return hiding.isValid() && accepted.isValid() && rejected.isValid(); }
+            bool unanswered() const { return hiding.isEmpty() && accepted.isEmpty() && rejected.isEmpty(); }
+            QSignalSpy hiding, accepted, rejected;
+        };
         quint64 mouseStamp = 0;
         const QString receipt = storage.filePath("user-input");
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* model = session.project();
             auto* fit = model->fit();
+            auto* chat = session.assistant()->messages();
+            const auto waitingMessage = [chat] {
+                for (int row = chat->rowCount() - 1; row >= 0; --row) {
+                    if (chat->text(row, "kind") == "user") break;
+                    const auto payload = chat->get(row, "payload").toJsonObject();
+                    const auto line = (chat->text(row, "text") + " " + payload.value("caption").toString()).toLower();
+                    if (line.contains("fit") && line.contains("dialog") &&
+                        (line.contains("clos") || line.contains("dismiss")) &&
+                        (line.contains("go on") || line.contains("goes on") ||
+                         line.contains("continu") || line.contains("resum"))) return true;
+                }
+                return false;
+            };
             if (independentModal) {
                 QQmlComponent shell(qmlEngine(&window));
                 shell.setData("import QtQuick.Controls\n"
@@ -7470,7 +7522,6 @@ private slots:
             if (position) expected.experiment().background[1]->position = newPosition;
             if (action == "title") expected.metadata.title = newTitle.toStdString();
             const auto openControl = [&, content = window.contentItem()]() -> QQuickItem* {
-                if (lastRefusal) return content;
                 const auto target = [content](const QString& name) -> QQuickItem* {
                     QList<QQuickItem*> candidates;
                     namedItems(content, name, candidates);
@@ -7478,6 +7529,7 @@ private slots:
                         if (item->isVisible() && item->isEnabled()) return item;
                     return nullptr;
                 };
+                if (lastRefusal || opensDialog) return control.isEmpty() ? content : target(control);
                 const auto click = [&](QQuickItem* item) { clickWindowAt(window, sceneBox(*item).center(), mouseStamp); };
                 auto* tab = target("appBar.tab." + page);
                 if (!tab) return nullptr;
@@ -7487,7 +7539,7 @@ private slots:
                 if (!group.isEmpty())
                     if (auto* section = target(group); section && section->property("collapsed").toBool())
                         if (auto* heading = section->property("titleArea").value<QQuickItem*>()) click(heading);
-                return outside || (modal && control.isEmpty()) ? content : target(control);
+                return outside ? content : target(control);
             };
             if (action == "save.error") {
                 QTRY_VERIFY2_WITH_TIMEOUT(namedItem(window.contentItem(), control),
@@ -7500,13 +7552,13 @@ private slots:
             fitPresses = std::make_unique<QSignalSpy>(fitButton, SIGNAL(clicked()));
             QVERIFY2(fitPresses->isValid(), "Count Fit button presses");
             pointerPresses = std::make_unique<QSignalSpy>(session.assistant(), &edi_app::AssistantViewModel::actionPointerPressed);
-            QVERIFY2(pointerPresses->isValid(), "Count all shown pointer presses while a modal is open");
+            QVERIFY2(pointerPresses->isValid(), "Count all shown pointer presses while a dialog is open");
             if (duringFit)
                 connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerMoved, &window,
                         [&, fitButton, openControl](const QPointF& point) {
                     if (!tried && sceneBox(*fitButton).contains(point)) openControl();
                 });
-            const auto exercise = [&, model, fit, openControl] {
+            const auto exercise = [&, model, fit, openControl, waitingMessage] {
                 if (tried || !started || fit->running() != duringFit || (lastRefusal && !fit->stagedSequenceFinished()) ||
                     (!duringFit && model->calculating()) || !model->fitHoldsProject() || fitPresses->isEmpty()) return;
                 auto* stop = namedItem(window.contentItem(), "assistant.stopVisibleAction");
@@ -7521,12 +7573,15 @@ private slots:
                 QSignalSpy notices(model, &edi_app::ProjectViewModel::refused);
                 QSignalSpy pageNotices(&session, &edi_app::Session::refused);
                 const QPointer<QQuickItem> field(item);
+                const auto popupName = opensDialog ? dialogName : QStringLiteral("refusal.dialog");
+                const QPointer<QObject> popup = window.findChild<QObject*>(popupName);
+                const bool noticeAlreadyPresent = waitingMessage();
+                const auto answer = popup ? std::make_shared<DialogAnswer>(popup.data()) : nullptr;
                 if (lastRefusal) {
                     model->analysis()->constraints()->append();
-                } else if (modal && control.isEmpty()) {
+                } else if (opensDialog && control.isEmpty()) {
                     // Present the production dialog only. Its accept path would launch a separate operation.
-                    auto* popup = window.findChild<QObject*>(modalName);
-                    if (!popup || !QMetaObject::invokeMethod(popup, "open")) problems << "The named Main dialog did not open";
+                    if (!popup || !QMetaObject::invokeMethod(popup.data(), "open")) problems << "The named Main dialog did not open";
                 } else {
                     clickWindowAt(window, hit, mouseStamp);
                 }
@@ -7571,23 +7626,23 @@ private slots:
                     if (deliveries) problems << "Focusing, clicking outside or committing an admitted edit displayed a refusal";
                     return;
                 }
-                const auto dialogName = modal ? modalName : QStringLiteral("refusal.dialog");
-                const QPointer<QObject> popup = window.findChild<QObject*>(dialogName);
-                const auto* label = namedItem(window.contentItem(), dialogName + ".message");
-                if (!popup || !popup->property("visible").toBool() || !popup->property("modal").toBool() ||
-                    (!modal && (deliveries != 1 || !label || !label->isVisible() ||
+                const auto* label = namedItem(window.contentItem(), popupName + ".message");
+                if (!popup || !popup->property("visible").toBool() || !answer || !answer->valid() ||
+                    (!opensDialog && (deliveries != 1 || !label || !label->isVisible() ||
                                 !label->property("text").toString().contains("Stop"))) ||
                     (action == "save.error" && (!label || !label->isVisible() || label->property("text").toString().isEmpty()))) {
-                    problems << "The named modal must be visible and a refused edit must say Stop exactly once";
+                    problems << "The named dialog must be visible and a refused edit must say Stop exactly once";
                     return;
                 }
                 const auto clicksBeforePause = pointerPresses->size();
                 QTimer::singleShot(pauseMs ? pauseMs : 1500, Qt::PreciseTimer, &window,
-                                   [&, popup, model, pending, held, clicksBeforePause] {
-                    stayedPaused = popup && popup->property("visible").toBool() && pending() &&
+                                   [&, popup, answer, model, pending, held, clicksBeforePause, waitingMessage, noticeAlreadyPresent] {
+                    stayedPaused = popup && popup->property("visible").toBool() && popup->property("opened").toBool() &&
+                                   answer->unanswered() && pending() &&
                                    pointerPresses->size() == clicksBeforePause &&
                                    (!lastRefusal || model->fit()->stagedSequenceFinished()) &&
                                    (!pauseMs || snapshot(*model->assistantProject()) == held);
+                    saidHowToContinue = stayedPaused && !noticeAlreadyPresent && waitingMessage();
                     if (stops) {
                         session.assistant()->cancel();  // the same action as the status bar's Stop
                     } else if (action == "modal-close-project") {
@@ -7595,11 +7650,11 @@ private slots:
                         closed = !session.hasProject();
                     } else if (action == "modal-close-window") {
                         window.close();
-                        auto* question = window.findChild<QObject*>("unsavedChanges");
-                        if (question && question->property("visible").toBool()) {
-                            auto* discard = namedItem(window.contentItem(), "unsavedChanges.discard");
-                            if (discard && discard->isVisible()) clickWindowAt(window, sceneBox(*discard).center(), mouseStamp);
-                        }
+                        QQuickItem* discard = nullptr;
+                        QTRY_VERIFY2(!window.isVisible() ||
+                                         (take(discard, namedItem(window.contentItem(), "unsavedChanges.discard")) && discard->isVisible()),
+                                     "An open window asks the user what to do with its changes");
+                        if (discard) clickWindowAt(window, sceneBox(*discard).center(), mouseStamp);
                         QTRY_VERIFY2(!window.isVisible(), "Closing the window and answering its own changes question must work");
                         closed = !window.isVisible();
                     } else if (popup) {
@@ -7640,13 +7695,13 @@ private slots:
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
         if (closes) {
             QVERIFY2(stayedPaused && closed && fileText(receipt + ".results").isEmpty(),
-                     "Closing while the modal holds the fit must retire playback before it can answer or adopt");
+                     "Closing while the dialog holds the fit must retire playback before it can answer or adopt");
             return;
         }
         QCOMPARE(answers.size(), 1);
         if (stops) {
             QVERIFY2(stayedPaused && !answers.front().value("adopted").toBool() && after == before,
-                     "Stop works while the modal is open and takes back the shown fit");
+                     "Stop works while the dialog is open and takes back the shown fit");
             QCOMPARE(fitPresses->size(), fitPressesAtEdit);
         } else if (commits) {
             QVERIFY2(!answers.front().value("adopted").toBool(), "An admitted edit ends the shown sequence");
@@ -7654,7 +7709,9 @@ private slots:
             QCOMPARE(after, snapshot(expected));
         } else {
             QVERIFY2((!refused && !draft) || stayedPaused,
-                     "The open refusal or unfinished draft must keep the fit live without another press or reply");
+                     "The unanswered dialog or unfinished draft must keep the fit live without another press or reply");
+            if (pauseMs && !draft)
+                QVERIFY2(saidHowToContinue, "While the dialog is still open, the chat tells the user closing it resumes the fit");
             QVERIFY2(answers.front().value("status").toString() == "done" && answers.front().value("adopted").toBool(),
                      QJsonDocument(answers.front()).toJson(QJsonDocument::Compact).constData());
             QVERIFY2((lastRefusal ? fitPresses->size() == fitPressesAtEdit : fitPresses->size() > fitPressesAtEdit) &&
