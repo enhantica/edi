@@ -153,7 +153,7 @@ def test_refused_template_point_has_status_without_fitted_values(tmp_path, surfa
         == 2
     )
     assert statistics.get('dataset') == 'p2.xy', 'The report selects the readable refused point'
-    assert statistics.get('overall status') == 'failed', 'The refused attempt still reports Failed'
+    assert statistics.get('dataset status') == 'failed', 'The refused attempt still reports Failed'
     fitted_count = statistics.get('files fitted', '').replace(' ', '')
     fitted_rows = []
     for table in soup.find_all('table'):
@@ -260,7 +260,7 @@ def test_report_projects_the_same_selected_scan_point(tmp_path, kind, surface):
         )
 
         if surface == 'notebook':
-            root = terminal_history(tmp_path / 'rank-readback', 'no_step', 'linked')
+            root = terminal_history(tmp_path / 'rank-readback', 'no_accepted_step', 'linked')
             banks = root / 'analysis/results_experiments.csv'
             with banks.open(newline='') as stream:
                 stored = list(csv.DictReader(stream))
