@@ -115,7 +115,8 @@ EaComponents.ListViewParameter {
     // The value as written, at the full size, and its padding: the column fits its content, never the field's
     // background (the owner, 2026-11-23). A width that followed a shortened text would change the room it is
     // shortened for. The mark's room is its fixed space, not the reserve, which follows the cell's own width.
-    implicitWidth: Math.ceil(NumberText.renderedWidth(valueText, fullMetrics)) + leftPadding + padding + markWidth
+    // A table keeps at least its cell margin at the right.
+    implicitWidth: Math.ceil(NumberText.renderedWidth(valueText, fullMetrics)) + leftPadding + Math.max(padding + markWidth, AppSizes.tableCellMargin)
     font.pixelSize: EaStyle.Sizes.fontPixelSize
     readonly property bool overflows: contentWidth > width - leftPadding - rightPadding
     horizontalAlignment: overflows ? Text.AlignLeft : columnAlignment
@@ -322,8 +323,8 @@ EaComponents.ListViewParameter {
                 value: EaStyle.Colors.sideBarButtonForeground
                 when: cell.modeAmplitude
             }
-            // A locked cell's value (an auto background's) is shown, not typed into, here as in the cell.
-            readOnly: cell.locked || cell.fitRunning
+            // A value the cell only shows (one symmetry sets, an auto background's) is not typed into here either.
+            readOnly: !cell.usable || cell.locked || cell.fitRunning
             Connections {
                 target: cell
                 function onEditCancelled() {
