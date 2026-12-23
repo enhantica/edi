@@ -48,6 +48,7 @@ edi::Project measured_bank() {
     bank.background.push_back(row("c", 30, 300));
     bank.data = pattern({5, 15, 25, 35}, {1, 2, 3, 4});
     edi::Project project;
+    project.experiments.clear();  // a new project holds an empty experiment
     project.experiments.push_back(bank);
     return project;
 }
