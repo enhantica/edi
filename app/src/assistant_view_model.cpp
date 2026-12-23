@@ -20308,6 +20308,20 @@ struct AssistantViewModel::State {
         }
         return true;
     }
+    // Clears the conversation and what belongs to it. False: `current` no longer holds.
+    template<class Current>
+    bool retire_managed_conversation(const Current& current) {
+        if (!result_idle()) throw std::runtime_error("The current agent operation is not settled for result adoption");
+        retire_result();
+        if (!current()) return false;
+        generic_thread.clear(); generic_thread_has_input=false; invalidate_policy(); release_reset_files(); generic_turn.clear(); generic_terminal_turn.clear();
+        generic_items.clear(); generic_item_rows.clear(); generic_final_items.clear();
+        if (!generic_retire_question() || !current()) return false;
+        retire_prepared_workspace();
+        generic_item_bytes = 0; generic_progress_bytes = 2; generic_plan_progress = {}; generic_summary_parts.clear();
+        // Keep only the actual managed process/account/catalog. No old thread/call/context authority survives.
+        return true;
+    }
 #endif
     bool bind(ProjectViewModel* next, bool managedResult = false, bool preserveNativeSettlement = false, bool ordinaryEmptyCreate = false
 #ifndef __EMSCRIPTEN__
@@ -20406,15 +20420,7 @@ struct AssistantViewModel::State {
 #ifndef __EMSCRIPTEN__
         if (generic_mode) {
             if (managedResult) {
-                if (!result_idle()) throw std::runtime_error("The current agent operation is not settled for result adoption");
-                retire_result();
-                if (!current()) return false;
-                generic_thread.clear(); generic_thread_has_input=false; invalidate_policy(); release_reset_files(); generic_turn.clear(); generic_terminal_turn.clear();
-                generic_items.clear(); generic_item_rows.clear(); generic_final_items.clear();
-                if (!generic_retire_question() || !current()) return false;
-                retire_prepared_workspace();
-                generic_item_bytes = 0; generic_progress_bytes = 2; generic_plan_progress = {}; generic_summary_parts.clear();
-                // Keep only the actual managed process/account/catalog. No old thread/call/context authority survives.
+                if (!retire_managed_conversation(current)) return false;
             } else if(!keepConversation) {
                 if(resetInputs) {
                     auto originalRetirement=file_projection();
