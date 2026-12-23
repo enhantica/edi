@@ -782,6 +782,27 @@ void add_extinction(ReportCategory& next, const Category& listed, const BraggPdE
     add_fields(next.rows, listed.fields, rule);
 }
 
+// The background: its type, then its points or its terms.
+void add_background(ReportCategory& next, const BraggPdExperiment& experiment, const std::string& rule) {
+    next.rows.push_back(
+        {label("background.type"), option_label("background.type", experiment.background_type), ""});
+    if (experiment.background_type == "line-segment") {
+        const char* axis = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH
+                               ? "data.two_theta"
+                               : "data.time_of_flight";
+        next.table.columns = {header(axis), header("background.intensity")};
+        for (const auto& point : experiment.background) {
+            next.table.rows.push_back(
+                {formatted("background.position", point->position.get()), value_of(point->intensity, rule).text});
+        }
+    } else {
+        next.table.columns = {header("background.order"), header("background.coef")};
+        for (const auto& term : experiment.background_terms) {
+            next.table.rows.push_back({std::to_string(term->order.get()), value_of(term->coef, rule).text});
+        }
+    }
+}
+
 // An experiment's categories in its page's order, filled as the page shows them, and its calculated reflections when
 // they describe the model; a loop without rows is left out.
 ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& experiment, const std::string& rule) {
@@ -808,23 +829,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
             add_fields(next.rows, listed.fields, rule);
             add_fields(next.rows, listed.asymmetry, rule);
         } else if (listed.id == "background") {
-            next.rows.push_back(
-                {label("background.type"), option_label("background.type", experiment.background_type), ""});
-            if (experiment.background_type == "line-segment") {
-                const char* axis = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH
-                                       ? "data.two_theta"
-                                       : "data.time_of_flight";
-                next.table.columns = {header(axis), header("background.intensity")};
-                for (const auto& point : experiment.background) {
-                    next.table.rows.push_back(
-                        {formatted("background.position", point->position.get()), value_of(point->intensity, rule).text});
-                }
-            } else {
-                next.table.columns = {header("background.order"), header("background.coef")};
-                for (const auto& term : experiment.background_terms) {
-                    next.table.rows.push_back({std::to_string(term->order.get()), value_of(term->coef, rule).text});
-                }
-            }
+            add_background(next, experiment, rule);
         } else if (listed.id == "linked_structure") {
             next.table.columns = {header("linked_structure.structure_id"), header("linked_structure.scale")};
             // A disabled link is in no report table: the view's links.
