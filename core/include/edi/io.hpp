@@ -556,6 +556,9 @@ std::string scan_file_text(const Project& project, const std::string& text, Save
 // project's values, with due background estimates deferred, as a save that adopted rounded values keeps them. A project
 // holding no fit result, or one crysta cannot calculate, is left as it is.
 void refresh_agreement_records(Project& project);
+/// While the returned object lives, this thread's calculations repeat no warning the calculation behind `project`'s
+/// results gave, for a save that calculates its rounded values again.
+std::shared_ptr<void> hold_known_warnings(const Project& project);
 
 // The project's report as a CIF, written by crysta from the project a save would write: every item under its default
 // CIF name, values with their s.u. Throws std::invalid_argument when crysta cannot convert the project.

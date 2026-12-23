@@ -937,6 +937,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     record.result_kind = "deterministic";
     record_outcome(record, combined);
     record.message = message;
+    record.fitted_here = true;
     record.iterations = combined.iterations;
     record.reduced_chi_square = dof > 0 && ended.complete ? std::optional<double>(ended.reduced()) : std::nullopt;
     record.objective_name = "chi_square";

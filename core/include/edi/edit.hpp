@@ -68,6 +68,17 @@ struct ScanViewValue {
     // parameter its results do not record.
     std::optional<double> start;
 };
+// The values a scan's dataset is shown with and how the fit they come from ended, one object: whoever shows them shows
+// them with that outcome.
+struct ScanViewValues {
+    std::vector<ScanViewValue> each;
+    bool not_physical = false;
+    void push_back(ScanViewValue value) { each.push_back(std::move(value)); }
+    auto begin() { return each.begin(); }
+    auto end() { return each.end(); }
+    auto begin() const { return each.begin(); }
+    auto end() const { return each.end(); }
+};
 // The existing scan-view operation split at its real write boundary. Scan Undo
 // prepares it before reversing files; ordinary Edit still resolves at execution.
 struct PreparedScanView {
@@ -2750,14 +2761,16 @@ class Edit {
     // order (scan_point_intensities; none: the rows stay), put after the values, which name the template's rows
     // (edi ADR-0114 §6).
     using ScanValue = detail::ScanViewValue;
+    using ScanValues = detail::ScanViewValues;
     using ScanIntensities = std::optional<std::vector<std::vector<ExtractedIntensity>>>;
-    static Edit scan_view(Project& project, ExperimentBase& experiment, std::vector<ScanValue> values, PdDataBase data,
+    static Edit scan_view(Project& project, ExperimentBase& experiment, ScanValues values, PdDataBase data,
                           ScanIntensities intensities = std::nullopt) {
         auto shown = std::make_shared<PdDataBase>(std::move(data));
         auto rows = std::make_shared<const ScanIntensities>(std::move(intensities));
         return Edit(Footprint::none(), [&project, &experiment, values = std::move(values), shown, rows] {
-            auto prepared = detail::prepare_scan_view(project, experiment, values, *shown);
+            auto prepared = detail::prepare_scan_view(project, experiment, values.each, *shown);
             prepared.commit();
+            project.shown_not_physical = values.not_physical;
             put_scan_intensities(project, *rows);
         });
     }
@@ -2765,7 +2778,7 @@ class Edit {
     // A series of joint fits' point shown in the model (ADR-0088): each experiment's measured data replaced by its
     // file of the point, `data` in project order, and each named parameter given its value. All are prepared before
     // any is written, so a point that does not match the project's experiments writes nothing.
-    static Edit series_view(Project& project, std::vector<ScanValue> values, std::vector<PdDataBase> data,
+    static Edit series_view(Project& project, ScanValues values, std::vector<PdDataBase> data,
                             ScanIntensities intensities = std::nullopt) {
         auto shown = std::make_shared<std::vector<PdDataBase>>(std::move(data));
         auto rows = std::make_shared<const ScanIntensities>(std::move(intensities));
@@ -2778,11 +2791,13 @@ class Edit {
             std::vector<detail::PreparedScanView> prepared;
             prepared.reserve(shown->size());
             for (std::size_t at = 0; at < shown->size(); ++at) {
-                prepared.push_back(detail::prepare_scan_view(project, *project.experiments[at], values, (*shown)[at]));
+                prepared.push_back(detail::prepare_scan_view(project, *project.experiments[at], values.each,
+                                                             (*shown)[at]));
             }
             for (detail::PreparedScanView& point : prepared) {
                 point.commit();
             }
+            project.shown_not_physical = values.not_physical;
             put_scan_intensities(project, *rows);
         });
     }

@@ -10429,6 +10429,9 @@ struct AssistantViewModel::State {
             }
             Object result{{"status", status}, {"adopted", report.adopted()}, {"converged", report.result && report.result->converged},
                 {"presentation_complete", presented}};
+            // The dataset or experiment the ending belongs to.
+            if (report.result && !report.result->whole().where.empty())
+                result["where"] = QString::fromStdString(report.result->whole().where);
             if (report.scan && completed_fit) {
                 const auto& counts = completed_fit->scanCounts();
                 result["scan"] = Object{{"outcome", counts.outcome}, {"files", counts.files}, {"fitted", counts.fitted},

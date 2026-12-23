@@ -8446,6 +8446,11 @@ namespace {
 // same project: the fit's agreement records, each bank's calculated columns and each structure's geometry.
 template <class Visit>
 void calculation_fields(Project& project, const Project& other, Visit&& visit) {
+    visit(project.fit_result.success, other.fit_result.success);
+    visit(project.fit_result.message, other.fit_result.message);
+    visit(project.fit_result.exit_reason, other.fit_result.exit_reason);
+    visit(project.fit_result.stopping_rule, other.fit_result.stopping_rule);
+    visit(project.fit_result.stopping_value, other.fit_result.stopping_value);
     visit(project.fit_result.prof_wr_factor, other.fit_result.prof_wr_factor);
     visit(project.fit_result.prof_r_factor, other.fit_result.prof_r_factor);
     visit(project.fit_result.prof_wr_expected, other.fit_result.prof_wr_expected);
@@ -8485,6 +8490,7 @@ void calculation_fields(Project& project, const Project& other, Visit&& visit) {
             visit(data.component_order, from.component_order);
             visit(data.residual, from.residual);
             visit(data.negative_roughness, from.negative_roughness);
+            visit(data.warnings, from.warnings);
         }
         if (experiment.reflections.has_value() && same.reflections.has_value()) {
             ReflnDataBase& reflections = *experiment.reflections;
@@ -8677,7 +8683,10 @@ bool adopt_saved_project(Project& project, const std::string& directory, std::ve
     // rounded values, in the open project and in the file, and a due bank keeps and writes its own points.
     const std::vector<std::function<void()>> before = hold_calculation(project);
     try {
-        project.refresh_calculated_pattern(DueEstimates::Defer);
+        {
+            const std::shared_ptr<void> known = hold_known_warnings(project);
+            project.refresh_calculated_pattern(DueEstimates::Defer);
+        }
         refresh_agreement_records(project);
         write_again();
         settle_saved_values(project, directory);

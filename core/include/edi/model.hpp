@@ -4033,6 +4033,9 @@ struct PdDataBase {
     // A reflection of the calculated pattern has a negative surface roughness factor: the curve is no specimen's
     // pattern, and no file takes it (pattern_csv).
     bool negative_roughness = false;
+    // What this calculation warned of, one entry for each warning: a save, which calculates the rounded values again,
+    // says only what is new.
+    std::vector<std::string> warnings;
     // This data node's identity as a calculation input, and, for a data object handed out by the
     // Python `data` getter, the experiment node it came from.
     detail::Epoch epoch;
@@ -4068,6 +4071,7 @@ struct PdDataBase {
         component_order.clear();
         residual.clear();
         negative_roughness = false;
+        warnings.clear();
     }
 
     // The engaged axis — fails closed on none-or-both (I13), so no caller can read an
@@ -5378,6 +5382,8 @@ struct ParametricIterate {
         std::vector<double> calculated;
         std::vector<std::string> experiments;
         std::vector<std::size_t> offsets;
+        // A reflection of `calculated` has a negative surface roughness factor, so it is no specimen's pattern.
+        bool negative_roughness = false;
     };
     int iteration = 0;
     double reduced_chi_square = 0.0;
@@ -5623,6 +5629,9 @@ struct FitResultBase : FitOutcome {
     // The fit ran but its history did not reach this outcome (the transfer after a committed scan failed); its
     // metrics are the fit's own.
     bool history_unavailable = false;
+    std::string values_of;  // a parametric series: the dataset whose values are listed
+    // How the fit itself ended, when the save changed that: the values it rounded make a roughness factor negative.
+    std::string status_before_save;
     // The pre-fit record (iteration 0) — the initial model's Rwp/reduced-chi2 evaluated at the
     // start params BEFORE any refinement step (crysta::pre_fit_record). ALWAYS populated, callback
     // or not, so the post-hoc human report can render the pre-fit starting row and seed iteration
@@ -6218,6 +6227,9 @@ struct FitResultRecord {
     // ADR-0034: a scan's results by file, each made once by that file's fit and shared, never rebuilt or copied. Not
     // saved: a save writes the template's rows above.
     std::map<std::string, std::shared_ptr<const ScanFileResult>> scan_results;
+    // Whether a fit of this session wrote the record for the values the project holds. A record read from a file does
+    // not say so: an older scan's holds its start file's factors. Never persisted.
+    bool fitted_here = false;
     bool held() const { return !result_kind.empty(); }
     // ADR-0018: the row of this object's non-loop categories.
     detail::CategoryRow table_row;
@@ -6225,6 +6237,18 @@ struct FitResultRecord {
 
 /// Writes how a fit ended into its record: success, exit reason, stopping rule with its values, and the message.
 void record_outcome(FitResultRecord& record, const FitOutcome& outcome);
+
+/// Whether the fit whose values `experiment` holds ended not physical: the shown scan dataset's, else the project's own
+/// fit. A curve or a structure of such a fit goes into no file that cannot say so, whatever its own sign.
+bool fit_not_physical(const Project& project, const ExperimentBase& experiment);
+
+/// After a save that recorded the project's fit as not physical because of the values it rounded: `outcome` takes that
+/// ending and keeps its own in `status_before_save`. False when nothing changed.
+bool take_saved_outcome(const Project& project, FitResultBase& outcome);
+
+/// Whether `link`, one of `experiment`'s, names the structure `id`; a link without an id names it when it is the only
+/// one.
+bool links_structure(const ExperimentBase& experiment, const LinkedStructure& link, const std::string& id);
 
 // The CLOSED declared set of `_fitting_mode.type` values, in ONE place on this side of the
 // boundary. It MUST equal crysta's set (crysta/model.hpp
@@ -6495,6 +6519,9 @@ class Project : public detail::ProjectAnchor {
     // The experiment the single fitting mode fits in a project of several: the app's shown one, which is refused when it
     // has no measured data. Empty, or a name no experiment has, is the first with measured data. Never persisted.
     std::string single_fit_experiment;
+    // Whether the values shown are a scan dataset's whose fit ended not physical: Edit::scan_view and series_view put
+    // it with the values, and a structure file asks it. Never persisted.
+    bool shown_not_physical = false;
     // ADR-0130: the verified cache folder of a linked scan's files, set by prepare_scan; the scan's crysta
     // configuration reads its data there (scan_runtime_config) while `_sequential_fit.data_dir` keeps the saved
     // folder. Empty until the scan's data has been prepared. Never persisted.

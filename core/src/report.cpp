@@ -521,6 +521,8 @@ std::string machine_report(const Project& /*project*/, const FitResultBase& resu
     report.n_free = outcome.engine_values.size();
     report.iterations = outcome.iterations;
     report.history_unavailable = outcome.history_unavailable;
+    report.where = outcome.where;
+    report.scan = result.scan_outcome != nullptr;
     // Schema 7: a fit record must name the descent flow that ran; carried verbatim from
     // the engine result.
     report.descent = outcome.descent;
@@ -546,7 +548,22 @@ std::string machine_report(const Project& /*project*/, const FitResultBase& resu
     // boundary-limited convergence from an interior optimum.
     report.unevaluable_trials = outcome.unevaluable_trials;
     report.terminal_unevaluable_trials = outcome.terminal_unevaluable_trials;
-    report.elapsed_ms = outcome.elapsed_ms;
+    if (report.scan) {
+        // The time of every fit of the call, not of the one reported.
+        std::ostringstream whole;
+        whole.imbue(std::locale::classic());
+        whole << result.elapsed_ms;
+        report.elapsed_ms = std::numeric_limits<double>::quiet_NaN();
+        report.extra.emplace_back("x-edi.scan_elapsed_ms", whole.str());
+    } else {
+        report.elapsed_ms = outcome.elapsed_ms;
+    }
+    if (!outcome.values_of.empty()) {  // a parametric series: one fit of all its datasets, one dataset's values
+        report.extra.emplace_back("x-edi.series_free", std::to_string(outcome.n_free));
+        report.extra.emplace_back("x-edi.values_of", outcome.values_of);
+    }
+    if (!outcome.status_before_save.empty())
+        report.extra.emplace_back("x-edi.status_before_save", outcome.status_before_save);
     for (const IterationRecord& record : outcome.iterations_history) {
         report.history.push_back(to_engine(record));
     }
@@ -559,7 +576,6 @@ std::string machine_report(const Project& /*project*/, const FitResultBase& resu
     }
     // edi's own key: how many parameter pairs the fit's correlations hold (analysis.edi's
     // `_fit_parameter_correlation` rows).
-    if (!outcome.where.empty()) report.extra.emplace_back("x-edi.where", outcome.where);
     report.extra.emplace_back("x-edi.correlations", std::to_string(outcome.correlations.size()));
     return crysta::format_fit_report(report, to_engine(verbosity));
 }
@@ -1044,7 +1060,7 @@ std::string summary_line(const FitResultBase& outcome, const std::string& varian
     const char* ended = outcome.converged                            ? "converged"
                         : outcome.status == FitStatus::NOT_PHYSICAL ? "not physical (negative surface roughness factor)"
                                                                      : "not converged";
-    out << "  done · " << ended << " · "
+    out << "  done · " << ended << (outcome.where.empty() ? "" : " in '" + outcome.where + "'") << " · "
         << outcome.iterations << " iters · " << shown("fit_result.reduced_chi_square", outcome.reduced_chi_square)
         << " · " << shown("fit_result.prof_wr_factor", outcome.rwp) << " · "
         << fixed(outcome.elapsed_ms / 1000.0, 2) << " s\n";

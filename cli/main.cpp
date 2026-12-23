@@ -346,7 +346,19 @@ void fit(const std::string& source, const std::string& output, bool dry,
     const auto result = [&] {
         try {
             auto fitted = run();
-            if (!dry) edi::save_project_as(project, project.path);
+            if (!dry) {
+                edi::save_project_as(project, project.path);
+                // The values the file rounds can make a roughness factor negative, so such a project is calculated
+                // from them once more; the file and the report then tell the same ending.
+                const bool rough =
+                    std::any_of(project.experiments.begin(), project.experiments.end(), [](const auto& item) {
+                        return item->surface_roughness.type.value_or("none") != "none";
+                    });
+                if (rough && !scan) {
+                    edi::adopt_saved_project(project, project.path);
+                    (void)edi::take_saved_outcome(project, fitted);
+                }
+            }
             return fitted;
         } catch (...) {
             if (!stage.empty()) {

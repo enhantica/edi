@@ -9107,6 +9107,19 @@ namespace {
 // needed, and stamp the loader-grade identity with crysta's own exported stamp. crysta::Project
 // cannot move, so it is lent rather than returned. `settle` makes a last change before the calculation, which a
 // later one would make stale.
+// What the calculation behind the project's results warned of; none when its results are not of this session.
+std::optional<std::vector<std::string>> calculation_warned(const Project& model) {
+    std::optional<std::vector<std::string>> out;
+    for (const auto& experiment : model.experiments) {
+        if (!experiment->computed_source) continue;
+        if (!out) out.emplace();
+        if (!experiment->data) continue;
+        const std::vector<std::string>& own = experiment->data->warnings;
+        out->insert(out->end(), own.begin(), own.end());
+    }
+    return out;
+}
+
 void with_saved_project(const Project& model, const std::function<void(crysta::Project&)>& use,
                         const std::string* source = nullptr,
                         const std::function<void(crysta::Project&)>& settle = {}) {
@@ -9192,6 +9205,7 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
         to.stopping_rule = from.stopping_rule;
         to.stopping_value = from.stopping_value;
         to.last_shift_su = from.last_shift_su;
+        to.fitted_here = from.fitted_here;
         // A scan's per-file pairs are held with no result, so they cross whether or not one is held.
         std::vector<crysta::FitParameterCorrelation> rows;
         rows.reserve(from.correlations.size());
@@ -9314,6 +9328,7 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
         // A save writes edi's points: the engine calculates with due estimates deferred, so a bank whose estimate is
         // due calculates with its own points, and its columns are written when edi's calculation of it is current; it
         // stays due, and the next calculation estimates it (ADR-0040).
+        const crysta::KnownWarnings known(calculation_warned(model));
         try {
             crysta::calculate_project(cproject, crysta::DueEstimates::Defer);
         } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) — saved uncomputed
@@ -9349,11 +9364,16 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
 
 }  // namespace
 
+std::shared_ptr<void> hold_known_warnings(const Project& project) {
+    return std::make_shared<crysta::KnownWarnings>(calculation_warned(project));
+}
+
 void refresh_agreement_records(Project& project) {
     if (!project.fit_result.held()) {
         return;
     }
     with_saved_project(project, [&project](crysta::Project& engine) {
+        const crysta::KnownWarnings known(calculation_warned(project));
         try {
             crysta::calculate_project(engine, crysta::DueEstimates::Defer);
         } catch (const std::invalid_argument&) {
@@ -9386,6 +9406,12 @@ void refresh_agreement_records(Project& project) {
         }
         FitResultRecord& result = project.fit_result;
         const crysta::FitResultRecord& fitted = engine.fit_result;
+        // How it ended too: the rounded values can make a painted reflection's roughness factor negative.
+        result.success = fitted.success.get();
+        result.message = fitted.message.get();
+        result.exit_reason = fitted.exit_reason.get();
+        result.stopping_rule = fitted.stopping_rule.get();
+        result.stopping_value = fitted.stopping_value.get();
         result.prof_wr_factor = fitted.prof_wr_factor.get();
         result.prof_r_factor = fitted.prof_r_factor.get();
         result.prof_wr_expected = fitted.prof_wr_expected.get();
@@ -9600,17 +9626,17 @@ std::string cif_report_text(const Project& model) {
 
 std::string cif_structure_text(const Project& model, std::size_t index) {
     // The file has no place for the fit's outcome, so values of a fit that describes no specimen are refused: the held
-    // fit's, and those shown now, which may be a scan's dataset. A scan's own record is of one dataset, not of these.
+    // fit's, a shown scan dataset's, whose values carry their outcome, and those calculated now. A scan's own record is
+    // of one dataset, not of these.
     const std::string& name = model.structures[index]->name.value();
-    bool negative =
-        model.fit_result.exit_reason == "not_physical" && !is_scan_fitting_mode(effective_fitting_mode(model));
-    for (const auto& experiment : model.experiments) {
+    const bool negative = std::any_of(model.experiments.begin(), model.experiments.end(), [&](const auto& experiment) {
         const auto& links = experiment->linked_structures;
-        negative = negative || (experiment->data && experiment->data->negative_roughness &&
-                                std::any_of(links.begin(), links.end(), [&](const auto& link) {
-                                    return link->enabled.get() && link->structure_id.value() == name;
-                                }));
-    }
+        const bool linked = std::any_of(links.begin(), links.end(), [&](const auto& link) {
+            return link->enabled.get() && links_structure(*experiment, *link, name);
+        });
+        return linked &&
+               ((experiment->data && experiment->data->negative_roughness) || fit_not_physical(model, *experiment));
+    });
     if (negative)
         throw std::invalid_argument(
             "The structure's values are not physical: their fit has a negative surface roughness factor. "
@@ -14043,6 +14069,7 @@ void Project::publish_calculation(DueEstimates due) {
         columns.component_order = shared_column(computed.component_order);
         columns.residual = shared_column(crysta::residual(engine.experiments[index]));
         columns.negative_roughness = computed.negative_roughness;
+        columns.warnings = computed.warnings;
         data.push_back(std::move(columns));
 
         const crysta::ComputedRefln& refln = units.refln();
@@ -14087,6 +14114,7 @@ void Project::publish_calculation(DueEstimates due) {
         target.component_intensities_nuclear = std::move(data[index].component_intensities_nuclear);
         target.component_order = std::move(data[index].component_order);
         target.negative_roughness = data[index].negative_roughness;
+        target.warnings = std::move(data[index].warnings);
         target.residual = std::move(data[index].residual);
         bank.refln = std::move(reflections[index]);
         bank.computed_source = std::move(sources[index]);
@@ -14391,6 +14419,7 @@ CalculationResult stage_computed(const Project& calculated, WorkStamps stamps, s
             columns.component_intensities_nuclear = computed.component_intensities_nuclear;
             columns.component_order = computed.component_order;
             columns.negative_roughness = computed.negative_roughness;
+            columns.warnings = computed.warnings;
             columns.residual = computed.residual;
         }
         result.data.push_back(std::move(columns));
@@ -14541,6 +14570,7 @@ PublishOutcome publish(Project& live, CalculationResult&& result) {
         target.component_intensities_nuclear = std::move(result.data[index].component_intensities_nuclear);
         target.component_order = std::move(result.data[index].component_order);
         target.negative_roughness = result.data[index].negative_roughness;
+        target.warnings = std::move(result.data[index].warnings);
         target.residual = std::move(result.data[index].residual);
         bank.refln = std::move(result.refln[index]);
         bank.computed_source = std::move(sources[index]);
@@ -15116,6 +15146,30 @@ std::optional<PublishedAgreement> published_agreement(const Project& project, co
     return PublishedAgreement{quality.pooled.rwp, quality.pooled.chi_square, quality.pooled.n_points};
 }
 
+// A scan's record: how it ended and which dataset decided that. It lies beside the start values, which no scan fits, so
+// a dataset's numbers stay in its row; a parametric series is one fit and has its own.
+void record_scan_result(FitResultRecord& record, const crysta::FitResultBase& fit, std::size_t considered,
+                        double elapsed_ms) {
+    edi::FitResultBase ended;
+    take_outcome(ended, fit);
+    record.result_kind = "deterministic";
+    record_outcome(record, ended);
+    if (!fit.series) return;
+    const std::size_t points = fit.series->n_observed;
+    const std::size_t free = fit.series->n_free;
+    record.iterations = fit.iterations;
+    record.fitting_time = elapsed_ms / 1000.0;
+    record.reduced_chi_square = finite_factor(fit.reduced_chi_square);
+    record.objective_name = "chi_square";
+    record.objective_value = finite_factor(fit.series->chi_square);
+    record.n_data_points = static_cast<int>(points);
+    record.n_parameters = static_cast<int>(considered);
+    record.n_free_parameters = static_cast<int>(free);
+    record.degrees_of_freedom = points > free ? static_cast<int>(points - free) : 0;
+    record.covariance_available = !fit.uncertainty.empty();
+    record.descent = fit.descent;
+}
+
 void record_fit_result(Project& project, FitResultBase& outcome, std::size_t considered,
                        const std::vector<FitParameterCorrelation>& correlations, const crysta::FitQuality& quality) {
     // The fit's Rwp and chi-square describe the calculation it publishes, the one the user sees; the
@@ -15181,6 +15235,7 @@ void record_fit_result(Project& project, FitResultBase& outcome, std::size_t con
         record.background_function = *background;
     }
     record.descent = outcome.descent;  // review-1 F3: the descent that produced it
+    record.fitted_here = true;
     const std::size_t pooled = quality.pooled.n_points;
     record.prof_r_factor = factor_over(pooled, quality.pooled.rp);
     record.prof_wr_expected = factor_over(pooled, quality.pooled.rexp);
@@ -15238,6 +15293,43 @@ void record_fit_result(Project& project, FitResultBase& outcome, std::size_t con
 }
 
 }  // namespace
+
+bool links_structure(const ExperimentBase& experiment, const LinkedStructure& link, const std::string& id) {
+    const std::string& named = link.structure_id.value();
+    return named == id || (named.empty() && experiment.linked_structures.size() == 1);
+}
+
+bool fit_not_physical(const Project& project, const ExperimentBase& experiment) {
+    if (project.shown_not_physical) return true;
+    const FitResultRecord& record = project.fit_result;
+    if (record.exit_reason != "not_physical" || is_scan_fitting_mode(effective_fitting_mode(project))) return false;
+    if (project.fitting_mode != "independent" || project.experiments.size() < 2) return true;
+    // Each experiment fitted alone: the message names every one and how it ended.
+    return ("; " + record.message).find("; " + experiment.name.value() + ": not_physical") != std::string::npos ||
+           record.message.find("(" + experiment.name.value() + ")") != std::string::npos;
+}
+
+bool take_saved_outcome(const Project& project, FitResultBase& outcome) {
+    const FitResultRecord& record = project.fit_result;
+    if (record.exit_reason != "not_physical" || outcome.status == FitStatus::NOT_PHYSICAL || outcome.scan_outcome ||
+        is_scan_fitting_mode(effective_fitting_mode(project)))
+        return false;
+    FitResultRecord before;
+    record_outcome(before, outcome);
+    crysta::FitOutcome ended;
+    ended.mark_not_physical();
+    outcome.status_before_save = before.exit_reason;
+    outcome.status = FitStatus::NOT_PHYSICAL;
+    outcome.converged = false;
+    outcome.stopping_rule = ended.stopping_rule;
+    outcome.stopping_value = ended.stopping_value;
+    for (const auto& experiment : project.experiments) {
+        if (project.experiments.size() < 2 || !experiment->data || !experiment->data->negative_roughness) continue;
+        outcome.where = experiment->name.value();
+        break;
+    }
+    return true;
+}
 
 void record_outcome(FitResultRecord& record, const FitOutcome& outcome) {
     record.success = outcome.status == FitStatus::DONE;
@@ -15782,7 +15874,7 @@ FitResultBase Project::fit_parametric(const IterationCallback& on_iteration,
             out.points.reserve(iterate.points.size());
             for (const crysta::ParametricIterate::Point& point : iterate.points) {
                 ParametricIterate::IteratePoint copy{point.name,        {},          point.grid, point.calculated,
-                                                     point.experiments, point.offsets};
+                                                     point.experiments, point.offsets, point.negative_roughness};
                 for (std::size_t i = 0; i < point.parameters.size() && i < point.values.size(); ++i) {
                     if (!point.parameters[i].empty()) copy.values[point.parameters[i]] = point.values[i];
                 }
@@ -16002,7 +16094,9 @@ PatternSource fitted_scan_pattern(const Project& model, const crysta::Project& f
     if (!source.current) {
         return source;
     }
-    source.calc = shared(view.data.intensity_calc);
+    // Each structure's curve and the mark, which crysta's snapshot leaves out, from the fit's own computed columns.
+    const crysta::ComputedData& computed = engine.computed().data();
+    source.calc = {shared(view.data.intensity_calc), computed.negative_roughness};
     source.bkg = shared(view.data.intensity_bkg);
     source.resid = shared(view.data.residual);
     std::vector<std::string> names;
@@ -16014,16 +16108,14 @@ PatternSource fitted_scan_pattern(const Project& model, const crysta::Project& f
                                       view.refln.index_h.values(), view.refln.index_k.values(),
                                       view.refln.index_l.values(), names, view.refln.f_squared_calc.values(),
                                       view.refln.f_m_perp_squared_calc.values());
-    // Each structure's curve, which crysta's snapshot leaves out, from the fit's own computed columns.
-    const crysta::ComputedData& computed = engine.computed().data();
-    source.negative_roughness = computed.negative_roughness;
     source.components = structure_components(computed.component_order.values(), computed.component_intensities_net.values(),
                                              view.data.axis.size(), names, computed.component_intensities_magnetic.values(),
                                              computed.component_intensities_nuclear.values());
     mark_undivided_magnetic(source, model);
     source.contributions = pattern_contributions(
         model, experiment, computed.component_order.values(), computed.component_intensities_net.values(),
-        computed.component_intensities_magnetic.values(), computed.component_intensities_nuclear.values(), source.calc,
+        computed.component_intensities_magnetic.values(), computed.component_intensities_nuclear.values(),
+        source.calc.samples(),
         source.bkg);
     return source;
 }
@@ -16479,7 +16571,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // its iterations are the row's. Whether this call solved anything is its own completed
         // files, not the terminal record: fitting time is real when any file was fitted, none
         // otherwise (reading the CSV is not fitting time).
-        const bool recovered = std::isnan(result.rwp);
+        const bool recovered = result.kept;
         const bool solved = *completed_files > 0 || !recovered;
         FitResultBase outcome;
         // The scan mode that ran (sequential, independent or joint), as crysta's own record names it.
@@ -16500,10 +16592,11 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         outcome.multistart_survivor = result.multistart_survivor;
         outcome.fast_descent = result.fast_descent;
         outcome.elapsed_ms = solved ? elapsed_ms : 0.0;
+        outcome.history_unavailable = recovered && !result.series;
         if (result.scan_outcome) {
             FitResultBase judged = scan_fit(*result.scan_outcome, outcome.mode);
             judged.elapsed_ms = outcome.elapsed_ms;
-            if (judged.where == result.where) {  // the last dataset's: its iterations are known
+            if (judged.where == result.where && !result.scan_outcome->kept) {  // the last dataset's, fitted now
                 judged.iterations_history = outcome.iterations_history;
                 judged.iterations = outcome.iterations;
                 judged.history_unavailable = outcome.history_unavailable;
@@ -16550,54 +16643,16 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // results.csv is the resume point. A scan fit never writes the template: the model keeps its
         // values and the results are in the results files, which a shown dataset reads.
         if (!result.cancelled) {
-            // A scan that failed is always recorded; one that succeeded only when this call fitted its template file:
-            // otherwise there is nothing to record, and an earlier fit's result would be stale.
+            clear_fit_result(*this);  // an earlier fit's, each experiment's and phase's factors included
             if (result.series) {
-                // A parametric series is one fit: its points, free parameters and reduced chi-square are the
-                // series'; the agreement factors are its template file's when that was fitted.
-                FitResultBase recorded = outcome;
-                recorded.n_points_fitted = result.series->n_observed;
-                recorded.n_free = result.series->n_free;
-                recorded.reduced_chi_square = result.reduced_chi_square;
-                crysta::FitQuality quality;
-                if (result.scan_quality) {
-                    quality = *result.scan_quality;
-                    recorded.rwp = quality.pooled.rwp;
-                } else {
-                    constexpr double unknown = std::numeric_limits<double>::quiet_NaN();
-                    quality.pooled.rp = quality.pooled.rwp = quality.pooled.rexp = unknown;
-                    quality.pooled.chi_square = quality.pooled.crp = quality.pooled.cwrp = unknown;
-                    recorded.rwp = unknown;
-                }
-                record_fit_result(*this, recorded, cproject.collect_parameters().size(), {}, quality);
-                // The result the caller receives is the series' too: its counts and statistics, not the last file's.
-                outcome.n_points_fitted = recorded.n_points_fitted;
-                outcome.n_free = recorded.n_free;
-                outcome.reduced_chi_square = recorded.reduced_chi_square;
-                outcome.rwp = recorded.rwp;
-            } else if (const crysta::FitResultBase* const one = crysta::recorded_scan_fit(result)) {
-                // The record is one of the scan's fits, whole: the one that failed, else the template file's.
-                FitResultBase recorded = scan_fit(*one, outcome.mode);
-                recorded.elapsed_ms = outcome.elapsed_ms;
-                recorded.uncertainty = one->uncertainty;  // whether the fit has a covariance
-                crysta::FitQuality quality;
-                if (one->scan_quality) {
-                    quality = *one->scan_quality;
-                    recorded.rwp = quality.pooled.rwp;
-                    const std::size_t n_free = fitted_columns(recorded);
-                    recorded.reduced_chi_square =
-                        quality.pooled.n_points > n_free
-                            ? quality.pooled.chi_square / static_cast<double>(quality.pooled.n_points - n_free)
-                            : 0.0;
-                } else {  // a dataset of an earlier run: of the factors only Rwp is read from its row
-                    constexpr double unknown = std::numeric_limits<double>::quiet_NaN();
-                    quality.pooled.rwp = one->rwp;
-                    quality.pooled.rp = quality.pooled.rexp = unknown;
-                    quality.pooled.chi_square = quality.pooled.crp = quality.pooled.cwrp = unknown;
-                }
-                record_fit_result(*this, recorded, cproject.collect_parameters().size(), {}, quality);
-            } else {
-                clear_fit_result(*this);
+                // The result the caller receives is the series': its counts, not one dataset's, and no R factor.
+                outcome.n_points_fitted = result.series->n_observed;
+                outcome.n_free = result.series->n_free;
+                outcome.values_of = result.series->values_of;
+                outcome.rwp = std::numeric_limits<double>::quiet_NaN();
+            }
+            if (const crysta::FitResultBase* const one = crysta::recorded_scan_fit(result)) {
+                record_scan_result(fit_result, *one, cproject.collect_parameters().size(), outcome.elapsed_ms);
             }
             settle_scan_results(fit_result, *scan, effective_scan_template_file(*this));
         } else if (*completed_files > 0) {
