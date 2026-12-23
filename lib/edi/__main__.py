@@ -534,6 +534,10 @@ def run_fit(args: argparse.Namespace) -> int:
     sys.stdout.flush()
     if code == _EXIT_CANCELLED:
         print(_resume_hint(project, dry=args.dry, output=kept), file=sys.stderr)
+    table_kept = getattr(args, 'table_kept', '')
+    if table_kept:
+        print(f'edi fit: the fit was saved, but {table_kept}', file=sys.stderr)
+        return 1
     return code
 
 
@@ -570,6 +574,9 @@ def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, e
                 stack.enter_context(tempfile.TemporaryDirectory(prefix='edi-dry-'))
             )
         verbosity = _VERBOSITY[args.verbosity]
+        # Asked before the solve, so that no long fit ends beside a table that cannot be replaced.
+        if not args.dry:
+            project._require_replaceable_results()
         # The fit's results files are written once the project is saved: a refused save changes
         # no file.
         record = stack.enter_context(_native._HeldFitRecord())
@@ -588,7 +595,9 @@ def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, e
                 where = args.output if args.staged is not None else project.location
                 print(f"Saving project to '{where}'")
             project._save_fitted(outcome)
-            record.write(outcome)
+            args.table_kept = outcome._results_problem
+            if not args.table_kept:
+                record.write(outcome)
 
         with _CancelOnSigint():
             held = _HELD.set(terminal)

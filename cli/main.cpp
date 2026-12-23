@@ -156,7 +156,8 @@ std::filesystem::path private_folder(const std::filesystem::path& output, std::v
     throw std::runtime_error("cannot make a private folder beside " + output.string());
 }
 
-void fit(const std::string& source, const std::string& output, bool dry,
+// Returns the exit status: 1 when the fit was saved but the results table of the fit before is still there.
+int fit(const std::string& source, const std::string& output, bool dry,
          edi::VerbosityEnum verbosity, bool machine) {
     auto project = edi::load_project(source, [](const std::string& warning) {
         std::cerr << "edi fit: " << warning << '\n';
@@ -346,12 +347,15 @@ void fit(const std::string& source, const std::string& output, bool dry,
     };
     const auto result = [&] {
         try {
+            // Asked before the solve, so that no long fit ends beside a table that cannot be replaced.
+            if (!dry) edi::require_replaceable_results(project);
             // The fit's results files are written once the project is saved, so a refused save changes no file.
             edi::detail::FitRecordLater record_later;
             auto fitted = run();
             // Saved before it is reported: the values the files round can change how the fit ended.
             if (!dry) edi::save_fitted_project(project, fitted);
-            if (const auto write_record = record_later.take()) write_record(fitted);
+            if (const auto write_record = record_later.take(); write_record && fitted.results_problem.empty())
+                write_record(fitted);
             return fitted;
         } catch (...) {
             if (!stage.empty()) {
@@ -393,6 +397,10 @@ void fit(const std::string& source, const std::string& output, bool dry,
             std::cout << edi::parameter_table(result, &project);
         }
     }
+    if (result.results_problem.empty()) return 0;
+    std::cout << std::flush;
+    std::cerr << "edi fit: the fit was saved, but " << result.results_problem << '\n';
+    return 1;
 }
 
 }  // namespace
@@ -667,7 +675,7 @@ int main(int argc, char** argv) {
         edi::set_engine_threads(threads);
         edi::set_scan_workers(parallel_fits);
         if (cores) edi::set_cores_for_fitting(*cores);
-        fit(source, output, dry, verbosity, machine);
+        return fit(source, output, dry, verbosity, machine);
     } catch (const std::exception& error) {
         std::cerr << "edi fit: " << error.what() << '\n';
         if (machine) std::cout << edi::error_report(verbosity);
