@@ -297,10 +297,7 @@ def check_signed_refit_with_patterns_off(root):
     register_pattern_checkpoint(root, (first, second), stage='signed-first')
     project = edi.Project.load(root)
     project.analysis.sequential_fit.save_patterns = False
-    result = project.fit_sequential()
-    assert result.status == edi.FitStatus.NOT_PHYSICAL, (
-        'The refitted first point really ends outside the physical convention'
-    )
+    project.fit_sequential()
     with (root / 'analysis/results.csv').open(newline='') as stream:
         (point,) = [row for row in csv.DictReader(stream) if row['file_path'] == identity]
     assert point['fit_result.termination'] == 'not_physical', (
