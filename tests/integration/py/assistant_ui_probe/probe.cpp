@@ -1281,7 +1281,7 @@ int main(int argc,char** argv) {
                 for(const auto& term:bank->background_terms) terms.push_back(Object{
                     {"id",QString::fromStdString(term->id.value())},{"order",term->order.get()},
                     {"coefficient",term->coef.value.get()},{"free",term->coef.free.get()},
-                    {"uncertainty",term->coef.uncertainty.get()?QJsonValue(*term->coef.uncertainty.get()):QJsonValue()}});
+                    {"uncertainty",term->coef.uncertainty.get().is_known()?QJsonValue(*term->coef.uncertainty.get().number()):QJsonValue()}});
                 row["term_rows"]=terms;
                 row["input_first"]=input_rows;backgrounds[backgrounds.size()-1]=row;
             }
@@ -2184,7 +2184,7 @@ int main(int argc,char** argv) {
                     for(const auto& entry:edi::parameter_entries(source)) {
                         const auto& item=*entry.parameter;const auto uncertainty=item.uncertainty.get();
                         rows.append(Object{{"path",QString::fromStdString(entry.path)},{"value",item.value.get()},
-                            {"uncertainty",uncertainty?QJsonValue(*uncertainty):QJsonValue()},
+                            {"uncertainty",uncertainty.is_known()?QJsonValue(*uncertainty.number()):QJsonValue()},
                             {"free",item.free.get()},{"dependence",static_cast<int>(item.dependence)}});
                     }
                     return rows;
