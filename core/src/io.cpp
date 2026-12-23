@@ -1773,6 +1773,50 @@ void read_structure_view(const Block& block, Structure& structure, const std::st
     structure.view = std::move(view);
 }
 
+void read_aniso_rows(const Block& block, Structure& structure, const std::string& where) {
+    // The anisotropic sites' tensors, one row per anisotropic site.
+    // The category's columns share the id tag's category prefix.
+    const std::string aniso_id = "_atom_site_aniso.id";
+    const std::string aniso_category = aniso_id.substr(0, aniso_id.rfind('.') + 1);
+    if (const Loop* aniso = block.tensor_loop(
+            [&aniso_category](const std::string& tag) { return tag.starts_with(aniso_category); }, aniso_id,
+            where)) {
+        const ParameterSpec* const specs[6] = {
+            &spec::atom_site_aniso_adp_11, &spec::atom_site_aniso_adp_22,
+            &spec::atom_site_aniso_adp_33, &spec::atom_site_aniso_adp_12,
+            &spec::atom_site_aniso_adp_13, &spec::atom_site_aniso_adp_23};
+        for (const auto& row : aniso->rows) {
+            AtomSiteAniso tensor;
+            tensor.id = loop_cell(*aniso, row, "_atom_site_aniso.id", where);
+            const std::vector<Parameter*> components = tensor.parameters();
+            for (std::size_t k = 0; k < 6; ++k) {
+                read_into(*components[k],
+                          parse_parameter(loop_cell(*aniso, row, specs[k]->edi_names[0], where),
+                                          where),
+                          where);
+            }
+            structure.atom_site_aniso.push_back(tensor);
+        }
+    }
+    for (const auto& tensor : structure.atom_site_aniso) {
+        const AtomSite* site = nullptr;
+        for (const auto& candidate : structure.atom_sites) {
+            if (candidate->id.value() == tensor->id.value()) {
+                site = candidate.get();
+            }
+        }
+        if (site == nullptr) {
+            fail_domain(where, "orphan-aniso-row",
+                        "_atom_site_aniso row '" + tensor->id.value() + "' names no atom site");
+        }
+        if (!is_anisotropic_adp_type(site->adp_type.value())) {
+            fail_domain(where, "aniso-row-of-isotropic-site",
+                        "site '" + site->id.value() + "' has an _atom_site_aniso row but the "
+                        "isotropic type '" + site->adp_type.value() + "'");
+        }
+    }
+}
+
 Structure structure_from_block(const Block& block, const std::string& where,
                                const WarningSink& on_warning = {}, const StructureTextEdit* edit = nullptr) {
     require_edi_schema(block, where);
@@ -1927,47 +1971,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
         structure.atom_sites.push_back(site);
     }
 
-    // The anisotropic sites' tensors, one row per anisotropic site.
-    // The category's columns share the id tag's category prefix.
-    const std::string aniso_id = "_atom_site_aniso.id";
-    const std::string aniso_category = aniso_id.substr(0, aniso_id.rfind('.') + 1);
-    if (const Loop* aniso = block.tensor_loop(
-            [&aniso_category](const std::string& tag) { return tag.starts_with(aniso_category); }, aniso_id,
-            where)) {
-        const ParameterSpec* const specs[6] = {
-            &spec::atom_site_aniso_adp_11, &spec::atom_site_aniso_adp_22,
-            &spec::atom_site_aniso_adp_33, &spec::atom_site_aniso_adp_12,
-            &spec::atom_site_aniso_adp_13, &spec::atom_site_aniso_adp_23};
-        for (const auto& row : aniso->rows) {
-            AtomSiteAniso tensor;
-            tensor.id = loop_cell(*aniso, row, "_atom_site_aniso.id", where);
-            const std::vector<Parameter*> components = tensor.parameters();
-            for (std::size_t k = 0; k < 6; ++k) {
-                read_into(*components[k],
-                          parse_parameter(loop_cell(*aniso, row, specs[k]->edi_names[0], where),
-                                          where),
-                          where);
-            }
-            structure.atom_site_aniso.push_back(tensor);
-        }
-    }
-    for (const auto& tensor : structure.atom_site_aniso) {
-        const AtomSite* site = nullptr;
-        for (const auto& candidate : structure.atom_sites) {
-            if (candidate->id.value() == tensor->id.value()) {
-                site = candidate.get();
-            }
-        }
-        if (site == nullptr) {
-            fail_domain(where, "orphan-aniso-row",
-                        "_atom_site_aniso row '" + tensor->id.value() + "' names no atom site");
-        }
-        if (!is_anisotropic_adp_type(site->adp_type.value())) {
-            fail_domain(where, "aniso-row-of-isotropic-site",
-                        "site '" + site->id.value() + "' has an _atom_site_aniso row but the "
-                        "isotropic type '" + site->adp_type.value() + "'");
-        }
-    }
+    read_aniso_rows(block, structure, where);
     read_magnetic(block, structure, where, type_case);
     // A Magnetic structure is written without `_space_group` (edi ADR-0078): its family table setting is found again
     // from its operators, else its symmetry comes from them alone. Older files also declare `_space_group`: when a
