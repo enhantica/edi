@@ -788,6 +788,24 @@ bool ReportViewModel::recordWrittenFiles(const std::vector<edi::ReportFile>& row
     return true;
 }
 
+namespace {
+
+// One format downloads as its file, several as <project name>-reports.zip holding reports/<name>.<ext>, as the
+// project save hands the browser a zip. The files also stay in the in-browser reports/.
+void downloadReports(const QList<QPair<QString, QByteArray>>& downloads, const QString& base) {
+    if (WebFiles::available() && downloads.size() == 1) {
+        WebFiles::download(downloads.front().second, downloads.front().first);
+    } else if (WebFiles::available() && downloads.size() > 1) {
+        QList<QPair<QString, QByteArray>> entries;
+        for (const auto& [name, bytes] : downloads) {
+            entries.append({QStringLiteral("reports/") + name, bytes});
+        }
+        WebFiles::download(WebFiles::packFiles(entries), base + QStringLiteral("-reports.zip"));
+    }
+}
+
+}  // namespace
+
 void ReportViewModel::saveReport(const QString& fontFamily) {
     const ProjectViewModel::PublicationScope publication(project_);
     if (const auto refusal = project_.criticalEditRefusal(); !refusal.isEmpty()) { emit saveFailed(refusal); return; }
@@ -837,17 +855,7 @@ void ReportViewModel::saveReport(const QString& fontFamily) {
     bool failed = !writeTickedFormats(images, fontFamily, write);
     // The rows, in reports/report.edi alone; the project's other files are left as they are.
     if (!rows.empty() && !recordWrittenFiles(rows, reports)) failed = true;
-    // One format downloads as its file, several as <project name>-reports.zip holding reports/<name>.<ext>, as the
-    // project save hands the browser a zip (the owner, 2026-10-14). The files also stay in the in-browser reports/.
-    if (WebFiles::available() && downloads.size() == 1) {
-        WebFiles::download(downloads.front().second, downloads.front().first);
-    } else if (WebFiles::available() && downloads.size() > 1) {
-        QList<QPair<QString, QByteArray>> entries;
-        for (const auto& [name, bytes] : downloads) {
-            entries.append({QStringLiteral("reports/") + name, bytes});
-        }
-        WebFiles::download(WebFiles::packFiles(entries), base + QStringLiteral("-reports.zip"));
-    }
+    downloadReports(downloads, base);
     emit savedReportsChanged();
     if (!failed) {
         emit saved(written.join(QStringLiteral(", ")));
