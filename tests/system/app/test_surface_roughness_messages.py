@@ -13,6 +13,7 @@ import gemmi
 from tests.fixtures.surface_roughness.project import (
     PHYSICAL_REASON,
     check_refused_handoff,
+    coefficient,
     file_coefficient,
     remove_result_point,
     specimen,
@@ -111,6 +112,7 @@ def check_rounded_fit(rounded_saved):
 
 def test_desktop_reads_the_reopened_physical_scan_result(tmp_path):
     check_scan_templates_do_not_claim_project_fit(tmp_path / 'project-fit-then-scan')
+    check_dataset_fit_then_project_fit(tmp_path / 'fit-owner-handoff')
     scans = []
     for route in ('sequential', 'joint-series'):
         for signed_point in (1, 2):
@@ -127,6 +129,39 @@ def test_desktop_reads_the_reopened_physical_scan_result(tmp_path):
     )
     run_qt(driver, 'RoughnessNotice::test_read_opposite_scan_outcomes', tmp_path)
     check_selector_and_saved_series(tmp_path / 'recorded-fit-readers')
+
+
+def check_dataset_fit_then_project_fit(folder):
+    folder.mkdir()
+    source = folder / 'dataset-then-project'
+    specimen(source, 'mixed-outcome', route='sequential', alternate=0)
+    (folder / 'input.json').write_text(
+        json.dumps({'fitOwnerHandoff': source.as_uri()}), encoding='utf-8'
+    )
+    (folder / 'earlier.jsonl').touch()
+    run_notice_case(folder, 'test_save_single_dataset_fit')
+    (earlier,) = map(json.loads, (folder / 'earlier.jsonl').read_text().splitlines())
+    project = edi.Project.load(source)
+    project.analysis.fitting_mode = 'single'
+    coefficient(project).value = 0.8
+    fit = project.analysis.fit()
+    assert fit.status == edi.FitStatus.NOT_PHYSICAL, (
+        'The direct Python fit produces a clearly different physical outcome from the dataset fit'
+    )
+    project.save()
+    record = gemmi.cif.read_string(
+        'data_analysis\n' + (source / 'analysis/analysis.edi').read_text()
+    ).sole_block()
+    assert record.find_value('_fit_result.scope') == 'single', (
+        'The subsequent successful save records an ordinary project fit'
+    )
+    assert record.find_value('_fit_result.exit_reason') == 'not_physical', (
+        'The saved project carries the later failed outcome for the reopen check'
+    )
+    (folder / 'input.json').write_text(
+        json.dumps({'fitOwnerHandoff': source.as_uri(), 'earlier': earlier}), encoding='utf-8'
+    )
+    run_notice_case(folder, 'test_reopen_after_ordinary_fit')
 
 
 def check_scan_templates_do_not_claim_project_fit(folder):

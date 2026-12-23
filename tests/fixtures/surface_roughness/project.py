@@ -113,6 +113,7 @@ for folder in NOTE_WITNESSES:
 FIT_SPECIMENS.update({
     'independent': ('rounding-hides-line', 'joint', False),
     'joint': ('rounding-hides-line', 'joint', False),
+    'dataset-then-project': ('mixed-outcome', 'sequential', 0),
     'fit-then-declare-scan': ('rounding-hides-line', 'single', False),
     'refused-single': ('rounding-sign', 'single', False),
     'refused-joint': ('rounding-sign', 'joint', False),

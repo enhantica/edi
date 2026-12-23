@@ -133,6 +133,37 @@ TestCase {
         }
     }
 
+    function test_save_single_dataset_fit() {
+        open(inputs.fitOwnerHandoff);
+        const project = Session.project;
+        verify(project.scan, "The project has the two real scan datasets");
+        const index = Probe.rows(project.datasets).findIndex(row => row.name === "negative-02");
+        verify(index >= 0, "The second dataset is in the experiment selector");
+        project.currentExperimentIndex = index;
+        project.analysis.fittingMode = "single";
+        tryVerify(() => project.readyForEdit() && project.fit.available, 8000,
+                  "Single fit is ready on the selected dataset");
+        project.fit.start();
+        let dataset;
+        tryVerify(() => {
+            dataset = Probe.rows(project.datasets)[index];
+            return !project.fit.running && dataset.fitted && dataset.fitOutcome !== ""
+                   && dataset.fitOutcome !== "notPhysical";
+        }, 12000, "The selected dataset actually acquires its own physical fit outcome");
+        SaveOutcome.verifySave(this, Session, () => Session.save(), "Save writes the dataset fit");
+        verify(Probe.appendNotes(SettingsProof.childUrl(mailbox, "earlier.jsonl"),
+                                 JSON.stringify({name: dataset.name, outcome: dataset.fitOutcome}) + "\n"),
+               "The app records the exact earlier dataset outcome for the reopen check");
+    }
+
+    function test_reopen_after_ordinary_fit() {
+        open(inputs.fitOwnerHandoff);
+        const dataset = Probe.rows(Session.project.datasets).find(row => row.name === inputs.earlier.name);
+        verify(dataset, "The earlier dataset remains in the reopened experiment selector");
+        verify(dataset.fitOutcome === "" || dataset.fitOutcome === inputs.earlier.outcome,
+               "The earlier dataset cannot acquire the later ordinary project's physical failure");
+    }
+
     function test_scan_templates_ignore_project_fit() {
         for (const input of inputs.projectFitTemplates) {
             Session.closeProject();
