@@ -1365,6 +1365,38 @@ void PatternChartController::holdRange(bool fitted, double x_low, double x_high,
     }
 }
 
+// A y title as its coloured pieces, each series' word in its colour (the legend box being hidden by default);
+// the plain title when it has none.
+QString PatternChartController::styledTitle(const edi::AxisDescription& axis,
+                                             const std::vector<edi::SeriesStyle>& table) const {
+    const auto colour_of = [&](const std::string& key) { return style_colour(table, key, dark_); };
+    // A curve hidden by its legend entry leaves the title too, with the separator before it.
+    const auto hidden_style = [this](const std::string& style) {
+        return std::any_of(shown_.series.begin(), shown_.series.end(), [&](const edi::PatternSeries& series) {
+            return series.style == style && hiddenId(series.id);
+        });
+    };
+    if (axis.segments.empty()) {
+        return QString::fromStdString(axis.title).toHtmlEscaped();
+    }
+    QString text, separator;
+    for (const edi::TitleSegment& segment : axis.segments) {
+        const QString piece = QString::fromStdString(segment.text).toHtmlEscaped();
+        if (segment.style.empty()) {
+            separator = piece;
+            continue;
+        }
+        if (hidden_style(segment.style)) {
+            separator.clear();
+            continue;
+        }
+        text += (text.isEmpty() ? QString() : separator) + QStringLiteral("<font color=\"%1\">%2</font>")
+                                                               .arg(colour_of(segment.style).name(QColor::HexRgb), piece);
+        separator.clear();
+    }
+    return text;
+}
+
 void PatternChartController::refresh() {
     dirty_ = false;
     // The first drawing waits for the chart's layout: its axes, panes, legend and titles change the plot's size, and
@@ -1510,38 +1542,9 @@ void PatternChartController::refresh() {
     publish(d_available_, report_ != nullptr || (experiment_ && experiment_->patternSource().d_available),
             &PatternChartController::dAvailableChanged);
     publish(x_title_, QString::fromStdString(shown_.x.title), &PatternChartController::xTitleChanged);
-    // A y title as its coloured pieces, each series' word in its colour (the legend box being hidden by default);
-    // the plain title when it has none.
-    // A curve hidden by its legend entry leaves the title too, with the separator before it.
-    const auto hidden_style = [this](const std::string& style) {
-        return std::any_of(shown_.series.begin(), shown_.series.end(), [&](const edi::PatternSeries& series) {
-            return series.style == style && hiddenId(series.id);
-        });
-    };
-    const auto styled = [&colour_of, &hidden_style](const edi::AxisDescription& axis) {
-        if (axis.segments.empty()) {
-            return QString::fromStdString(axis.title).toHtmlEscaped();
-        }
-        QString text, separator;
-        for (const edi::TitleSegment& segment : axis.segments) {
-            const QString piece = QString::fromStdString(segment.text).toHtmlEscaped();
-            if (segment.style.empty()) {
-                separator = piece;
-                continue;
-            }
-            if (hidden_style(segment.style)) {
-                separator.clear();
-                continue;
-            }
-            text += (text.isEmpty() ? QString() : separator) + QStringLiteral("<font color=\"%1\">%2</font>")
-                                                                   .arg(colour_of(segment.style).name(QColor::HexRgb), piece);
-            separator.clear();
-        }
-        return text;
-    };
-    publish(y_title_, styled(shown_.y_main), &PatternChartController::yTitleChanged);
+    publish(y_title_, styledTitle(shown_.y_main, table), &PatternChartController::yTitleChanged);
     if (!pending || residual != nullptr)
-        publish(residual_title_, styled(shown_.y_residual), &PatternChartController::residualTitleChanged);
+        publish(residual_title_, styledTitle(shown_.y_residual, table), &PatternChartController::residualTitleChanged);
     // Each Bragg row's label at its left: the structure's name in its colour, at the row's centre.
     QList<BraggLabel> labels;
     for (const edi::BraggRowLabel& label : shown_.bragg_labels) {
