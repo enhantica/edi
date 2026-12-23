@@ -15,6 +15,7 @@ import warnings
 from pathlib import Path
 
 from tests.fixtures import experiment_blocks
+from tests.fixtures.loop_parameter_ids.historical_bytes import historical_fit_membership
 from tests.fixtures.metadata_transition import (
     latp_scan,
     scan_links,
@@ -30,6 +31,8 @@ from tests.fixtures.stop_defaults import example_inputs
 from tests.fixtures.table_display.metadata_bytes import record_spans, records
 
 ROOT = Path(__file__).resolve().parents[3]
+# The archived single-crystal input frees the linked scale and the domain radius.
+FITTED_START_SLOTS = frozenset({'experiment.structure.scale', 'experiment.domain_radius'})
 
 
 def staged(source, target, rule, *, link_data=False, hold_scan=True):
@@ -154,7 +157,7 @@ def saved_files(root, source, order_reference):
             yield path.relative_to(root).as_posix(), path.read_bytes()
 
 
-def fingerprints(root, *, order_reference=None, source=None):
+def fingerprints(root, *, order_reference=None, source=None, fitted_ids=frozenset()):
     result = {}
     for relative, raw in saved_files(root, source, order_reference):
         content = raw
@@ -172,7 +175,9 @@ def fingerprints(root, *, order_reference=None, source=None):
         if relative == 'analysis/analysis.edi':
             if order_reference is not None:
                 assert source is not None, 'Saved-byte stop-rule checks require the original input'
-                content = saved_analysis(content, source)
+                content = saved_analysis(
+                    historical_fit_membership(content, fitted_ids=fitted_ids), source
+                )
                 content = historical_fit_profile(content)
             content = re.sub(
                 rb'(?m)^(_fit_result.fitting_time[ \t]+)[^\r\n]+', rb'\1<CLOCK>', content
@@ -270,7 +275,12 @@ def fit_snapshot(api, source, scratch, rule, *, order_reference=None, observed=N
         message = 'The fitted dependent crystal radius must carry a propagated uncertainty'
         raise ValueError(message)
     project.save_as(scratch / 'saved')
-    return fingerprints(scratch / 'saved', order_reference=order_reference, source=source)
+    return fingerprints(
+        scratch / 'saved',
+        order_reference=order_reference,
+        source=source,
+        fitted_ids=FITTED_START_SLOTS,
+    )
 
 
 def historical_solver_record(data, observed):

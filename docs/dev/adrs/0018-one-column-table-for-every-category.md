@@ -73,8 +73,8 @@ objects keep no image.
 
 **The cell views.**
 
-`detail::Written<T>`, `detail::WrittenText` and `ItemKey` are cell views, and a `Parameter` is five of them:
-`value`, `uncertainty`, `free`, `start_value` and `start_uncertainty`.
+`detail::Written<T>`, `detail::WrittenText` and `ItemKey` are cell views, and a `Parameter` is six of them:
+`value`, `uncertainty`, `free`, `start_value`, `start_uncertainty` and `fitted`.
 
 - **A view of its column cell, with an image in place.** A view holds a read image of its value and the identity
   of its last write in place. While a table holds the view's row, each write also writes the view's column in that
@@ -131,8 +131,8 @@ assignment or one `modify`.
 - **By row.** The API hands out the item and parameter objects it handed out before. In a loop table they are
   views of the table's cells. A Python handle and the app's models reach a row as before.
 - **By column.** `collection.column(&Row::field)` is the typed value column of that field for every row, in row
-  order: one `crysta::Column<V>`, or a parameter's five (`value`, `uncertainty`, `free`, `start_value`,
-  `start_uncertainty`). It is read-only; a write goes through the row's cell. The measured columns (§6) and the
+  order: one `crysta::Column<V>`, or a parameter's six (`value`, `uncertainty`, `free`, `start_value`,
+  `start_uncertainty`, `fitted`). It is read-only; a write goes through the row's cell. The measured columns (§6) and the
   computed ones, which are crysta's published buffers behind `ComputedColumn<T>`, are read whole as before.
 
 ### 3. Row identity (point 03)

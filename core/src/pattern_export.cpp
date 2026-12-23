@@ -15,6 +15,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 
 #include "crysta/project_output.hpp"
@@ -25,6 +26,7 @@
 #include "edi/project_archive.hpp"
 #include "edi/safe_names.hpp"
 #include "edi/selectors.hpp"
+#include "edi/sharing.hpp"
 #include "edi/symmetry.hpp"
 
 namespace edi {
@@ -314,14 +316,16 @@ PatternOutput estimate_fit_patterns(const Project& scan, std::size_t datasets, s
 }
 
 std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const ScanResultIndex& index,
-                                                 const std::vector<std::string>& row,
-                                                 const std::vector<std::string>& start_row, bool start_known) {
+                                                 const std::vector<std::string>& row) {
     // Every parameter at the template's state, then the results row's value and uncertainty over it. The row was
     // checked as it was read: a cell that does not convert now refuses, never falling back to the template's value.
     std::vector<Edit::ScanValue> values;
     std::set<std::string> free;  // the parameters the fit refined: a `nan` s.u. of one of them is undefined
     for (const NamedSlot& slot : named_slots(const_cast<Project&>(scan))) {
-        values.push_back({slot.unique_name, slot.parameter->value.get(), slot.parameter->uncertainty.get(), std::nullopt});
+        values.push_back({slot.unique_name, slot.parameter->value.get(), slot.parameter->uncertainty.get(),
+                          std::nullopt});
+        // The template's undefined s.u. says something of the dataset its fit measured, and of no other.
+        if (std::optional<double>& su = values.back().uncertainty; su && std::isnan(*su)) su.reset();
         if (slot.parameter->free.get()) free.insert(slot.unique_name);
     }
     if (row.empty()) return values;
@@ -329,8 +333,20 @@ std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const Scan
     for (const ScanParameterColumns& parameter : index.parameters) columns.emplace(parameter.name, &parameter);
     std::map<std::string, std::size_t> inputs;
     for (const ScanFactorColumn& input : index.inputs) inputs.emplace(input.name, input.value);
+    std::map<std::string, std::size_t> starts;
+    for (const ScanFactorColumn& start : index.starts) starts.emplace(start.name, start.value);
     for (Edit::ScanValue& value : values) {
         const std::string column = scan_results_column(value.unique_name);
+        // What this dataset's fit started from, where crysta saved it with the row (a bank's own too); never inferred.
+        if (const auto start = starts.find(column);
+            start != starts.end() && start->second < row.size() && !row[start->second].empty()) {
+            double number = 0.0;
+            if (!parse_scan_number(row[start->second], number)) {
+                throw std::invalid_argument("analysis/results.csv: the row's 'start." + start->first +
+                                            "' cell is not a number");
+            }
+            value.start = number;
+        }
         const auto found = columns.find(column);
         if (found == columns.end()) {
             // A parameter the results do not record keeps the template's value; its s.u. belonged to an
@@ -356,15 +372,8 @@ std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const Scan
             throw std::invalid_argument("analysis/results.csv: the row's '" + found->second->name +
                                         "' cells are not numbers");
         }
-        // Where the dataset's fit started: its predecessor's written cell in a sequential scan, else the template's
-        // value. Start and Change read it (the owner, 2026-11-17).
-        double started = value.value;
-        if (!start_row.empty() && !parse_scan_number(start_row.at(found->second->value), started)) {
-            throw std::invalid_argument("analysis/results.csv: the starting row's '" + found->second->name +
-                                        "' cell is not a number");
-        }
-        if (start_known) value.start = started;
         value.value = number;
+        value.fitted = free.contains(value.unique_name);
         // "nan": the fit gave this parameter no s.u.; a free one's is undefined (NaN, as a single fit leaves it, so
         // the table marks it), a fixed one has none.
         if (uncertainty_cell == "nan") {
@@ -461,6 +470,7 @@ std::shared_ptr<const std::string> snapshot_results(const Project& scan) {
     return copy;
 }
 
+
 // The scan as the export reads it: its results from the copy.
 Project reading_snapshot(const Project& scan, const std::string& snapshot) {
     Project reads(scan);
@@ -483,52 +493,150 @@ ScanPatterns::ScanPatterns(const Project& scan, ScanDatasets listing)
     names_ = pattern_file_names(listing_.files, experiment_names(scan_, listing_));
 }
 
-bool ScanPatterns::fitted(std::size_t place) const {
-    // A refused fit's row holds no values.
-    return place < index_.rows.size() && index_.rows[place].offset >= 0 &&
-           std::isfinite(index_.rows[place].reduced_chi_square);
+bool ScanPatterns::fitted(std::size_t place) const { return scan_row_fitted(index_, place); }
+
+bool scan_row_fitted(const ScanResultIndex& index, std::size_t place) {
+    return place < index.rows.size() && index.rows[place].offset >= 0 &&
+           std::isfinite(index.rows[place].reduced_chi_square);
 }
 
-std::vector<std::string> ScanPatterns::csv(std::size_t place) const {
-    const std::string& file = listing_.files.at(place);
-    const bool fitted = this->fitted(place);
-    std::vector<std::string> row;
-    if (fitted) {
-        row = read_scan_row(scan_, index_.rows[place].offset);
-        if (scan_row_digest(row) != index_.rows[place].digest)
-            throw std::invalid_argument("analysis/results.csv changed while the patterns were saved");
-    }
-    Project shown(scan_);
-    std::vector<Edit::ScanValue> values = scan_dataset_values(scan_, index_, row);
-    Edit::ScanIntensities intensities = scan_point_intensities(scan_, fitted ? row.front() : std::string(), fitted);
-    const nexus::ServingScope pin(scan_.linked_series_file, scan_.linked_series_serving);
-    if (listing_.joint()) {
-        if (fitted) {
-            const auto own = series_point_values(scan_, file, series_point_check(rule_, listing_, index_, place));
-            for (Edit::ScanValue& value : values) {
-                if (const auto found = own.find(value.unique_name); found != own.end()) {
-                    value.value = found->second.value;
-                    value.uncertainty = found->second.uncertainty;
-                }
-            }
+void overlay_series_point(std::vector<Edit::ScanValue>& values, const Project& scan, const ScanDatasets& listing,
+                          int place, const SeriesPointCheck& own_check) {
+    if (!listing.joint() || place < 0 || place >= static_cast<int>(listing.files.size())) return;
+    const auto own = series_point_values(scan, listing.files[static_cast<std::size_t>(place)], own_check);
+    for (Edit::ScanValue& value : values) {
+        if (const auto found = own.find(value.unique_name); found != own.end()) {
+            value.value = found->second.value;
+            value.uncertainty = found->second.uncertainty;
+            value.fitted = true;
         }
-        const std::vector<std::string>& files = listing_.point_files.at(place);
+    }
+}
+
+namespace {
+// The pending starts that hold at point `shown`, by the unique name of every parameter they set. As the fit uses them
+// (crysta apply_point_starts): the point's own, by exact name, and in a Joint fit of the scan, where sharing is in
+// effect, a shared name's start at every point. A shared name's start sets each parameter that shares it.
+std::map<std::string, double> pending_starts_at(const Project& scan, const std::string& shown) {
+    std::map<std::string, double> pending;
+    const bool series_shared = fit_kind(scan) == "parametric";
+    std::set<std::string> shared;
+    for (const auto& row : scan.sequential_fit.shared) shared.insert(row->parameter_unique_name.value());
+    for (const auto& start : scan.sequential_fit.starts) {
+        const std::string& name = start->parameter_unique_name.value();
+        if (!(series_shared && shared.contains(name)) && start->point.value() != shown) continue;
+        pending[name] = start->value.get();
+        if (!shared.contains(name)) continue;
+        auto& project = const_cast<Project&>(scan);  // only read
+        const std::vector<NamedSlot> slots = named_slots(project);
+        const auto leader = std::ranges::find(slots, name, &NamedSlot::unique_name);
+        if (leader == slots.end()) continue;
+        const std::vector<Parameter*> group = shared_group(project, *leader->parameter);
+        for (const NamedSlot& slot : slots)
+            if (std::ranges::find(group, slot.parameter) != group.end()) pending[slot.unique_name] = start->value.get();
+    }
+    return pending;
+}
+}  // namespace
+
+namespace {
+// A value that is no stored fit's result: alone, without the s.u., Start or mark of the row it replaces.
+void show_alone(Edit::ScanValue& shown, double value) {
+    shown = {.unique_name = std::move(shown.unique_name), .value = value, .uncertainty = {}, .start = {}};
+}
+}  // namespace
+
+void overlay_live_values(std::vector<Edit::ScanValue>& values, const std::map<std::string, double>& live) {
+    for (Edit::ScanValue& each : values)
+        if (const auto found = live.find(scan_results_column(each.unique_name)); found != live.end())
+            show_alone(each, found->second);
+}
+
+void overlay_point_starts(std::vector<Edit::ScanValue>& values, const Project& scan,
+                          const std::vector<std::string>& files, int place) {
+    if (scan.sequential_fit.starts.empty() || place < 0 || place >= static_cast<int>(files.size())) return;
+    const std::map<std::string, double> pending = pending_starts_at(scan, files[static_cast<std::size_t>(place)]);
+    for (Edit::ScanValue& each : values)
+        if (const auto found = pending.find(each.unique_name); found != pending.end()) show_alone(each, found->second);
+}
+
+void show_template_alone(Project& shown) {
+    for (const NamedSlot& slot : named_slots(shown)) {
+        slot.parameter->start_value = std::nullopt;
+        slot.parameter->fitted = false;
+        if (const std::optional<double> su = slot.parameter->uncertainty.get(); su && std::isnan(*su))
+            slot.parameter->uncertainty = std::nullopt;
+    }
+    shown.fit_result.shown_fitted_names.clear();
+    shown.fit_result.shown_undefined_su_names.emplace();
+}
+
+void show_point_starts(Project& project, const std::string& point) {
+    const std::map<std::string, double> pending = pending_starts_at(project, point);
+    FitResultRecord& record = project.fit_result;
+    if (!record.shown_undefined_su_names) record.shown_undefined_su_names = record.undefined_su_names;
+    for (const NamedSlot& slot : named_slots(project)) {
+        if (!pending.contains(slot.unique_name)) continue;
+        slot.parameter->uncertainty = std::nullopt;
+        slot.parameter->start_value = std::nullopt;
+        slot.parameter->fitted = false;
+        std::erase(record.shown_fitted_names, slot.unique_name);
+        std::erase(*record.shown_undefined_su_names, slot.unique_name);
+    }
+}
+
+std::vector<Edit::ScanValue> scan_point_values(const Project& scan, const ScanDatasets& listing,
+                                               const ScanResultIndex& index, int place,
+                                               const std::vector<std::string>& row, const SeriesPointCheck& own,
+                                               bool pending_starts) {
+    std::vector<Edit::ScanValue> values = scan_dataset_values(scan, index, row);
+    // A dataset without values of its own (unfitted, refused) reads no bank rows either.
+    if (!row.empty()) overlay_series_point(values, scan, listing, place, own);
+    if (pending_starts) overlay_point_starts(values, scan, listing.files, place);
+    return values;
+}
+
+Project scan_point_model(const Project& scan, const ScanDatasets& listing, const ScanResultIndex& index,
+                         const SeriesBankRule& rule, std::size_t place) {
+    const std::string& file = listing.files.at(place);
+    // Only a fit that produced values has a row to show; a refusal's holds none, and reads no bank rows either.
+    std::vector<std::string> row;
+    SeriesPointCheck check;
+    if (scan_row_fitted(index, place)) {
+        row = read_scan_row(scan, index.rows[place].offset);
+        if (scan_row_digest(row) != index.rows[place].digest)
+            throw std::invalid_argument("analysis/results.csv changed while it was read");
+        if (listing.joint()) check = series_point_check(rule, listing, index, place);
+    }
+    Project shown(scan);
+    const nexus::ServingScope pin(scan.linked_series_file, scan.linked_series_serving);
+    std::vector<Edit::ScanValue> values =
+        scan_point_values(scan, listing, index, row.empty() ? -1 : static_cast<int>(place), row, check, false);
+    Edit::ScanIntensities intensities =
+        scan_point_intensities(scan, row.empty() ? std::string() : row.front(), !row.empty());
+    if (listing.joint()) {
+        const std::vector<std::string>& files = listing.point_files.at(place);
         if (files.size() != shown.experiments.size())
             throw std::invalid_argument("it has " + std::to_string(files.size()) + " files for " +
                                         std::to_string(shown.experiments.size()) + " experiments");
         std::vector<PdDataBase> data;
         data.reserve(files.size());
         for (std::size_t e = 0; e < files.size(); ++e)
-            data.push_back(read_scan_dataset(listing_.directory, files[e], shown.experiments[e]->effective_beam_mode()));
+            data.push_back(read_scan_dataset(listing.directory, files[e], shown.experiments[e]->effective_beam_mode()));
         Edit::series_view(shown, std::move(values), std::move(data), std::move(intensities))();
     } else {
         ExperimentBase& experiment = shown.experiment();
         Edit::scan_view(shown, experiment, std::move(values),
-                        read_scan_dataset(listing_.directory, file, experiment.effective_beam_mode(),
+                        read_scan_dataset(listing.directory, file, experiment.effective_beam_mode(),
                                           experiment_calibration(shown.experiment())),
                         std::move(intensities))();
     }
     apply_relations(shown);
+    return shown;
+}
+
+std::vector<std::string> ScanPatterns::csv(std::size_t place) const {
+    Project shown = scan_point_model(scan_, listing_, index_, rule_, place);
     shown.calculate();
     std::vector<std::string> out;
     out.reserve(names_.at(place).size());

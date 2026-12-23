@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -68,17 +69,54 @@ PatternOutput estimate_scan_patterns(const Project& scan, std::size_t datasets);
 PatternOutput estimate_fit_patterns(const Project& scan, std::size_t datasets, std::size_t processed, bool fresh);
 
 /// A scan dataset's parameter values as its results row records them, over the template's: a parameter the results do
-/// not record keeps the template's value, or the fixed input the dataset's fit used. `start_row` is the row its fit
-/// started from, for each value's start (none unless `start_known`). An empty row gives the template's values.
+/// not record keeps the template's value, or the fixed input the dataset's fit used. An empty row gives the template's
+/// values. A value's start is what the dataset's fit started from, where crysta saved it with the row (`start.`
+/// cells); an older row, or one without that cell, leaves Start and Change blank. A template's value keeps no start and
+/// no undefined s.u.: which dataset the fit that left them measured is not known here.
 std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const ScanResultIndex& index,
-                                                 const std::vector<std::string>& row,
-                                                 const std::vector<std::string>& start_row = {},
-                                                 bool start_known = false);
+                                                 const std::vector<std::string>& row);
+
+/// Whether the dataset at `place` has a stored fit that produced values: a row with a finite reduced chi-square,
+/// converged or not. A refused fit's row holds none.
+bool scan_row_fitted(const ScanResultIndex& index, std::size_t place);
+
+/// A Joint series point's per-experiment values (`results_experiments.csv`) over `values`, read from `scan` against
+/// its check `own`.
+void overlay_series_point(std::vector<Edit::ScanValue>& values, const Project& scan, const ScanDatasets& listing,
+                          int place, const SeriesPointCheck& own);
+
+/// A point's pending starts over its values, as the next Fit starts it: its own, and in a parametric fit a shared name's
+/// start at every point. Applied last, after the series overlay, so a bank row never covers an edit.
+void overlay_point_starts(std::vector<Edit::ScanValue>& values, const Project& scan,
+                          const std::vector<std::string>& files, int place);
+
+/// A running fit's latest values of a point, by results column, over its shown values: each a value alone, without the
+/// s.u., Start or mark its results row gave. Applied last, after the series overlay and the pending starts.
+void overlay_live_values(std::vector<Edit::ScanValue>& values, const std::map<std::string, double>& live);
+
+/// A dataset's values as the app, the report and the pattern export show them: its results row over the template's, a
+/// Joint series point's per-experiment rows, then, for the app's live view (`pending_starts`), its pending starts.
+std::vector<Edit::ScanValue> scan_point_values(const Project& scan, const ScanDatasets& listing,
+                                               const ScanResultIndex& index, int place,
+                                               const std::vector<std::string>& row, const SeriesPointCheck& own,
+                                               bool pending_starts = true);
+
+/// The scan's template shown for a dataset with no stored result to read: its values stay, without the Start, the
+/// undetermined s.u. or the marks of the last fit, which may have been of another dataset.
+void show_template_alone(Project& shown);
 
 /// The patterns of a scan's datasets, each recalculated from the parameters its fit stored; a dataset without a result
 /// is calculated with the template's, as the app shows it. Holds its own copy of the project, so it may be used on
 /// another thread than the project's. Reads the results from a copy it takes when made, so a fit, Reset or Undo
 /// meanwhile changes nothing it writes.
+/// A scan dataset's saved results as the export and the report give them (edi ADR-0145): the template with the
+/// dataset's values over it (scan_point_values, without the pending starts the app shows), the dataset's data and
+/// extracted intensities, relations applied. A fit that produced no values (a refusal) leaves the template's, as the
+/// app shows an unfitted dataset. `rule` is the series' bank rule, read only for a Joint series. Throws when a row or
+/// the data cannot be read.
+Project scan_point_model(const Project& scan, const ScanDatasets& listing, const ScanResultIndex& index,
+                         const SeriesBankRule& rule, std::size_t place);
+
 class ScanPatterns {
    public:
     /// Reads the scan's listing and its results index. Throws as scan_datasets does, and when analysis/results.csv is

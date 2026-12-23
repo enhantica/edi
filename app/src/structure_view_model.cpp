@@ -27,6 +27,7 @@
 #include "edi/categories.hpp"
 #include "edi/edits.hpp"
 #include "edi/io.hpp"
+#include "edi/report.hpp"
 #include "edi/selectors.hpp"
 #include "edi/structure_scene.hpp"
 #include "edi/symmetry.hpp"
@@ -807,10 +808,33 @@ QList<double> AtomSiteMomentListModel::components(int row, const QString& form) 
     const bool fitted = project != nullptr && project->fit_result.held();
     // Every form's s.u. comes from crysta's one function on the components' and the cell's
     // covariance; an undefined input makes the values that depend on it undefined (NaN), never 0.
-    const std::array<double, 81> covariance = moment_covariance(project, structure_, *moment);
+    std::array<double, 81> covariance = moment_covariance(project, structure_, *moment);
     bool has_su = fitted;
     for (std::size_t i = 0; i < 81 && !has_su; i += 10) {
         has_su = covariance[i] != 0.0;  // a diagonal entry: some input has an s.u. (or none known)
+    }
+    // An input whose s.u. reads undetermined (the parameter table's rule) enters crysta's propagation as undefined, so
+    // exactly the values that depend on it lose their s.u. The inputs in the covariance's order: the crystal-axis
+    // components, then the cell.
+    if (project != nullptr) {
+        const edi::Cell& cell_row = structure_.cell;
+        const std::array<const edi::Parameter*, 9> inputs{
+            &moment->crystalaxis_x, &moment->crystalaxis_y, &moment->crystalaxis_z,
+            &cell_row.length_a,     &cell_row.length_b,     &cell_row.length_c,
+            &cell_row.angle_alpha,  &cell_row.angle_beta,   &cell_row.angle_gamma};
+        for (const edi::NamedParameter& named : edi::named_parameters(*project)) {
+            const auto found = std::find(inputs.begin(), inputs.end(), named.parameter);
+            if (found == inputs.end() ||
+                !edi::su_undetermined(*named.parameter, named.unique_name, project->fit_result)) {
+                continue;
+            }
+            has_su = true;  // the fit left this input undetermined, so its form says so
+            const auto i = static_cast<std::size_t>(found - inputs.begin());
+            for (std::size_t j = 0; j < 9; ++j) {
+                covariance[9 * i + j] = std::numeric_limits<double>::quiet_NaN();
+                covariance[9 * j + i] = std::numeric_limits<double>::quiet_NaN();
+            }
+        }
     }
     const bool spherical_inputs =
         form == QLatin1String("spherical") && moment->spherical_form.get();

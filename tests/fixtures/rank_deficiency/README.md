@@ -1,0 +1,57 @@
+# Analytic rank witnesses
+
+The references here are linear algebra, independent of the fit implementation.
+The existing polynomial-background fixture supplies measured observations with
+unit errors and zero phase scale. Its coordinate is `u = (x - 40) / 40`.
+
+| Case           | Design columns                                                 | Analytic null space              | Dropped directions              |
+| -------------- | -------------------------------------------------------------- | -------------------------------- | ------------------------------- |
+| exact          | `1, u`, with `u = 1`                                           | span of `(1, -1)`                | 1                               |
+| near           | `1, u`, with `u = 1 + epsilon*t`                               | Numerically near the exact case  | Input to the implementation ADR |
+| partial        | `1, u, u²`, with four observations at each of `u = -1/2, +1/2` | span of `(1, 0, -4)`             | 1                               |
+| two_directions | `1, u, u²`, with `u = 1`                                       | span of `(1, -1, 0), (1, 0, -1)` | 2                               |
+
+For the near case, `t = -4, ..., 4`, so `sum(t) = 0` and
+`sum(t²) = 60`. Thus `JᵀJ = [[9, 9], [9, 9 + 60 epsilon²]]`,
+and `kappa(J) ~ 2 sqrt(9/60) / epsilon`. The chosen `epsilon = 1e-9`
+therefore gives `kappa(J) ~ 7.746e8`. These numbers come from this design,
+not from any solver cutoff.
+
+The rank cutoff and column-participation threshold are implementation ADR inputs.
+Neither is discovered by inspecting production code.
+
+For the determined control, `u = t/8` and
+`y = 5 + 2u + [1, -2, 1, 0, 0, 0, 1, -2, 1]`.
+The residual is orthogonal to both columns, its sum of squares is 12, and
+`JᵀJ = diag(9, 60/64)`. With two free parameters and nine observations,
+the closed-form covariance is `(12/7) (JᵀJ)⁻¹`.
+
+In the partial case the residual is `[1, -1, -1, 1, 1, -1, -1, 1]`,
+orthogonal to the constant and odd columns. The odd coefficient is identifiable
+at its declared value of 2; only the constant and quadratic coefficients load
+on the null direction.
+
+## Catalogue regression pins
+
+`catalogue_regression.json` is a regression reference, not a diffraction-accuracy
+oracle. `capture_catalogue.py` records the complete committed example recipes
+from edi `63a28d29b77d23d4704a4ec51424427e6ce009df` against SDK
+`3f789efdac8f387097a312fd58c42d870d5645a0`. That SDK tree equals the
+engine dev tree `c390352bd` before the rank-diagnostic change.
+
+The generator checks the installed and linked SDK identities and rejects changed
+product/example files. Every input byte is hashed. Each registered catalogue case
+has separate native-engine and consumer pins: their existing parameter selections
+can differ, as in the Taurine example. No recipe is altered to obtain a match.
+
+The comparison bounds, relative `5e-9` and absolute `5e-10`, come from the
+existing machine-record parity contract in `tests/fixtures/e05_t1/README.md`.
+Determined-fit admission uses the frozen capture, never the candidate's new flags.
+
+## Scan rank and pending edits in Analysis
+
+The transaction observer uses authored rows with distinct values, seeds and uncertainties. It
+runs a standalone fit and checks that another dataset still displays its own saved row. After a
+rank-deficient fit, it checks that another dataset's pending start, recorded fixed input and
+template fallback carry no rank advice from that fit. The observer also checks immediate and
+settled pending edits, including Redo and a shared start across two points.

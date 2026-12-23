@@ -1162,7 +1162,7 @@ const std::set<std::string>& known_covered_tags() {
         "_scattering_source.xray_dispersion", "_scattering_source.xray_form_factor",
         // _fit_parameter (the persisted pre-fit snapshot undo restores from)
         "_fit_parameter.id", "_fit_parameter.start_value", "_fit_parameter.start_uncertainty",
-        "_fit_parameter.start_tied",
+        "_fit_parameter.start_tied", "_fit_parameter.fitted",
         // _scattering_length (the structure's declared per-element coherent scattering
         // lengths, fm — the model home of `Structure.scattering_lengths_fm`; absent = the
         // built-in table applies by element lookup)
@@ -6320,6 +6320,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             for (auto* parameter : structure.parameters()) {
                 if (parameter->start_value.get()) parameter->start_value = std::nullopt;
                 if (parameter->start_uncertainty.get()) parameter->start_uncertainty = std::nullopt;
+                if (parameter->fitted.get()) parameter->fitted = false;
             }
         }
         structure_source[datablock_key(structure.name, "structure")] = source;
@@ -7037,6 +7038,9 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             // a file without the column seeds companions from their own coordinate su — under
             // the keep-prior rule that IS the prior.
             const bool has_tied = fit_rows->column("_fit_parameter.start_tied") >= 0;
+            // Which rows the last fit refined. A file written before the column does not say, so none is taken as
+            // refined: a held parameter has a row too.
+            const bool has_fitted = fit_rows->column("_fit_parameter.fitted") >= 0;
             std::vector<std::pair<Parameter*, std::optional<std::string>>> tied_rows;
             for (const auto& row : fit_rows->rows) {
                 // An older file's position name is refused, never guessed.
@@ -7064,6 +7068,17 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                 slot->second->start_uncertainty =
                     su == "." ? std::optional<double>()
                               : std::optional<double>(to_double(su, analysis_file.string()));
+                if (has_fitted) {
+                    const std::string fitted =
+                        loop_cell(*fit_rows, row, "_fit_parameter.fitted", analysis_file.string());
+                    if (fitted != "true" && fitted != "false") {
+                        std::string refusal = "analysis.edi: _fit_parameter row '";
+                        refusal.append(id).append("' has fitted '").append(fitted);
+                        refusal.append("', neither true nor false: ").append(analysis_file.string());
+                        throw IoError(refusal);
+                    }
+                    slot->second->fitted = fitted == "true";
+                }
                 tied_rows.emplace_back(
                     slot->second,
                     has_tied ? std::optional<std::string>(loop_cell(
@@ -7761,6 +7776,7 @@ void detail::discard_mode_starts(Structure& structure, const std::string& family
     for (auto* parameter : targets) {
         if (parameter->start_value.get()) parameter->start_value = std::nullopt;
         if (parameter->start_uncertainty.get()) parameter->start_uncertainty = std::nullopt;
+        if (parameter->fitted.get()) parameter->fitted = false;
     }
 }
 
@@ -7966,6 +7982,7 @@ UndoFitOutcome restore_fit_start(Project& project) {
         parameter->uncertainty = parameter->start_uncertainty;
         parameter->start_value.reset();
         parameter->start_uncertainty.reset();
+        parameter->fitted = false;
         restored.insert(parameter);
         outcome.restored_parameters.push_back(id);
     }
@@ -7989,6 +8006,7 @@ UndoFitOutcome restore_fit_start(Project& project) {
             intensity.uncertainty = intensity.start_uncertainty;
             intensity.start_value.reset();
             intensity.start_uncertainty.reset();
+            intensity.fitted = false;
             outcome.restored_parameters.push_back(prefix + row->structure_id.value() + "." +
                                                   std::to_string(row->index_h.get()) + "." +
                                                   std::to_string(row->index_k.get()) + "." +

@@ -151,6 +151,8 @@ struct ReportParameter {
     std::string value_cell{}, su_cell{}, start_cell{}, min_cell{}, max_cell{};
     /// The marks its s.u. carries after a fit (su_marks).
     bool su_poor = false;
+    /// Its s.u. is undetermined because the fit's rank names it (su_rank_undetermined), not only zero or missing.
+    bool su_rank = false;
     std::string su_partner{};
     double su_correlation = 0.0;
 };

@@ -18,12 +18,8 @@ from tests.fixtures.joint_series import prepare_seeded
 
 ROOT = Path(__file__).resolve().parents[3]
 SLOW = 'tests/system/slow/seeded_series.py'
-SLOW_PATHS = (
-    SLOW,
-    'tests/system/slow/wish_mode_fullprof.py',
-    'tests/system/slow/ho2banio5_cli_variants.py',
-    'tests/system/slow/fullprof_held_pawley.py',
-)
+CADENCE = json.loads((ROOT / 'tests/fixtures/joint_series/cadence.json').read_text())
+SLOW_PATHS = tuple(CADENCE['slow_paths'])
 GROUP = 'nightly-only'
 
 
@@ -168,7 +164,7 @@ def test_slow_ci_steps_are_schedule_or_manual_only():
             if 'slow-seeded-series' in step.get('run', ''):
                 actual[name] = (step['run'], step.get('if'))
     expected = dict.fromkeys(
-        ('system', 'cif'),
+        ('system', 'cif', 'system-macos', 'cif-macos'),
         (
             'pixi run slow-seeded-series',
             (
@@ -177,11 +173,13 @@ def test_slow_ci_steps_are_schedule_or_manual_only():
             ),
         ),
     )
-    assert actual == expected, 'Slow fits execute on the first Linux system shard at night cadence'
+    assert actual == expected, 'Slow fits execute on the first system shard at full cadence'
     assert {name: jobs[name]['env']['SYSTEM_TIER'] for name in actual} == {
         'system': 'system',
         'cif': 'cif',
-    }, 'Only the Linux system job can reach the slow fit step'
+        'system-macos': 'system',
+        'cif-macos': 'cif',
+    }, 'Only system shards can reach slow fits on their declared full-run platform'
     bad = copy.deepcopy(actual)
     key = next(iter(bad))
     bad[key] = (bad[key][0], '${{ true }}')
@@ -211,9 +209,10 @@ def test_ordinary_pytest_collection_cannot_find_slow_fits():
         timeout=4,
         check=False,
     )
-    assert run.returncode == 5, 'Actual default discovery must exclude every slow scientific fit'
-    assert 'no tests collected' in run.stdout, (
-        'Ordinary collection must prove the slow set is empty'
+    assert run.returncode == 0, 'Default collection must reach the ordinary nightly tests'
+    collected = {line.split('::', 1)[0] for line in run.stdout.splitlines() if '::' in line}
+    assert collected == set(CADENCE['nightly_additions']), (
+        'Default discovery in the slow directory finds only the declared ordinary nightly files'
     )
 
 

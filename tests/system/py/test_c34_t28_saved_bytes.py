@@ -25,6 +25,7 @@ from tests.fixtures.excluded_display.historical_bytes import (
     retained_hashes,
 )
 from tests.fixtures.fitting_modes.historical_bytes import historical_analysis
+from tests.fixtures.loop_parameter_ids.historical_bytes import historical_fit_membership
 from tests.fixtures.loop_parameter_ids.historical_fit_ids import historical_fit_ids
 from tests.fixtures.metadata_transition import (
     example_starts,
@@ -223,7 +224,11 @@ def observe_legacy_pin(
     if analysis.is_file():
         analysis.write_bytes(
             historical_analysis(
-                source, historical_fit_ids(source, saved_analysis(analysis.read_bytes(), source))
+                source,
+                historical_fit_ids(
+                    source,
+                    saved_analysis(historical_fit_membership(analysis.read_bytes()), source),
+                ),
             )
         )
     if case in SI_TIED_CASES:

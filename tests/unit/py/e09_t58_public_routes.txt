@@ -211,6 +211,7 @@ NoAbsorption.parameters	other-public
 NoAbsorption.type	other-public
 Parameter	other-public
 Parameter.description	other-public
+Parameter.fitted	other-public
 Parameter.free	other-public
 Parameter.max_value	other-public
 Parameter.min_value	other-public

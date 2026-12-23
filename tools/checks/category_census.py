@@ -163,6 +163,7 @@ NOT_MODEL = {
     'JointRoundScope': "a fit's progress hook, held while the fit runs, never stored",
     'BankMetric': 'a fit report',
     'FitResultBase': 'a fit report',
+    'SeriesPointResult': 'a fit report',
     'LeastSquaresFitResult': 'a fit report',
     'MagneticDescription': (
         "a structure's magnetic description held as written, one value crysta reads and writes"
@@ -220,6 +221,8 @@ NOT_STORAGE = {
     'FitResultRecord::start_adjustments': 'the starting values the fit moved off zero, not saved',
     'FitResultRecord::undefined_su': 'the free parameters without a computed s.u., not saved',
     'FitResultRecord::undefined_su_names': 'the same parameters by unique name, not saved',
+    'FitResultRecord::shown_fitted_names': "a shown scan dataset's fitted parameters, not saved",
+    'FitResultRecord::shown_undefined_su_names': 'undefined s.u. of a shown dataset, not saved',
     'AtomSiteMoment::spherical_form': (
         'whether the moment uses the spherical columns, inferred from its file row'
     ),
@@ -643,7 +646,7 @@ class Census:
 
     def parameter_problems(self) -> None:
         """Record a parameter attribute that is not a cell view, as its value is."""
-        cells = {'value', 'uncertainty', 'free', 'start_value', 'start_uncertainty'}
+        cells = {'value', 'uncertainty', 'free', 'start_value', 'start_uncertainty', 'fitted'}
         for member in self.known.get('Parameter', {'members': []})['members']:
             if member['name'] in cells and not VIEW.match(member['type']):
                 self.problems.append(

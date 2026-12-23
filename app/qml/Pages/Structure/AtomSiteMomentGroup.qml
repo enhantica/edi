@@ -76,7 +76,7 @@ Column {
         if (typeof su !== "number")
             return "";
         if (!isFinite(su))
-            return parts[10] ? qsTr("Undefined") : "";
+            return parts[10] ? qsTr("undetermined") : "";
         return su > 0 ? NumberText.error(su, 0, value) : "";
     }
     // The spherical form's items; the Cartesian one has none. An item's full name, as its crystal-axis component's.
@@ -90,7 +90,7 @@ Column {
         if (typeof su !== "number")
             return "";
         if (!isFinite(su))
-            return parts[10] ? qsTr("s.u. undefined") : "";
+            return parts[10] ? qsTr("s.u. undetermined") : "";
         const how = parts.length > 8 && parts[8] ? qsTr("from the fit's covariance") : qsTr("propagated as uncorrelated");
         return qsTr("s.u. %1, %2").arg(Session.display("atom_site_moment.crystalaxis_x", su)).arg(how);
     }

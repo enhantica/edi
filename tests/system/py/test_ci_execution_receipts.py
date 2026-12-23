@@ -98,7 +98,7 @@ def test_shipped_driver_executes_exact_selection_and_preserves_exit(tmp_path, mo
     assert set(frozen) <= set(approved['inherited_paths']), (
         'The independent pre-feature policy must retain every shipped nightly deferral'
     )
-    deferred = approved['inherited_paths'] + approved['slow_paths']
+    deferred = approved['inherited_paths'] + approved['nightly_additions'] + approved['slow_paths']
     ignored = [arg for arg in args if arg.startswith('--ignore=')]
     expected_ignored = (
         ['--ignore=' + path for path in deferred] if skip and mode != 'nightly' else []

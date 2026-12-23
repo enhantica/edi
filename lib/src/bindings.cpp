@@ -3550,6 +3550,7 @@ NB_MODULE(_edi, m) {
                 refuse_detached(p);
                 refuse_estimated(p.category.get());
                 p.start_value = start_value;
+                if (!start_value) p.fitted = false;  // no fit is recorded without a start
             })
         .def_prop_rw(
             "start_uncertainty", [](const edi::Parameter& p) { return p.start_uncertainty.get(); },
@@ -3558,6 +3559,9 @@ NB_MODULE(_edi, m) {
                 refuse_estimated(p.category.get());
                 p.start_uncertainty = start_uncertainty;
             })
+        .def_prop_ro(
+            "fitted", [](const edi::Parameter& p) { return p.fitted.get(); },
+            "Whether the last fit refined this parameter. A parameter it held or that follows another reads False.")
         .def_prop_rw(
             "free", [](const edi::Parameter& p) { return p.free.get(); },
             [](edi::Parameter& p, bool free) {
@@ -6423,6 +6427,28 @@ NB_MODULE(_edi, m) {
                      })
         .def_ro("_structure_factor_evaluations",
                 &edi::FitResultBase::structure_factor_evaluations)
+        // The directions crysta's covariance dropped and the parameters, by the paths `uncertainty` uses, whose
+        // s.u. they leave undetermined — as crysta's own Python result spells them.
+        .def_ro("_rank_deficiency", &edi::FitResultBase::rank_deficiency)
+        .def_ro("_undetermined_columns", &edi::FitResultBase::undetermined_columns)
+        .def_ro("_zero_jacobian_columns", &edi::FitResultBase::zero_jacobian_columns)
+        // A parametric series' points: each one's own parameters, s.u., rank and undetermined parameters by
+        // identity path, as crysta's `_series_points` gives them by label; empty for any other fit.
+        .def_prop_ro("_series_points",
+                     [](const edi::FitResultBase& self) {
+                         nb::list points;
+                         for (const edi::SeriesPointResult& point : self.series_points) {
+                             nb::dict entry;
+                             entry["point"] = point.point;
+                             entry["values"] = point.values;
+                             entry["uncertainty"] = point.uncertainty;
+                             entry["undetermined_columns"] = point.undetermined_columns;
+                             entry["rank_deficiency"] = point.rank_deficiency;
+                             entry["zero_jacobian_columns"] = point.zero_jacobian_columns;
+                             points.append(entry);
+                         }
+                         return points;
+                     })
         .def_ro("converged", &edi::FitResultBase::converged)
         .def_ro("patterns_saved", &edi::FitResultBase::patterns_saved,
                 "How many CSV files a scan's fit wrote in analysis/patterns (sequential_fit.save_patterns).")

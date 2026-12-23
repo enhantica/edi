@@ -195,7 +195,7 @@ bool rotational_row(const std::string& id) { return id.starts_with("rotational."
 crysta::Parameter param(const Parameter& p, const crysta::ParameterType& type, const char* name) {
     crysta::Parameter built(p.value, type, crysta::ParameterLabel(name), p.free, std::nullopt,
                             p.uncertainty);
-    built.set_fit_start(p.start_value, p.start_uncertainty);
+    built.set_fit_start(p.start_value, p.start_uncertainty, p.fitted);
     return built;
 }
 
@@ -226,7 +226,8 @@ void type_magnetic_amplitudes(const Structure& s, crysta::Structure& built) {
         for (crysta::SymmetryModeAmplitude& row : built.mode_amplitudes) {
             const auto found = given.find(row.id.value());
             if (found == given.end()) continue;
-            row.value.set_fit_start(found->second.start_value(), found->second.start_uncertainty());
+            row.value.set_fit_start(found->second.start_value(), found->second.start_uncertainty(),
+                                    found->second.fitted());
         }
     } catch (const std::invalid_argument&) {
         built = before;  // an amplitude crysta refuses leaves the moments as they are; the calculation reports it
@@ -247,7 +248,8 @@ void type_distortion_amplitudes(const Structure& s, crysta::Structure& built) {
                     row.value.set_value(item->value.value.get());
                     row.value.set_free(item->value.free.get());
                     row.value.set_uncertainty(item->value.uncertainty.get());
-                    row.value.set_fit_start(item->value.start_value.get(), item->value.start_uncertainty.get());
+                    row.value.set_fit_start(item->value.start_value.get(), item->value.start_uncertainty.get(),
+                                            item->value.fitted.get());
                 }
             }
         }
@@ -264,7 +266,7 @@ void type_distortion_amplitudes(const Structure& s, crysta::Structure& built) {
 }
 
 crysta::ParameterState state(const Parameter& p) {
-    return {p.value, p.free, p.uncertainty, p.start_value, p.start_uncertainty};
+    return {p.value, p.free, p.uncertainty, p.start_value, p.start_uncertainty, p.fitted};
 }
 
 // Resolve the model's space group through crysta's resolver — two-path selection: an optional
@@ -2071,6 +2073,7 @@ void complete_atom_site_aniso(Structure& s) {
                 site->adp_iso.uncertainty = before.has_value() ? std::optional<double>(0.0) : std::nullopt;
                 site->adp_iso.start_value = std::nullopt;
                 site->adp_iso.start_uncertainty = std::nullopt;
+                site->adp_iso.fitted = false;
             }
         }
     }
@@ -3145,6 +3148,7 @@ void adopt_targets(Structure& s, const crysta::Structure& built, crysta::ModeTyp
         if (to.uncertainty.get() != from.uncertainty()) to.uncertainty = from.uncertainty();
         if (to.start_value.get()) to.start_value = std::nullopt;
         if (to.start_uncertainty.get()) to.start_uncertainty = std::nullopt;
+        if (to.fitted.get()) to.fitted = false;
     };
     if (mode == crysta::ModeType::Displacive || mode == crysta::ModeType::Occupational) {
         for (const crysta::AtomSite& site : built.atom_sites) {
@@ -3176,6 +3180,7 @@ void adopt_targets(Structure& s, const crysta::Structure& built, crysta::ModeTyp
                 for (auto* parameter : item->spherical_parameters()) {
                     if (parameter->start_value.get()) parameter->start_value = std::nullopt;
                     if (parameter->start_uncertainty.get()) parameter->start_uncertainty = std::nullopt;
+                    if (parameter->fitted.get()) parameter->fitted = false;
                 }
             }
         }
@@ -4039,6 +4044,7 @@ void change_adp_type(Structure& s, AtomSite& site, const std::string& adp_type) 
                              : std::optional<double>(0.0);
         to.start_value = from.start_value();
         to.start_uncertainty = from.start_uncertainty();
+        to.fitted = from.fitted();
     };
     take(site.adp_iso, engine.atom_sites[0].adp_iso);
     site.adp_type = adp_type;
@@ -6910,15 +6916,17 @@ void check_scan_header(const Project& project, ScanResultIndex& index) {
     });
     const auto recorded = historical ? SeriesBankRule(project).recorded_point_columns(header) : header;
     std::set<std::string> migrated;
-    // The fixed inputs a fit used, values without an s.u. column.
+    // The fixed inputs a fit used and the values it started from, values without an s.u. column.
     index.inputs.clear();
+    index.starts.clear();
     for (std::size_t i = 0; i < header.size(); ++i) {
-        if (!taken.contains(i) && header[i].starts_with("input.")) {
+        const bool input = header[i].starts_with("input.");
+        if (!taken.contains(i) && (input || header[i].starts_with("start."))) {
             const std::string& name = recorded[i];
             if (!migrated.insert(name).second) {
                 refuse("more than one saved column names '" + name + "'");
             }
-            index.inputs.push_back({name.substr(6), i});
+            (input ? index.inputs : index.starts).push_back({name.substr(6), i});
             taken.insert(i);
         }
     }
@@ -7960,6 +7968,9 @@ std::map<std::string, std::map<std::string, double>> point_experiment_cells(cons
             double value = 0.0;
             if (!names[c].empty() && parse_scan_number(cells[c], value) && std::isfinite(value)) {
                 row.emplace(names[c], value);
+            } else if (cells[c] == "nan" && names[c].ends_with(".uncertainty")) {
+                // The fit gave the point no s.u. here: undetermined, which the tables mark.
+                row.emplace(names[c], std::numeric_limits<double>::quiet_NaN());
             }
         }
     }
@@ -10370,7 +10381,7 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
             const std::string leaf = std::string(tag).substr(std::string(tag).find('.') + 1);
             crysta::Parameter out(held.value, type, crysta::ParameterLabel(leaf, "", tag), held.free, std::nullopt,
                                   held.uncertainty);
-            out.set_fit_start(held.start_value, held.start_uncertainty);
+            out.set_fit_start(held.start_value, held.start_uncertainty, held.fitted);
             return out;
         };
         using Family = detail::ResolutionFamily;
@@ -14835,6 +14846,7 @@ void forget_extracted_fit_starts(Project& project) {
         for (const auto& row : experiment->extracted_intensities) {
             row->f_squared.start_value.reset();
             row->f_squared.start_uncertainty.reset();
+            row->f_squared.fitted = false;
         }
     }
 }
@@ -14853,10 +14865,22 @@ std::size_t fitted_columns(const FitResultBase& outcome) {
 
 void publish_fit_state(Project& project, crysta::Project& converted, const std::vector<detail::RefinedValue>& refined,
                        bool surface_refusal = false, const std::vector<PdDataBase>* supplied = nullptr) {
+    std::set<const Parameter*> fitted;
+    for (const detail::RefinedValue& item : refined) {
+        fitted.insert(item.resolved.target);
+    }
     // The extracted rows as the fit left them, with their s.u., before anything walks the model.
     adopt_extracted_intensities(project, converted, true);
     // A shared size or strain term of an experiment's phases is one value again, idle phases included.
     equalize_phase_groups(project);
+    std::set<const Parameter*> population = fitted;
+    for (const auto& experiment : project.experiments) {
+        for (const auto& row : experiment->extracted_intensities) {  // a start here is this fit's
+            if (row->f_squared.free.get() && row->f_squared.start_value.has_value()) {
+                population.insert(&row->f_squared);
+            }
+        }
+    }
     for (const auto& structure : project.structures) {  // every structure (phase)
         rebalance_positional_fit_state(*structure);  // review-9 F1: lossless snapshot hand-off
     }
@@ -14868,10 +14892,6 @@ void publish_fit_state(Project& project, crysta::Project& converted, const std::
     // dependent no fitted parameter reaches, which crysta cleared) has none. Its prior s.u. becomes a start row at
     // its own value, as in crysta, so undo gives it back after a save and load too. Without an s.u. it gets no
     // row: an earlier fit's row would make undo restore a value this fit never moved.
-    std::set<const Parameter*> fitted;
-    for (const detail::RefinedValue& item : refined) {
-        fitted.insert(item.resolved.target);
-    }
     for (const NamedSlot& slot : named_slots(project)) {
         Parameter& p = *slot.parameter;
         if (fitted.contains(&p)) {
@@ -14897,6 +14917,7 @@ void publish_fit_state(Project& project, crysta::Project& converted, const std::
             p.start_uncertainty.reset();
         }
     }
+    detail::publish_fitted(project, population);
     // A fit may refine auto-mode points; they are the background now (ADR-0040).
     for (const auto& experiment : project.experiments) {
         record_fitted_background(*experiment);
@@ -15063,10 +15084,44 @@ void settle_scan_results(FitResultRecord& record, ScanRunResults& scan, const st
     record.correlations.assign(std::move(rows));
 }
 
+// The dropped directions, the parameters loading on them and those with a zero derivative, by engine label for the record and by identity path for the
+// caller; a parametric series' points with theirs (one path per label, as the result's own labels map).
+void carry_rank(FitResultBase& outcome, const crysta::FitResultBase& result) {
+    outcome.rank_deficiency = result.rank_deficiency;
+    outcome.engine_undetermined_columns = result.undetermined_columns;
+    outcome.engine_zero_jacobian_columns = result.zero_jacobian_columns;
+    std::map<std::string, std::string> path_of;
+    for (const auto& [path, engine] : outcome.engine_labels) path_of.emplace(engine, path);
+    const auto paths = [&path_of](const std::vector<std::string>& labels) {
+        std::vector<std::string> out;
+        for (const std::string& label : labels)
+            if (const auto found = path_of.find(label); found != path_of.end()) out.push_back(found->second);
+        return out;
+    };
+    const auto by_path = [&path_of](const std::map<std::string, double>& by_label) {
+        std::map<std::string, double> out;
+        for (const auto& [label, value] : by_label)
+            if (const auto found = path_of.find(label); found != path_of.end()) out[found->second] = value;
+        return out;
+    };
+    outcome.undetermined_columns = paths(result.undetermined_columns);
+    outcome.zero_jacobian_columns = paths(result.zero_jacobian_columns);
+    outcome.series_points.clear();
+    if (!result.series) return;
+    for (const crysta::FitResultBase::SeriesPoint& point : result.series->points) {
+        outcome.series_points.push_back({point.point, by_path(point.values), by_path(point.uncertainty),
+                                         paths(point.undetermined_columns), point.values, point.uncertainty,
+                                         point.undetermined_columns, point.rank_deficiency,
+                                         paths(point.zero_jacobian_columns), point.zero_jacobian_columns});
+    }
+}
+
 // The record's undefined s.u. by unique names, from the fitted engine project whose labels crysta's notice used.
 void name_undefined_su(Project& project, crysta::Project& fitted) {
     FitResultRecord& record = project.fit_result;
     record.undefined_su_names.clear();
+    record.shown_fitted_names.clear();  // the fit's own result is shown now
+    record.shown_undefined_su_names.reset();
     if (record.undefined_su.empty()) return;
     if (const auto names = crysta::covariance_unique_names(fitted, record.undefined_su)) {
         for (const std::string& name : *names)
@@ -15218,6 +15273,12 @@ void record_fit_result(Project& project, FitResultBase& outcome, std::size_t con
         record.start_adjustments = start_adjustments;
         record.undefined_su = undefined_su;
     }
+    // The parameters a dropped direction leaves undetermined, as crysta's result names them, whatever its notices said.
+    for (const std::string& label : outcome.engine_undetermined_columns) {
+        if (std::find(record.undefined_su.begin(), record.undefined_su.end(), label) == record.undefined_su.end()) {
+            record.undefined_su.push_back(label);
+        }
+    }
     project.fit_result = std::move(record);
     for (const auto& experiment_item : project.experiments) {
         ExperimentBase& experiment = *experiment_item;
@@ -15303,14 +15364,18 @@ std::vector<FitParameterCorrelation> correlation_rows(const CorrelationTable& ta
     const std::vector<std::string>& names = *table.names;
     const std::vector<double>& values = *table.values;
     rows.reserve(values.size());
+    std::size_t at = 0;
     for (std::size_t i = 0; i + 1 < names.size(); ++i) {
-        for (std::size_t j = i + 1; j < names.size() && rows.size() < values.size(); ++j) {
+        for (std::size_t j = i + 1; j < names.size() && at < values.size(); ++j) {
+            const double value = values[at++];
+            // A parameter the fit left undetermined has no correlations: a single fit lists no row for one either.
+            if (std::isnan(value)) continue;
             FitParameterCorrelation& row = rows.emplace_back();
             row.id = std::to_string(rows.size());
             row.source_kind = std::string("deterministic");
             row.parameter_unique_name_i = names[i];
             row.parameter_unique_name_j = names[j];
-            row.correlation = values[rows.size() - 1];
+            row.correlation = value;
             row.file_path = file;
         }
     }
@@ -15639,6 +15704,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                 outcome.uncertainty[item.resolved.path] = item.uncertainty;
                 outcome.engine_labels[item.resolved.path] = item.label;
             }
+            carry_rank(outcome, result);
             // The pre-fit values, translated through the SAME resolver so `start` is keyed identically
             // to `values`. A label that resolved above always resolves here (same model, same grammar).
             for (const auto& [label, value] : start_by_label) {
@@ -16530,7 +16596,12 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             outcome.values[item.resolved.path] = item.value;
             outcome.uncertainty[item.resolved.path] = item.uncertainty;
             outcome.engine_labels[item.resolved.path] = item.label;
+            // The last point's seed, as its results row saves it; none from a parametric replay.
+            if (const auto start = result.start.find(item.label); start != result.start.end()) {
+                outcome.start[item.resolved.path] = start->second;
+            }
         }
+        carry_rank(outcome, result);
         // `banks`, `pre_fit` and the point counts stay at their defaults (a Joint fit's counts are set
         // below): they are per-single-fit facts, and the per-file fits that own them ran inside crysta.
         // Reporting the last file's counts as the scan's would be edi inventing a number.
@@ -16540,6 +16611,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // results.csv is the resume point. A scan fit never writes the template: the model keeps its
         // values and the results are in the results files, which a shown dataset reads.
         if (!result.cancelled) {
+            detail::publish_fitted(*this, {});  // each point's own results row says what its fit refined
             // crysta gives the R factors of the scan's template file when this call fitted it; otherwise there is
             // nothing to record, and an earlier fit's result would be stale. Each file's results are the scan's.
             if (result.series) {
@@ -16887,6 +16959,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 outcome.uncertainty[item.resolved.path] = item.uncertainty;
                 outcome.engine_labels[item.resolved.path] = item.label;
             }
+            carry_rank(outcome, result);
             for (const auto& [label, value] : start_by_label) {
                 std::optional<detail::ResolvedParameter> resolved =
                     detail::resolve_joint_project_label(*this, label);

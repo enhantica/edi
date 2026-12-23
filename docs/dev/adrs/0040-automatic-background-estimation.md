@@ -92,7 +92,9 @@ takes.
    or those settings differ from what its points came from; with `use_model` the estimate subtracts the peaks the
    current model calculates with every constrained parameter at its constraint's value, as the calculation holds
    it, so it does not depend on what calculation edi happens to hold or on whether the constraints were applied
-   first. A scan estimates on its template once and fits every file with those points. The command-line calc, in edi
+   first. A scan estimates on its template once and fits every file with those points. The report of a scan
+   calculates its dataset with a due estimate left waiting, so it shows the values it was given.
+   The command-line calc, in edi
    and in crysta, uses its estimate in memory and writes nothing but the calculated series, so an experiment file's
    own text stays as it was. Choosing auto makes the next
    calculation estimate. In auto mode the estimate owns the points or terms (the owner, 2026-10-20, replacing "a hand

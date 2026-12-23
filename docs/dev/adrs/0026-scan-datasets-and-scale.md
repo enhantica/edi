@@ -76,6 +76,30 @@ and a single fit after it is recorded as the last run. `results.csv`, `results-p
 every reader before it opens one): a directory there is refused, never read as no results or as an empty file,
 and a fresh run or Reset that sets the result files aside refuses it too.
 
+### Which values a dataset shows
+
+A dataset's view is built from its row in `results.csv` when it has one, else from the template:
+
+| State of the dataset | Value | Start | s.u. | Undetermined mark |
+| --- | --- | --- | --- | --- |
+| Results row | the row's | the row's | the row's | a NaN, or a fitted zero or missing s.u. |
+| No row, or a row that was refused | the template's | none | the template's, unless undefined | never |
+| Pending edit of a value, over any state | the edit's | none | none | never |
+| Value of a running joint fit, over any state | the iterate's | none | none | never |
+
+A single fit of a dataset puts its values, uncertainties and starts in the template, and may leave an older row of that
+dataset. Right after the fit the dataset shows them, with the names the fit's rank left undetermined. A view built again,
+after another dataset was selected, an Undo or Redo of the fit, or a reopening, follows the table, so it shows the older
+row, or the template's values without a mark. The run record names the file of the single fit, for its outcome in the
+list and for a save; the view does not ask it. The report and the pattern export build a dataset's view by the same
+table, so neither marks a template's value of a scan without results. A report whose datasets or results cannot be read
+shows the template's values under the same rule.
+
+The names a fit's rank left undetermined belong to that fit. A view built from a row or for a dataset without one takes
+none of them, so no other dataset, pending edit or fixed input is marked by them.
+
+An edit of a shown value and a view built again go by the same list of pending starts, so both leave the value alone,
+without an s.u., Start or mark. A shared value's start does so for every parameter that shares it.
 
 ## Amendment, 2026-11: bounded GUI sizing and pattern styles
 
