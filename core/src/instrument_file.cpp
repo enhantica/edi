@@ -690,6 +690,34 @@ void check_term_ids(const CifLoop& loop, std::size_t c, const std::string& where
     }
 }
 
+// One row of the calibration loop as an instrument item: the name its power stands for, and its coefficient.
+std::pair<std::string, std::string> calibration_term(const CifToken& power_token, const CifToken& coeff_token,
+                                                     const std::string& where) {
+    const auto fail = [&](const std::string& what) { throw IoError(where + ": " + what); };
+    // pdCIF types the power Real: 1, 1.0, +1 and 2e0 are the same powers. It is compared exactly, never
+    // rounded to a double first, so 1.00000000000000001 is a power edi does not draw.
+    std::string exponent;
+    if (!power_token.quoted) {
+        const std::string& written = power_token.text;
+        const auto read = instrument_text::scan_number(written.substr(0, written.find('(')),
+                                                       instrument_text::Grammar::cif);
+        if (read && instrument_text::decode_field(written, false)) exponent = read->whole().value_or(std::string());
+    }
+    const auto decoded = coeff_token.quoted ? std::nullopt : instrument_text::decode_field(coeff_token.text, false);
+    if (!decoded || decoded->kind == instrument_text::Decoded::Kind::absent) {
+        fail("_pd_calib_d_to_tof coefficient " +
+             (coeff_token.quoted ? "'" + coeff_token.text + "'" : coeff_token.text) + " is not a number");
+    }
+    static const std::map<std::string, std::string> by_power{
+        {"-1", "reciprocal"}, {"0", "offset"}, {"1", "linear"}, {"2", "quadratic"}};
+    const auto name = by_power.find(exponent);
+    if (name == by_power.end()) {
+        fail("_pd_calib_d_to_tof power " + (power_token.quoted ? "'" + power_token.text + "'" : power_token.text) +
+             " is not one of -1, 0, 1, 2");
+    }
+    return {"_instrument.calib_d_to_tof_" + name->second, decoded->known() ? number(decoded->number) : "?"};
+}
+
 TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std::map<std::string, int>& code_count,
                        const std::string& where, int schema_version) {
     if (!block.error.empty()) throw IoError(block.error);
@@ -760,32 +788,10 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
             }
         }
         for (std::size_t row = 0; row < loop.values.size(); row += columns.size()) {
-            // pdCIF types the power Real: 1, 1.0, +1 and 2e0 are the same powers. It is compared exactly, never
-            // rounded to a double first, so 1.00000000000000001 is a power edi does not draw.
-            const CifToken& power_token = loop.values[row + std::size_t(power)];
-            std::string exponent;
-            if (!power_token.quoted) {
-                const std::string& written = power_token.text;
-                const auto read = instrument_text::scan_number(written.substr(0, written.find('(')),
-                                                               instrument_text::Grammar::cif);
-                if (read && instrument_text::decode_field(written, false)) exponent = read->whole().value_or(std::string());
-            }
-            const CifToken& coeff_token = loop.values[row + std::size_t(coeff)];
-            const auto decoded = coeff_token.quoted ? std::nullopt : instrument_text::decode_field(coeff_token.text, false);
-            if (!decoded || decoded->kind == instrument_text::Decoded::Kind::absent) {
-                fail("_pd_calib_d_to_tof coefficient " +
-                     (coeff_token.quoted ? "'" + coeff_token.text + "'" : coeff_token.text) + " is not a number");
-            }
-            static const std::map<std::string, std::string> by_power{
-                {"-1", "reciprocal"}, {"0", "offset"}, {"1", "linear"}, {"2", "quadratic"}};
-            const auto name = by_power.find(exponent);
-            if (name == by_power.end()) {
-                fail("_pd_calib_d_to_tof power " + (power_token.quoted ? "'" + power_token.text + "'" : power_token.text) +
-                     " is not one of -1, 0, 1, 2");
-            }
-            const std::string tag = "_instrument.calib_d_to_tof_" + name->second;
+            const auto [tag, value] =
+                calibration_term(loop.values[row + std::size_t(power)], loop.values[row + std::size_t(coeff)], where);
             if (!seen.insert(name_key(tag)).second) fail(tag + " is given twice");
-            out.mapped.emplace_back(tag, decoded->known() ? number(decoded->number) : "?");
+            out.mapped.emplace_back(tag, value);
         }
     }
     return out;
