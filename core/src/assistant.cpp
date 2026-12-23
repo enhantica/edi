@@ -1241,47 +1241,48 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         refresh_fittability(*live);
         return success(O{{"parameters", parameters(*live)}});
     }
+    Reply tool_propose_plan(const J& args) {
+        shape(args, {"summary", "groups", "budget", "objective"});
+        string(args, "summary");
+        Plan next;
+        next.id = id("plan"); next.description = args;
+        const auto rows = paths(*live);
+        for (const J& group : args.at("groups").array("groups")) {
+            shape(group, {"id", "paths"});
+            const auto group_id = string(group, "id");
+            if (next.groups.count(group_id)) refuse("invalid_argument", "Duplicate group ID");
+            std::set<std::string> group_paths;
+            for (const J& path : group.at("paths").array("paths")) {
+                const auto& key = path.string("path");
+                if (!rows.count(key) || !group_paths.insert(key).second) refuse("invalid_argument", "Unknown or duplicate parameter path: " + key);
+                next.allowed.insert(key);
+            }
+            if (group_paths.empty()) refuse("invalid_argument", "A parameter group is empty");
+            next.groups.emplace(group_id, std::move(group_paths));
+        }
+        if (next.groups.empty()) refuse("invalid_argument", "A plan requires a parameter group");
+        const J& budget = args.at("budget"); shape(budget, {"max_trials", "max_iterations", "max_elapsed_ms"});
+        next.max_trials = positive(budget, "max_trials"); next.max_iterations = positive(budget, "max_iterations");
+        if (next.max_iterations > static_cast<std::uint64_t>(std::numeric_limits<int>::max())) refuse("invalid_argument", "Iteration budget is too large");
+        next.max_ms = positive(budget, "max_elapsed_ms");
+        const J& objective = args.at("objective"); shape(objective, {"absolute_tolerance", "relative_tolerance"});
+        next.absolute = number(objective, "absolute_tolerance"); next.relative = number(objective, "relative_tolerance");
+        if (next.absolute < 0 || next.relative < 0) refuse("invalid_argument", "Negative objective tolerance");
+        if (trial || !active_job.empty()) refuse("busy", "Finish the current trial first");
+        next.stamps = work_stamps(*live); next.inputs = edi::detail::inputs_of(*live);
+        J shown = args; set(shown, "plan_id", next.id);
+        preflight(success(O{{"plan_id", next.id}}));
+        plan = std::move(next);
+        if (!safe_emit("plan_proposed", [&] { return O{{"plan", shown}, {"plan_id", plan ? plan->id : ""}}; })) return admitted();
+        status("awaiting_approval");
+        return admitted();
+    }
     Reply tool(const J& event) {
         const auto name = string(event, "name");
         const J& args = event.at("arguments"); args.object("arguments");
         if (name == "inspect_project" || name == "list_parameters" || name == "diagnostics")
             return tool_read(name, args);
-        if (name == "propose_plan") {
-            shape(args, {"summary", "groups", "budget", "objective"});
-            string(args, "summary");
-            Plan next;
-            next.id = id("plan"); next.description = args;
-            const auto rows = paths(*live);
-            for (const J& group : args.at("groups").array("groups")) {
-                shape(group, {"id", "paths"});
-                const auto group_id = string(group, "id");
-                if (next.groups.count(group_id)) refuse("invalid_argument", "Duplicate group ID");
-                std::set<std::string> group_paths;
-                for (const J& path : group.at("paths").array("paths")) {
-                    const auto& key = path.string("path");
-                    if (!rows.count(key) || !group_paths.insert(key).second) refuse("invalid_argument", "Unknown or duplicate parameter path: " + key);
-                    next.allowed.insert(key);
-                }
-                if (group_paths.empty()) refuse("invalid_argument", "A parameter group is empty");
-                next.groups.emplace(group_id, std::move(group_paths));
-            }
-            if (next.groups.empty()) refuse("invalid_argument", "A plan requires a parameter group");
-            const J& budget = args.at("budget"); shape(budget, {"max_trials", "max_iterations", "max_elapsed_ms"});
-            next.max_trials = positive(budget, "max_trials"); next.max_iterations = positive(budget, "max_iterations");
-            if (next.max_iterations > static_cast<std::uint64_t>(std::numeric_limits<int>::max())) refuse("invalid_argument", "Iteration budget is too large");
-            next.max_ms = positive(budget, "max_elapsed_ms");
-            const J& objective = args.at("objective"); shape(objective, {"absolute_tolerance", "relative_tolerance"});
-            next.absolute = number(objective, "absolute_tolerance"); next.relative = number(objective, "relative_tolerance");
-            if (next.absolute < 0 || next.relative < 0) refuse("invalid_argument", "Negative objective tolerance");
-            if (trial || !active_job.empty()) refuse("busy", "Finish the current trial first");
-            next.stamps = work_stamps(*live); next.inputs = edi::detail::inputs_of(*live);
-            J shown = args; set(shown, "plan_id", next.id);
-            preflight(success(O{{"plan_id", next.id}}));
-            plan = std::move(next);
-            if (!safe_emit("plan_proposed", [&] { return O{{"plan", shown}, {"plan_id", plan ? plan->id : ""}}; })) return admitted();
-            status("awaiting_approval");
-            return admitted();
-        }
+        if (name == "propose_plan") return tool_propose_plan(args);
         if (name == "ask_question") {
             shape(args, {"text", "options", "recommended", "allow_free_text"});
             if (!question.empty() || !active_job.empty() || (plan && !plan->approved)) refuse("busy", "Another human decision or fit is pending");
