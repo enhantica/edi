@@ -199,6 +199,20 @@ void admit_peak(const PeakBase& peak, const Refuse& refuse) {
     }
 }
 
+void admit_links(const BraggPdExperiment& experiment, const Project& project, const Refuse& refuse) {
+    std::size_t linked = 0;
+    for (const auto& link : experiment.linked_structures) {
+        if (!link->enabled.get()) continue;
+        const auto& id = link->structure_id.value();
+        if (std::none_of(project.structures.begin(), project.structures.end(),
+                         [&](const auto& structure) { return structure->name.value() == id; })) {
+            refuse("it links the structure " + id + ", which the project does not have");
+        }
+        ++linked;
+    }
+    if (linked == 0) refuse("no structure is linked");
+}
+
 void admit_experiment(const BraggPdExperiment& experiment, const Project& project) {
     const auto where = "experiment " + experiment.name.value() + ": ";
     const auto refuse = [&](const std::string& what) { unsupported(where + what); };
@@ -217,17 +231,7 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
     if (experiment.background_type != "line-segment" || experiment.background.empty()) {
         refuse("cryspy's background is a set of line-segment points");
     }
-    std::size_t linked = 0;
-    for (const auto& link : experiment.linked_structures) {
-        if (!link->enabled.get()) continue;
-        const auto& id = link->structure_id.value();
-        if (std::none_of(project.structures.begin(), project.structures.end(),
-                         [&](const auto& structure) { return structure->name.value() == id; })) {
-            refuse("it links the structure " + id + ", which the project does not have");
-        }
-        ++linked;
-    }
-    if (linked == 0) refuse("no structure is linked");
+    admit_links(experiment, project, refuse);
     if (!experiment.data) unsupported(where + "cryspy needs measured intensities with their sigmas");
     const auto& data = *experiment.data;
     const auto& x = data.axis();
