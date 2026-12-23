@@ -428,6 +428,32 @@ struct OpenAiStream::State {
             call.arguments += delta; call.deltas = true; retained();
         } else tool(call, string(message, "arguments", true), items.at(id).original);
     }
+    void terminal_event(const J& message, const std::string& type) {
+        std::string status = "failed";
+        if (has(message, "response")) reconcile(message.at("response"), type == "response.completed");
+        else if (type == "response.completed") refuse("invalid_argument", "Completed event has no response");
+        if (type == "response.completed") {
+            if (string(message.at("response"), "status") != "completed") refuse("provider_error", "Completion has no completed response");
+            for (const auto& entry : calls) if (!entry.second.arguments_done) refuse("interrupted", "Incomplete function call at completion");
+            for (const auto& entry : items) {
+                if (!entry.second.done) refuse("interrupted", "Incomplete output item at completion");
+                const auto kind = string(entry.second.original, "type");
+                if ((kind == "message" || kind == "reasoning" || kind == "function_call") && !semantic_complete(entry.second.original))
+                    refuse("interrupted", "Provider output item is not semantically completed");
+            }
+            status = refused ? "failed" : "completed";
+            if (status == "completed") {
+                // All originals, membership and semantic status passed before
+                // either early normalized tool path can publish any call.
+                for (const auto& [position, id] : positions) {
+                    (void)position;
+                    if (const auto found = calls.find(id); found != calls.end()) publish_tool(found->second);
+                }
+            }
+        } else if (type == "response.incomplete") status = "interrupted";
+        terminal = true;
+        emit({{"type", "turn_finished"}, {"status", status}, {"message", refused ? "The model refused the request." : (status == "completed" ? "" : "The provider response failed or was incomplete.")}});
+    }
     void event() {
         if (record.empty()) return;
         auto body = std::exchange(record, {}); if (body.back() == '\n') body.pop_back();
@@ -468,30 +494,7 @@ struct OpenAiStream::State {
         } else if (type == "response.function_call_arguments.delta" || type == "response.function_call_arguments.done") {
             arguments_event(message, type);
         } else if (type == "response.completed" || type == "response.failed" || type == "response.incomplete" || type == "error") {
-            std::string status = "failed";
-            if (has(message, "response")) reconcile(message.at("response"), type == "response.completed");
-            else if (type == "response.completed") refuse("invalid_argument", "Completed event has no response");
-            if (type == "response.completed") {
-                if (string(message.at("response"), "status") != "completed") refuse("provider_error", "Completion has no completed response");
-                for (const auto& entry : calls) if (!entry.second.arguments_done) refuse("interrupted", "Incomplete function call at completion");
-                for (const auto& entry : items) {
-                    if (!entry.second.done) refuse("interrupted", "Incomplete output item at completion");
-                    const auto kind = string(entry.second.original, "type");
-                    if ((kind == "message" || kind == "reasoning" || kind == "function_call") && !semantic_complete(entry.second.original))
-                        refuse("interrupted", "Provider output item is not semantically completed");
-                }
-                status = refused ? "failed" : "completed";
-                if (status == "completed") {
-                    // All originals, membership and semantic status passed before
-                    // either early normalized tool path can publish any call.
-                    for (const auto& [position, id] : positions) {
-                        (void)position;
-                        if (const auto found = calls.find(id); found != calls.end()) publish_tool(found->second);
-                    }
-                }
-            } else if (type == "response.incomplete") status = "interrupted";
-            terminal = true;
-            emit({{"type", "turn_finished"}, {"status", status}, {"message", refused ? "The model refused the request." : (status == "completed" ? "" : "The provider response failed or was incomplete.")}});
+            terminal_event(message, type);
         }
     }
 };
