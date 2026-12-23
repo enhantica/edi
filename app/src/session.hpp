@@ -549,6 +549,9 @@ class Session : public QObject {
     // a scan's data files linked, not duplicated.
     bool openCopy(const QString& source,const QString& target,const QString& example,const std::function<bool()>& afterOpen = {},
                   const std::shared_ptr<RecoveryEntry>& recovery = {});
+    // Loads `source`, copies its folder to `target` and gives the project that works there, with the load's warnings
+    // and the file of each; a `recovery` copy comes back modified and with no history. Throws what stops it.
+    QPointer<ProjectViewModel> loadCopy(const QString& source,const QString& target,bool recovery,QStringList& warnings,QStringList& sources);
     bool replaceProject(ProjectViewModel* project, const QStringList& warnings, const QString& example, bool nativePrepared=false, bool* committed=nullptr, quint64* committedReplacement=nullptr, bool ordinaryEmptyCreate=false, const QString& openedFrom={}, const std::shared_ptr<SessionResetInputs>& resetInputs={}, const QStringList& warningSources={});
     // Gives the open project its readers of linked data and listens to its messages; nothing without a project.
     void connectOpenProject();
@@ -789,6 +792,10 @@ class Session : public QObject {
     struct PendingOpenSource;
     QStringList pending_open_sources_;
     quint64 path_generation_=0;
+    // Gives `add` every folder and file the project of `owner` works with.
+    static void addProjectFiles(ProjectViewModel* owner, const std::function<void(const QString&)>& add);
+    // Every path a pending open, the open project `target`, one set aside or one still ending works with.
+    QStringList pathsInUse(const QPointer<ProjectViewModel>& target, const QString& openedFrom) const;
     void releaseTemporaryRoots(const QStringList& candidates, const QString& openedFrom = {}) noexcept;
     // The open project is a temporary copy of a folder this user may not write: Save As is its way out.
     bool read_only_copy_ = false;
