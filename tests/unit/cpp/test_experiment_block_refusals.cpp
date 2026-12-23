@@ -208,7 +208,7 @@ TEST_CASE("a constant-wavelength experiment file fills every section") {
 
     // From 10 to 20 in steps of 5.
     REQUIRE_MESSAGE(read.data.has_value(), "the range gives a grid");
-    CHECK_MESSAGE(read.data->axis() == std::vector<double>{10.0, 15.0, 20.0},
+    CHECK_MESSAGE((read.data->axis() == std::vector<double>{10.0, 15.0, 20.0}),
                   "the grid follows the range");
     CHECK_MESSAGE(read.calculation_only, "a range is calculated, never fitted");
 }
@@ -241,7 +241,7 @@ TEST_CASE("a time-of-flight experiment file fills every section") {
 
     // From 2000 to 4000 in steps of 1000.
     REQUIRE_MESSAGE(read.data.has_value(), "the range gives a grid");
-    CHECK_MESSAGE(read.data->axis() == std::vector<double>{2000.0, 3000.0, 4000.0},
+    CHECK_MESSAGE((read.data->axis() == std::vector<double>{2000.0, 3000.0, 4000.0}),
                   "the grid follows the range");
 }
 
