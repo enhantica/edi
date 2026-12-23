@@ -1059,6 +1059,17 @@ void PatternChartController::setHiddenFitsRange(bool on) {
     }
 }
 
+// The measured points as markers with the ends of their bars; a point with no value has none.
+void PatternChartController::addMarks(Fills& out, const edi::PatternSeries& measured) {
+    for (std::size_t i = 0; i < measured.points.size(); ++i) {
+        if (!std::isnan(measured.points[i].y)) {
+            out.marks.append(QPointF(measured.points[i].x, measured.points[i].y));
+            out.marks_low.append(measured.bar_low[i]);
+            out.marks_high.append(measured.bar_high[i]);
+        }
+    }
+}
+
 PatternChartController::Fills PatternChartController::fillsOf(const edi::PatternPresentation& shown, bool held,
                                                               bool clear_fills) const {
     // Every series buffer one drawing of `shown` gives, in the order refresh() gives them (a later one for the same
@@ -1089,15 +1100,7 @@ PatternChartController::Fills PatternChartController::fillsOf(const edi::Pattern
     out.put(measured_series_, measured != nullptr && line ? points_of(*measured) : QList<QPointF>());
     if (measured_layer_) {
         out.marks_set = true;
-        if (measured != nullptr && marks) {
-            for (std::size_t i = 0; i < measured->points.size(); ++i) {
-                if (!std::isnan(measured->points[i].y)) {
-                    out.marks.append(QPointF(measured->points[i].x, measured->points[i].y));
-                    out.marks_low.append(measured->bar_low[i]);
-                    out.marks_high.append(measured->bar_high[i]);
-                }
-            }
-        }
+        if (measured != nullptr && marks) addMarks(out, *measured);
     }
     out.put(calculated_series_, calculated != nullptr && !bars ? points_of(*calculated) : QList<QPointF>());
     out.put(background_series_, background != nullptr ? points_of(*background) : QList<QPointF>());
