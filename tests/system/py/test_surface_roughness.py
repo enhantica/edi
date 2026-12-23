@@ -1021,8 +1021,12 @@ def check_calc_inline_handoff(root, command, prefix, *, cif_tag=None):
         assert all(value in {'.', '?'} for value in fields), (
             'Calc retires every old standard CIF calculated sample when withholding the curve'
         )
-    assert '_data.intensity_calc' not in after and '_data_calc.intensity_calc' not in after, (
-        'A withheld calculation leaves neither the inline curve nor a managed replacement'
+    document = gemmi.cif.read_string(after).sole_block()
+    assert all(value in {'.', '?'} for value in document.find_values('_data.intensity_calc')), (
+        'The inline column has no calculated samples after withholding'
+    )
+    assert not len(document.find_values('_data_calc.intensity_calc')), (
+        'Withholding does not write a replacement calculated series'
     )
     assert saved_measurements(after) == saved_measurements(old), (
         'Withholding preserves the measured cells'
@@ -1181,13 +1185,25 @@ def check_scan_report_without_template(root):
         'The template is missing in a still-declared scan'
     )
     check_historical_fit_in_report(historical, point, quality)
-    historical.analysis.sequential_fit.data_dir = ''
-    historical.save()
+    remove_scan_settings_from_file(root)
+    edited = edi.Project.load(root)
+    edited.save()
     reopened = edi.Project.load(root)
     assert not reopened.analysis.sequential_fit.data_dir, (
         'The visible settings no longer declare a scan'
     )
     check_historical_fit_in_report(reopened, point, quality)
+
+
+def remove_scan_settings_from_file(root):
+    # The supported file edit removes the declaration as a whole; the
+    # Python data-dir setter requires a directory for a declared scan.
+    file = root / 'analysis/analysis.edi'
+    text = file.read_text()
+    edited, count = re.subn(r'(?m)^_sequential_fit\.[^\n]+\n', '', text)
+    assert count, 'The fixture actually clears the authored scan declaration'
+    edited = re.sub(r'(?m)^_fitting_mode\.type\s+\S+', '_fitting_mode.type single', edited)
+    file.write_text(edited)
 
 
 def check_historical_fit_in_report(project, point=None, quality=None):
@@ -1242,7 +1258,8 @@ def check_legacy_and_new_scan_factors(root, route):
     if route == 'sequential':
         cleared = edi.Project.load(moved)
         assert cleared.analysis.sequential_fit.data_dir, 'The reopened record was a declared scan'
-        cleared.analysis.sequential_fit.data_dir = ''
+        remove_scan_settings_from_file(moved)
+        cleared = edi.Project.load(moved)
         cleared.analysis.calculate()
         cleared.save()
         assert_legacy_qualities(scan_record(moved), legacy)
