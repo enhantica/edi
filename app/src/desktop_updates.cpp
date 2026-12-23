@@ -274,6 +274,15 @@ QString markdown_title(QString text) {
     for (const QChar character : QStringLiteral("\\`*_[]!#")) text.replace(character, QStringLiteral("\\") + character);
     return text;
 }
+// One change as a line of the list, or an empty string when its title or its pull request is not valid.
+QString change_line(const QJsonObject& item, bool preview) {
+    const auto title = item.value(QStringLiteral("title")).toString();
+    const auto number = item.value(QStringLiteral("pull_request")).toInteger();
+    if (title.trimmed().isEmpty() || title.size() > 512 || title.contains('\n') || title.contains('\r') ||
+        (!preview && number <= 0))
+        return {};
+    return QStringLiteral("- ") + markdown_title(title) + QStringLiteral("\n");
+}
 }  // namespace
 
 QVariantList release_changes(const QByteArray& content, const QString& current, bool* valid, bool allow_preview) {
@@ -310,11 +319,9 @@ QVariantList release_changes(const QByteArray& content, const QString& current, 
             if (entries.isEmpty()) continue;
             text += QStringLiteral("## ") + heading + QStringLiteral("\n\n");
             for (const auto& entry : entries) {
-                const auto item = entry.toObject();
-                const auto title = item.value(QStringLiteral("title")).toString();
-                const auto number = item.value(QStringLiteral("pull_request")).toInteger();
-                if (title.trimmed().isEmpty() || title.size() > 512 || title.contains('\n') || title.contains('\r') || (!preview && number <= 0)) return {};
-                text += QStringLiteral("- ") + markdown_title(title) + QStringLiteral("\n");
+                const QString line = change_line(entry.toObject(), preview);
+                if (line.isEmpty()) return {};
+                text += line;
             }
             text += QLatin1Char('\n');
         }
