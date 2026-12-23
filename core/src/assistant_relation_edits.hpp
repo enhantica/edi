@@ -60,6 +60,16 @@ inline void check_relation_texts(const std::vector<NativeAliasInput>& aliases,
     }
 }
 
+inline std::map<std::string, const Parameter*> shown_parameter_paths(Project& project,
+                                                                     const std::map<const Parameter*, std::string>& names) {
+    std::map<std::string, const Parameter*> paths;
+    // Only parameters the user's views show (edi::ActiveView): no alias to a disabled phase.
+    const ActiveView shown(project);
+    for (const auto& entry : parameter_entries(project))
+        if (names.count(entry.parameter) && shown.shown(entry.parameter)) paths.emplace(entry.path, entry.parameter);
+    return paths;
+}
+
 inline Edit prepare_relation_append(Project& project, const std::vector<NativeAliasInput>& aliases,
                                      const std::vector<NativeConstraintInput>& constraints) {
     check_relation_texts(aliases, constraints);
@@ -68,11 +78,7 @@ inline Edit prepare_relation_append(Project& project, const std::vector<NativeAl
     // Resolve exactly the same exposed paths used by set_parameters/set_free.
     std::map<const Parameter*, std::string> names;
     for (const auto& slot : named_slots(project)) names.emplace(slot.parameter, slot.unique_name);
-    std::map<std::string, const Parameter*> paths;
-    // Only parameters the user's views show (edi::ActiveView): no alias to a disabled phase.
-    const ActiveView shown(project);
-    for (const auto& entry : parameter_entries(project))
-        if (names.count(entry.parameter) && shown.shown(entry.parameter)) paths.emplace(entry.path, entry.parameter);
+    const auto paths = shown_parameter_paths(project, names);
     RelationsUndo declaration;
     std::set<std::string> alias_ids, constraint_ids;
     for (const auto& row : project.aliases) { alias_ids.insert(row->id.value()); declaration.aliases.push_back(*row); }
