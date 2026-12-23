@@ -1719,6 +1719,23 @@ void read_geom(const Block& block, Structure& structure, const std::string& wher
     }
 }
 
+void read_calc_method(const Block& block, Structure& structure, const std::string& where) {
+    // How the structure's intensities are calculated (edi ADR-0114), absent for Rietveld. Its CIF name is read
+    // too; crysta decides which tokens there are.
+    const std::string* method = block.find("_structure.calc_method");
+    if (method == nullptr) {
+        method = block.find("_edi_structure.calc_method");
+    }
+    if (method != nullptr) {
+        structure.calc_method = *method == "rietveld" ? std::string() : *method;
+        try {
+            (void)calc_method_token(structure);
+        } catch (const std::exception& error) {
+            fail_domain(where, "unknown-calc-method", "_structure.calc_method '" + *method + "': " + error.what());
+        }
+    }
+}
+
 Structure structure_from_block(const Block& block, const std::string& where,
                                const WarningSink& on_warning = {}, const StructureTextEdit* edit = nullptr) {
     require_edi_schema(block, where);
@@ -1791,20 +1808,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
 
     read_geom(block, structure, where);
 
-    // How the structure's intensities are calculated (edi ADR-0114), absent for Rietveld. Its CIF name is read
-    // too; crysta decides which tokens there are.
-    const std::string* method = block.find("_structure.calc_method");
-    if (method == nullptr) {
-        method = block.find("_edi_structure.calc_method");
-    }
-    if (method != nullptr) {
-        structure.calc_method = *method == "rietveld" ? std::string() : *method;
-        try {
-            (void)calc_method_token(structure);
-        } catch (const std::exception& error) {
-            fail_domain(where, "unknown-calc-method", "_structure.calc_method '" + *method + "': " + error.what());
-        }
-    }
+    read_calc_method(block, structure, where);
 
     if (const std::string* identity = block.find("_edi_crystal_identity.preserve")) {
         if (*identity != "yes") {
