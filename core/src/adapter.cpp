@@ -6547,6 +6547,33 @@ const PlainDataRows* calibrated_bank(PlainDataLoad& load, const PlainDataRows& r
     load.calibration_left_out = matched == nullptr;
     return matched;
 }
+
+// The instrument values the file gives preset their fields, which stay editable.
+void take_preset(BraggPdExperiment& into, const InstrumentPreset& preset) {
+    InstrumentBase& instrument = into.instrument;
+    if (preset.wavelength && instrument.setup_wavelength) {
+        instrument.setup_wavelength->value = *preset.wavelength;
+        instrument.setup_wavelength->placeholder = false;  // the file supplied it
+    }
+    // A tube's second line and its ratio, both 0 for a beam of one wavelength, as an X-ray experiment holds them.
+    if (preset.wavelength_2_to_1_ratio && into.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY) {
+        const bool two = preset.wavelength_2 && *preset.wavelength_2_to_1_ratio > 0.0;
+        Parameter second(two ? *preset.wavelength_2 : 0.0);
+        second.spec = &spec::instrument_wavelength_2;
+        Parameter ratio(two ? *preset.wavelength_2_to_1_ratio : 0.0);
+        ratio.spec = &spec::instrument_wavelength_2_to_1_ratio;
+        instrument.setup_wavelength_2 = second;
+        instrument.setup_wavelength_2_to_1_ratio = ratio;
+    }
+    if (preset.d_to_tof_offset) instrument.calib_d_to_tof_offset.value = *preset.d_to_tof_offset;
+    if (preset.d_to_tof_linear) {
+        instrument.calib_d_to_tof_linear.value = *preset.d_to_tof_linear;
+        instrument.calib_d_to_tof_linear.placeholder = false;  // the file supplied it
+    }
+    if (preset.d_to_tof_quadratic) instrument.calib_d_to_tof_quadratic.value = *preset.d_to_tof_quadratic;
+    if (preset.d_to_tof_reciprocal) instrument.calib_d_to_tof_reciprocal.value = *preset.d_to_tof_reciprocal;
+    if (preset.twotheta_bank) instrument.setup_twotheta_bank.value = *preset.twotheta_bank;
+}
 }  // namespace
 
 PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name,
@@ -6609,31 +6636,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         into.calculation_only = false;
         into.data_file = load.file_name;
         into.pending_axis = pattern.pending_axis;
-        // The instrument values the file gives preset their fields, which stay editable.
-        InstrumentBase& instrument = into.instrument;
-        const InstrumentPreset& preset = pattern.preset;
-        if (preset.wavelength && instrument.setup_wavelength) {
-            instrument.setup_wavelength->value = *preset.wavelength;
-            instrument.setup_wavelength->placeholder = false;  // the file supplied it
-        }
-        // A tube's second line and its ratio, both 0 for a beam of one wavelength, as an X-ray experiment holds them.
-        if (preset.wavelength_2_to_1_ratio && into.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY) {
-            const bool two = preset.wavelength_2 && *preset.wavelength_2_to_1_ratio > 0.0;
-            Parameter second(two ? *preset.wavelength_2 : 0.0);
-            second.spec = &spec::instrument_wavelength_2;
-            Parameter ratio(two ? *preset.wavelength_2_to_1_ratio : 0.0);
-            ratio.spec = &spec::instrument_wavelength_2_to_1_ratio;
-            instrument.setup_wavelength_2 = second;
-            instrument.setup_wavelength_2_to_1_ratio = ratio;
-        }
-        if (preset.d_to_tof_offset) instrument.calib_d_to_tof_offset.value = *preset.d_to_tof_offset;
-        if (preset.d_to_tof_linear) {
-            instrument.calib_d_to_tof_linear.value = *preset.d_to_tof_linear;
-            instrument.calib_d_to_tof_linear.placeholder = false;  // the file supplied it
-        }
-        if (preset.d_to_tof_quadratic) instrument.calib_d_to_tof_quadratic.value = *preset.d_to_tof_quadratic;
-        if (preset.d_to_tof_reciprocal) instrument.calib_d_to_tof_reciprocal.value = *preset.d_to_tof_reciprocal;
-        if (preset.twotheta_bank) instrument.setup_twotheta_bank.value = *preset.twotheta_bank;
+        take_preset(into, pattern.preset);
     };
     take(load.experiment, rows);
     if (take_file_name) {
