@@ -124,6 +124,21 @@ bool remove_closed(const fs::path& base, const fs::path& path, const fs::path& e
     return fs::remove(mark, ec);
 }
 
+// A write stopped between its two renames leaves the earlier copy beside the folder: it comes back. False when it
+// cannot.
+bool put_earlier_back(const fs::path& entry, const fs::path& project) {
+    std::error_code ec;
+    if (const fs::path earlier = entry / ".earlier"; !fs::exists(project, ec) && fs::exists(earlier, ec)) {
+        fs::rename(earlier, project, ec);
+        if (ec) {
+            qCWarning(lcApp, "recovery copy in %s kept, not offered: %s", entry.string().c_str(),
+                      ec.message().c_str());
+            return false;
+        }
+    }
+    return true;
+}
+
 }  // namespace
 
 std::vector<std::shared_ptr<RecoveryEntry>> RecoveryEntry::claimLeft() {
@@ -152,15 +167,7 @@ std::vector<std::shared_ptr<RecoveryEntry>> RecoveryEntry::claimLeft() {
             if (remove_closed(base, path, entry, mark, gone)) lock->release(true);
             continue;
         }
-        // A write stopped between its two renames leaves the earlier copy beside the folder: it comes back.
-        if (const fs::path earlier = entry / ".earlier"; !fs::exists(project, ec) && fs::exists(earlier, ec)) {
-            fs::rename(earlier, project, ec);
-            if (ec) {
-                qCWarning(lcApp, "recovery copy in %s kept, not offered: %s", entry.string().c_str(),
-                          ec.message().c_str());
-                continue;
-            }
-        }
+        if (!put_earlier_back(entry, project)) continue;
         // What unfinished writes left goes on the same thread as deleted folders: the start waits for one rename each.
         const auto partsAway = [&] {
             int n = 0;
