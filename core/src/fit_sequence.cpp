@@ -1284,22 +1284,23 @@ struct FitSequenceRun::State {
     std::map<std::string, std::string> path_of;
     std::map<std::string, std::string> owner_of;  // independent mode: path -> the experiment whose fit varies it
 
-    std::function<FitSequenceReport(const std::string&, const std::string&)> restore, finish;
-    std::function<void(const FitSequenceStageOutcome&)> record;
+    FitSequenceReport restore(const std::string& status, const std::string& reason);
+    std::function<FitSequenceReport(const std::string&, const std::string&)> finish;
+    void record(const FitSequenceStageOutcome& outcome);
     std::function<void(std::unique_ptr<Project>, FitOutcome, Covariance, const std::vector<std::string>&,
                        const std::string&)>
         adopt;
     std::function<FitSequenceReport(const std::string&, FitSequenceStageOutcome&)> fell_back;
     std::function<void(Project&)> report_counts;  // tells the caller what the next fit frees and holds
-    std::function<void(const FitResultBase&)> count_iterations;
-    std::function<bool()> cancelled;
+    void count_iterations(const FitResultBase& result);
+    bool cancelled();
     std::function<std::string(const FitSequenceStage&, const std::vector<std::string>&, FitOutcome&, Covariance&,
                               std::unique_ptr<Project>&, FitSequenceStageOutcome&, std::vector<std::string>&)>
         attempt;
     std::function<void(const std::vector<std::string>&, const std::vector<std::string>&, FitSequenceStageOutcome&)>
         tried_independents;
-    std::function<double()> prior_chi_square;
-    std::function<bool(const Covariance&)> strong_pair;
+    double prior_chi_square();
+    static bool strong_pair(const Covariance& covariance);
     std::function<FitSequenceStageOutcome(const std::string&, const std::vector<std::string>&)> final_attempt;
     std::function<std::optional<FitSequenceReport>(std::size_t, FitSequenceStageOutcome&)> step;
     std::function<FitSequenceReport()> close;
@@ -1308,14 +1309,6 @@ struct FitSequenceRun::State {
 
 FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
     : options(with_given_paths(project, given)) {
-    // Every fit runs on a copy; the project is written once, at the end, so restoring it is not writing it.
-    restore = [this](const std::string& status, const std::string& reason) {
-        report.status = status;
-        report.reason = reason;
-        report.project_restored = true;
-        report.relations_added.clear();
-        return report;
-    };
     accepted = std::make_unique<Project>(project);
     try {
         select_scope(*accepted, options);
@@ -1489,10 +1482,6 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
 
     for (auto& entry : parameter_entries(*accepted)) path_of[edi_name_of(entry)] = entry.path;
 
-    record = [this](const FitSequenceStageOutcome& outcome) {
-        report.stages.push_back(outcome);
-        if (callbacks->on_stage) callbacks->on_stage(outcome);
-    };
     adopt = [this](std::unique_ptr<Project> candidate, FitOutcome fit, Covariance covariance,
                            const std::vector<std::string>& released, const std::string& stage) {
         for (const auto& path : released) released_in.emplace(path, stage);
@@ -1525,11 +1514,6 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         }
         callbacks->on_counts(counts);
     };
-    count_iterations = [this](const FitResultBase& result) {
-        iterations += result.iterations;
-        probe_iterations += result.multistart_probe_iterations;
-    };
-    cancelled = [this] { return callbacks->should_cancel && callbacks->should_cancel(); };
     // Tried keeps every direction an attempt of this stage freed as its own parameter, in the stage's order; a
     // tied peer that a later attempt makes independent joins it, one dropped earlier stays in it.
     tried_independents = [this](const std::vector<std::string>& group, const std::vector<std::string>& tied,
@@ -1671,13 +1655,6 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 outcome.pair_correlation = pair.correlation;
             }
         return {};
-    };
-    prior_chi_square = [this] {
-        return accepted_result ? accepted_result->reduced_chi_square : std::numeric_limits<double>::quiet_NaN();
-    };
-    strong_pair = [](const Covariance& covariance) {
-        return std::any_of(covariance.pairs.begin(), covariance.pairs.end(),
-                           [](const Pair& pair) { return std::abs(pair.correlation) > 0.99; });
     };
 
     step = [this](std::size_t index, FitSequenceStageOutcome& outcome) -> std::optional<FitSequenceReport> {
@@ -1962,6 +1939,38 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                              fit_sequence_rules::plateau(plateau.chi_square_before, plateau.chi_square_after);
         return finish("completed", reached ? "plateau" : "pass_limit");
     };
+}
+
+// Every fit runs on a copy; the project is written once, at the end, so restoring it is not writing it.
+FitSequenceReport FitSequenceRun::State::restore(const std::string& status, const std::string& reason) {
+    report.status = status;
+    report.reason = reason;
+    report.project_restored = true;
+    report.relations_added.clear();
+    return report;
+}
+
+void FitSequenceRun::State::record(const FitSequenceStageOutcome& outcome) {
+    report.stages.push_back(outcome);
+    if (callbacks->on_stage) callbacks->on_stage(outcome);
+}
+
+void FitSequenceRun::State::count_iterations(const FitResultBase& result) {
+    iterations += result.iterations;
+    probe_iterations += result.multistart_probe_iterations;
+}
+
+bool FitSequenceRun::State::cancelled() {
+    return callbacks->should_cancel && callbacks->should_cancel();
+}
+
+double FitSequenceRun::State::prior_chi_square() {
+    return accepted_result ? accepted_result->reduced_chi_square : std::numeric_limits<double>::quiet_NaN();
+}
+
+bool FitSequenceRun::State::strong_pair(const Covariance& covariance) {
+    return std::any_of(covariance.pairs.begin(), covariance.pairs.end(),
+                       [](const Pair& pair) { return std::abs(pair.correlation) > 0.99; });
 }
 
 FitSequenceRun::FitSequenceRun(Project& project, const FitSequenceOptions& options)
