@@ -15092,8 +15092,22 @@ std::size_t fitted_columns(const FitResultBase& outcome) {
     return outcome.engine_values.size() + outcome.intensity_columns;
 }
 
+// The letter the fit gave each site without one, so the site keeps the position it was fitted on.
+void adopt_admitted_letters(Project& project, const crysta::Project& fitted) {
+    std::size_t s = 0;
+    for (const crysta::Structure& engine : fitted.structures) {
+        Structure& structure = *project.structures[s++];
+        std::size_t i = 0;
+        for (const crysta::AtomSite& done : engine.atom_sites) {
+            AtomSite& site = *structure.atom_sites[i++];
+            if (site.wyckoff_letter.empty() && !done.wyckoff_letter->empty()) site.wyckoff_letter = done.wyckoff_letter.get();
+        }
+    }
+}
+
 void publish_fit_state(Project& project, crysta::Project& converted, const std::vector<detail::RefinedValue>& refined,
                        bool surface_refusal = false, const std::vector<PdDataBase>* supplied = nullptr) {
+    adopt_admitted_letters(project, converted);
     // The extracted rows as the fit left them, with their s.u., before anything walks the model.
     adopt_extracted_intensities(project, converted, true);
     // A shared size or strain term of an experiment's phases is one value again, idle phases included.
@@ -15737,6 +15751,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
         // Free set from the model's own bracket flags (the crysta CLI `--free model` path); the
         // adapter already propagated each Parameter.free into the crysta model, so this is
         // byte-identical to the CLI's free_from_model on the same project.
+        crysta::admit_sites(project);
         std::vector<crysta::FreeParameter> free = crysta::free_from_model(project);
         // A Le Bail or Pawley structure has its intensities to fit at a fixed cell and profile.
         if (free.empty() && !crysta::fits_intensities(project)) {
@@ -16692,6 +16707,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         if (!result.cancelled) {
             forget_extracted_fit_starts(*this);
             adopt_extracted_intensities(*this, cproject, true);
+            adopt_admitted_letters(*this, cproject);
         }
 
         // Translate the terminal result exactly as fit does: every crysta label resolves to
@@ -16993,6 +17009,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             crysta::apply_declared_starts(project);
         }
 
+        crysta::admit_sites(project);
         const auto finish = [&](auto& provider) -> FitResultBase {
             if (provider.n_free() == 0 && !crysta::fits_intensities(project)) {
                 throw std::invalid_argument("edi fit_joint: no free parameters (mark parameters "
