@@ -302,6 +302,16 @@ std::string item_line(std::string_view category, std::string_view item, const st
     return written;
 }
 
+std::vector<std::string> lines_of(const std::string& text) {
+    std::vector<std::string> lines;
+    for (std::size_t at = 0; at <= text.size();) {
+        const std::size_t end = std::min(text.find('\n', at), text.size());
+        lines.push_back(text.substr(at, end - at));
+        at = end + 1;
+    }
+    return lines;
+}
+
 // The text files of `folder` whose links `rule` changes, each with its new text. Only items declared on a line of
 // their own are read, never a line inside a ';' text field such as a description (ADR-0069).
 // `held`: the SHA-256 the open project holds for each linked file, by the file's absolute place, used where the text
@@ -313,12 +323,7 @@ std::map<std::string, std::string> relinked_members(const fs::path& folder, cons
     for (const std::string& name : members) {
         if (!name.ends_with(".edi")) continue;
         const std::string text = read_bytes(folder / fs::path(name));
-        std::vector<std::string> lines;
-        for (std::size_t at = 0; at <= text.size();) {
-            const std::size_t end = std::min(text.find('\n', at), text.size());
-            lines.push_back(text.substr(at, end - at));
-            at = end + 1;
-        }
+        std::vector<std::string> lines = lines_of(text);
         bool moved = false;
         bool field = false;
         std::size_t block = 0;
