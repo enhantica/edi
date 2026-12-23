@@ -627,6 +627,36 @@ def rowless_other_file(root):
     return root
 
 
+def authored_single_rank_record(root, *, historical=False):
+    rowless_other_file(root)
+    bank = root / 'experiments/experiment.edi'
+    bank.write_text(bank.read_text().replace('1 0 3.75(12)', '1 0 5()'))
+    record = root / 'analysis/analysis.edi'
+    settings = record.read_text().split('\nloop_\n_fit_parameter.id', 1)[0]
+    message = '"done (p0.xy)"' if historical else 'done'
+    # The two near-dependent columns can have a fitted value and no defined s.u.
+    record.write_text(
+        settings
+        + f"""
+_fit_result.result_kind deterministic
+_fit_result.scope single
+_fit_result.success true
+_fit_result.exit_reason done
+_fit_result.message {message}
+
+loop_
+_fit_parameter.id
+_fit_parameter.start_value
+_fit_parameter.start_uncertainty
+_fit_parameter.start_tied
+_fit_parameter.fitted
+experiment.background.1 4 . . true
+experiment.background.2 1 . . true
+"""
+    )
+    return root
+
+
 def scan_projection(root, event):
     scan_history(root)
     path = root / 'analysis/results.csv'

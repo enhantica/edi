@@ -5,6 +5,7 @@ import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "../../unit/app/UiInteraction.js" as Ui
+import "../../unit/app/SaveOutcome.js" as SaveOutcome
 
 Item {
     id: surface
@@ -50,6 +51,29 @@ Item {
                    "The independent display witness opens");
             tryVerify(() => !Session.project.calculating && Probe.datasetReady(Session.project),
                       5000, "The measured pattern is ready for its real fit");
+        }
+
+        function test_relink_rank_fit() {
+            const folder = "rowless-other-file";
+            openDisplayWitness(folder);
+            const replacement = SettingsProof.localPath(Probe.referenceUrl("replacement-rank-data"));
+            verify(Session.project.setDataFolder(replacement),
+                   "Link replaces the stored scan folder");
+            tryVerify(() => Session.project.readyForEdit() && Session.project.fit.outcome === "",
+                      5000, "The linked scan settles with no earlier fit outcome");
+            function checkParameters() {
+                const terms = Probe.rows(Session.project.parameters).map(row => row.parameter)
+                    .filter(p => p.blockName === "experiment" && p.uid === "background.coef");
+                compare(terms.length, 2, "The linked scan keeps both background parameters");
+                verify(terms.every(p => !p.suUndefined),
+                       "The linked template does not display undetermined errors from the former fit");
+            }
+            checkParameters();
+            Session.project.includeDataOnSave = "linked";
+            SaveOutcome.verifySave(this, Session, () => Session.save(), "Save writes the new link");
+            Session.closeProject();
+            openDisplayWitness(folder);
+            checkParameters();
         }
 
         function fitDisplayWitness() {
