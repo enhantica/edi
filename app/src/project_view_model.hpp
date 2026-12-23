@@ -512,6 +512,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void viewAfterSave(bool shown);
     // The model a save writes: a scan's template while a dataset is shown, else the project.
     const edi::Project& savedModel() const { return scan_template_ ? *scan_template_ : *project_; }
+    // The model a recovery copy writes: the one a save writes, with a drag not yet released taken in as a save takes it.
+    edi::Project recoveryModel() {
+        return scan_template_ && template_promotion_held_ ? promotedTemplate() : edi::Project(savedModel());
+    }
     // The project holds changes its place does not (the web app's kept unsaved state, reopened).
     void markUnsaved() { setModified(true); }
     // A recovery copy opens with no history: the step reopening its fit would rebuild is not this session's.
