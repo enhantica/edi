@@ -575,6 +575,57 @@ void broadening(const Inp& inp, const Phase& phase, BraggPdExperiment& experimen
     experiment.sample_broadening.push_back(row);
 }
 
+Parameter* tracked_parameter(Project& project, const Tracked& entry) {
+    if (!entry.experiment.empty()) {
+        auto& held = *project.experiments.front();
+        if (entry.experiment == "experiment") {
+            const std::map<std::string, OptionalParameter*> slots{
+                {"u", &held.peak.broad_gauss_u}, {"v", &held.peak.broad_gauss_v}, {"w", &held.peak.broad_gauss_w},
+                {"x", &held.peak.broad_lorentz_x}, {"y", &held.peak.broad_lorentz_y},
+                {"zero", &held.instrument.calib_twotheta_offset},
+                {"displacement", &held.instrument.calib_sample_displacement}};
+            const auto slot = slots.find(entry.field);
+            return slot != slots.end() && *slot->second ? &slot->second->value() : nullptr;
+        }
+        if (entry.field == "scale") {
+            for (auto& link : held.linked_structures) {
+                if (link->structure_id.value() == entry.structure) return &link->scale;
+            }
+            return nullptr;
+        }
+        for (auto& row : held.sample_broadening) {
+            if (row->structure_id.value() != entry.structure) continue;
+            if (entry.field == "size_l") return &row->broad_lorentz_size;
+            if (entry.field == "size_g") return &row->broad_gauss_size;
+            if (entry.field == "strain_l") return &row->broad_lorentz_strain;
+            if (entry.field == "strain_g") return &row->broad_gauss_strain;
+        }
+        return nullptr;
+    }
+    for (auto& structure : project.structures) {
+        if (structure->name.value() != entry.structure) continue;
+        auto& cell = structure->cell;
+        if (entry.atom.empty()) {
+            if (entry.field == "a") return &cell.length_a;
+            if (entry.field == "b") return &cell.length_b;
+            if (entry.field == "c") return &cell.length_c;
+            if (entry.field == "al") return &cell.angle_alpha;
+            if (entry.field == "be") return &cell.angle_beta;
+            if (entry.field == "ga") return &cell.angle_gamma;
+            return nullptr;
+        }
+        for (auto& atom : structure->atom_sites) {
+            if (atom->id.value() != entry.atom) continue;
+            if (entry.field == "x") return &atom->fract_x;
+            if (entry.field == "y") return &atom->fract_y;
+            if (entry.field == "z") return &atom->fract_z;
+            if (entry.field == "occupancy") return &atom->occupancy;
+            if (entry.field == "adp") return &atom->adp_iso;
+        }
+    }
+    return nullptr;
+}
+
 Project convert(const std::string& path) {
     Source file(path);
     Inp inp{file, tokens_of(file), 0};
@@ -710,56 +761,6 @@ Project convert(const std::string& path) {
     add_loaded_experiment(project, std::move(experiment));
 
     // One name in several places is one value: the first place leads and the others follow it.
-    const auto parameter_of = [&](const Tracked& entry) -> Parameter* {
-        if (!entry.experiment.empty()) {
-            auto& held = *project.experiments.front();
-            if (entry.experiment == "experiment") {
-                const std::map<std::string, OptionalParameter*> slots{
-                    {"u", &held.peak.broad_gauss_u}, {"v", &held.peak.broad_gauss_v}, {"w", &held.peak.broad_gauss_w},
-                    {"x", &held.peak.broad_lorentz_x}, {"y", &held.peak.broad_lorentz_y},
-                    {"zero", &held.instrument.calib_twotheta_offset},
-                    {"displacement", &held.instrument.calib_sample_displacement}};
-                const auto slot = slots.find(entry.field);
-                return slot != slots.end() && *slot->second ? &slot->second->value() : nullptr;
-            }
-            if (entry.field == "scale") {
-                for (auto& link : held.linked_structures) {
-                    if (link->structure_id.value() == entry.structure) return &link->scale;
-                }
-                return nullptr;
-            }
-            for (auto& row : held.sample_broadening) {
-                if (row->structure_id.value() != entry.structure) continue;
-                if (entry.field == "size_l") return &row->broad_lorentz_size;
-                if (entry.field == "size_g") return &row->broad_gauss_size;
-                if (entry.field == "strain_l") return &row->broad_lorentz_strain;
-                if (entry.field == "strain_g") return &row->broad_gauss_strain;
-            }
-            return nullptr;
-        }
-        for (auto& structure : project.structures) {
-            if (structure->name.value() != entry.structure) continue;
-            auto& cell = structure->cell;
-            if (entry.atom.empty()) {
-                if (entry.field == "a") return &cell.length_a;
-                if (entry.field == "b") return &cell.length_b;
-                if (entry.field == "c") return &cell.length_c;
-                if (entry.field == "al") return &cell.angle_alpha;
-                if (entry.field == "be") return &cell.angle_beta;
-                if (entry.field == "ga") return &cell.angle_gamma;
-                return nullptr;
-            }
-            for (auto& atom : structure->atom_sites) {
-                if (atom->id.value() != entry.atom) continue;
-                if (entry.field == "x") return &atom->fract_x;
-                if (entry.field == "y") return &atom->fract_y;
-                if (entry.field == "z") return &atom->fract_z;
-                if (entry.field == "occupancy") return &atom->occupancy;
-                if (entry.field == "adp") return &atom->adp_iso;
-            }
-        }
-        return nullptr;
-    };
     std::map<std::string, std::vector<const Tracked*>> named;
     for (const auto& entry : tracked) {
         if (!entry.value.name.empty() && entry.value.free) named[entry.value.name].push_back(&entry);
@@ -774,7 +775,7 @@ Project convert(const std::string& path) {
         const Tracked& lead = *entries.front();
         Parameter* leader = nullptr;
         for (const Tracked* entry : entries) {
-            Parameter* parameter = parameter_of(*entry);
+            Parameter* parameter = tracked_parameter(project, *entry);
             if (parameter == nullptr || !parameter->free.get()) {
                 file.fail("the parameter " + shared + " is shared by a value edi does not refine", entry->value.line);
             }
