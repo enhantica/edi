@@ -614,6 +614,14 @@ std::optional<std::string> bank_number(std::string_view text, bool header) {
     return read ? read->whole() : std::nullopt;
 }
 
+// The number a bank header gives, or the file's error.
+std::string header_number(const Source& file, const std::string& raw, std::size_t i) {
+    const auto head = python_split(raw.substr(0, raw.find(':')));
+    const auto number = head.size() < 2 ? std::nullopt : bank_number(head[1], true);
+    if (!number) file.fail("a bank header without a bank number: " + raw, i);
+    return *number;
+}
+
 // A Bank item, when given, is a bank number. In a file without sections it names the file's one bank. In a section
 // the header names the bank, as GSAS-II selects it: WriteInstprm writes its bank argument there and the
 // instrument's own Bank value as an item, so the two may differ.
@@ -633,7 +641,6 @@ void read_bank_items(const Source& file, std::vector<std::pair<Items, std::size_
         if (!banked) names[k] = *number;
     }
 }
-
 
 // Every section is typed before any bank is built from it.
 void type_sections(const Source& file, std::vector<std::pair<Items, std::size_t>>& sections, bool banked) {
@@ -675,11 +682,9 @@ InstrumentFile read_instprm(const std::string& path) {
                 closed = begun;
                 continue;
             }
-            const auto head = python_split(raw.substr(0, raw.find(':')));
-            const auto number = head.size() < 2 ? std::nullopt : bank_number(head[1], true);
-            if (!number) file.fail("a bank header without a bank number: " + raw, i);
+            const std::string number = header_number(file, raw, i);
             banked = true;
-            names.push_back(*number);
+            names.push_back(number);
             sections.push_back({{}, i});
             begun = closed = false;
             continue;
