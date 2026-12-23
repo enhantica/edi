@@ -439,6 +439,21 @@ AmplitudePoints amplitude_points(const QList<double>& calculated, const QList<do
     return {calculated_f, measured_f, measured_f_su, high_f};
 }
 
+// The smallest and the largest reflection wavelength, NaN without one.
+std::pair<double, double> wavelength_range(const edi::ExperimentBase& experiment) {
+    double wavelength_low = qQNaN();
+    double wavelength_high = qQNaN();
+    if (const auto& reflections = experiment.reflections; reflections.has_value()) {
+        for (const double wavelength : reflections->wavelength.get()) {
+            if (std::isfinite(wavelength)) {
+                wavelength_low = std::isnan(wavelength_low) ? wavelength : std::min(wavelength_low, wavelength);
+                wavelength_high = std::isnan(wavelength_high) ? wavelength : std::max(wavelength_high, wavelength);
+            }
+        }
+    }
+    return {wavelength_low, wavelength_high};
+}
+
 }  // namespace
 
 void SingleCrystalReflectionModel::refresh(bool table) {
@@ -541,16 +556,7 @@ void SingleCrystalReflectionModel::refresh(bool table) {
         high = 1.0;
     }
     const auto [calculated_f, measured_f, measured_f_su, high_f] = amplitude_points(calculated, measured, su);
-    double wavelength_low = qQNaN();
-    double wavelength_high = qQNaN();
-    if (const auto& reflections = experiment_.reflections; reflections.has_value()) {
-        for (const double wavelength : reflections->wavelength.get()) {
-            if (std::isfinite(wavelength)) {
-                wavelength_low = std::isnan(wavelength_low) ? wavelength : std::min(wavelength_low, wavelength);
-                wavelength_high = std::isnan(wavelength_high) ? wavelength : std::max(wavelength_high, wavelength);
-            }
-        }
-    }
+    const auto [wavelength_low, wavelength_high] = wavelength_range(experiment_);
     // Each property notifies only when it changed, NaN equal to NaN; the chart then redraws once.
     const double pad = (high - low) * 0.05;
     bool changed = false;
