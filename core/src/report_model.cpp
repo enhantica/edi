@@ -768,6 +768,20 @@ void add_data(ReportCategory& next, const Category& listed, const Project& proje
     }
 }
 
+void add_extinction(ReportCategory& next, const Category& listed, const BraggPdExperiment& experiment,
+                    const std::string& rule) {
+    // The type's label, then its mosaic distribution and items (edi ADR-0049).
+    const std::string type = experiment.extinction.type.value_or("none");
+    next.rows.push_back({label("extinction.type"), option_label("extinction.type", type), ""});
+    if (experiment.extinction.mosaic_distribution) {
+        next.rows.push_back({label("extinction.mosaic_distribution"),
+                             option_label("extinction.mosaic_distribution",
+                                          *experiment.extinction.mosaic_distribution),
+                             ""});
+    }
+    add_fields(next.rows, listed.fields, rule);
+}
+
 // An experiment's categories in its page's order, filled as the page shows them, and its calculated reflections when
 // they describe the model; a loop without rows is left out.
 ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& experiment, const std::string& rule) {
@@ -786,16 +800,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
         } else if (listed.id == "instrument" || listed.id == "absorption") {
             add_fields(next.rows, listed.fields, rule);
         } else if (listed.id == "extinction") {
-            // The type's label, then its mosaic distribution and items (edi ADR-0049).
-            const std::string type = experiment.extinction.type.value_or("none");
-            next.rows.push_back({label("extinction.type"), option_label("extinction.type", type), ""});
-            if (experiment.extinction.mosaic_distribution) {
-                next.rows.push_back({label("extinction.mosaic_distribution"),
-                                     option_label("extinction.mosaic_distribution",
-                                                  *experiment.extinction.mosaic_distribution),
-                                     ""});
-            }
-            add_fields(next.rows, listed.fields, rule);
+            add_extinction(next, listed, experiment, rule);
         } else if (listed.id == "peak_profile") {
             next.rows.push_back({label("peak_profile.function"), option_label("peak_profile.function", effective_peak_type(experiment)), ""});
             add_fields(next.rows, listed.fields, rule);
