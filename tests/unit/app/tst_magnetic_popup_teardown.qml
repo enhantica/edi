@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
-import QtQuick.Controls
 import QtTest
 import edi.app
 
-ApplicationWindow {
-    id: window
+Item {
+    id: surface
     width: 900
     height: 700
-    visible: true
 
     Component {
         id: popupFactory
@@ -32,7 +30,7 @@ ApplicationWindow {
             const example = Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project");
             verify(Session.openProject(example), "The popup starts with a real magnetic project");
             const project = Session.project;
-            popup = popupFactory.createObject(window.contentItem, {
+            popup = popupFactory.createObject(surface, {
                 project: project,
                 structure: project.structureAt(0),
                 structureIndex: 0,
