@@ -3403,6 +3403,182 @@ static std::set<std::string> unstated_listed_terms(const Block& block) {
     return unstated;
 }
 
+// The profile and instrument items of a constant-wavelength experiment, checked as they are read.
+void read_cwl_items(const Block& block, BraggPdExperiment& experiment, const std::string& peak_type,
+                    const std::string& where) {
+    // The required family-`cwl` scalars — presence already proven by the registry, so the
+    // require inside can only fail on a value-level defect (malformed number, out-of-range
+    // value).
+    const CwlProfileSlots slots = cwl_profile_slots(peak_type);
+    experiment.peak.broad_gauss_u =
+        require_spec_parameter(block, spec::peak_broad_gauss_u, where);
+    experiment.peak.broad_gauss_v =
+        require_spec_parameter(block, spec::peak_broad_gauss_v, where);
+    experiment.peak.broad_gauss_w =
+        require_spec_parameter(block, spec::peak_broad_gauss_w, where);
+    if (slots.lorentz_xy) {
+        experiment.peak.broad_lorentz_x =
+            require_spec_parameter(block, spec::peak_broad_lorentz_x, where);
+        experiment.peak.broad_lorentz_y =
+            require_spec_parameter(block, spec::peak_broad_lorentz_y, where);
+    }
+    // The mixing and asymmetry coefficients the declared profile carries, optional with
+    // default 0 — engaged exactly on that profile (another profile's is refused above).
+    const auto optional_zero = [&](const ParameterSpec& spec, double fallback = 0.0) {
+        std::optional<Parameter> found = find_spec_parameter(block, spec, where);
+        if (!found) {
+            found = Parameter{};
+            found->value = fallback;
+            found->spec = &spec;
+        }
+        return found;
+    };
+    if (slots.lorentz_xy) {
+        // Z, the TCH Lorentzian constant, 0 when the file has none.
+        experiment.peak.broad_lorentz_z = optional_zero(spec::peak_broad_lorentz_z);
+    }
+    if (slots.mixing_eta) {
+        experiment.peak.mixing_eta_0 = optional_zero(spec::peak_mixing_eta_0);
+        experiment.peak.mixing_eta_1 = optional_zero(spec::peak_mixing_eta_1);
+    }
+    if (slots.fcj) {
+        experiment.peak.asym_fcj_1 = optional_zero(spec::peak_asym_fcj_1);
+        experiment.peak.asym_fcj_2 = optional_zero(spec::peak_asym_fcj_2);
+    } else if (slots.beba) {
+        experiment.peak.asym_beba_a0 = optional_zero(spec::peak_asym_beba_a0);
+        experiment.peak.asym_beba_b0 = optional_zero(spec::peak_asym_beba_b0);
+        experiment.peak.asym_beba_a1 = optional_zero(spec::peak_asym_beba_a1);
+        experiment.peak.asym_beba_b1 = optional_zero(spec::peak_asym_beba_b1);
+        // The owner's default: corrected at every angle.
+        experiment.peak.asym_beba_limit = optional_zero(spec::peak_asym_beba_limit, 180.0);
+    }
+    experiment.instrument.setup_wavelength =
+        require_spec_parameter(block, spec::instrument_wavelength, where);
+    // The wavelength's domain (finite and positive, the reflection limit), crysta's own check,
+    // refused at load as the calculation refuses it.
+    if (const std::string domain =
+            detail::wavelength_domain_message(experiment.instrument.setup_wavelength->value);
+        !domain.empty()) {
+        fail_domain(where, "wavelength-domain", domain);
+    }
+    experiment.instrument.calib_twotheta_offset =
+        require_spec_parameter(block, spec::instrument_twotheta_offset, where);
+    // The line shifts belong to every constant-wavelength instrument, so they are always listed: a file
+    // without them holds crysta's default 0, fixed, which its writer leaves out again. An instrument file states
+    // only the shifts it names: one read as 0 would replace the experiment's own (ADR-0129).
+    // A term the file leaves out but the instrument file record lists takes the listed value, with a message: a
+    // missing line never sets a calibrated term to 0 (ADR-0149).
+    const auto from_record = [&](const ParameterSpec& term) -> std::optional<Parameter> {
+        const std::string tag = term.edi_names[0];
+        const std::optional<std::string> listed = listed_instrument_value(block, tag);
+        if (!listed) return std::nullopt;
+        Parameter parameter = parse_parameter(*listed, where);
+        parameter.spec = &term;
+        if (listed_term_messages != nullptr) {
+            const std::string shown = display_text(uid_of(term), static_cast<double>(parameter.value));
+            const std::string* file = block.find("_instrument_file.name");
+            listed_term_messages->push_back(
+                fs::path(where).filename().string() + " has no " + tag + "; it takes " + shown +
+                ", the value the instrument file " + (file != nullptr ? *file : std::string("record")) +
+                " lists. Check the value and save the project to keep it.");
+        }
+        return parameter;
+    };
+    const auto line_shift = [&](const ParameterSpec& spec) {
+        std::optional<Parameter> found = find_spec_parameter(block, spec, where);
+        if (!found && instrument_check_deferred == nullptr) found = from_record(spec);
+        if (!found && instrument_check_deferred == nullptr) {
+            found = Parameter{};
+            found->uncertainty = std::nullopt;  // the writer keeps a zero with an uncertainty
+            found->spec = &spec;
+        }
+        return found;
+    };
+    experiment.instrument.calib_sample_displacement = line_shift(spec::instrument_sample_displacement);
+    experiment.instrument.calib_sample_transparency = line_shift(spec::instrument_sample_transparency);
+    // The pair's sum is checked with the rest of the resolution (check_instrument_readable).
+    // The monochromator polarization is the X-ray CW instrument's, optional with upstream's
+    // default 0 and engaged on every X-ray CW load, as crysta's loader holds it. The default
+    // carries NO uncertainty, so crysta's writer omits it and a file that never declared the
+    // pair saves unchanged. A neutron block declaring one is refused by name, as crysta's
+    // loader refuses it.
+    const bool xray =
+        experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
+    // The K-alpha doublet's pair follows the same rule.
+    for (const auto& [slot, polarization_spec] :
+         {std::pair{&experiment.instrument.setup_polarization_coefficient,
+                    &spec::instrument_polarization_coefficient},
+          std::pair{&experiment.instrument.setup_monochromator_twotheta,
+                    &spec::instrument_monochromator_twotheta},
+          std::pair{&experiment.instrument.setup_wavelength_2, &spec::instrument_wavelength_2},
+          std::pair{&experiment.instrument.setup_wavelength_2_to_1_ratio,
+                    &spec::instrument_wavelength_2_to_1_ratio}}) {
+        std::optional<Parameter> found = find_spec_parameter(block, *polarization_spec, where);
+        if (!xray) {
+            if (found) {
+                const bool doublet = polarization_spec == &spec::instrument_wavelength_2 ||
+                                     polarization_spec == &spec::instrument_wavelength_2_to_1_ratio;
+                fail_schema(where, "xray-instrument-on-non-xray",
+                            std::string(polarization_spec->edi_names[0]) +
+                                " is declared on a non-X-ray experiment — the " +
+                                (doublet ? "K-alpha doublet" : "monochromator polarization") +
+                                " is X-ray only");
+            }
+            continue;
+        }
+        if (!found) found = from_record(*polarization_spec);
+        if (!found) {
+            found = Parameter{};
+            found->value = 0.0;
+            found->uncertainty = std::nullopt;
+            found->spec = polarization_spec;
+        }
+        *slot = found;
+    }
+    // The pair's domain (K in [0, 1], 2theta_m in [0, 180] degrees) is a physical one the engine
+    // enforces at calculate, fit and save, refused at load as crysta's loader refuses it, in its
+    // words.
+    if (xray) {
+        const auto shown = [](double value) {
+            char text[32];
+            std::snprintf(text, sizeof text, "%g", value);
+            return std::string(text);
+        };
+        const double coefficient = experiment.instrument.setup_polarization_coefficient->value;
+        const double monochromator = experiment.instrument.setup_monochromator_twotheta->value;
+        if (!(coefficient >= 0.0 && coefficient <= 1.0)) {
+            fail_domain(where, "polarization-domain",
+                        "_instrument.setup_polarization_coefficient is " + shown(coefficient) +
+                            ", outside its domain [0, 1]");
+        }
+        if (!(monochromator >= 0.0 && monochromator <= 180.0)) {
+            fail_domain(where, "polarization-domain",
+                        "_instrument.setup_monochromator_twotheta is " + shown(monochromator) +
+                            ", outside its domain [0, 180] degrees");
+        }
+        // The doublet's domain, in crysta's words: the ratio in [0, 1], the second wavelength
+        // finite and not negative, and positive whenever the ratio is not 0.
+        const double wavelength_2 = experiment.instrument.setup_wavelength_2->value;
+        const double ratio = experiment.instrument.setup_wavelength_2_to_1_ratio->value;
+        if (!(ratio >= 0.0 && ratio <= 1.0)) {
+            fail_domain(where, "doublet-domain",
+                        "_instrument.setup_wavelength_2_to_1_ratio is " + shown(ratio) +
+                            ", outside its domain [0, 1]");
+        }
+        if (!(wavelength_2 >= 0.0) || !std::isfinite(wavelength_2)) {
+            fail_domain(where, "doublet-domain",
+                        "_instrument.setup_wavelength_2 is " + shown(wavelength_2) +
+                            ", outside its domain [0, inf) angstroms");
+        }
+        if (!doublet_refusal(wavelength_2, ratio).empty()) {  // the writers' rule (edi ADR-0126)
+            fail_domain(where, "doublet-domain",
+                        "_instrument.setup_wavelength_2_to_1_ratio is " + shown(ratio) +
+                            " but _instrument.setup_wavelength_2 is 0: a second component needs "
+                            "a wavelength");
+        }
+    }
+}
+
 // The ruled selector/body contract applies at THIS boundary too, so both loaders accept
 // the same inputs and build the same model. The selector always exists (absent in the
 // file means "none") and an unknown one refuses; a typed family's parameters exist IFF
@@ -4071,177 +4247,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
     // each linked phase below.
     std::array<std::optional<Parameter>, 4> legacy_isotropic;
     if (resolved.mode == BeamModeEnum::CONSTANT_WAVELENGTH) {
-        // The required family-`cwl` scalars — presence already proven by the registry, so the
-        // require inside can only fail on a value-level defect (malformed number, out-of-range
-        // value).
-        const CwlProfileSlots slots = cwl_profile_slots(resolved.peak_type);
-        experiment.peak.broad_gauss_u =
-            require_spec_parameter(block, spec::peak_broad_gauss_u, where);
-        experiment.peak.broad_gauss_v =
-            require_spec_parameter(block, spec::peak_broad_gauss_v, where);
-        experiment.peak.broad_gauss_w =
-            require_spec_parameter(block, spec::peak_broad_gauss_w, where);
-        if (slots.lorentz_xy) {
-            experiment.peak.broad_lorentz_x =
-                require_spec_parameter(block, spec::peak_broad_lorentz_x, where);
-            experiment.peak.broad_lorentz_y =
-                require_spec_parameter(block, spec::peak_broad_lorentz_y, where);
-        }
-        // The mixing and asymmetry coefficients the declared profile carries, optional with
-        // default 0 — engaged exactly on that profile (another profile's is refused above).
-        const auto optional_zero = [&](const ParameterSpec& spec, double fallback = 0.0) {
-            std::optional<Parameter> found = find_spec_parameter(block, spec, where);
-            if (!found) {
-                found = Parameter{};
-                found->value = fallback;
-                found->spec = &spec;
-            }
-            return found;
-        };
-        if (slots.lorentz_xy) {
-            // Z, the TCH Lorentzian constant, 0 when the file has none.
-            experiment.peak.broad_lorentz_z = optional_zero(spec::peak_broad_lorentz_z);
-        }
-        if (slots.mixing_eta) {
-            experiment.peak.mixing_eta_0 = optional_zero(spec::peak_mixing_eta_0);
-            experiment.peak.mixing_eta_1 = optional_zero(spec::peak_mixing_eta_1);
-        }
-        if (slots.fcj) {
-            experiment.peak.asym_fcj_1 = optional_zero(spec::peak_asym_fcj_1);
-            experiment.peak.asym_fcj_2 = optional_zero(spec::peak_asym_fcj_2);
-        } else if (slots.beba) {
-            experiment.peak.asym_beba_a0 = optional_zero(spec::peak_asym_beba_a0);
-            experiment.peak.asym_beba_b0 = optional_zero(spec::peak_asym_beba_b0);
-            experiment.peak.asym_beba_a1 = optional_zero(spec::peak_asym_beba_a1);
-            experiment.peak.asym_beba_b1 = optional_zero(spec::peak_asym_beba_b1);
-            // The owner's default: corrected at every angle.
-            experiment.peak.asym_beba_limit = optional_zero(spec::peak_asym_beba_limit, 180.0);
-        }
-        experiment.instrument.setup_wavelength =
-            require_spec_parameter(block, spec::instrument_wavelength, where);
-        // The wavelength's domain (finite and positive, the reflection limit), crysta's own check,
-        // refused at load as the calculation refuses it.
-        if (const std::string domain =
-                detail::wavelength_domain_message(experiment.instrument.setup_wavelength->value);
-            !domain.empty()) {
-            fail_domain(where, "wavelength-domain", domain);
-        }
-        experiment.instrument.calib_twotheta_offset =
-            require_spec_parameter(block, spec::instrument_twotheta_offset, where);
-        // The line shifts belong to every constant-wavelength instrument, so they are always listed: a file
-        // without them holds crysta's default 0, fixed, which its writer leaves out again. An instrument file states
-        // only the shifts it names: one read as 0 would replace the experiment's own (ADR-0129).
-        // A term the file leaves out but the instrument file record lists takes the listed value, with a message: a
-        // missing line never sets a calibrated term to 0 (ADR-0149).
-        const auto from_record = [&](const ParameterSpec& term) -> std::optional<Parameter> {
-            const std::string tag = term.edi_names[0];
-            const std::optional<std::string> listed = listed_instrument_value(block, tag);
-            if (!listed) return std::nullopt;
-            Parameter parameter = parse_parameter(*listed, where);
-            parameter.spec = &term;
-            if (listed_term_messages != nullptr) {
-                const std::string shown = display_text(uid_of(term), static_cast<double>(parameter.value));
-                const std::string* file = block.find("_instrument_file.name");
-                listed_term_messages->push_back(
-                    fs::path(where).filename().string() + " has no " + tag + "; it takes " + shown +
-                    ", the value the instrument file " + (file != nullptr ? *file : std::string("record")) +
-                    " lists. Check the value and save the project to keep it.");
-            }
-            return parameter;
-        };
-        const auto line_shift = [&](const ParameterSpec& spec) {
-            std::optional<Parameter> found = find_spec_parameter(block, spec, where);
-            if (!found && instrument_check_deferred == nullptr) found = from_record(spec);
-            if (!found && instrument_check_deferred == nullptr) {
-                found = Parameter{};
-                found->uncertainty = std::nullopt;  // the writer keeps a zero with an uncertainty
-                found->spec = &spec;
-            }
-            return found;
-        };
-        experiment.instrument.calib_sample_displacement = line_shift(spec::instrument_sample_displacement);
-        experiment.instrument.calib_sample_transparency = line_shift(spec::instrument_sample_transparency);
-        // The pair's sum is checked with the rest of the resolution (check_instrument_readable).
-        // The monochromator polarization is the X-ray CW instrument's, optional with upstream's
-        // default 0 and engaged on every X-ray CW load, as crysta's loader holds it. The default
-        // carries NO uncertainty, so crysta's writer omits it and a file that never declared the
-        // pair saves unchanged. A neutron block declaring one is refused by name, as crysta's
-        // loader refuses it.
-        const bool xray =
-            experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
-        // The K-alpha doublet's pair follows the same rule.
-        for (const auto& [slot, polarization_spec] :
-             {std::pair{&experiment.instrument.setup_polarization_coefficient,
-                        &spec::instrument_polarization_coefficient},
-              std::pair{&experiment.instrument.setup_monochromator_twotheta,
-                        &spec::instrument_monochromator_twotheta},
-              std::pair{&experiment.instrument.setup_wavelength_2, &spec::instrument_wavelength_2},
-              std::pair{&experiment.instrument.setup_wavelength_2_to_1_ratio,
-                        &spec::instrument_wavelength_2_to_1_ratio}}) {
-            std::optional<Parameter> found = find_spec_parameter(block, *polarization_spec, where);
-            if (!xray) {
-                if (found) {
-                    const bool doublet = polarization_spec == &spec::instrument_wavelength_2 ||
-                                         polarization_spec == &spec::instrument_wavelength_2_to_1_ratio;
-                    fail_schema(where, "xray-instrument-on-non-xray",
-                                std::string(polarization_spec->edi_names[0]) +
-                                    " is declared on a non-X-ray experiment — the " +
-                                    (doublet ? "K-alpha doublet" : "monochromator polarization") +
-                                    " is X-ray only");
-                }
-                continue;
-            }
-            if (!found) found = from_record(*polarization_spec);
-            if (!found) {
-                found = Parameter{};
-                found->value = 0.0;
-                found->uncertainty = std::nullopt;
-                found->spec = polarization_spec;
-            }
-            *slot = found;
-        }
-        // The pair's domain (K in [0, 1], 2theta_m in [0, 180] degrees) is a physical one the engine
-        // enforces at calculate, fit and save, refused at load as crysta's loader refuses it, in its
-        // words.
-        if (xray) {
-            const auto shown = [](double value) {
-                char text[32];
-                std::snprintf(text, sizeof text, "%g", value);
-                return std::string(text);
-            };
-            const double coefficient = experiment.instrument.setup_polarization_coefficient->value;
-            const double monochromator = experiment.instrument.setup_monochromator_twotheta->value;
-            if (!(coefficient >= 0.0 && coefficient <= 1.0)) {
-                fail_domain(where, "polarization-domain",
-                            "_instrument.setup_polarization_coefficient is " + shown(coefficient) +
-                                ", outside its domain [0, 1]");
-            }
-            if (!(monochromator >= 0.0 && monochromator <= 180.0)) {
-                fail_domain(where, "polarization-domain",
-                            "_instrument.setup_monochromator_twotheta is " + shown(monochromator) +
-                                ", outside its domain [0, 180] degrees");
-            }
-            // The doublet's domain, in crysta's words: the ratio in [0, 1], the second wavelength
-            // finite and not negative, and positive whenever the ratio is not 0.
-            const double wavelength_2 = experiment.instrument.setup_wavelength_2->value;
-            const double ratio = experiment.instrument.setup_wavelength_2_to_1_ratio->value;
-            if (!(ratio >= 0.0 && ratio <= 1.0)) {
-                fail_domain(where, "doublet-domain",
-                            "_instrument.setup_wavelength_2_to_1_ratio is " + shown(ratio) +
-                                ", outside its domain [0, 1]");
-            }
-            if (!(wavelength_2 >= 0.0) || !std::isfinite(wavelength_2)) {
-                fail_domain(where, "doublet-domain",
-                            "_instrument.setup_wavelength_2 is " + shown(wavelength_2) +
-                                ", outside its domain [0, inf) angstroms");
-            }
-            if (!doublet_refusal(wavelength_2, ratio).empty()) {  // the writers' rule (edi ADR-0126)
-                fail_domain(where, "doublet-domain",
-                            "_instrument.setup_wavelength_2_to_1_ratio is " + shown(ratio) +
-                                " but _instrument.setup_wavelength_2 is 0: a second component needs "
-                                "a wavelength");
-            }
-        }
+        read_cwl_items(block, experiment, resolved.peak_type, where);
     } else {
         read_spec_into(block, experiment.instrument.setup_twotheta_bank, where);
 
