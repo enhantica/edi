@@ -355,6 +355,14 @@ void check_given_anchors(const std::vector<const BraggPdExperiment*>& experiment
     }
 }
 
+bool tof(const BraggPdExperiment& experiment) {
+    return experiment.experiment_type.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+}
+
+bool xray_bank(const BraggPdExperiment& experiment) {
+    return experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
+}
+
 FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& options,
                               const std::set<std::string>& generated_backgrounds) {
     refresh_fittability(project);
@@ -381,12 +389,6 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
         if (walk.parameter->dependence == Dependence::Constrained) return false;
         return !fittable(walk) || contains(options.fixed, walk.path) ||
                (declared && !walk.parameter->free && !contains(options.subset, walk.path));
-    };
-    const auto tof = [](const BraggPdExperiment& experiment) {
-        return experiment.experiment_type.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
-    };
-    const auto xray_bank = [](const BraggPdExperiment& experiment) {
-        return experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
     };
     const auto anchored_axis = [&](const BraggPdExperiment& bank, bool hold_calibration) {
         if (!tof(bank)) {
@@ -433,7 +435,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
         }
         return false;
     };
-    const bool any_tof = std::any_of(experiments.begin(), experiments.end(), [&](const auto* exp) { return tof(*exp); });
+    const bool any_tof = std::any_of(experiments.begin(), experiments.end(), [](const auto* exp) { return tof(*exp); });
     const bool magnetic = std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
         return (entry.walk.category == "atom_site_moment" || entry.walk.category == "iso_magneticmode") &&
                in_scope(project, entry.walk, experiments);
