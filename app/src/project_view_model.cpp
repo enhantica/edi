@@ -5857,6 +5857,30 @@ QString ProjectViewModel::replaceData(int index, edi::BraggPdExperiment replacem
     return {};
 }
 
+namespace {
+// A file name another experiment already has, in any letter case (saved files are told apart without it),
+// keeps the experiment's own.
+void keep_own_name_if_taken(edi::PlainDataLoad& load, const edi::Project& project,
+                            const edi::BraggPdExperiment& experiment, const std::string& name) {
+    if (!load.banked_dataset) {
+        const std::string wanted = folded_name(load.experiment.name);
+        for (const auto& held : project.experiments) {
+            if (held.get() != &experiment && folded_name(held->name) == wanted) {
+                load.experiment.name = name;
+            }
+        }
+        // So does the name of an experiment of several datasets this one is not part of: both would be its file.
+        for (const auto& member : project.experiment_datasets) {
+            if (folded_name(member->experiment_id.value()) != wanted) continue;
+            const bool own = std::ranges::any_of(project.experiment_datasets, [&](const auto& other) {
+                return folded_name(other->experiment_id.value()) == wanted && folded_name(other->dataset_id.value()) == folded_name(experiment.name);
+            });
+            if (!own) load.experiment.name = name;
+        }
+    }
+}
+}  // namespace
+
 bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
     if (analysis_ != nullptr && !retired_) analysis_->settleFittingMode();  // not under this load's read
     LoadAttempt attempt(this);  // a refusal while it lasts attaches only this load's failed file (takeRefusedFile)
@@ -5915,24 +5939,7 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
         return refuse(input ? original_input_error(refusal.what()) : QString::fromUtf8(refusal.what()));
     }
     edi::PlainDataLoad& load = *read;
-    // A file name another experiment already has, in any letter case (saved files are told apart without it),
-    // keeps the experiment's own.
-    if (!load.banked_dataset) {
-        const std::string wanted = folded_name(load.experiment.name);
-        for (const auto& held : project.experiments) {
-            if (held.get() != &experiment && folded_name(held->name) == wanted) {
-                load.experiment.name = name;
-            }
-        }
-        // So does the name of an experiment of several datasets this one is not part of: both would be its file.
-        for (const auto& member : project.experiment_datasets) {
-            if (folded_name(member->experiment_id.value()) != wanted) continue;
-            const bool own = std::ranges::any_of(project.experiment_datasets, [&](const auto& other) {
-                return folded_name(other->experiment_id.value()) == wanted && folded_name(other->dataset_id.value()) == folded_name(experiment.name);
-            });
-            if (!own) load.experiment.name = name;
-        }
-    }
+    keep_own_name_if_taken(load, project, experiment, name);
     if (input && input->bounded_result && !assistant_result_experiment(load.experiment)) {
         input->consumed = true; // The original refused input is one-shot before notifying.
         input->result_identity_refused = true;
