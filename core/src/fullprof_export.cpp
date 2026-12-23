@@ -1614,6 +1614,42 @@ void write_single_crystal_options(std::ostream& out, const Project& project, con
         << " 0.05 0.2 0.2 0.2 0.2 0 0.1 89.9 0 0\n";
 }
 
+void write_reflections(const Project& project, const fs::path& folder, bool tof, double wavelength) {
+    const auto& first = *project.experiments[0];
+    auto data = output_file(folder / "project.int");
+    data << title_text(first.name.value()) << (tof ? "\n(3i4,2f20.8,i4,4f16.8)\n" : "\n(3i4,2f20.8,i4,3f8.0)\n")
+         << (tof ? 0. : wavelength) << " 0 0\n";
+    data << std::fixed << std::setprecision(8);
+    for (std::size_t dataset = 0; dataset < project.experiments.size(); ++dataset) {
+        const auto& reflections = project.experiments[dataset]->reflections;
+        if (!reflections) unsupported("experiment " + project.experiments[dataset]->name.value() + " has no reflections");
+        const auto& rows = *reflections;
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            const auto h = rows.index_h.get()[i];
+            const auto k = rows.index_k.get()[i];
+            const auto l = rows.index_l.get()[i];
+            const double y = rows.intensity_meas.get()[i];
+            const double sigma = rows.intensity_meas_su.get()[i];
+            if (h < -999 || h > 9999 || k < -999 || k > 9999 || l < -999 || l > 9999 ||
+                !std::isfinite(y) || std::abs(y) >= 1.e9 || !std::isfinite(sigma) || sigma < 1.e-8 || sigma >= 1.e9) {
+                unsupported("single-crystal observation exceeds the FullProf INT record precision or width");
+            }
+            data << std::setw(4) << h << std::setw(4) << k << std::setw(4) << l
+                 << std::setw(20) << y << std::setw(20) << sigma << std::setw(4) << dataset + 1;
+            if (tof) {
+                const auto lambda = rows.wavelength.get()[i];
+                if (!std::isfinite(lambda) || lambda < 1.e-8 || lambda > 1.e4) {
+                    unsupported("TOF reflection wavelength exceeds the FullProf INT record precision or width");
+                }
+                // These auxiliary angles are not used by the supported nuclear F-squared laws.
+                data << std::setw(16) << lambda << std::setw(16) << 0. << std::setw(16) << 0. << std::setw(16) << 0.;
+            }
+            data << '\n';
+        }
+    }
+    data.close();
+}
+
 void write_single_crystal(Project& project, const fs::path& folder, Codes& codes) {
     if (project.experiments.size() > 6 || project.structures.size() != 1) {
         unsupported("one FullProf INT file requires one structure and at most six datasets");
@@ -1676,38 +1712,7 @@ void write_single_crystal(Project& project, const fs::path& folder, Codes& codes
     codes.check_written();
     out.close();
 
-    auto data = output_file(folder / "project.int");
-    data << title_text(first.name.value()) << (tof ? "\n(3i4,2f20.8,i4,4f16.8)\n" : "\n(3i4,2f20.8,i4,3f8.0)\n")
-         << (tof ? 0. : wavelength) << " 0 0\n";
-    data << std::fixed << std::setprecision(8);
-    for (std::size_t dataset = 0; dataset < project.experiments.size(); ++dataset) {
-        const auto& reflections = project.experiments[dataset]->reflections;
-        if (!reflections) unsupported("experiment " + project.experiments[dataset]->name.value() + " has no reflections");
-        const auto& rows = *reflections;
-        for (std::size_t i = 0; i < rows.size(); ++i) {
-            const auto h = rows.index_h.get()[i];
-            const auto k = rows.index_k.get()[i];
-            const auto l = rows.index_l.get()[i];
-            const double y = rows.intensity_meas.get()[i];
-            const double sigma = rows.intensity_meas_su.get()[i];
-            if (h < -999 || h > 9999 || k < -999 || k > 9999 || l < -999 || l > 9999 ||
-                !std::isfinite(y) || std::abs(y) >= 1.e9 || !std::isfinite(sigma) || sigma < 1.e-8 || sigma >= 1.e9) {
-                unsupported("single-crystal observation exceeds the FullProf INT record precision or width");
-            }
-            data << std::setw(4) << h << std::setw(4) << k << std::setw(4) << l
-                 << std::setw(20) << y << std::setw(20) << sigma << std::setw(4) << dataset + 1;
-            if (tof) {
-                const auto lambda = rows.wavelength.get()[i];
-                if (!std::isfinite(lambda) || lambda < 1.e-8 || lambda > 1.e4) {
-                    unsupported("TOF reflection wavelength exceeds the FullProf INT record precision or width");
-                }
-                // These auxiliary angles are not used by the supported nuclear F-squared laws.
-                data << std::setw(16) << lambda << std::setw(16) << 0. << std::setw(16) << 0. << std::setw(16) << 0.;
-            }
-            data << '\n';
-        }
-    }
-    data.close();
+    write_reflections(project, folder, tof, wavelength);
 }
 
 std::vector<Bank> powder_banks(const Project& project) {
