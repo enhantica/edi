@@ -184,6 +184,21 @@ File index_file(const json::Value& file, const Entry& entry) {
     return f;
 }
 
+// The files of `entry`: at least one, and several only when they are the members of one folder.
+void read_files(const json::Value& item, Entry& entry) {
+    for (const json::Value& file : item.at("files").array("files")) {
+        entry.files.push_back(index_file(file, entry));
+    }
+    if (entry.files.empty()) throw std::invalid_argument("entry " + entry.id + " has no files");
+    if (entry.files.size() > 1) {
+        try {
+            entry_members(entry);
+        } catch (const std::invalid_argument& error) {
+            throw std::invalid_argument("entry " + entry.id + ": " + error.what());
+        }
+    }
+}
+
 }  // namespace
 
 Index parse_index(const std::string& text) {
@@ -250,17 +265,7 @@ Index parse_index(const std::string& text) {
             }
             if (entry.cell.size() != 6) throw std::invalid_argument("entry " + entry.id + " has a cell without six values");
         }
-        for (const json::Value& file : item.at("files").array("files")) {
-            entry.files.push_back(index_file(file, entry));
-        }
-        if (entry.files.empty()) throw std::invalid_argument("entry " + entry.id + " has no files");
-        if (entry.files.size() > 1) {
-            try {
-                entry_members(entry);
-            } catch (const std::invalid_argument& error) {
-                throw std::invalid_argument("entry " + entry.id + ": " + error.what());
-            }
-        }
+        read_files(item, entry);
         index.entries.push_back(std::move(entry));
     }
     return index;
