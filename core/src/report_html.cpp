@@ -1134,6 +1134,21 @@ private:
         out_ += "</tr>\n</thead>\n<tbody>\n";
     }
 
+    // A cell of text that links to a web address or may wrap as a name; `name` for a cell in a column of names.
+    void name_cell(const std::string& text, const std::string& link, bool wrap_names, bool name) {
+        // A long name may wrap after an underscore (<wbr> adds nothing to copied text).
+        std::string shown = escaped(text);
+        if (wrap_names) {
+            for (std::size_t at = shown.find('_'); at != std::string::npos; at = shown.find('_', at + 6)) {
+                shown.insert(at + 1, "<wbr>");
+            }
+        }
+        out_ += wrap_names && name ? "<td class=\"wrap\">" : "<td>";
+        out_ += link.empty() ? shown
+                             : "<a href=\"" + escaped(link) + "\" target=\"_blank\" rel=\"noopener\">" + shown + "</a>";
+        out_ += "</td>";
+    }
+
     void table(const ReportTable& data) {
         if (data.rows.empty()) {
             return;
@@ -1165,17 +1180,7 @@ private:
                     continue;
                 }
                 if ((!link.empty() || (data.wrap_names && names[i])) && !columns[i].numeric) {
-                    // A long name may wrap after an underscore (<wbr> adds nothing to copied text).
-                    std::string shown = escaped(text);
-                    if (data.wrap_names) {
-                        for (std::size_t at = shown.find('_'); at != std::string::npos; at = shown.find('_', at + 6)) {
-                            shown.insert(at + 1, "<wbr>");
-                        }
-                    }
-                    out_ += data.wrap_names && names[i] ? "<td class=\"wrap\">" : "<td>";
-                    out_ += link.empty() ? shown
-                                         : "<a href=\"" + escaped(link) + "\" target=\"_blank\" rel=\"noopener\">" + shown + "</a>";
-                    out_ += "</td>";
+                    name_cell(text, link, data.wrap_names, names[i]);
                 } else {
                     const std::size_t at = out_.size();
                     cell(text, columns[i]);
