@@ -11214,6 +11214,13 @@ struct AssistantViewModel::State {
         } else native_call->may_have_written = true;
         return;
     }
+    bool native_item_mismatch(const QString& id,const QString& name,const Object& params,const Object& original) const {
+        return !assistant_native_tool(name) || !params.value("arguments").isObject() ||
+            (!params.value("namespace").isNull() && !params.value("namespace").isUndefined()) ||
+            (!original.value("namespace").isNull() && !original.value("namespace").isUndefined()) ||
+            original.value("type") != "dynamicToolCall" || original.value("tool") != name ||
+            original.value("arguments") != params.value("arguments") || generic_final_items.contains(id) || original.value("status") != "inProgress";
+    }
     void native_dispatch(const QJsonValue& rpc, const Object& params, const char*& save_stage, const QString& expectedThread, const QString& expectedTurn) {
         const auto publication=file_projection();
         if(account_confirmation_pending){(void)agent->deferServerRequest(rpc,agent->outputGeneration());return;}
@@ -11238,11 +11245,7 @@ struct AssistantViewModel::State {
         const auto id = generic_id(params.value("callId"));
         const auto item_lifetime = generic_item_lifetime(); // Original snapshot may be private on refusal.
         const auto original = generic_item_snapshot(id);
-        if (!assistant_native_tool(name) || !params.value("arguments").isObject() ||
-            (!params.value("namespace").isNull() && !params.value("namespace").isUndefined()) ||
-            (!original.value("namespace").isNull() && !original.value("namespace").isUndefined()) ||
-            original.value("type") != "dynamicToolCall" || original.value("tool") != name ||
-            original.value("arguments") != params.value("arguments") || generic_final_items.contains(id) || original.value("status") != "inProgress") {
+        if (native_item_mismatch(id, name, params, original)) {
             reply(false, {{"status", "refused"}, {"code", "item_mismatch"}, {"message", "Native call has no matching current original item."}}); return;
         }
         const auto key = native_key(generic_thread, generic_turn, id);
