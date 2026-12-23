@@ -349,9 +349,10 @@ std::optional<EvolutionViewModel::Point> EvolutionViewModel::templatePoint() con
     if (place == session_->places().end()) {
         return std::nullopt;
     }
-    // Only a single fit gives its dataset a fitted value here: the scan has no result (scanRows).
+    // Only a single fit gives its dataset a fitted value here: the scan has no result (scanRows). The model's values
+    // are that fit's only while it holds the fitted data: after a fit of another dataset a save rounds them.
     const edi::FitReading fit = edi::start_dataset_fit(model, file);
-    if (!fit.held() || fit.status != edi::FitStatus::DONE) {
+    if (fit.of != edi::FitReading::Of::own_values || fit.status != edi::FitStatus::DONE) {
         return std::nullopt;
     }
     const int dataset = static_cast<int>(place->second);
@@ -370,12 +371,6 @@ std::optional<EvolutionViewModel::Point> EvolutionViewModel::templatePoint() con
         return Point{*x, y, error, dataset};
     }
     return std::nullopt;
-}
-
-QString EvolutionViewModel::uncheckedFit() const {
-    if (!template_point_) return {};
-    const edi::FitReading fit = edi::recorded_fit(template_ != nullptr ? *template_ : *project_);
-    return fit.of == edi::FitReading::Of::dataset ? QString::fromStdString(fit.where) : QString();
 }
 
 void EvolutionViewModel::syncFitted() {
@@ -1121,8 +1116,6 @@ bool EvolutionViewModel::finish() {
         emit countChanged();
         if (!self) return false;
     }
-    emit uncheckedFitChanged();
-    if (!self) return false;
     draw();
     return static_cast<bool>(self);
 }

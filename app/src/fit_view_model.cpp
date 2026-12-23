@@ -616,7 +616,7 @@ void FitViewModel::showRecord() {
     // A reopened project knows its last fit's χ², not the one before it. A scan's numbers are its datasets'.
     setProgress(fit.iterations ? QString::number(*fit.iterations) : QString(), chi(fit.reduced_chi_square),
                 status_text(shown_status(fit)) +
-                    (fit.of == edi::FitReading::Of::dataset ? QStringLiteral(" (%1)").arg(QString::fromStdString(fit.where))
+                    (fit.of == edi::FitReading::Of::dataset ? tr(" (%1, not checked on the saved values)").arg(QString::fromStdString(fit.where))
                                                             : QString()),
                 recorded_outcome(fit));
     setElapsed(fit.fitting_time ? duration(*fit.fitting_time) : QString());

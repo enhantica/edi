@@ -5,7 +5,6 @@
 #include <string_view>
 
 #include "edi/io.hpp"
-#include "edi/scan.hpp"
 
 namespace edi {
 
@@ -33,8 +32,9 @@ FitReading::Of of_record(const Project& project) {
         if (record.scope == "series") return FitReading::Of::series;
         return record.scope == "scan" ? FitReading::Of::scan : FitReading::Of::nothing;
     }
+    // Without a declared template nothing says whose data the project holds: today's first file need not be the one.
     const std::string named = single_fit_dataset(project);
-    if (named.empty() || named == project.fitted_dataset || named == effective_scan_template_file(project))
+    if (named.empty() || named == project.fitted_dataset || named == project.sequential_fit.template_file)
         return FitReading::Of::own_values;
     return FitReading::Of::dataset;
 }
@@ -146,7 +146,7 @@ std::string single_fit_dataset(const Project& scan) {
 
 void leave_template_data(Project& scan, const std::string& file) {
     if (recorded_fit(scan).of == FitReading::Of::own_values && single_fit_dataset(scan).empty() &&
-        file != effective_scan_template_file(scan))
+        file != scan.sequential_fit.template_file)
         clear_fit_result(scan);
 }
 

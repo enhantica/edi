@@ -68,8 +68,10 @@ project's own, and no dataset shows it. `analysis/scan-run.json` does not decide
 A saved fit result belongs to the data it was fitted on. Linking or locating the data folder removes it, at the same
 place too, as other data can have the same file names there: the project is not fitted until the next fit. A change of
 the scan's template file removes a result without a name. A result that names a dataset whose data the project does not
-hold is history. No page, report or export takes it for the fit of the project's own data. Whatever shows it names the
-dataset and says that its numbers are the fit's and were not checked on the saved, rounded values.
+hold is history, and so is one in a scan that declares no template file, as the first file of the folder can be another
+one by now. No page, report or export takes it for the fit of the project's own data. Whatever shows it names the
+dataset and says that its numbers are the fit's and were not checked on the saved, rounded values. The Evolution page
+gives it no point, because the project no longer holds its unrounded values.
 
 A result saved by an older version takes its scope once, when it is opened, and the next save writes it. Without scan
 settings it is the project's own fit. Beside a scan the file does not say whether the scan or its template was fitted,
