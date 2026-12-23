@@ -169,17 +169,19 @@ inline void refuse_required_null(const Field& field) {
     if(field.type==Type::Object && field.child==Role::SelectedText)throw std::invalid_argument("Selected text is unavailable");
     if(field.type==Type::RecipeGuidance || field.type==Type::FitReason || field.type==Type::RecipeField || field.type==Type::RecipeReason || field.type==Type::ActionError || field.type==Type::ActionField)throw std::invalid_argument("Outgoing recipe refusal is unavailable");
 }
+// Only the app's own guidance text, letter by letter.
+inline QJsonValue recipe_guidance_value(const QJsonValue& value,quint64& size,bool materialize) {
+    if(!value.isString() || value.toStringView()!=QLatin1StringView(mapped_structure_guidance.data(),static_cast<qsizetype>(mapped_structure_guidance.size())))
+        throw std::invalid_argument("Outgoing mapped guidance is not app-owned");
+    add(size,scalar_size(value));return materialize?value:QJsonValue();
+}
 inline QJsonValue field_value(const QJsonValue& value,const Field& field,quint64& size,bool materialize) {
     if(value.isNull()) {
         refuse_required_null(field);
         add(size,4);return QJsonValue(QJsonValue::Null);
     }
     switch(field.type) {
-    case Type::RecipeGuidance: {
-        if(!value.isString() || value.toStringView()!=QLatin1StringView(mapped_structure_guidance.data(),static_cast<qsizetype>(mapped_structure_guidance.size())))
-            throw std::invalid_argument("Outgoing mapped guidance is not app-owned");
-        add(size,scalar_size(value));return materialize?value:QJsonValue();
-    }
+    case Type::RecipeGuidance:return recipe_guidance_value(value,size,materialize);
     case Type::FitReason: {
         if(!value.isString() || value.toStringView()!=QLatin1StringView(unanchored_cw_dilation.data(),static_cast<qsizetype>(unanchored_cw_dilation.size())))
             throw std::invalid_argument("Outgoing fit reason is not app-owned");
