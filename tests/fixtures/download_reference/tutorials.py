@@ -7,8 +7,8 @@ from pathlib import Path
 
 
 def build(root: Path) -> dict:
-    directory = root / 'tutorials'
-    directory.mkdir()
+    directory = root / 'tutorials' / 'lessons'
+    directory.mkdir(parents=True)
     entries = []
     for identity, order in [('alpha-second', 20), ('zulu-first', 10)]:
         notebook = {
