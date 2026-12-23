@@ -1049,6 +1049,34 @@ PatternSource background_subtracted(const PatternSource& source) {
     return out;
 }
 
+// The y titles as coloured pieces, from the series already presented.
+void fill_y_titles(PatternPresentation& out, bool has_residual) {
+    std::string measured_style, calculated_style;
+    for (const PatternSeries& series : out.series) {
+        if (series.kind == SeriesKind::Measured) {
+            measured_style = series.style;
+        } else if (series.kind == SeriesKind::Calculated) {
+            calculated_style = series.style;
+        }
+    }
+    for (const PatternSeries& series : out.series) {
+        const char* word = series.kind == SeriesKind::Measured     ? "meas"
+                           : series.kind == SeriesKind::Calculated ? "calc"
+                           : series.kind == SeriesKind::Background ? "bkg"
+                                                                   : nullptr;
+        if (word == nullptr || series.pane != Pane::Main) {
+            continue;
+        }
+        if (!out.y_main.segments.empty()) {
+            out.y_main.segments.push_back({", ", ""});
+        }
+        out.y_main.segments.push_back({word, series.style});
+    }
+    if (has_residual && !measured_style.empty() && !calculated_style.empty()) {
+        out.y_residual.segments = {{"meas", measured_style}, {" \xE2\x88\x92 ", ""}, {"calc", calculated_style}};
+    }
+}
+
 }  // namespace
 
 bool has_background(const ExperimentBase& experiment) {
@@ -1341,30 +1369,7 @@ PatternPresentation present_pattern(const PatternSource& given, const PatternVie
     }
 
     // --- the y titles as coloured pieces: each presented series' word in its colour, plain separators --------------
-    std::string measured_style, calculated_style;
-    for (const PatternSeries& series : out.series) {
-        if (series.kind == SeriesKind::Measured) {
-            measured_style = series.style;
-        } else if (series.kind == SeriesKind::Calculated) {
-            calculated_style = series.style;
-        }
-    }
-    for (const PatternSeries& series : out.series) {
-        const char* word = series.kind == SeriesKind::Measured     ? "meas"
-                           : series.kind == SeriesKind::Calculated ? "calc"
-                           : series.kind == SeriesKind::Background ? "bkg"
-                                                                   : nullptr;
-        if (word == nullptr || series.pane != Pane::Main) {
-            continue;
-        }
-        if (!out.y_main.segments.empty()) {
-            out.y_main.segments.push_back({", ", ""});
-        }
-        out.y_main.segments.push_back({word, series.style});
-    }
-    if (has_residual && !measured_style.empty() && !calculated_style.empty()) {
-        out.y_residual.segments = {{"meas", measured_style}, {" \xE2\x88\x92 ", ""}, {"calc", calculated_style}};
-    }
+    fill_y_titles(out, has_residual);
     return out;
 }
 
