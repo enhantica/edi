@@ -793,6 +793,42 @@ TEST_CASE("E09-T55 structure schema handles optional identity and ADP branches")
                   "the native Uani fallback must preserve the declared isotropic equivalent");
 }
 
+TEST_CASE("structure text refuses a bad cutoff, bond rule, method, tensor row and scattering length") {
+    const std::string valid =
+        read_text(repo_root() / "tests/fixtures/c11_t4_cw_selection/structure.edi");
+    const std::string anchor = "_space_group.coord_system_code 1";
+    REQUIRE_MESSAGE(valid.find(anchor) != std::string::npos, "the fixture must keep its setting line");
+    // The messages are pins of today's wording. A single item goes after the setting line; a loop goes at
+    // the end of the text.
+    const auto with_item = [&](const std::string& item) {
+        std::string changed = valid;
+        changed.insert(changed.find(anchor) + anchor.size(), "\n" + item);
+        return changed;
+    };
+    const auto with_loop = [&](const std::string& loop) { return valid + "\n" + loop; };
+    const auto refused = [](const std::string& text, const std::string& fragment, const char* requirement) {
+        check_io_error([&] { static_cast<void>(edi::structure_from_edi_text(text)); }, fragment, requirement);
+    };
+    refused(with_item("_geom.bond_distance_inc -0.1"), "_geom.bond_distance_inc '-0.1' must be finite and >= 0",
+            "a negative bond margin must be refused");
+    refused(with_loop("loop_\n_geom_bond_rule.element_1\n_geom_bond_rule.element_2\n_geom_bond_rule.min_distance\n"
+                      "_geom_bond_rule.max_distance\n_geom_bond_rule.enabled\nCa F 1.0 3.0 maybe\n"),
+            "_geom_bond_rule.enabled is 'maybe', expected true or false",
+            "a bond rule must say true or false");
+    refused(with_item("_structure.calc_method nonsense"), "_structure.calc_method 'nonsense'",
+            "an unknown calculation method must be refused");
+    const std::string tensor_columns =
+        "loop_\n_atom_site_aniso.id\n_atom_site_aniso.adp_11\n_atom_site_aniso.adp_22\n_atom_site_aniso.adp_33\n"
+        "_atom_site_aniso.adp_12\n_atom_site_aniso.adp_13\n_atom_site_aniso.adp_23\n";
+    refused(with_loop(tensor_columns + "Zz 0.01 0.01 0.01 0 0 0\n"), "_atom_site_aniso row 'Zz' names no atom site",
+            "a tensor row must name a site of the structure");
+    refused(with_loop(tensor_columns + "Ca 0.01 0.01 0.01 0 0 0\n"),
+            "site 'Ca' has an _atom_site_aniso row but the isotropic type 'Biso'",
+            "a tensor row of an isotropic site must be refused");
+    refused(with_loop("loop_\n_scattering_length.type_symbol\n_scattering_length.length_fm\nCa long\n"),
+            "invalid number 'long'", "a scattering length must be a number");
+}
+
 TEST_CASE("E09-T55 background and measured loops reject partial plausible shapes") {
     const std::string valid =
         read_text(repo_root() / "tests/fixtures/c11_t4_cw_selection/cases/cwl_valid.edi");
