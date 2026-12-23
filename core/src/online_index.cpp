@@ -162,6 +162,28 @@ std::string cod_text(const json::Value& row, const char* key) {
     return value.string(key);
 }
 
+// One file of `entry`; refused with the entry's id and the file's path when a member is malformed.
+File index_file(const json::Value& file, const Entry& entry) {
+    File f;
+    f.path = text_member(file, "path");
+    f.format = text_member(file, "format");
+    f.sha256 = text_member(file, "sha256");
+    if (!admitted_name(f.path, true)) throw std::invalid_argument("entry " + entry.id + " has a file path that is not a plain relative name: " + f.path);
+    if (f.format.empty()) throw std::invalid_argument("entry " + entry.id + " has a file without a format: " + f.path);
+    if (!f.sha256.empty() && (f.sha256.size() != 64 || f.sha256.find_first_not_of("0123456789abcdef") != std::string::npos))
+        throw std::invalid_argument("entry " + entry.id + " has a sha256 that is not 64 hex digits: " + f.path);
+    const json::Value& bytes = file.get("bytes");
+    if (!bytes.is_null()) {
+        // A whole number a double holds exactly (below 2^53) and a file can have; anything else is refused
+        // before the conversion, which would otherwise be undefined for an out-of-range value.
+        const double n = bytes.number("bytes");
+        if (!(n >= 0) || n != std::floor(n) || n > 9007199254740992.0)
+            throw std::invalid_argument("entry " + entry.id + " has a size that is not a whole number of bytes: " + f.path);
+        f.bytes = static_cast<long long>(n);
+    }
+    return f;
+}
+
 }  // namespace
 
 Index parse_index(const std::string& text) {
@@ -229,24 +251,7 @@ Index parse_index(const std::string& text) {
             if (entry.cell.size() != 6) throw std::invalid_argument("entry " + entry.id + " has a cell without six values");
         }
         for (const json::Value& file : item.at("files").array("files")) {
-            File f;
-            f.path = text_member(file, "path");
-            f.format = text_member(file, "format");
-            f.sha256 = text_member(file, "sha256");
-            if (!admitted_name(f.path, true)) throw std::invalid_argument("entry " + entry.id + " has a file path that is not a plain relative name: " + f.path);
-            if (f.format.empty()) throw std::invalid_argument("entry " + entry.id + " has a file without a format: " + f.path);
-            if (!f.sha256.empty() && (f.sha256.size() != 64 || f.sha256.find_first_not_of("0123456789abcdef") != std::string::npos))
-                throw std::invalid_argument("entry " + entry.id + " has a sha256 that is not 64 hex digits: " + f.path);
-            const json::Value& bytes = file.get("bytes");
-            if (!bytes.is_null()) {
-                // A whole number a double holds exactly (below 2^53) and a file can have; anything else is refused
-                // before the conversion, which would otherwise be undefined for an out-of-range value.
-                const double n = bytes.number("bytes");
-                if (!(n >= 0) || n != std::floor(n) || n > 9007199254740992.0)
-                    throw std::invalid_argument("entry " + entry.id + " has a size that is not a whole number of bytes: " + f.path);
-                f.bytes = static_cast<long long>(n);
-            }
-            entry.files.push_back(std::move(f));
+            entry.files.push_back(index_file(file, entry));
         }
         if (entry.files.empty()) throw std::invalid_argument("entry " + entry.id + " has no files");
         if (entry.files.size() > 1) {
