@@ -60,6 +60,11 @@ an experiment, for a scan's start dataset or as a whole (`core/include/edi/fit_r
 and export asks it; `tools/checks/fit_readers.py` lists the other code that touches the saved fields and refuses a new
 reader. The list is an inventory by line, not a proof that each listed line reads the right fit.
 
+A single fit of one of a scan's datasets also says which: the saved result's message is the outcome with the dataset's
+name, `done (T005.xye)`. The fit's own writer puts both there together, so a later fit of other data replaces both. The
+dataset list and the Evolution page give a dataset a single fit only by that name. A result without a name is the
+project's own, and no dataset shows it. `analysis/scan-run.json` does not decide whose fit it is.
+
 A result saved by an older version takes its scope once, when it is opened, and the next save writes it. Without scan
 settings it is the project's own fit. Beside a scan the file does not say whether the scan or its template was fitted,
 so the scope is `unknown`: the saved numbers stay in the file, and no page, report or export shows them as anybody's. An

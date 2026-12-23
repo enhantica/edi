@@ -1417,7 +1417,7 @@ are required; source repair is not final browser or scientific acceptance.
 - **The start dataset** (`_sequential_fit.template_file`) determines where a sequential fit starts. An
   omitted start means the first file. Choosing Start in the Datasets table changes it explicitly.
   Selecting or fitting another file leaves the start in place. A single fit can update the seed
-  parameters, and `analysis/scan-run.json` records which file it fitted so the status stays with that file.
+  parameters, and the saved fit result names the file it fitted, so the status stays with that file (ADR-0154).
 - **Outdated.** A run records which template it fitted from (`analysis/scan-run.json`); results from another
   template than the one held now stay shown, and the Evolution tab marks them out of date. The status bar's outcome
   button reads *Outdated* in amber with the history icon, and its results window shows the previous results under an

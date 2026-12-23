@@ -15215,7 +15215,10 @@ void record_fit_result(Project& project, FitResultBase& outcome, std::size_t con
     }
     FitResultRecord record;
     record.result_kind = "deterministic";
-    record_outcome(record, outcome);
+    FitOutcome ended = outcome;
+    // A single fit of one of a scan's datasets says whose it is, as a scan's record names the dataset that decided it.
+    if (project.experiments.size() == 1) ended.where = project.fitted_dataset;
+    record_outcome(record, ended);
     record.iterations = outcome.iterations;
     record.fitting_time = outcome.elapsed_ms / 1000.0;
     record.reduced_chi_square = finite_factor(outcome.reduced_chi_square);

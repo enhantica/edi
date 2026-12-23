@@ -50,18 +50,19 @@ void take_factors(FitReading& reading, const FitResultRecord& record) {
     reading.prof_cwr_factor = record.prof_cwr_factor;
 }
 
+// The dataset the record names in its message: its outcome, then the name, "not_physical (T005.xye)".
+std::string named_dataset(const FitResultRecord& record) {
+    const std::size_t open = record.message.find(" (");
+    if (open == std::string::npos || !record.message.ends_with(')')) return {};
+    return record.message.substr(open + 2, record.message.size() - open - 3);
+}
+
 FitReading whole(const FitResultRecord& record, FitReading::Of of) {
     FitReading reading;
     reading.of = of;
     if (of == FitReading::Of::nothing) return reading;
     take_ending(reading, record);
-    if (of != FitReading::Of::own_values) {
-        // crysta's message of a scan is its status, then the deciding dataset: "not_physical
-        // (T005.xye)".
-        const std::size_t open = record.message.find(" (");
-        if (open != std::string::npos && record.message.ends_with(')'))
-            reading.where = record.message.substr(open + 2, record.message.size() - open - 3);
-    }
+    if (of != FitReading::Of::own_values) reading.where = named_dataset(record);
     if (of == FitReading::Of::scan) return reading;  // a dataset's numbers are in its results row
     reading.fitting_time = record.fitting_time;
     reading.iterations = record.iterations;
@@ -129,10 +130,14 @@ FitReading recorded_share(const Project& project, std::size_t index) {
     return reading;
 }
 
-FitReading start_dataset_fit(const Project& scan, const std::string& file,
-                             const std::string& single_file) {
-    if (of_record(scan.fit_result) != FitReading::Of::own_values) return {};
-    if (single_file.empty() || file != single_file) return {};
+std::string single_fit_dataset(const Project& scan) {
+    // Of several experiments the name is an experiment's.
+    if (scan.fit_result.scope != "single" || !scan.fit_result.held() || scan.experiments.size() != 1) return {};
+    return named_dataset(scan.fit_result);
+}
+
+FitReading start_dataset_fit(const Project& scan, const std::string& file) {
+    if (file.empty() || file != single_fit_dataset(scan)) return {};
     return whole(scan.fit_result, FitReading::Of::own_values);
 }
 
