@@ -88,6 +88,9 @@ class ParameterTableModel : public RowTableModel {
     QList<int> group_counts_{0, 0, 0, 0};
 };
 
+// What the filters read of one row (parameter_table_model.cpp).
+struct FilterRow;
+
 // One entry of an Analysis filter picker (datablocks or categories): the filter key, its title with the parameter
 // count, its icon, whether it stands for a whole datablock kind (shown bold), and for a datablock entry its kind and
 // name, which give its colour. QML reads a list of them as an array (edi ADR-0030).
@@ -187,6 +190,8 @@ class ParameterFilterModel : public QSortFilterProxyModel {
    private:
     // Rebuilds the pickers' lists and counts from the current selections; one that is no longer listed returns to all.
     void refresh();
+    // The rows the show-filters leave, each with whether the name and the free/fixed filters leave it too.
+    QList<FilterRow> shownRows() const;
     bool shownByGroup(bool free, int group) const;
     // Not measured in this fit shown, symmetry, constraints and setup values not (the owner's defaults).
     QList<bool> shown_groups_{true, false, false, false};

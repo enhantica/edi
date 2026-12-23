@@ -199,18 +199,19 @@ bool ParameterFilterModel::affectsFilters(const QList<int>& roles) const {
     return std::any_of(roles.cbegin(), roles.cend(), [&](int role) { return kRead.contains(names.value(role)); });
 }
 
-void ParameterFilterModel::refresh() {
-    // Only the rows the show-filters leave, so every picker counts what the table can show. A count is of the rows the
-    // table lists: what the name and the free/fixed filters leave as well (`listed`). Which entries there are follows
-    // every row, so typing a name never takes away the category chosen.
-    struct Row {
-        QString kind, block, category, name;
-        bool free = false;
-        bool fittable = true;
-        bool named = true;
-        bool listed = true;
-    };
-    QList<Row> rows;
+// Only the rows the show-filters leave, so every picker counts what the table can show. A count is of the rows the
+// table lists: what the name and the free/fixed filters leave as well (`listed`). Which entries there are follows
+// every row, so typing a name never takes away the category chosen.
+struct FilterRow {
+    QString kind, block, category, name;
+    bool free = false;
+    bool fittable = true;
+    bool named = true;
+    bool listed = true;
+};
+
+QList<FilterRow> ParameterFilterModel::shownRows() const {
+    QList<FilterRow> rows;
     if (sourceModel() != nullptr) {
         const auto roles = sourceModel()->roleNames();
         const auto value = [&](int row, const char* role) {
@@ -234,18 +235,23 @@ void ParameterFilterModel::refresh() {
                          named && kept});
         }
     }
+    return rows;
+}
+
+void ParameterFilterModel::refresh() {
+    const QList<FilterRow> rows = shownRows();
 
     // The datablocks: all, then every structure, then every experiment, in page order.
     QStringList datablocks;
     QList<CategoryGroup> datablock_groups;
     datablocks.append(QString());
-    const auto listed = static_cast<int>(std::count_if(rows.begin(), rows.end(), [](const Row& row) { return row.listed; }));
+    const auto listed = static_cast<int>(std::count_if(rows.begin(), rows.end(), [](const FilterRow& row) { return row.listed; }));
     datablock_groups.append(CategoryGroup{{}, tr("All datablocks (%1)").arg(listed), {}, false, listed, {}, {}});
     for (const QString& kind : {QStringLiteral("structure"), QStringLiteral("experiment")}) {
-        for (const Row& row : rows) {
+        for (const FilterRow& row : rows) {
             const QString key = datablock_key(kind, row.block);
             if (row.kind != kind || datablocks.contains(key)) continue;
-            const auto count = std::count_if(rows.begin(), rows.end(), [&](const Row& other) {
+            const auto count = std::count_if(rows.begin(), rows.end(), [&](const FilterRow& other) {
                 return other.listed && other.kind == kind && other.block == row.block;
             });
             datablocks.append(key);
@@ -261,8 +267,8 @@ void ParameterFilterModel::refresh() {
         endFilterChange(Direction::Rows);
         emit datablockFilterChanged();
     }
-    QList<Row> scoped;
-    for (const Row& row : rows) {
+    QList<FilterRow> scoped;
+    for (const FilterRow& row : rows) {
         if (matches_datablock(datablock_filter_, row.kind, row.block)) scoped.append(row);
     }
 
@@ -271,7 +277,7 @@ void ParameterFilterModel::refresh() {
     QList<CategoryGroup> groups;
     const auto countGroup = [&](const QString& key, bool only_listed = false) {
         int count = 0;
-        for (const Row& row : scoped) {
+        for (const FilterRow& row : scoped) {
             count += (!only_listed || row.listed) && matches_group(key, row.kind, row.category, row.name) ? 1 : 0;
         }
         return count;
@@ -291,7 +297,7 @@ void ParameterFilterModel::refresh() {
         add(QLatin1Char('@') + kind, kind == QLatin1String("structure") ? tr("Structure") : tr("Experiment"),
             kind == QLatin1String("structure") ? QStringLiteral("ed:structure") : QStringLiteral("ed:experiment"), true);
         QStringList seen;
-        for (const Row& row : scoped) {
+        for (const FilterRow& row : scoped) {
             if (row.kind != kind || seen.contains(row.category)) continue;
             seen.append(row.category);
             if (std::ranges::any_of(kModeCategoryOrder,
@@ -330,7 +336,7 @@ void ParameterFilterModel::refresh() {
         }
     }
     // Any additional block kind remains selectable when the parameter walk grows.
-    for (const Row& row : scoped) {
+    for (const FilterRow& row : scoped) {
         if (row.kind == QLatin1String("structure") || row.kind == QLatin1String("experiment") || categories.contains(row.category)) continue;
         const auto presentation = category_presentation(row.category);
         QString title = presentation.title;
@@ -346,7 +352,7 @@ void ParameterFilterModel::refresh() {
 
     // The parameters the datablock, the category and the name leave: all, free, fixed (could be freed), not fittable.
     QList<int> counts{0, 0, 0, 0};
-    for (const Row& row : scoped) {
+    for (const FilterRow& row : scoped) {
         if (!row.named || !matches_group(category_filter_, row.kind, row.category, row.name)) continue;
         ++counts[0];
         ++counts[row.free ? 1 : row.fittable ? 2 : 3];
