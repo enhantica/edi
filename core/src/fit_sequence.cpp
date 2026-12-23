@@ -421,6 +421,33 @@ bool calibration_anchor(const Project& project, const BraggPdExperiment& bank,
     return false;
 }
 
+// Adds each structure's free cell to the joint scale stage, with the anchored experiment it is fitted on first. Returns
+// a skipped stage for each cell that no experiment anchors.
+std::vector<FitSequenceStage> add_joint_cells(const Project& project,
+                                              const std::vector<const BraggPdExperiment*>& experiments,
+                                              const std::vector<Entry>& entries, const EntryRule& requested,
+                                              const EntryRule& fixed_as_anchor, FitSequenceStage& planned) {
+    std::vector<FitSequenceStage> unanchored;
+    for (const auto& structure : project.structures) {
+        std::vector<std::string> cell;
+        for (const auto& entry : entries)
+            if (entry.walk.category == "cell" && entry.walk.block_name == structure->name.value() &&
+                in_scope(project, entry.walk, experiments) && requested(entry.walk))
+                cell.push_back(entry.walk.path);
+        if (cell.empty()) continue;
+        const auto anchor = std::find_if(experiments.begin(), experiments.end(), [&](const auto* linked) {
+            return detail::takes_structure(project, *linked, structure->name.value()) &&
+                   anchored_axis(*linked, entries, fixed_as_anchor, true);
+        });
+        if (anchor == experiments.end()) unanchored.push_back({"cell", {}, {}, "no_anchor"});
+        else {
+            planned.paths.insert(planned.paths.end(), cell.begin(), cell.end());
+            planned.cell_anchors.push_back({std::string((*anchor)->name.value()), std::move(cell)});
+        }
+    }
+    return unanchored;
+}
+
 FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& options,
                               const std::set<std::string>& generated_backgrounds) {
     refresh_fittability(project);
@@ -492,23 +519,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
             }
             std::vector<FitSequenceStage> unanchored;
             if (plan.family == FitSequenceFamily::PowderJoint && stage == "scale") {
-                for (const auto& structure : project.structures) {
-                    std::vector<std::string> cell;
-                    for (const auto& entry : entries)
-                        if (entry.walk.category == "cell" && entry.walk.block_name == structure->name.value() &&
-                            in_scope(project, entry.walk, experiments) && requested(entry.walk))
-                            cell.push_back(entry.walk.path);
-                    if (cell.empty()) continue;
-                    const auto anchor = std::find_if(experiments.begin(), experiments.end(), [&](const auto* linked) {
-                        return detail::takes_structure(project, *linked, structure->name.value()) &&
-                               anchored_axis(*linked, entries, fixed_as_anchor, true);
-                    });
-                    if (anchor == experiments.end()) unanchored.push_back({"cell", {}, {}, "no_anchor"});
-                    else {
-                        planned.paths.insert(planned.paths.end(), cell.begin(), cell.end());
-                        planned.cell_anchors.push_back({std::string((*anchor)->name.value()), std::move(cell)});
-                    }
-                }
+                unanchored = add_joint_cells(project, experiments, entries, requested, fixed_as_anchor, planned);
             }
             add_stage(std::move(planned));
             for (auto& missing : unanchored) add_stage(std::move(missing));
