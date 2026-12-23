@@ -7395,6 +7395,30 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
         tighten_numbers(widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors, fillerIndex);
     return asArray(widths);
 }
+namespace {
+// Styles and measures one fresh row; false stops the pass, and `complete` is false when the table went away meanwhile.
+bool tableMeasureFreshRow(const PanelUsageFrame& f, const QJSValue& life, const QJSValue& parent, const QStringList& freshKinds,
+                          const TableFreshInputs& freshInputs, std::vector<double>& freshWidths, bool& complete) {
+    // A row made only to be measured is styled and measured directly on its cells.
+    auto* row = qobject_cast<QQuickItem*>(parent.toQObject());
+    if (row == nullptr) return panelUsageReady(f);
+    const auto rowCells = row->childItems();
+    for (qsizetype index = 0; index < rowCells.size() && static_cast<std::size_t>(index) < freshWidths.size(); ++index) {
+        auto* cell = rowCells[index];
+        const QString kind = index > 0 && index < freshKinds.size() && !freshKinds[index].isEmpty()
+            && !tableFreshHas(cell, "keepsAlignment") ? freshKinds[index] : QString();
+        if (!kind.isEmpty()) tableFreshAlign(cell, kind);
+        double left = 0, naturalRight = 0;
+        const bool padded = tableFreshPad(cell, static_cast<int>(index), kind, freshInputs, left, naturalRight);
+        const double measured = tableFreshMeasure(f.data(), cell, kind, padded, left, freshInputs);
+        const double filler = padded ? tableFreshNumber(cell, "rightPadding") - naturalRight : 0;
+        auto& width = freshWidths[static_cast<std::size_t>(index)];
+        width = std::max(width, std::ceil(measured - filler));
+    }
+    if (!editorLife(f, life)) { complete = false; return false; }
+    return panelUsageReady(f);
+}
+}  // namespace
 // Styles the cells of `rows` (or of the rows the view made) and returns the widths `rows` need, at least `from` (a part
 // of the model measured before); undefined means the table or a row changed meanwhile. Rows passed in are fresh, made
 // only to be measured; the view's rows are only styled, and their widths come from the measured model.
@@ -7484,26 +7508,7 @@ QJSValue ApplicationInfo::tableFitColumns(const QJSValue& rows, const QJSValue& 
                 }
             }
         }
-        if (fresh) {
-            // A row made only to be measured is styled and measured directly on its cells.
-            auto* row = qobject_cast<QQuickItem*>(parent.toQObject());
-            if (row == nullptr) return panelUsageReady(f);
-            const auto rowCells = row->childItems();
-            for (qsizetype index = 0; index < rowCells.size() && static_cast<std::size_t>(index) < freshWidths.size(); ++index) {
-                auto* cell = rowCells[index];
-                const QString kind = index > 0 && index < freshKinds.size() && !freshKinds[index].isEmpty()
-                    && !tableFreshHas(cell, "keepsAlignment") ? freshKinds[index] : QString();
-                if (!kind.isEmpty()) tableFreshAlign(cell, kind);
-                double left = 0, naturalRight = 0;
-                const bool padded = tableFreshPad(cell, static_cast<int>(index), kind, freshInputs, left, naturalRight);
-                const double measured = tableFreshMeasure(f.data(), cell, kind, padded, left, freshInputs);
-                const double filler = padded ? tableFreshNumber(cell, "rightPadding") - naturalRight : 0;
-                auto& width = freshWidths[static_cast<std::size_t>(index)];
-                width = std::max(width, std::ceil(measured - filler));
-            }
-            if (!editorLife(f, life)) { complete = false; return false; }
-            return panelUsageReady(f);
-        }
+        if (fresh) return tableMeasureFreshRow(f, life, parent, freshKinds, freshInputs, freshWidths, complete);
         auto* holder = qobject_cast<QQuickItem*>(parent.toQObject());
         QString styleKey;
         if (!fresh && holder) {
