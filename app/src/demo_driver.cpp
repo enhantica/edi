@@ -7074,8 +7074,10 @@ bool DemoDriver::perform(const QString& action) {
         auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
         ProjectViewModel* project = session != nullptr ? session->project() : nullptr;
         QQuickItem* group = find(QStringLiteral("group.experiments"), false);
+        // fromValue(nullptr) makes the same value, but MSVC warns of the code in it that nullptr never reaches (C4702).
+        const QVariant null = QVariant::fromMetaType(QMetaType::fromType<std::nullptr_t>());
         if (group == nullptr || project == nullptr || files.isEmpty() ||
-            !QMetaObject::invokeMethod(group, "askDatasets", Q_ARG(QVariant, QVariant::fromValue<QObject*>(project->currentExperiment())), Q_ARG(QVariant, QVariant(files)), Q_ARG(QVariant, QVariantList()), Q_ARG(QVariant, QVariant::fromValue(nullptr)))) {
+            !QMetaObject::invokeMethod(group, "askDatasets", Q_ARG(QVariant, QVariant::fromValue<QObject*>(project->currentExperiment())), Q_ARG(QVariant, QVariant(files)), Q_ARG(QVariant, QVariantList()), Q_ARG(QVariant, null))) {
             fail(QStringLiteral("step %1: no series dialog for %2").arg(steps_[current_].image, folder.path()));
             return false;
         }

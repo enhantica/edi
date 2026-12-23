@@ -12,6 +12,7 @@
 #include <format>
 #include <iterator>
 #include <map>
+#include <numbers>
 #include <optional>
 #include <stdexcept>
 #include <set>
@@ -20,7 +21,6 @@
 #include <utility>
 #include <vector>
 
-#include "edi/constants.hpp"
 #include "edi/io.hpp"
 #include "identity_bridge.hpp"
 #include "instrument_text.hpp"
@@ -395,7 +395,7 @@ struct MaudAsymmetry {
     double a(double x) const {
         double out = 0.;
         for (std::size_t i = 0; i < value.size(); ++i) out += value[i] * std::pow(x, double(i));
-        if (tan_dep) out *= std::tan(x * kPi / 360.);
+        if (tan_dep) out *= std::tan(x * std::numbers::pi / 360.);
         if (reciprocal && out != 0.) out = 1. / out;
         if ((out < 1. || std::isnan(out)) && out != 0.) out = 1.;
         return out;
@@ -1036,7 +1036,7 @@ Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& ins
     if (asymmetry.on()) {
         const Span span = data_span(file, block, instrument);
         const auto width = [&](double two_theta) {
-            const double t = tan_law ? std::tan(two_theta * kPi / 360.) : two_theta;
+            const double t = tan_law ? std::tan(two_theta * std::numbers::pi / 360.) : two_theta;
             // MAUD keeps the mixing within [0, 1] at every angle.
             return std::pair{std::sqrt(term(0) + term(1) * t + term(2) * t * t),
                              std::clamp(eta_0 + eta_1 * two_theta, 0., 1.)};

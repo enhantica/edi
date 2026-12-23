@@ -187,6 +187,7 @@ nav:
           - "ADR-0147 CI routes and required steps": dev/adrs/0147-ci-routes-and-required-steps.md
           - "ADR-0148 crysta built in its own public repository": dev/adrs/0148-crysta-built-in-its-own-public-repository.md
           - "ADR-0149 Undo and redo: one history in the core": dev/adrs/0149-undo-and-redo.md
+          - "ADR-0153 Portable C++20": dev/adrs/0153-portable-cpp20.md
           - "ADR-0154 Surface roughness of a flat specimen": dev/adrs/0154-surface-roughness-group.md
           - dev/adrs/template.md
       - Design:

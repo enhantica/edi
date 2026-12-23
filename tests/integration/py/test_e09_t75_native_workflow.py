@@ -966,7 +966,7 @@ def test_native_producer_contract_refuses_missing_reordered_or_nonbuilding_work(
             },
             {'run': 'pixi run python tools/ci/edi_native.py pack --out "$RUNNER_TEMP/edi-native"'},
             {
-                'uses': 'actions/upload-artifact@v5',
+                'uses': 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02',
                 'with': {
                     'name': 'edi-native-${{ matrix.sdk }}',
                     'path': 'build/edi-native-artifact',
