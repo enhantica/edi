@@ -300,7 +300,17 @@ def test_sdk_cold_and_warm_producers_publish_required_artifacts_only_after_succe
     )
     store = document('.github/actions/store/action.yml')['runs']['steps']
     check = next(step for step in store if 'tools/ci/stored_source.py' in step.get('run', ''))
-    action = next(step for step in store if step.get('uses') == 'actions/upload-artifact@v4')
+    action = next(
+        step for step in store if step.get('uses', '').startswith('actions/upload-artifact@')
+    )
+    assert action['uses'] == (
+        'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02'
+    ), 'The checked store uploads with the reviewed fixed commit'
+    save = next(step for step in store if step.get('uses', '').startswith('actions/cache/save@'))
+    assert save['uses'] == ('actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830'), (
+        'The checked store saves caches with the reviewed fixed commit'
+    )
+    assert store.index(check) < store.index(save), 'Cache publication follows the source check'
     assert (
         store.index(check) < store.index(action) and action['with']['path'] == '${{ inputs.path }}'
     ), 'Cold and warm SDK publishers check the files delivered by the store action'

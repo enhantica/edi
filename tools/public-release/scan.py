@@ -360,7 +360,9 @@ def _judge_entry(report: Report, name: str, data: bytes, *, member: bool) -> Non
 
 _CHUNK_SIZE = 128 * 1024
 _MIN_CACHED_SIZE = 4 * 1024**2
-_MAX_CACHED_SIZE = 64 * 1024**2
+# GitHub refuses a file over 100 MiB, so this covers any file a commit can hold. A larger entry is
+# judged whole each time, as every version of the 75 MB runtimes table was under a lower limit.
+_MAX_CACHED_SIZE = 100 * 1024**2
 
 
 class _CheckedChunk(NamedTuple):

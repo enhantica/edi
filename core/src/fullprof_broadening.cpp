@@ -68,6 +68,6 @@ std::vector<std::array<int, 3>> stephens_monomials(const std::string& laue_class
     return out;
 }
 
-double stephens_scale() { return 2. * std::log(2.) * 1e4; }
+double stephens_scale() { return 2. * std::numbers::ln2 * 1e4; }
 
 }  // namespace edi::fullprof_broadening

@@ -37,11 +37,11 @@ def test_actual_shared_sdk_exposes_all_platform_runners_and_only_source_read_sco
             {
                 'sha': '${{ needs.resolve.outputs.sha }}',
                 'app-id': '${{ vars.ENHANTICA_APP_ID }}',
-                'private-key': '${{ secrets.CRYSTA_SOURCE_KEY }}',
+                'private-key': '${{ secrets.CRYSTA_READ_KEY }}',
             },
         )
         for producer in ('build', 'compiled')
-    ], 'Only the requested platform job delegates an exact pinned read to the source action'
+    ], 'Only the requested platform job delegates an exact pinned read using CRYSTA_READ_KEY'
     assert dict(expanded)['sdk/resolve']['outputs']['sha'] == '${{ steps.pin.outputs.sha }}', (
         'The resolver exposes the requested revision without acquiring private source'
     )

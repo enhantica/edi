@@ -188,6 +188,7 @@ nav:
           - "ADR-0148 crysta built in its own public repository": dev/adrs/0148-crysta-built-in-its-own-public-repository.md
           - "ADR-0149 Undo and redo: one history in the core": dev/adrs/0149-undo-and-redo.md
           - "ADR-0150 The project record keeps the experiments' order": dev/adrs/0150-the-project-record-keeps-the-experiments-order.md
+          - "ADR-0153 Portable C++20": dev/adrs/0153-portable-cpp20.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md

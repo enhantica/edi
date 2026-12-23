@@ -18,6 +18,7 @@
 #include <stdexcept>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <array>
 #include <exception>
 #include <filesystem>
@@ -1548,7 +1549,7 @@ MeasCalcPlotPoints ExperimentViewModel::measCalcPoints(int scale) const {
     };
     const auto scaledSu = [scale](double s, double v) {
         if (scale == 1) return v > 0.0 ? s / (2.0 * std::sqrt(v)) : qQNaN();
-        if (scale == 2) return s / (v * std::log(10.0));
+        if (scale == 2) return s / (v * std::numbers::ln10);
         return s;
     };
     const edi::PatternSource& source = pattern_source_;
