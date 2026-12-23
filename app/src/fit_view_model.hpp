@@ -500,6 +500,9 @@ class FitViewModel : public QObject {
     void releaseFitTarget();
     // Why a fit asked for at `revision` cannot start once its data is there; empty when it can.
     QString refusalAfterWait(std::uint64_t attempt, quint64 revision, bool staged) const;
+    // Starts the fit that waited; true when it did not start, with the reason in `refusal`, false when nothing is left
+    // to report.
+    bool startAfterWait(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence, QString& refusal);
     void startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence = std::nullopt);
     void startPrepared(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
     // Whether this attempt may start now; an edit still under way is refused with its reason.

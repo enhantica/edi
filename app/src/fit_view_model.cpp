@@ -885,6 +885,24 @@ QString FitViewModel::refusalAfterWait(std::uint64_t attempt, quint64 revision, 
     return refusal;
 }
 
+bool FitViewModel::startAfterWait(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence, QString& refusal) {
+    const QPointer<FitViewModel> self(this);
+    try {
+        startPrepared(attempt, std::move(sequence));
+        if (!self || owner_.retired_ || nativeRunning()) return false;
+        refusal = tr("The native fit did not start");
+    } catch (...) {
+        if (!self) return false;
+        if (nativeRunning()) {
+            try { cancel(); } catch (...) {}
+            return false;  // The worker still owns its report.
+        }
+        refusal = tr("Fitting could not be started");
+        if (!native_completion_) emit refused(refusal);
+    }
+    return true;
+}
+
 void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
     if (waiting_for_data_ || nativeRunning()) return;
     // The assistant's fit, by either of its routes (its own start, or the visible Fit button its action presses), is
@@ -932,19 +950,7 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
         // A user fit that could not count its pattern files before the download asks now, and starts once answered.
         if (refusal.isEmpty() && std::exchange(self->ask_after_download_, false) && self->askPatternOutput(true)) return;
         if (refusal.isEmpty()) {
-            try {
-                self->startPrepared(attempt, std::move(sequence));
-                if (!self || self->owner_.retired_ || self->nativeRunning()) return;
-                refusal = tr("The native fit did not start");
-            } catch (...) {
-                if (!self) return;
-                if (self->nativeRunning()) {
-                    try { self->cancel(); } catch (...) {}
-                    return;  // The worker still owns its report.
-                }
-                refusal = tr("Fitting could not be started");
-                if (!self->native_completion_) emit self->refused(refusal);
-            }
+            if (!self->startAfterWait(attempt, std::move(sequence), refusal)) return;
         } else if (!self->native_completion_) {
             emit self->refused(refusal);
         }
