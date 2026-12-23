@@ -1234,16 +1234,18 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         trial.reset();
         return admitted();
     }
+    Reply tool_read(const std::string& name, const J& args) {
+        shape(args, {});
+        if (name == "inspect_project") return success(context());
+        if (name == "diagnostics") return success(O{{"diagnostics", diagnostics(live)}});
+        refresh_fittability(*live);
+        return success(O{{"parameters", parameters(*live)}});
+    }
     Reply tool(const J& event) {
         const auto name = string(event, "name");
         const J& args = event.at("arguments"); args.object("arguments");
-        if (name == "inspect_project" || name == "list_parameters" || name == "diagnostics") {
-            shape(args, {});
-            if (name == "inspect_project") return success(context());
-            if (name == "diagnostics") return success(O{{"diagnostics", diagnostics(live)}});
-            refresh_fittability(*live);
-            return success(O{{"parameters", parameters(*live)}});
-        }
+        if (name == "inspect_project" || name == "list_parameters" || name == "diagnostics")
+            return tool_read(name, args);
         if (name == "propose_plan") {
             shape(args, {"summary", "groups", "budget", "objective"});
             string(args, "summary");
