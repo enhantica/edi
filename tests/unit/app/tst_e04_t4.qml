@@ -11,6 +11,7 @@ import "UiInteraction.js" as Ui
 import "E04Review.js" as Review
 import "RenderedTable.js" as Render
 import "TooltipSettings.js" as TooltipSettings
+import "MeasuredLoad.js" as MeasuredLoad
 
 // Oracle: development hub 's owner quotations and FINAL feedback, not screenshots
 // or values extracted from the implementation. Synthetic .edi axes are in
@@ -227,6 +228,7 @@ TestCase {
             rows: ["40 5.0484848484848488 1", "44 5.1087878787878793 1"],
             positions: ["40.123400", "40.123401"]
         });
+        checkImportedPositions(false);
     }
 
     function test_measured_tof_points_keep_the_authored_digits() {
@@ -235,6 +237,60 @@ TestCase {
             rows: ["2000. 213.8 3.3", "2005. 213.8 3.3"],
             positions: ["2000.123400", "2000.123401"]
         });
+        checkImportedPositions(true);
+    }
+
+    function checkImportedPositions(gsas) {
+        // ADR-0136: the Mantid RALF/FXYE witness already writes bin centres in microseconds.
+        // The plain XYE fixture below independently prescribes the tokens for both reader and writer.
+        Session.closeProject();
+        appWindow.width = 1280;
+        const source = gsas ? "docs/user/cli/pd-neut-tof_si-sepd/project" :
+                              "tests/fixtures/loop_parameter_ids/line-segment";
+        const folder = SettingsProof.copyProject(Probe.repoUrl(source));
+        verify(Session.openProject(folder), "The private project supplies the appropriate beam mode");
+        const project = Session.project;
+        let file = Probe.repoUrl("tests/fixtures/instrument_banks/series_per_us/1001-1.gss");
+        const expected = gsas ? ["20000.00000", "20020.00000", "20040.02000"] :
+                                ["40.123400", "44.123400", "48.123400"];
+        if (!gsas) {
+            verify(SettingsProof.write(folder, "authored.xye",
+                expected.map((position, index) => position + " " + (21 + index) + " 1").join("\n") + "\n"),
+                   "The standalone plain file independently authors trailing zeros");
+            file = SettingsProof.childUrl(folder, "authored.xye");
+        }
+        tryCompare(project, "calculating", false, 10000, "The original experiment settles before loading");
+        MeasuredLoad.run(this, appWindow, project, () => {
+            verify(project.loadDataInto(project.currentExperiment, file),
+                   "The actual measured-file reader starts: " + project.lastError);
+        });
+        checkVisiblePositions(expected);
+        if (!gsas) {
+            const saved = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "plain-export");
+            verify(Session.saveAs(saved), "Save As accepts the project with copied plain measurements");
+            tryVerify(() => {
+                const record = SettingsProof.fileObservation(saved, "experiments/bank.edi");
+                return record.exists && expected.every(position => record.text.split(/\s+/).includes(position));
+            }, 10000, "The saved inline measured loop keeps every authored position token");
+            Session.closeProject();
+            verify(Session.openProject(saved), "The real reader reopens the saved plain data project");
+            checkVisiblePositions(expected);
+        }
+    }
+
+    function checkVisiblePositions(expected) {
+        pane("experiment", "info");
+        const table = named(group("data"), "data.list");
+        table.positionViewAtBeginning();
+        table.forceLayout();
+        for (const [index, position] of expected.entries()) {
+            let cell;
+            tryVerify(() => {
+                cell = Render.cells(table.itemAtIndex(index))[1];
+                return !!cell && Ui.rendered(cell);
+            }, 5000, "The imported observation has a real visible position delegate");
+            compare(cell.text, position, "Review 9 F3: a source-defined centre retains the file spelling");
+        }
     }
 
     function numericToken(text) {

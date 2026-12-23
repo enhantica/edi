@@ -1,10 +1,12 @@
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -215,4 +217,138 @@ TEST_CASE("Cancelling a stepped fit sequence restores the project the way the si
                   "The cancelled stepped run reports what the cancelled single call reports");
     CHECK_MESSAGE(parameters_of(whole) == parameters_of(start), "The cancelled single call leaves every parameter as it was");
     CHECK_MESSAGE(parameters_of(stepped) == parameters_of(start), "The cancelled stepped run leaves every parameter as it was");
+}
+
+TEST_CASE("Plain and staged fits distinguish pure Gaussian from a fitted zero Lorentzian width") {
+    // At 1990..2010 us this cubic P m -3 m phase has only its d=2 first shell.
+    // The bank's Gaussian variance is 25. For the cancellation control, gamma0=2
+    // and gamma1=-1 give H_L=2-d=0 exactly at every fitted reflection.
+    const std::string structure = R"EDI(data_phase
+_edi.schema_version 3
+_cell.length_a 2
+_cell.length_b 2
+_cell.length_c 2
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+_space_group.name_h_m "P m -3 m"
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site.adp_type
+_atom_site.adp_iso
+Fe Fe 0 0 0 1 Biso 0
+)EDI";
+    const std::string experiment = R"EDI(data_bank
+_edi.schema_version 3
+_experiment_type.sample_form powder
+_experiment_type.radiation_probe neutron
+_experiment_type.scattering_type bragg
+_experiment_type.beam_mode "time-of-flight"
+_peak.type tof-pseudo-voigt
+_peak.broad_gauss_sigma_0 25
+_peak.broad_gauss_sigma_1 0
+_peak.broad_gauss_sigma_2 0
+_instrument.calib_d_to_tof_offset 0
+_instrument.calib_d_to_tof_linear 1000
+_instrument.calib_d_to_tof_quadratic 0
+_instrument.setup_twotheta_bank 90
+loop_
+_linked_structure.structure_id
+_linked_structure.scale
+phase 1
+)EDI";
+    const std::string gammaPath = "experiment.instrument_profile.broad_lorentz_gamma_0";
+    for (const std::string scenario : {"pure", "cancellation", "free-zero"}) {
+        CAPTURE(scenario);
+        const bool cancellation = scenario == "cancellation";
+        const bool freeZero = scenario == "free-zero";
+        const std::string gamma0 = cancellation ? "2" : freeZero ? "0()" : "0";
+        auto input = edi::experiment_from_edi_text(experiment + "_peak.broad_lorentz_gamma_0 " +
+                                                   gamma0 + "\n_peak.broad_lorentz_gamma_1 " +
+                                                   (cancellation ? "-1" : "0") +
+                                                   "\n_peak.broad_lorentz_gamma_2 0\n");
+        edi::Project project;
+        project.structures.assign(
+            {std::make_shared<edi::Structure>(edi::structure_from_edi_text(structure))});
+        project.experiments.assign({std::make_shared<edi::BraggPdExperiment>(input)});
+        auto& bank = project.experiment();
+        std::vector<double> grid;
+        for (int time = 1990; time <= 2010; ++time) grid.push_back(time);
+        edi::PdDataBase measured;
+        measured.time_of_flight = grid;
+        measured.intensity_meas = std::vector<double>(grid.size(), 0.0);
+        measured.intensity_meas_su = std::vector<double>(grid.size(), 1.0);
+        bank.data = measured;
+        project.calculate();
+        REQUIRE_MESSAGE(!bank.refln.position.empty(),
+                        "The fitted range contains the authored first shell");
+        for (const double d : bank.refln.d_spacing)
+            REQUIRE_MESSAGE(d == doctest::Approx(2.0),
+                            "Only the d=2 shell is in the witness's width domain");
+
+        const auto plain = edi::fit_width_check(project);
+        if (scenario == "pure") {
+            CHECK_MESSAGE(plain.empty(),
+                          "A fixed pure Gaussian gives the finished plain fit no width message");
+        } else {
+            CHECK_MESSAGE(plain.size() == 1, "A finished plain fit reports the exact zero once");
+            if (!plain.empty()) {
+                CHECK_MESSAGE(plain[0].starts_with("width_lorentz:"),
+                              "The plain diagnosis names the Lorentzian family");
+                CHECK_MESSAGE(plain[0].ends_with("bank:bank phase:phase"),
+                              "The plain diagnosis identifies the bank and phase");
+            }
+        }
+
+        // Make an exact synthetic observation at the authored end state so an optimizer
+        // does not approximate the boundary from either side. The oracle above is analytic.
+        measured.intensity_meas = bank.data->intensity_calc.values();
+        bank.data = measured;
+        edi::FitSequenceOptions options;
+        options.subset = {"experiment.linked_structures[phase].scale"};
+        if (freeZero) options.subset.push_back(gammaPath);
+        edi::FitSequenceRun run(project, options);
+        run.begin();
+        bool reached = false;
+        bool marked = false;
+        while (!run.finished()) {
+            const auto planned = run.next_inputs();
+            REQUIRE_MESSAGE(planned.has_value(),
+                            "The staged run reaches a real fit at the authored profile");
+            const auto ends = run.run_fit(project);
+            if (const auto trial = run.trial();
+                trial && (!freeZero || planned->free.contains(gammaPath))) {
+                auto returned = *trial;
+                const auto parameters = edi::parameter_entries(returned);
+                const auto gamma = std::find_if(
+                    parameters.begin(), parameters.end(),
+                    [&](const auto& entry) { return entry.path == gammaPath && entry.parameter; });
+                REQUIRE_MESSAGE(gamma != parameters.end(),
+                                "The real staged result has the authored Lorentzian term");
+                CHECK_MESSAGE(gamma->parameter->value.get() == (cancellation ? 2.0 : 0.0),
+                              "The staged result reaches the exact authored boundary, without a "
+                              "negative overshoot");
+                reached = true;
+            }
+            const auto diagnosed = [](const std::string& reason) {
+                return reason.starts_with("check_failed:width_lorentz:") &&
+                       reason.ends_with("bank:bank phase:phase");
+            };
+            for (const auto& stage : ends) {
+                marked = marked || diagnosed(stage.reason);
+                for (const auto& attempt : stage.fits)
+                    marked = marked || diagnosed(attempt.reason);
+            }
+        }
+        REQUIRE_MESSAGE(reached,
+                        "The staged path executes a fit with the intended free-width status");
+        CHECK_MESSAGE(
+            marked == (scenario != "pure"),
+            "ADR-0152 judges the stage at the same Gaussian and exact-zero boundary as plain Fit");
+    }
 }

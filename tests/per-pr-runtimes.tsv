@@ -317,9 +317,9 @@
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 352564
-# inventory_cpp = 259
+# inventory_cpp = 260
 # inventory_measured = 223701
-# inventory_unmeasured = 129122
+# inventory_unmeasured = 129123
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 40536
 
@@ -2134,6 +2134,7 @@ UNMEASURED:failed-in-this-run	tests/integration/cpp/test_edit_factory_contract.c
 0.017	tests/integration/cpp/test_fit_sequence_stepper.cpp::A fit sequence run refuses an unknown scope and steps only in order
 0.036	tests/integration/cpp/test_fit_sequence_stepper.cpp::Cancelling a stepped fit sequence restores the project the way the single call does
 0.747	tests/integration/cpp/test_fit_sequence_stepper.cpp::Finishing a stepped fit sequence gives the single call's report and project
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_stepper.cpp::Plain and staged fits distinguish pure Gaussian from a fitted zero Lorentzian width
 0.337	tests/integration/cpp/test_fit_sequence_stepper.cpp::Stepping through a held retry reports what the single call reports
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cpp::GSAS detector metadata retain bank temperatures and ignore the monitor
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cpp::GSAS new detector banks discard imported FullProf resolution and corrections

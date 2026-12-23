@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
@@ -34,6 +35,11 @@ TestCase {
     }
 
     function test_unchanged_report_survives_switching_pages() {
+        const folder = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "full-report-project");
+        verify(Session.saveAs(folder), "Copy the complete four-pattern tutorial archive to a private writable project");
+        tryVerify(() => SettingsProof.fileObservation(folder, "project.edi").exists &&
+                  Session.project && !Session.project.calculating, 15000,
+                  "All tutorial measurements are available in the private project before observing the report");
         // The tutorial's project.edi supplies the title and description. It has no author, so add one through
         // the public project property before any Report has been opened.
         const expectedTitle = "SrCo₂Fe₁₆O₂₇ and CoFe₂O₄ · SuperHRPD and synchrotron";
@@ -49,24 +55,40 @@ TestCase {
         verify(waitForRendering(top), "The Report preview reaches a rendered frame");
         const title = findChild(top, "report.preview.title");
         verify(title && Ui.rendered(title), "Packet item 3: the first rendered frame paints the title");
-        compare(title.text.replace(/\u00a0/g, " "), expectedTitle, "The first frame names the actual tutorial project");
+        compare(title.text.replace(/\u00a0/g, " ").replace(/\u2060/g, ""), expectedTitle, "The first frame names the actual tutorial project");
         for (const expected of [expectedAuthors, expectedSummary])
-            verify(Render.texts(top).some(item => Ui.rendered(item) && item.text.replace(/\u00a0/g, " ") === expected),
+            verify(Render.texts(top).some(item => Ui.rendered(item) && item.text.replace(/\u00a0/g, " ").replace(/\u2060/g, "") === expected),
                    "Packet item 3: the first frame paints the authored metadata: " + expected);
         verify(Render.texts(top).some(item => Ui.rendered(item) && /Project summary$/.test(item.text)),
                "The summary heading is already visible in the first frame");
-        compare((top.model.experiments ?? []).length, 0,
-                "Review 8 F5: the first populated header arrives before the experiment tables");
+        const tablesReady = record => record.categories && record.categories.some(category =>
+            (category.table?.row_count ?? category.table?.rows?.length ?? 0) > 0);
+        verify(!(top.model.experiments ?? []).some(tablesReady),
+               "The first populated header arrives before the experiment tables, even if their headings already exist");
         console.info("HEXAFERRITE_REPORT_FIRST_FRAME_MS " + (Date.now() - opening));
         const patternName = /^report\.pattern\.\d+$/;
         const patterns = () => Render.descendants(top).filter(item => patternName.test(item.objectName));
         compare(patterns().length, 0, "Opening at the title leaves offscreen pattern charts unbuilt");
-        let heading;
+        let heading, firstTable;
         tryVerify(() => {
             heading = Render.texts(top).find(item => /\bhigh_angle\b/.test(item.text)
                 && /^\d+\.\d+\./.test(item.text));
             return heading !== undefined;
-        }, 5000, "The report contains the heading of a real measured bank");
+        }, 15000, "The first bank has a Report heading the user can navigate to");
+        top.contentY = heading.mapToItem(top.contentItem, 0, 0).y;
+        tryVerify(() => {
+            firstTable = Render.descendants(heading.parent).find(item =>
+                item.rowCount > 1 && item.columnCount > 2 && item.visible);
+            return !!firstTable;
+        }, 15000, "Scrolling to the first bank prepares a populated report table");
+        top.contentY = firstTable.mapToItem(top.contentItem, 0, 0).y;
+        tryVerify(() => Ui.rendered(firstTable) && Render.texts(firstTable).some(item =>
+            Ui.rendered(item) && /\d/.test(item.text)), 5000,
+                  "The user can read actual rendered numbers in the first bank's table");
+        const records = top.model.experiments ?? [];
+        verify(["low_angle", "ninety_degree", "sxrd"].some(name => !records.some(record =>
+            record.id === name && tablesReady(record))),
+               "Review 9 F4: at least one later bank's report tables remain unbuilt when the first is usable");
         top.contentY = heading.mapToItem(top.contentItem, 0, 0).y;
         let first;
         tryVerify(() => {
@@ -83,6 +105,36 @@ TestCase {
                 "Reopening an unchanged Report keeps the rendered preview instance");
         tryVerify(() => patterns().some(item => item === first), 2000,
                   "Reopening an unchanged Report reuses the already rendered pattern chart");
+
+        const report = Session.project.report;
+        report.writesHtml = true;
+        report.writesPdf = false;
+        report.writesCif = false;
+        tryVerify(() => !!Ui.find(Ui.page(app), "report.save", true), 5000,
+                  "The actual Report page exposes Save report for the private project");
+        Ui.click(test, Probe, app, "report.save");
+        let html;
+        tryVerify(() => {
+            const saved = report.savedReports.find(entry => entry.format.toLowerCase() === "html");
+            if (!saved) return false;
+            const file = SettingsProof.fileObservation(folder, "reports/" + saved.name);
+            html = file.text;
+            return file.exists && /<\/html>/.test(html);
+        }, 30000, "Save report publishes a finished HTML document");
+        // Row counts transcribed from the four measured loops inside the committed tutorial ZIP.
+        for (const [bank, points] of Object.entries({
+            high_angle: "9952", low_angle: "5746", ninety_degree: "9951", sxrd: "147500"
+        })) {
+            const headingMatch = Array.from(html.matchAll(/<h3\b[^>]*>[\s\S]*?<\/h3>/gi)).find(match =>
+                match[0].replace(/<[^>]+>/g, "").trim().endsWith(bank));
+            verify(headingMatch, "The exported report has a real heading for bank " + bank);
+            const section = html.slice(headingMatch.index + headingMatch[0].length).split(/<h[23][ >]/i)[0];
+            const rows = Array.from(section.matchAll(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi), match =>
+                match[0].replace(/<[^>]+>|&nbsp;|&#160;|[\s,]/g, ""));
+            verify(rows.some(row => row === "Points" + points),
+                   "Full export retains the authored measurement count for " + bank + " even without scrolling there");
+            verify(rows.length > 1, "The published section carries more than a heading and one count");
+        }
     }
 
     function test_wide_stack_keeps_clearance_at_both_extremes() {
