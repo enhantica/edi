@@ -14281,6 +14281,16 @@ struct AssistantViewModel::State {
         }
         native_finish(false,outcome);
     }
+    // Gives the call the answer that was prepared before the first input, when no other answer was given.
+    static void create_widget_use_fallback(const std::shared_ptr<NativeCreateWidget>& run) {
+        if (run->fallback_ready && !run->call.record->answered && !run->call.record->discarded) {
+            run->call.record->outcome.swap(run->fallback_outcome);
+            run->call.record->response.swap(run->fallback_response);
+            run->call.record->terminal.swap(run->fallback_row);
+            run->fallback_outcome = {}; run->fallback_response = {}; run->fallback_row = {};
+            run->fallback_ready = false; run->call.record->outcome_ready = true;
+        }
+    }
     void create_widget_refuse(const std::shared_ptr<NativeCreateWidget>& run, const QString& reason, bool uncertain = false,
                               const char* branch = "refuse", int delivered = -1, int target_survived = -1) noexcept {
         if (!create_widget_owned(run) || step_cancelling(run->call)) return;
@@ -14316,13 +14326,7 @@ struct AssistantViewModel::State {
         if (uncertain) {
             if (!receiver || !create_widget_owned(run)) return;
             if (native_call) native_call->may_have_written = native_call->may_have_written || run->completed_steps > 0;
-            if (run->fallback_ready && !run->call.record->answered && !run->call.record->discarded) {
-                run->call.record->outcome.swap(run->fallback_outcome);
-                run->call.record->response.swap(run->fallback_response);
-                run->call.record->terminal.swap(run->fallback_row);
-                run->fallback_outcome = {}; run->fallback_response = {}; run->fallback_row = {};
-                run->fallback_ready = false; run->call.record->outcome_ready = true;
-            }
+            create_widget_use_fallback(run);
             native_fence();
             if (receiver && create_widget_owned(run)) native_finish(false, run->call.record->outcome);
         }
