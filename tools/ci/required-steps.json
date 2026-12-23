@@ -885,6 +885,11 @@
        "!cancelled() && steps.notebook-collection.outcome == 'success'"
       ]
      },
+     "Run the verification notebooks": {
+      "if": [
+       "!cancelled() && steps.notebook-collection.outcome == 'success'"
+      ]
+     },
      "Build the public site": {
       "if": [
        "env.NIGHTLY == 'true' && (!cancelled() && steps.tutorials.outcome == 'success')"
@@ -1467,6 +1472,7 @@
      "Prepare notebooks": {},
      "Check contributor docs": {},
      "Run the tutorial and lesson notebooks": {},
+     "Run the verification notebooks": {},
      "Build the public site": {},
      "Check and stamp the public site": {},
      "Upload documentation": {}

@@ -2181,6 +2181,9 @@ jobs:
         env:
           EDI_COLLECTION: ${{ steps.notebook-collection.outputs.path }}
         run: pixi run lessons-run
+      - name: Run the verification notebooks
+        if: ${{ !cancelled() && steps.notebook-collection.outcome == 'success' }}
+        run: pixi run verification-run
       - name: Build the public site
         id: site
         if: ${{ env.NIGHTLY == 'true' && (!cancelled() && steps.tutorials.outcome == 'success') }}

@@ -139,7 +139,7 @@ lab6 {FULLPROF_SCALE}
 project = Project()
 project.structure = structure
 project.experiment = ExperimentFactory.from_cif_str(EXPERIMENT_EDI)
-verify.set_reference_as_measured(project.experiment, x, calc_fullprof)
+verify.use_reference_grid(project.experiment, x)
 project.experiment.absorption.type = 'cylinder-hewat'
 project.experiment.absorption.mu_r = Parameter(FULLPROF_MU_R)
 
@@ -159,12 +159,13 @@ calc_ed_crysta = verify.restrict_to_included(
 )
 LABEL_ED_CRYSTA = verify.engine_label('crysta')
 
-verify.plot_pattern_comparison(
+verify.show_pattern_comparison(
+    project,
     project.experiment,
     reference=calc_fullprof,
     candidate=calc_ed_crysta,
     reference_label=FULLPROF_LABEL,
-    candidate_label=LABEL_ED_CRYSTA,
+    candidate_label='EasyDiffraction',
 )
 
 # %% [markdown]
@@ -179,7 +180,7 @@ verify.plot_pattern_comparison(
 project_none = Project()
 project_none.structure = structure
 project_none.experiment = ExperimentFactory.from_cif_str(EXPERIMENT_EDI)
-verify.set_reference_as_measured(project_none.experiment, x, calc_fullprof)
+verify.use_reference_grid(project_none.experiment, x)
 project_none.analysis.calculate()
 calc_unabsorbed = np.asarray(project_none.experiment.data.intensity_calc, dtype=float)
 
@@ -194,7 +195,8 @@ calc_pointwise = verify.restrict_to_included(
 )
 LABEL_POINTWISE = 'pointwise Hewat (diffraction-lib convention)'
 
-verify.plot_pattern_comparison(
+verify.show_pattern_comparison(
+    project,
     project.experiment,
     reference=calc_fullprof,
     candidate=calc_pointwise,
