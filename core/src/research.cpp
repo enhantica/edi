@@ -696,11 +696,8 @@ bool narrow_to_section(Fetched& out, std::string& text, std::string_view section
     return true;
 }
 
-}  // namespace
-
-Fetched fetch(const Catalogue& catalogue, std::string_view target, const Get& get, std::string_view section,
-              std::size_t part, const Limits& limits) {
-    Fetched out;
+// The catalogued source that an id, a DOI or an address names, or none with the reason in the answer.
+const Source* find_source(Fetched& out, const Catalogue& catalogue, std::string_view target) {
     const Source* source = nullptr;
     for (const auto& item : catalogue.sources)
         if (item.id == target) source = &item;
@@ -710,7 +707,7 @@ Fetched fetch(const Catalogue& catalogue, std::string_view target, const Get& ge
                 if (!item.doi.empty() && item.doi == doi) source = &item;
             if (!source) {
                 out.reason = "The DOI is not in the research catalogue";
-                return out;
+                return nullptr;
             }
         }
     }
@@ -722,21 +719,31 @@ Fetched fetch(const Catalogue& catalogue, std::string_view target, const Get& ge
         out.status = Status::source_denied;
         out.url = std::string(target);
         out.reason = "Only catalogued HTTPS addresses are read; a local file is not";
-        return out;
+        return nullptr;
     }
     if (!source && target.find("://") != std::string_view::npos) {
         if (const auto why = denial(catalogue, target); !why.empty()) {
             out.status = Status::source_denied;
             out.url = std::string(target);
             out.reason = why;
-            return out;
+            return nullptr;
         }
         source = by_url(catalogue, target);
     }
     if (!source) {
         out.reason = "No catalogued source has that id, DOI or URL; search first";
-        return out;
+        return nullptr;
     }
+    return source;
+}
+
+}  // namespace
+
+Fetched fetch(const Catalogue& catalogue, std::string_view target, const Get& get, std::string_view section,
+              std::size_t part, const Limits& limits) {
+    Fetched out;
+    const Source* source = find_source(out, catalogue, target);
+    if (!source) return out;
     describe(out, *source);
     if (source->access == "metadata") {
         out.status = Status::metadata_only;
