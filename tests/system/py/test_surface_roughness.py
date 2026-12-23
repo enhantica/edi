@@ -259,6 +259,7 @@ def check_signed_scan(root):
     with (root / 'analysis/results.csv').open() as stream:
         points = list(csv.DictReader(stream))
     assert [row['fit_result.termination'] for row in points] == ['not_physical'] * 2
+    register_pattern_checkpoint(root, ())
     resumed = edi.Project.load(root).fit()
     assert resumed.status == edi.FitStatus.NOT_PHYSICAL
     assert resumed.stopping_rule == 'negative_surface_roughness'
@@ -286,6 +287,9 @@ def check_signed_scan(root):
     assert not list((root / 'analysis/patterns').glob('*.csv')), (
         'The signed fit has no unqualified calculated CSV on disk'
     )
+    check_retirement_retries_after_access_returns(root.parent / 'retry-retirement')
+    check_iteration_limit_leaves_no_pattern(root.parent / 'iteration-limit')
+    check_crysta_retires_edi_patterns(root.parent / 'engine-pattern-handoff')
     check_previous_pass_pattern(root.parent / 'previous-pass', root)
     check_previous_pass_pattern(root.parent / 'blocked-removal', root, obstruction='nonempty')
     check_previous_pass_pattern(root.parent / 'empty-directory', root, obstruction='empty')
@@ -304,9 +308,6 @@ def check_signed_scan(root):
     check_already_noted_missing_companion(root.parent / 'capitalised-companion-note', upper=True)
     check_nonround_joint_scan_keeps_patterns(root.parent / 'nonround-joint')
     check_colliding_pattern_ownership(root.parent / 'colliding-pattern-names')
-    check_retirement_retries_after_access_returns(root.parent / 'retry-retirement')
-    check_iteration_limit_leaves_no_pattern(root.parent / 'iteration-limit')
-    check_crysta_retires_edi_patterns(root.parent / 'engine-pattern-handoff')
 
 
 def check_iteration_limit_leaves_no_pattern(root):
@@ -347,13 +348,20 @@ def check_crysta_retires_edi_patterns(root):
     )
     unrelated = folder / 'hand-written.csv'
     unrelated.write_bytes(b'owner supplied this file\n')
-    scan_file = root / 'experiments/scan/negative-01.xye'
-    samples = np.loadtxt(scan_file)
-    samples[:, 1] += 2
-    np.savetxt(scan_file, samples, fmt='%.12g')
+    ledger = root / 'analysis/results.csv'
+    with ledger.open(newline='') as stream:
+        reader = csv.DictReader(stream)
+        columns, rows = reader.fieldnames, list(reader)
+    # A deliberately different old saved value proves the native command really replaces the row.
+    rows[0]['bank.background.constant.intensity'] = '777'
+    with ledger.open('w', newline='') as stream:
+        writer = csv.DictWriter(stream, fieldnames=columns, lineterminator='\n')
+        writer.writeheader()
+        writer.writerows(rows)
+    register_pattern_checkpoint(root, folder.glob('*.csv'))
     cli = crysta_reference_prefix() / 'bin' / ('crysta.exe' if os.name == 'nt' else 'crysta')
     process = subprocess.run(
-        [str(cli), str(root), 'fit', '--report', 'machine'],
+        [str(cli), 'fit', str(root), '--verbosity', 'compact'],
         check=False,
         capture_output=True,
         text=True,
@@ -363,8 +371,8 @@ def check_crysta_retires_edi_patterns(root):
         'The installed matching Crysta command completes a real fresh scan: ' + process.stderr
     )
     first = scan_point_record(root, 'experiments/scan/negative-01.xye')
-    assert first and float(first['bank.background.constant.intensity']) == pytest.approx(11), (
-        'Crysta replaced the earlier row with the fit to the newly increased background'
+    assert first and float(first['bank.background.constant.intensity']) == pytest.approx(9), (
+        'Crysta replaced the old row with its fit to the independently authored background'
     )
     assert {path.name for path in folder.glob('*.csv')} == {unrelated.name}, (
         'Crysta retires the earlier Edi curves and leaves only the user-owned file'

@@ -16,6 +16,7 @@ from tests.fixtures.surface_roughness.project import (
     file_coefficient,
     remove_result_point,
     specimen,
+    stage_scan_gap,
 )
 from tests.system.app.test_edit_history import run_qt
 
@@ -109,10 +110,11 @@ def check_rounded_fit(rounded_saved):
 
 
 def test_desktop_reads_the_reopened_physical_scan_result(tmp_path):
+    check_scan_templates_do_not_claim_project_fit(tmp_path / 'project-fit-then-scan')
     scans = []
     for route in ('sequential', 'joint-series'):
         for signed_point in (1, 2):
-            root = tmp_path / f'{route}-{signed_point}'
+            root = tmp_path / f'scan-{route}-{signed_point}'
             specimen(root, 'mixed-outcome', route=route, alternate=signed_point)
             scans.append(resumed_scan_receipt(root, signed_point))
     (tmp_path / 'input.json').write_text(json.dumps({'scans': scans}), encoding='utf-8')
@@ -124,7 +126,6 @@ def test_desktop_reads_the_reopened_physical_scan_result(tmp_path):
         encoding='utf-8',
     )
     run_qt(driver, 'RoughnessNotice::test_read_opposite_scan_outcomes', tmp_path)
-    check_scan_templates_do_not_claim_project_fit(tmp_path / 'project-fit-then-scan')
     check_selector_and_saved_series(tmp_path / 'recorded-fit-readers')
 
 
@@ -306,14 +307,16 @@ def resumed_scan_receipt(root, signed_point):
             for row in csv.DictReader(stream)
             if (identity := next(iter(row.values()))).endswith(('01', '01.xye'))
         ]
-    remove_result_point(root, early)
-    edi.Project.load(root).fit()
+    continued = root.with_name(root.name + '-python-resume')
+    stage_scan_gap(root, continued, early)
+    edi.Project.load(continued).fit()
+    ledger = continued / 'analysis/results.csv'
     with ledger.open(newline='') as stream:
         rows = list(csv.DictReader(stream))
     assert len(rows) == 2, 'The fixture refits the gap before the app opens its saved results'
     quality = [float(row['fit_result.reduced_chi_square']) for row in rows]
     return {
-        'location': root.as_uri(),
+        'location': continued.as_uri(),
         'signedPoint': f'{signed_point:02}',
         'quality': [min(quality), max(quality)],
     }

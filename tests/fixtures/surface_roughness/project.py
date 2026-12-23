@@ -158,9 +158,12 @@ def register_pattern_checkpoint(root, patterns):
     # Fit admission still checks the independently authored start in full.
     # This one resumed folder additionally holds the known result tables and
     # the exact outputs of its first real pass.
-    assert root.name in {'retry-retirement', 'continue-retirement'}, (
-        'Only the named stopped-pass recipes have this checkpoint'
-    )
+    assert root.name in {
+        'retry-retirement',
+        'continue-retirement',
+        'engine-pattern-handoff',
+        'signed-scan',
+    }, 'Only the named scan recipes may carry these fitted outputs'
     registered = generated_project(Path(__file__).resolve())['PATTERN_CHECKPOINTS']
     held = {
         f'analysis/{name}': (root / 'analysis' / name).read_bytes()
