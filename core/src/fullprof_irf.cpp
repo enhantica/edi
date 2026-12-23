@@ -517,6 +517,23 @@ void write_tof_table(Bank& bank, const LookupTable& table) {
     }
 }
 
+std::optional<TableAxis> tof_table_heading(const Source& file, std::size_t list_line) {
+    // The table's axis is declared by N_POINTS (CrysFML's writer, µs) or by a column heading among the comment
+    // lines between the list and the bank's record before it, as FullProf's template and edi's writer head it
+    // ("! d-spacing Sigma^2 Gamma Alpha Beta Shift", or TOF in the first column).
+    std::optional<TableAxis> heading;
+    for (std::size_t k = list_line; k-- > 0;) {
+        const std::string text = lower(python_strip(file.lines[k]));
+        if (text.empty()) continue;
+        if (text.front() != '!' && text.front() != '#') break;
+        const auto axis = tof_heading_axis(std::string_view(text).substr(1));
+        if (!axis) continue;
+        if (heading && *heading != *axis) file.fail("the look-up table has two column headings of different axes", k);
+        heading = axis;
+    }
+    return heading;
+}
+
 Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_t from, std::size_t to, int res) {
     Bank bank;
     TofFields fields;
@@ -704,19 +721,7 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
         put("_instrument_profile.decay_beta_1", alfbe, 3);
     }
     if (!table.empty()) {
-        // The table's axis is declared by N_POINTS (CrysFML's writer, µs) or by a column heading among the comment
-        // lines between the list and the bank's record before it, as FullProf's template and edi's writer head it
-        // ("! d-spacing Sigma^2 Gamma Alpha Beta Shift", or TOF in the first column).
-        std::optional<TableAxis> heading;
-        for (std::size_t k = list_line; k-- > 0;) {
-            const std::string text = lower(python_strip(file.lines[k]));
-            if (text.empty()) continue;
-            if (text.front() != '!' && text.front() != '#') break;
-            const auto axis = tof_heading_axis(std::string_view(text).substr(1));
-            if (!axis) continue;
-            if (heading && *heading != *axis) file.fail("the look-up table has two column headings of different axes", k);
-            heading = axis;
-        }
+        const std::optional<TableAxis> heading = tof_table_heading(file, list_line);
         if (heading && table.axis != TableAxis::unstated && *heading != table.axis) {
             file.fail("the look-up table's column heading and its N_POINTS state different axes", list_line);
         }
