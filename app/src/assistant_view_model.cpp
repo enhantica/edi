@@ -13605,6 +13605,17 @@ struct AssistantViewModel::State {
         if(!readable){prepare_refusal("unsupported_input","file_id",QObject::tr("The file is not text, so it cannot be loaded. Attach a text file instead."));return false;}
         return true;
     }
+    void individual_answer_unchanged(const std::shared_ptr<NativeCreateWidget>& run,const QPointer<AssistantViewModel>& receiver) {
+        if(selection_action(run)) {
+            const bool selected=create_widget_current(run) && selection_current(run);
+            native_finish(selected,selection_progress(run,selected));
+            if(receiver && create_widget_owned(run))create_widget_end(run);
+            return;
+        }
+        run->result_member=run->operation_member;
+        auto result=individual_progress(run,true);result["status"]="no_change";result["applied"]=false;
+        native_finish(true,result);if(receiver && create_widget_owned(run))create_widget_end(run);
+    }
     void native_start_individual(const QJsonValue& rpc,const QString& id,const QString& purpose,
                                  const Object& original,const Object& args,const QString& name) {
         const auto publication=file_projection();const auto receipt=native_receipt;
@@ -13664,15 +13675,7 @@ struct AssistantViewModel::State {
         if(!receiver || !create_widget_current(run))return;
         try {
             if(no_change) {
-                if(selection_action(run)) {
-                    const bool selected=create_widget_current(run) && selection_current(run);
-                    native_finish(selected,selection_progress(run,selected));
-                    if(receiver && create_widget_owned(run))create_widget_end(run);
-                    return;
-                }
-                run->result_member=run->operation_member;
-                auto result=individual_progress(run,true);result["status"]="no_change";result["applied"]=false;
-                native_finish(true,result);if(receiver && create_widget_owned(run))create_widget_end(run);return;
+                individual_answer_unchanged(run,receiver);return;
             }
             if(!file_id.isEmpty()) {
                 auto captured=native_selected_bytes(*receipt);
