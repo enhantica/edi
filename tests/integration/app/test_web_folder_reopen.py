@@ -264,19 +264,19 @@ def test_undo_save_as_copy_restores_the_complete_link(tmp_path, web_fixture, rou
 
     original = tmp_path / 'original-link'
     copied = tmp_path / 'saved-as'
-    offline_copy = tmp_path / 'offline-copy'
     with folder_host(tmp_path / 'editing', base, original, collection_url=collection) as qt:
         (qt.mailbox / 'copied-project-url').write_text(copied.as_uri(), encoding='utf-8')
         qt.check('save_linked_scan_as_copy', route)
         link = saved_scan_link(original)
         check_original_scan_link(link, route, base, series)
-        assert not {'url', 'collection_id'} & saved_scan_link(copied).keys(), (
-            'Save As with Copy stores a local scan without an online source'
+        assert_local_scan_members(
+            copied, {'series_two_theta.h5': series} if route == 'nexus' else PATTERNS
         )
-        shutil.copytree(copied, offline_copy)
+        baseline = copy_scan_cell(qt)
         qt.check('undo_linked_scan_copy')
-    assert saved_scan_link(copied) == link, (
-        'Saving after Undo records every field of the original link'
+    assert saved_scan_link(original) == link, 'The independently saved original link stays exact'
+    assert_local_scan_members(
+        copied, {'series_two_theta.h5': series} if route == 'nexus' else PATTERNS
     )
     for tag in ('_sequential_fit.template_file', '_sequential_fit.file_pattern'):
         assert tag_value(copied, tag) == tag_value(original, tag), (
@@ -293,27 +293,56 @@ def test_undo_save_as_copy_restores_the_complete_link(tmp_path, web_fixture, rou
     with folder_host(
         tmp_path / 'cold-link',
         base,
-        copied,
+        original,
         collection_url=collection,
         full_window=True,
     ) as qt:
-        qt.check('reopen_scan_after_copy_undo', route)
+        check_cold_scan(qt, route, cell=baseline, local=False)
         if route != 'nexus':
             check_remote_organization(qt, route)
     assert members <= {path for path, _ in requests[before_open:]}, (
-        'Cold opening the restored link reads every original data member from its source'
+        'Cold opening the original link reads every authored data member from the source'
     )
 
     shutil.rmtree(cache)
     payloads.clear()  # The source cannot supply any data to the saved copy.
     before_open = len(requests)
     with folder_host(
-        tmp_path / 'offline-copy-host', base, offline_copy, collection_url=collection
+        tmp_path / 'offline-copy-host', base, copied, collection_url=collection
     ) as qt:
-        qt.check('reopen_scan_after_copy_undo', route)
+        check_cold_scan(qt, route, cell=baseline, local=True)
     assert not members & {path for path, _ in requests[before_open:]}, (
         'The copied scan reads every pattern without a request to its data source'
     )
+
+
+def copy_scan_cell(host):
+    return float((host.mailbox / 'before-copy-cell.txt').read_text())
+
+
+def check_cold_scan(host, route, *, cell, local):
+    (host.mailbox / 'reopen-scan.json').write_text(
+        json.dumps({'cell': cell, 'local': local}), encoding='utf-8'
+    )
+    host.check('reopen_scan_after_copy_undo', route)
+
+
+def assert_local_scan_members(project, expected):
+    assert not {'url', 'collection_id'} & saved_scan_link(project).keys(), (
+        'The copied project declares neither a web URL nor a collection ID'
+    )
+    if project.is_dir():
+        members = {
+            PurePosixPath(path.as_posix()): body for path, body in project_bytes(project).items()
+        }
+    else:
+        with ZipFile(project) as archive:
+            members = {PurePosixPath(name): archive.read(name) for name in archive.namelist()}
+    for name, body in expected.items():
+        copies = [value for path, value in members.items() if path.name == name]
+        assert copies == [body], (
+            f'The project or archive keeps exactly one byte-exact local copy of {name}'
+        )
 
 
 def project_bytes(project):
@@ -365,6 +394,7 @@ def test_undo_copy_save_keeps_the_last_destination(tmp_path, web_fixture, mode):
             encoding='utf-8',
         )
         qt.check('save_linked_scan_as_copy', route)
+        baseline = copy_scan_cell(qt)
         first_bytes = None if in_place else project_bytes(first)
         if not in_place:
             assert first_bytes, 'The first destination contains a real saved project'
@@ -373,32 +403,38 @@ def test_undo_copy_save_keeps_the_last_destination(tmp_path, web_fixture, mode):
         assert last_copied_bytes, 'The chosen destination contains a real saved copy before Undo'
         qt.check('undo_linked_scan_copy')
     assert project_bytes(last) != last_copied_bytes, (
-        'The ordinary Save after Undo writes the restored state to the last chosen destination'
+        'Ordinary Save writes the undone cell edit and copied scan to the last chosen destination'
     )
     if not in_place:
         assert project_bytes(first) == first_bytes, (
             'Every byte of the first save remains unchanged'
         )
+    assert_local_scan_members(last, PATTERNS)
     if route == 'local':
-        declaration = tag_value(last, '_sequential_fit.data_dir')
-        assert declaration is not None and not Path(declaration).is_absolute(), (
-            'The restored external scan has a relative path'
-        )
-        assert (last / declaration).resolve() == source.resolve(), (
-            'The restored relative path reaches the original source when resolved from B'
-        )
-    else:
-        check_original_scan_link(saved_scan_link(last), route, base, None)
+        assert_relative_copy_stayed_local(last, source)
 
     if cache.exists():
         shutil.rmtree(cache)
     assert not cache.exists(), 'A fresh process reads the last destination without the old cache'
     requests.clear()
     with folder_host(tmp_path / 'cold-last-destination', base, last) as qt:
-        qt.check('reopen_scan_after_copy_undo', route)
-    if route == 'web':
-        assert {f'/mixed/{leaf}' for leaf in PATTERNS} <= {path for path, _ in requests}, (
-            'The fresh process reads both original web pattern bodies'
+        check_cold_scan(qt, route, cell=baseline, local=True)
+    assert not {f'/mixed/{leaf}' for leaf in PATTERNS} & {path for path, _ in requests}, (
+        'The fresh process reads the copied patterns without requesting the original web bodies'
+    )
+
+
+def assert_relative_copy_stayed_local(last, source):
+    declaration = tag_value(last, '_sequential_fit.data_dir')
+    assert declaration is not None and not Path(declaration).is_absolute(), (
+        'The local copied scan has a project-relative path'
+    )
+    assert (last / declaration).resolve().is_relative_to(last.resolve()), (
+        'The relative path reaches copies inside B instead of the original external folder'
+    )
+    for name, payload in PATTERNS.items():
+        assert (source / name).read_bytes() == payload, (
+            'The original external file stays unchanged when the project adopts its own copy'
         )
 
 
