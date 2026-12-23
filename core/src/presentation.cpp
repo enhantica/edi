@@ -1077,6 +1077,33 @@ void fill_y_titles(PatternPresentation& out, bool has_residual) {
     }
 }
 
+// Whether an x value lies inside an excluded region.
+bool in_excluded(const PatternSource& source, double value) {
+    return std::any_of(source.excluded.begin(), source.excluded.end(),
+                       [value](const ExcludedBand& band) { return value >= band.x_min && value <= band.x_max; });
+}
+
+// `values` with a gap at every row inside an excluded region.
+std::vector<double> masked_rows(std::vector<double> values, const std::vector<double>& x,
+                                const PatternSource& source) {
+    for (std::size_t i = 0; i < values.size() && i < x.size(); ++i) {
+        if (in_excluded(source, x[i])) {
+            values[i] = kNaN;
+        }
+    }
+    return values;
+}
+
+// Whether a series' points count in the main pane's range.
+bool counted_series(const PatternView& view, const std::string& id) {
+    return std::find(view.uncounted.begin(), view.uncounted.end(), id) == view.uncounted.end();
+}
+
+// The column's values when it has one per row of x, else null.
+const std::vector<double>* sized_column(const PatternSource::Column& column, const std::vector<double>& x) {
+    return column && column->size() == x.size() && !x.empty() ? column.get() : nullptr;
+}
+
 }  // namespace
 
 bool has_background(const ExperimentBase& experiment) {
@@ -1100,10 +1127,7 @@ PatternPresentation present_pattern(const PatternSource& given, const PatternVie
     out.y_residual.title = "Residual";  // the owner, 2026-10-02
     static const std::vector<double> kNone;
     const std::vector<double>& x = source.x ? *source.x : kNone;
-    const auto excluded = [&](double value) {
-        return std::any_of(source.excluded.begin(), source.excluded.end(),
-                           [value](const ExcludedBand& band) { return value >= band.x_min && value <= band.x_max; });
-    };
+    const auto excluded = [&](double value) { return in_excluded(source, value); };
     std::pair<double, double> range = full_range(x);
     if (view.included_only) {
         std::vector<double> included;
@@ -1129,22 +1153,11 @@ PatternPresentation present_pattern(const PatternSource& given, const PatternVie
             return band.x_min < hi && band.x_max > lo;
         }) ? 1 : 0;
     }
-    const auto masked = [&](std::vector<double> values) {
-        for (std::size_t i = 0; i < values.size() && i < x.size(); ++i) {
-            if (excluded(x[i])) {
-                values[i] = kNaN;
-            }
-        }
-        return values;
-    };
+    const auto masked = [&](std::vector<double> values) { return masked_rows(std::move(values), x, source); };
     bool any_main = false, any_residual = false;
-    const auto counted = [&view](const std::string& id) {
-        return std::find(view.uncounted.begin(), view.uncounted.end(), id) == view.uncounted.end();
-    };
+    const auto counted = [&view](const std::string& id) { return counted_series(view, id); };
 
-    const auto column_for = [&](const PatternSource::Column& column) -> const std::vector<double>* {
-        return column && column->size() == x.size() && !x.empty() ? column.get() : nullptr;
-    };
+    const auto column_for = [&](const PatternSource::Column& column) { return sized_column(column, x); };
 
     // --- measured: the union of two passes, over the values and over the bar ends ---------------
     if (const std::vector<double>* meas = column_for(source.meas)) {
