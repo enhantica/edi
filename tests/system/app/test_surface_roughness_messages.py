@@ -159,7 +159,7 @@ def start_scan_on_project_fit(root, template):
     project = edi.Project.load(root)
     project.analysis.sequential_fit.data_dir = 'experiments/scan'
     project.analysis.sequential_fit.file_pattern = '*.xye'
-    project.analysis.template_file = 'experiments/scan/' + template
+    project.analysis.template_file = template
     project.save()
     analysis = (root / 'analysis/analysis.edi').read_text()
     record = gemmi.cif.read_string('data_analysis\n' + analysis).sole_block()
