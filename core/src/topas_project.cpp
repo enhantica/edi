@@ -735,6 +735,19 @@ std::vector<detail::SharedShiftGroup> shared_groups(const Source& file, Project&
     return groups;
 }
 
+std::set<std::string> unique_phase_names(Pattern& pattern, std::vector<Tracked>& tracked) {
+    std::set<std::string> names;
+    for (auto& phase : pattern.phases) {
+        const std::string first = phase.structure.name.value();
+        std::string name = first;
+        for (int n = 2; names.contains(name); ++n) name = first + "_" + std::to_string(n);
+        for (std::size_t t = phase.tracked_from; t < phase.tracked_to; ++t) tracked[t].structure = name;
+        phase.structure.name = name;
+        names.insert(name);
+    }
+    return names;
+}
+
 Project convert(const std::string& path) {
     Source file(path);
     Inp inp{file, tokens_of(file), 0};
@@ -745,15 +758,7 @@ Project convert(const std::string& path) {
     Pattern& pattern = patterns.front();
     if (pattern.phases.empty()) file.fail("the pattern " + pattern.file + " has no str phase", pattern.line);
 
-    std::set<std::string> names;
-    for (auto& phase : pattern.phases) {
-        const std::string first = phase.structure.name.value();
-        std::string name = first;
-        for (int n = 2; names.contains(name); ++n) name = first + "_" + std::to_string(n);
-        for (std::size_t t = phase.tracked_from; t < phase.tracked_to; ++t) tracked[t].structure = name;
-        phase.structure.name = name;
-        names.insert(name);
-    }
+    const std::set<std::string> names = unique_phase_names(pattern, tracked);
 
     BraggPdExperiment experiment = detail::imported_cw_powder_experiment(RadiationProbeEnum::XRAY);
     try {
