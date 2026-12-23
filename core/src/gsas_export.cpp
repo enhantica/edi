@@ -1376,6 +1376,17 @@ bool cell_is_moving(const Cell& cell, const Relations& relations) {
         [&](const Parameter* value) { return relations.moves(*value); });
 }
 
+// A pattern's weight and its plot settings.
+Dict plot_values(double weight_factor, double low, double high) {
+    return Dict{{{"wtFactor", weight_factor},
+                 {"Dummy", false},
+                 {"Offset", List{{0., 0.}}},
+                 {"delOffset", 0.02 * high},
+                 {"refOffset", -0.1 * high},
+                 {"refDelt", 0.1 * high},
+                 {"Yminmax", List{{low, high}}}}};
+}
+
 std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_limits, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with measured powder patterns and at least one structure");
@@ -1586,13 +1597,7 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
         }
         const double ymin = *std::min_element(y.begin(), y.end());
         const double ymax = *std::max_element(y.begin(), y.end());
-        Dict values{{{"wtFactor", experiment.dataset_weight},
-                     {"Dummy", false},
-                     {"Offset", List{{0., 0.}}},
-                     {"delOffset", 0.02 * ymax},
-                     {"refOffset", -0.1 * ymax},
-                     {"refDelt", 0.1 * ymax},
-                     {"Yminmax", List{{ymin, ymax}}}}};
+        Dict values = plot_values(experiment.dataset_weight, ymin, ymax);
         // Line segments: GSAS-II refines no such background, so fixed heights are a fixed background pattern on
         // the same points, which no phase uses, and free ones are refused.
         std::string fixed_name;
@@ -1636,13 +1641,7 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
             }
             const double low = *std::min_element(fixed_curve.begin(), fixed_curve.end());
             const double high = *std::max_element(fixed_curve.begin(), fixed_curve.end());
-            Dict fixed_values{{{"wtFactor", 1.},
-                               {"Dummy", false},
-                               {"Offset", List{{0., 0.}}},
-                               {"delOffset", 0.02 * high},
-                               {"refOffset", -0.1 * high},
-                               {"refDelt", 0.1 * high},
-                               {"Yminmax", List{{low, high}}}}};
+            Dict fixed_values = plot_values(1., low, high);
             List fixed_points{{column(x), column(fixed_curve), column(std::vector<double>(x.size(), 1.)),
                                column(zeros), column(zeros), column(zeros)}};
             tree.push_back(pattern_item(fixed_name, ids.take(), std::move(fixed_values), std::move(fixed_points),
