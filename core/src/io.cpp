@@ -3403,6 +3403,211 @@ static std::set<std::string> unstated_listed_terms(const Block& block) {
     return unstated;
 }
 
+// ADR-0129: each linked structure's size and strain model, and the models' coefficients.
+// The tokens are checked here; the basis labels against the structure's Laue class are checked
+// by crysta when the experiment is calculated.
+void read_microstructure(const Block& block, BraggPdExperiment& experiment,
+                         const std::array<std::optional<Parameter>, 4>& legacy_isotropic,
+                         const std::string& where) {
+    const std::string sb = detail::microstructure_loop() + ".";
+    const std::string shape_prefix = detail::microstructure_shape_loop() + ".";
+    const auto linked = [&](const std::string& id) {
+        return std::any_of(experiment.linked_structures.begin(), experiment.linked_structures.end(),
+                           [&](const std::shared_ptr<LinkedStructure>& link) {
+                               return datablock_key(link->structure_id.value(), "structure") ==
+                                      datablock_key(id, "structure");
+                           });
+    };
+    // A cell a row does not use is `.` (or `?`) and keeps the default.
+    const auto cell = [&](const Loop& loop, const std::vector<std::string>& row, const std::string& tag)
+        -> std::optional<std::string> {
+        if (loop.column(tag) < 0) return std::nullopt;
+        const std::string& value = loop_cell(loop, row, tag, where);
+        if (value == "." || value == "?") return std::nullopt;
+        return value;
+    };
+    const auto token = [&](const Loop& loop, const std::vector<std::string>& row, const std::string& prefix,
+                           detail::WrittenText& field, const std::string& name) {
+        const std::optional<std::string> value = cell(loop, row, prefix + name);
+        if (!value) return;
+        if (!sample_broadening_tokens(name)->contains(*value)) {
+            fail_domain(where, "sample-broadening-token", prefix + name + " '" + *value + "' is not one of its tokens");
+        }
+        field = *value;
+    };
+    const auto number = [&](const Loop& loop, const std::vector<std::string>& row, const std::string& tag,
+                            Parameter& parameter) {
+        if (const std::optional<std::string> value = cell(loop, row, tag)) {
+            read_into(parameter, parse_parameter(*value, where), where);
+        }
+    };
+    const auto structure_of = [&](const Loop& loop, const std::vector<std::string>& row, const std::string& prefix) {
+        const std::string id = loop_cell(loop, row, prefix + "structure_id", where);
+        if (!linked(id)) {
+            fail_domain(where, "sample-broadening-structure",
+                        prefix + "structure_id '" + id + "' is not a structure the experiment links");
+        }
+        return id;
+    };
+    if (const Loop* loop = block.loop_with(sb + "structure_id")) {
+        for (const std::vector<std::string>& row : loop->rows) {
+            auto item = std::make_shared<SampleBroadening>();
+            item->structure_id = structure_of(*loop, row, sb);
+            token(*loop, row, sb, item->size_model, "size_model");
+            token(*loop, row, sb, item->ellipsoid_basis, "size_ellipsoid_form");
+            token(*loop, row, sb, item->axial_form, "size_axial_form");
+            token(*loop, row, sb, item->strain_model, "strain_model");
+            detail::Written<int>* const axis[3] = {&item->axis_h, &item->axis_k, &item->axis_l};
+            static const char* const kAxisItems[3] = {"size_index_h", "size_index_k", "size_index_l"};
+            std::array<double, 3> read{0., 0., 1.};
+            bool written[3] = {false, false, false};
+            for (std::size_t i = 0; i < 3; ++i) {
+                const std::optional<std::string> text = cell(*loop, row, sb + kAxisItems[i]);
+                if (!text) continue;
+                read[i] = to_double(*text, where);
+                written[i] = true;
+            }
+            // The axis admission every entry point shares.
+            std::array<int, 3> admitted{};
+            try {
+                admitted = admit_axis(read);
+            } catch (const std::invalid_argument& error) {
+                fail_domain(where, "sample-broadening-axis", sb + "axis_h: " + error.what());
+            }
+            for (std::size_t i = 0; i < 3; ++i) {
+                if (written[i]) *axis[i] = admitted[i];
+            }
+            static const char* const kParameterItems[6] = {"size_mixing",        "strain_mixing",
+                                                           "size_gauss",   "strain_gauss",
+                                                           "size_lorentz", "strain_lorentz"};
+            const std::vector<Parameter*> parameters = item->parameters();
+            for (std::size_t i = 0; i < 6; ++i) {
+                number(*loop, row, sb + kParameterItems[i], *parameters[i]);
+            }
+            try {
+                experiment.sample_broadening.push_back(std::move(item));
+            } catch (const std::invalid_argument& error) {
+                fail_domain(where, "duplicate-id", error.what());
+            }
+        }
+    }
+    if (const Loop* loop = block.loop_with(shape_prefix + "structure_id")) {
+        for (const std::vector<std::string>& row : loop->rows) {
+            auto item = std::make_shared<MicrostructureShape>();
+            item->structure_id = structure_of(*loop, row, shape_prefix);
+            const bool shaped = std::any_of(
+                experiment.sample_broadening.begin(), experiment.sample_broadening.end(),
+                [&](const std::shared_ptr<SampleBroadening>& model) {
+                    return datablock_key(model->structure_id.value(), "structure") ==
+                               datablock_key(item->structure_id.value(), "structure") &&
+                           model->size_model.value() == "shape";
+                });
+            if (!shaped) {
+                fail_domain(where, "sample-broadening-structure",
+                            std::string(shape_prefix)
+                                .append("structure_id '")
+                                .append(item->structure_id.value())
+                                .append("' has no ")
+                                .append(sb)
+                                .append("size_model shape"));
+            }
+            token(*loop, row, shape_prefix, item->shape, "shape");
+            token(*loop, row, shape_prefix, item->shape_axis, "shape_axis");
+            static const char* const kParameterItems[7] = {"length_1", "length_2", "length_3", "angle_1",
+                                                           "angle_2",  "angle_3",  "size_tau"};
+            const std::vector<Parameter*> parameters = item->parameters();
+            for (std::size_t i = 0; i < 7; ++i) {
+                number(*loop, row, shape_prefix + kParameterItems[i], *parameters[i]);
+            }
+            try {
+                experiment.microstructure_shape.push_back(std::move(item));
+            } catch (const std::invalid_argument& error) {
+                fail_domain(where, "duplicate-id", error.what());
+            }
+        }
+    }
+    // An older file's experiment-level terms become every linked phase's copies; a phase
+    // without a row gets one.
+    if (std::any_of(legacy_isotropic.begin(), legacy_isotropic.end(),
+                    [](const std::optional<Parameter>& term) { return term.has_value(); })) {
+        const Loop* loop = block.loop_with(sb + "structure_id");
+        if (const auto conflict = detail::legacy_isotropic_conflict(
+                [loop](const std::string& tag) { return loop != nullptr && loop->column(tag) >= 0; })) {
+            fail_domain(where, "sample-broadening-legacy", *conflict);
+        }
+        for (const auto& link : experiment.linked_structures) {
+            std::shared_ptr<SampleBroadening> row =
+                phase_row(experiment.sample_broadening, link->structure_id.value());
+            if (row == nullptr) {
+                auto created = std::make_shared<SampleBroadening>();
+                created->structure_id = link->structure_id.value();
+                experiment.sample_broadening.push_back(created);
+                row = created;
+            }
+            const auto& members = kIsotropicTerms;
+            for (std::size_t i = 0; i < members.size(); ++i) {
+                if (legacy_isotropic[i]) {
+                    read_into((*row).*members[i], *legacy_isotropic[i], where);
+                }
+            }
+        }
+    }
+    const auto read_coefficients = [&](auto& rows, const std::string& category) {
+        using Row = typename std::remove_reference_t<decltype(rows)>::Ptr::element_type;
+        const Loop* loop = block.loop_with(category + ".structure_id");
+        if (loop == nullptr) return;
+        std::set<std::pair<std::string, std::string>> seen;
+        for (const std::vector<std::string>& row : loop->rows) {
+            auto item = std::make_shared<Row>();
+            item->structure_id = loop_cell(*loop, row, category + ".structure_id", where);
+            item->label = loop_cell(*loop, row, category + ".basis_label", where);
+            const bool modelled = std::any_of(
+                experiment.sample_broadening.begin(), experiment.sample_broadening.end(),
+                [&](const std::shared_ptr<SampleBroadening>& model) {
+                    return datablock_key(model->structure_id.value(), "structure") ==
+                           datablock_key(item->structure_id.value(), "structure");
+                });
+            if (!modelled) {
+                fail_domain(where, "broadening-coefficient-structure",
+                            category + ".structure_id '" + item->structure_id.value() +
+                                "' has no " + detail::microstructure_loop() + " row");
+            }
+            if (!seen.insert({datablock_key(item->structure_id.value(), "structure"), item->label.value()})
+                     .second) {
+                fail_domain(where, "duplicate-id",
+                            category + " '" + item->label.value() + "' is given twice for structure '" +
+                                item->structure_id.value() + "'");
+            }
+            read_into(item->value, parse_parameter(loop_cell(*loop, row, category + ".value", where), where),
+                      where);
+            rows.push_back(std::move(item));
+        }
+    };
+    read_coefficients(experiment.size_coefficients, detail::size_coefficient_loop());
+    read_coefficients(experiment.strain_coefficients, detail::strain_coefficient_loop());
+    // An older file (below schema 5, with no _microstructure loop) had its TCH X and Y fitted to the sample. They
+    // stay its combined widths (edi ADR-0143), and move to the phases' isotropic Lorentzian terms only when the
+    // file says its widths are separate (crysta's rule, which its reader shares). A schema-5 file's X and Y are instrument terms and stay, whether or not a
+    // phase has a model. An instrument file's are the instrument's, whatever its schema.
+    if (detail::DeferInstrumentCheck::current() == nullptr &&
+        detail::moves_legacy_tch_widths(experiment.peak.width_model) &&
+        detail::has_legacy_experiment_widths(block.require("_edi.schema_version", where)) &&
+        block.loop_with(sb + "structure_id") == nullptr) {
+        move_tch_lorentz(experiment, nullptr, [](const std::string&) {}, true);
+    }
+    try {
+        settle_isotropic_models(experiment);
+    } catch (const std::invalid_argument& error) {
+        fail_domain(where, "sample-broadening-isotropic", error.what());
+    }
+    if (experiment.peak.width_model == "combined" &&
+        std::ranges::any_of(experiment.sample_broadening, [](const auto& row) { return row_written(*row); })) {
+        fail_domain(where, "width-model-combined",
+                    "_peak_profile.width_model is combined, but a phase has a _microstructure row; combined widths "
+                    "have no microstructure");
+    }
+}
+
 // The intensities a Le Bail or Pawley fit holds (edi ADR-0114), read as crysta reads them: one loop, never items,
 // and no (0 0 0) row. The project's load maps each row to its orbit and checks its structure
 // (settle_extracted_intensities).
@@ -4102,208 +4307,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         }
     }
 
-    // ADR-0129: each linked structure's size and strain model, and the models' coefficients.
-    // The tokens are checked here; the basis labels against the structure's Laue class are checked
-    // by crysta when the experiment is calculated.
-    {
-        const std::string sb = detail::microstructure_loop() + ".";
-        const std::string shape_prefix = detail::microstructure_shape_loop() + ".";
-        const auto linked = [&](const std::string& id) {
-            return std::any_of(experiment.linked_structures.begin(), experiment.linked_structures.end(),
-                               [&](const std::shared_ptr<LinkedStructure>& link) {
-                                   return datablock_key(link->structure_id.value(), "structure") ==
-                                          datablock_key(id, "structure");
-                               });
-        };
-        // A cell a row does not use is `.` (or `?`) and keeps the default.
-        const auto cell = [&](const Loop& loop, const std::vector<std::string>& row, const std::string& tag)
-            -> std::optional<std::string> {
-            if (loop.column(tag) < 0) return std::nullopt;
-            const std::string& value = loop_cell(loop, row, tag, where);
-            if (value == "." || value == "?") return std::nullopt;
-            return value;
-        };
-        const auto token = [&](const Loop& loop, const std::vector<std::string>& row, const std::string& prefix,
-                               detail::WrittenText& field, const std::string& name) {
-            const std::optional<std::string> value = cell(loop, row, prefix + name);
-            if (!value) return;
-            if (!sample_broadening_tokens(name)->contains(*value)) {
-                fail_domain(where, "sample-broadening-token", prefix + name + " '" + *value + "' is not one of its tokens");
-            }
-            field = *value;
-        };
-        const auto number = [&](const Loop& loop, const std::vector<std::string>& row, const std::string& tag,
-                                Parameter& parameter) {
-            if (const std::optional<std::string> value = cell(loop, row, tag)) {
-                read_into(parameter, parse_parameter(*value, where), where);
-            }
-        };
-        const auto structure_of = [&](const Loop& loop, const std::vector<std::string>& row, const std::string& prefix) {
-            const std::string id = loop_cell(loop, row, prefix + "structure_id", where);
-            if (!linked(id)) {
-                fail_domain(where, "sample-broadening-structure",
-                            prefix + "structure_id '" + id + "' is not a structure the experiment links");
-            }
-            return id;
-        };
-        if (const Loop* loop = block.loop_with(sb + "structure_id")) {
-            for (const std::vector<std::string>& row : loop->rows) {
-                auto item = std::make_shared<SampleBroadening>();
-                item->structure_id = structure_of(*loop, row, sb);
-                token(*loop, row, sb, item->size_model, "size_model");
-                token(*loop, row, sb, item->ellipsoid_basis, "size_ellipsoid_form");
-                token(*loop, row, sb, item->axial_form, "size_axial_form");
-                token(*loop, row, sb, item->strain_model, "strain_model");
-                detail::Written<int>* const axis[3] = {&item->axis_h, &item->axis_k, &item->axis_l};
-                static const char* const kAxisItems[3] = {"size_index_h", "size_index_k", "size_index_l"};
-                std::array<double, 3> read{0., 0., 1.};
-                bool written[3] = {false, false, false};
-                for (std::size_t i = 0; i < 3; ++i) {
-                    const std::optional<std::string> text = cell(*loop, row, sb + kAxisItems[i]);
-                    if (!text) continue;
-                    read[i] = to_double(*text, where);
-                    written[i] = true;
-                }
-                // The axis admission every entry point shares.
-                std::array<int, 3> admitted{};
-                try {
-                    admitted = admit_axis(read);
-                } catch (const std::invalid_argument& error) {
-                    fail_domain(where, "sample-broadening-axis", sb + "axis_h: " + error.what());
-                }
-                for (std::size_t i = 0; i < 3; ++i) {
-                    if (written[i]) *axis[i] = admitted[i];
-                }
-                static const char* const kParameterItems[6] = {"size_mixing",        "strain_mixing",
-                                                               "size_gauss",   "strain_gauss",
-                                                               "size_lorentz", "strain_lorentz"};
-                const std::vector<Parameter*> parameters = item->parameters();
-                for (std::size_t i = 0; i < 6; ++i) {
-                    number(*loop, row, sb + kParameterItems[i], *parameters[i]);
-                }
-                try {
-                    experiment.sample_broadening.push_back(std::move(item));
-                } catch (const std::invalid_argument& error) {
-                    fail_domain(where, "duplicate-id", error.what());
-                }
-            }
-        }
-        if (const Loop* loop = block.loop_with(shape_prefix + "structure_id")) {
-            for (const std::vector<std::string>& row : loop->rows) {
-                auto item = std::make_shared<MicrostructureShape>();
-                item->structure_id = structure_of(*loop, row, shape_prefix);
-                const bool shaped = std::any_of(
-                    experiment.sample_broadening.begin(), experiment.sample_broadening.end(),
-                    [&](const std::shared_ptr<SampleBroadening>& model) {
-                        return datablock_key(model->structure_id.value(), "structure") ==
-                                   datablock_key(item->structure_id.value(), "structure") &&
-                               model->size_model.value() == "shape";
-                    });
-                if (!shaped) {
-                    fail_domain(where, "sample-broadening-structure",
-                                std::string(shape_prefix)
-                                    .append("structure_id '")
-                                    .append(item->structure_id.value())
-                                    .append("' has no ")
-                                    .append(sb)
-                                    .append("size_model shape"));
-                }
-                token(*loop, row, shape_prefix, item->shape, "shape");
-                token(*loop, row, shape_prefix, item->shape_axis, "shape_axis");
-                static const char* const kParameterItems[7] = {"length_1", "length_2", "length_3", "angle_1",
-                                                               "angle_2",  "angle_3",  "size_tau"};
-                const std::vector<Parameter*> parameters = item->parameters();
-                for (std::size_t i = 0; i < 7; ++i) {
-                    number(*loop, row, shape_prefix + kParameterItems[i], *parameters[i]);
-                }
-                try {
-                    experiment.microstructure_shape.push_back(std::move(item));
-                } catch (const std::invalid_argument& error) {
-                    fail_domain(where, "duplicate-id", error.what());
-                }
-            }
-        }
-        // An older file's experiment-level terms become every linked phase's copies; a phase
-        // without a row gets one.
-        if (std::any_of(legacy_isotropic.begin(), legacy_isotropic.end(),
-                        [](const std::optional<Parameter>& term) { return term.has_value(); })) {
-            const Loop* loop = block.loop_with(sb + "structure_id");
-            if (const auto conflict = detail::legacy_isotropic_conflict(
-                    [loop](const std::string& tag) { return loop != nullptr && loop->column(tag) >= 0; })) {
-                fail_domain(where, "sample-broadening-legacy", *conflict);
-            }
-            for (const auto& link : experiment.linked_structures) {
-                std::shared_ptr<SampleBroadening> row =
-                    phase_row(experiment.sample_broadening, link->structure_id.value());
-                if (row == nullptr) {
-                    auto created = std::make_shared<SampleBroadening>();
-                    created->structure_id = link->structure_id.value();
-                    experiment.sample_broadening.push_back(created);
-                    row = created;
-                }
-                const auto& members = kIsotropicTerms;
-                for (std::size_t i = 0; i < members.size(); ++i) {
-                    if (legacy_isotropic[i]) {
-                        read_into((*row).*members[i], *legacy_isotropic[i], where);
-                    }
-                }
-            }
-        }
-        const auto read_coefficients = [&](auto& rows, const std::string& category) {
-            using Row = typename std::remove_reference_t<decltype(rows)>::Ptr::element_type;
-            const Loop* loop = block.loop_with(category + ".structure_id");
-            if (loop == nullptr) return;
-            std::set<std::pair<std::string, std::string>> seen;
-            for (const std::vector<std::string>& row : loop->rows) {
-                auto item = std::make_shared<Row>();
-                item->structure_id = loop_cell(*loop, row, category + ".structure_id", where);
-                item->label = loop_cell(*loop, row, category + ".basis_label", where);
-                const bool modelled = std::any_of(
-                    experiment.sample_broadening.begin(), experiment.sample_broadening.end(),
-                    [&](const std::shared_ptr<SampleBroadening>& model) {
-                        return datablock_key(model->structure_id.value(), "structure") ==
-                               datablock_key(item->structure_id.value(), "structure");
-                    });
-                if (!modelled) {
-                    fail_domain(where, "broadening-coefficient-structure",
-                                category + ".structure_id '" + item->structure_id.value() +
-                                    "' has no " + detail::microstructure_loop() + " row");
-                }
-                if (!seen.insert({datablock_key(item->structure_id.value(), "structure"), item->label.value()})
-                         .second) {
-                    fail_domain(where, "duplicate-id",
-                                category + " '" + item->label.value() + "' is given twice for structure '" +
-                                    item->structure_id.value() + "'");
-                }
-                read_into(item->value, parse_parameter(loop_cell(*loop, row, category + ".value", where), where),
-                          where);
-                rows.push_back(std::move(item));
-            }
-        };
-        read_coefficients(experiment.size_coefficients, detail::size_coefficient_loop());
-        read_coefficients(experiment.strain_coefficients, detail::strain_coefficient_loop());
-        // An older file (below schema 5, with no _microstructure loop) had its TCH X and Y fitted to the sample. They
-        // stay its combined widths (edi ADR-0143), and move to the phases' isotropic Lorentzian terms only when the
-        // file says its widths are separate (crysta's rule, which its reader shares). A schema-5 file's X and Y are instrument terms and stay, whether or not a
-        // phase has a model. An instrument file's are the instrument's, whatever its schema.
-        if (detail::DeferInstrumentCheck::current() == nullptr &&
-            detail::moves_legacy_tch_widths(experiment.peak.width_model) &&
-            detail::has_legacy_experiment_widths(block.require("_edi.schema_version", where)) &&
-            block.loop_with(sb + "structure_id") == nullptr) {
-            move_tch_lorentz(experiment, nullptr, [](const std::string&) {}, true);
-        }
-        try {
-            settle_isotropic_models(experiment);
-        } catch (const std::invalid_argument& error) {
-            fail_domain(where, "sample-broadening-isotropic", error.what());
-        }
-        if (experiment.peak.width_model == "combined" &&
-            std::ranges::any_of(experiment.sample_broadening, [](const auto& row) { return row_written(*row); })) {
-            fail_domain(where, "width-model-combined",
-                        "_peak_profile.width_model is combined, but a phase has a _microstructure row; combined widths "
-                        "have no microstructure");
-        }
-    }
+    read_microstructure(block, experiment, legacy_isotropic, where);
 
     // A powder's regions are on its pattern's axis, and it leaves out no reflection by its indices.
     if (block_has_tag(block, "_excluded_reflection.index_h") || block_has_tag(block, "_excluded_reflection.id")) {
