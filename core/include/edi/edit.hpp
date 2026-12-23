@@ -2568,6 +2568,29 @@ class Edit {
         }
         return restored;
     }
+    // The parameters the undo holds beside its control, each with its saved state. Refuses one no longer in the
+    // project, and one that the control itself puts back.
+    static std::vector<std::pair<Parameter*,const RelationsUndo::ParameterState*>> related_control_parameters(
+        Project& project,ExperimentBase& experiment,const ExperimentControlsUndo& before) {
+        std::vector<std::pair<Parameter*,const RelationsUndo::ParameterState*>> targets;
+        std::map<std::string,Parameter*> named;
+        for(const auto& slot:named_slots(project))named.emplace(slot.unique_name,slot.parameter);
+        auto replaced=before.peak?experiment.peak.parameters():before.absorption?experiment.absorption.parameters():before.extinction?experiment.extinction.parameters():std::vector<Parameter*>{};
+        if(before.links)for(const auto& row:experiment.linked_structures)replaced.push_back(&row->scale);
+        if(before.broadening) {
+            for(const auto& row:experiment.sample_broadening)for(auto* parameter:row->parameters())replaced.push_back(parameter);
+            for(const auto& row:experiment.microstructure_shape)for(auto* parameter:row->parameters())replaced.push_back(parameter);
+            for(const auto& row:experiment.size_coefficients)replaced.push_back(&row->value);
+            for(const auto& row:experiment.strain_coefficients)replaced.push_back(&row->value);
+        }
+        for(const auto& saved:before.related->parameters) {
+            const auto at=named.find(saved.unique_name);
+            if(at==named.end() || std::find(replaced.begin(),replaced.end(),at->second)!=replaced.end())
+                throw std::invalid_argument("undo: a related parameter is no longer in the project");
+            targets.emplace_back(at->second,&saved);
+        }
+        return targets;
+    }
     static Edit restore_experiment_controls(Project& project,ExperimentControlsUndo state) {
         auto before=std::make_shared<const ExperimentControlsUndo>(std::move(state));
         return Edit(Footprint::none(), [&project,before] {
@@ -2588,22 +2611,7 @@ class Edit {
                 else if(before->absorption)absorption=std::make_unique<detail::PreparedAbsorptionRestore>(experiment.absorption,*before->absorption);
                 else if(before->extinction)extinction=std::make_unique<detail::PreparedExtinctionRestore>(experiment.extinction,*before->extinction);
                 else link_rows=restored_link_rows(*before);
-                std::map<std::string,Parameter*> named;
-                for(const auto& slot:named_slots(project))named.emplace(slot.unique_name,slot.parameter);
-                auto replaced=before->peak?experiment.peak.parameters():before->absorption?experiment.absorption.parameters():before->extinction?experiment.extinction.parameters():std::vector<Parameter*>{};
-                if(before->links)for(const auto& row:experiment.linked_structures)replaced.push_back(&row->scale);
-                if(before->broadening) {
-                    for(const auto& row:experiment.sample_broadening)for(auto* parameter:row->parameters())replaced.push_back(parameter);
-                    for(const auto& row:experiment.microstructure_shape)for(auto* parameter:row->parameters())replaced.push_back(parameter);
-                    for(const auto& row:experiment.size_coefficients)replaced.push_back(&row->value);
-                    for(const auto& row:experiment.strain_coefficients)replaced.push_back(&row->value);
-                }
-                for(const auto& saved:before->related->parameters) {
-                    const auto at=named.find(saved.unique_name);
-                    if(at==named.end() || std::find(replaced.begin(),replaced.end(),at->second)!=replaced.end())
-                        throw std::invalid_argument("undo: a related parameter is no longer in the project");
-                    targets.emplace_back(at->second,&saved);
-                }
+                targets=related_control_parameters(project,experiment,*before);
                 std::vector<ItemVec<ParameterAlias>::Ptr> a;for(const auto& row:before->related->aliases)a.push_back(std::make_shared<ParameterAlias>(row));
                 std::vector<ItemVec<ParameterConstraint>::Ptr> c;for(const auto& row:before->related->constraints)c.push_back(std::make_shared<ParameterConstraint>(row));
                 aliases=ItemVec<ParameterAlias>(std::move(a));constraints=ItemVec<ParameterConstraint>(std::move(c));fit_result=before->fit_result;
