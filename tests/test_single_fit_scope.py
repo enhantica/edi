@@ -164,3 +164,15 @@ def test_a_structure_only_a_disabled_link_names_is_left_alone(project, staged):
     assert idle.cell.length_a.value == before
     assert idle.cell.length_a.free == free
     assert not link.enabled
+
+
+def test_an_experiment_with_no_enabled_link_is_refused_by_name(project):
+    first = next(iter(project.experiments))
+    for link in first.linked_structures:
+        link.enabled = False
+    values = [parameter.value for parameter in project.parameters]
+    # The text is a pin of today's message.
+    expected = f"edi fit: experiment '{first.name}' links no structure; link one before fitting"
+    with pytest.raises(ValueError, match=expected):
+        project.fit()
+    assert [parameter.value for parameter in project.parameters] == values

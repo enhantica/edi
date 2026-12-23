@@ -479,23 +479,10 @@ IterationRecord pooled_record(IterationRecord record, const std::vector<FitFigur
     return record;
 }
 
-}  // namespace
-
-// edi ADR-0081: the independent mode without a scan. Each experiment fits alone, as a single fit of a copy holding it
-// and the structures it links, every copy taken before the first fit so all start from the same values. Only when every
-// fit has succeeded is each written back, as fit_measured_experiments writes its copy back, so a refused or cancelled
-// run leaves the project as it was. A structure two experiments link cannot hold two results and is refused by name;
-// joint mode fits such a project.
-//
-// With `only`, the single mode over several experiments: that experiment alone is fitted, the same way. A structure it
-// shares with another experiment takes its result, and the relations of the other experiments are left out.
-FitResultBase fit_experiments_independently(Project& project, const IterationCallback& on_iteration,
-                                            const PreambleCallback& on_start, const CancelCallback& should_cancel,
-                                            std::optional<std::size_t> only, IndependentProgress progress) {
-    const std::string surface = only ? "edi fit" : "edi fit_independent";
-    if (project.experiments.empty()) {
-        throw std::invalid_argument(surface + ": the project has no experiment");
-    }
+// The experiment that links each structure of the fit. A structure two of them link is refused, and so is an
+// experiment that links none.
+std::map<std::string, std::string> structure_owners(const Project& project, const std::string& surface,
+                                                    const std::optional<std::size_t>& only) {
     const auto takes_part = [&only](std::size_t e) { return !only || *only == e; };
     std::map<std::string, std::string> owner;  // structure name -> the experiment linking it
     for (std::size_t e = 0; e < project.experiments.size(); ++e) {
@@ -521,10 +508,27 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
                                         "' links no structure; link one before fitting");
         }
     }
-    // Each experiment's own relations: an alias belongs to the experiment whose structures or data its parameter is in,
-    // an enabled constraint to the experiment of the aliases the constraint parser finds in it. One naming aliases of
-    // two experiments ties their fits, so it is refused before any fit. A disabled constraint adds no relation and is
-    // left out; one that does not parse, or names no known alias, goes to every fit, whose own checks report it.
+    return owner;
+}
+
+constexpr std::size_t every_fit = static_cast<std::size_t>(-1);  // a constraint that goes to every fit
+
+struct RelationOwners {
+    std::map<std::string, std::optional<std::size_t>> alias_owner;  // alias id -> its experiment, if any
+    std::map<std::string, std::size_t> constraint_owner;            // constraint id -> its experiment, or every_fit
+};
+
+// Each experiment's own relations: an alias belongs to the experiment whose structures or data its parameter is in,
+// an enabled constraint to the experiment of the aliases the constraint parser finds in it. One naming aliases of
+// two experiments ties their fits, so it is refused before any fit. A disabled constraint adds no relation and is
+// left out; one that does not parse, or names no known alias, goes to every fit, whose own checks report it.
+RelationOwners relation_owners(const Project& project, const std::string& surface,
+                               const std::optional<std::size_t>& only,
+                               const std::map<std::string, std::string>& owner) {
+    const auto takes_part = [&only](std::size_t e) { return !only || *only == e; };
+    RelationOwners out;
+    std::map<std::string, std::optional<std::size_t>>& alias_owner = out.alias_owner;
+    std::map<std::string, std::size_t>& constraint_owner = out.constraint_owner;
     std::map<std::string, std::size_t> datablock;
     for (std::size_t e = 0; e < project.experiments.size(); ++e) {
         datablock[project.experiments[e]->name.value()] = e;
@@ -535,7 +539,6 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             }
         }
     }
-    std::map<std::string, std::optional<std::size_t>> alias_owner;
     std::map<std::string, std::string> alias_target;
     for (const auto& alias : project.aliases) {
         const std::string& name = alias->parameter_unique_name.value();
@@ -543,8 +546,6 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         alias_owner[alias->id.value()] = found == datablock.end() ? std::nullopt : std::optional(found->second);
         alias_target[alias->id.value()] = name;
     }
-    constexpr std::size_t every = static_cast<std::size_t>(-1);
-    std::map<std::string, std::size_t> constraint_owner;
     for (const auto& constraint : project.constraints) {
         if (!constraint->enabled.get()) {
             continue;
@@ -556,7 +557,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             names.push_back(statement.lhs);
             names.insert(names.end(), statement.rhs.references().begin(), statement.rhs.references().end());
         } catch (const crysta::ExpressionError&) {
-            constraint_owner[constraint->id.value()] = every;
+            constraint_owner[constraint->id.value()] = every_fit;
             continue;
         }
         std::set<std::size_t> owners;
@@ -581,49 +582,66 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
                 "'; each experiment fits alone, so it fits in joint mode"}));
         }
         if (outside && owners.empty()) continue;  // another part of the project's alone
-        constraint_owner[constraint->id.value()] = owners.empty() ? every : *owners.begin();
+        constraint_owner[constraint->id.value()] = owners.empty() ? every_fit : *owners.begin();
     }
-    std::map<ParameterKey, const ParameterEntry*> by_key;
-    std::vector<ParameterEntry> targets;
-    const auto read_targets = [&](Project& from) {
-        by_key.clear();
-        targets = parameter_entries(from);
-        for (const ParameterEntry& entry : targets) {
-            by_key.emplace(key_of(entry), &entry);
-        }
-    };
-    read_targets(project);
-    struct One {
-        One(const Project& project, std::size_t index) : index(index), copy(experiment_alone(project, index)) {}
-        std::size_t index;  // its place in the project
-        Project copy;
-        std::optional<BackgroundState> estimated;  // the project's only once the fits are
-        std::map<std::string, std::string> paths;  // the copy's path -> the project's
-        FitResultBase result;
-        bool fitted = false;  // an experiment with nothing free is left as it is
-        std::optional<PresentAgreement> held;  // and, in a staged fit, still counts in the pooled figures
-    };
-    std::deque<One> fits;  // each copy built in place, never moved
+    return out;
+}
+
+// One experiment's fit in the independent mode.
+struct One {
+    One(const Project& project, std::size_t index) : index(index), copy(experiment_alone(project, index)) {}
+    std::size_t index;  // its place in the project
+    Project copy;
+    std::optional<BackgroundState> estimated;  // the project's only once the fits are
+    std::map<std::string, std::string> paths;  // the copy's path -> the project's
+    FitResultBase result;
+    bool fitted = false;  // an experiment with nothing free is left as it is
+    std::optional<PresentAgreement> held;  // and, in a staged fit, still counts in the pooled figures
+};
+
+FitFigures held_figures(const PresentAgreement& held) {
+    return FitFigures{held.chi_square, static_cast<double>(held.n_points), held.observation_weight};
+}
+
+BankMetric held_bank(const One& one) {
+    return BankMetric{one.copy.experiment().name.value(), one.held->n_points,
+                      rwp_of(one.held->chi_square.value_or(0.0), one.held->observation_weight),
+                      one.held->chi_square.value_or(0.0)};
+}
+
+std::size_t loaded_points(const One& one) {
+    const BraggPdExperiment& experiment = one.copy.experiment();
+    return experiment.reflections ? experiment.reflections->size() : experiment.data ? experiment.data->axis().size() : 0;
+}
+
+// A copy of the project for each experiment of the fit, with its own relations alone.
+void build_copies(std::deque<One>& fits, const Project& project, const std::optional<std::size_t>& only,
+                  const RelationOwners& relations) {
+    const auto takes_part = [&only](std::size_t e) { return !only || *only == e; };
     for (std::size_t e = 0; e < project.experiments.size(); ++e) {
         if (!takes_part(e)) continue;
         One& one = fits.emplace_back(project, e);
         Project& copy = one.copy;
         std::vector<ItemVec<ParameterAlias>::Ptr> own_aliases;
         for (const auto& alias : copy.aliases) {
-            if (alias_owner.at(alias->id.value()) == e) {
+            if (relations.alias_owner.at(alias->id.value()) == e) {
                 own_aliases.push_back(alias);
             }
         }
         copy.aliases.assign(std::move(own_aliases));
         std::vector<ItemVec<ParameterConstraint>::Ptr> own_constraints;
         for (const auto& constraint : copy.constraints) {
-            const auto found = constraint_owner.find(constraint->id.value());
-            if (found != constraint_owner.end() && (found->second == e || found->second == every)) {
+            const auto found = relations.constraint_owner.find(constraint->id.value());
+            if (found != relations.constraint_owner.end() && (found->second == e || found->second == every_fit)) {
                 own_constraints.push_back(constraint);
             }
         }
         copy.constraints.assign(std::move(own_constraints));
     }
+}
+
+// Which experiments the fit varies, each with its background estimated when one is due.
+void decide_fitted(std::deque<One>& fits, const std::string& surface, const std::optional<std::size_t>& only) {
     // ADR-0040: an auto background is estimated first, for the fitted experiments alone; one left as it is keeps its
     // points, and its estimate stays due. A fit refused or stopped leaves the project's own rows.
     const auto estimate = [](One& one) {
@@ -648,6 +666,110 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             }
         }
     }
+}
+
+// How each measured experiment with nothing free agrees with its model as it stands.
+void hold_unfitted(std::deque<One>& fits, const std::string& surface) {
+    for (One& one : fits) {
+        const BraggPdExperiment& experiment = one.copy.experiment();
+        if (one.fitted || experiment.calculation_only || !has_measured_data(experiment)) continue;
+        try {
+            one.held = present_agreement(one.copy);
+        } catch (const std::invalid_argument& error) {
+            throw std::invalid_argument(surface + ", experiment '" + experiment.name.value() + "': " + error.what());
+        }
+    }
+}
+
+// The start of every experiment that counts, added up in `start`, with each one's figures and bank.
+void read_starts(const std::deque<One>& fits, const std::string& surface, FitPreamble& start,
+                 std::vector<FitFigures>& figures, std::vector<BankMetric>& start_banks) {
+    for (const One& one : fits) {
+        const std::string name = one.copy.experiment().name.value();
+        if (one.held) {
+            start.banks.push_back(name);
+            start.n_points_loaded += loaded_points(one);
+            start.n_points_fitted += one.held->n_points;
+            figures.push_back(held_figures(*one.held));
+            if (one.held->chi_square) start_banks.push_back(held_bank(one));
+        }
+        if (!one.fitted) continue;
+        // The engine's own starting record, before any descent step.
+        Project at_start(one.copy);
+        const WithoutFitRecord unrecorded;
+        const auto read = [&](const FitPreamble& own) {
+            start.banks.push_back(name);
+            start.n_points_loaded += own.n_points_loaded;
+            start.n_points_fitted += own.n_points_fitted;
+            start.n_free += own.n_free;
+            start.zero_starts.insert(start.zero_starts.end(), own.zero_starts.begin(), own.zero_starts.end());
+            figures.push_back(figures_of(own.pre_fit));
+            if (own.pre_fit.objective_value)
+                start_banks.push_back({name, own.n_points_fitted, own.pre_fit.rwp, *own.pre_fit.objective_value});
+        };
+        try {
+            at_start.fit({}, read, [] { return true; });
+        } catch (const std::invalid_argument& error) {
+            throw std::invalid_argument(detail::joined({surface, ", experiment '", name, "': ", error.what()}));
+        }
+    }
+}
+
+// Every parameter one experiment's fit may have changed, back to its place in the project.
+void write_parameters_back(One& one, const std::map<ParameterKey, const ParameterEntry*>& by_key) {
+    for (const ParameterEntry& entry : parameter_entries(one.copy)) {
+        if (entry.block_kind != "experiment" &&
+            !takes_structure(one.copy, one.copy.experiment(), entry.block_name)) {
+            continue;
+        }
+        const auto found = by_key.find(key_of(entry));
+        if (found == by_key.end() || found->second->parameter == nullptr || entry.parameter == nullptr) {
+            continue;
+        }
+        Parameter& target = *found->second->parameter;
+        const Parameter& source = *entry.parameter;
+        if (target.value.get() != source.value.get()) {
+            target.value = source.value.get();
+            target.epoch = detail::Epoch();
+        }
+        target.uncertainty = source.uncertainty.get();
+        target.start_value = source.start_value.get();
+        target.start_uncertainty = source.start_uncertainty.get();
+    }
+}
+
+}  // namespace
+
+// edi ADR-0081: the independent mode without a scan. Each experiment fits alone, as a single fit of a copy holding it
+// and the structures it links, every copy taken before the first fit so all start from the same values. Only when every
+// fit has succeeded is each written back, as fit_measured_experiments writes its copy back, so a refused or cancelled
+// run leaves the project as it was. A structure two experiments link cannot hold two results and is refused by name;
+// joint mode fits such a project.
+//
+// With `only`, the single mode over several experiments: that experiment alone is fitted, the same way. A structure it
+// shares with another experiment takes its result, and the relations of the other experiments are left out.
+FitResultBase fit_experiments_independently(Project& project, const IterationCallback& on_iteration,
+                                            const PreambleCallback& on_start, const CancelCallback& should_cancel,
+                                            std::optional<std::size_t> only, IndependentProgress progress) {
+    const std::string surface = only ? "edi fit" : "edi fit_independent";
+    if (project.experiments.empty()) {
+        throw std::invalid_argument(surface + ": the project has no experiment");
+    }
+    const std::map<std::string, std::string> owner = structure_owners(project, surface, only);
+    const RelationOwners relations = relation_owners(project, surface, only, owner);
+    std::map<ParameterKey, const ParameterEntry*> by_key;
+    std::vector<ParameterEntry> targets;
+    const auto read_targets = [&](Project& from) {
+        by_key.clear();
+        targets = parameter_entries(from);
+        for (const ParameterEntry& entry : targets) {
+            by_key.emplace(key_of(entry), &entry);
+        }
+    };
+    read_targets(project);
+    std::deque<One> fits;  // each copy built in place, never moved
+    build_copies(fits, project, only, relations);
+    decide_fitted(fits, surface, only);
     if (std::none_of(fits.begin(), fits.end(), [](const One& one) { return one.fitted; })) {
         throw std::invalid_argument(surface + ": no free parameters (mark parameters refinable via their free flags)");
     }
@@ -670,61 +792,13 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         }
     }
     if (pooled) {
-        for (One& one : fits) {
-            const BraggPdExperiment& experiment = one.copy.experiment();
-            if (one.fitted || experiment.calculation_only || !has_measured_data(experiment)) continue;
-            try {
-                one.held = present_agreement(one.copy);
-            } catch (const std::invalid_argument& error) {
-                throw std::invalid_argument(surface + ", experiment '" + experiment.name.value() + "': " + error.what());
-            }
-        }
+        hold_unfitted(fits, surface);
     }
-    const auto held_figures = [](const PresentAgreement& held) {
-        return FitFigures{held.chi_square, static_cast<double>(held.n_points), held.observation_weight};
-    };
-    const auto held_bank = [](const One& one) {
-        return BankMetric{one.copy.experiment().name.value(), one.held->n_points,
-                          rwp_of(one.held->chi_square.value_or(0.0), one.held->observation_weight),
-                          one.held->chi_square.value_or(0.0)};
-    };
-    const auto loaded_points = [](const One& one) {
-        const BraggPdExperiment& experiment = one.copy.experiment();
-        return experiment.reflections ? experiment.reflections->size() : experiment.data ? experiment.data->axis().size() : 0;
-    };
     std::vector<FitFigures> figures;  // pooled progress: each experiment's latest, its start at first
     FitPreamble start;
     std::vector<BankMetric> start_banks;
     if (progress == IndependentProgress::StartOnly || (pooled && (on_start || on_iteration))) {
-        for (const One& one : fits) {
-            const std::string name = one.copy.experiment().name.value();
-            if (one.held) {
-                start.banks.push_back(name);
-                start.n_points_loaded += loaded_points(one);
-                start.n_points_fitted += one.held->n_points;
-                figures.push_back(held_figures(*one.held));
-                if (one.held->chi_square) start_banks.push_back(held_bank(one));
-            }
-            if (!one.fitted) continue;
-            // The engine's own starting record, before any descent step.
-            Project at_start(one.copy);
-            const WithoutFitRecord unrecorded;
-            const auto read = [&](const FitPreamble& own) {
-                start.banks.push_back(name);
-                start.n_points_loaded += own.n_points_loaded;
-                start.n_points_fitted += own.n_points_fitted;
-                start.n_free += own.n_free;
-                start.zero_starts.insert(start.zero_starts.end(), own.zero_starts.begin(), own.zero_starts.end());
-                figures.push_back(figures_of(own.pre_fit));
-                if (own.pre_fit.objective_value)
-                    start_banks.push_back({name, own.n_points_fitted, own.pre_fit.rwp, *own.pre_fit.objective_value});
-            };
-            try {
-                at_start.fit({}, read, [] { return true; });
-            } catch (const std::invalid_argument& error) {
-                throw std::invalid_argument(detail::joined({surface, ", experiment '", name, "': ", error.what()}));
-            }
-        }
+        read_starts(fits, surface, start, figures, start_banks);
         start.pre_fit = pooled_record({}, figures);
         if (on_start) on_start(start);
     }
@@ -804,25 +878,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         if (!one.fitted) {
             continue;
         }
-        for (const ParameterEntry& entry : parameter_entries(one.copy)) {
-            if (entry.block_kind != "experiment" &&
-                !takes_structure(one.copy, one.copy.experiment(), entry.block_name)) {
-                continue;
-            }
-            const auto found = by_key.find(key_of(entry));
-            if (found == by_key.end() || found->second->parameter == nullptr || entry.parameter == nullptr) {
-                continue;
-            }
-            Parameter& target = *found->second->parameter;
-            const Parameter& source = *entry.parameter;
-            if (target.value.get() != source.value.get()) {
-                target.value = source.value.get();
-                target.epoch = detail::Epoch();
-            }
-            target.uncertainty = source.uncertainty.get();
-            target.start_value = source.start_value.get();
-            target.start_uncertainty = source.start_uncertainty.get();
-        }
+        write_parameters_back(one, by_key);
         const BraggPdExperiment& fitted = one.copy.experiment();
         for (const auto& target : project.experiments) {
             if (target->name.value() == fitted.name.value()) {
