@@ -968,26 +968,29 @@ void AssistantWidgetInput::advance() noexcept {
             if (!self || serial_ != id || request_ != request) return;
             step_ = request->kind==Kind::SearchChoice?Step::ChoiceReveal:Step::Commit; timer_.start(0); return;
         }
-        case Step::Commit:
-            commit_prepared_ = true;
-            if (!request->prepareCommit()) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The recorded native input could not be prepared"), true); return; }
-            if (!self) return;
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            { const bool stillValid = self->current(id); if (!self) return;
-              if (!stillValid) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return; } }
-            if ((request->kind == Kind::StagedText) && !QMetaObject::invokeMethod(request->target, "allowAssistantCommit", Qt::DirectConnection)) { if(self)self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The numeric control could not admit its final key"), true); return; }
-            if (!self || serial_ != id || request_ != request) return;
-            // Staged/form drafts have no scientific blur/Return commit. Their
-            // original Apply/Create/Save action remains the sole final commit.
-            if (request->kind != Kind::StagedText && request->kind != Kind::FormText && !key(Qt::Key_Return)) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The numeric input commit was not confirmed"), true); return; }
-            if (self && serial_ == id && request_ == request) {
-                draft_ = false;
-                const bool selected = request->kind != Kind::SearchChoice || (request->target && request->target->property("currentIndex").toInt() == request->option);
-                if(self)self->stop(request,id,selected, {}, false, selected ? ControlCause::None : ControlCause::Commit);
-            }
-            return;
+        case Step::Commit: advanceCommit(request, id); return;
         }
     } catch (...) { if (self && serial_ == id && request_ == request) self->stop(request,id,false, failed_, true); }
+}
+void AssistantWidgetInput::advanceCommit(const std::shared_ptr<Request>& request, std::uint64_t id) {
+    const QPointer<AssistantWidgetInput> self(this);
+    commit_prepared_ = true;
+    if (!request->prepareCommit()) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The recorded native input could not be prepared"), true); return; }
+    if (!self) return;
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+    { const bool stillValid = self->current(id); if (!self) return;
+      if (!stillValid) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return; } }
+    if ((request->kind == Kind::StagedText) && !QMetaObject::invokeMethod(request->target, "allowAssistantCommit", Qt::DirectConnection)) { if(self)self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The numeric control could not admit its final key"), true); return; }
+    if (!self || serial_ != id || request_ != request) return;
+    // Staged/form drafts have no scientific blur/Return commit. Their
+    // original Apply/Create/Save action remains the sole final commit.
+    if (request->kind != Kind::StagedText && request->kind != Kind::FormText && !key(Qt::Key_Return)) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The numeric input commit was not confirmed"), true); return; }
+    if (self && serial_ == id && request_ == request) {
+        draft_ = false;
+        const bool selected = request->kind != Kind::SearchChoice || (request->target && request->target->property("currentIndex").toInt() == request->option);
+        if(self)self->stop(request,id,selected, {}, false, selected ? ControlCause::None : ControlCause::Commit);
+    }
+    return;
 }
 void AssistantWidgetInput::restoreDraft() noexcept {
     if (!draft_ || !request_ || !request_->target) return;
