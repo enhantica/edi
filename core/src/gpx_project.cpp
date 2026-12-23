@@ -1274,6 +1274,18 @@ void refuse_symmetry_overlap(const ReadConstraints& read, const SymmetryState& s
     }
 }
 
+// Whether GSAS-II varies the cell term `t` in the Laue class of its phase.
+bool in_laue_class(const Term& t, const json::Array& phases) {
+    const auto& structure = phases.at(static_cast<std::size_t>(std::abs(t.variable[1].second.number("phase"))));
+    const auto& unique = structure.get("unique_axis");
+    bool listed = false;
+    for (const auto& group : cell_groups(structure.at("laue").string("Laue class"),
+                                         unique.is_null() ? std::string() : unique.string("unique axis"))) {
+        listed = listed || std::find(group.begin(), group.end(), name_of(t)) != group.end();
+    }
+    return listed;
+}
+
 // GSAS-II's equivalences and holds, decided as GSASIImapvars.CheckEquivalences decides them, on the bundle's
 // phases and histograms before anything is converted. First GSAS-II's whole fit is built: its own symmetry
 // equivalences and fixed terms, and from them and every refine flag the set of values it varies, once. Then, in
@@ -1301,14 +1313,7 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
         bool on = t.active && !symmetry.fixed.contains(t.key);
         if (on && t.variable[2].second.is_null() && t.variable[3].second.is_null() && name_of(t).size() == 2 &&
             name_of(t)[0] == 'A') {
-            const auto& structure = phases.at(static_cast<std::size_t>(std::abs(t.variable[1].second.number("phase"))));
-            const auto& unique = structure.get("unique_axis");
-            bool listed = false;
-            for (const auto& group : cell_groups(structure.at("laue").string("Laue class"),
-                                                 unique.is_null() ? std::string() : unique.string("unique axis"))) {
-                listed = listed || std::find(group.begin(), group.end(), name_of(t)) != group.end();
-            }
-            on = listed;
+            on = in_laue_class(t, phases);
         }
         if (on) {
             const auto& f = flag(t);
