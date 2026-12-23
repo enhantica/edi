@@ -6234,6 +6234,20 @@ struct AssistantViewModel::State {
             native_finish(false, call->record->outcome);
         } catch (...) { if (original()) native_fence(); }
     }
+    void widget_single_input_finished(const std::shared_ptr<NativeWidget>& run, bool delivered, const QString& message) {
+            const auto input = run->input;
+            if (!input || !input->consumed) { if(delivered)control_failure(run,ControlCause::Commit); widget_refuse(run, message.isEmpty() ? QObject::tr("The genuine parameter control did not commit its expected input") : message); return; }
+            const auto* entry=widget_parameter_entry(run);
+            const bool actual = entry && widget_parameter_binding_current(*entry) &&
+                (run->tool == "set_parameters" ? run->parameter->value() == run->value && entry->member->value.get()==run->value :
+                    run->parameter->isFree() == run->free && entry->member->free.get()==run->free);
+            const auto& result = input->outcome;
+            if(delivered && (!actual || !result.applied || !result.published))control_failure(run,ControlCause::Commit);
+            native_finish(actual && result.applied && result.published,
+                {{"status", !result.applied ? "refused" : actual && result.published ? "edited" : "applied_unconfirmed"},
+                 {"calculation_pending", run->project && run->project->calculating()},
+                 {"message", bounded_error(result.message.isEmpty() ? QObject::tr("Genuine widget input completed with native Undo; calculation is asynchronous") : result.message)}});
+    }
     void widget_input_finished(const std::shared_ptr<NativeWidget>& run, bool delivered, const QString& message) noexcept {
         if (!widget_owned(run)) return;
         if (const auto parent = run->create_parent.lock()) {
@@ -6336,18 +6350,7 @@ struct AssistantViewModel::State {
                 widget_parameter_next(run);
                 return;
             }
-            const auto input = run->input;
-            if (!input || !input->consumed) { if(delivered)control_failure(run,ControlCause::Commit); widget_refuse(run, message.isEmpty() ? QObject::tr("The genuine parameter control did not commit its expected input") : message); return; }
-            const auto* entry=widget_parameter_entry(run);
-            const bool actual = entry && widget_parameter_binding_current(*entry) &&
-                (run->tool == "set_parameters" ? run->parameter->value() == run->value && entry->member->value.get()==run->value :
-                    run->parameter->isFree() == run->free && entry->member->free.get()==run->free);
-            const auto& result = input->outcome;
-            if(delivered && (!actual || !result.applied || !result.published))control_failure(run,ControlCause::Commit);
-            native_finish(actual && result.applied && result.published,
-                {{"status", !result.applied ? "refused" : actual && result.published ? "edited" : "applied_unconfirmed"},
-                 {"calculation_pending", run->project && run->project->calculating()},
-                 {"message", bounded_error(result.message.isEmpty() ? QObject::tr("Genuine widget input completed with native Undo; calculation is asynchronous") : result.message)}});
+            widget_single_input_finished(run, delivered, message);
         } catch (...) { if (widget_owned(run)) widget_refuse(run, widget_caught()); }
     }
     void widget_commit_ready(const std::shared_ptr<NativeWidget>& run) {
