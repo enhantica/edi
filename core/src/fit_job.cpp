@@ -289,6 +289,41 @@ struct FitJob::State {
         };
     }
 
+    // Worker thread: an accepted iteration, for the owner's `iterated`, and the frame that follows it. The callback keeps
+    // references to `self`, `emit` and `preview`.
+    static IterationCallback iteration_sender(const std::shared_ptr<State>& self, const work::Emit& emit,
+                                              const std::shared_ptr<Project>& preview, std::uint64_t fit,
+                                              bool offload, bool framed) {
+        return [&self, &emit, &preview, fit, offload, framed](const IterationRecord& record) {
+            // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+            emit([self, record] {
+                if (self->open && self->hooks.iterated) {
+                    self->hooks.iterated(record);
+                }
+            });
+            if (offload && framed && !record.values.empty()) {
+                // NOLINTNEXTLINE(bugprone-exception-escape): as above
+                emit([self, values = record.values, fit] {
+                    if (self->fit_number != fit) return;
+                    self->preview_values = values;  // the newest replaces any still waiting
+                    State::request_preview(self);
+                });
+                return;
+            }
+            if (preview && self->frame_wanted.load(std::memory_order_acquire)) {
+                FitFrame frame = frame_of(*preview, record.values);
+                if (!frame.empty()) {
+                    self->frame_wanted.store(false, std::memory_order_release);
+                    emit([self, frame = std::move(frame)] {
+                        if (self->open && self->hooks.frame) {
+                            self->hooks.frame(frame);
+                        }
+                    });
+                }
+            }
+        };
+    }
+
     // Owner thread: the live project takes the fitted copy whole (its values, backgrounds, record and pattern) if nothing
     // the fit depends on was written since the snapshot, and the fit's results files are then written. False leaves the
     // project and the files of the fit before as they are.
@@ -460,36 +495,8 @@ bool FitJob::start(const Project* scan_template, bool save_patterns) {
                 }
             }
             const PreambleCallback on_start = State::start_sender(self, emit);
-            const IterationCallback on_iteration = [&self, &emit, &preview, fit, offload,
-                                                    framed = self->hooks.frame && !outcome->scan](
-                                                       const IterationRecord& record) {
-                // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-                emit([self, record] {
-                    if (self->open && self->hooks.iterated) {
-                        self->hooks.iterated(record);
-                    }
-                });
-                if (offload && framed && !record.values.empty()) {
-                    // NOLINTNEXTLINE(bugprone-exception-escape): as above
-                    emit([self, values = record.values, fit] {
-                        if (self->fit_number != fit) return;
-                        self->preview_values = values;  // the newest replaces any still waiting
-                        State::request_preview(self);
-                    });
-                    return;
-                }
-                if (preview && self->frame_wanted.load(std::memory_order_acquire)) {
-                    FitFrame frame = frame_of(*preview, record.values);
-                    if (!frame.empty()) {
-                        self->frame_wanted.store(false, std::memory_order_release);
-                        emit([self, frame = std::move(frame)] {
-                            if (self->open && self->hooks.frame) {
-                                self->hooks.frame(frame);
-                            }
-                        });
-                    }
-                }
-            };
+            const IterationCallback on_iteration =
+                State::iteration_sender(self, emit, preview, fit, offload, self->hooks.frame && !outcome->scan);
             const ScanStartCallback on_scan_start = State::scan_start_sender(self, emit);
             // A followed file's pattern waits here for its completion event, and goes right after it.
             std::optional<std::pair<std::string, FitFrame>> file_frame;
