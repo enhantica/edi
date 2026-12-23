@@ -1501,6 +1501,22 @@ bool is_experiment_control(ProjectEditor::CreationAction::Kind kind) {
     return is_phase_control(kind) || is_scalar_control(kind) || kind==Kind::PeakProfile || kind==Kind::ExclusionAppend ||
         kind==Kind::ExclusionStart || kind==Kind::ExclusionEnd || kind==Kind::ExclusionRemove;
 }
+// Whether the experiment already has the value the control sets.
+bool experiment_control_unchanged(const ProjectEditor::CreationAction& actual, const edi::ExperimentBase& experiment,
+                                  const edi::LinkedStructure* link, const edi::ExcludedRegion* region) {
+    using Kind=ProjectEditor::CreationAction::Kind;
+    return actual.kind==Kind::PhaseRetarget?link && edi::KeyTraits<edi::LinkedStructure>::canonical(link->structure_id.value())==actual.text.toStdString():
+        actual.kind==Kind::PhaseEnabled?link && link->enabled.get()==bool(actual.number):
+        actual.kind==Kind::PhaseSolo?link && std::ranges::all_of(experiment.linked_structures,[link](const auto& held){return held->enabled.get()==(held.get()==link);}):
+        actual.kind==Kind::AbsorptionType?(experiment.absorption.type?std::string_view(*experiment.absorption.type):std::string_view("none"))==actual.text.toStdString():
+        actual.kind==Kind::ExtinctionType?experiment.extinction.type.value_or("none")==actual.text.toStdString():
+        actual.kind==Kind::MosaicDistribution?experiment.extinction.mosaic_distribution.value_or("")==actual.text.toStdString():
+        actual.kind==Kind::CutoffFwhm?experiment.peak.cutoff_fwhm==actual.number:
+        actual.kind==Kind::DatasetWeight?experiment.dataset_weight==actual.number:
+        actual.kind==Kind::PeakProfile?edi::effective_peak_type(experiment)==actual.text.toStdString():
+        actual.kind==Kind::ExclusionStart?region && region->first.get()==actual.number:
+        actual.kind==Kind::ExclusionEnd?region && region->second.get()==actual.number:false;
+}
 }  // namespace
 
 QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool structural, const CreationAction& actual) {
@@ -1585,17 +1601,7 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
             }
             if(!refusal.isEmpty()){if(input)input->outcome.message=refusal;return refusal;}
         }
-        const bool equal=actual.kind==Kind::PhaseRetarget?link && edi::KeyTraits<edi::LinkedStructure>::canonical(link->structure_id.value())==actual.text.toStdString():
-            actual.kind==Kind::PhaseEnabled?link && link->enabled.get()==bool(actual.number):
-            actual.kind==Kind::PhaseSolo?link && std::ranges::all_of(experiment->linked_structures,[link](const auto& held){return held->enabled.get()==(held.get()==link);}):
-            actual.kind==Kind::AbsorptionType?(experiment->absorption.type?std::string_view(*experiment->absorption.type):std::string_view("none"))==actual.text.toStdString():
-            actual.kind==Kind::ExtinctionType?experiment->extinction.type.value_or("none")==actual.text.toStdString():
-            actual.kind==Kind::MosaicDistribution?experiment->extinction.mosaic_distribution.value_or("")==actual.text.toStdString():
-            actual.kind==Kind::CutoffFwhm?experiment->peak.cutoff_fwhm==actual.number:
-            actual.kind==Kind::DatasetWeight?experiment->dataset_weight==actual.number:
-            actual.kind==Kind::PeakProfile?edi::effective_peak_type(*experiment)==actual.text.toStdString():
-            actual.kind==Kind::ExclusionStart?region && region->first.get()==actual.number:
-            actual.kind==Kind::ExclusionEnd?region && region->second.get()==actual.number:false;
+        const bool equal=experiment_control_unchanged(actual,*experiment,link,region);
         if(equal)return {};
         EditOutcome result;
         // Membership edits request one preview. Rescaling is the explicit Estimate action (ADR-0094):
