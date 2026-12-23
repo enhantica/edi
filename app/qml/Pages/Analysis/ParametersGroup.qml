@@ -1045,7 +1045,11 @@ SideBarGroup {
                         color: EaStyle.Colors.green
                         enabled: group.measured && !group.fitRunning && row.parameter !== null && (row.parameter.fittable || row.parameter.free)
                         checked: row.parameter ? row.parameter.free : false
-                        onToggled: row.parameter.free = checked
+                        // A refused change leaves the parameter as it was: the box shows the parameter's flag again.
+                        onToggled: {
+                            row.parameter.free = checked;
+                            checked = Qt.binding(() => row.parameter ? row.parameter.free : false);
+                        }
                         ToolTip.text: row.parameter && !row.parameter.fittable ? qsTr("Cannot be fitted: %1").arg(row.parameter.fitReason) : ""
                     }
                 }
