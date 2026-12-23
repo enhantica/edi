@@ -1018,12 +1018,41 @@ def check_scan_reports(reports, root, deciding, row):
     visible = ' '.join(item['text'] for item in fit['rows'])
     assert deciding in visible, 'The HTML identifies the actual deciding scan point'
     assert PHYSICAL_REASON.search(visible), 'The HTML qualifies the named scan fit'
+    if deciding.endswith(('02', '02.xye')):
+        check_different_report_template(json.loads(embedded[1]), deciding)
     for item in fit['rows']:
         label = item['label'].lower().replace(' ', '')
         if label == 'reducedχ²' and re.fullmatch(r'[0-9.]+', item['text']):
             assert at_written_precision(row['fit_result.reduced_chi_square'], item['text']), (
                 'HTML quality next to the named failure describes that same fit'
             )
+
+
+def check_different_report_template(model, deciding):
+    summaries = [
+        category
+        for category in model['analysis_categories']
+        if 'fit' in category['id'] or 'scan' in category['id']
+    ]
+    rows = [item for category in summaries for item in category['rows']]
+    template = re.compile(r'(?:negative-01(?:\.xye)?|(?<!\d)01)(?!\d)')
+    assert any(template.search(item['text']) for item in rows), (
+        'The report names the first, independently successful template dataset'
+    )
+    assert any(
+        item['label'].lower().strip() == 'overall status' and PHYSICAL_REASON.search(item['text'])
+        for item in rows
+    ) or any(
+        'decid' in item['label'].lower() and PHYSICAL_REASON.search(item['text']) for item in rows
+    ), 'The physical failure is identified as the deciding or overall scan outcome'
+    assert all(
+        item['text'].lower().strip() != 'success'
+        for item in rows
+        if item['label'].lower().strip() == 'overall status'
+    ), 'The successful template row cannot stand in for the failed whole scan'
+    assert any(deciding in item['text'] for item in rows), (
+        'The report also names the distinct point whose failure decides the scan'
+    )
 
 
 def check_saved_scan_fit(root, deciding, deciding_row):
