@@ -80,7 +80,7 @@ Item {
             return text;
         }
 
-        function assertPatternEquals(pattern, original) {
+        function assertPatternEquals(pattern, original, relativeTolerance, requirement) {
             compare(pattern.calculationError, "", "The transformed model still calculates");
             const result = Probe.rows(pattern).map(row => row.intensityCalc);
             compare(result.length, original.length, "Conversion preserves the pattern grid");
@@ -89,8 +89,20 @@ Item {
             const scale = Math.max(...included);
             for (let point = 0; point < original.length; ++point) {
                 if (Number.isFinite(original[point]))
-                    fuzzyCompare(result[point], original[point], 1e-6 * scale, "The transformed pattern agrees point by point");
+                    fuzzyCompare(result[point], original[point], relativeTolerance * scale, requirement);
             }
+        }
+
+        function reopenSavedPattern(copy, original) {
+            verify(Session.save(), "The transformed project saves in its native format");
+            Session.closeProject();
+            verify(Session.openProject(copy), "The transformed project reopens: " + Session.lastError);
+            const project = Session.project;
+            const pattern = project.currentExperiment.pattern;
+            tryVerify(() => !project.calculating && !pattern.stale, 15000, "The reopened project calculates before comparison");
+            // The project writer serializes cell and site values to six significant digits.
+            assertPatternEquals(pattern, original, 2e-4, "The reopened pattern agrees within the six-digit serialization bound");
+            return project;
         }
 
         function test_type_iv_setting_carries_directional_broadening() {
@@ -198,7 +210,8 @@ nio S004 7
                 terms[row[strain.keys.indexOf("basis_label")]] = Number(row[strain.keys.indexOf("value")]);
             compare(terms.S004, 16, "The a-axis quartic follows the basis permutation into c");
             compare(terms.S400, 7, "The c-axis quartic follows the basis permutation into a");
-            assertPatternEquals(pattern, original);
+            assertPatternEquals(pattern, original, 1e-6, "The transformed in-memory pattern agrees point by point");
+            reopenSavedPattern(copy, original);
         }
 
         function test_crystal_preserves_zero_moment_structure_data() {
@@ -271,7 +284,13 @@ nio S004 7
             for (const symbol of Object.keys(before))
                 fuzzyCompare(after[symbol], before[symbol], 1e-6 * before[symbol], "The parent transform preserves the occupied population per unit volume");
             tryVerify(() => !project.calculating && !pattern.stale, 15000, "The Crystal result is recalculated");
-            assertPatternEquals(pattern, original);
+            assertPatternEquals(pattern, original, 1e-6, "The converted in-memory pattern agrees point by point");
+            const reopened = reopenSavedPattern(copy, original).structureAt(index);
+            compare(reopened.magnetic, false, "The saved structure reopens as a crystal");
+            const saved = densities(reopened);
+            compare(Object.keys(saved).sort(), Object.keys(before).sort(), "The saved crystal retains the species inventory");
+            for (const symbol of Object.keys(before))
+                fuzzyCompare(saved[symbol], before[symbol], 2e-4 * before[symbol], "The reopened population agrees within the six-digit serialization bound");
         }
     }
 }
