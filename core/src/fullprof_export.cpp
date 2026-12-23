@@ -1463,6 +1463,23 @@ void write_reflection_list(const fs::path& path, const Structure& structure, con
     out.close();
 }
 
+// The phase's link in each pattern, null where the pattern does not have the phase.
+std::vector<const LinkedStructure*> phase_links(const std::vector<Bank>& banks, const Structure& structure, bool magnetic,
+                                                bool listed) {
+    std::vector<const LinkedStructure*> links;
+    for (const auto& bank : banks) {
+        const auto* link = link_for(bank, structure);
+        if (link && magnetic && !listed && (bank.job == 0 || bank.job == 2)) {
+            unsupported("FullProf magnetic export requires a neutron experiment");
+        }
+        links.push_back(link);
+    }
+    if (std::none_of(links.begin(), links.end(), [](const auto* link) { return link != nullptr; })) {
+        unsupported(structure.name.value() + ": phase is unused");
+    }
+    return links;
+}
+
 void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank>& banks, std::size_t number,
                  Codes& codes, const fs::path& folder) {
     // FullProf's profile matching with a constant scale (Jbt=2) is Le Bail; it needs no atoms, and
@@ -1477,17 +1494,7 @@ void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank
     // A magnetic Le Bail phase is profile matching over its reflection list, without atoms: their moments have no
     // place in a Jbt=2 phase, and atoms alone would start every magnetic reflection at zero.
     const bool listed = le_bail && magnetic;
-    std::vector<const LinkedStructure*> links;
-    for (const auto& bank : banks) {
-        const auto* link = link_for(bank, structure);
-        if (link && magnetic && !listed && (bank.job == 0 || bank.job == 2)) {
-            unsupported("FullProf magnetic export requires a neutron experiment");
-        }
-        links.push_back(link);
-    }
-    if (std::none_of(links.begin(), links.end(), [](const auto* link) { return link != nullptr; })) {
-        unsupported(structure.name.value() + ": phase is unused");
-    }
+    const std::vector<const LinkedStructure*> links = phase_links(banks, structure, magnetic, listed);
     // Str is one per phase: Stephens strain in every pattern it contributes to, or in none.
     // So is its quadratic size.
     std::size_t stephens_patterns = 0, quadratic_patterns = 0, patterns = 0;
