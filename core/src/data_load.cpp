@@ -428,6 +428,14 @@ std::vector<EssentialValue> write_essentials(ExperimentBase& experiment,
     return written_values;
 }
 
+// What the data needs must be known once the load is in, whoever answered: an experiment still holding a
+// placeholder refuses the load, explicit and silent publication alike.
+void refuse_missing_essentials(const ExperimentBase& experiment) {
+    for (const EssentialValue& value : missing_essential_values(experiment))
+        throw std::invalid_argument("the " + value.label + " of '" + experiment.name.value() +
+                                    "' is not known: enter it before loading measured data");
+}
+
 }  // namespace
 
 DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options) {
@@ -438,11 +446,7 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
     const std::vector<std::pair<std::string, double>> writes = checked_essentials(project, experiment, options);
     check_loaded_grid(*project.experiments[index], writes);
     outcome.essentials = write_essentials(experiment, writes);
-    // What the data needs must be known once the load is in, whoever answered: an experiment still holding a
-    // placeholder refuses the load, explicit and silent publication alike.
-    for (const EssentialValue& value : missing_essential_values(experiment))
-        throw std::invalid_argument("the " + value.label + " of '" + experiment.name.value() +
-                                    "' is not known: enter it before loading measured data");
+    refuse_missing_essentials(experiment);
     // A NeXus Q or d axis kept for the answers above becomes the experiment's x now.
     convert_pending_axis(*project.experiments[index]);
     if (!measured(experiment)) return outcome;
