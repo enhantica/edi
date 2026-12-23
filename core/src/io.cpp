@@ -3403,6 +3403,50 @@ static std::set<std::string> unstated_listed_terms(const Block& block) {
     return unstated;
 }
 
+// FullProf's special reflections: one loop of a time-of-flight powder, its three terms each optional, as 0.
+// crysta keys each row by its orbit and checks its structure when the project is calculated.
+void read_special_reflections(const Block& block, BraggPdExperiment& experiment,
+                              const std::string& where) {
+    static const std::string prefix = "_special_reflection.";
+    const Loop* special = nullptr;
+    for (const Loop& loop : block.loops) {
+        if (std::none_of(loop.tags.begin(), loop.tags.end(),
+                         [](const std::string& tag) { return tag.rfind(prefix, 0) == 0; })) {
+            continue;
+        }
+        if (special != nullptr) {
+            fail_schema(where, "duplicate-loop", "a second _special_reflection loop; the special reflections are one loop");
+        }
+        special = &loop;
+    }
+    if (special != nullptr) {
+        const auto miller = [&](const std::vector<std::string>& row, const char* tag) {
+            const std::string text = loop_cell(*special, row, tag, where);
+            const double value = to_double(text, where);
+            if (value != std::floor(value) || std::abs(value) > 1.0e6) {
+                fail_schema(where, "invalid-miller-index", std::string(tag) + " '" + text + "' is not a Miller index");
+            }
+            return static_cast<int>(value);
+        };
+        std::vector<std::shared_ptr<SpecialReflection>> rows;
+        for (const auto& row : special->rows) {
+            auto item = std::make_shared<SpecialReflection>();
+            item->structure_id = loop_cell(*special, row, "_special_reflection.structure_id", where);
+            item->index_h = miller(row, "_special_reflection.index_h");
+            item->index_k = miller(row, "_special_reflection.index_k");
+            item->index_l = miller(row, "_special_reflection.index_l");
+            for (Parameter* term : item->parameters()) {
+                const std::string tag = term->spec->edi_names[0];
+                if (special->column(tag) >= 0) {
+                    read_into(*term, parse_parameter(loop_cell(*special, row, tag, where), where), where);
+                }
+            }
+            rows.push_back(std::move(item));
+        }
+        experiment.special_reflections.assign(std::move(rows));
+    }
+}
+
 // The declared model, its constants and its term rows (the selector body was proven
 // consistent by validate_experiment_selectors).
 void read_background(const Block& block, BraggPdExperiment& experiment, const std::string& where) {
@@ -4283,48 +4327,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         }
     }
 
-    // FullProf's special reflections: one loop of a time-of-flight powder, its three terms each optional, as 0.
-    // crysta keys each row by its orbit and checks its structure when the project is calculated.
-    {
-        static const std::string prefix = "_special_reflection.";
-        const Loop* special = nullptr;
-        for (const Loop& loop : block.loops) {
-            if (std::none_of(loop.tags.begin(), loop.tags.end(),
-                             [](const std::string& tag) { return tag.rfind(prefix, 0) == 0; })) {
-                continue;
-            }
-            if (special != nullptr) {
-                fail_schema(where, "duplicate-loop", "a second _special_reflection loop; the special reflections are one loop");
-            }
-            special = &loop;
-        }
-        if (special != nullptr) {
-            const auto miller = [&](const std::vector<std::string>& row, const char* tag) {
-                const std::string text = loop_cell(*special, row, tag, where);
-                const double value = to_double(text, where);
-                if (value != std::floor(value) || std::abs(value) > 1.0e6) {
-                    fail_schema(where, "invalid-miller-index", std::string(tag) + " '" + text + "' is not a Miller index");
-                }
-                return static_cast<int>(value);
-            };
-            std::vector<std::shared_ptr<SpecialReflection>> rows;
-            for (const auto& row : special->rows) {
-                auto item = std::make_shared<SpecialReflection>();
-                item->structure_id = loop_cell(*special, row, "_special_reflection.structure_id", where);
-                item->index_h = miller(row, "_special_reflection.index_h");
-                item->index_k = miller(row, "_special_reflection.index_k");
-                item->index_l = miller(row, "_special_reflection.index_l");
-                for (Parameter* term : item->parameters()) {
-                    const std::string tag = term->spec->edi_names[0];
-                    if (special->column(tag) >= 0) {
-                        read_into(*term, parse_parameter(loop_cell(*special, row, tag, where), where), where);
-                    }
-                }
-                rows.push_back(std::move(item));
-            }
-            experiment.special_reflections.assign(std::move(rows));
-        }
-    }
+    read_special_reflections(block, experiment, where);
 
     experiment.carried_calculation =
         block_has_tag(block, "_data.intensity_calc") || block_has_tag(block, "_refln.intensity_calc");
