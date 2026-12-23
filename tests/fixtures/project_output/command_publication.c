@@ -129,6 +129,30 @@ int FAULT(rename)(const char* from, const char* to) {
         errno = EBUSY;
         return -1;
     }
+    const char* live = getenv("EDI_COMMAND_PUBLICATION_LIVE_TARGET");
+    if (live && strcmp(to, live) == 0) {
+        static int live_refused = 0;
+        if (!live_refused) {
+            live_refused = 1;
+            record("live replacement refused\n");
+            errno = EACCES;
+            return -1;
+        }
+    }
+    const char* match = getenv("EDI_COMMAND_PUBLICATION_REPEAT");
+    if (match && ends_with(to, match)) {
+        static unsigned replacements = 0;
+        if (++replacements == 2) {
+            record("adopting replacement refused\n");
+            errno = EACCES;
+            return -1;
+        }
+        const int result = original(from, to);
+        const int saved_errno = errno;
+        if (result == 0 && replacements == 1) record("initial replacement published\n");
+        errno = saved_errno;
+        return result;
+    }
     const char* second = getenv("EDI_COMMAND_PUBLICATION_SECOND");
     if (!fired && second && ends_with(to, second)) {
         fired = 1;

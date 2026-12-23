@@ -59,6 +59,7 @@
 #include "block_text.hpp"
 #include "crysta/background_estimate.hpp"
 #include "edi/io.hpp"
+#include "edi/pattern_export.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/scan.hpp"
@@ -2173,6 +2174,8 @@ int main(int argc, char** argv) {
             rows.append(lateFolder(source, group.split('/')));
         else if (group.startsWith("recover-scan-template/"))
             rows.append(recoverScanTemplate(source, group.section('/', 1, 1)));
+        else if (group == "recover-fit-scope")
+            rows.append(recoverFitScopeTwice(source));
         else if (group.startsWith("dataset-save/"))
             rows.append(datasetSave(source, group.split('/')));
         else if (group == "exact-fields")

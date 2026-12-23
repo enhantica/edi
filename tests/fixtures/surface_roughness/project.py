@@ -27,6 +27,25 @@ if case == 'signed':
 
     write_negative_project(Path(root), route=route)
     print('{}')
+elif case in {'rounding-sign', 'rounding-second-line', 'rounding-hides-line'}:
+    from tests.fixtures.surface_roughness.specimens import write_rounding_crossing
+
+    witness = write_rounding_crossing(
+        Path(root), second_line=case == 'rounding-second-line',
+        hides_line=case == 'rounding-hides-line', mode=route,
+    )
+    print(json.dumps(witness))
+elif case in {'legacy-factors', 'parametric-factors'}:
+    from tests.fixtures.surface_roughness.specimens import (
+        stage_legacy_scan_factors, stage_parametric_roughness_series, write_mixed_outcome_scan,
+    )
+
+    if case == 'parametric-factors':
+        held = stage_parametric_roughness_series(Path(root))
+    else:
+        write_mixed_outcome_scan(Path(root), route=route, signed_point=1)
+        held = stage_legacy_scan_factors(Path(root))
+    print(json.dumps(held))
 elif case == 'mixed-outcome':
     from tests.fixtures.surface_roughness.specimens import write_mixed_outcome_scan
 

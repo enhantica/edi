@@ -3,11 +3,14 @@
 import csv
 import json
 import math
+import os
 import re
+import shutil
 import subprocess
 import sys
 import warnings
 from decimal import Decimal
+from pathlib import Path
 
 import edi
 import gemmi
@@ -16,6 +19,7 @@ import pytest
 
 from tests.fixtures.surface_roughness.project import (
     PHYSICAL_REASON,
+    check_refused_handoff,
     coefficient,
     file_coefficient,
     remove_result_point,
@@ -265,6 +269,242 @@ def check_signed_scan(root):
     assert not list((root / 'analysis/patterns').glob('*.csv')), (
         'The signed fit has no unqualified calculated CSV on disk'
     )
+    check_previous_pass_pattern(root.parent / 'previous-pass', root)
+    check_previous_pass_pattern(root.parent / 'blocked-removal', root, obstruction='nonempty')
+    check_previous_pass_pattern(root.parent / 'empty-directory', root, obstruction='empty')
+    check_previous_pass_pattern(root.parent / 'refused-fit-row', root, refused_fit=True)
+    check_notes_only_point_retires_its_patterns(root.parent / 'notes-only')
+    check_notes_only_point_retires_its_patterns(root.parent / 'missing-companion', missing=True)
+    for adapted in (False, True):
+        folder = root.parent / (
+            'adapter-missing-with-history' if adapted else 'missing-with-history'
+        )
+        check_notes_only_point_retires_its_patterns(
+            folder, missing=True, keep_rows=True, adapted=adapted
+        )
+    check_unavailable_patterns_directory(root.parent / 'inaccessible-patterns')
+
+
+def notes_only_scan(root, *, missing=False, keep_rows=False, adapted=False):
+    specimen(root, 'mixed-outcome', route='joint-series', alternate=1)
+    scan = root / 'experiments/scan'
+    (scan / 'negative-01.xye').write_bytes((scan / 'negative-02.xye').read_bytes())
+    if adapted:
+        # A surviving upper-case extension takes Edi's case-aware SDK listing path.
+        old = scan / 'positive-01.xye'
+        capitalised = old.with_suffix('.XYE')
+        case_change = old.with_suffix('.case-change')
+        old.rename(case_change)
+        case_change.rename(capitalised)
+        assert capitalised.name in {path.name for path in scan.iterdir()}
+    project = edi.Project.load(root)
+    project.analysis.sequential_fit.save_patterns = True
+    assert project.fit().patterns_saved == 4, (
+        'The earlier pass publishes both banks of both points'
+    )
+    with (root / 'analysis/results.csv').open() as stream:
+        (_, second) = [row['point'] for row in csv.DictReader(stream)]
+    companion = scan / 'positive-02.xye'
+    if missing:
+        companion.unlink()
+    else:
+        rows = np.loadtxt(companion)
+        rows[:, 1] = 0
+        np.savetxt(companion, rows, fmt='%.12g')
+    if keep_rows:
+        for name in ('results.csv', 'results_experiments.csv'):
+            with (root / 'analysis' / name).open(newline='') as stream:
+                assert any(row['point'] == second for row in csv.DictReader(stream)), (
+                    'The incomplete point still has its original fitted rows at resume'
+                )
+    else:
+        remove_result_point(root, second)
+    return second
+
+
+def check_notes_only_point_retires_its_patterns(
+    root, *, missing=False, keep_rows=False, adapted=False
+):
+    second = notes_only_scan(root, missing=missing, keep_rows=keep_rows, adapted=adapted)
+    folder = root / 'analysis/patterns'
+    earlier = list(folder.glob(f'{second}_*.csv'))
+    assert len(earlier) == 2, 'The failing point owns two real earlier CSVs'
+    retained = {file: file.read_bytes() for file in folder.glob('*.csv') if file not in earlier}
+    project = edi.Project.load(root)
+    project.analysis.sequential_fit.save_patterns = True
+    project.fit()
+    check_notes_only_scan_point(root, second, missing=missing)
+    for artifact in earlier:
+        assert not artifact.exists(), 'A finalized notes-only point retires its own previous CSV'
+    for artifact, contents in retained.items():
+        assert artifact.read_bytes() == contents, 'The other point keeps each of its original CSVs'
+
+
+def check_notes_only_scan_point(root, second, *, missing=False):
+    with (root / 'analysis/results.csv').open() as stream:
+        points = {row['point'] for row in csv.DictReader(stream)}
+    assert second not in points, 'The pre-step refusal has no fitted result row'
+    with (root / 'analysis/results_experiments.csv').open(newline='') as stream:
+        assert all(row['point'] != second for row in csv.DictReader(stream)), (
+            'The incomplete point also loses its obsolete per-experiment result rows'
+        )
+    with (root / 'analysis/scan-notes.csv').open() as stream:
+        refusal = [
+            row['refusal']
+            for row in csv.DictReader(stream)
+            if row['refusal']
+            and (
+                'positive-02' in row['file_path']
+                or (missing and 'negative-02' in row['file_path'])
+            )
+        ]
+    assert refusal, 'The incomplete point is finalized with a named diagnostic note'
+    if missing:
+        assert any(
+            re.search(r'missing|no file|incomplete|not found', item, re.IGNORECASE)
+            for item in refusal
+        ), 'The finalized note explains the missing companion file'
+
+
+def check_unavailable_patterns_directory(root):
+    second = notes_only_scan(root)
+    project = edi.Project.load(root)
+    project.analysis.sequential_fit.save_patterns = True
+    folder = root / 'analysis/patterns'
+    if os.name == 'posix' and os.geteuid() != 0:
+        check_denied_patterns_directory(project, root, folder, second)
+        return
+    held = folder.with_name('outside-managed-path')
+    folder.rename(held)
+    folder.write_text('The configured patterns directory is inaccessible.\n')
+    earlier = list(held.glob(f'{second}_*.csv'))
+    assert len(earlier) == 2, 'The inaccessible path stands in front of two prior files'
+    for file in earlier:
+        with pytest.raises((NotADirectoryError, FileNotFoundError)):
+            (folder / file.name).stat()
+    require_patterns_lookup_problem(project, root, second)
+    assert all(file.is_file() for file in earlier), (
+        'The displaced files outside the managed patterns path stay intact'
+    )
+
+
+def check_denied_patterns_directory(project, root, folder, second):
+    earlier = list(folder.glob(f'{second}_*.csv'))
+    assert len(earlier) == 2, 'The directory starts with both files of the earlier point'
+    permissions = folder.stat().st_mode
+    contents = {file: file.read_bytes() for file in earlier}
+    folder.chmod(0)
+    try:
+        for file in earlier:
+            with pytest.raises(PermissionError):
+                file.stat()
+        require_patterns_lookup_problem(project, root, second)
+    finally:
+        folder.chmod(permissions)
+    for file, original in contents.items():
+        assert file.read_bytes() == original, 'The inaccessible earlier file stays intact'
+
+
+def require_patterns_lookup_problem(project, root, second):
+    result = project.fit()
+    check_notes_only_scan_point(root, second)
+    assert re.search(
+        r'director|folder|check|lookup|inspect|permission', result.patterns_problem, re.IGNORECASE
+    ), 'An uninspectable managed patterns directory is reported as an error'
+
+
+def check_previous_pass_pattern(root, signed_source, *, obstruction=None, refused_fit=False):
+    specimen(root, 'mixed-outcome', route='sequential', alternate=1)
+    scan = root / 'experiments/scan'
+    first = scan / 'negative-01.xye'
+    second_pattern = scan / 'negative-02.xye'
+    first.write_bytes(second_pattern.read_bytes())
+    project = edi.Project.load(root)
+    if refused_fit:
+        project.experiments['bank'].excluded_regions = [(75, 82)]
+        project.save()
+    project.analysis.sequential_fit.save_patterns = True
+    good_pass = project.fit()
+    assert good_pass.patterns_saved == 2, 'The earlier pass wrote both physical points'
+    (earlier,) = (root / 'analysis/patterns').glob('*negative-02*.csv')
+    (other,) = (root / 'analysis/patterns').glob('*negative-01*.csv')
+    other_bytes = other.read_bytes()
+    assert earlier.stat().st_size > 0, 'The earlier pattern is a real calculated export'
+    unrelated = root / 'reports' / earlier.name
+    unrelated.parent.mkdir(exist_ok=True)
+    original = earlier.read_bytes()
+    unrelated.write_bytes(original)
+    if obstruction:
+        earlier.unlink()
+        earlier.mkdir()
+        if obstruction == 'nonempty':
+            (earlier / 'obstruction.txt').write_text('A nonempty directory blocks removal.\n')
+    replace_scan_observations(root, signed_source, refused_fit)
+    with (root / 'analysis/results.csv').open() as stream:
+        (second,) = [
+            next(iter(row.values()))
+            for row in csv.DictReader(stream)
+            if next(iter(row.values())).endswith(('02', '02.xye'))
+        ]
+    remove_result_point(root, second)
+    replacement = edi.Project.load(root)
+    replacement.analysis.sequential_fit.save_patterns = True
+    result = replacement.fit()
+    if refused_fit:
+        check_refused_scan_row(root, second)
+    else:
+        assert second in result.patterns_problem, (
+            'The new pass identifies the refused dataset by name'
+        )
+        assert PHYSICAL_REASON.search(result.patterns_problem), (
+            'The refused curve gives its physical cause'
+        )
+    assert unrelated.read_bytes() == original, (
+        'Publication never removes or changes an unrelated file with the same basename'
+    )
+    assert other.read_bytes() == other_bytes, (
+        'Refusing the new second point keeps the managed pattern of the retained first point'
+    )
+    if obstruction:
+        assert earlier.is_dir(), 'A same-name folder is never the managed CSV to remove'
+        if obstruction == 'nonempty':
+            assert (earlier / 'obstruction.txt').is_file(), (
+                'Removal never recurses into an obstruction'
+            )
+        assert re.search(r'remov|delet|unlink|director', result.patterns_problem, re.IGNORECASE), (
+            'The refused point reports why its earlier CSV path is unavailable'
+        )
+    else:
+        assert not earlier.exists(), (
+            'The canonical current-pass filename cannot deliver an earlier pass after refusal'
+        )
+
+
+def replace_scan_observations(root, signed_source, refused_fit):
+    relative = 'experiments/scan/negative-02.xye'
+    if refused_fit:
+        samples = np.loadtxt(root / relative)
+        samples[:, 0] += 20
+        assert np.min(samples[:, 0]) > 75, 'The replacement starts inside the exclusion'
+        assert np.max(samples[:, 0]) < 82, 'Every replacement observation is excluded'
+        np.savetxt(root / relative, samples, fmt='%.12g')
+    else:
+        (root / relative).write_bytes((signed_source / relative).read_bytes())
+
+
+def check_refused_scan_row(root, identity):
+    with (root / 'analysis/results.csv').open() as stream:
+        (row,) = [row for row in csv.DictReader(stream) if next(iter(row.values())) == identity]
+    assert row['fit_result.termination'] == 'refused', (
+        'The fully masked point records a solver refusal before any fitted curve is available'
+    )
+    with (root / 'analysis/scan-notes.csv').open() as stream:
+        reasons = [
+            row['refusal'] for row in csv.DictReader(stream) if identity in row['file_path']
+        ]
+    assert any('exclu' in reason.lower() for reason in reasons), (
+        'The refused result gives the independently arranged exclusion as its cause'
+    )
 
 
 def test_python_reports_fit_completion_and_reopen(tmp_path, capfd):
@@ -305,6 +545,146 @@ def test_python_reports_fit_completion_and_reopen(tmp_path, capfd):
     check_notice(line, coefficient(reopened).value, reopened=True)
     check_signed_python(tmp_path / 'signed', tmp_path / 'signed-saved', capfd)
     check_signed_scan(tmp_path / 'signed-scan')
+    check_unfitted_signed_project_cif(tmp_path / 'signed-calc')
+    check_new_scan_settings_keep_the_failed_fit(tmp_path / 'fit-then-declare-scan')
+    check_bank_export_after_switching_fit_mode(tmp_path / 'bank-scope')
+    for mode in ('single', 'joint'):
+        check_refused_rounded_save(tmp_path / f'refused-{mode}', mode)
+
+
+def check_new_scan_settings_keep_the_failed_fit(root):
+    specimen(root, 'rounding-hides-line')
+    project = edi.Project.load(root)
+    assert project.fit().status == edi.FitStatus.NOT_PHYSICAL, (
+        'The unrounded ordinary fit really owns the failed physical outcome'
+    )
+    project.save()
+    check_saved_signed_fit(root)
+    assert file_coefficient(root) == 0.489998, (
+        'Rounding puts the persisted coefficient below the authored Bragg sine'
+    )
+    source = root.parent / 'scan-settings-source'
+    specimen(source, 'signed', route='sequential')
+    reopened = edi.Project.load(root)
+    assert not reopened.analysis.sequential_fit.data_dir, (
+        'The failed record is initially owned by an ordinary fit with no scan'
+    )
+    shutil.copytree(source / 'experiments/scan', root / 'experiments/scan')
+    reopened.analysis.sequential_fit.data_dir = 'experiments/scan'
+    assert reopened.analysis.sequential_fit.data_dir, 'The edit actually declares a real scan'
+    check_ordinary_fit_export_refusal(reopened)
+    reopened.save()
+    check_saved_signed_fit(root)
+    saved = edi.Project.load(root)
+    assert saved.analysis.sequential_fit.data_dir, 'The newly declared scan survives another open'
+    check_ordinary_fit_export_refusal(saved)
+    check_historical_fit_in_report(saved)
+    check_archive_scope_twice(saved, source, check_ordinary_fit_export_refusal)
+
+
+def check_archive_scope_twice(project, folder, check):
+    for generation in (1, 2):
+        archived = folder / f'scope-{generation}.zip'
+        project.export_zip(archived)
+        opened = edi.Project.load(archived)
+        restored = folder / f'scope-restored-{generation}'
+        opened.save_as(restored)
+        project = edi.Project.load(restored)
+        check(project)
+
+
+def check_bank_export_after_switching_fit_mode(folder):
+    for fitted_mode, changed_mode in [('joint', 'independent'), ('independent', 'joint')]:
+        root = folder / fitted_mode
+        specimen(root, 'rounding-hides-line', route='joint')
+        project = edi.Project.load(root)
+        project.analysis.fitting_mode = fitted_mode
+        assert project.fit().status == edi.FitStatus.NOT_PHYSICAL, (
+            'The originally selected mode produces a real unsuccessful physical outcome'
+        )
+        project.save()
+        check_saved_signed_fit(root)
+        saved = edi.Project.load(root)
+        saved.analysis.fitting_mode = changed_mode
+        saved.analysis.calculate()
+        with pytest.raises((RuntimeError, ValueError), match=PHYSICAL_REASON):
+            saved._experiment_csv(0)
+        if fitted_mode == 'joint':
+            with pytest.raises((RuntimeError, ValueError), match=PHYSICAL_REASON):
+                saved._experiment_csv(1)
+        else:
+            assert 'intensity_calc' in saved._experiment_csv(1), (
+                'The other bank stays exportable after switching Independent to Joint'
+            )
+
+
+def check_ordinary_fit_export_refusal(project):
+    project.analysis.calculate()
+    for handoff in (project._experiment_csv, project._structure_cif_text):
+        with pytest.raises((RuntimeError, ValueError), match=PHYSICAL_REASON):
+            handoff(0)
+
+
+def check_refused_rounded_save(root, mode):
+    specimen(root, 'rounding-sign', route=mode)
+    project = edi.Project.load(root)
+    fit = project.fit()
+    assert fit.success, 'The first fit of the unrounded curve really succeeds'
+    before = (root / 'analysis/analysis.edi').read_bytes()
+    occupied = root.parent / f'file-{mode}'
+    occupied.write_text('The Save As parent is a regular file.\n')
+    with pytest.raises((OSError, RuntimeError, ValueError)):
+        project.save_as(occupied / 'cannot-be-created')
+    parked = root.with_name(root.name + '-parked')
+    root.rename(parked)
+    root.write_text('The current Save destination is obstructed.\n')
+    try:
+        with pytest.raises((OSError, RuntimeError, ValueError)):
+            project.save()
+    finally:
+        root.unlink()
+        parked.rename(root)
+    assert (root / 'analysis/analysis.edi').read_bytes() == before, (
+        'The source analysis retains its original outcome after the saves fail'
+    )
+    assert coefficient(project).value == pytest.approx(0.4899966, rel=0, abs=1e-14), (
+        'A refused save cannot adopt the rounded coefficient'
+    )
+    destination = root / 'reports/still-live.cif'
+    project.report.save_cif(destination)
+    (record,) = [
+        block
+        for block in gemmi.cif.read_file(str(destination))
+        if block.find_value('_edi_fit_result.success') is not None
+    ]
+    assert record.find_value('_edi_fit_result.success') == 'true', (
+        'Reporting the held project after failure still shows the successful unrounded fit'
+    )
+
+
+def check_unfitted_signed_project_cif(root):
+    specimen(root, 'signed')
+    project = edi.Project.load(root)
+    project.analysis.calculate()
+    destination = root / 'reports/signed-calculation.cif'
+    problem = None
+    try:
+        project.report.save_cif(destination)
+    except (RuntimeError, ValueError) as refusal:
+        problem = str(refusal)
+    if problem is not None:
+        check_refused_handoff(problem, destination)
+        return
+    text = destination.read_text()
+    calculated = re.search(
+        r'^_(?:edi_)?data\.intensity_calc|^_pd_(?:calc|proc)\.intensity_(?:calc|total)',
+        text,
+        re.MULTILINE,
+    )
+    if calculated:
+        assert PHYSICAL_REASON.search(text), (
+            'A project CIF that contains signed calculated samples must qualify them'
+        )
 
 
 def test_cli_reports_fit_completion_and_reopen(tmp_path):
@@ -360,6 +740,54 @@ def test_cli_reports_fit_completion_and_reopen(tmp_path):
         reason = re.search(r'not.physical|negative.surface.roughness', human.stdout, re.IGNORECASE)
         assert reason, f'{label} explains the physical outcome in its human fit summary'
 
+    for mode in ('single', 'joint'):
+        check_module_save_reports_rounded_status(tmp_path / f'rounded-{mode}', mode, command)
+    for label, prefix in [('module', module), ('standalone', standalone_command())]:
+        check_calc_experiment_handoff(tmp_path / f'{label}-writeback', command, prefix)
+
+
+def check_calc_experiment_handoff(folder, command, prefix):
+    specimen(folder, 'signed')
+    bank = folder / 'experiments/bank.edi'
+    signed = bank.read_text()
+    assert '_data_calc.intensity_calc' not in signed, 'The fixture starts without a written curve'
+    bank.write_text(
+        signed.replace('_surface_roughness.pitschke_a 0.5', '_surface_roughness.pitschke_a 0')
+    )
+    command('calc', project=folder, prefix=prefix)
+    physical = bank.read_text()
+    assert '_data_calc.intensity_calc' in physical, (
+        'The same non-dry command writes a physical series to its experiment'
+    )
+    ordinary = '_surface_roughness.pitschke_a 0\n'
+    assert physical.count(ordinary) == 1, 'Only the strength changes before recalculation'
+    bank.write_text(physical.replace(ordinary, '_surface_roughness.pitschke_a 0.5\n'))
+    check_signed_warning(command('calc', project=folder, prefix=prefix).stderr)
+    written = bank.read_text()
+    assert '_data.intensity_meas' in written, 'Writing preserves the authored observations'
+    assert '_data_calc.intensity_calc' not in written, (
+        'The signed calculation omits its series and removes the previous physical samples'
+    )
+
+
+def check_module_save_reports_rounded_status(crossing, mode, command):
+    specimen(crossing, 'rounding-sign', route=mode)
+    dry = command('fit', '--report', 'machine', '--dry', project=crossing)
+    assert 'converged=true' in dry.stdout, 'The unrounded command reports a successful fit'
+    saved = command('fit', '--report', 'machine', project=crossing)
+    assert re.search(r'negative.*roughness|roughness.*negative', saved.stderr, re.IGNORECASE), (
+        'The saving command reports the newly inverted rounded line'
+    )
+    terminal = dict(line.split('=', 1) for line in saved.stdout.splitlines() if '=' in line)
+    original = dict(line.split('=', 1) for line in dry.stdout.splitlines() if '=' in line)
+    assert terminal.get('status') == 'not_physical', (
+        'The Python command reports the physical status of the saved project'
+    )
+    assert terminal.get('x-edi.status_before_save') == original['status'], (
+        'The Python command identifies its successful solve before rounding'
+    )
+    check_saved_signed_fit(crossing)
+
 
 @pytest.mark.parametrize('route', ['sequential', 'joint-series'])
 @pytest.mark.parametrize('signed_point', [1, 2], ids=['early-signed', 'terminal-signed'])
@@ -369,7 +797,7 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
     root = tmp_path / 'scan'
     specimen(root, 'mixed-outcome', route=route, alternate=signed_point)
     project = edi.Project.load(root)
-    result = project.fit()
+    result, histories = observe_point_histories(project)
     ledger = root / 'analysis/results.csv'
     with ledger.open(newline='') as stream:
         points = {next(iter(row.values())): row for row in csv.DictReader(stream)}
@@ -380,7 +808,17 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
         'The independently inverted point really owns the physical failure'
     )
     remove_result_point(root, early)
-    command = [sys.executable, '-m', 'edi', 'fit', str(root), '--report', 'machine']
+    command = [
+        sys.executable,
+        '-m',
+        'edi',
+        'fit',
+        str(root),
+        '--report',
+        'machine',
+        '--verbosity',
+        'full',
+    ]
     resumed = subprocess.run(command, capture_output=True, text=True, timeout=30, check=False)
     assert resumed.returncode == 0, 'Edi fits the actual gap before reporting: ' + resumed.stderr
     with ledger.open(newline='') as stream:
@@ -389,22 +827,274 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
     assert retained[terminal] == points[terminal], 'The retained terminal row is unchanged'
     check_saved_scan_fit(root, deciding, retained[deciding])
     machine = dict(line.split('=', 1) for line in resumed.stdout.splitlines() if '=' in line)
-    assert deciding in machine.get('x-edi.where', ''), (
+    assert deciding in machine.get('x-crysta.where', ''), (
         'The machine record identifies the named fit that decides the scan'
     )
     deciding_row = retained[deciding]
     assert machine['status'] == 'not_physical', 'The deciding fit is physically unsuccessful'
-    assert int(machine['iterations']) == int(deciding_row['fit_result.iterations']), (
-        'The machine record reports iterations of the deciding point'
-    )
-    assert at_written_precision(
-        machine['reduced_chi_square'], deciding_row['fit_result.reduced_chi_square']
-    ), 'The machine report gives the deciding fit quality'
+    check_machine_scan_metrics(machine, deciding_row)
+    if deciding == terminal:
+        check_retained_history(machine, histories, terminal)
     check_returned_scope(result, points[terminal], points[deciding], deciding, signed_point)
 
+    check_python_resume_and_exports(
+        root, tmp_path / 'save-as', early, terminal, points, deciding, signed_point
+    )
+
+    if signed_point == 1:
+        check_legacy_and_new_scan_factors(tmp_path / 'legacy', route)
+        if route == 'sequential':
+            check_series_scopes(tmp_path / 'series')
+    if route == 'sequential' and signed_point == 2:
+        check_scan_report_without_template(tmp_path / 'historical-report')
+
+
+def check_scan_report_without_template(root):
+    specimen(root, 'mixed-outcome', route='sequential', alternate=2)
+    project = edi.Project.load(root)
+    assert project.fit().status == edi.FitStatus.NOT_PHYSICAL
+    project.save()
+    point = 'negative-02.xye'
+    with (root / 'analysis/results.csv').open(newline='') as stream:
+        (owner,) = [row for row in csv.DictReader(stream) if row['file_path'].endswith(point)]
+    quality = owner['fit_result.reduced_chi_square']
+    check_historical_fit_in_report(edi.Project.load(root), point, quality)
+    (root / 'experiments/scan/negative-01.xye').unlink()
+    historical = edi.Project.load(root)
+    assert historical.analysis.sequential_fit.data_dir, (
+        'The template is missing in a still-declared scan'
+    )
+    check_historical_fit_in_report(historical, point, quality)
+    historical.analysis.sequential_fit.data_dir = ''
+    historical.save()
+    reopened = edi.Project.load(root)
+    assert not reopened.analysis.sequential_fit.data_dir, (
+        'The visible settings no longer declare a scan'
+    )
+    check_historical_fit_in_report(reopened, point, quality)
+
+
+def check_historical_fit_in_report(project, point=None, quality=None):
+    html = project.report.as_html(excluded=['charts'])
+    embedded = re.search(
+        r'<script(?=[^>]*\bid="edi-report-model")(?=[^>]*\btype="application/json")[^>]*>(.*?)</script>',
+        html,
+        re.DOTALL,
+    )
+    assert embedded, 'The report contains its reader model'
+    fit = next(
+        part
+        for part in json.loads(embedded[1])['analysis_categories']
+        if part['id'] == 'fit_result'
+    )
+    visible = ' '.join(row['text'] for row in fit['rows'])
+    assert PHYSICAL_REASON.search(visible), 'The report keeps the saved failed fit visible'
+    if point is None:
+        assert 'negative-' not in visible, (
+            'Adding scan settings does not give the ordinary fit a point'
+        )
+    else:
+        assert point in visible, (
+            'The historical scan failure still names its actual deciding point'
+        )
+        assert 'negative-01.xye' not in ' '.join(
+            row['text'] for row in fit['rows'] if 'decid' in row['label'].lower()
+        ), 'The unavailable template cannot take the role of the deciding point'
+        for row in fit['rows']:
+            label = row['label'].lower().replace(' ', '')
+            if label == 'reducedχ²' and re.fullmatch(r'[0-9.]+', row['text']):
+                assert at_written_precision(quality, row['text']), (
+                    'Any published reduced chi square still belongs to the named deciding fit'
+                )
+
+
+def scan_record(root):
+    return gemmi.cif.read_string(
+        'data_analysis\n' + (root / 'analysis/analysis.edi').read_text()
+    ).sole_block()
+
+
+def check_legacy_and_new_scan_factors(root, route):
+    legacy = specimen(root, 'legacy-factors', route=route)
+    project = edi.Project.load(root)
+    project.save()
+    assert_legacy_qualities(scan_record(root), legacy)
+    project.analysis.fitting_mode = 'single'
+    moved = root.parent / 'mode-changed'
+    project.save_as(moved)
+    assert_legacy_qualities(scan_record(moved), legacy)
+    if route == 'sequential':
+        cleared = edi.Project.load(moved)
+        assert cleared.analysis.sequential_fit.data_dir, 'The reopened record was a declared scan'
+        cleared.analysis.sequential_fit.data_dir = ''
+        cleared.analysis.calculate()
+        cleared.save()
+        assert_legacy_qualities(scan_record(moved), legacy)
+        saved = edi.Project.load(moved)
+        assert not saved.analysis.sequential_fit.data_dir, (
+            'The scan stays cleared after opening again'
+        )
+        saved.analysis.calculate()
+        saved.save()
+        assert_legacy_qualities(scan_record(moved), legacy)
+
+        def check_archived_legacy(project):
+            assert not project.analysis.sequential_fit.data_dir, 'The archived scan stays cleared'
+            project.analysis.calculate()
+            project.save()
+            assert_legacy_qualities(scan_record(Path(project.location)), legacy)
+
+        check_archive_scope_twice(saved, root.parent, check_archived_legacy)
+    new = edi.Project.load(root)
+    new.fit()
+    new.save()
+    check_unscoped_factors_are_gone(scan_record(root))
+
+
+def assert_legacy_qualities(record, legacy):
+    for tag, expected in legacy.items():
+        assert [
+            gemmi.cif.as_number(stored) for stored in record.find_values(tag)
+        ] == pytest.approx([float(expected)], rel=0, abs=1e-12), (
+            f'Save preserves legacy scan field {tag} through a mode change'
+        )
+
+
+def check_unscoped_factors_are_gone(record):
+    for tag in (
+        '_fit_result.prof_wr_factor',
+        '_fit_result_bank.prof_wr_factor',
+        '_fit_result_phase.bragg_r_factor',
+        '_fit_result_phase.f_r_factor',
+    ):
+        assert all(value in {'', '.', '?'} for value in record.find_values(tag)), (
+            f'Writing a new scan or series record clears prior unscoped field {tag}'
+        )
+
+
+def check_series_scopes(root):
+    specimen(root, 'parametric-factors')
+    p = edi.Project.load(root)
+    series = p.fit()
+    p.save()
+    record = scan_record(root)
+    check_unscoped_factors_are_gone(record)
+    assert at_written_precision(
+        series.reduced_chi_square, record.find_value('_fit_result.reduced_chi_square')
+    ), 'The saved chi-square belongs to the joint series solve'
+    assert '01' in (record.find_value('_fit_result.message') or ''), (
+        'The series outcome identifies the independently signed first point'
+    )
+    check_series_parameter_scope(root)
+    assert str(series.values_of).endswith('negative-02.xye'), (
+        'Python names the terminal point supplying the whole-series coefficients'
+    )
+    assert series.rwp is None or not math.isfinite(series.rwp), (
+        'The whole-series Python result has no unscoped point Rwp'
+    )
+
+
+def check_series_parameter_scope(root):
+    result = subprocess.run(
+        [
+            sys.executable,
+            '-m',
+            'edi',
+            'fit',
+            str(root),
+            '--dry',
+            '--report',
+            'machine',
+            '--verbosity',
+            'full',
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, 'The machine route reports the series outcome'
+    fields = dict(line.split('=', 1) for line in result.stdout.splitlines() if '=' in line)
+    check_series_machine_values(fields)
+    wrong = dict(fields)
+    background = series_background_label(fields)
+    wrong[background] = '9'
+    with pytest.raises(AssertionError, match='authored background of the named terminal point'):
+        check_series_machine_values(wrong)
+
+
+def series_background_label(fields):
+    labels = [
+        key for key in fields if re.fullmatch(r'param\.(?:bank\.)?background\[0\]\.value', key)
+    ]
+    assert len(labels) == 1, 'The series reports exactly one indexed background coefficient'
+    return labels[0]
+
+
+def check_series_machine_values(fields):
+    deciding = fields.get('x-crysta.where', '')
+    assert deciding.endswith('negative-01.xye'), (
+        'The series outcome identifies the independently signed first point'
+    )
+    rwp = fields.get('rwp', '')
+    assert rwp in {'', '.', '?'} or not math.isfinite(float(rwp)), (
+        'The whole-series machine result has no unscoped point Rwp'
+    )
+    values_of = fields.get('x-edi.values_of', '')
+    assert values_of.endswith('negative-02.xye'), (
+        'The series identifies the terminal point supplying its parameter values'
+    )
+    background = float(fields[series_background_label(fields)])
+    assert background == pytest.approx(10, abs=0.005), (
+        'The coefficient matches the independently authored background of the named terminal point'
+    )
+
+
+def observe_point_histories(project):
+    pending = []
+    histories = {}
+
+    def on_iteration(record):
+        pending.append((record.iteration, record.rwp, record.reduced_chi_square))
+
+    def on_file(record):
+        histories[record.file_name] = tuple(pending)
+        pending.clear()
+
+    result = project.fit(on_iteration=on_iteration, on_file_complete=on_file)
+    return result, histories
+
+
+def check_retained_history(machine, histories, terminal):
+    shown = {
+        key: value
+        for key, value in machine.items()
+        if re.fullmatch(r'iter\.[0-9]+\.(rwp|reduced_chi_square)', key)
+    }
+    if shown:
+        expected = {
+            f'iter.{iteration}.{metric}': value
+            for name, records in histories.items()
+            if name == terminal or name.endswith(terminal)
+            for iteration, rwp, chi in records
+            for metric, value in (('rwp', rwp), ('reduced_chi_square', chi))
+        }
+        assert shown.keys() == expected.keys(), (
+            'History published beside a retained fit has the iteration indices of that point'
+        )
+        for key, value in shown.items():
+            assert at_written_precision(expected[key], value), (
+                f'The published {key} comes from its own original callback'
+            )
+
+
+def check_python_resume_and_exports(
+    root, destination, early, terminal, points, deciding, signed_point
+):
     remove_result_point(root, early)
-    python_resume = edi.Project.load(root).fit()
-    with ledger.open(newline='') as stream:
+    resumed_project = edi.Project.load(root)
+    python_resume = resumed_project.fit()
+    with (root / 'analysis/results.csv').open(newline='') as stream:
         after_python = {next(iter(row.values())): row for row in csv.DictReader(stream)}
     assert after_python[terminal] == points[terminal], 'Python resume also keeps the terminal row'
     assert early in after_python, 'Python resume fills the actual gap'
@@ -412,17 +1102,135 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
         python_resume, after_python[terminal], after_python[deciding], deciding, signed_point
     )
 
+    resumed_project.save()
+    source_files = list((root / 'experiments/scan').glob(f'*-{signed_point:02}.xye'))
+    observations = sum(len(file.read_text().splitlines()) for file in source_files)
+    assert observations > 0, 'The fixture counts the deciding point in its own measurement files'
+    for location in (root, destination):
+        if location == destination:
+            resumed_project.save_as(destination)
+        block = check_saved_scan_fit(location, deciding, after_python[deciding])
+        for item, number in (
+            ('n_data_points', observations),
+            ('degrees_of_freedom', observations - len(source_files)),
+        ):
+            recorded = block.find_value(f'_fit_result.{item}')
+            if recorded not in {None, '0', '.', '?'}:
+                assert int(recorded) == number, f'The retained fit owns its saved {item}'
+        objective = block.find_value('_fit_result.objective_value')
+        if objective not in {None, '.', '?'}:
+            dof = block.find_value('_fit_result.degrees_of_freedom')
+            assert dof not in {None, '0', '.', '?'}, (
+                'The saved record cannot reconstruct the objective of a fit with unknown counts'
+            )
+            expected = int(dof) * float(after_python[deciding]['fit_result.reduced_chi_square'])
+            assert float(objective) == pytest.approx(expected, rel=2e-5), (
+                'The stored objective is consistent with agreement and count for the named point'
+            )
+    reports = edi.Project.load(destination).report
+    check_scan_reports(reports, destination, deciding, after_python[deciding])
+
+
+def check_machine_scan_metrics(machine, deciding_row):
+    for item, column in (
+        ('iterations', 'iterations'),
+        ('reduced_chi_square', 'reduced_chi_square'),
+        ('rwp', 'r_wp'),
+    ):
+        value = machine.get(item, 'nan')
+        if math.isfinite(float(value)) and (item != 'iterations' or value != '0'):
+            assert at_written_precision(value, deciding_row[f'fit_result.{column}']), (
+                f'The machine report gives {item} only for the named point'
+            )
+
+
+def check_scan_reports(reports, root, deciding, row):
+    cif = root / 'reports/deciding.cif'
+    reports.save_cif(cif)
+    (record,) = [
+        block
+        for block in gemmi.cif.read_file(str(cif))
+        if block.find_value('_edi_fit_result.exit_reason')
+    ]
+    assert record.find_value('_edi_fit_result.exit_reason') == 'not_physical', (
+        'The project CIF qualifies the fit result it reports'
+    )
+    check_published_scan_metrics(record, '_edi_fit_result.', deciding, row)
+    html = root / 'reports/deciding.html'
+    reports.save_html(html, offline=False)
+    embedded = re.search(
+        r'<script(?=[^>]*\bid="edi-report-model")(?=[^>]*\btype="application/json")[^>]*>(.*?)</script>',
+        html.read_text(),
+        re.DOTALL,
+    )
+    assert embedded, 'The HTML carries the published scan report model'
+    (fit,) = [
+        category
+        for category in json.loads(embedded[1])['analysis_categories']
+        if category['id'] == 'fit_result'
+    ]
+    visible = ' '.join(item['text'] for item in fit['rows'])
+    assert deciding in visible, 'The HTML identifies the actual deciding scan point'
+    assert PHYSICAL_REASON.search(visible), 'The HTML qualifies the named scan fit'
+    if deciding.endswith(('02', '02.xye')):
+        check_different_report_template(json.loads(embedded[1]), deciding)
+    for item in fit['rows']:
+        label = item['label'].lower().replace(' ', '')
+        if label == 'reducedχ²' and re.fullmatch(r'[0-9.]+', item['text']):
+            assert at_written_precision(row['fit_result.reduced_chi_square'], item['text']), (
+                'HTML quality next to the named failure describes that same fit'
+            )
+
+
+def check_different_report_template(model, deciding):
+    summaries = [
+        category
+        for category in model['analysis_categories']
+        if 'fit' in category['id'] or 'scan' in category['id']
+    ]
+    rows = [item for category in summaries for item in category['rows']]
+    template = re.compile(r'(?:negative-01(?:\.xye)?|(?<!\d)01)(?!\d)')
+    assert any(template.search(item['text']) for item in rows), (
+        'The report names the first, independently successful template dataset'
+    )
+    assert any(
+        item['label'].lower().strip() == 'overall status' and PHYSICAL_REASON.search(item['text'])
+        for item in rows
+    ) or any(
+        'decid' in item['label'].lower() and PHYSICAL_REASON.search(item['text']) for item in rows
+    ), 'The physical failure is identified as the deciding or overall scan outcome'
+    assert all(
+        item['text'].lower().strip() != 'success'
+        for item in rows
+        if item['label'].lower().strip() == 'overall status'
+    ), 'The successful template row cannot stand in for the failed whole scan'
+    assert any(deciding in item['text'] for item in rows), (
+        'The report also names the distinct point whose failure decides the scan'
+    )
+
 
 def check_saved_scan_fit(root, deciding, deciding_row):
     record = check_saved_signed_fit(root)
-    assert deciding in (record.find_value('_fit_result.message') or ''), (
+    check_published_scan_metrics(record, '_fit_result.', deciding, deciding_row)
+    return record
+
+
+def check_published_scan_metrics(record, prefix, deciding, deciding_row):
+    assert deciding in (record.find_value(prefix + 'message') or ''), (
         'The saved analysis names the same deciding fit as the scan'
     )
-    for metric in ('reduced_chi_square', 'iterations'):
-        stored = record.find_value(f'_fit_result.{metric}')
-        if stored not in {None, '', '.', '?'}:
-            assert at_written_precision(stored, deciding_row[f'fit_result.{metric}']), (
-                'Each saved metric belongs to the named deciding fit'
+    for item, metric in (
+        ('iterations', 'iterations'),
+        ('reduced_chi_square', 'reduced_chi_square'),
+        ('prof_r_factor', 'r_p'),
+        ('prof_wr_factor', 'r_wp'),
+        ('prof_wr_expected', 'r_exp'),
+    ):
+        stored = record.find_value(prefix + item)
+        written = deciding_row.get(f'fit_result.{metric}')
+        if stored not in {None, '', '.', '?'} and (item != 'iterations' or stored != '0'):
+            assert written and at_written_precision(stored, written), (
+                f'The published {item} belongs to the named deciding fit'
             )
 
 
@@ -444,12 +1252,16 @@ def check_returned_scope(result, terminal_row, deciding_row, deciding, signed_po
     assert outcome.status == edi.FitStatus.NOT_PHYSICAL, (
         'The Edi scan outcome is a full fit result with the same public status as a direct fit'
     )
-    assert outcome.iterations == int(deciding_row['fit_result.iterations']), (
-        'The full deciding result includes its own iterations'
-    )
-    assert at_written_precision(
-        outcome.reduced_chi_square, deciding_row['fit_result.reduced_chi_square']
-    ), 'The full deciding result includes its own quality'
+    for item, metric in (
+        ('iterations', 'iterations'),
+        ('reduced_chi_square', 'reduced_chi_square'),
+        ('rwp', 'r_wp'),
+    ):
+        value = getattr(outcome, item, None)
+        if value is not None and math.isfinite(value) and (item != 'iterations' or value != 0):
+            assert at_written_precision(value, deciding_row[f'fit_result.{metric}']), (
+                f'The Python deciding result reports only its own {item}'
+            )
     coefficient_path = 'experiments[bank].background[constant].intensity'
     for fit, expected in ((result, 10), (outcome, 8 + signed_point)):
         if fit.values:

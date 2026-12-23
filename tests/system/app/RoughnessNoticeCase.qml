@@ -5,6 +5,8 @@ import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "../../unit/app/SaveOutcome.js" as SaveOutcome
+import "../../unit/app/UiInteraction.js" as Ui
+import "../../unit/app/RenderedTable.js" as Render
 
 TestCase {
     id: test
@@ -83,7 +85,13 @@ TestCase {
         tryCompare(fit, "available", true, 10000, "The independently signed fit can run");
         fit.start();
         verifySignedStatus();
+        tryVerify(() => Session.project.readyForEdit(), 8000, "The signed fit has published its edits");
+        const before = signedWarnings();
+        verify(before.length > 0, "Messages has reported the already known negative calculation");
+        SaveOutcome.verifySave(this, Session, () => Session.save(), "Ordinary Save writes the known signed fit");
+        compare(signedWarnings(), before, "Ordinary Save repeats no already reported calculation warning");
         saveFitAs(inputs.signed, inputs.signedSaved);
+        compare(signedWarnings(), before, "Save As repeats no already reported calculation warning");
         const record = SettingsProof.text(inputs.signedSaved, "analysis/analysis.edi");
         verify(/_fit_result\.success\s+false/i.test(record), "The saved fit is unsuccessful");
         verify(/_fit_result\.stopping_rule\s+negative_surface_roughness/.test(record),
@@ -158,6 +166,15 @@ TestCase {
                 tryVerify(() => Session.project.readyForEdit(), 8000,
                           "The actual scan dataset finishes its shown calculation");
             }
+            if (["masked", "rounded"].includes(input.label)) {
+                compare(Session.project.fit.outcome, "notPhysical",
+                        "The original fit failure remains available to the exporter");
+                verify(signedWarnings().length === 0,
+                       "The shown calculation no longer has the inverted reflection");
+                const rows = Probe.rows(Session.project.currentExperiment.pattern);
+                verify(rows.some(row => Number.isFinite(row.intensityCalc)),
+                       "The masked calculation still has samples available for export");
+            }
             captureExport(writer => {
                 if (writer.captureShown() !== "")
                     writer.saveShown(input.pattern);
@@ -165,10 +182,119 @@ TestCase {
             if (input.scan)
                 captureExport(writer => writer.saveAll(input.batch, writer.planAll()),
                               input.label + "-batch");
-            else if (input.fitted)
+            if ((!input.scan && input.fitted) || input.label === "mixed")
                 captureExport(writer => writer.saveStructure(input.structure),
                               input.label + "-structure");
         }
+        checkLiveHandoffs();
+    }
+
+    function checkLiveHandoffs() {
+        Session.closeProject();
+        open(inputs.live.source);
+        const project = Session.project;
+        project.currentExperimentIndex = 0;
+        tryVerify(() => project.readyForEdit(), 8000, "The retained failed point is shown");
+        const fit = project.fit;
+        tryCompare(fit, "continuable", true, 8000, "The second point is a real scan gap");
+        let witnessed = false;
+        const exportWhileRunning = () => {
+            if (!fit.running || witnessed)
+                return;
+            witnessed = true;
+            captureExport(writer => {
+                verify(fit.running, "The pattern export is requested while the scan is running");
+                writer.saveShown(inputs.live.pattern);
+            }, "live-pattern");
+            captureExport(writer => {
+                verify(fit.running, "The structure export is requested while the scan is running");
+                writer.saveStructure(inputs.live.structure);
+            }, "live-structure");
+        };
+        fit.runningChanged.connect(exportWhileRunning);
+        try {
+            fit.start();
+            tryVerify(() => witnessed, 10000, "Both export requests see the running scan");
+            tryVerify(() => !fit.running, 20000, "The resumed scan reaches its terminal outcome");
+        } finally {
+            fit.runningChanged.disconnect(exportWhileRunning);
+        }
+    }
+
+    function test_selected_single_fit_does_not_inherit_the_other_bank() {
+        const input = inputs.selectedBank;
+        open(input.source);
+        const project = Session.project;
+        project.currentExperimentIndex = 0;
+        project.analysis.fittingMode = "single";
+        compare(project.analysis.fittingMode, "single", "The actual mode fits only the shown bank");
+        tryVerify(() => project.readyForEdit() && project.fit.available, 8000,
+                  "The selected signed bank admits the Single fit");
+        project.fit.start();
+        verifySignedStatus();
+        saveFitAs(input.source, input.saved);
+        Session.closeProject();
+        open(input.saved);
+        const reopened = Session.project;
+        compare(reopened.fit.outcome, "notPhysical", "The selected bank's fit failure survives Save");
+        reopened.currentExperimentIndex = 0;
+        tryVerify(() => reopened.readyForEdit(), 8000, "The rounded selected bank has settled");
+        verify(signedWarnings().length === 0, "Rounding no longer exposes the fitted bank's inverted line");
+        captureExport(writer => {
+            if (writer.captureShown() !== "")
+                writer.saveShown(input.bad);
+        }, "selected-single-bad");
+        reopened.currentExperimentIndex = 1;
+        tryVerify(() => reopened.currentExperimentIndex === 1 && reopened.readyForEdit(), 8000,
+                  "The separate physical bank's calculation is shown");
+        captureExport(writer => {
+            if (writer.captureShown() !== "")
+                writer.saveShown(input.good);
+        }, "selected-single-good");
+    }
+
+    function signedWarnings() {
+        return Probe.rows(Session.loadWarnings).map(row => String(row.message)).filter(text =>
+            /negative.{0,50}(?:surface roughness|factor)|surface roughness.{0,50}negative/i.test(text));
+    }
+
+    function checkRoundedWarning() {
+        Session.closeProject();
+        open(inputs.rounded);
+        compare(signedWarnings().length, 0, "The unrounded line has positive roughness");
+        const fit = Session.project.fit;
+        tryCompare(fit, "available", true, 10000, "The unrounded fit can run");
+        fit.start();
+        tryVerify(() => !fit.running && fit.outcome !== "", 20000, "The unrounded fit has finished");
+        compare(fit.outcome, "success", "The pre-rounding fit is physically accepted");
+        compare(signedWarnings().length, 0, "The fit never reported this new negative reflection");
+        saveFitAs(inputs.rounded, inputs.roundedSaved);
+        tryVerify(() => signedWarnings().length === 1, 5000,
+                  "Save publishes exactly one newly negative reflection");
+        verify(/bank/.test(signedWarnings()[0]), "The rounded warning names the affected bank");
+    }
+
+    function checkNewReflectionWarning() {
+        Session.closeProject();
+        open(inputs.newLine);
+        const angles = inputs.newLineAngles;
+        const namesAngle = (message, angle) => {
+            const found = /2theta\s+([0-9.]+)\s+deg/.exec(message);
+            return found !== null && Math.abs(Number(found[1]) - angle) < 0.01;
+        };
+        tryVerify(() => signedWarnings().some(message => namesAngle(message, angles.originalAngle)),
+                  5000, "Before rounding the first line is already reported as negative");
+        const before = signedWarnings();
+        verify(!before.some(message => namesAngle(message, angles.angle)),
+               "The second reflection is still positive before Save");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(inputs.newLineSaved),
+                               "Save As rounds the coefficient across the second reflection");
+        tryVerify(() => signedWarnings().some(message => namesAngle(message, angles.angle) ||
+                       /\((?:1\s+1\s+0|1\s+0\s+1|0\s+1\s+1)\)/.test(message)), 5000,
+                  "Save reports the newly negative second reflection of the same kind");
+        const repeated = signedWarnings().filter(message => namesAngle(message, angles.originalAngle));
+        verify(repeated.length <= before.length && repeated.every(message => before.includes(message)),
+               "Save does not repeat the already reported first reflection");
     }
 
     function test_fit_and_reopen_warning() {
@@ -208,5 +334,64 @@ TestCase {
         verify(/\[0,\s*1\]/.test(reopened), "The reopen message repeats the physical limits");
         if (inputs.signed !== undefined)
             checkSignedFit();
+        checkRoundedWarning();
+        checkNewReflectionWarning();
     }
+
+    function test_signed_calculation_report_charts() {
+        open(inputs.signedReport);
+        const project = Session.project;
+        tryCompare(project, "calculating", false, 15000,
+                   "The no-fit signed calculation settles before the report captures the chart");
+        AppState.open(AppState.Page.Report);
+        let page;
+        tryVerify(() => {
+            page = Render.descendants(window.contentItem).find(item => item.pageName === "report");
+            return page && page.current;
+        }, 5000, "The real Report page opens on the no-fit signed calculation");
+        const preview = findChild(page, "report.preview");
+        verify(preview && waitForPolish(page) && waitForRendering(preview),
+               "The finished report preview captures the live pattern figure");
+        Ui.selectSidebarTab(test, page, "basic");
+        Ui.expandGroup(test, Probe, window, "group.reportExport");
+        const group = Ui.control(Probe, window, "group.reportExport");
+        verify(group, "The report chart publishes through the production Export group");
+        const save = Render.descendants(group).find(item => item.text === "Save report"
+            && typeof item.clicked === "function" && item.enabled);
+        verify(save, "Both selected report formats reach the enabled Save action");
+        save.clicked();
+        const htmlName = "reports/" + project.name + ".html";
+        const pdfName = "reports/" + project.name + ".pdf";
+        tryVerify(() => SettingsProof.fileFacts(inputs.signedReport, htmlName).bytes > 0
+            && SettingsProof.fileFacts(inputs.signedReport, pdfName).bytes > 0,
+            15000, "The production action writes both chart-bearing reports");
+        const html = SettingsProof.htmlModel(SettingsProof.childUrl(inputs.signedReport, htmlName));
+        const bank = html.experiments.find(item => item.id === "bank");
+        const pdf = SettingsProof.pdfFacts(SettingsProof.childUrl(inputs.signedReport, pdfName));
+        if (inputs.dataOnly) {
+            verify(bank && !bank.pattern, "Selecting Data without Charts excludes the actual chart");
+            const part = bank.categories.find(category => category.id === "data");
+            verify(part && (part.table.row_count ?? part.table.rows.length) > 0
+                   && part.table.columns.some(label => /calc/i.test(label)),
+                   "The Data-only HTML publishes the named bank's calculated numbers");
+            const qualified = /not physical|negative surface roughness/i;
+            const dataMark = /"(?:(?:calculated_)?not_physical|negative_roughness)":true/;
+            const dataModel = JSON.stringify(part);
+            verify(qualified.test(dataModel) || dataMark.test(dataModel),
+                   "The Data category carries its own physical qualification");
+            verify(!pdf.error && pdf.pages.some(page => /\bcalc(?:ulated)?\b/i.test(page.text)
+                   && qualified.test(page.text.replace(/\s+/g, " "))),
+                   "The Data-only PDF qualifies its calculated numbers on the same page");
+            return;
+        }
+        verify(bank && bank.pattern, "The saved HTML includes the actual named bank's chart");
+        verify(/not.physical|negative.surface.roughness|"negative_roughness":true/i.test(JSON.stringify(bank.pattern)),
+               "The HTML pattern object carries its own physical qualification without a fit");
+        verify(!pdf.error && pdf.pages.some(page => page.image_draws.length > 0),
+               "The exported PDF actually renders report figures");
+        verify(pdf.pages.some(page => page.image_draws.length > 0
+            && /not.physical|negative.surface.roughness/i.test(page.text.replace(/\s+/g, " "))),
+            "The PDF names the physical qualification on the chart's page");
+    }
+
 }

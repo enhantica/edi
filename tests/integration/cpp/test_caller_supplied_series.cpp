@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <iterator>
 #include <memory>
 #include <random>
@@ -13,6 +14,7 @@
 
 #include "crysta/analysis.hpp"
 #include "crysta/model.hpp"
+#include "edi/pattern_export.hpp"
 
 namespace {
 namespace fs = std::filesystem;
@@ -124,4 +126,58 @@ void check_caller_series() {
 
 TEST_CASE("Sequential joint fits consume the caller's five banks per point") {
     check_caller_series<crysta::ScanPoints>();
+}
+
+TEST_CASE("Automatic scan publication uses the recorded physical outcome of its point") {
+    const ScratchProjects scratch;
+    const auto input = scratch.directory / "data";
+    fs::create_directory(input);
+    for (const auto* name : {"first.xye", "second.xye"}) {
+        std::ofstream(input / name) << "41 5 1\n42 9 1\n";
+    }
+
+    edi::Project scan;
+    scan.path = scratch.directory.string();
+    scan.fitting_mode = "sequential";
+    scan.sequential_fit.data_dir = "data";
+    scan.sequential_fit.file_pattern = "*.xye";
+    auto experiment = std::make_shared<edi::BraggPdExperiment>();
+    experiment->name = "bank";
+    scan.experiments.push_back(experiment);
+
+    const auto folder = scratch.directory / "analysis" / "patterns";
+    const auto first = folder / "first.csv";
+    const auto second = folder / "second.csv";
+    edi::PatternSource curve;
+    curve.x = std::make_shared<const std::vector<double>>(std::initializer_list<double>{41, 42});
+    curve.calc = {std::make_shared<const std::vector<double>>(std::initializer_list<double>{5, 9}),
+                  false};
+    edi::FittedPatternFiles earlier(scan, scan.path);
+    earlier.fitted({curve});
+    CHECK_FALSE_MESSAGE(fs::exists(first), "A captured curve waits for the outcome of its own row");
+    earlier.ended("first.xye", false);
+    earlier.fitted({curve});
+    earlier.ended("second.xye", false);
+    REQUIRE_MESSAGE(fs::exists(first), "The physical control publishes the first positive curve");
+    REQUIRE_MESSAGE(fs::exists(second), "The physical control publishes the second positive curve");
+    const auto unchanged = read_text(second);
+    REQUIRE_MESSAGE(unchanged.find("intensity_calc") != std::string::npos,
+                    "The earlier output really contains calculated intensities");
+    const auto unrelated = scratch.directory / "first.csv";
+    std::ofstream(unrelated) << "Other output\n";
+
+    edi::FittedPatternFiles refit(scan, scan.path);
+    refit.fitted({curve});
+    refit.ended("first.xye", true);
+    CHECK_FALSE_MESSAGE(fs::exists(first),
+                        "A nonphysical outcome removes its earlier CSV even for a positive captured curve");
+    const std::string problem = refit.problem();
+    CHECK_MESSAGE(problem.find("first.xye") != std::string::npos,
+                  "The automatic writer identifies the refused point");
+    CHECK_MESSAGE(problem.find("not physical") != std::string::npos,
+                  "The automatic writer gives the physical reason for refusal");
+    CHECK_MESSAGE(read_text(second) == unchanged,
+                  "The nonphysical outcome preserves the preceding result for the other point");
+    CHECK_MESSAGE(read_text(unrelated) == "Other output\n",
+                  "A same-name output outside the managed patterns folder stays intact");
 }

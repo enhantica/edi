@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <map>
@@ -11,6 +12,7 @@
 #include <vector>
 
 #include "assistant_parameter_edits.hpp"
+#include "e04_t9_support.hpp"
 #include "edi/assistant.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/edit.hpp"
@@ -78,13 +80,17 @@ Target background_target(edi::Project& project) {
 
 struct ControllerHost {
     std::vector<J> requests;
+    std::vector<J> events;
     unsigned applies = 0;
-    edi::work::Worker worker{[](edi::work::Delivery delivery) { delivery(); }};
+    e04_t9::OwnerQueue queue;
+    edi::work::Worker worker{[this](edi::work::Delivery delivery) { queue.post(std::move(delivery)); }};
     edi::assistant::Controller controller;
 
     explicit ControllerHost(edi::Project& project)
         : controller(worker,
-                     edi::assistant::Hooks{[](const std::string&) {},
+                     edi::assistant::Hooks{[&](const std::string& event) {
+                                               events.push_back(edi::json::parse(event));
+                                           },
                                            [&](const std::string& request) {
                                                requests.push_back(edi::json::parse(request));
                                            },
@@ -806,4 +812,33 @@ TEST_CASE("E11 pending Controller failed preadmission does not consume genuine a
     CHECK_FALSE_MESSAGE(
         pending_message(host).ok,
         "Only successful admission/settlement consumes the original pending eligibility");
+}
+
+TEST_CASE("A declined ordinary assistant trial returns unavailable fit quantities as null") {
+    auto project = background_project("line-segment", "manual");
+    auto mask = std::make_shared<edi::ExcludedRegion>();
+    mask->first = 0.0;
+    mask->second = 180.0;
+    project.experiment().excluded_regions.push_back(mask);
+
+    ControllerHost host(project);
+    const auto plan = host.approve({background_target(project).path});
+    const auto trial = host.tool("begin_trial", O{{"group_id", "values"}}, plan);
+    REQUIRE_MESSAGE(trial.ok, "The ordinary assistant opens its approved trial");
+    const auto trial_id = edi::json::parse(trial.value).at("trial_id").string("trial_id");
+    const auto fit = host.tool("fit_trial", O{{"trial_id", trial_id}}, plan);
+    REQUIRE_MESSAGE(fit.ok, "The real core fit reaches the worker before it evaluates the excluded data");
+
+    host.queue.one(std::chrono::seconds(5));
+    const auto terminal = std::find_if(host.events.begin(), host.events.end(), [](const J& event) {
+        return event.at("type").string("type") == "job_finished";
+    });
+    REQUIRE_MESSAGE(terminal != host.events.end(), "The unavailable ordinary baseline settles the core run");
+    const auto& outcome = terminal->at("result");
+    CHECK_MESSAGE(outcome.at("status").string("status") == "error",
+                  "The fully excluded ordinary fit cannot produce a scientific outcome");
+    for (const auto* item : {"where", "values_of", "objective", "reduced_chi_square", "rwp",
+                             "n_points_fitted", "n_free_parameters"}) {
+        CHECK_MESSAGE(outcome.at(item).is_null(), "The settled core result reports a null " << item);
+    }
 }
