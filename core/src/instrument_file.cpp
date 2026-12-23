@@ -904,6 +904,14 @@ void check_maud_blocks(const CifDocument& doc, const std::map<std::string, int>&
     }
 }
 
+// A bank that is listed and cannot be chosen, with the reason.
+InstrumentBank refused_bank(const std::string& name, const std::string& refusal) {
+    InstrumentBank refused;
+    refused.name = name;
+    refused.refusal = refusal;
+    return refused;
+}
+
 // A CIF with an instrument block: each data block describing an instrument a bank, read as an experiment of which
 // only the instrument part is taken. A block that does not state the whole resolution, or does not read as one, is
 // refused when chosen; one that does not parse refuses the file only when it is the file's only bank.
@@ -930,10 +938,8 @@ InstrumentFile read_cif(const std::string& path) {
         const std::string& name = block.code;
         if (!kinds.instrument[k]) continue;
         if (code_count[unicode_text::caseless(name)] > 1) {
-            InstrumentBank refused;
-            refused.name = name;
-            refused.refusal = std::string(path).append(": the data block code ").append(name).append(" is given twice (codes ignore case)");
-            file.banks.push_back(std::move(refused));
+            file.banks.push_back(refused_bank(
+                name, std::string(path).append(": the data block code ").append(name).append(" is given twice (codes ignore case)")));
             continue;
         }
         if (kinds.maud[k]) {
@@ -944,10 +950,7 @@ InstrumentFile read_cif(const std::string& path) {
                 part = read_maud_text(path, block_text(doc, block));
             } catch (const std::exception& error) {
                 if (kinds.instruments == 1) throw;
-                InstrumentBank refused;
-                refused.name = name;
-                refused.refusal = error.what();
-                file.banks.push_back(std::move(refused));
+                file.banks.push_back(refused_bank(name, error.what()));
                 continue;
             }
             for (InstrumentBank& bank : part.banks) {
@@ -1029,9 +1032,7 @@ InstrumentFile read_cif(const std::string& path) {
             }
         } catch (const std::exception& error) {
             if (kinds.instruments == 1) throw;
-            bank = InstrumentBank{};
-            bank.name = name;
-            bank.refusal = error.what();
+            bank = refused_bank(name, error.what());
         }
         file.banks.push_back(std::move(bank));
     }
