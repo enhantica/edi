@@ -4,10 +4,12 @@ import csv
 import json
 import math
 import re
+import shutil
 import subprocess
 import sys
 import warnings
 from decimal import Decimal
+from pathlib import Path
 
 import edi
 import gemmi
@@ -479,6 +481,7 @@ def test_python_reports_fit_completion_and_reopen(tmp_path, capfd):
     check_signed_scan(tmp_path / 'signed-scan')
     check_unfitted_signed_project_cif(tmp_path / 'signed-calc')
     check_new_scan_settings_keep_the_failed_fit(tmp_path / 'fit-then-declare-scan')
+    check_bank_export_after_switching_fit_mode(tmp_path / 'bank-scope')
     for mode in ('single', 'joint'):
         check_refused_rounded_save(tmp_path / f'refused-{mode}', mode)
 
@@ -500,7 +503,8 @@ def check_new_scan_settings_keep_the_failed_fit(root):
     assert not reopened.analysis.sequential_fit.data_dir, (
         'The failed record is initially owned by an ordinary fit with no scan'
     )
-    reopened.analysis.sequential_fit.data_dir = str(source / 'experiments/scan')
+    shutil.copytree(source / 'experiments/scan', root / 'experiments/scan')
+    reopened.analysis.sequential_fit.data_dir = 'experiments/scan'
     assert reopened.analysis.sequential_fit.data_dir, 'The edit actually declares a real scan'
     check_ordinary_fit_export_refusal(reopened)
     reopened.save()
@@ -508,6 +512,43 @@ def check_new_scan_settings_keep_the_failed_fit(root):
     saved = edi.Project.load(root)
     assert saved.analysis.sequential_fit.data_dir, 'The newly declared scan survives another open'
     check_ordinary_fit_export_refusal(saved)
+    check_archive_scope_twice(saved, source, check_ordinary_fit_export_refusal)
+
+
+def check_archive_scope_twice(project, folder, check):
+    for generation in (1, 2):
+        archived = folder / f'scope-{generation}.zip'
+        project.export_zip(archived)
+        opened = edi.Project.load(archived)
+        restored = folder / f'scope-restored-{generation}'
+        opened.save_as(restored)
+        project = edi.Project.load(restored)
+        check(project)
+
+
+def check_bank_export_after_switching_fit_mode(folder):
+    for fitted_mode, changed_mode in [('joint', 'independent'), ('independent', 'joint')]:
+        root = folder / fitted_mode
+        specimen(root, 'rounding-hides-line', route='joint')
+        project = edi.Project.load(root)
+        project.analysis.fitting_mode = fitted_mode
+        assert project.fit().status == edi.FitStatus.NOT_PHYSICAL, (
+            'The originally selected mode produces a real unsuccessful physical outcome'
+        )
+        project.save()
+        check_saved_signed_fit(root)
+        saved = edi.Project.load(root)
+        saved.analysis.fitting_mode = changed_mode
+        saved.analysis.calculate()
+        with pytest.raises((RuntimeError, ValueError), match=PHYSICAL_REASON):
+            saved._experiment_csv(0)
+        if fitted_mode == 'joint':
+            with pytest.raises((RuntimeError, ValueError), match=PHYSICAL_REASON):
+                saved._experiment_csv(1)
+        else:
+            assert 'intensity_calc' in saved._experiment_csv(1), (
+                'The other bank stays exportable after switching Independent to Joint'
+            )
 
 
 def check_ordinary_fit_export_refusal(project):
@@ -742,6 +783,14 @@ def check_legacy_and_new_scan_factors(root, route):
         saved.analysis.calculate()
         saved.save()
         assert_legacy_qualities(scan_record(moved), legacy)
+
+        def check_archived_legacy(project):
+            assert not project.analysis.sequential_fit.data_dir, 'The archived scan stays cleared'
+            project.analysis.calculate()
+            project.save()
+            assert_legacy_qualities(scan_record(Path(project.location)), legacy)
+
+        check_archive_scope_twice(saved, root.parent, check_archived_legacy)
     new = edi.Project.load(root)
     new.fit()
     new.save()
