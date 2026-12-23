@@ -327,9 +327,11 @@ def check_notes_only_scan_point(root, second):
 
 def check_unavailable_patterns_directory(root):
     second = notes_only_scan(root)
+    project = edi.Project.load(root)
+    project.analysis.sequential_fit.save_patterns = True
     folder = root / 'analysis/patterns'
     if os.name == 'posix' and os.geteuid() != 0:
-        check_denied_patterns_directory(root, folder, second)
+        check_denied_patterns_directory(project, root, folder, second)
         return
     held = folder.with_name('outside-managed-path')
     folder.rename(held)
@@ -339,13 +341,13 @@ def check_unavailable_patterns_directory(root):
     for file in earlier:
         with pytest.raises((NotADirectoryError, FileNotFoundError)):
             (folder / file.name).stat()
-    require_patterns_lookup_problem(root, second)
+    require_patterns_lookup_problem(project, root, second)
     assert all(file.is_file() for file in earlier), (
         'The displaced files outside the managed patterns path stay intact'
     )
 
 
-def check_denied_patterns_directory(root, folder, second):
+def check_denied_patterns_directory(project, root, folder, second):
     earlier = list(folder.glob(f'{second}_*.csv'))
     assert len(earlier) == 2, 'The directory starts with both files of the earlier point'
     permissions = folder.stat().st_mode
@@ -355,16 +357,14 @@ def check_denied_patterns_directory(root, folder, second):
         for file in earlier:
             with pytest.raises(PermissionError):
                 file.stat()
-        require_patterns_lookup_problem(root, second)
+        require_patterns_lookup_problem(project, root, second)
     finally:
         folder.chmod(permissions)
     for file, original in contents.items():
         assert file.read_bytes() == original, 'The inaccessible earlier file stays intact'
 
 
-def require_patterns_lookup_problem(root, second):
-    project = edi.Project.load(root)
-    project.analysis.sequential_fit.save_patterns = True
+def require_patterns_lookup_problem(project, root, second):
     result = project.fit()
     check_notes_only_scan_point(root, second)
     assert re.search(
