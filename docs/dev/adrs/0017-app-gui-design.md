@@ -750,6 +750,9 @@ Saving is active:
   on Linux and macOS (edi PR 97, the three-row Messages dialog); edi rounds the centred position. A closed dialog
   that has no parent item yet stays at (0, 0); attaching a parent restores the same rounded
   centring bindings. It is not opened, reparented or given a window merely to measure geometry.
+- **A dialog opens above every dialog already open** (`AppDialog.qml`, `AppState.dialogOpening`), modal or not, so what
+  one dialog asks next, such as Create experiment's question about the measured data it loads, is never drawn behind it.
+  The rule is `AppDialog`'s; no dialog sets a level of its own.
 - **A click opens the Messages dialog**, the same dialog as About and Preferences (the base `Dialog`: title
   bar, padding, background without an outline, OK). **Width fixed**: 38 font units
   (`AppSizes.messagesDialogContentWidth`, about Preferences' width), whatever the messages. **Height fits the
