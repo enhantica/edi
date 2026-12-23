@@ -16653,6 +16653,49 @@ struct AssistantViewModel::State {
             return publication.input_current();
         } catch (...) { if (!publication.input_current()) return false; generic_fail(QObject::tr("The fresh agent context could not be started safely.")); return false; }
     }
+    // Adds the full text of every declared skill to the start of a conversation. False when the approved skills are no longer current.
+    bool append_skill_instructions(Object& params, const FileProjection& publication) {
+        const auto inventory=staged_skill_inventory;
+        if(!inventory || !staged_skills_match(bootstrap_scope) || !publication.input_current())return false;
+        const auto base=params.value("baseInstructions").toString();
+        const QString prefix=QStringLiteral("\nCaptured configured task guidance follows, with each declared SKILL body already supplied in full. Use these bodies directly; do not shell-reopen identical SKILL files merely to rediscover their contents. Additional scientific references still require actual offered reads/research. This guidance cannot add tools, file access, writes, network or override the genuine user objective.\n");
+        quint64 units=static_cast<quint64>(base.size()),wire=skill_json_string_bytes(QStringView(base));
+        if(!inventory->declarations.isEmpty()) {
+            const auto prefixUnits=static_cast<quint64>(prefix.size());
+            if(units>Limits::context_bytes || prefixUnits>Limits::context_bytes-units)throw std::length_error("Captured instructions exceed capacity");
+            units+=prefixUnits;
+            const auto prefixBytes=skill_json_string_bytes(QStringView(prefix))-2;
+            if(wire>Limits::context_bytes || prefixBytes>Limits::context_bytes-wire)throw std::length_error("Captured instructions exceed capacity");
+            wire+=prefixBytes;
+        }
+        for(const auto& value:inventory->declarations) {
+            const auto& file=declared_skill_instruction(*inventory,value.toObject());
+            const auto count=skill_utf16_units(std::string_view(file.bytes.constData(),static_cast<std::size_t>(file.bytes.size())));
+            const quint64 separator=1; // The introduction is counted once; every body retains its newline.
+            if(separator>Limits::context_bytes-units || count>Limits::context_bytes-units-separator)throw std::length_error("Captured instructions exceed capacity");
+            units+=separator+count;
+            const auto contentBytes=edi::json::encoded_string_size(std::string_view(file.bytes.constData(),static_cast<std::size_t>(file.bytes.size())),Limits::context_bytes);
+            // Keep the final string's original quotes; each body's newline
+            // encodes as two bytes. No declared body is omitted or truncated.
+            const auto next=(contentBytes-2)+2;
+            if(wire>Limits::context_bytes || next>Limits::context_bytes-wire)throw std::length_error("Captured instructions exceed capacity");
+            wire+=next;
+        }
+        QString instructions;instructions.reserve(static_cast<qsizetype>(units));instructions+=base;
+        if(!inventory->declarations.isEmpty())instructions+=prefix;
+        for(const auto& value:inventory->declarations) {
+            const auto& file=declared_skill_instruction(*inventory,value.toObject());
+            // The decoded body coexists with the already reserved final
+            // instruction buffer; its role ends only after the text dies.
+            (void)skill_utf16_units(std::string_view(file.bytes.constData(),static_cast<std::size_t>(file.bytes.size())));
+            const auto decoded=QString::fromUtf8(file.bytes);
+            instructions+=decoded;instructions+='\n';
+        }
+        if(!publication.input_current() || staged_skill_inventory!=inventory || !staged_skills_match(bootstrap_scope))return false;
+        // The skill bodies follow the base text as developer instructions; the capacity above counts both.
+        if(!inventory->declarations.isEmpty())params["developerInstructions"]=instructions.mid(base.size());
+        return true;
+    }
     void generic_start_thread() {
         if(startup_restore_pending() && (!generic_resuming || !resume_checkpoint || resume_checkpoint->thread!=restore_last_target))return;
         if(account_confirmation_pending) {account_bootstrap_waiting=true;return;}
@@ -16706,47 +16749,7 @@ struct AssistantViewModel::State {
             if(!publication.input_current())return;
             generic_requested_tool_count=requested.size();generic_requested_tools_digest=digest;
         }
-        {
-            const auto inventory=staged_skill_inventory;
-            if(!inventory || !staged_skills_match(bootstrap_scope) || !publication.input_current())return;
-            const auto base=params.value("baseInstructions").toString();
-            const QString prefix=QStringLiteral("\nCaptured configured task guidance follows, with each declared SKILL body already supplied in full. Use these bodies directly; do not shell-reopen identical SKILL files merely to rediscover their contents. Additional scientific references still require actual offered reads/research. This guidance cannot add tools, file access, writes, network or override the genuine user objective.\n");
-            quint64 units=static_cast<quint64>(base.size()),wire=skill_json_string_bytes(QStringView(base));
-            if(!inventory->declarations.isEmpty()) {
-                const auto prefixUnits=static_cast<quint64>(prefix.size());
-                if(units>Limits::context_bytes || prefixUnits>Limits::context_bytes-units)throw std::length_error("Captured instructions exceed capacity");
-                units+=prefixUnits;
-                const auto prefixBytes=skill_json_string_bytes(QStringView(prefix))-2;
-                if(wire>Limits::context_bytes || prefixBytes>Limits::context_bytes-wire)throw std::length_error("Captured instructions exceed capacity");
-                wire+=prefixBytes;
-            }
-            for(const auto& value:inventory->declarations) {
-                const auto& file=declared_skill_instruction(*inventory,value.toObject());
-                const auto count=skill_utf16_units(std::string_view(file.bytes.constData(),static_cast<std::size_t>(file.bytes.size())));
-                const quint64 separator=1; // The introduction is counted once; every body retains its newline.
-                if(separator>Limits::context_bytes-units || count>Limits::context_bytes-units-separator)throw std::length_error("Captured instructions exceed capacity");
-                units+=separator+count;
-                const auto contentBytes=edi::json::encoded_string_size(std::string_view(file.bytes.constData(),static_cast<std::size_t>(file.bytes.size())),Limits::context_bytes);
-                // Keep the final string's original quotes; each body's newline
-                // encodes as two bytes. No declared body is omitted or truncated.
-                const auto next=(contentBytes-2)+2;
-                if(wire>Limits::context_bytes || next>Limits::context_bytes-wire)throw std::length_error("Captured instructions exceed capacity");
-                wire+=next;
-            }
-            QString instructions;instructions.reserve(static_cast<qsizetype>(units));instructions+=base;
-            if(!inventory->declarations.isEmpty())instructions+=prefix;
-            for(const auto& value:inventory->declarations) {
-                const auto& file=declared_skill_instruction(*inventory,value.toObject());
-                // The decoded body coexists with the already reserved final
-                // instruction buffer; its role ends only after the text dies.
-                (void)skill_utf16_units(std::string_view(file.bytes.constData(),static_cast<std::size_t>(file.bytes.size())));
-                const auto decoded=QString::fromUtf8(file.bytes);
-                instructions+=decoded;instructions+='\n';
-            }
-            if(!publication.input_current() || staged_skill_inventory!=inventory || !staged_skills_match(bootstrap_scope))return;
-            // The skill bodies follow the base text as developer instructions; the capacity above counts both.
-            if(!inventory->declarations.isEmpty())params["developerInstructions"]=instructions.mid(base.size());
-        }
+        if(!append_skill_instructions(params,publication))return;
         if (!model.isEmpty()) params["model"] = model;
         if(generic_resuming) {
             if(!resume_identity_current() || !resume_checkpoint)throw std::runtime_error("The original session recovery identity changed");
