@@ -3067,6 +3067,58 @@ private slots:
         QVERIFY2(editorShown - firstEffect > shownControlLimit,
                  "The working second item genuinely progresses past the stuck-control limit without another fallback");
     }
+    // Each flag asked for is the opposite of the one in the project file, so only a real change passes.
+    void setFreeShownSetsEachFlag() {
+        const auto restore = offlinePeer(QJsonArray{});
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const QDir copy(storage.filePath("editable-project"));
+        QVERIFY(copyEditableProject(copy));
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && session->openProject(QUrl::fromLocalFile(copy.absolutePath())));
+        auto* project = session->project();
+        QVERIFY(project);
+        auto* a = project->parameterNamed("lbco.cell.length_a");
+        auto* b = project->parameterNamed("lbco.atom_site.La.adp_iso");
+        QVERIFY(a && b);
+        const bool wantA = !a->isFree(), wantB = !b->isFree();
+        const QJsonArray flags{
+            QJsonObject{{"path", "structure.cell.length_a"}, {"free", wantA}},
+            QJsonObject{{"path", "structure.atom_sites[La].adp_iso"}, {"free", wantB}},
+        };
+        const QJsonArray sequence{QJsonObject{{"tool", "set_free"}, {"arguments", QJsonObject{{"flags", flags}}}}};
+        qputenv("EDI_UI_TOOL_SEQUENCE", QJsonDocument(sequence).toJson(QJsonDocument::Compact));
+        auto* assistant = session->assistant();
+        assistant->setActionWindow(window);
+        assistant->setShowActions(true);
+        const auto find = [window](const QString& name) { return namedItem(window->contentItem(), name); };
+        QQuickItem* tab = nullptr;
+        QTRY_VERIFY(take(tab, find("appBar.tab.structure")) && tab->isEnabled());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, tab->mapToScene(tab->boundingRect().center()).toPoint());
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        int presses = 0;
+        QObject observer;
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&] { ++presses; });
+        constexpr int itemLimit = shownItemLimit + shownObservationMargin;
+        assistant->send("Flip the two fit flags.");
+        QTRY_VERIFY2_WITH_TIMEOUT(a->isFree() == wantA && b->isFree() == wantB, qPrintable(assistant->lastError()), 2 * itemLimit);
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        QVERIFY2(presses > 0, "The flags were set through shown controls, not past them");
+        QCOMPARE(a->isFree(), wantA);
+        QCOMPARE(b->isFree(), wantB);
+    }
 
     void shippedBinaryExcludesAssistantDemo() {
         const QDir bin(QCoreApplication::applicationDirPath());
