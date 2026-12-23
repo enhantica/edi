@@ -505,8 +505,10 @@ void skip_element(std::string_view html, const std::string& lower_html, std::str
     at = at == std::string::npos ? html.size() : at + 1;
 }
 
-// Reads the tag that ends at `end`: a block begins a new line, a script or drawing is skipped, any other tag is a space.
-void read_tag(std::string_view html, const std::string& lower_html, std::size_t end, std::size_t& at, std::string& out) {
+// Reads the tag that ends at `end`: a block begins a new line, a script or drawing is skipped, any other tag is a
+// space.
+void read_tag(std::string_view html, const std::string& lower_html, std::size_t end, std::size_t& at,
+              std::string& out) {
     const auto tag = lower_html.substr(at + 1, end - at - 1);
     const auto name = tag.substr(0, tag.find_first_of(" \t\r\n/>"));
     at = end + 1;
