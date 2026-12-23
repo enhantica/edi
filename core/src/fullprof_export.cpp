@@ -951,6 +951,141 @@ StrainLines strain_lines(const Bank& bank, const Structure& structure, const Sam
     return out;
 }
 
+void write_tof_widths(std::ostream& out, Codes& codes, const Bank& bank, const SizeModelLines& size,
+                      const auto& peak_field, const auto& term) {
+    const auto& peak = bank.model->peak;
+    // FullProf adds the isotropic size and strain columns to the width rows (fp2k 8.50), so the rows carry the
+    // instrument terms alone. Beside a resolution file the instrument terms are the file's, and the pcr's are their
+    // corrections.
+    const bool file = bank.res != 0;
+    const auto instrument = [&](const OptionalParameter& correction, const Parameter& own, const char* column) {
+        if (!file) return peak_field(own);
+        if (peak.resolution_kind == "table") return peak_field(correction);
+        return codes.profile_correction(peak_field(correction), peak_field(own), column);
+    };
+    pair_rows(out, codes, "Sigma-2 Sigma-1 Sigma-0 Sigma-Q Iso-GStrain Iso-GSize Ani-LSize Size-Model",
+              {instrument(peak.correction_broad_gauss_sigma_2, peak.broad_gauss_sigma_2, "Sigma-2"),
+               instrument(peak.correction_broad_gauss_sigma_1, peak.broad_gauss_sigma_1, "Sigma-1"),
+               instrument(peak.correction_broad_gauss_sigma_0, peak.broad_gauss_sigma_0, "Sigma-0"), {0.},
+               term(&SampleBroadening::broad_gauss_strain), term(&SampleBroadening::broad_gauss_size), size.lorentz},
+              " " + std::to_string(size.number));
+    pair_rows(out, codes, "Gamma-2 Gamma-1 Gamma-0 Iso-LorStrain Iso-LorSize",
+              {instrument(peak.correction_broad_lorentz_gamma_2, peak.broad_lorentz_gamma_2, "Gamma-2"),
+               instrument(peak.correction_broad_lorentz_gamma_1, peak.broad_lorentz_gamma_1, "Gamma-1"),
+               instrument(peak.correction_broad_lorentz_gamma_0, peak.broad_lorentz_gamma_0, "Gamma-0"),
+               term(&SampleBroadening::broad_lorentz_strain), term(&SampleBroadening::broad_lorentz_size)});
+}
+
+void write_cw_widths(std::ostream& out, Codes& codes, const Structure& structure, const Bank& bank,
+                     const SizeModelLines& size, const detail::FixedPeakProfile& fixed_profile,
+                     const auto& peak_field, const auto& term) {
+    const auto& peak = bank.model->peak;
+    // FullProf's pcr U and X carry the phase's strains (the same laws) and GauSiz its Gaussian size. Beside a
+    // resolution file the instrument U, V, W, X, Y are in the `.irf` and the pcr's are the corrections.
+    const bool file = bank.res != 0;
+    const bool tch = bank.npr == 7;
+    // FullProf's pcr has no constant Lorentzian width, so a Z no resolution file holds cannot be written.
+    const auto z = peak_field(peak.broad_lorentz_z);
+    if (!file && (z.value != 0. || z.code != 0. ||
+                  (peak.broad_lorentz_z && peak.broad_lorentz_z->free.get() &&
+                   !fixed_profile.contains(peak.broad_lorentz_z->spec->name)))) {
+        unsupported("FullProf has no TCH Z term; the profile's Z is set or refined");
+    }
+    const auto instrument = [&](const OptionalParameter& correction, const OptionalParameter& own, const char* column,
+                                bool matching_basis) {
+        if (!file) return peak_field(own);
+        return matching_basis ? codes.profile_correction(peak_field(correction), peak_field(own), column)
+                              : peak_field(correction);
+    };
+    const bool gauss_matches = bank.res == 1 || bank.res == 2;
+    const bool lorentz_matches = bank.res == 1;
+    const auto moves = [](const Field& item) { return item.value != 0. || item.code != 0.; };
+    const Field gauss_size = term(&SampleBroadening::broad_gauss_size);
+    const Field gauss_strain = term(&SampleBroadening::broad_gauss_strain);
+    const Field lorentz_size = term(&SampleBroadening::broad_lorentz_size);
+    const Field lorentz_strain = term(&SampleBroadening::broad_lorentz_strain);
+    if (!tch && (moves(gauss_size) || moves(gauss_strain) || moves(lorentz_size) || moves(lorentz_strain))) {
+        unsupported("FullProf reads CW size and strain terms only with the TCH pseudo-Voigt profile (structure '" +
+                    structure.name.value() + "')");
+    }
+    // Y also holds the isotropic Lorentzian size (the same law) where LorSiz cannot: a platelet or needle has its
+    // width there, and beside a Res=4 table fp2k 8.50 does not draw LorSiz as Y/cosθ (measured 2026-12-05).
+    const bool axial = size.number == 1 || size.number == -1;
+    const bool size_in_y = file || axial;
+    const auto u = tch ? codes.profile_sum(instrument(peak.correction_broad_gauss_u, peak.broad_gauss_u, "U", gauss_matches),
+                                           gauss_strain, "U (instrument Gaussian width and sample Gaussian strain)")
+                       : peak_field(peak.broad_gauss_u);
+    const auto x = tch ? codes.profile_sum(instrument(peak.correction_broad_lorentz_x, peak.broad_lorentz_x, "X", lorentz_matches),
+                                           lorentz_strain, "X (instrument Lorentzian width and sample Lorentzian strain)")
+                       : peak.mixing_eta_1 ? peak_field(peak.mixing_eta_1) : peak_field(peak.broad_lorentz_x);
+    const auto y = tch ? codes.profile_sum(instrument(peak.correction_broad_lorentz_y, peak.broad_lorentz_y, "Y", lorentz_matches),
+                                           size_in_y ? lorentz_size : Field{0.},
+                                           "Y (instrument Lorentzian width and sample Lorentzian size)")
+                       : peak_field(peak.broad_lorentz_y);
+    const std::vector<Field> widths{u, instrument(peak.correction_broad_gauss_v, peak.broad_gauss_v, "V", gauss_matches),
+                                    instrument(peak.correction_broad_gauss_w, peak.broad_gauss_w, "W", gauss_matches), x, y,
+                                    gauss_size, axial ? size.lorentz : size_in_y ? Field{0.} : lorentz_size};
+    pair_rows(out, codes, "U V W X Y GauSiz LorSiz Size-Model", widths, " " + std::to_string(size.number));
+}
+
+void write_tof_rates(std::ostream& out, Codes& codes, const Bank& bank, const auto& peak_field) {
+    const auto& peak = bank.model->peak;
+    const bool file = bank.res != 0;
+    // Npr 10's alph0..beta1 are the epithermal times, and LINE 31 the thermal ones.
+    const auto rate = [&](const OptionalParameter& correction, const auto& own, const char* column) {
+        if (bank.npr == 7) return Field{0.};
+        if (!file) return peak_field(own);
+        if (peak.resolution_kind == "table") return peak_field(correction);
+        return codes.profile_correction(peak_field(correction), peak_field(own), column);
+    };
+    if (bank.npr == 10) {
+        pair_rows(out, codes, "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
+                  {{0.}, {0.}, rate(peak.correction_rise_time_epithermal_0, peak.rise_time_epithermal_0, "alph0"),
+                   rate(peak.correction_decay_time_epithermal_0, peak.decay_time_epithermal_0, "beta0"),
+                   rate(peak.correction_rise_time_epithermal_1, peak.rise_time_epithermal_1, "alph1"),
+                   rate(peak.correction_decay_time_epithermal_1, peak.decay_time_epithermal_1, "beta1"), {0.}, {0.}});
+        pair_rows(out, codes, "alph0t beta0t alph1t beta1t",
+                  {rate(peak.correction_rise_time_thermal_0, peak.rise_time_thermal_0, "alpht0"),
+                   rate(peak.correction_decay_time_thermal_0, peak.decay_time_thermal_0, "betat0"),
+                   rate(peak.correction_rise_time_thermal_1, peak.rise_time_thermal_1, "alpht1"),
+                   rate(peak.correction_decay_time_thermal_1, peak.decay_time_thermal_1, "betat1")});
+    } else if (bank.npr == 13) {
+        pair_rows(out, codes, "Pref1 Pref2 alph0 beta0 alph1 Kappa alphQ betaQ",
+                  {{0.}, {0.}, rate(peak.correction_rise_alpha_0, peak.rise_alpha_0, "alph0"),
+                   rate(peak.correction_decay_beta_0, peak.decay_beta_0, "beta0"),
+                   rate(peak.correction_rise_alpha_1, peak.rise_alpha_1, "alph1"),
+                   peak_field(peak.storage_kappa), {0.}, {0.}});
+    } else {
+        pair_rows(out, codes, "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
+                  {{0.}, {0.}, rate(peak.correction_rise_alpha_0, peak.rise_alpha_0, "alph0"),
+                   rate(peak.correction_decay_beta_0, peak.decay_beta_0, "beta0"),
+                   rate(peak.correction_rise_alpha_1, peak.rise_alpha_1, "alph1"),
+                   rate(peak.correction_decay_beta_1, peak.decay_beta_1, "beta1"), {0.}, {0.}});
+    }
+}
+
+void write_cw_asymmetry(std::ostream& out, Codes& codes, const Bank& bank, const PrefOrient* texture,
+                        const auto& peak_field) {
+    const auto& peak = bank.model->peak;
+    const auto low = codes.profile_pair(peak_field(peak.asym_beba_a0), peak_field(peak.asym_beba_b0), -1., 3., -1.);
+    const auto high = codes.profile_pair(peak_field(peak.asym_beba_a1), peak_field(peak.asym_beba_b1), -1., 3., -1.);
+    std::vector<Field> shape{texture ? codes.field(texture->march_r) : Field{bank.texture ? 1. : 0.},
+                             texture ? codes.field(texture->march_random_fract) : Field{0.},
+                             low[0], low[1], high[0], high[1]};
+    if (bank.npr == 7) {
+        // A law IRF has ASYM. A Res=4 table leaves both apertures to the PCR.
+        const bool pcr_fcj = peak.type == "cwl_tch_pseudo_voigt_fcj" && (bank.res == 0 || bank.res == 4);
+        const auto aperture_1 = pcr_fcj ? peak_field(peak.asym_fcj_1) : Field{0.};
+        const auto aperture_2 = pcr_fcj ? peak_field(peak.asym_fcj_2) : Field{0.};
+        if ((aperture_1.value == 0.) != (aperture_2.value == 0.)) {
+            unsupported("FullProf interprets a single nonzero FCJ aperture as an equal-aperture model (S/L and D/L)");
+        }
+        shape.push_back(aperture_1);
+        shape.push_back(aperture_2);
+    }
+    pair_rows(out, codes, "Pref1 Pref2 Asy1 Asy2 Asy3 Asy4 S_L D_L", shape);
+}
+
 void write_profile(std::ostream& out, Structure& structure, const Bank& bank, std::size_t index,
                    std::size_t phase, const LinkedStructure& link, Codes& codes) {
     const auto& peak = bank.model->peak;
@@ -987,73 +1122,9 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
     // The phase's anisotropic size model as FullProf's Size-Model and LINE 36 (ADR-0129).
     const SizeModelLines size = size_model_lines(bank, structure, broadening, codes);
     if (bank.tof()) {
-        // FullProf adds the isotropic size and strain columns to the width rows (fp2k 8.50), so the rows carry the
-        // instrument terms alone. Beside a resolution file the instrument terms are the file's, and the pcr's are their
-        // corrections.
-        const bool file = bank.res != 0;
-        const auto instrument = [&](const OptionalParameter& correction, const Parameter& own, const char* column) {
-            if (!file) return peak_field(own);
-            if (peak.resolution_kind == "table") return peak_field(correction);
-            return codes.profile_correction(peak_field(correction), peak_field(own), column);
-        };
-        pair_rows(out, codes, "Sigma-2 Sigma-1 Sigma-0 Sigma-Q Iso-GStrain Iso-GSize Ani-LSize Size-Model",
-                  {instrument(peak.correction_broad_gauss_sigma_2, peak.broad_gauss_sigma_2, "Sigma-2"),
-                   instrument(peak.correction_broad_gauss_sigma_1, peak.broad_gauss_sigma_1, "Sigma-1"),
-                   instrument(peak.correction_broad_gauss_sigma_0, peak.broad_gauss_sigma_0, "Sigma-0"), {0.},
-                   term(&SampleBroadening::broad_gauss_strain), term(&SampleBroadening::broad_gauss_size), size.lorentz},
-                  " " + std::to_string(size.number));
-        pair_rows(out, codes, "Gamma-2 Gamma-1 Gamma-0 Iso-LorStrain Iso-LorSize",
-                  {instrument(peak.correction_broad_lorentz_gamma_2, peak.broad_lorentz_gamma_2, "Gamma-2"),
-                   instrument(peak.correction_broad_lorentz_gamma_1, peak.broad_lorentz_gamma_1, "Gamma-1"),
-                   instrument(peak.correction_broad_lorentz_gamma_0, peak.broad_lorentz_gamma_0, "Gamma-0"),
-                   term(&SampleBroadening::broad_lorentz_strain), term(&SampleBroadening::broad_lorentz_size)});
+        write_tof_widths(out, codes, bank, size, peak_field, term);
     } else {
-        // FullProf's pcr U and X carry the phase's strains (the same laws) and GauSiz its Gaussian size. Beside a
-        // resolution file the instrument U, V, W, X, Y are in the `.irf` and the pcr's are the corrections.
-        const bool file = bank.res != 0;
-        const bool tch = bank.npr == 7;
-        // FullProf's pcr has no constant Lorentzian width, so a Z no resolution file holds cannot be written.
-        const auto z = peak_field(peak.broad_lorentz_z);
-        if (!file && (z.value != 0. || z.code != 0. ||
-                      (peak.broad_lorentz_z && peak.broad_lorentz_z->free.get() &&
-                       !fixed_profile.contains(peak.broad_lorentz_z->spec->name)))) {
-            unsupported("FullProf has no TCH Z term; the profile's Z is set or refined");
-        }
-        const auto instrument = [&](const OptionalParameter& correction, const OptionalParameter& own, const char* column,
-                                    bool matching_basis) {
-            if (!file) return peak_field(own);
-            return matching_basis ? codes.profile_correction(peak_field(correction), peak_field(own), column)
-                                  : peak_field(correction);
-        };
-        const bool gauss_matches = bank.res == 1 || bank.res == 2;
-        const bool lorentz_matches = bank.res == 1;
-        const auto moves = [](const Field& item) { return item.value != 0. || item.code != 0.; };
-        const Field gauss_size = term(&SampleBroadening::broad_gauss_size);
-        const Field gauss_strain = term(&SampleBroadening::broad_gauss_strain);
-        const Field lorentz_size = term(&SampleBroadening::broad_lorentz_size);
-        const Field lorentz_strain = term(&SampleBroadening::broad_lorentz_strain);
-        if (!tch && (moves(gauss_size) || moves(gauss_strain) || moves(lorentz_size) || moves(lorentz_strain))) {
-            unsupported("FullProf reads CW size and strain terms only with the TCH pseudo-Voigt profile (structure '" +
-                        structure.name.value() + "')");
-        }
-        // Y also holds the isotropic Lorentzian size (the same law) where LorSiz cannot: a platelet or needle has its
-        // width there, and beside a Res=4 table fp2k 8.50 does not draw LorSiz as Y/cosθ (measured 2026-12-05).
-        const bool axial = size.number == 1 || size.number == -1;
-        const bool size_in_y = file || axial;
-        const auto u = tch ? codes.profile_sum(instrument(peak.correction_broad_gauss_u, peak.broad_gauss_u, "U", gauss_matches),
-                                               gauss_strain, "U (instrument Gaussian width and sample Gaussian strain)")
-                           : peak_field(peak.broad_gauss_u);
-        const auto x = tch ? codes.profile_sum(instrument(peak.correction_broad_lorentz_x, peak.broad_lorentz_x, "X", lorentz_matches),
-                                               lorentz_strain, "X (instrument Lorentzian width and sample Lorentzian strain)")
-                           : peak.mixing_eta_1 ? peak_field(peak.mixing_eta_1) : peak_field(peak.broad_lorentz_x);
-        const auto y = tch ? codes.profile_sum(instrument(peak.correction_broad_lorentz_y, peak.broad_lorentz_y, "Y", lorentz_matches),
-                                               size_in_y ? lorentz_size : Field{0.},
-                                               "Y (instrument Lorentzian width and sample Lorentzian size)")
-                           : peak_field(peak.broad_lorentz_y);
-        const std::vector<Field> widths{u, instrument(peak.correction_broad_gauss_v, peak.broad_gauss_v, "V", gauss_matches),
-                                        instrument(peak.correction_broad_gauss_w, peak.broad_gauss_w, "W", gauss_matches), x, y,
-                                        gauss_size, axial ? size.lorentz : size_in_y ? Field{0.} : lorentz_size};
-        pair_rows(out, codes, "U V W X Y GauSiz LorSiz Size-Model", widths, " " + std::to_string(size.number));
+        write_cw_widths(out, codes, structure, bank, size, fixed_profile, peak_field, term);
     }
     std::vector<Field> cell;
     for (const auto* parameter : structure.cell.parameters()) {
@@ -1061,59 +1132,12 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
     }
     pair_rows(out, codes, "a b c alpha beta gamma", cell);
     if (bank.tof()) {
-        const bool file = bank.res != 0;
-        // Npr 10's alph0..beta1 are the epithermal times, and LINE 31 the thermal ones.
-        const auto rate = [&](const OptionalParameter& correction, const auto& own, const char* column) {
-            if (bank.npr == 7) return Field{0.};
-            if (!file) return peak_field(own);
-            if (peak.resolution_kind == "table") return peak_field(correction);
-            return codes.profile_correction(peak_field(correction), peak_field(own), column);
-        };
-        if (bank.npr == 10) {
-            pair_rows(out, codes, "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
-                      {{0.}, {0.}, rate(peak.correction_rise_time_epithermal_0, peak.rise_time_epithermal_0, "alph0"),
-                       rate(peak.correction_decay_time_epithermal_0, peak.decay_time_epithermal_0, "beta0"),
-                       rate(peak.correction_rise_time_epithermal_1, peak.rise_time_epithermal_1, "alph1"),
-                       rate(peak.correction_decay_time_epithermal_1, peak.decay_time_epithermal_1, "beta1"), {0.}, {0.}});
-            pair_rows(out, codes, "alph0t beta0t alph1t beta1t",
-                      {rate(peak.correction_rise_time_thermal_0, peak.rise_time_thermal_0, "alpht0"),
-                       rate(peak.correction_decay_time_thermal_0, peak.decay_time_thermal_0, "betat0"),
-                       rate(peak.correction_rise_time_thermal_1, peak.rise_time_thermal_1, "alpht1"),
-                       rate(peak.correction_decay_time_thermal_1, peak.decay_time_thermal_1, "betat1")});
-        } else if (bank.npr == 13) {
-            pair_rows(out, codes, "Pref1 Pref2 alph0 beta0 alph1 Kappa alphQ betaQ",
-                      {{0.}, {0.}, rate(peak.correction_rise_alpha_0, peak.rise_alpha_0, "alph0"),
-                       rate(peak.correction_decay_beta_0, peak.decay_beta_0, "beta0"),
-                       rate(peak.correction_rise_alpha_1, peak.rise_alpha_1, "alph1"),
-                       peak_field(peak.storage_kappa), {0.}, {0.}});
-        } else {
-            pair_rows(out, codes, "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
-                      {{0.}, {0.}, rate(peak.correction_rise_alpha_0, peak.rise_alpha_0, "alph0"),
-                       rate(peak.correction_decay_beta_0, peak.decay_beta_0, "beta0"),
-                       rate(peak.correction_rise_alpha_1, peak.rise_alpha_1, "alph1"),
-                       rate(peak.correction_decay_beta_1, peak.decay_beta_1, "beta1"), {0.}, {0.}});
-        }
+        write_tof_rates(out, codes, bank, peak_field);
         const auto absorption = field(bank.model->absorption.abscor1);
         out << "!Absorption correction parameters\n" << absorption.value << ' ' << codes.emitted_code(absorption)
             << " 0 0 ABS: ABSCOR1 ABSCOR2\n";
     } else {
-        const auto low = codes.profile_pair(peak_field(peak.asym_beba_a0), peak_field(peak.asym_beba_b0), -1., 3., -1.);
-        const auto high = codes.profile_pair(peak_field(peak.asym_beba_a1), peak_field(peak.asym_beba_b1), -1., 3., -1.);
-        std::vector<Field> shape{texture ? field(texture->march_r) : Field{bank.texture ? 1. : 0.},
-                                 texture ? field(texture->march_random_fract) : Field{0.},
-                                 low[0], low[1], high[0], high[1]};
-        if (bank.npr == 7) {
-            // A law IRF has ASYM. A Res=4 table leaves both apertures to the PCR.
-            const bool pcr_fcj = peak.type == "cwl_tch_pseudo_voigt_fcj" && (bank.res == 0 || bank.res == 4);
-            const auto aperture_1 = pcr_fcj ? peak_field(peak.asym_fcj_1) : Field{0.};
-            const auto aperture_2 = pcr_fcj ? peak_field(peak.asym_fcj_2) : Field{0.};
-            if ((aperture_1.value == 0.) != (aperture_2.value == 0.)) {
-                unsupported("FullProf interprets a single nonzero FCJ aperture as an equal-aperture model (S/L and D/L)");
-            }
-            shape.push_back(aperture_1);
-            shape.push_back(aperture_2);
-        }
-        pair_rows(out, codes, "Pref1 Pref2 Asy1 Asy2 Asy3 Asy4 S_L D_L", shape);
+        write_cw_asymmetry(out, codes, bank, texture, peak_field);
     }
     out << size.lines << strain.lines << size.quadratic_lines;
 }
@@ -1549,56 +1573,36 @@ constexpr std::array extinction_fields{&ExtinctionBase::coefficient_11, &Extinct
     &ExtinctionBase::coefficient_33, &ExtinctionBase::coefficient_12, &ExtinctionBase::coefficient_13,
     &ExtinctionBase::coefficient_23};
 
-void write_single_crystal(Project& project, const fs::path& folder, Codes& codes) {
-    if (project.experiments.size() > 6 || project.structures.size() != 1) {
-        unsupported("one FullProf INT file requires one structure and at most six datasets");
-    }
-    auto& structure = *project.structures[0];
-    const auto& first = *project.experiments[0];
-    if (extracts_intensities(structure)) {
-        unsupported(structure.name.value() + ": Le Bail and Pawley need a powder pattern");
-    }
-    require_structure(structure);
-    const bool magnetic = structure_magnetic(structure);
+// One FullProf file holds datasets that agree with the first in all but their reflections and scale.
+void check_single_crystal_dataset(const BraggPdExperiment& exp, const BraggPdExperiment& first,
+                                  const Structure& structure) {
     const bool tof = first.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
     const bool xray = first.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
     const auto wavelength = value(first.instrument.setup_wavelength);
     const auto threshold = first.reflns_threshold_sigma.value_or(0.);
     const auto extinction_type = first.extinction.type.value_or("none");
-    const bool anisotropic = extinction_type == "larson-anisotropic";
-    const bool isotropic = extinction_type == "larson-isotropic";
-    if ((tof && xray) || (magnetic && xray) || (!tof && (!std::isfinite(wavelength) || wavelength <= 0.)) ||
-        (!anisotropic && !isotropic && extinction_type != "none")) {
-        unsupported("single-crystal wavelength, probe or extinction law");
+    if (exp.experiment_type.effective_sample_form() != SampleFormEnum::SINGLE_CRYSTAL ||
+        exp.effective_beam_mode() != first.effective_beam_mode() ||
+        exp.experiment_type.effective_radiation_probe() != first.experiment_type.effective_radiation_probe() ||
+        value(exp.instrument.setup_wavelength) != wavelength || exp.extinction.type.value_or("none") != extinction_type ||
+        !exp.reflections || !exp.reflections->rectangular() || exp.reflections->size() == 0 ||
+        exp.reflections->wavelength.empty() == tof ||
+        !exp.excluded_regions.empty() || !exp.excluded_reflections.empty() ||
+        exp.reflns_threshold_sigma.value_or(0.) != threshold || exp.reflns_merge.value_or("none") != "none" ||
+        exp.reflns_absences.value_or("include") != "include" || exp.dataset_weight != first.dataset_weight) {
+        unsupported("single-crystal datasets must share geometry, wavelength, weighting and extinction law");
     }
-    std::vector<Field> scales;
-    for (const auto& held : project.experiments) {
-        const auto& exp = *held;
-        if (exp.experiment_type.effective_sample_form() != SampleFormEnum::SINGLE_CRYSTAL ||
-            exp.effective_beam_mode() != first.effective_beam_mode() ||
-            exp.experiment_type.effective_radiation_probe() != first.experiment_type.effective_radiation_probe() ||
-            value(exp.instrument.setup_wavelength) != wavelength || exp.extinction.type.value_or("none") != extinction_type ||
-            !exp.reflections || !exp.reflections->rectangular() || exp.reflections->size() == 0 ||
-            exp.reflections->wavelength.empty() == tof ||
-            !exp.excluded_regions.empty() || !exp.excluded_reflections.empty() ||
-            exp.reflns_threshold_sigma.value_or(0.) != threshold || exp.reflns_merge.value_or("none") != "none" ||
-            exp.reflns_absences.value_or("include") != "include" || exp.dataset_weight != first.dataset_weight) {
-            unsupported("single-crystal datasets must share geometry, wavelength, weighting and extinction law");
-        }
-        if ((!xray && exp.neutron_scattering_length.value_or("sears1992") != "sears1992") ||
-            (xray && (exp.xray_form_factor.value_or("") != "it1992" || exp.xray_dispersion.value_or("") != "sasaki1989")) ||
-            exp.linked_structures.size() != 1 || !exp.linked_structure().enabled.get() ||
-            datablock_key(exp.linked_structure().structure_id.value(), "structure") !=
-                datablock_key(structure.name.value(), "structure")) {
-            unsupported("single-crystal export requires one enabled phase with standard scattering factors");
-        }
-        scales.push_back(codes.field(exp.linked_structure().scale));
+    if ((!xray && exp.neutron_scattering_length.value_or("sears1992") != "sears1992") ||
+        (xray && (exp.xray_form_factor.value_or("") != "it1992" || exp.xray_dispersion.value_or("") != "sasaki1989")) ||
+        exp.linked_structures.size() != 1 || !exp.linked_structure().enabled.get() ||
+        datablock_key(exp.linked_structure().structure_id.value(), "structure") !=
+            datablock_key(structure.name.value(), "structure")) {
+        unsupported("single-crystal export requires one enabled phase with standard scattering factors");
     }
-    scales.resize(6, Field{0.});
-    std::map<std::string, double> neutron_lengths;
-    if (!xray && needs_neutron_lengths(structure)) {
-        add_neutron_lengths(neutron_lengths, structure);
-    }
+}
+
+std::vector<Field> shared_extinction(const Project& project, Codes& codes, bool isotropic, bool anisotropic) {
+    const auto& first = *project.experiments[0];
     const auto common_extinction = [&](auto field) {
         const auto common = codes.field(first.extinction.*field);
         for (const auto& exp : project.experiments) {
@@ -1618,42 +1622,24 @@ void write_single_crystal(Project& project, const fs::path& folder, Codes& codes
         }
     }
     extinction.resize(7, Field{0.});
-    const int job = tof ? -1 : xray ? 0 : 1;
-    auto out = output_file(folder / "project.pcr");
+    return extinction;
+}
+
+void write_single_crystal_options(std::ostream& out, const Project& project, const Codes& codes, int job,
+                                  std::size_t neutron_lengths) {
     out << "COMM " << title_text(project.metadata.title.empty() ? project.metadata.name : project.metadata.title)
         << "\n! Files => DAT-file: project.int, PCR-file: project\n"
         << "!Job Npr Nph Nba Nex Nsc Nor Dum Iwg Ilo Ias Res Ste Nre Cry Uni Cor Opt Aut\n"
-        << job << " 0 1 0 0 " << neutron_lengths.size() << " 0 0 0 0 0 0 0 0 1 0 0 0 1\n"
+        << job << " 0 1 0 0 " << neutron_lengths << " 0 0 0 0 0 0 0 0 1 0 0 0 1\n"
         << "!Ipr Ppl Ioc Mat Pcr Ls1 Ls2 Ls3 NLI Prf Ins Rpa Sym Hkl Fou Sho Ana\n"
         << "0 0 1 0 2 0 4 0 0 1 0 0 0 0 0 0 0\n"
         << "!NCY Eps R_at R_an R_pr R_gl Thmin Step Thmax PSD Sent0\n"
         << (codes.count() == 0 ? 1 : std::max(1, project.minimizer_max_iterations))
         << " 0.05 0.2 0.2 0.2 0.2 0 0.1 89.9 0 0\n";
-    write_neutron_lengths(out, neutron_lengths, 1);
-    out << codes.count() << " !Number of refined parameters\n"
-        << "!-------------------------------------------------------------------------------\n"
-        << "! Data for PHASE number: 1\n"
-        << "!-------------------------------------------------------------------------------\n"
-        << structure.name.value() << (magnetic_only(structure) ? " mag_only\n" : "\n")
-        << "!Nat Dis Ang Pr1 Pr2 Pr3 Jbt Irf Isy Str Furth ATZ Nvk Npr More\n"
-        << structure.atom_sites.size()
-        << (magnetic ? " 0 0 0 0 1 10 4 2 0 0 0 0 0 1\n" : " 0 0 0 0 1 0 4 0 0 0 0 0 0 1\n")
-        << "!Jvi Jdi Hel Sol Mom Ter Brind RMua RMub RMuc Jtyp Nsp_Ref Ph_Shift N_Domains\n"
-        << "0 0 0 0 0 0 1 " << first.dataset_weight << ' ' << threshold << " 0 " << job << " 0 0 0\n";
-    write_atoms(out, structure, codes, magnetic);
-    out << "!-------> Scale, Extinction and Cell Parameters for Pattern # 1\n";
-    pair_rows(out, codes, "Sc1 Sc2 Sc3 Sc4 Sc5 Sc6", scales);
-    pair_rows(out, codes, "Ext1 Ext2 Ext3 Ext4 Ext5 Ext6 Ext7 Ext-Model", extinction, anisotropic ? " 4" : " 1");
-    std::vector<Field> cell;
-    for (const auto* parameter : structure.cell.parameters()) {
-        cell.push_back(codes.field(*parameter));
-    }
-    pair_rows(out, codes, "a b c alpha beta gamma", cell);
-    pair_rows(out, codes, "x-Lambda/2 optional terms", {{0.}, {0.}, {0.}, {0.}, {0.}});
-    out << "! 2Th1/TOF1 2Th2/TOF2 Pattern to plot\n0 89.9 1\n";
-    codes.check_written();
-    out.close();
+}
 
+void write_reflections(const Project& project, const fs::path& folder, bool tof, double wavelength) {
+    const auto& first = *project.experiments[0];
     auto data = output_file(folder / "project.int");
     data << title_text(first.name.value()) << (tof ? "\n(3i4,2f20.8,i4,4f16.8)\n" : "\n(3i4,2f20.8,i4,3f8.0)\n")
          << (tof ? 0. : wavelength) << " 0 0\n";
@@ -1688,22 +1674,72 @@ void write_single_crystal(Project& project, const fs::path& folder, Codes& codes
     data.close();
 }
 
-void write_pcr(Project& project, const fs::path& folder, bool fixed) {
-    if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
-        unsupported("expected a complete project with measured experiments");
+void write_single_crystal(Project& project, const fs::path& folder, Codes& codes) {
+    if (project.experiments.size() > 6 || project.structures.size() != 1) {
+        unsupported("one FullProf INT file requires one structure and at most six datasets");
     }
-    complete_relations(project);
-    Codes codes(project, fixed);
-    // A magnetic Le Bail phase lists the reflections crysta calculates (write_reflection_list).
-    if (std::any_of(project.structures.begin(), project.structures.end(), [](const auto& structure) {
-            return structure_magnetic(*structure) && calc_method_token(*structure) == "le_bail";
-        })) {
-        project.calculate(DueEstimates::Defer);
+    auto& structure = *project.structures[0];
+    const auto& first = *project.experiments[0];
+    if (extracts_intensities(structure)) {
+        unsupported(structure.name.value() + ": Le Bail and Pawley need a powder pattern");
     }
-    if (project.experiments[0]->experiment_type.effective_sample_form() == SampleFormEnum::SINGLE_CRYSTAL) {
-        write_single_crystal(project, folder, codes);
-        return;
+    require_structure(structure);
+    const bool magnetic = structure_magnetic(structure);
+    const bool tof = first.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+    const bool xray = first.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
+    const auto wavelength = value(first.instrument.setup_wavelength);
+    const auto threshold = first.reflns_threshold_sigma.value_or(0.);
+    const auto extinction_type = first.extinction.type.value_or("none");
+    const bool anisotropic = extinction_type == "larson-anisotropic";
+    const bool isotropic = extinction_type == "larson-isotropic";
+    if ((tof && xray) || (magnetic && xray) || (!tof && (!std::isfinite(wavelength) || wavelength <= 0.)) ||
+        (!anisotropic && !isotropic && extinction_type != "none")) {
+        unsupported("single-crystal wavelength, probe or extinction law");
     }
+    std::vector<Field> scales;
+    for (const auto& held : project.experiments) {
+        const auto& exp = *held;
+        check_single_crystal_dataset(exp, first, structure);
+        scales.push_back(codes.field(exp.linked_structure().scale));
+    }
+    scales.resize(6, Field{0.});
+    std::map<std::string, double> neutron_lengths;
+    if (!xray && needs_neutron_lengths(structure)) {
+        add_neutron_lengths(neutron_lengths, structure);
+    }
+    const std::vector<Field> extinction = shared_extinction(project, codes, isotropic, anisotropic);
+    const int job = tof ? -1 : xray ? 0 : 1;
+    auto out = output_file(folder / "project.pcr");
+    write_single_crystal_options(out, project, codes, job, neutron_lengths.size());
+    write_neutron_lengths(out, neutron_lengths, 1);
+    out << codes.count() << " !Number of refined parameters\n"
+        << "!-------------------------------------------------------------------------------\n"
+        << "! Data for PHASE number: 1\n"
+        << "!-------------------------------------------------------------------------------\n"
+        << structure.name.value() << (magnetic_only(structure) ? " mag_only\n" : "\n")
+        << "!Nat Dis Ang Pr1 Pr2 Pr3 Jbt Irf Isy Str Furth ATZ Nvk Npr More\n"
+        << structure.atom_sites.size()
+        << (magnetic ? " 0 0 0 0 1 10 4 2 0 0 0 0 0 1\n" : " 0 0 0 0 1 0 4 0 0 0 0 0 0 1\n")
+        << "!Jvi Jdi Hel Sol Mom Ter Brind RMua RMub RMuc Jtyp Nsp_Ref Ph_Shift N_Domains\n"
+        << "0 0 0 0 0 0 1 " << first.dataset_weight << ' ' << threshold << " 0 " << job << " 0 0 0\n";
+    write_atoms(out, structure, codes, magnetic);
+    out << "!-------> Scale, Extinction and Cell Parameters for Pattern # 1\n";
+    pair_rows(out, codes, "Sc1 Sc2 Sc3 Sc4 Sc5 Sc6", scales);
+    pair_rows(out, codes, "Ext1 Ext2 Ext3 Ext4 Ext5 Ext6 Ext7 Ext-Model", extinction, anisotropic ? " 4" : " 1");
+    std::vector<Field> cell;
+    for (const auto* parameter : structure.cell.parameters()) {
+        cell.push_back(codes.field(*parameter));
+    }
+    pair_rows(out, codes, "a b c alpha beta gamma", cell);
+    pair_rows(out, codes, "x-Lambda/2 optional terms", {{0.}, {0.}, {0.}, {0.}, {0.}});
+    out << "! 2Th1/TOF1 2Th2/TOF2 Pattern to plot\n0 89.9 1\n";
+    codes.check_written();
+    out.close();
+
+    write_reflections(project, folder, tof, wavelength);
+}
+
+std::vector<Bank> powder_banks(const Project& project) {
     std::vector<Bank> banks;
     for (const auto& experiment : project.experiments) {
         auto bank = bank_for(*experiment, banks.size() + 1);
@@ -1719,7 +1755,11 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
         }
         banks.push_back(std::move(bank));
     }
-    auto out = output_file(folder / "project.pcr");
+    return banks;
+}
+
+// The title and the lines that count the patterns, weight them and give each one its options.
+void write_pattern_options(std::ostream& out, const Project& project, const std::vector<Bank>& banks) {
     out << "COMM " << title_text(project.metadata.title.empty() ? project.metadata.name : project.metadata.title)
         << "\nNPATT " << banks.size();
     for (const auto& bank : banks) {
@@ -1740,6 +1780,9 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
             << ' ' << bank.neutron_lengths.size() << ' ' << static_cast<int>(bank.texture)
             << " 0 0 " << bank.res << " 0 " << static_cast<int>(bank.tof()) << " 0 0 0\n";
     }
+}
+
+void write_data_names(std::ostream& out, const std::vector<Bank>& banks) {
     out << "!File names of data(patterns) files\n";
     // FullProf (fp2k 8.50) reads no data file name for a simulated constant-wavelength pattern; it skips a stray one
     // before the next block, but reads a following resolution file line in its place, so with a resolution file
@@ -1749,6 +1792,9 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
         if (resolution_files && bank.simulation() && !bank.tof()) continue;
         out << bank.file << '\n';
     }
+}
+
+void name_resolution_files(std::vector<Bank>& banks) {
     // Every resolution file gets its own name before any is written, so no bank's file replaces another's. Names
     // compare without regard to case, as on a case-insensitive file system, and never reuse the PCR's or a data file's.
     const auto lower = [](std::string text) {
@@ -1765,6 +1811,69 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
         taken.insert(lower(name));
         banks[i].resolution_file = name;
     }
+}
+
+void write_excluded_regions(std::ostream& out, const Bank& bank, std::size_t index) {
+    const auto& exclusions = bank.model->excluded_regions;
+    if (!exclusions.empty()) {
+        out << "! Excluded regions (LowT HighT) for Pattern# " << index << '\n';
+        const auto& axis = bank.data().axis();
+        for (const auto& row : exclusions) {
+            const auto first = row->first.get();
+            const auto last = row->second.get();
+            const auto channel = std::lower_bound(axis.begin(), axis.end(), first);
+            // FullProf converts lower exclusion endpoints to a preceding bin.
+            // An exact channel value can round down on its float32 axis.
+            double start = first;
+            double end = last;
+            if (!bank.tof() && !bank.model->calculation_only) {
+                const auto locate_edge = [&](auto next) {
+                    const auto included = *std::prev(next);
+                    const auto following = next == axis.end() ? included + bank.step : *next;
+                    return std::midpoint(included, following);
+                };
+                const auto after = std::upper_bound(axis.begin(), axis.end(), last);
+                if (channel < after) {
+                    start = locate_edge(std::next(channel));
+                    end = locate_edge(after);
+                    // FullProf requires a nonempty coordinate interval even
+                    // when both edges select a single measured channel.
+                    if (start == end) {
+                        start = std::midpoint(*channel, end);
+                    }
+                } else {
+                    start = end = axis.back() + 2. * bank.step;
+                    end += bank.step;
+                }
+            } else if (channel != axis.end() && *channel == first && std::next(channel) != axis.end()) {
+                start = std::midpoint(first, std::min(last, *std::next(channel)));
+            }
+            out << start << ' ' << end << '\n';
+        }
+    }
+}
+
+void write_pcr(Project& project, const fs::path& folder, bool fixed) {
+    if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
+        unsupported("expected a complete project with measured experiments");
+    }
+    complete_relations(project);
+    Codes codes(project, fixed);
+    // A magnetic Le Bail phase lists the reflections crysta calculates (write_reflection_list).
+    if (std::any_of(project.structures.begin(), project.structures.end(), [](const auto& structure) {
+            return structure_magnetic(*structure) && calc_method_token(*structure) == "le_bail";
+        })) {
+        project.calculate(DueEstimates::Defer);
+    }
+    if (project.experiments[0]->experiment_type.effective_sample_form() == SampleFormEnum::SINGLE_CRYSTAL) {
+        write_single_crystal(project, folder, codes);
+        return;
+    }
+    std::vector<Bank> banks = powder_banks(project);
+    auto out = output_file(folder / "project.pcr");
+    write_pattern_options(out, project, banks);
+    write_data_names(out, banks);
+    name_resolution_files(banks);
     for (std::size_t i = 0; i < banks.size(); ++i) {
         if (banks[i].res == 0) continue;
         out << "!  Resolution file for Pattern#   " << i + 1 << '\n' << banks[i].resolution_file << '\n';
@@ -1789,43 +1898,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
         if (banks[i].nba >= 2) {
             write_background(out, banks[i], codes, i + 1);
         }
-        const auto& exclusions = banks[i].model->excluded_regions;
-        if (!exclusions.empty()) {
-            out << "! Excluded regions (LowT HighT) for Pattern# " << i + 1 << '\n';
-            const auto& axis = banks[i].data().axis();
-            for (const auto& row : exclusions) {
-                const auto first = row->first.get();
-                const auto last = row->second.get();
-                const auto channel = std::lower_bound(axis.begin(), axis.end(), first);
-                // FullProf converts lower exclusion endpoints to a preceding bin.
-                // An exact channel value can round down on its float32 axis.
-                double start = first;
-                double end = last;
-                if (!banks[i].tof() && !banks[i].model->calculation_only) {
-                    const auto locate_edge = [&](auto next) {
-                        const auto included = *std::prev(next);
-                        const auto following = next == axis.end() ? included + banks[i].step : *next;
-                        return std::midpoint(included, following);
-                    };
-                    const auto after = std::upper_bound(axis.begin(), axis.end(), last);
-                    if (channel < after) {
-                        start = locate_edge(std::next(channel));
-                        end = locate_edge(after);
-                        // FullProf requires a nonempty coordinate interval even
-                        // when both edges select a single measured channel.
-                        if (start == end) {
-                            start = std::midpoint(*channel, end);
-                        }
-                    } else {
-                        start = end = axis.back() + 2. * banks[i].step;
-                        end += banks[i].step;
-                    }
-                } else if (channel != axis.end() && *channel == first && std::next(channel) != axis.end()) {
-                    start = std::midpoint(first, std::min(last, *std::next(channel)));
-                }
-                out << start << ' ' << end << '\n';
-            }
-        }
+        write_excluded_regions(out, banks[i], i + 1);
     }
     for (std::size_t i = 0; i < banks.size(); ++i) {
         write_neutron_lengths(out, banks[i].neutron_lengths, i + 1);
