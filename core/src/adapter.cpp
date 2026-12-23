@@ -17148,8 +17148,10 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         fill_crysta_sequential(runtime, cproject.sequential_fit);
         // A saved Parallel fits count above the fit's cores runs at them, as a saved Cores count above the machine's runs
         // at its cores (the owner, 2026-11-30). Only this fit's copy is clamped, against the cores the fit was started
-        // with (this thread's, set when Fit was asked for); the project keeps its count through every save.
-        if (const int budget = crysta::threading::thread_count_setting(); budget > 0)
+        // with (this thread's, set when Fit was asked for); the project keeps its count through every save. A thread
+        // count given alone is no core budget: the count decides the results, so crysta runs a wide batch in parts.
+        const int budget = cores_for_fitting() > 0 ? crysta::threading::thread_count_setting() : 0;
+        if (budget > 0)
             cproject.sequential_fit.parallel_fits = std::min(cproject.sequential_fit.parallel_fits.get(), budget);
         cproject.path = working_root;
         // An HDF5 series is read point by point through the HDF5 reader, in place of the folder listing, once its
