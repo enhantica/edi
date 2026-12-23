@@ -1343,7 +1343,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"atom-type-5-narrow-chosen", {"atomType.search", "type:120sn", "key:Return", "wait-settled",
                                                         "atomSite.typeSymbol.0", "wait:atomType.search", "wait-settled",
                                                         "reveal:atomType.isotopes", "wait-settled"}});
-        steps_.push_back({"atom-type-5-narrow-last", {"list-end:atomType.isotopes", "wait-settled", "atomType.isotope.124Sn", "wait-settled"}});
+        steps_.push_back({"atom-type-5-narrow-last", {"list-end:atomType.isotopes", "wait-settled", "reveal:atomType.isotope.124Sn",
+                                                      "wait-settled", "atomType.isotope.124Sn", "wait-settled"}});
         steps_.push_back({"atom-type-6-closed", {"choose:Cancel", "resize:1280x768"}});
     }
     // Create experiment with its files (edi ADR-0149): the empty dialog, each load menu under its button, the
@@ -1423,7 +1424,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"report-open-1-full", {"wait-report", "wait-settled"}});
         steps_.push_back({"report-open-2-again", {analysis, "wait-settled", "appBar.tab.report", "wait-report", "wait-settled"}});
         // Saved as HTML and PDF, then opened again unchanged: nothing is built or captured again.
-        steps_.push_back({"report-open-3-saved", {"sideBar.tab.tools", "expand:group.reportExport", "report.writesPdf", "wait-settled", "wait-report", "report.save", "wait-settled"}});
+        steps_.push_back({"report-open-3-saved", {"sideBar.tab.tools", "wait-settled", "expand:group.reportExport", "wait-settled", "report.writesPdf",
+                                                  "wait-settled", "wait-report", "report.save", "wait-settled"}});
         steps_.push_back({"report-open-4-again", {analysis, "wait-settled", "appBar.tab.report", "wait-report", "wait-settled"}});
     }
     // The empty states and the account table with no project, a displacement tensor that is not physical in red, and the
