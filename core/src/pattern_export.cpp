@@ -559,6 +559,16 @@ void overlay_point_starts(std::vector<Edit::ScanValue>& values, const Project& s
         if (const auto found = pending.find(each.unique_name); found != pending.end()) show_alone(each, found->second);
 }
 
+void show_template_alone(Project& shown) {
+    for (const NamedSlot& slot : named_slots(shown)) {
+        slot.parameter->start_value = std::nullopt;
+        if (const std::optional<double> su = slot.parameter->uncertainty.get(); su && std::isnan(*su))
+            slot.parameter->uncertainty = std::nullopt;
+    }
+    shown.fit_result.shown_fitted_names.clear();
+    shown.fit_result.shown_undefined_su_names.emplace();
+}
+
 void show_point_starts(Project& project, const std::string& point) {
     const std::map<std::string, double> pending = pending_starts_at(project, point);
     FitResultRecord& record = project.fit_result;

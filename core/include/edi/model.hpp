@@ -5555,6 +5555,9 @@ struct SeriesPointResult {
     std::map<std::string, double> engine_uncertainty;
     std::vector<std::string> engine_undetermined_columns;
     std::size_t rank_deficiency = 0;
+    // Those whose derivative is zero at every data point.
+    std::vector<std::string> zero_jacobian_columns;
+    std::vector<std::string> engine_zero_jacobian_columns;
 };
 
 struct FitResultBase {
@@ -5663,6 +5666,9 @@ struct FitResultBase {
     std::optional<std::size_t> rank_deficiency;
     std::vector<std::string> undetermined_columns;
     std::vector<std::string> engine_undetermined_columns;
+    // The free parameters whose derivative is zero at every data point, named the same two ways.
+    std::vector<std::string> zero_jacobian_columns;
+    std::vector<std::string> engine_zero_jacobian_columns;
     // A parametric series' points in their order; `values` and the rest are its last point's view, `n_free` the
     // series' own count.
     std::vector<SeriesPointResult> series_points;

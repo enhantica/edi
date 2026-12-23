@@ -6406,6 +6406,7 @@ NB_MODULE(_edi, m) {
         // s.u. they leave undetermined — as crysta's own Python result spells them.
         .def_ro("_rank_deficiency", &edi::FitResultBase::rank_deficiency)
         .def_ro("_undetermined_columns", &edi::FitResultBase::undetermined_columns)
+        .def_ro("_zero_jacobian_columns", &edi::FitResultBase::zero_jacobian_columns)
         // A parametric series' points: each one's own parameters, s.u., rank and undetermined parameters by
         // identity path, as crysta's `_series_points` gives them by label; empty for any other fit.
         .def_prop_ro("_series_points",
@@ -6418,6 +6419,7 @@ NB_MODULE(_edi, m) {
                              entry["uncertainty"] = point.uncertainty;
                              entry["undetermined_columns"] = point.undetermined_columns;
                              entry["rank_deficiency"] = point.rank_deficiency;
+                             entry["zero_jacobian_columns"] = point.zero_jacobian_columns;
                              points.append(entry);
                          }
                          return points;

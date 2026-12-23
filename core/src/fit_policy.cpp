@@ -282,10 +282,12 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
     result.uncertainty = translated(result.uncertainty, paths);
     result.start = translated(result.start, paths);
     result.undetermined_columns = translated(result.undetermined_columns, paths);
+    result.zero_jacobian_columns = translated(result.zero_jacobian_columns, paths);
     for (SeriesPointResult& point : result.series_points) {
         point.values = translated(point.values, paths);
         point.uncertainty = translated(point.uncertainty, paths);
         point.undetermined_columns = translated(point.undetermined_columns, paths);
+        point.zero_jacobian_columns = translated(point.zero_jacobian_columns, paths);
     }
     project.fit_result = measured.fit_result;
     for (const auto& target : project.experiments) {
@@ -859,6 +861,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             alone.uncertainty = translated(alone.uncertainty, one.paths);
             alone.start = translated(alone.start, one.paths);
             alone.undetermined_columns = translated(alone.undetermined_columns, one.paths);
+            alone.zero_jacobian_columns = translated(alone.zero_jacobian_columns, one.paths);
             project.fit_result = one.copy.fit_result;
             project.refresh_calculated_pattern(DueEstimates::Defer);  // no other experiment's background changes
             return alone;
@@ -890,11 +893,15 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         combined.rank_deficiency = combined.rank_deficiency && result.rank_deficiency
                                        ? std::optional<std::size_t>(*combined.rank_deficiency + *result.rank_deficiency)
                                        : std::nullopt;
-        for (const std::string& path : translated(result.undetermined_columns, one.paths)) {
-            combined.undetermined_columns.push_back(path);
-        }
-        for (const std::string& label : result.engine_undetermined_columns) {
-            combined.engine_undetermined_columns.push_back(fitted.name.value() + "." + label);
+        for (const auto& [paths, labels] :
+             {std::pair{&FitResultBase::undetermined_columns, &FitResultBase::engine_undetermined_columns},
+              std::pair{&FitResultBase::zero_jacobian_columns, &FitResultBase::engine_zero_jacobian_columns}}) {
+            for (const std::string& path : translated(result.*paths, one.paths)) {
+                (combined.*paths).push_back(path);
+            }
+            for (const std::string& label : result.*labels) {
+                (combined.*labels).push_back(fitted.name.value() + "." + label);
+            }
         }
         const FitResultRecord& own = one.copy.fit_result;
         const int own_dof = std::max(0, own.degrees_of_freedom);

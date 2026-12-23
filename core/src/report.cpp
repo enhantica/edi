@@ -573,7 +573,9 @@ std::string machine_report(const Project& /*project*/, const FitResultBase& outc
     // boundary-limited convergence from an interior optimum.
     report.unevaluable_trials = outcome.unevaluable_trials;
     report.terminal_unevaluable_trials = outcome.terminal_unevaluable_trials;
-    // The dropped directions and the parameters they leave undetermined, by engine label like `param.*`.
+    // The parameters with a zero derivative, the dropped directions and the parameters they leave undetermined, by
+    // engine label like `param.*`.
+    report.zero_jacobian_columns = outcome.engine_zero_jacobian_columns;
     report.rank_deficiency = outcome.rank_deficiency;
     report.undetermined_columns = outcome.engine_undetermined_columns;
     report.elapsed_ms = outcome.elapsed_ms;
@@ -588,7 +590,7 @@ std::string machine_report(const Project& /*project*/, const FitResultBase& outc
     std::vector<crysta::FitResultBase::SeriesPoint> points;
     for (const SeriesPointResult& point : outcome.series_points) {
         points.push_back({point.point, point.engine_values, point.engine_uncertainty, point.engine_undetermined_columns,
-                          point.rank_deficiency});
+                          point.rank_deficiency, point.engine_zero_jacobian_columns});
     }
     crysta::apply_series_points(report, std::move(points), outcome.n_free);
     for (const BankMetric& bank : outcome.banks) {

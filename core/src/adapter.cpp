@@ -14946,11 +14946,12 @@ void settle_scan_results(FitResultRecord& record, ScanRunResults& scan, const st
     record.correlations.assign(std::move(rows));
 }
 
-// The dropped directions and the parameters loading on them, by engine label for the record and by identity path for the
+// The dropped directions, the parameters loading on them and those with a zero derivative, by engine label for the record and by identity path for the
 // caller; a parametric series' points with theirs (one path per label, as the result's own labels map).
 void carry_rank(FitResultBase& outcome, const crysta::FitResultBase& result) {
     outcome.rank_deficiency = result.rank_deficiency;
     outcome.engine_undetermined_columns = result.undetermined_columns;
+    outcome.engine_zero_jacobian_columns = result.zero_jacobian_columns;
     std::map<std::string, std::string> path_of;
     for (const auto& [path, engine] : outcome.engine_labels) path_of.emplace(engine, path);
     const auto paths = [&path_of](const std::vector<std::string>& labels) {
@@ -14966,12 +14967,14 @@ void carry_rank(FitResultBase& outcome, const crysta::FitResultBase& result) {
         return out;
     };
     outcome.undetermined_columns = paths(result.undetermined_columns);
+    outcome.zero_jacobian_columns = paths(result.zero_jacobian_columns);
     outcome.series_points.clear();
     if (!result.series) return;
     for (const crysta::FitResultBase::SeriesPoint& point : result.series->points) {
         outcome.series_points.push_back({point.point, by_path(point.values), by_path(point.uncertainty),
                                          paths(point.undetermined_columns), point.values, point.uncertainty,
-                                         point.undetermined_columns, point.rank_deficiency});
+                                         point.undetermined_columns, point.rank_deficiency,
+                                         paths(point.zero_jacobian_columns), point.zero_jacobian_columns});
     }
 }
 
@@ -15223,14 +15226,18 @@ std::vector<FitParameterCorrelation> correlation_rows(const CorrelationTable& ta
     const std::vector<std::string>& names = *table.names;
     const std::vector<double>& values = *table.values;
     rows.reserve(values.size());
+    std::size_t at = 0;
     for (std::size_t i = 0; i + 1 < names.size(); ++i) {
-        for (std::size_t j = i + 1; j < names.size() && rows.size() < values.size(); ++j) {
+        for (std::size_t j = i + 1; j < names.size() && at < values.size(); ++j) {
+            const double value = values[at++];
+            // A parameter the fit left undetermined has no correlations: a single fit lists no row for one either.
+            if (std::isnan(value)) continue;
             FitParameterCorrelation& row = rows.emplace_back();
             row.id = std::to_string(rows.size());
             row.source_kind = std::string("deterministic");
             row.parameter_unique_name_i = names[i];
             row.parameter_unique_name_j = names[j];
-            row.correlation = values[rows.size() - 1];
+            row.correlation = value;
             row.file_path = file;
         }
     }

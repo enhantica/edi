@@ -8179,6 +8179,16 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "SeriesPointResult::zero_jacobian_columns",
+      "type": "std::vector<std::string>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "SeriesPointResult::engine_zero_jacobian_columns",
+      "type": "std::vector<std::string>",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "FitResultBase::values",
       "type": "std::map<std::string, double>",
       "not_storage": "a fit report"
@@ -8385,6 +8395,16 @@
     },
     {
       "member": "FitResultBase::engine_undetermined_columns",
+      "type": "std::vector<std::string>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::zero_jacobian_columns",
+      "type": "std::vector<std::string>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::engine_zero_jacobian_columns",
       "type": "std::vector<std::string>",
       "not_storage": "a fit report"
     },

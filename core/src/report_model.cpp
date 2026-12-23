@@ -1356,27 +1356,30 @@ std::vector<ReportEvolution> evolution_of(const Project& scan, const std::string
 
 ReportModel build_report(const Project& input, const ReportOptions& options) {
     // A scan's report is its template dataset's, fitted (ADR-0036 §3); one whose datasets or results cannot be read
-    // reports the template as it is.
+    // reports the template's values. Both start from one copy without the last fit's marks: which dataset that fit was
+    // of is not known here.
     const bool scan_mode = fits_a_scan(input);
     // A series whose outside file is no longer the recorded one is not found, as every other read of it (ADR-0069):
     // the template as it is would show the replaced data's fit.
     require_recorded_series_file(input);
+    std::optional<Project> shown;
     std::optional<ScanTemplate> scan;
     if (scan_mode) {
+        shown.emplace(input);
+        show_template_alone(*shown);
         try {
-            scan = scan_template_of(input);
-        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — the template as it is, below
+            scan = scan_template_of(*shown);
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — the template's values, below
         }
-    }
-    // Calculated where it stays: a project's computed state does not survive a copy or a move.
-    if (scan) {
-        apply_relations(scan->project);
+        // Calculated where it stays: a project's computed state does not survive a copy or a move.
+        Project& dataset = scan ? scan->project : *shown;
+        apply_relations(dataset);
         try {
-            scan->project.calculate();
+            dataset.calculate();
         } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — a refused calculation leaves the pattern not current
         }
     }
-    const Project& project = scan ? scan->project : input;
+    const Project& project = scan ? scan->project : shown ? *shown : input;
     // A report and its CIF round by the IUCr rule whatever the project's own setting (the owner, 2026-10-24).
     const std::string rule = kReportSuRule;
     ReportModel model;

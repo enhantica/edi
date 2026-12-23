@@ -101,6 +101,10 @@ std::vector<Edit::ScanValue> scan_point_values(const Project& scan, const ScanDa
                                                const std::vector<std::string>& row, const SeriesPointCheck& own,
                                                bool pending_starts = true);
 
+/// The scan's template shown for a dataset with no stored result to read: its values stay, without the Start, the
+/// undetermined s.u. or the marks of the last fit, which may have been of another dataset.
+void show_template_alone(Project& shown);
+
 /// The patterns of a scan's datasets, each recalculated from the parameters its fit stored; a dataset without a result
 /// is calculated with the template's, as the app shows it. Holds its own copy of the project, so it may be used on
 /// another thread than the project's. Reads the results from a copy it takes when made, so a fit, Reset or Undo
