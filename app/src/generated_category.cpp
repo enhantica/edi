@@ -139,6 +139,15 @@ void hide_unshared_positions(edi::TextCategory& category) {
     }
 }
 
+// A file spells some names as CIF does (`name_H-M_alt`, `IT_number`), so the item is found by its `.edi` name,
+// compared as CIF compares names, and the dictionary's uid is used from there; the name is kept as written.
+// A mode CIF's ISODISTORT names are whole tags (`_iso_magneticmodenorm_ID`), found as written.
+std::string item_uid(const std::string& id, const std::string& name) {
+    const crysta::DictionaryItem* item = crysta::find_dictionary_item_by_edi_name(std::string("_").append(id).append(".").append(name));
+    if (item == nullptr && name.starts_with('_')) item = crysta::find_dictionary_item_by_edi_name(name);
+    return item != nullptr ? item->uid : std::string(id).append(".").append(name);
+}
+
 }  // namespace
 
 void GeneratedCategory::read() {
@@ -219,12 +228,7 @@ void GeneratedCategory::read() {
     kinds_.clear();
     options_.clear();
     for (const std::string& name : category.names) {
-        // A file spells some names as CIF does (`name_H-M_alt`, `IT_number`), so the item is found by its `.edi` name,
-        // compared as CIF compares names, and the dictionary's uid is used from there; the name is kept as written.
-        // A mode CIF's ISODISTORT names are whole tags (`_iso_magneticmodenorm_ID`), found as written.
-        const crysta::DictionaryItem* item = crysta::find_dictionary_item_by_edi_name(std::string("_").append(id).append(".").append(name));
-        if (item == nullptr && name.starts_with('_')) item = crysta::find_dictionary_item_by_edi_name(name);
-        const std::string uid = item != nullptr ? item->uid : std::string(id).append(".").append(name);
+        const std::string uid = item_uid(id, name);
         const bool known = edi::has_item(uid);
         names_.append(QString::fromStdString(name));
         uids_.append(QString::fromStdString(uid));
