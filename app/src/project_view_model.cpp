@@ -49,6 +49,8 @@
 #include <QFileInfo>
 #include <QSettings>
 #include <atomic>
+#include <bit>
+#include <functional>
 #include <mutex>
 #include <QUrl>
 #include <limits>
@@ -15263,7 +15265,7 @@ struct ProjectViewModel::FitJudgement {
     QStringList messages;
 };
 
-ProjectViewModel::FitJudgement ProjectViewModel::judgeFit() {
+ProjectViewModel::FitJudgement ProjectViewModel::judgeFit(const std::set<std::string>& varied) {
     FitJudgement judged;
     auto& [warnings, messages] = judged;
     const auto item_of = [this](const std::string& path) -> const ParameterItem* {
@@ -15292,7 +15294,7 @@ ProjectViewModel::FitJudgement ProjectViewModel::judgeFit() {
         // experiment and phase besides its terms (`bank:` and `phase:` ride with the paths), so one with no term to
         // mark (a cell moved the width, crysta cannot evaluate it, no shown parameter stands for a path) is still
         // said, in words, where it belongs.
-        for (const std::string& width : edi::fit_width_check(*project_)) {
+        for (const std::string& width : edi::fit_width_check(*project_, varied)) {
             if (width.starts_with("check_unavailable:width:")) {
                 messages.append(tr("After the fit, %1: the peak widths could not be checked.")
                                     .arg(QString::fromStdString(width.substr(width.rfind(':') + 1))));
@@ -15340,6 +15342,23 @@ ProjectViewModel::FitJudgement ProjectViewModel::judgeFit() {
     return judged;
 }
 
+// The values and data `shown` is judged on, told without copying either: one number over the parameters' values, and the
+// identity every write to an experiment's data renews.
+void ProjectViewModel::markFitShown(FitMarksOf& shown) const {
+    std::uint64_t digest = 14695981039346656037ULL;
+    const auto mix = [&digest](std::uint64_t word) { digest = (digest ^ word) * 1099511628211ULL ^ (digest >> 32U); };
+    const auto take = [&mix](auto& part) {
+        mix(std::hash<std::string>{}(std::string(part.name.value())));
+        for (const edi::Parameter* parameter : part.parameters()) mix(std::bit_cast<std::uint64_t>(parameter->value.get()));
+    };
+    for (const auto& structure : project_->structures) take(*structure);
+    for (const auto& experiment : project_->experiments) {
+        take(*experiment);
+        shown.data.push_back(experiment->data ? experiment->data->written.value() : 0);
+    }
+    shown.values = digest;
+}
+
 // Which held result the page shows: the project's, or in a scan the shown point's.
 ProjectViewModel::FitMarksOf ProjectViewModel::shownFit() const {
     if (!scan_ || scan_session_ == nullptr) {
@@ -15364,34 +15383,63 @@ ProjectViewModel::FitMarksOf ProjectViewModel::shownFit() const {
     return shown;
 }
 
+// What the shown result's own fit varied, by unique name: the held record's, or in a scan the point's row, which has a
+// column for each. The Free boxes are the next fit's.
+std::set<std::string> ProjectViewModel::shownFitVaried() {
+    if (!scan_ || scan_session_ == nullptr) return edi::varied_by_fit(*project_);
+    const int dataset = projected_dataset_ >= 0 ? projected_dataset_ : templateIndex();
+    const auto& files = scan_session_->datasets().files;
+    if (dataset < 0 || std::cmp_greater_equal(dataset, files.size())) return {};
+    const std::string& file = files[static_cast<std::size_t>(dataset)];
+    if (scan_session_->run().last_single && scan_session_->run().single_file == file) {
+        edi::Project& fitted = scan_template_ ? *scan_template_ : *project_;
+        return edi::varied_by_fit(fitted);
+    }
+    std::set<std::string> columns;
+    for (const edi::ScanParameterColumns& parameter : scan_session_->index().parameters) columns.insert(parameter.name);
+    std::set<std::string> varied;
+    for (const edi::NamedSlot& slot : edi::named_slots(*project_))
+        if (columns.contains(edi::scan_results_column(slot.unique_name))) varied.insert(slot.unique_name);
+    if (scan_session_->datasets().joint()) {
+        try {
+            for (const auto& [name, value] : edi::series_point_values(*project_, file, scan_session_->pointCheck(*project_, dataset)))
+                varied.insert(name);
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — the view says why its rows cannot be read
+        }
+    }
+    return varied;
+}
+
 void ProjectViewModel::syncFitMarks(FitMarks why) {
     const bool ended = why == FitMarks::Ended || why == FitMarks::Refused;
     // A running fit keeps the marks of the result before it, and a point is judged once its data stand with its values.
     if (!ended && (applying_view_ || (fit_ != nullptr && fit_->running()))) return;
     if (why == FitMarks::Calculated && !fit_marks_due_) return;
     FitMarksOf shown = shownFit();
-    // The marks and lines hold for the values and data they were judged on, whatever changed them.
-    if (shown.held || why == FitMarks::Refused || !fit_messages_.isEmpty()) shown.inputs = edi::work_stamps(*project_).experiment_inputs;
-    if (why == FitMarks::Changed && shown == fit_marks_of_) return;
+    // The marks and lines hold for the values and data they were judged on, whatever changed them. The settings of the
+    // next fit, the Free boxes among them, are no part of that.
+    if (shown.held || why == FitMarks::Refused || !fit_messages_.isEmpty()) markFitShown(shown);
+    if ((why == FitMarks::Changed || why == FitMarks::Adopted) && shown == fit_marks_of_) return;
     FitJudgement judged;
     bool due = false;
     const bool refused = why == FitMarks::Refused || (why == FitMarks::Adopted && fit_marks_refused_);
     if (refused) {
         try {
-            const std::vector<std::string> widths = edi::fit_width_check(*project_);
+            if (why == FitMarks::Refused) fit_marks_varied_ = edi::free_parameters(*project_);
+            const std::vector<std::string> widths = edi::fit_width_check(*project_, fit_marks_varied_);
             if (std::ranges::none_of(widths, [](const std::string& width) { return width.starts_with("width"); }))
                 return syncFitMarks(FitMarks::Changed);  // refused for another reason: the marks are the shown result's
         } catch (const std::exception&) {
             return syncFitMarks(FitMarks::Changed);  // the refusal itself says what is wrong
         }
-        judged = judgeFit();
+        judged = judgeFit(fit_marks_varied_);
     } else if (ended || shown.held) {
         // The judgement reads where the reflections are, so a result shown before its calculation waits for it.
         due = !ended && why != FitMarks::Calculated &&
               std::ranges::any_of(project_->experiments, [](const auto& experiment) {
                   return experiment->data && !experiment->calculation_only && !experiment->computed_current();
               });
-        if (!due) judged = judgeFit();
+        if (!due) judged = judgeFit(shownFitVaried());
     }
     fit_marks_of_ = std::move(shown);
     fit_marks_due_ = due;

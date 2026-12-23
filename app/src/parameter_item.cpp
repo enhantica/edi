@@ -636,7 +636,8 @@ QString parameter_short_name(const edi::Parameter& parameter) {
 }
 
 bool ParameterItem::suUndefined() const {
-    if (own_ != nullptr || parameter_ == nullptr || !isFree()) return false;
+    // The fit's record says it, whatever is free for the next one.
+    if (own_ != nullptr || parameter_ == nullptr) return false;
     const std::optional<double> su = parameter_->uncertainty.get();
     if (su.has_value() && std::isnan(*su)) return true;
     if (su.has_value()) return false;

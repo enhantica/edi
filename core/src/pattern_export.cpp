@@ -319,10 +319,8 @@ std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const Scan
     // Every parameter at the template's state, then the results row's value and uncertainty over it. The row was
     // checked as it was read: a cell that does not convert now refuses, never falling back to the template's value.
     std::vector<Edit::ScanValue> values;
-    std::set<std::string> free;  // the parameters the fit refined: a `nan` s.u. of one of them is undefined
     for (const NamedSlot& slot : named_slots(const_cast<Project&>(scan))) {
         values.push_back({slot.unique_name, slot.parameter->value.get(), slot.parameter->uncertainty.get(), std::nullopt});
-        if (slot.parameter->free.get()) free.insert(slot.unique_name);
     }
     if (row.empty()) return values;
     std::map<std::string, const ScanParameterColumns*> columns;
@@ -365,15 +363,9 @@ std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const Scan
         }
         if (start_known) value.start = started;
         value.value = number;
-        // "nan": the fit gave this parameter no s.u.; a free one's is undefined (NaN, as a single fit leaves it, so
-        // the table marks it), a fixed one has none.
-        if (uncertainty_cell == "nan") {
-            value.uncertainty = free.contains(value.unique_name)
-                                    ? std::optional<double>(std::numeric_limits<double>::quiet_NaN())
-                                    : std::nullopt;
-        } else {
-            value.uncertainty = uncertainty;
-        }
+        // The row has a cell for each parameter its fit varied, whatever is free now. "nan": that one's s.u. is
+        // undefined (NaN, as a single fit leaves it, so the table marks it).
+        value.uncertainty = uncertainty_cell == "nan" ? std::numeric_limits<double>::quiet_NaN() : uncertainty;
     }
     return values;
 }

@@ -1727,17 +1727,21 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         int dataset = -1;  // a scan's shown point
         double seconds = 0.0, reduced_chi_square = 0.0;
         int iterations = 0;
-        std::vector<std::string> inputs = {};  // each experiment's calculation inputs, its data's positions included
+        std::uint64_t values = 0;  // of every parameter's value and each structure's and experiment's name
+        std::vector<std::uint64_t> data = {};  // the write identity each experiment's data already has
         bool operator==(const FitMarksOf&) const = default;
     };
     struct FitJudgement;
     void syncFitMarks(FitMarks why);
     FitMarksOf shownFit() const;
-    FitJudgement judgeFit();
+    void markFitShown(FitMarksOf& shown) const;
+    FitJudgement judgeFit(const std::set<std::string>& varied);
+    std::set<std::string> shownFitVaried();
     QStringList fit_messages_;
     FitMarksOf fit_marks_of_;
     bool fit_marks_due_ = false;      // waiting for the calculation that places the reflections
     bool fit_marks_refused_ = false;  // they are a refused fit's
+    std::set<std::string> fit_marks_varied_;  // what that refused fit varied
     QMap<QString, QString> text_refusals_;
     void keepTextRefusal(const QString& file, const QString& refusal);
     QString applyTextRefusal(const QString& file, const QString& text, const QString& shown);

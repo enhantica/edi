@@ -1181,10 +1181,19 @@ void with_plain_widths(const Project& project, std::optional<Project>& plain) {
 // `every` judges every parameter in scope as moved (a finished fit, judged on its result alone: the owner,
 // 2026-12-18); `widths_only` leaves the per-parameter checks to the caller and judges the widths over the fitted range,
 // every failing bank and phase named (`first_only` off), where a stage stops at the first.
-std::vector<std::string> physical_failures(Project& accepted, Project& candidate, bool every, bool widths_only, bool first_only) {
+// `varied` names what the judged fit varied; without it, what is free.
+std::vector<std::string> physical_failures(Project& accepted, Project& candidate, bool every, bool widths_only, bool first_only,
+                                           const std::set<std::string>* varied = nullptr) {
     const auto before = values_of(accepted);
     const auto experiments = fitted_experiments(candidate);
     const auto entries = parameter_entries(candidate);
+    std::set<const Parameter*> varied_here;
+    if (varied != nullptr)
+        for (const NamedSlot& slot : named_slots(candidate))
+            if (varied->contains(slot.unique_name)) varied_here.insert(slot.parameter);
+    const auto was_varied = [&](const Parameter& parameter) {
+        return varied != nullptr ? varied_here.contains(&parameter) : parameter.free.get();
+    };
     std::set<std::string> changed_cells, changed_profiles, changed_tensors, changed_extinction;
     std::map<std::string, std::vector<MovedWidth>> moved_widths;  // by bank
     // By bank: whose Lorentzian terms are not 0 or were fitted, "" the bank's own.
@@ -1221,7 +1230,7 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
             if (moved) changed_tensors.insert(prefix);
         }
         const SpecialReflection* const special = special_reflection_of(experiments, entry);
-        if (entry.name.starts_with("broad_lorentz") && (value != 0 || entry.parameter->free)) {
+        if (entry.name.starts_with("broad_lorentz") && (value != 0 || was_varied(*entry.parameter))) {
             if (special != nullptr)
                 special_lorentzian[entry.block_name].emplace(datablock_key(special->structure_id.value(), "structure"), orbit_of(*special));
             else
@@ -1229,7 +1238,7 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
                     entry.category.starts_with(edi::microstructure::kCategory) ? datablock_key(entry.row_label, "structure") : std::string());
         }
         // A width term that was fitted is judged where it ended, its start included.
-        const bool fitted_width = entry.parameter->free && (entry.name.starts_with("broad_gauss") || entry.name.starts_with("broad_lorentz"));
+        const bool fitted_width = was_varied(*entry.parameter) && (entry.name.starts_with("broad_gauss") || entry.name.starts_with("broad_lorentz"));
         if (!moved && !fitted_width) continue;
         // A value that is not a number is the caller's finding when only the widths are judged here: the scan of the
         // banks still runs.
@@ -1944,7 +1953,9 @@ struct SequenceAdoption {
     // The start one Undo returns to is the live value, whichever stage's fit the published result came from; a
     // parameter the sequence left as it was carries no start.
     static void start_from(Parameter& fitted, const Parameter& was) {
-        if (fitted.value.get() != was.value.get() || fitted.uncertainty.get() != was.uncertainty.get()) {
+        // An unknown uncertainty of a constrained one is recorded either way: without a row it had none.
+        const bool unknown = was.dependence == Dependence::Constrained && !was.uncertainty.get().has_value();
+        if (unknown || fitted.value.get() != was.value.get() || fitted.uncertainty.get() != was.uncertainty.get()) {
             fitted.start_value = was.value.get();
             fitted.start_uncertainty = was.uncertainty.get();
         } else {
@@ -4000,7 +4011,72 @@ std::pair<const char*, const char*> suggested_action(const FitSequenceReport& re
 
 }  // namespace
 
-std::vector<std::string> fit_width_check(Project& fitted) { return physical_failures(fitted, fitted, true, true, false); }
+std::set<std::string> free_parameters(Project& project) {
+    std::set<std::string> names;
+    for (const NamedSlot& slot : named_slots(project))
+        if (slot.parameter->free.get()) names.insert(slot.unique_name);
+    return names;
+}
+
+std::set<std::string> varied_by_fit(Project& fitted) {
+    std::set<std::string> names;
+    if (!fitted.fit_result.held()) return names;
+    for (const auto& pair : fitted.fit_result.correlations) {
+        names.insert(pair->parameter_unique_name_i.value());
+        names.insert(pair->parameter_unique_name_j.value());
+    }
+    // A pair needs two determined parameters, so the rest are told by their start rows. The fit also gives a row to a
+    // fixed value whose earlier uncertainty it cleared: that one has a start uncertainty and none now.
+    std::set<const Parameter*> sure;
+    std::vector<NamedSlot> cleared;
+    for (const NamedSlot& slot : named_slots(fitted)) {
+        const Parameter& parameter = *slot.parameter;
+        if (names.contains(slot.unique_name)) {
+            sure.insert(&parameter);
+        } else if (parameter.dependence == Dependence::Independent && parameter.start_value.get().has_value()) {
+            const auto stated = [](const std::optional<double>& su) { return su.has_value() && *su != 0.0; };
+            if (stated(parameter.start_uncertainty.get()) && parameter.uncertainty.get() == std::optional<double>(0.0))
+                cleared.push_back(slot);
+            else
+                sure.insert(&parameter);
+        }
+    }
+    // One value, one column: a shared group counts once and is varied whole.
+    const auto group_of = [&fitted](const Parameter* parameter) {
+        auto& member = const_cast<Parameter&>(*parameter);
+        return parametric_shared(fitted, member) ? shared_group(fitted, member) : std::vector<Parameter*>{&member};
+    };
+    std::set<const Parameter*> varied;
+    int columns = 0;
+    const auto add = [&](const Parameter* parameter) {
+        if (varied.contains(parameter)) return;
+        ++columns;
+        for (const Parameter* member : group_of(parameter)) varied.insert(member);
+        varied.insert(parameter);
+    };
+    for (const Parameter* parameter : sure) add(parameter);
+    // A file keeps no uncertainty on a value fixed since the fit, so a fitted one can look cleared: the record's count
+    // of columns says whether any is missing. A Pawley fit's count holds its intensities, which are not named here.
+    const bool counted = std::ranges::all_of(fitted.experiments, [](const auto& bank) { return bank->extracted_intensities.empty(); });
+    if (const int missing = fitted.fit_result.n_free_parameters - columns; counted && missing > 0) {
+        std::erase_if(cleared, [&](const NamedSlot& slot) { return varied.contains(slot.parameter); });
+        // More of them than are missing: only a fitted one can have left its start.
+        if (std::cmp_greater(cleared.size(), missing))
+            std::erase_if(cleared, [](const NamedSlot& slot) { return slot.parameter->value.get() == *slot.parameter->start_value.get(); });
+        for (const NamedSlot& slot : cleared) add(slot.parameter);
+    }
+    for (const NamedSlot& slot : named_slots(fitted))
+        if (varied.contains(slot.parameter)) names.insert(slot.unique_name);
+    return names;
+}
+
+std::vector<std::string> fit_width_check(Project& fitted, const std::set<std::string>& varied) {
+    return physical_failures(fitted, fitted, true, true, false, &varied);
+}
+
+std::vector<std::string> fit_width_check(Project& fitted) {
+    return fit_width_check(fitted, fitted.fit_result.held() ? varied_by_fit(fitted) : free_parameters(fitted));
+}
 
 std::vector<std::string> fit_value_failures(Project& fitted) {
     std::vector<std::string> failures;

@@ -1520,7 +1520,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options, con
         const auto& undefined = project.fit_result.undefined_su;
         const std::string engine_name = row.entry.empty() ? row.name : row.entry + "." + row.name;
         if ((row.su && std::isnan(*row.su)) ||
-            (row.free && !row.su && std::find(undefined.begin(), undefined.end(), engine_name) != undefined.end())) {
+            (parameter.dependence == Dependence::Independent && !row.su && std::find(undefined.begin(), undefined.end(), engine_name) != undefined.end())) {
             row.su_cell = std::string(kUndefinedSu);
         }
     }

@@ -300,7 +300,15 @@ bool fit_sequence_nothing_else(const FitSequenceReport& report);
 /// width crysta cannot evaluate or that neither family explains; or `check_unavailable:width:<experiment>` when the
 /// experiment's reflections or data leave nothing to judge. The experiment and the phase ride on every finding, so a
 /// reader loses neither when no path maps to a parameter it shows.
+/// Which terms were fitted is the held fit's record (`varied_by_fit`), never the Free boxes, which are the next fit's;
+/// without a held fit, what is free. The second form takes the names from the caller, as a scan point's row gives them.
 std::vector<std::string> fit_width_check(Project& fitted);
+std::vector<std::string> fit_width_check(Project& fitted, const std::set<std::string>& varied);
+/// The unique names of the parameters the held fit varied, from what it left and a save keeps: its correlations and the
+/// start rows. Empty without a held fit.
+std::set<std::string> varied_by_fit(Project& fitted);
+/// The unique names that are free now: what a fit starting now varies.
+std::set<std::string> free_parameters(Project& project);
 /// The values of a finished fit that are not physical, each as `<kind>:<path>`: `scale` zero or negative, `adp_iso`
 /// negative, `occupancy` outside 0 to 1, an isotropic `extinction` negative, or `non_finite`; every one in scope,
 /// in the parameters' order, so the app marks each value red and says why (the owner, 2026-12-18).
