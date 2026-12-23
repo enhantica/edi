@@ -1277,6 +1277,22 @@ void append_fitted_rows(std::ostringstream& out, const FittedRows& table) {
     }
 }
 
+// What the columns say, then the notes on undefined and flagged uncertainties.
+void append_table_notes(std::ostringstream& out, const FittedRows& table) {
+    for (const auto& [term, meaning] : fitted_columns()) {
+        out << "  ";
+        append_padded(out, "- " + term, 10);
+        out << meaning << '\n';
+    }
+    if (table.any_undefined) {
+        out << "  - " << kUndefinedSu << ' ' << kUndefinedSuNote << '\n';
+    }
+    if (!table.flagged.empty()) {
+        out << "  - !       a poorly determined or strongly correlated parameter:\n";
+        for (const std::string& line : table.flagged) out << "      " << line << '\n';
+    }
+}
+
 }  // namespace
 
 std::string parameter_table(const FitResultBase& outcome, const Project* project) {
@@ -1295,18 +1311,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     const FittedRows table = fitted_rows(outcome, lookup);
     append_fitted_rows(out, table);
     out << '\n';
-    for (const auto& [term, meaning] : fitted_columns()) {
-        out << "  ";
-        append_padded(out, "- " + term, 10);
-        out << meaning << '\n';
-    }
-    if (table.any_undefined) {
-        out << "  - " << kUndefinedSu << ' ' << kUndefinedSuNote << '\n';
-    }
-    if (!table.flagged.empty()) {
-        out << "  - !       a poorly determined or strongly correlated parameter:\n";
-        for (const std::string& line : table.flagged) out << "      " << line << '\n';
-    }
+    append_table_notes(out, table);
     return out.str();
 }
 
