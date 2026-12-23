@@ -108,7 +108,9 @@ def trial_histories(tmp_path_factory):
 def test_open_trial_refuses_description_edit_and_preserves_history(trial_histories, trial):
     opening, accepted, undone, bottom, redone = trial_histories[trial]
     assert opening['outcome'], 'The trial starts from the state of a real accepted fit'
-    assert undone and undone[0] == opening, 'The first Undo reaches the fit before the trial'
+    assert undone and undone[0] == (opening | {'redo': True}), (
+        'Undo reaches the accepted fit and makes the ordinary description edit redoable'
+    )
     assert redone and redone[-1] == accepted, (
         'Redo returns to the state created by the ordinary edit after Stop'
     )
