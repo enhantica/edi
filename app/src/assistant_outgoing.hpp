@@ -237,6 +237,25 @@ inline QJsonValue field_value(const QJsonValue& value,const Field& field,quint64
     }
     throw std::invalid_argument("Outgoing type is unavailable");
 }
+inline const char* result_code_name(const QJsonObject& source) {
+    // This closed mapping is the sole Result code owner in both passes.
+    // Counting a fixed code field as well would charge a duplicate that
+    // QJsonObject overwrites, invalidating actual response byte identity.
+    const auto status=source.value("status");const char* code=nullptr;
+    if(status=="refused" || status=="unavailable" || status=="error")code=result_code(status=="refused"?ResultCode::Refused:ResultCode::Unavailable).data();
+    else if(status=="cancelled" || status=="interrupted" || status=="superseded")code=result_code(ResultCode::Cancelled).data();
+    else if(status=="unconfirmed" || status=="applied_unconfirmed" || source.value("uncertain").toBool())code=result_code(ResultCode::Uncertain).data();
+    if(source.value("code")=="resource_exhausted" || source.value("code")=="input_capacity")code=result_code(ResultCode::ResourceExhausted).data();
+    else if(source.value("code")=="source_changed")code=result_code(ResultCode::InputChanged).data();
+    else if(source.value("code")=="policy_mismatch")code=result_code(ResultCode::PolicyMismatch).data();
+    else if(!source.value("uncertain").toBool() && (status=="refused" || status=="unavailable" || status=="busy")) {
+        // Only app-owned closed first-gate codes survive. Unknown source
+        // messages/codes keep the original generic status projection.
+        for(std::size_t i=static_cast<std::size_t>(ResultCode::RequestStale);i<result_codes.size();++i)
+            if(source.value("code")==QLatin1StringView(result_codes[i].data(),static_cast<qsizetype>(result_codes[i].size()))) {code=result_codes[i].data();break;}
+    }
+    return code;
+}
 inline QJsonValue walk(const QJsonValue& value,Role role,quint64& size,bool materialize) {
     if(!value.isObject())throw std::invalid_argument("Outgoing native object is unavailable");
     const auto source=value.toObject();
@@ -286,22 +305,7 @@ inline QJsonValue walk(const QJsonValue& value,Role role,quint64& size,bool mate
         if(materialize)result.insert(QLatin1StringView(field.name),projected);
     }
     if(role==Role::Result) {
-        // This closed mapping is the sole Result code owner in both passes.
-        // Counting a fixed code field as well would charge a duplicate that
-        // QJsonObject overwrites, invalidating actual response byte identity.
-        const auto status=source.value("status");const char* code=nullptr;
-        if(status=="refused" || status=="unavailable" || status=="error")code=result_code(status=="refused"?ResultCode::Refused:ResultCode::Unavailable).data();
-        else if(status=="cancelled" || status=="interrupted" || status=="superseded")code=result_code(ResultCode::Cancelled).data();
-        else if(status=="unconfirmed" || status=="applied_unconfirmed" || source.value("uncertain").toBool())code=result_code(ResultCode::Uncertain).data();
-        if(source.value("code")=="resource_exhausted" || source.value("code")=="input_capacity")code=result_code(ResultCode::ResourceExhausted).data();
-        else if(source.value("code")=="source_changed")code=result_code(ResultCode::InputChanged).data();
-        else if(source.value("code")=="policy_mismatch")code=result_code(ResultCode::PolicyMismatch).data();
-        else if(!source.value("uncertain").toBool() && (status=="refused" || status=="unavailable" || status=="busy")) {
-            // Only app-owned closed first-gate codes survive. Unknown source
-            // messages/codes keep the original generic status projection.
-            for(std::size_t i=static_cast<std::size_t>(ResultCode::RequestStale);i<result_codes.size();++i)
-                if(source.value("code")==QLatin1StringView(result_codes[i].data(),static_cast<qsizetype>(result_codes[i].size()))) {code=result_codes[i].data();break;}
-        }
+        const char* code=result_code_name(source);
         if(code) {if(comma)add(size,1);add(size,sizeof("\"code\":")-1+std::char_traits<char>::length(code)+2);if(materialize)result.insert("code",QLatin1StringView(code));}
     }
     return materialize?QJsonValue(result):QJsonValue();
