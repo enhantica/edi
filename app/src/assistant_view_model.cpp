@@ -3373,6 +3373,21 @@ struct AssistantViewModel::State {
         session_metadata[request.target]=thread;
         resume_selected_session(request.target);
     }
+    void session_archive_confirmed(const SessionRequest& request,const Object& result,
+        const QPointer<AssistantViewModel>& receiver,const QPointer<AssistantProvider>& transport) {
+        if(!result.isEmpty())throw std::runtime_error("The runtime archive acknowledgment was unexpected");
+        // This is the correlated acknowledgment for the exact original ID,
+        // never disappearance from a page or another thread's notification.
+        if(!settle_archived_session(request.target))return;
+        sessions_loading=false;
+        const auto proof=file_projection();const auto operation=session_operation;
+        publish_sessions();
+        // The acknowledged target alone is known here. Ordinary runtime
+        // pagination discovers the actual archived subtree; do not guess
+        // unrelated removals or require a local descendant walk.
+        if(receiver && receiver->state_.get()==this && proof.input_current() && operation==session_operation &&
+            transport && agent.get()==transport && transport->outputGeneration()==request.transport)owner.refreshSessions();
+    }
     void session_response(const QString& rpc,const QString& method,const Object& reply) noexcept {
         auto it=session_requests.find(rpc);if(it==session_requests.end())return;
         if(account_confirmation_pending && it->kind!="name" && it->kind!="history" && it->kind!="archive") {
@@ -3400,21 +3415,7 @@ struct AssistantViewModel::State {
                 return;
             }
             if(request.kind=="select-read" && method=="thread/read") {session_select_read(request,result);return;}
-            if(request.kind=="archive" && method=="thread/archive") {
-                if(!result.isEmpty())throw std::runtime_error("The runtime archive acknowledgment was unexpected");
-                // This is the correlated acknowledgment for the exact original ID,
-                // never disappearance from a page or another thread's notification.
-                if(!settle_archived_session(request.target))return;
-                sessions_loading=false;
-                const auto proof=file_projection();const auto operation=session_operation;
-                publish_sessions();
-                // The acknowledged target alone is known here. Ordinary runtime
-                // pagination discovers the actual archived subtree; do not guess
-                // unrelated removals or require a local descendant walk.
-                if(receiver && receiver->state_.get()==this && proof.input_current() && operation==session_operation &&
-                    transport && agent.get()==transport && transport->outputGeneration()==request.transport)owner.refreshSessions();
-                return;
-            }
+            if(request.kind=="archive" && method=="thread/archive") {session_archive_confirmed(request,result,receiver,transport);return;}
         }catch(const std::exception& error) {
             if(receiver && receiver->state_.get()==this && request.operation==session_operation && request.kind=="select-read")session_preparation_observation["failure_class"]="std_exception";
             if(!current()) {
