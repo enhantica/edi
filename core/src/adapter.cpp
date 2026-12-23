@@ -16052,6 +16052,21 @@ crysta::Project scan_engine_project(Project& project, BuiltExperiments& built) {
     }
     return build_crysta_project(project.structure(), project.experiment());
 }
+
+// Gives the engine the points of a scan it does not list from the folder itself.
+void give_scan_points(const Project& project, crysta::Project& engine, const CancelCallback& should_cancel) {
+    // An HDF5 series is read point by point through the HDF5 reader, in place of the folder listing, once its
+    // file outside the project is proven the one the project recorded.
+    if (hdf5_series_experiment(project) != nullptr) {
+        require_recorded_series_file(project);
+        engine.scan_points = hdf5_series_points(project);
+    }
+    // A linked scan read on demand fetches each file as the fit reaches it.
+    if (project.linked_scan_demand) engine.scan_points = demand_scan_points(project, should_cancel);
+    else if (hdf5_series_experiment(project) == nullptr) {
+        if (const auto given = respelled_scan_points(project)) engine.scan_points = given;
+    }
+}
 }  // namespace
 
 FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
@@ -16124,17 +16139,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         if (const int budget = crysta::threading::thread_count_setting(); budget > 0)
             cproject.sequential_fit.parallel_fits = std::min(cproject.sequential_fit.parallel_fits.get(), budget);
         cproject.path = working_root;
-        // An HDF5 series is read point by point through the HDF5 reader, in place of the folder listing, once its
-        // file outside the project is proven the one the project recorded.
-        if (hdf5_series_experiment(*this) != nullptr) {
-            require_recorded_series_file(*this);
-            cproject.scan_points = hdf5_series_points(*this);
-        }
-        // A linked scan read on demand fetches each file as the fit reaches it.
-        if (linked_scan_demand) cproject.scan_points = demand_scan_points(*this, should_cancel);
-        else if (hdf5_series_experiment(*this) == nullptr) {
-            if (const auto given = respelled_scan_points(*this)) cproject.scan_points = given;
-        }
+        give_scan_points(*this, cproject, should_cancel);
 
         // The scan's own preamble and per-file completion events. The walk mirrors
         // crysta's (the helpers above) and the resume rows come from results.csv, read ONCE, for
