@@ -951,6 +951,31 @@ StrainLines strain_lines(const Bank& bank, const Structure& structure, const Sam
     return out;
 }
 
+void write_tof_widths(std::ostream& out, Codes& codes, const Bank& bank, const SizeModelLines& size,
+                      const auto& peak_field, const auto& term) {
+    const auto& peak = bank.model->peak;
+    // FullProf adds the isotropic size and strain columns to the width rows (fp2k 8.50), so the rows carry the
+    // instrument terms alone. Beside a resolution file the instrument terms are the file's, and the pcr's are their
+    // corrections.
+    const bool file = bank.res != 0;
+    const auto instrument = [&](const OptionalParameter& correction, const Parameter& own, const char* column) {
+        if (!file) return peak_field(own);
+        if (peak.resolution_kind == "table") return peak_field(correction);
+        return codes.profile_correction(peak_field(correction), peak_field(own), column);
+    };
+    pair_rows(out, codes, "Sigma-2 Sigma-1 Sigma-0 Sigma-Q Iso-GStrain Iso-GSize Ani-LSize Size-Model",
+              {instrument(peak.correction_broad_gauss_sigma_2, peak.broad_gauss_sigma_2, "Sigma-2"),
+               instrument(peak.correction_broad_gauss_sigma_1, peak.broad_gauss_sigma_1, "Sigma-1"),
+               instrument(peak.correction_broad_gauss_sigma_0, peak.broad_gauss_sigma_0, "Sigma-0"), {0.},
+               term(&SampleBroadening::broad_gauss_strain), term(&SampleBroadening::broad_gauss_size), size.lorentz},
+              " " + std::to_string(size.number));
+    pair_rows(out, codes, "Gamma-2 Gamma-1 Gamma-0 Iso-LorStrain Iso-LorSize",
+              {instrument(peak.correction_broad_lorentz_gamma_2, peak.broad_lorentz_gamma_2, "Gamma-2"),
+               instrument(peak.correction_broad_lorentz_gamma_1, peak.broad_lorentz_gamma_1, "Gamma-1"),
+               instrument(peak.correction_broad_lorentz_gamma_0, peak.broad_lorentz_gamma_0, "Gamma-0"),
+               term(&SampleBroadening::broad_lorentz_strain), term(&SampleBroadening::broad_lorentz_size)});
+}
+
 void write_profile(std::ostream& out, Structure& structure, const Bank& bank, std::size_t index,
                    std::size_t phase, const LinkedStructure& link, Codes& codes) {
     const auto& peak = bank.model->peak;
@@ -987,26 +1012,7 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
     // The phase's anisotropic size model as FullProf's Size-Model and LINE 36 (ADR-0129).
     const SizeModelLines size = size_model_lines(bank, structure, broadening, codes);
     if (bank.tof()) {
-        // FullProf adds the isotropic size and strain columns to the width rows (fp2k 8.50), so the rows carry the
-        // instrument terms alone. Beside a resolution file the instrument terms are the file's, and the pcr's are their
-        // corrections.
-        const bool file = bank.res != 0;
-        const auto instrument = [&](const OptionalParameter& correction, const Parameter& own, const char* column) {
-            if (!file) return peak_field(own);
-            if (peak.resolution_kind == "table") return peak_field(correction);
-            return codes.profile_correction(peak_field(correction), peak_field(own), column);
-        };
-        pair_rows(out, codes, "Sigma-2 Sigma-1 Sigma-0 Sigma-Q Iso-GStrain Iso-GSize Ani-LSize Size-Model",
-                  {instrument(peak.correction_broad_gauss_sigma_2, peak.broad_gauss_sigma_2, "Sigma-2"),
-                   instrument(peak.correction_broad_gauss_sigma_1, peak.broad_gauss_sigma_1, "Sigma-1"),
-                   instrument(peak.correction_broad_gauss_sigma_0, peak.broad_gauss_sigma_0, "Sigma-0"), {0.},
-                   term(&SampleBroadening::broad_gauss_strain), term(&SampleBroadening::broad_gauss_size), size.lorentz},
-                  " " + std::to_string(size.number));
-        pair_rows(out, codes, "Gamma-2 Gamma-1 Gamma-0 Iso-LorStrain Iso-LorSize",
-                  {instrument(peak.correction_broad_lorentz_gamma_2, peak.broad_lorentz_gamma_2, "Gamma-2"),
-                   instrument(peak.correction_broad_lorentz_gamma_1, peak.broad_lorentz_gamma_1, "Gamma-1"),
-                   instrument(peak.correction_broad_lorentz_gamma_0, peak.broad_lorentz_gamma_0, "Gamma-0"),
-                   term(&SampleBroadening::broad_lorentz_strain), term(&SampleBroadening::broad_lorentz_size)});
+        write_tof_widths(out, codes, bank, size, peak_field, term);
     } else {
         // FullProf's pcr U and X carry the phase's strains (the same laws) and GauSiz its Gaussian size. Beside a
         // resolution file the instrument U, V, W, X, Y are in the `.irf` and the pcr's are the corrections.
