@@ -260,6 +260,33 @@ void ScanViewModel::nameSeriesExperiments(const edi::ScanDatasets& datasets, boo
     }
 }
 
+void ScanViewModel::takeListing(const ScanSession* session, const edi::Project* project) {
+    files_ = session->datasets().files;
+    directory_ = session->datasets().directory;
+#if EDI_UI_INSTRUMENTATION
+    if (ui_trace_tab_payloads()) trace_source_ = scan_listing_trace(directory_, files_);
+#endif
+    source_ = std::make_shared<const edi::Project>(*project);
+    // A series of joint fits draws its points on d: its experiments share no native axis.
+    const bool series = session->datasets().joint();
+    datasets_ = series ? std::make_shared<const edi::ScanDatasets>(session->datasets()) : nullptr;
+    // What a series row's per-experiment rows are read against: the session's rule, and its index as each batch
+    // is asked for (a fit adds rows meanwhile).
+    session_ = series ? session : nullptr;
+    listing_ = session;
+    rule_ = series ? session->bankRule(*project) : edi::SeriesBankRule{};
+    nameSeriesExperiments(session->datasets(), series);
+    if (series) {
+        readSeriesBanks(project);
+        publish(native_shared_, false, &ScanViewModel::nativeSharedChanged);
+        publish(d_available_, true, &ScanViewModel::dAvailableChanged);
+    }
+    mode_ = project->experiment().effective_beam_mode();
+    known_ = edi::experiment_calibration(project->experiment());
+    serving_ = {project->linked_series_file, project->linked_series_serving};
+    emit timeOfFlightChanged();
+}
+
 void ScanViewModel::setScan(const ScanSession* session, const edi::Project* project, const QString& extracted_title) {
     const bool conversion_changed = readConversion(project);
     // Results read again over the same files (after a run or an undo) leave what was read: the patterns are the same.
@@ -291,30 +318,7 @@ void ScanViewModel::setScan(const ScanSession* session, const edi::Project* proj
         emit seriesExperimentsChanged();
     }
     if (session != nullptr && project != nullptr && !project->experiments.empty()) {
-        files_ = session->datasets().files;
-        directory_ = session->datasets().directory;
-#if EDI_UI_INSTRUMENTATION
-        if (ui_trace_tab_payloads()) trace_source_ = scan_listing_trace(directory_, files_);
-#endif
-        source_ = std::make_shared<const edi::Project>(*project);
-        // A series of joint fits draws its points on d: its experiments share no native axis.
-        const bool series = session->datasets().joint();
-        datasets_ = series ? std::make_shared<const edi::ScanDatasets>(session->datasets()) : nullptr;
-        // What a series row's per-experiment rows are read against: the session's rule, and its index as each batch
-        // is asked for (a fit adds rows meanwhile).
-        session_ = series ? session : nullptr;
-        listing_ = session;
-        rule_ = series ? session->bankRule(*project) : edi::SeriesBankRule{};
-        nameSeriesExperiments(session->datasets(), series);
-        if (series) {
-            readSeriesBanks(project);
-            publish(native_shared_, false, &ScanViewModel::nativeSharedChanged);
-            publish(d_available_, true, &ScanViewModel::dAvailableChanged);
-        }
-        mode_ = project->experiment().effective_beam_mode();
-        known_ = edi::experiment_calibration(project->experiment());
-        serving_ = {project->linked_series_file, project->linked_series_serving};
-        emit timeOfFlightChanged();
+        takeListing(session, project);
     }
     listing_values_ = source_ != nullptr && !source_->sequential_fit.extract.empty() && !extracted_title.isEmpty();
     has_values_ = listing_values_ && !(rows_by_bank_ && series_);

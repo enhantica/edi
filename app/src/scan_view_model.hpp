@@ -325,6 +325,8 @@ class ScanViewModel : public QObject {
     bool holdsListing(const ScanSession* session, const edi::Project* project, const QString& extracted_title) const;
     // Whether the scan is a series of joint fits, and its experiments' names.
     void nameSeriesExperiments(const edi::ScanDatasets& datasets, bool series);
+    // The scan's files and what they are read with, from its session and a copy of its project.
+    void takeListing(const ScanSession* session, const edi::Project* project);
     void placeRows();
     void placeAxis();
     // One dataset's x and excluded ranges on the axis shown.
