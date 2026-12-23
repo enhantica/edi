@@ -734,6 +734,21 @@ void OnlineSearch::refuseEntry(const OnlineEntry& fields, const QString& name, c
         fail(problem, unreachable);
 }
 
+void OnlineSearch::checkOnlyFile(int generation, const std::shared_ptr<QList<QUrl>>& files, const QPointer<QObject>& target,
+                                 const std::function<void()>& ready) {
+    run_in_background([self = QPointer<OnlineSearch>(this), generation, files, ready, kinds = kinds_for(target)] {
+        QList<CollectionOrigin> none;
+        const FolderLeftOut left = keep_folder_measurements(kinds, *files, none);
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, generation, files, left, ready] {
+            if (!self || self->ended(generation)) return;
+            if (files->isEmpty())
+                self->failFolder(left);
+            else
+                ready();
+        }, Qt::QueuedConnection);
+    });
+}
+
 void OnlineSearch::load(int row, QObject* project, QObject* target) {
     const edi::online::Entry* entry = results_->at(row);
     if (entry == nullptr || entry->files.empty() || !sources_) return;
@@ -794,17 +809,7 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
                     ready();
                     return;
                 }
-                run_in_background([self = QPointer<OnlineSearch>(this), generation, files, ready, kinds = kinds_for(requestTarget)] {
-                    QList<CollectionOrigin> none;
-                    const FolderLeftOut left = keep_folder_measurements(kinds, *files, none);
-                    QMetaObject::invokeMethod(QCoreApplication::instance(), [self, generation, files, left, ready] {
-                        if (!self || self->ended(generation)) return;
-                        if (files->isEmpty())
-                            self->failFolder(left);
-                        else
-                            ready();
-                    }, Qt::QueuedConnection);
-                });
+                checkOnlyFile(generation, files, requestTarget, ready);
                 return;
             }
             const EntryFile next = wanted->takeFirst();
