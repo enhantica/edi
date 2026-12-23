@@ -675,20 +675,20 @@ static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJso
 }
 #endif
 
+QString command_guidance(bool inWorkflow,bool refining) {
+    return inWorkflow && refining?QObject::tr("Read assistant workflow and fitting instructions"):
+        inWorkflow?QObject::tr("Read assistant workflow instructions"):QObject::tr("Read assistant fitting instructions");
+}
 // The original human command formatter resolves closed instruction identities
 // and typed read/list/search metadata here; raw shell bytes never enter QML.
 QString command_human_description(const Object& source) {
     const QString workflow="cat .agents/skills/project-assistance/SKILL.md";
     const QString refinement="cat .agents/skills/refinement-strategy/SKILL.md";
-    const auto guidance=[](bool inWorkflow,bool refining) {
-        return inWorkflow && refining?QObject::tr("Read assistant workflow and fitting instructions"):
-            inWorkflow?QObject::tr("Read assistant workflow instructions"):QObject::tr("Read assistant fitting instructions");
-    };
     const auto command=source.value("command").toString();
-    if(command==workflow)return guidance(true,false);
-    if(command==refinement)return guidance(false,true);
+    if(command==workflow)return command_guidance(true,false);
+    if(command==refinement)return command_guidance(false,true);
     if(command==workflow+" .agents/skills/refinement-strategy/SKILL.md" ||
-       command==refinement+" .agents/skills/project-assistance/SKILL.md")return guidance(true,true);
+       command==refinement+" .agents/skills/project-assistance/SKILL.md")return command_guidance(true,true);
     const auto actions=source.value("commandActions").toArray();
     if(actions.isEmpty())return {};
     for(const auto& value:actions) {
@@ -722,8 +722,8 @@ QString command_human_description(const Object& source) {
         const auto action=value.toObject();const auto type=action.value("type").toString();
         const auto path=QString(action.value("path").toString()).replace('\\','/');
         if(type=="read") {
-            if(path=="project-assistance/SKILL.md" || path.endsWith("/project-assistance/SKILL.md"))labels.append(guidance(true,false));
-            else if(path=="refinement-strategy/SKILL.md" || path.endsWith("/refinement-strategy/SKILL.md"))labels.append(guidance(false,true));
+            if(path=="project-assistance/SKILL.md" || path.endsWith("/project-assistance/SKILL.md"))labels.append(command_guidance(true,false));
+            else if(path=="refinement-strategy/SKILL.md" || path.endsWith("/refinement-strategy/SKILL.md"))labels.append(command_guidance(false,true));
             else if(action.value("name")=="SKILL.md")labels.append(QObject::tr("Read assistant instructions"));
             else labels.append(QObject::tr("Read %1").arg(action.value("name").toString().isEmpty()?action.value("path").toString():action.value("name").toString()));
         } else if(type=="listFiles")labels.append(path.isEmpty()?QObject::tr("List files"):QObject::tr("List %1").arg(action.value("path").toString()));
