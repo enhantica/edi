@@ -3126,6 +3126,20 @@ void require_separate_copy_target(const QString& source,const QString& target) {
         const auto parent=cursor.parent_path();if(parent.empty() || parent==cursor)break;cursor=parent;
     }
 }
+
+// The scan data directory, which a copy links to rather than copies; empty when everything is copied.
+QString linked_scan_directory(const edi::Project& project) {
+    QString data;
+    if (project.sequential_fit.declared()) {
+        try {
+            data = QString::fromStdString(edi::scan_datasets(project).directory);
+        } catch (const std::exception&) {
+            data.clear();  // no scan directory resolves: everything is copied
+            edi::take_failed_file();  // not this open's failure
+        }
+    }
+    return data;
+}
 }  // namespace
 
 bool Session::openCopy(const QString& source,const QString& target,const QString& example,const std::function<bool()>& afterOpen,const std::shared_ptr<RecoveryEntry>& recovery) {
@@ -3143,15 +3157,7 @@ bool Session::openCopy(const QString& source,const QString& target,const QString
             warnings.append(QString::fromStdString(message));
             sources.append(QString::fromStdString(file));
         }));
-        QString data;  // the scan data directory, linked rather than copied
-        if (project.sequential_fit.declared()) {
-            try {
-                data = QString::fromStdString(edi::scan_datasets(project).directory);
-            } catch (const std::exception&) {
-                data.clear();  // no scan directory resolves: everything is copied
-                edi::take_failed_file();  // not this open's failure
-            }
-        }
+        const QString data = linked_scan_directory(project);
         require_separate_copy_target(source,target);
         if (!copyTree(source, target, data)) {
             throw std::runtime_error("cannot make a temporary copy of " + source.toStdString());
