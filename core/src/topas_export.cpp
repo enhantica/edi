@@ -405,7 +405,8 @@ std::string phase_job(const BraggPdExperiment& experiment, const Structure& stru
     }
     out += peak_lines(widths);
 
-    program_export::require_counted_sites(structure, "TOPAS");
+    // TOPAS's own tolerance is not published here, so the count must not depend on it.
+    program_export::require_counted_sites(structure, "TOPAS", {2e-6, 1e-3});
     for (const auto& site : structure.atom_sites) {
         const std::string label = site->id.value();
         const std::string stem = phase + "_" + identifier(label);

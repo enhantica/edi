@@ -347,10 +347,10 @@ PhaseTables gsas_tables(const Structure& structure) {
     out.hstrain_terms = entry.at("hstrain_names").array("hstrain_names").size();
     out.cell = crysta::cell_freedom(group);
     const auto& elements = tables.at("elements");
-    program_export::require_counted_sites(structure, "GSAS-II");
     for (const auto& site : structure.atom_sites) {
         out.sites.push_back(site_symmetry(
             data, {site->fract_x.value.get(), site->fract_y.value.get(), site->fract_z.value.get()}, tables));
+        program_export::require_site_count(structure, *site, out.sites.back().multiplicity, "GSAS-II");
         // GSAS-II writes "Pb2+" as "Pb+2" and capitalises the element; one its table lacks is refused, not made
         // neutral.
         std::string symbol = program_export::ion_name(site->type_symbol.value());

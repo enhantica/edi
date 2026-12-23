@@ -118,7 +118,13 @@ void admit_structure(const Structure& structure) {
         unsupported(where + "anisotropic displacements are not part of the cryspy export");
     }
     if (structure.atom_sites.empty()) unsupported(where + "it has no atom sites");
-    program_export::require_counted_sites(structure, "cryspy");
+    // cryspy holds a coordinate in steps of 1/3000000, with 0.333333 and its like as thirds, and compares exactly.
+    program_export::require_counted_sites(structure, "cryspy", {1e-7}, [](double x) {
+        double steps = std::round(x * 3e6);
+        if (steps == 999999.) steps = 1e6;
+        if (steps == 1999998. || steps == 2000001.) steps = 2e6;
+        return steps / 3e6;
+    });
     // cryspy has no Le Bail or Pawley mode (edi ADR-0114).
     if (extracts_intensities(structure)) {
         unsupported(where + "cryspy calculates intensities from the atoms only, not by Le Bail or Pawley");

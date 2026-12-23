@@ -621,10 +621,24 @@ SegmentSeries segment_series(const BraggPdExperiment& experiment, const std::vec
     return {};
 }
 
-void require_counted_sites(const Structure& structure, const std::string& program) {
-    if (const std::string site = detail::miscounted_site(structure); !site.empty()) {
-        throw IoError(detail::joined({program, " export: ", site, "; ", program, " counts atoms by their coordinates, so "
-                                      "the letter and the coordinates must agree"}));
+void require_site_count(const Structure& structure, const AtomSite& site, int counted, const std::string& program) {
+    const auto own = detail::site_count(structure, site);
+    if (own.atoms == 0 || own.atoms == counted) return;
+    throw IoError(detail::joined({program, " export: ", structure.name.value(), ": atom ", site.id.value(),
+                                  " is on Wyckoff position ", own.position, ", but ", program, " counts ",
+                                  std::to_string(counted), " atoms at its coordinates; the letter and the coordinates "
+                                  "must agree"}));
+}
+
+void require_counted_sites(const Structure& structure, const std::string& program,
+                           const std::vector<double>& tolerances, const std::function<double(double)>& as_read) {
+    for (const auto& site : structure.atom_sites) {
+        if (detail::site_count(structure, *site).atoms == 0) return;
+        std::array<double, 3> fract{site->fract_x.value.get(), site->fract_y.value.get(), site->fract_z.value.get()};
+        if (as_read) std::transform(fract.begin(), fract.end(), fract.begin(), as_read);
+        for (const double tolerance : tolerances) {
+            require_site_count(structure, *site, detail::image_count(structure, fract, tolerance), program);
+        }
     }
 }
 

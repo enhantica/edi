@@ -158,9 +158,14 @@ SegmentSeries segment_series(const BraggPdExperiment& experiment, const std::vec
                              const std::string& program, bool fixed_export,
                              const std::function<Curve(const std::vector<double>& coefficients)>& as_written);
 
-// Refuses a structure with an atom `program` would count otherwise than the calculation: it takes the number of atoms
-// from the coordinates, and its file has no place for the Wyckoff letter.
-void require_counted_sites(const Structure& structure, const std::string& program);
+// Refuses an atom `program` counts otherwise than the calculation does. Its file has no place for the Wyckoff letter, so
+// it counts from the coordinates.
+void require_site_count(const Structure& structure, const AtomSite& site, int counted, const std::string& program);
+// The same for every atom of a program that takes two images for one within a tolerance. Each tolerance given must lead
+// to the calculation's count. `as_read` is a coordinate as the program holds it.
+void require_counted_sites(const Structure& structure, const std::string& program,
+                           const std::vector<double>& tolerances,
+                           const std::function<double(double)>& as_read = {});
 
 // An ion as GSAS-II and TOPAS name it: Pb2+ is Pb+2.
 std::string ion_name(const std::string& symbol);
