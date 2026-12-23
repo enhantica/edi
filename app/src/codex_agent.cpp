@@ -687,9 +687,9 @@ void CodexAgent::resumeDeferredRequests(quint64 originalGeneration) {
         if(found!=server_requests_.end() && found->order==entry.first && found->deferred)return;
     }
 }
-void CodexAgent::receiveLines(const QProcess* process, quint64 scope) {
+void CodexAgent::receiveLines(QProcess* process, quint64 scope) {
     const QPointer<CodexAgent> receiver(this);
-    const QPointer<const QProcess> original(process);
+    const QPointer<QProcess> original(process);
     const auto current = [&] { return receiver && original && process_ == original.data() && generation_ == scope; };
     qsizetype newline;
     while(current() && !failed_ && (newline=incoming_.indexOf('\n'))>=0) {
