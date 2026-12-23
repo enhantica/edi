@@ -1033,6 +1033,17 @@ bool FitViewModel::mayStart(std::uint64_t attempt, bool staged) {
     return true;
 }
 
+// Patterns of an earlier scan still waiting to be drawn are not, and its view is not shown again after them.
+void FitViewModel::dropWaitingPatterns() {
+    if (catchingUp()) {
+        dropHandedFile();
+        frame_shown_ = true;
+    }
+    catch_up_.clear();
+    caught_up_pending_ = false;
+    syncBehind();
+}
+
 void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
     const ProjectViewModel::PublicationScope publication(owner_);
     const QPointer<FitViewModel> writing(this);
@@ -1046,14 +1057,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     // ADR-0017 §17, §19).
     noteShownExperiment();
     const bool scan = edi::fits_a_scan(project_);
-    // Patterns of an earlier scan still waiting to be drawn are not, and its view is not shown again after them.
-    if (catchingUp()) {
-        dropHandedFile();
-        frame_shown_ = true;
-    }
-    catch_up_.clear();
-    caught_up_pending_ = false;
-    syncBehind();
+    dropWaitingPatterns();
     if (scan) {
         const auto agreed = std::exchange(replace_agreed_, std::nullopt);
         if (owner_.editUndecided()) {

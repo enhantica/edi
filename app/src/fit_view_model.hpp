@@ -500,6 +500,7 @@ class FitViewModel : public QObject {
     void startPrepared(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
     // Whether this attempt may start now; an edit still under way is refused with its reason.
     bool mayStart(std::uint64_t attempt, bool staged);
+    void dropWaitingPatterns();
     void startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
     void refuse(const QString& why);
     void finishDataWait(edi::FitStatus status, const QString& reason);
