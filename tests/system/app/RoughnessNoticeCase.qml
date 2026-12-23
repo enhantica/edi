@@ -163,6 +163,38 @@ TestCase {
                "The app records the exact earlier dataset outcome for the reopen check");
     }
 
+    function test_reopen_historical_dataset_fit() {
+        open(inputs.fitOwnerHandoff);
+        const project = Session.project;
+        const earlier = inputs.earlier;
+        const dataset = Probe.rows(project.datasets).find(row => row.name === earlier.name);
+        verify(dataset && dataset.fitted, "The historical dataset still has its saved fit");
+        compare(earlier.outcome, "success", "The fixture converges so it was eligible for a chart point");
+        compare(dataset.fitOutcome, earlier.outcome, "The saved dataset keeps its own outcome");
+        verify(!dataset.isTemplate, "The reopened project holds a different dataset");
+
+        const evolution = project.evolution;
+        evolution.xMode = 1;
+        const parameters = Probe.rows(evolution.parameters);
+        const background = parameters.findIndex(row => row.name === "bank.background.constant.intensity");
+        verify(background >= 0, "The chart offers the fitted background parameter");
+        evolution.currentParameter = background;
+        compare(evolution.count, 0, "Evolution cannot plot the saved values as the other dataset's fit");
+        verify(!evolution.fitted, "The historical fit supplies no drawable Evolution values");
+        const note = findChild(window, "evolution.outOfDate");
+        verify(note, "The production Evolution chart has its notice label");
+        verify(!String(note.text).includes("as fitted"),
+               "Evolution no longer labels a plot of the unchecked values");
+
+        const qualification = earlier.name + ".xye, not checked on the saved values";
+        verify(project.fit.status.includes(qualification),
+               "The fitted status names whose numbers they are and says they are unchecked");
+        const status = findChild(window, "statusBar.fit.outcome");
+        verify(status && status.visible, "The reopened project displays the saved outcome");
+        verify((status.valueText + " " + status.meaning).includes(qualification),
+               "The status bar communicates the historical qualification to the user");
+    }
+
     function verify_no_fit(names, message) {
         tryVerify(() => {
             const project = Session.project;

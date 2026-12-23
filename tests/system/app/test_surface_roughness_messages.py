@@ -146,6 +146,9 @@ def check_dataset_fit_then_project_fit(folder):
     register_dataset_handoff(source)
     project = edi.Project.load(source)
     check_non_template_fit_report(project, source, earlier['name'])
+    run_dataset_reopen(
+        folder / 'historical', source, earlier, 'test_reopen_historical_dataset_fit'
+    )
     project.analysis.fitting_mode = 'single'
     coefficient(project).value = 0.8
     fit = project.analysis.fit()
@@ -166,12 +169,15 @@ def check_dataset_fit_then_project_fit(folder):
     assert 'negative-02.xye' not in message, (
         'The subsequent project fit does not save the earlier dataset as its owner'
     )
-    reopen = folder / 'reopen'
+    run_dataset_reopen(folder / 'reopen', source, earlier, 'test_reopen_after_ordinary_fit')
+
+
+def run_dataset_reopen(reopen, source, earlier, case):
     reopen.mkdir()
     (reopen / 'input.json').write_text(
         json.dumps({'fitOwnerHandoff': source.as_uri(), 'earlier': earlier}), encoding='utf-8'
     )
-    run_notice_case(reopen, 'test_reopen_after_ordinary_fit')
+    run_notice_case(reopen, case)
 
 
 def check_relinked_dataset_fits(folder, source):
