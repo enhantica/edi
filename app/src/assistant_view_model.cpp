@@ -12875,14 +12875,32 @@ struct AssistantViewModel::State {
         catch(...) {if(receiver && receiver->state_.get()==this && native_creation==creation)native_finish_normal_project(creation,false);}
     }
 
-    void native_start_creation(const QJsonValue& rpc, const QString& id, const QString& purpose, const Object& original, const Object& args, bool visible = false) {
-        const QPointer<AssistantViewModel> receiver(&owner);
-        auto* session = result_session();
+    // What the shown controls can enter; the throw says what is wrong with the recipe.
+    static void check_visible_recipe(const NativeCwlRecipe& recipe) {
+        if(recipe.type.sample_form!="powder" || recipe.type.beam_mode!="constant wavelength" ||
+            recipe.type.radiation_probe!="neutron" || recipe.type.scattering_type!="bragg" ||
+            edi::project_name_has_separator(recipe.project_name) || !edi::persistable_name(recipe.experiment_name) || recipe.wavelength<=0 || recipe.phase_scale<=0)
+            throw std::invalid_argument("Supply supported explicit CW/neutron/Bragg values and valid project/experiment names");
+        double previous=-std::numeric_limits<double>::infinity();for(const auto& anchor:recipe.background) {
+            if(anchor.first<=previous)throw std::invalid_argument("Background anchors require increasing finite positions");
+            previous=anchor.first;
+        }
+        for(const auto& range:recipe.exclusions)if(range.first>range.second)throw std::invalid_argument("Exclusion limits require ordered finite pairs");
+        for(std::size_t i=0;i<recipe.initial_parameters.size();++i)for(std::size_t j=0;j<i;++j)
+            if(recipe.initial_parameters[i].first==recipe.initial_parameters[j].first)throw std::invalid_argument("An initial parameter may occur only once");
+    }
+    // Whether a new project may be made here; the throw says why not.
+    void check_creation_session(Session* session) const {
         if (!session || (project ? session->project() != project || !edi::empty_for_population(*project->assistantProject())
                                 : !session->emptyAssistantOwner(session->assistantEpoch())))
             throw std::runtime_error("Native creation requires no project or the same current scientifically empty project; nonempty projects are never replaced");
         if (widget_input && widget_input->manualDraftPresent())
             throw std::runtime_error("Finish the current manual draft before native creation");
+    }
+    void native_start_creation(const QJsonValue& rpc, const QString& id, const QString& purpose, const Object& original, const Object& args, bool visible = false) {
+        const QPointer<AssistantViewModel> receiver(&owner);
+        auto* session = result_session();
+        check_creation_session(session);
         if (!args.value("recipe").isObject()) throw std::invalid_argument("Native creation requires an explicit recipe");
 
         auto recipe = parse_native_cwl_recipe(args.value("recipe").toObject());
@@ -12897,17 +12915,7 @@ struct AssistantViewModel::State {
             }
         } // Existing owned partial projects keep their actual original name/metadata.
         if(visible) {
-            if(recipe.type.sample_form!="powder" || recipe.type.beam_mode!="constant wavelength" ||
-                recipe.type.radiation_probe!="neutron" || recipe.type.scattering_type!="bragg" ||
-                edi::project_name_has_separator(recipe.project_name) || !edi::persistable_name(recipe.experiment_name) || recipe.wavelength<=0 || recipe.phase_scale<=0)
-                throw std::invalid_argument("Supply supported explicit CW/neutron/Bragg values and valid project/experiment names");
-            double previous=-std::numeric_limits<double>::infinity();for(const auto& anchor:recipe.background) {
-                if(anchor.first<=previous)throw std::invalid_argument("Background anchors require increasing finite positions");
-                previous=anchor.first;
-            }
-            for(const auto& range:recipe.exclusions)if(range.first>range.second)throw std::invalid_argument("Exclusion limits require ordered finite pairs");
-            for(std::size_t i=0;i<recipe.initial_parameters.size();++i)for(std::size_t j=0;j<i;++j)
-                if(recipe.initial_parameters[i].first==recipe.initial_parameters[j].first)throw std::invalid_argument("An initial parameter may occur only once");
+            check_visible_recipe(recipe);
         }
         const bool estimate_default=!args.value("recipe").toObject().contains("background");
         const bool mapped = args.contains("mapped_structure");
