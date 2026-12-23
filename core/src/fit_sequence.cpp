@@ -332,6 +332,15 @@ FitSequenceOptions with_given_paths(Project& project, const FitSequenceOptions& 
     return options;
 }
 
+// Refuses a fixed or subset path that names no parameter.
+void check_given_paths(const std::vector<Entry>& entries, const FitSequenceOptions& options) {
+    std::set<std::string> known;
+    for (const auto& entry : entries) known.insert(entry.walk.path);
+    for (const auto* list : {&options.fixed, &options.subset})
+        for (const auto& path : *list)
+            if (!known.contains(path)) throw std::invalid_argument("invalid_given: no parameter has the path " + path);
+}
+
 FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& options,
                               const std::set<std::string>& generated_backgrounds) {
     refresh_fittability(project);
@@ -340,11 +349,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
     plan.family = family_of(project, xray);
     const auto experiments = fitted_experiments(project);
     const auto entries = entries_of(project);
-    std::set<std::string> known;
-    for (const auto& entry : entries) known.insert(entry.walk.path);
-    for (const auto* list : {&options.fixed, &options.subset})
-        for (const auto& path : *list)
-            if (!known.contains(path)) throw std::invalid_argument("invalid_given: no parameter has the path " + path);
+    check_given_paths(entries, options);
     const bool joint = experiments.size() > 1;
     for (const auto& anchor : options.anchors) {
         const auto separator = anchor.rfind('.');
