@@ -830,6 +830,52 @@ void add_preferred_orientation(ReportCategory& next, const BraggPdExperiment& ex
     }
 }
 
+void add_microstructure(ReportCategory& next, const Category& listed, const Project& project,
+                        const BraggPdExperiment& experiment, const std::string& rule) {
+    // ADR-0129: one row per field a structure's models read, or a free one, as the page shows them.
+    namespace names = edi::microstructure;
+    const std::string category_id(listed.id);
+    const bool shape = listed.id == names::kShapeCategory;
+    next.table.columns = {header(category_id + ".structure_id"), "Parameter", "Value"};
+    const auto token = [&](const std::string& structure, const char* item, const std::string& value) {
+        const std::string uid = names::label(item);
+        next.table.rows.push_back({structure, label(uid), option_label(uid, value)});
+    };
+    const auto fields = [&](const auto& rows) {
+        for (const auto& row : rows) {
+            if constexpr (std::is_same_v<std::decay_t<decltype(*row)>, MicrostructureShape>) {
+                token(row->structure_id.value(), "shape", row->shape.value());
+            } else {
+                token(row->structure_id.value(), "size_model", row->size_model.value());
+                token(row->structure_id.value(), "strain_model", row->strain_model.value());
+            }
+        }
+        for (const CategoryField& field : listed.fields) {
+            if (field.parameter == nullptr || (!field.used_by_profile && !field.parameter->free.get())) continue;
+            for (const auto& row : rows) {
+                const std::vector<Parameter*> owned = row->parameters();
+                if (std::find(owned.begin(), owned.end(), field.parameter) == owned.end()) continue;
+                next.table.rows.push_back({row->structure_id.value(), header(names::label(field.name)),
+                                           value_of(*field.parameter, rule).text});
+            }
+        }
+    };
+    if (shape) {
+        fields(experiment.microstructure_shape);
+        // What the shape's lengths give: the crystallite's volume, diameter and sizes along each axis.
+        for (const auto& row : experiment.microstructure_shape) {
+            const std::string& structure = row->structure_id.value();
+            for (const CrystalliteQuantity& quantity : crystallite_values(project, experiment, structure)) {
+                next.table.rows.push_back(
+                    {structure, header(names::label(quantity.item)),
+                     table_text(quantity.value, crystallite_text(quantity, rule), true)});
+            }
+        }
+    } else {
+        fields(experiment.sample_broadening);
+    }
+}
+
 // An experiment's categories in its page's order, filled as the page shows them, and its calculated reflections when
 // they describe the model; a loop without rows is left out.
 ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& experiment, const std::string& rule) {
@@ -868,48 +914,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
         } else if (listed.id == "preferred_orientation") {
             add_preferred_orientation(next, experiment, rule);
         } else if (listed.id == edi::microstructure::kCategory || listed.id == edi::microstructure::kShapeCategory) {
-            // ADR-0129: one row per field a structure's models read, or a free one, as the page shows them.
-            namespace names = edi::microstructure;
-            const std::string category_id(listed.id);
-            const bool shape = listed.id == names::kShapeCategory;
-            next.table.columns = {header(category_id + ".structure_id"), "Parameter", "Value"};
-            const auto token = [&](const std::string& structure, const char* item, const std::string& value) {
-                const std::string uid = names::label(item);
-                next.table.rows.push_back({structure, label(uid), option_label(uid, value)});
-            };
-            const auto fields = [&](const auto& rows) {
-                for (const auto& row : rows) {
-                    if constexpr (std::is_same_v<std::decay_t<decltype(*row)>, MicrostructureShape>) {
-                        token(row->structure_id.value(), "shape", row->shape.value());
-                    } else {
-                        token(row->structure_id.value(), "size_model", row->size_model.value());
-                        token(row->structure_id.value(), "strain_model", row->strain_model.value());
-                    }
-                }
-                for (const CategoryField& field : listed.fields) {
-                    if (field.parameter == nullptr || (!field.used_by_profile && !field.parameter->free.get())) continue;
-                    for (const auto& row : rows) {
-                        const std::vector<Parameter*> owned = row->parameters();
-                        if (std::find(owned.begin(), owned.end(), field.parameter) == owned.end()) continue;
-                        next.table.rows.push_back({row->structure_id.value(), header(names::label(field.name)),
-                                                   value_of(*field.parameter, rule).text});
-                    }
-                }
-            };
-            if (shape) {
-                fields(experiment.microstructure_shape);
-                // What the shape's lengths give: the crystallite's volume, diameter and sizes along each axis.
-                for (const auto& row : experiment.microstructure_shape) {
-                    const std::string& structure = row->structure_id.value();
-                    for (const CrystalliteQuantity& quantity : crystallite_values(project, experiment, structure)) {
-                        next.table.rows.push_back(
-                            {structure, header(names::label(quantity.item)),
-                             table_text(quantity.value, crystallite_text(quantity, rule), true)});
-                    }
-                }
-            } else {
-                fields(experiment.sample_broadening);
-            }
+            add_microstructure(next, listed, project, experiment, rule);
         } else if (listed.id == edi::microstructure::kSizeCoefficientCategory ||
                    listed.id == edi::microstructure::kStrainCoefficientCategory) {
             const std::string category_id(listed.id);
