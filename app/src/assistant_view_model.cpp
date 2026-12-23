@@ -3364,6 +3364,15 @@ struct AssistantViewModel::State {
         if(!added && !next.isEmpty()){session_page(next);return;}
         sessions_loading=false;publish_sessions();
     }
+    void session_select_read(const SessionRequest& request,const Object& result) {
+        const auto thread=result.value("thread").toObject();
+        if(thread.value("id")!=request.target || !owned_session(thread) || !session_idle())
+            throw std::runtime_error("The original session or current operation changed before selection");
+        const auto status=thread.value("status").toObject().value("type").toString();
+        if(status!="idle" && status!="notLoaded")throw std::runtime_error("Finish that session's active operation before selecting it");
+        session_metadata[request.target]=thread;
+        resume_selected_session(request.target);
+    }
     void session_response(const QString& rpc,const QString& method,const Object& reply) noexcept {
         auto it=session_requests.find(rpc);if(it==session_requests.end())return;
         if(account_confirmation_pending && it->kind!="name" && it->kind!="history" && it->kind!="archive") {
@@ -3390,15 +3399,7 @@ struct AssistantViewModel::State {
                 if(!thread.isEmpty()){thread["name"]=request.name;session_metadata[request.target]=thread;publish_sessions();}
                 return;
             }
-            if(request.kind=="select-read" && method=="thread/read") {
-                const auto thread=result.value("thread").toObject();
-                if(thread.value("id")!=request.target || !owned_session(thread) || !session_idle())
-                    throw std::runtime_error("The original session or current operation changed before selection");
-                const auto status=thread.value("status").toObject().value("type").toString();
-                if(status!="idle" && status!="notLoaded")throw std::runtime_error("Finish that session's active operation before selecting it");
-                session_metadata[request.target]=thread;
-                resume_selected_session(request.target);return;
-            }
+            if(request.kind=="select-read" && method=="thread/read") {session_select_read(request,result);return;}
             if(request.kind=="archive" && method=="thread/archive") {
                 if(!result.isEmpty())throw std::runtime_error("The runtime archive acknowledgment was unexpected");
                 // This is the correlated acknowledgment for the exact original ID,
