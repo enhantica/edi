@@ -1688,6 +1688,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void noteUnscaled(const edi::ExperimentBase& experiment, const edi::CommonScaleOutcome& scaled);
     void noteUnscaled(const QString& name, const edi::CommonScaleOutcome& scaled);
     using LoadNotes = std::vector<std::pair<std::string, edi::DataLoadOutcome>>;
+    // Why applyText does not take `text`, read as `read`: an item the file does not hold, or one given twice.
+    std::optional<QString> unappliedItemsRefusal(const edi::Project& read, const QString& file, const QString& text,
+                                                 const edi::ModeFamilyTextResult& mode_families) const;
+    // Whether applyText may change the measured data of these experiments; if not, the user is asked.
+    bool agreedToChangeData(const QString& file, const QString& text, const std::vector<std::string>& changed_data);
+    // After applyText's edit: its outcome waits for the calculation the edit asked for, if any.
+    void tellTextOnceCalculated();
     // The warnings a read of `file`'s text gives for the project as it is, as fileWarnings.
     void reportFileWarnings(const QString& file);
     struct WidgetFileInput {
@@ -2661,6 +2668,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QHash<QUrl, CollectionOrigin> downloaded_;  // noteDownloaded
     bool loadDataIntoNewExperimentNow(const QUrl& file, const QString& sampleForm, const QString& beamMode,
                                       const QString& radiationProbe);
+    // Whether a scan of a whole folder's files is refused, because they are not one kind of file.
+    bool refusedMixedFolder(const QList<QUrl>& files);
+    // A copied scan's new folder in the project; none when two files share a name or it cannot be made.
+    static std::optional<PreparedScan> makeScanFolder(const edi::Project& project, const QList<QUrl>& files);
     // `joining`: the files are added to `experiment` as datasets of it (ADR-0134), decided when the request arrived;
     // `firstPattern` takes a series file's first pattern as one dataset instead of the series; `stored` is the
     // user's answer to copy or link, if given already.

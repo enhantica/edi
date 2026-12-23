@@ -6585,6 +6585,47 @@ bool ProjectViewModel::loadDatasets(ExperimentViewModel* experiment, const QList
     return startDatasets(experiment, files, asScan, copy, origins, joining, false, copy);
 }
 
+bool ProjectViewModel::refusedMixedFolder(const QList<QUrl>& files) {
+    // A whole folder's files, on this computer or on the web, are one kind of file.
+    std::vector<std::string> paths;
+    for (const QUrl& file : files) paths.push_back(file.toLocalFile().toStdString());
+    if (const std::string refusal = edi::scan_folder_refusal(paths); !refusal.empty()) {
+        setLastError(QString::fromStdString(refusal));
+        announceRefused(last_error_);
+        return true;
+    }
+    return false;
+}
+
+std::optional<ProjectViewModel::PreparedScan> ProjectViewModel::makeScanFolder(const edi::Project& project,
+                                                                               const QList<QUrl>& files) {
+    QStringList names;
+    for (const QUrl& file : files) {
+        const QString name = QFileInfo(file.toLocalFile()).fileName();
+        if (names.contains(name)) return std::nullopt;
+        names.append(name);
+    }
+    PreparedScan scan;
+    scan.directory = QString::fromStdString(project.path.empty() ? project.scan_data_root : project.path);
+    if (scan.directory.isEmpty()) {
+        try {
+            scan.fresh_root = QString::fromStdString(edi::fresh_archive_directory("scan-data"));
+        } catch (const std::exception&) {
+            return std::nullopt;
+        }
+        scan.directory = scan.fresh_root;
+    }
+    const QDir root(scan.directory);
+    const QString name = QString::fromStdString(project.experiments.front()->name.value());
+    scan.folder = QStringLiteral("scans/") + name;
+    for (int n = 2; root.exists(scan.folder); ++n) scan.folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
+    if (!QFileInfo(scan.directory).isDir() || !root.mkpath(scan.folder)) {
+        if (!scan.fresh_root.isEmpty()) edi::remove_archive_directory(scan.fresh_root.toStdString());
+        return std::nullopt;
+    }
+    return scan;
+}
+
 bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
                                      const QList<CollectionOrigin>& origins, bool joining, bool firstPattern,
                                      std::optional<bool> stored) {
@@ -6602,14 +6643,7 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
     if (!editReadinessRefusal(false).isEmpty()) return now();
     if (asScan && files.size() > 1 &&
         (files == listed_folder_files_ || (!origins.isEmpty() && !origins.front().folder.isEmpty()))) {
-        // A whole folder's files, on this computer or on the web, are one kind of file.
-        std::vector<std::string> paths;
-        for (const QUrl& file : files) paths.push_back(file.toLocalFile().toStdString());
-        if (const std::string refusal = edi::scan_folder_refusal(paths); !refusal.empty()) {
-            setLastError(QString::fromStdString(refusal));
-            announceRefused(last_error_);
-            return false;
-        }
+        if (refusedMixedFolder(files)) return false;
     }
     const edi::Project& project = *project_;
     const edi::BraggPdExperiment& source = *project.experiments[static_cast<std::size_t>(index)];
@@ -6656,30 +6690,8 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
         read(QDir(QFileInfo(files.front().toLocalFile()).absolutePath()).filePath(names.front()), false);
     } else {
         // A copied scan: its folder is made here, the job copies every file into it, then reads the first.
-        QStringList names;
-        for (const QUrl& file : files) {
-            const QString name = QFileInfo(file.toLocalFile()).fileName();
-            if (names.contains(name)) return now();
-            names.append(name);
-        }
-        PreparedScan scan;
-        scan.directory = QString::fromStdString(project.path.empty() ? project.scan_data_root : project.path);
-        if (scan.directory.isEmpty()) {
-            try {
-                scan.fresh_root = QString::fromStdString(edi::fresh_archive_directory("scan-data"));
-            } catch (const std::exception&) {
-                return now();
-            }
-            scan.directory = scan.fresh_root;
-        }
-        const QDir root(scan.directory);
-        const QString name = QString::fromStdString(project.experiments.front()->name.value());
-        scan.folder = QStringLiteral("scans/") + name;
-        for (int n = 2; root.exists(scan.folder); ++n) scan.folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
-        if (!QFileInfo(scan.directory).isDir() || !root.mkpath(scan.folder)) {
-            if (!scan.fresh_root.isEmpty()) edi::remove_archive_directory(scan.fresh_root.toStdString());
-            return now();
-        }
+        const std::optional<PreparedScan> scan = makeScanFolder(project, files);
+        if (!scan) return now();
         read(files.front().toLocalFile(), false);
         order.scan = scan;
     }
@@ -14066,15 +14078,139 @@ void ProjectViewModel::keepStructureView() {
     syncUndo();
 }
 
-QString ProjectViewModel::applyText(const QString& file, const QString& text) {
-    text_asked_ = false;
+namespace {
+// Why `text` is not applied when it names a category edi does not know.
+std::optional<QString> unknown_category_refusal(const QString& file, const QString& text) {
     // The structure reader also holds imported ISODISTORT loops. The readback below checks those items.
     const bool structure_file = file.startsWith(QStringLiteral("structures/"));
     for (const std::string& id : edi::text_category_ids(text.toStdString())) {
         if (!(structure_file && id.starts_with("iso_")) && edi::category_label(id).empty()) {
-            return tr("Unknown category '_%1'").arg(QString::fromStdString(id));
+            return ProjectViewModel::tr("Unknown category '_%1'").arg(QString::fromStdString(id));
         }
     }
+    return std::nullopt;
+}
+
+// Why the project does not take the text's blocks: a changed name, or a changed type of a measured experiment.
+std::optional<QString> changed_block_refusal(const edi::Project& project, const edi::Project& read) {
+    // A block keeps its name: a rename is made on its page, where its references follow it.
+    const auto names = [](const auto& blocks) {
+        QStringList out;
+        for (const auto& block : blocks) {
+            out.append(QString::fromStdString(block->name.value()));
+        }
+        return out;
+    };
+    if (names(read.structures) != names(project.structures) || names(read.experiments) != names(project.experiments)) {
+        return ProjectViewModel::tr("A block's name is changed on its page, not in the text");
+    }
+    // An experiment's fixed categories keep their values, whichever surface wrote the text (edi::fixed_categories).
+    for (std::size_t index = 0; index < project.experiments.size(); ++index) {
+        const edi::ExperimentBase& held = *project.experiments[index];
+        const edi::ExperimentType& was = held.experiment_type;
+        const edi::ExperimentType& now = read.experiments[index]->experiment_type;
+        const bool fixed = !edi::fixed_categories(held).empty();
+        if (fixed && (was.effective_sample_form() != now.effective_sample_form() ||
+                      was.effective_beam_mode() != now.effective_beam_mode() ||
+                      was.effective_radiation_probe() != now.effective_radiation_probe() ||
+                      was.effective_scattering_type() != now.effective_scattering_type())) {
+            return ProjectViewModel::tr("The type of experiment '%1' is fixed once it holds measured data")
+                .arg(QString::fromStdString(held.name.value()));
+        }
+    }
+    return std::nullopt;
+}
+}  // namespace
+
+std::optional<QString> ProjectViewModel::unappliedItemsRefusal(const edi::Project& read, const QString& file,
+                                                               const QString& text,
+                                                               const edi::ModeFamilyTextResult& mode_families) const {
+    // An item the read project does not write back (one no reader takes, in any category) is refused, not lost.
+    // An item given twice is refused too: which one would apply is not the user's to guess.
+    try {
+        const edi::UnappliedItems refused =
+            edi::unapplied_items(read, file.toStdString(), text.toStdString(),
+                                 file == QLatin1String("reports/report.edi") ? edi::report_settings_text(*project_)
+                                                                             : savedFile(file.toStdString()),
+                                 mode_families);
+        const auto listed = [](const std::vector<std::string>& names) {
+            QStringList list;
+            for (const std::string& name : names) {
+                list.append(QString::fromStdString(name));
+            }
+            return list.join(QStringLiteral(", "));
+        };
+        if (!refused.unknown.empty()) {
+            return tr("Not an item this file holds: %1").arg(listed(refused.unknown));
+        }
+        if (!refused.repeated.empty()) {
+            return tr("An item given more than once: %1").arg(listed(refused.repeated));
+        }
+    } catch (const std::exception& refusal) {
+        return QString::fromUtf8(refusal.what());
+    }
+    return std::nullopt;
+}
+
+bool ProjectViewModel::agreedToChangeData(const QString& file, const QString& text,
+                                          const std::vector<std::string>& changed_data) {
+    const auto target = [this, changed_data, file, text] {
+        std::vector<std::size_t> blocks;
+        for (std::size_t at = 0; at < project_->experiments.size(); ++at)
+            if (std::ranges::find(changed_data, project_->experiments[at]->name.value()) != changed_data.end())
+                blocks.push_back(at);
+        return measuredTarget(blocks) + file.toUtf8() + '\n' +
+               QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256);
+    };
+    // Who asked for the text goes on, or stays, with the outcome (whenTextSettled).
+    const auto settled = std::make_shared<QJSValue>();
+    const auto tell = [settled](const QString& outcome) {
+        if (!settled->isCallable()) return false;
+        (void)QJSValue(*settled).call({QJSValue(outcome)});
+        return true;
+    };
+    const auto again = [this, file, text, settled, tell] {
+        const QPointer<ProjectViewModel> self(this);
+        // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): the analyzer takes this object for null; it is the one running
+        const QString refusal = applyText(file, text);
+        if (!self || retired_) return;
+        if (text_asked_) {  // the data changed since and it asks anew, or its calculation is due
+            if (text_settled_) *text_settled_ = *settled;
+            return;
+        }
+        if (tell(refusal) || refusal.isEmpty() || !self || retired_) return;
+        setLastError(refusal);
+        announceRefused(refusal);
+    };
+    const auto declined = [this, settled, tell] {
+        if (text_settled_ == settled) text_asked_ = false;
+        (void)tell(tr("The measured data were kept, so the text is not applied"));
+    };
+    if (!agreedOneWay({QStringLiteral("text.replaceData"), tr("Change the measured data"),
+                       tr("The text changes or removes measured data."), target, again, declined})) {
+        text_settled_ = settled;
+        text_asked_ = true;
+        return false;
+    }
+    return true;
+}
+
+void ProjectViewModel::tellTextOnceCalculated() {
+    if (edit_calculation_ && edit_calculation_->from == action_from_) {
+        // The text stands once its calculation is accepted: who applied it is told then (whenTextSettled).
+        const auto settled = std::make_shared<QJSValue>();
+        edit_calculation_->told.push_back([this, settled](const QString& refusal) {
+            if (text_settled_ == settled) text_asked_ = false;
+            if (settled->isCallable()) (void)QJSValue(*settled).call({QJSValue(refusal)});
+        });
+        text_settled_ = settled;
+        text_asked_ = true;
+    }
+}
+
+QString ProjectViewModel::applyText(const QString& file, const QString& text) {
+    text_asked_ = false;
+    if (const auto refusal = unknown_category_refusal(file, text)) return *refusal;
     // What the reader only warns about in this file (an item it does not know, a value it reads in another way) is
     // not applied either: the text is applied only as it is read. A warning about another file (a value of another
     // block outside its range, say) does not block this one: it goes to Messages, once, and leaves when it no longer
@@ -14104,96 +14240,13 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
     if (!warnings.isEmpty()) {
         return warnings.join(QLatin1Char('\n'));
     }
-    // An item the read project does not write back (one no reader takes, in any category) is refused, not lost.
-    // An item given twice is refused too: which one would apply is not the user's to guess.
-    try {
-        const edi::UnappliedItems refused =
-            edi::unapplied_items(*read, file.toStdString(), text.toStdString(),
-                                 file == QLatin1String("reports/report.edi") ? edi::report_settings_text(*project_)
-                                                                             : savedFile(file.toStdString()),
-                                 mode_families);
-        const auto listed = [](const std::vector<std::string>& names) {
-            QStringList list;
-            for (const std::string& name : names) {
-                list.append(QString::fromStdString(name));
-            }
-            return list.join(QStringLiteral(", "));
-        };
-        if (!refused.unknown.empty()) {
-            return tr("Not an item this file holds: %1").arg(listed(refused.unknown));
-        }
-        if (!refused.repeated.empty()) {
-            return tr("An item given more than once: %1").arg(listed(refused.repeated));
-        }
-    } catch (const std::exception& refusal) {
-        return QString::fromUtf8(refusal.what());
-    }
-    // A block keeps its name: a rename is made on its page, where its references follow it.
-    const auto names = [](const auto& blocks) {
-        QStringList out;
-        for (const auto& block : blocks) {
-            out.append(QString::fromStdString(block->name.value()));
-        }
-        return out;
-    };
-    if (names(read->structures) != names(project_->structures) || names(read->experiments) != names(project_->experiments)) {
-        return tr("A block's name is changed on its page, not in the text");
-    }
-    // An experiment's fixed categories keep their values, whichever surface wrote the text (edi::fixed_categories).
-    for (std::size_t index = 0; index < project_->experiments.size(); ++index) {
-        const edi::ExperimentBase& held = *project_->experiments[index];
-        const edi::ExperimentType& was = held.experiment_type;
-        const edi::ExperimentType& now = read->experiments[index]->experiment_type;
-        const bool fixed = !edi::fixed_categories(held).empty();
-        if (fixed && (was.effective_sample_form() != now.effective_sample_form() ||
-                      was.effective_beam_mode() != now.effective_beam_mode() ||
-                      was.effective_radiation_probe() != now.effective_radiation_probe() ||
-                      was.effective_scattering_type() != now.effective_scattering_type())) {
-            return tr("The type of experiment '%1' is fixed once it holds measured data")
-                .arg(QString::fromStdString(held.name.value()));
-        }
-    }
+    if (const auto refusal = unappliedItemsRefusal(*read, file, text, mode_families)) return *refusal;
+    if (const auto refusal = changed_block_refusal(*project_, *read)) return *refusal;
     auto extra = std::make_shared<StepExtra>();
     extra->file = file;
     if (!changed_data.empty()) {
-        const auto target = [this, changed_data, file, text] {
-            std::vector<std::size_t> blocks;
-            for (std::size_t at = 0; at < project_->experiments.size(); ++at)
-                if (std::ranges::find(changed_data, project_->experiments[at]->name.value()) != changed_data.end())
-                    blocks.push_back(at);
-            return measuredTarget(blocks) + file.toUtf8() + '\n' +
-                   QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256);
-        };
-        // Who asked for the text goes on, or stays, with the outcome (whenTextSettled).
-        const auto settled = std::make_shared<QJSValue>();
-        const auto tell = [settled](const QString& outcome) {
-            if (!settled->isCallable()) return false;
-            (void)QJSValue(*settled).call({QJSValue(outcome)});
-            return true;
-        };
-        const auto again = [this, file, text, settled, tell] {
-            const QPointer<ProjectViewModel> self(this);
-            // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): the analyzer takes this object for null; it is the one running
-            const QString refusal = applyText(file, text);
-            if (!self || retired_) return;
-            if (text_asked_) {  // the data changed since and it asks anew, or its calculation is due
-                if (text_settled_) *text_settled_ = *settled;
-                return;
-            }
-            if (tell(refusal) || refusal.isEmpty() || !self || retired_) return;
-            setLastError(refusal);
-            announceRefused(refusal);
-        };
-        const auto declined = [this, settled, tell] {
-            if (text_settled_ == settled) text_asked_ = false;
-            (void)tell(tr("The measured data were kept, so the text is not applied"));
-        };
-        if (!agreedOneWay({QStringLiteral("text.replaceData"), tr("Change the measured data"),
-                           tr("The text changes or removes measured data."), target, again, declined})) {
-            text_settled_ = settled;
-            text_asked_ = true;
+        if (!agreedToChangeData(file, text, changed_data))
             return tr("Confirm the change of the measured data to apply this text");
-        }
         edi::clear_fit_result(*read);  // it described the data as they were
     }
     const StepRecorder step(*this, edi::Footprint::loaded(), extra);
@@ -14202,16 +14255,7 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
         return error;
     }
     if (file == QLatin1String("project.edi")) extra->metadata = project_->metadata;
-    if (edit_calculation_ && edit_calculation_->from == action_from_) {
-        // The text stands once its calculation is accepted: who applied it is told then (whenTextSettled).
-        const auto settled = std::make_shared<QJSValue>();
-        edit_calculation_->told.push_back([this, settled](const QString& refusal) {
-            if (text_settled_ == settled) text_asked_ = false;
-            if (settled->isCallable()) (void)QJSValue(*settled).call({QJSValue(refusal)});
-        });
-        text_settled_ = settled;
-        text_asked_ = true;
-    }
+    tellTextOnceCalculated();
     syncUndo();
     if (retired_) return {};
     // Messages follow the state the project took, never a refused one.
