@@ -691,168 +691,212 @@ Scope owner_scope(const MaudBlock& block, const Instrument& selected) {
     return scope;
 }
 
-Span data_span(const Source& file, const MaudBlock& block, const Instrument& instrument) {
-    Span out;
-    std::optional<double> low, high;
-    const auto start = instrument.start;
-    const Scope scope = owner_scope(block, instrument);
-    const std::size_t scope_from = scope.from, scope_to = scope.to;
-    // Each end of the data set's range on its own: the nearest before the instrument (a MAUD analysis lists the range
-    // there), else the first after it (an instrument file of its own lists it after).
-    {
-        std::optional<double> low_after, high_after;
-        int seen_min = 0, seen_max = 0;
-        // The data set's tokens in order, so a bound's value may sit on the next line, as an item's may.
-        // The instrument's own line is read too: a bound written after the device name is the data set's.
-        std::vector<std::pair<const CifToken*, std::size_t>> stream;
-        std::size_t device = 0;
-        for (const CifToken& token : file.line_tokens[start]) {
-            if (is_word(token, "_diffrn_measurement_device")) {
-                device = token.offset;
-                break;
+// The stream framed into its declarations first: an item and its one value, or a loop column and its rows.
+// A bound is a data set's scalar, so one written as a loop column, of any number of rows, is no range.
+struct Declared {
+    const CifToken* name = nullptr;
+    std::size_t line = 0;
+    bool column = false;
+    std::vector<const CifToken*> values;
+};
+
+std::vector<Declared> declared_items(const std::vector<std::pair<const CifToken*, std::size_t>>& stream) {
+    std::vector<Declared> declared;
+    const auto keyword = [](const CifToken& token) {
+        if (token.quoted) return false;
+        const std::string word = lower(token.text);
+        return word.starts_with('_') || word == "loop_" || word.starts_with("data_") || word.starts_with("save_");
+    };
+    std::vector<std::size_t> columns;  // the open loop's declarations
+    bool loop = false, rows = false;
+    std::size_t next = 0;
+    for (const auto& [token, line] : stream) {
+        if (is_word(*token, "loop_")) {
+            loop = true;
+            rows = false;
+            columns.clear();
+            next = 0;
+            continue;
+        }
+        if (keyword(*token)) {
+            if (loop && !rows) {
+                columns.push_back(declared.size());
+                declared.push_back({token, line, true, {}});
+                continue;
             }
+            loop = false;
+            declared.push_back({token, line, false, {}});
+            continue;
         }
-        for (std::size_t i = scope_from; i < scope_to && i < file.lines.size(); ++i) {
-            if (scope.skips(i)) continue;
-            for (const CifToken& token : file.line_tokens[i]) stream.emplace_back(&token, i);
+        if (loop) {
+            rows = true;
+            if (!columns.empty()) declared[columns[next++ % columns.size()]].values.push_back(token);
+        } else if (!declared.empty() && !declared.back().column) {
+            // Every value up to the next name is the item's, so a second one is seen, never dropped.
+            declared.back().values.push_back(token);
         }
-        // The stream framed into its declarations first: an item and its one value, or a loop column and its rows.
-        // A bound is a data set's scalar, so one written as a loop column, of any number of rows, is no range.
-        struct Declared {
-            const CifToken* name = nullptr;
-            std::size_t line = 0;
-            bool column = false;
-            std::vector<const CifToken*> values;
-        };
-        std::vector<Declared> declared;
-        {
-            const auto keyword = [](const CifToken& token) {
-                if (token.quoted) return false;
-                const std::string word = lower(token.text);
-                return word.starts_with('_') || word == "loop_" || word.starts_with("data_") || word.starts_with("save_");
-            };
-            std::vector<std::size_t> columns;  // the open loop's declarations
-            bool loop = false, rows = false;
-            std::size_t next = 0;
-            for (const auto& [token, line] : stream) {
-                if (is_word(*token, "loop_")) {
-                    loop = true;
-                    rows = false;
-                    columns.clear();
-                    next = 0;
-                    continue;
-                }
-                if (keyword(*token)) {
-                    if (loop && !rows) {
-                        columns.push_back(declared.size());
-                        declared.push_back({token, line, true, {}});
-                        continue;
-                    }
-                    loop = false;
-                    declared.push_back({token, line, false, {}});
-                    continue;
-                }
-                if (loop) {
-                    rows = true;
-                    if (!columns.empty()) declared[columns[next++ % columns.size()]].values.push_back(token);
-                } else if (!declared.empty() && !declared.back().column) {
-                    // Every value up to the next name is the item's, so a second one is seen, never dropped.
-                    declared.back().values.push_back(token);
-                }
-            }
-        }
-        for (const Declared& entry : declared) {
-            const bool min = is_word(*entry.name, "_pd_proc_2theta_range_min");
-            if (!min && !is_word(*entry.name, "_pd_proc_2theta_range_max")) continue;
-            const std::size_t i = entry.line;
-            // The data set declares each bound once: of two, neither is its range.
-            if (++(min ? seen_min : seen_max) > 1) file.fail(entry.name->text + " is declared twice in the data set", i);
-            if (entry.column) file.fail(entry.name->text + " is a loop column: a range bound is one value", i);
-            if (entry.values.empty()) file.fail(entry.name->text + " has no value", i);
-            if (entry.values.size() > 1) {
-                file.fail(entry.name->text + " is one value; the data set gives " + std::to_string(entry.values.size()), i);
-            }
-            const CifToken* given = entry.values.front();
-            const auto value = decode(*given);
-            if (!value) file.fail((given->quoted ? "'" + given->text + "'" : given->text) + " is not a number", i);
-            if (!value->known()) continue;
-            if (i < start || (i == start && entry.name->offset < device)) (min ? low : high) = value->number;
-            else if (!(min ? low_after : high_after)) (min ? low_after : high_after) = value->number;
-        }
-        if (!low) low = low_after;
-        if (!high) high = high_after;
     }
-    // The data set's first measured loop, its positions read from their own column, wherever the loop lies in the
-    // data set. Its header is the tags after `loop_`, its values every token after them, on the same line or the
-    // next ones, up to the next tag, loop or block. An object marker ends it: MAUD writes one as a comment, and the
-    // lines after it are another object's.
+    return declared;
+}
+
+// The one number a range bound declares.
+Decoded bound_value(const Source& file, const Declared& entry) {
+    const std::size_t i = entry.line;
+    if (entry.column) file.fail(entry.name->text + " is a loop column: a range bound is one value", i);
+    if (entry.values.empty()) file.fail(entry.name->text + " has no value", i);
+    if (entry.values.size() > 1) {
+        file.fail(entry.name->text + " is one value; the data set gives " + std::to_string(entry.values.size()), i);
+    }
+    const CifToken* given = entry.values.front();
+    const auto value = decode(*given);
+    if (!value) file.fail((given->quoted ? "'" + given->text + "'" : given->text) + " is not a number", i);
+    return *value;
+}
+
+// The data set's tokens in order, so a bound's value may sit on the next line, as an item's may.
+std::vector<std::pair<const CifToken*, std::size_t>> scope_tokens(const Source& file, const Scope& scope) {
+    std::vector<std::pair<const CifToken*, std::size_t>> stream;
+    for (std::size_t i = scope.from; i < scope.to && i < file.lines.size(); ++i) {
+        if (scope.skips(i)) continue;
+        for (const CifToken& token : file.line_tokens[i]) stream.emplace_back(&token, i);
+    }
+    return stream;
+}
+
+// Each end of the data set's range on its own: the nearest before the instrument (a MAUD analysis lists the range
+// there), else the first after it (an instrument file of its own lists it after).
+std::pair<std::optional<double>, std::optional<double>> declared_range(const Source& file, const Scope& scope,
+                                                                       std::size_t start) {
+    std::optional<double> low, high;
+    std::optional<double> low_after, high_after;
+    int seen_min = 0, seen_max = 0;
+    // The instrument's own line is read too: a bound written after the device name is the data set's.
+    std::size_t device = 0;
+    for (const CifToken& token : file.line_tokens[start]) {
+        if (is_word(token, "_diffrn_measurement_device")) {
+            device = token.offset;
+            break;
+        }
+    }
+    const auto stream = scope_tokens(file, scope);
+    const std::vector<Declared> declared = declared_items(stream);
+    for (const Declared& entry : declared) {
+        const bool min = is_word(*entry.name, "_pd_proc_2theta_range_min");
+        if (!min && !is_word(*entry.name, "_pd_proc_2theta_range_max")) continue;
+        const std::size_t i = entry.line;
+        // The data set declares each bound once: of two, neither is its range.
+        if (++(min ? seen_min : seen_max) > 1) file.fail(entry.name->text + " is declared twice in the data set", i);
+        const Decoded value = bound_value(file, entry);
+        if (!value.known()) continue;
+        if (i < start || (i == start && entry.name->offset < device)) (min ? low : high) = value.number;
+        else if (!(min ? low_after : high_after)) (min ? low_after : high_after) = value.number;
+    }
+    if (!low) low = low_after;
+    if (!high) high = high_after;
+    return {low, high};
+}
+
+// The step as the file means it: the difference of two printed positions carries rounding noise. Every
+// step must agree with it, within that noise, in one direction.
+void set_scan(const Source& file, const Row& positions,
+              const std::vector<std::pair<const CifToken*, std::size_t>>& values, std::size_t column,
+              std::size_t columns, Span& out) {
+    const double first = positions[1] - positions[0];
+    const double step = std::abs(first);
+    if (step == 0.) file.fail("the first two measured 2θ positions are equal", values[column].second);
+    for (std::size_t point = 1; point < positions.size(); ++point) {
+        const double d = positions[point] - positions[point - 1];
+        if ((d > 0.) != (first > 0.) || std::abs(std::abs(d) - step) > 0.01 * step + 1e-9)
+            file.fail("the measured 2θ positions are not evenly spaced: " + fixed(positions[point - 1], 6) + "° to " +
+                          fixed(positions[point], 6) + "° after a step of " + fixed(step, 6) + "°",
+                      values[column + point * columns].second);
+    }
+    const double rounded = std::round(step * 1e6) / 1e6;
+    out.step = rounded > 0. ? rounded : step;
+    out.increasing = first > 0.;
+    out.low = std::min(positions.front(), positions.back());
+    out.high = std::max(positions.front(), positions.back());
+}
+
+// The positions of a measured loop that opens on line `i`: its rows whole, two of them at least.
+Row scan_positions(const Source& file, const std::vector<std::pair<const CifToken*, std::size_t>>& values,
+                   std::size_t column, std::size_t columns, std::size_t i) {
+    if (values.size() % columns != 0)
+        file.fail("the measured loop's values do not fill its " + std::to_string(columns) + " columns", i);
+    Row positions;
+    for (std::size_t v = column; v < values.size(); v += columns) {
+        const auto value = decode(*values[v].first);
+        if (!value || !value->known())
+            file.fail("'" + values[v].first->text + "' is not a measured 2θ position", values[v].second);
+        positions.push_back(value->number);
+    }
+    if (positions.size() < 2) file.fail("the measured loop needs two positions to give its 2θ step", i);
+    return positions;
+}
+
+// The tokens after `loop_`, each with its line, as far as the data set goes.
+std::vector<std::pair<const CifToken*, std::size_t>> loop_tokens(const Source& file, const Scope& scope, std::size_t i,
+                                                                 std::vector<CifToken>::const_iterator opening) {
+    const auto& head = file.line_tokens[i];
+    const auto marker = [&](std::size_t line) {
+        return scope.skips(line) || line_starts(file, line, "#subordinateObject_") ||
+               line_starts(file, line, "#end_subordinateObject_");
+    };
+    std::vector<std::pair<const CifToken*, std::size_t>> after;
+    for (auto it = opening + 1; it != head.end(); ++it) after.emplace_back(&*it, i);
+    for (std::size_t k = i + 1; k < scope.to && !marker(k); ++k) {
+        for (const CifToken& token : file.line_tokens[k]) after.emplace_back(&token, k);
+    }
+    return after;
+}
+
+// Reads the measured loop that opens on line `i`; false when the line opens none.
+bool read_scan(const Source& file, const Scope& scope, std::size_t i, Span& out) {
     const auto keyword = [](const CifToken& token) {
         if (token.quoted) return false;
         const std::string word = lower(token.text);
         return word.front() == '_' || word == "loop_" || word.starts_with("data_") || word.starts_with("save_");
     };
-    const auto marker = [&](std::size_t line) {
-        return scope.skips(line) || line_starts(file, line, "#subordinateObject_") ||
-               line_starts(file, line, "#end_subordinateObject_");
-    };
-    for (std::size_t i = scope_from; i < scope_to; ++i) {
+    const auto& head = file.line_tokens[i];
+    const auto opening = std::find_if(head.begin(), head.end(), [&](const CifToken& token) {
+        return !token.quoted && lower(token.text) == "loop_";
+    });
+    if (opening == head.end()) return false;
+    const auto after = loop_tokens(file, scope, i, opening);
+    std::vector<std::string> tags;
+    std::size_t n = 0;
+    while (n < after.size() && !after[n].first->quoted && after[n].first->text.starts_with('_')) {
+        tags.push_back(lower(after[n++].first->text));
+    }
+    // A measured loop names each column once: of two position columns neither is the scan.
+    for (std::size_t c = 0; c < tags.size(); ++c) {
+        if (std::find(tags.begin() + static_cast<std::ptrdiff_t>(c) + 1, tags.end(), tags[c]) != tags.end()) {
+            file.fail("the measured loop names " + tags[c] + " twice", after.front().second);
+        }
+    }
+    const auto found = std::find(tags.begin(), tags.end(), "_pd_meas_position");
+    if (found == tags.end()) return false;
+    const std::size_t column = static_cast<std::size_t>(found - tags.begin());
+    std::vector<std::pair<const CifToken*, std::size_t>> values;
+    for (; n < after.size() && !keyword(*after[n].first); ++n) values.emplace_back(after[n].first, after[n].second);
+    const Row positions = scan_positions(file, values, column, tags.size(), i);
+    set_scan(file, positions, values, column, tags.size(), out);
+    out.from_file = true;
+    return true;
+}
+
+Span data_span(const Source& file, const MaudBlock& block, const Instrument& instrument) {
+    Span out;
+    const auto start = instrument.start;
+    const Scope scope = owner_scope(block, instrument);
+    const auto [low, high] = declared_range(file, scope, start);
+    // The data set's first measured loop, its positions read from their own column, wherever the loop lies in the
+    // data set. Its header is the tags after `loop_`, its values every token after them, on the same line or the
+    // next ones, up to the next tag, loop or block. An object marker ends it: MAUD writes one as a comment, and the
+    // lines after it are another object's.
+    for (std::size_t i = scope.from; i < scope.to; ++i) {
         if (scope.skips(i)) continue;
-        const auto& head = file.line_tokens[i];
-        const auto opening = std::find_if(head.begin(), head.end(), [&](const CifToken& token) {
-            return !token.quoted && lower(token.text) == "loop_";
-        });
-        if (opening == head.end()) continue;
-        // The tokens after `loop_`, each with its line, as far as the data set goes.
-        std::vector<std::pair<const CifToken*, std::size_t>> after;
-        for (auto it = opening + 1; it != head.end(); ++it) after.emplace_back(&*it, i);
-        for (std::size_t k = i + 1; k < scope_to && !marker(k); ++k) {
-            for (const CifToken& token : file.line_tokens[k]) after.emplace_back(&token, k);
-        }
-        std::vector<std::string> tags;
-        std::size_t n = 0;
-        while (n < after.size() && !after[n].first->quoted && after[n].first->text.starts_with('_')) {
-            tags.push_back(lower(after[n++].first->text));
-        }
-        // A measured loop names each column once: of two position columns neither is the scan.
-        for (std::size_t c = 0; c < tags.size(); ++c) {
-            if (std::find(tags.begin() + static_cast<std::ptrdiff_t>(c) + 1, tags.end(), tags[c]) != tags.end()) {
-                file.fail("the measured loop names " + tags[c] + " twice", after.front().second);
-            }
-        }
-        const auto found = std::find(tags.begin(), tags.end(), "_pd_meas_position");
-        if (found == tags.end()) continue;
-        const std::size_t column = static_cast<std::size_t>(found - tags.begin());
-        std::vector<std::pair<const CifToken*, std::size_t>> values;
-        for (; n < after.size() && !keyword(*after[n].first); ++n) values.emplace_back(after[n].first, after[n].second);
-        if (values.size() % tags.size() != 0)
-            file.fail("the measured loop's values do not fill its " + std::to_string(tags.size()) + " columns", i);
-        Row positions;
-        for (std::size_t v = column; v < values.size(); v += tags.size()) {
-            const auto value = decode(*values[v].first);
-            if (!value || !value->known())
-                file.fail("'" + values[v].first->text + "' is not a measured 2θ position", values[v].second);
-            positions.push_back(value->number);
-        }
-        if (positions.size() < 2) file.fail("the measured loop needs two positions to give its 2θ step", i);
-        // The step as the file means it: the difference of two printed positions carries rounding noise. Every
-        // step must agree with it, within that noise, in one direction.
-        const double first = positions[1] - positions[0];
-        const double step = std::abs(first);
-        if (step == 0.) file.fail("the first two measured 2θ positions are equal", values[column].second);
-        for (std::size_t point = 1; point < positions.size(); ++point) {
-            const double d = positions[point] - positions[point - 1];
-            if ((d > 0.) != (first > 0.) || std::abs(std::abs(d) - step) > 0.01 * step + 1e-9)
-                file.fail("the measured 2θ positions are not evenly spaced: " + fixed(positions[point - 1], 6) + "° to " +
-                              fixed(positions[point], 6) + "° after a step of " + fixed(step, 6) + "°",
-                          values[column + point * tags.size()].second);
-        }
-        const double rounded = std::round(step * 1e6) / 1e6;
-        out.step = rounded > 0. ? rounded : step;
-        out.increasing = first > 0.;
-        out.low = std::min(positions.front(), positions.back());
-        out.high = std::max(positions.front(), positions.back());
-        out.from_file = true;
-        break;
+        if (read_scan(file, scope, i, out)) break;
     }
     if (scope.sharing > 0 && (low || high || out.from_file)) {
         file.fail("this instrument shares its data set with " + std::to_string(scope.sharing) +
