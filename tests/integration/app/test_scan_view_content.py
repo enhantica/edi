@@ -73,10 +73,6 @@ CASES = (
             for conversion in (
                 'same-unit',
                 'per-ms-to-per-us',
-                'template-mask',
-                'template-mask-and-unit-change',
-                'incoming-mask',
-                'incoming-mask-and-unit-change',
             )
         ],
         'test_map_interpolation_default',

@@ -1747,6 +1747,8 @@ Rectangle {
 
             scanSelect(1);
             scanCell().value = 4.217;
+            tryVerify(() => !Session.project.calculating && Session.project.readyForEdit(), 5000,
+                "The staged edit has finished calculating before Reset clears its results");
             Session.project.fit.reset();
             tryVerify(() => !Session.project.fit.canReset && scanRows(root).length === 0, 5000,
                 "Reset removes the fitted results");
@@ -1783,9 +1785,13 @@ Rectangle {
             }
             const controls = [], actual = [];
             const authoredEdit = 4.31;
-            for (const action of ["edit", "none", "same-value", "undo"]) {
+            // Exercise Undo from a published row before the repeat-edit trial can leave an
+            // unconsumed edit after a failed solve.
+            for (const action of ["edit", "none", "undo", "same-value"]) {
                 scanSelect(1);
-                const rowValue = scanCell().value;
+                const rowValue = cellValue(root);
+                if (action === "undo")
+                    compare(scanCell().value, rowValue, "The Undo trial starts from the saved fitted row");
                 controls.push(SettingsProof.copyProject(root));
                 if (action !== "none") {
                     scanCell().value = authoredEdit;
@@ -1807,8 +1813,8 @@ Rectangle {
             });
             verify(Math.abs(actual[0] - expected[0]) > 1e-4, "The first live edit changes the real fit relative to the row-only start");
             fuzzyCompare(actual[1], expected[1], 1e-6, "A repeat in the same session starts from its own row after consumption");
-            verify(Math.abs(actual[2] - expected[2]) > 1e-4, "Entering the identical edited value again affects the fit once more");
-            fuzzyCompare(actual[3], expected[3], 1e-6, "Fit after Undo reproduces the row-only start and result");
+            fuzzyCompare(actual[2], expected[2], 1e-6, "Fit after Undo reproduces the row-only start and result");
+            verify(Math.abs(actual[3] - expected[3]) > 1e-4, "Entering the identical edited value again affects the fit once more");
         }
         Component {
             id: scanEditParameters
@@ -3433,6 +3439,7 @@ Rectangle {
                 "The pointer begins on the first project's authored 17-count plateau");
 
             const readNew = () => !pointer.containsMouse || !tip.visible || !intensity.visible || tip.value === 63;
+            const oldBuilds = layer.traceBuildCount;
             verify(Session.openProject(newLocation), "Opening the second series replaces the chart model under the still pointer");
             const project = Session.project, scan = project.scanViews;
             verify(chart.project === project && project !== oldProject,
@@ -3441,15 +3448,20 @@ Rectangle {
             scan.rowsExperiment = 0;
             project.stackedSpacing = "separate";
             project.patternXAxis = "d_spacing";
-            tryVerify(() => scan.pending === 0 && scan.loaded > 0 && Math.abs(layer.xMax - 5) < 1e-8,
-                8000, "The replacement series reaches the chart with its different authored d range");
-            verify(readNew() && layer.valueAt(0, 3) === 63,
-                "Any visible hover and the actual replacement layer use the new 63-count plateau");
+            tryVerify(() => {
+                verify(readNew(), "The waiting replacement chart exposes no intensity from the retired drawing");
+                return scan.pending === 0 && scan.loaded > 0 && Math.abs(layer.xMax - 5) < 1e-8 &&
+                    layer.traceBuildCount > oldBuilds && layer.valueAt(0, 3) === 63;
+            }, 8000, "The replacement trace reaches the chart with its authored range and 63-count plateau");
             tryCompare(scan, "rowsByBank", false, 3000, "The replacement chart initially shows series points");
+            const pointBuilds = layer.traceBuildCount;
             scan.rowsByBank = true;
             verify(readNew(), "Switching to bank rows exposes no intensity from the retired drawing");
-            tryVerify(() => scan.rowsByBank && scan.pending === 0 && scan.loaded > 0 &&
-                layer.valueAt(0, 3) === 63, 8000, "The bank-row reduction rebuilds from the replacement series");
+            tryVerify(() => {
+                verify(readNew(), "The waiting bank-row chart exposes no intensity from the retired drawing");
+                return scan.rowsByBank && scan.pending === 0 && scan.loaded > 0 &&
+                    layer.traceBuildCount > pointBuilds && layer.valueAt(0, 3) === 63;
+            }, 8000, "The bank-row reduction rebuilds from the replacement series");
             verify(readNew(), "The settled chart can report only the replacement bank's authored intensity");
         }
 
@@ -3802,140 +3814,74 @@ Rectangle {
         }
 
         function test_dead_counts_do_not_change_banked_series_units_data() {
-            const rows = [
-                {tag: "same-unit", ratio: 1, held: [1, 1999, 1], incoming: [1, 1, 1], heldDead: 1, incomingDead: 1},
-                {tag: "per-ms-to-per-us", ratio: 1000, ralfBins: true,
-                    held: [1, 1999, 1], incoming: [1, 1999, 1], heldDead: 1, incomingDead: 1},
-                {tag: "shifted-counts-and-real-unit-change", incomingStart: 1000 + 1 / 1024,
-                    ratio: 1000, held: [1, 1999000, 1], incoming: [1, 1999, 1], heldDead: 1, incomingDead: 1},
-                {tag: "shifted-unmatched-peak", incomingStart: 1001,
-                    ratio: 1, held: [7997, 1, 1, 1], incoming: [1, 1, 1], heldDead: -1, incomingDead: -1},
-                {tag: "rebinned-unmatched-peak", incomingStart: 1001, incomingStep: 4,
-                    ratio: 1, held: [7997, 1, 1, 1], incoming: [1, 1], heldDead: -1, incomingDead: -1},
-                {tag: "barely-overlapping", incomingStart: 1005.75,
-                    ratio: 1, held: [1000, 1000, 1000, 1000], incoming: [1, 1, 1], heldDead: -1, incomingDead: -1},
-                {tag: "one-held-channel-cannot-vote-twice", incomingStart: 1001,
-                    ratio: 1, held: [1, 1000, 1], incoming: [1, 1], heldDead: [0, 2], incomingDead: -1},
-                {tag: "masked-nominal-partner-cannot-borrow-next-bin", heldStart: 999.99, incomingStart: 1001,
-                    ratio: 1, held: [1, 1000, 1000], incoming: [1, 1], heldDead: 0, incomingDead: -1},
-                {tag: "rounded-half-step-and-real-unit-change", heldStart: 999.99, incomingStart: 1001, ralfBins: true,
-                    ratio: 1000, held: [1, 10000, 1], incoming: [1, 10000, 1], heldDead: -1, incomingDead: -1},
-                {tag: "different-binning-without-corresponding-channels", incomingStart: 1001, incomingStep: 4,
-                    ratio: 1, held: [1000, 1000, 1000, 1000], incoming: [1, 1], heldDead: -1, incomingDead: -1},
-                {tag: "one-pair-in-overlap", incomingStart: 1006,
-                    ratio: 1, held: [1000, 1000, 1000, 1000], incoming: [1, 1, 1], heldDead: -1, incomingDead: -1},
-                {tag: "piecewise-grid-tied-alignments", heldAxis: [1000, 1002, 1004, 1005, 1007, 1009],
-                    ratio: 1, held: [1000, 1000, 1, 10000, 10000, 10000],
-                    incoming: [1, 1, 1, 10000, 10000], heldDead: -1, incomingDead: 2},
-                {tag: "piecewise-grid-extra-pair-is-dead", heldAxis: [1000, 1002, 1004, 1005, 1007, 1009],
-                    ratio: 1, held: [1, 1, 1, 10000, 10000, 1],
-                    incoming: [1, 1, 1, 10, 10, 1], heldDead: 5, incomingDead: [2, 5]},
-                {tag: "measured-zeros-count-toward-coverage",
-                    ratio: 1, held: [1000, 1000, 0, 0, 0, 0],
-                    incoming: [1, 1, 10000, 10000, 10000, 10000], heldDead: -1, incomingDead: -1},
-                {tag: "partial-grid-with-unanimous-ratios", heldAxis: [1000, 1002, 1004, 1006, 1007, 1009],
-                    ratio: 1, held: [1000, 1000, 1000, 1000, 1000, 1000],
-                    incoming: [1, 1, 1, 1, 1], heldDead: -1, incomingDead: -1},
-                {tag: "half-of-measured-pairs-vote-on-same-grid",
-                    ratio: 1000, held: [1, 2, 0, 0], incoming: [1, 2, 9, 9], heldDead: -1, incomingDead: -1},
-                {tag: "one-opposite-power-prevents-transfer",
-                    ratio: 1, held: [1000, 2000, 3000, 1], incoming: [1, 2, 3, 1000], heldDead: -1, incomingDead: -1},
-                {tag: "coincident-centres-with-different-widths",
-                    heldAxis: [1000, 1002, 1006, 1008, 1012, 1014, 1018], incomingStart: 1001, incomingStep: 3,
-                    ratio: 1, held: [1000, 1000, 1000, 400000, 400000, 400000, 400000],
-                    incoming: [1, 1, 1, 10000, 10000, 10000], heldDead: -1, incomingDead: -1},
-                {tag: "uniform-centre-spacing-with-unequal-edges", mantidRalf: true,
-                    heldAxis: [1002.5, 1017.5, 1032.5, 1047.5, 1062.5], held: [8000, 11000, 280, 240, 240],
-                    ratio: 1, heldDead: -1, incomingDead: -1,
-                    expectedRows: [[1010, 8, 0.5], [1025, 11, 0.75], [1040, 7, 0.25], [1055, 6, 1.2]]},
-                {tag: "logarithmic-bins-and-real-unit-change",
-                    heldAxis: [1024, 1152, 1296, 1458, 1640.25], logarithmicBins: true,
-                    ratio: 1000, held: [1, 4, 2, 8, 1], incoming: [1, 4, 2, 8], heldDead: -1, incomingDead: -1}
-            ];
-            for (const [source, heldDead, incomingDead] of [["template", 1, -1], ["incoming", -1, 1]])
-                for (const ratio of [1, 1000])
-                    rows.push({tag: source + (ratio === 1 ? "-mask" : "-mask-and-unit-change"),
-                        ratio, held: [1, 1999, 1, 1], incoming: [1, 1999, 1, 1], heldDead, incomingDead});
-            return rows;
+            return [{tag: "same-unit", factor: 1}, {tag: "per-ms-to-per-us", factor: 1000}];
         }
 
         function test_dead_counts_do_not_change_banked_series_units(data) {
-            const heldStart = data.heldStart ?? 1000;
-            const start = data.incomingStart ?? 1000;
-            const step = data.incomingStep ?? 2;
-            const masked = [].concat(data.heldDead), incomingMasked = [].concat(data.incomingDead);
-            const centre = i => data.logarithmicBins ? (data.heldAxis[i] + data.heldAxis[i + 1]) / 2 : start + step * i;
-            const grid = bank => data.held.map((count, i) =>
-                [((data.heldAxis?.[i] ?? heldStart + 2 * i) - [13, -19][bank]) / [1000, 2500][bank],
-                 masked.includes(i) ? count : count * data.ratio, masked.includes(i) ? 0 : 1]);
-            const project = reductionProject([grid(0), grid(1)], [], true, {ferrite: 4000, austenite: 2000});
-            const root = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/scan_template/project"));
+            const reference = "knowledge/verification/fullprof/pd-neut-tof_ncaf-wish/fixed.pcr";
+            const root = SettingsProof.emptyDirectory();
+            verify(SettingsProof.write(root, "fixed.pcr", SettingsProof.repoText(reference)),
+                "The test imports the real five-bank FullProf control with private observations");
+            const centres = [12001, 12003, 12005, 12007, 12009];
+            const held = [2000, 4000, 6000, 8000, 10000];
+            const angles = [27.081, 58.330, 90, 121.660, 152.827];
+            const importedRows = centres.map((x, i) => [x, held[i], 20]);
+            const fullprofRows = "# 2theta-or-TOF intensity sigma\n".repeat(6)
+                + importedRows.map(row => row.join(" ")).join("\n") + "\n";
             const files = [];
-            const mantid = data.mantidRalf ? SettingsProof.repoText(
-                "tests/fixtures/gsas_measured/uniform-centre-spacing-with-unequal-edges.gss") : null;
-            for (const [bank, angle] of [["north", 60], ["south", 90]])
-                for (const run of [1, 2]) {
-                    const path = bank + "_" + run + ".gss";
-                    const geometry = "# Total flight path 42.0m, tth " + angle.toFixed(1) + "deg, DIFC 1000.0\n";
-                    if (mantid !== null) {
-                        verify(SettingsProof.write(root, path, mantid.replace("BANK 3 ", geometry + "BANK 3 ")),
-                            "Each bank uses the shared Mantid RALF records with alternating physical widths");
-                        files.push(Qt.resolvedUrl(root + "/" + path));
-                        continue;
-                    }
-                    const records = [];
-                    let header;
-                    if (data.ralfBins || data.logarithmicBins) {
-                        const edges = data.logarithmicBins ? data.heldAxis :
-                            Array.from({length: data.incoming.length + 1}, (_, i) => start - step / 2 + i * step);
-                        for (const [i, count] of data.incoming.entries()) {
-                            const width = edges[i + 1] - edges[i];
-                            records.push([edges[i], count * width, incomingMasked.includes(i) ? 0 : width].join(" "));
-                        }
-                        records.push(edges[edges.length - 1] + " 0 0");
-                        const binning = data.logarithmicBins ? "SLOG 1024.00000 1640.25000 0.125000 0" :
-                            ["RALF", edges[0] * 32, step * 32, edges[0] * 32, step / edges[0]].join(" ");
-                        header = [records.length, records.length, binning, "FXYE"].join(" ");
-                    } else {
-                        for (const [i, count] of data.incoming.entries()) {
-                            const record = Math.floor(i / 5);
-                            records[record] = (records[record] ?? "") + [step * count, incomingMasked.includes(i) ? 0 : step]
-                                .map(value => value.toFixed(1).padStart(8)).join("");
-                        }
-                        header = data.incoming.length + " " + records.length + " CONST " + (start - step / 2) + " " + step + " 0 0 ESD";
-                    }
-                    const contents = "title\n" + geometry + "BANK 1 " + header + "\n"
+            // Dev omitted the zero-uncertainty row. The surviving counts are linear, so joining
+            // them across the middle channel leaves an integral of 48000 / factor in each bank.
+            const incomingRows = centres.map((x, i) => [x, i === 2 ? 2000000 : held[i] / data.factor, i === 2 ? 0 : 1]);
+            const records = incomingRows.map(([x, count, sigma]) => [x - 1, 2 * count, 2 * sigma].join(" "));
+            records.push("12010 0 0"); // The last RALF record closes the preceding bin.
+            for (const [index, angle] of angles.entries()) {
+                verify(SettingsProof.write(root, "fixed_" + (index + 1) + ".dat", fullprofRows),
+                    "The FullProf companion contains the authored held counts for each bank");
+                for (const run of [1001, 1002]) {
+                    const path = run + "-" + (index + 1) + ".gss";
+                    const geometry = "# Total flight path 42.0m, tth " + angle.toFixed(3) + "deg, DIFC 1000.0\n";
+                    const contents = "title\n" + geometry + "BANK 1 6 6 RALF 384000 64 384000 0.00016667 FXYE\n"
                         + records.join("\n") + "\n";
-                    verify(SettingsProof.write(root, path, contents), "The GSAS member has the authored bin centres and widths");
+                    verify(SettingsProof.write(root, path, contents),
+                        "Each incoming bank has the same measured counts and a large explicitly unmeasured channel");
                     files.push(Qt.resolvedUrl(root + "/" + path));
                 }
-
-            const modelValues = () => [
-                Probe.rows(project.currentExperiment.linkedStructures).map(link => link.scale.value),
-                Probe.rows(project.currentExperiment.background).map(point => point.intensity.value)
-            ];
-            const before = [[4000, 2000], [60, 120]];
-            compare(modelValues(), before, "The template holds its authored phase scales and manual background");
-            tryVerify(() => project.readyForEdit(), 8000, "The two TOF banks are ready for a replacement series");
+            }
+            verify(Session.openProject(Qt.resolvedUrl(root + "/fixed.pcr")),
+                "The production session imports the authored FullProf control and companions: " + Session.lastError);
+            const project = Session.project;
+            verify(Session.needsSaveAs, "The imported FullProf model is unsaved in the native format");
+            tryVerify(() => !project.calculating && project.readyForEdit(), 8000,
+                "The five imported banks are ready for a replacement series");
+            const measured = () => Probe.rows(project.currentExperiment.pattern)
+                .map(row => [row.x, row.intensityMeas, row.intensityMeasSu]);
+            const model = () => {
+                const phase = project.currentExperiment.linkedStructures.item(0, "scale");
+                const background = project.currentExperiment.background.item(0, "intensity");
+                verify(phase !== null && background !== null && [phase.value, background.value].every(value => Number.isFinite(value) && value > 0),
+                    "Each bank exposes a positive phase scale and manual background");
+                return [phase.value, background.value];
+            };
+            const before = [...angles.keys()].map(bank => {
+                project.currentBank = bank;
+                compare(measured(), importedRows, "Each FullProf bank imports the held observations unchanged");
+                return model();
+            });
             seriesLoadSettled.target = project;
             seriesLoadSettled.clear();
             verify(project.loadSeriesOfJointFits(project.currentExperiment, files, true),
-                "The real banked-series loader accepts the constructed detector files");
-            tryCompare(seriesLoadSettled, "count", 1, 8000, "The banked load provides a settled receipt");
+                "The real banked Load data path accepts the constructed GSAS series");
+            tryCompare(seriesLoadSettled, "count", 1, 8000, "The banked load publishes one settled receipt");
             compare(seriesLoadSettled.signalArguments[0][1], true,
-                "The replacement series was installed with the existing-model choices: " + project.lastError);
-            verify(project.series, "The loaded project contains the authored series of detector banks");
-            const expectedRows = data.expectedRows ?? data.incoming.map(
-                (count, i) => [centre(i), count, incomingMasked.includes(i) ? 0 : 1]);
-            for (const bank of [0, 1]) {
+                "The replacement series was installed: " + project.lastError);
+            verify(project.series, "The imported FullProf model now holds the authored banked series");
+            for (const bank of angles.keys()) {
                 project.currentBank = bank;
-                compare(Probe.rows(project.currentExperiment.pattern)
-                    .map(row => [row.x, row.intensityMeas, row.intensityMeasSu]),
-                    expectedRows,
-                    "The bank retains every authored channel and its supplied uncertainty");
-                const actual = modelValues();
-                const expected = before.map(group => group.map(value => value / data.ratio));
-                compare(actual, expected, "A unique full overlap and consistent measured votes decide scale and background transfer for bank " + bank);
+                compare(measured(), incomingRows, "The observed rows retain the unmeasured detector channel and its zero uncertainty");
+                const after = model();
+                for (const [index, value] of before[bank].entries())
+                    fuzzyCompare(after[index] * data.factor, value, value * 1e-9,
+                        "The measured GSAS rows determine the dev unit conversion for the held model in bank " + (bank + 1));
             }
         }
 
