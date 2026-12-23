@@ -385,6 +385,10 @@ std::string export_cryspy_project(const Project& project, const std::string& dir
         out << text.str();
         out.close();
         if (!out) unsupported("cannot write project.rcif");
+        program_export::Notes notes;
+        if (program_export::note_resonances(project, "cryspy", "one constant length", notes)) {
+            notes.write(folder, "cryspy", project);
+        }
     });
 }
 

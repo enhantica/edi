@@ -18,6 +18,7 @@
 #include "edi/parameter_walk.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/project_import.hpp"
+#include "edi/selectors.hpp"
 #include "edi/su_text.hpp"
 #include "identity_bridge.hpp"
 #include "joined_text.hpp"
@@ -145,6 +146,28 @@ void Notes::write(const fs::path& folder, const std::string& program, const Proj
     section("Converted:", converted);
     section(("Calculated differently in " + program + ":").c_str(), differences);
     section("Not checked:", unchecked);
+}
+
+std::string listed(const std::vector<std::string>& names) {
+    std::string text;
+    for (const std::string& name : names) text += (text.empty() ? "" : ", ") + name;
+    return text;
+}
+
+bool note_resonances(const Project& project, const std::string& program, const std::string& held, Notes& notes) {
+    std::vector<std::string> types;
+    for (const auto& experiment : project.experiments) {
+        if (experiment->neutron_resonance.value_or("calculated") == "none") continue;
+        for (const std::string& type : resonant_atom_types(project, *experiment)) {
+            if (std::ranges::find(types, type) == types.end()) types.push_back(type);
+        }
+    }
+    if (types.empty()) return false;
+    notes.differences.push_back("The neutron scattering length of " + listed(types) +
+                                " depends on the wavelength in EasyDiffraction and has an imaginary part. " + program +
+                                " calculates with " + held + ", so the pattern will differ. With neutron resonances "
+                                "set to None, EasyDiffraction also uses one constant real length.");
+    return true;
 }
 
 Project all_fixed(const Project& source) {

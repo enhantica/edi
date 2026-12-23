@@ -41,6 +41,12 @@ struct Notes {
     void write(const std::filesystem::path& folder, const std::string& program, const Project& project) const;
 };
 
+// ADR-0014 rule 9: says which atoms' neutron lengths follow the wavelength in EasyDiffraction and not in `program`, which
+// holds `held` for them. Nothing without such an atom. True when it added a note.
+bool note_resonances(const Project& project, const std::string& program, const std::string& held, Notes& notes);
+// "Gd, Sm".
+std::string listed(const std::vector<std::string>& names);
+
 // The project with every free flag cleared, for an export with nothing free.
 Project all_fixed(const Project& project);
 

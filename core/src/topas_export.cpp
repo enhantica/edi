@@ -608,6 +608,7 @@ Job build(Project& project, program_export::Notes& notes) {
                                 "to 16 points per narrowest instrument width.");
     notes.differences.push_back("EasyDiffraction's wavelengths have no width; each lam line is written with lh 1e-06.");
     notes.differences.push_back("TOPAS uses its own scattering factors and lengths.");
+    program_export::note_resonances(project, "TOPAS", "one constant length", notes);
     notes.unchecked.push_back("Neither TOPAS nor another program calculated an exported job when the exporter was "
                               "checked. Its statements and equations were, and the peak and scale laws behind them "
                               "against rietx's engine and its published TOPAS-64 v6 runs.");

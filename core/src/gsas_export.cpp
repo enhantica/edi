@@ -3,6 +3,7 @@
 
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
+#include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
 #include "fullprof_project_io.hpp"
 #include "gpx_writer.hpp"
@@ -1356,6 +1357,33 @@ MagneticLimits magnetic_limits(const Project& source) {
     return out;
 }
 
+// GSAS-II has the same functions of the wavelength for the resonant atoms (ADR-0014 rule 9), whatever the project's
+// selector says; where the two calculations differ is said.
+void note_resonances(const Project& project, program_export::Notes& notes) {
+    std::vector<std::string> constant, shifted, table;
+    const auto add = [](std::vector<std::string>& types, const std::string& type) {
+        if (std::ranges::find(types, type) == types.end()) types.push_back(type);
+    };
+    for (const auto& experiment : project.experiments) {
+        const bool off = experiment->neutron_resonance.value_or("calculated") == "none";
+        for (const std::string& type : resonant_atom_types(project, *experiment)) {
+            const auto is = [&type](const char* element) { return type.find(element) != std::string::npos; };
+            if (off) add(constant, type);
+            else if (is("Rh") || is("Cd") || is("Pu")) add(shifted, type);
+            else if (type.starts_with("Lu")) add(table, type);
+        }
+    }
+    const auto note = [&notes](const std::vector<std::string>& types, const std::string& difference) {
+        if (types.empty()) return;
+        notes.differences.push_back("The neutron scattering length of " + program_export::listed(types) + difference);
+    };
+    note(constant, " depends on the wavelength in GSAS-II, and is one constant real length in EasyDiffraction, where "
+                   "neutron resonances are set to None.");
+    note(shifted, " follows the wavelength in both programs, but its real part differs by a constant: "
+                  "EasyDiffraction's equals the tabulated length at 1.798 Å.");
+    note(table, " is one constant length in GSAS-II and depends on the wavelength in EasyDiffraction.");
+}
+
 std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_limits, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with measured powder patterns and at least one structure");
@@ -1686,6 +1714,7 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
     notes.differences.push_back("Zero shift and sample displacement: GSAS-II applies them at a different stage, so "
                                 "intensities and widths are taken at slightly different angles.");
     notes.differences.push_back("GSAS-II uses its own scattering factors and neutron scattering lengths.");
+    note_resonances(project, notes);
     if (std::ranges::any_of(magnetics, [](const auto& m) { return m.has_value(); })) {
         notes.converted.push_back("Each magnetic structure is two GSAS-II phases on one cell: the nuclear phase and a "
                                   "magnetic phase holding the sites with a moment. Their cell, positions, occupancies, "

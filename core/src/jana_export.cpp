@@ -631,6 +631,7 @@ Job build(Project& project, program_export::Notes& notes) {
         notes.unchecked.push_back("That Jana2020 moves the values symmetry ties together with the free one.");
     }
     notes.differences.push_back("Jana uses its own neutron scattering lengths.");
+    program_export::note_resonances(project, "Jana", "one constant length", notes);
     notes.unchecked.push_back("The profile and scale are unchecked: no calculation with Jana2020 has been compared with "
                               "EasyDiffraction's.");
     notes.unchecked.push_back("The lpfactor 3 in project.m90, written as Jana writes it for neutrons, and the symmetry "

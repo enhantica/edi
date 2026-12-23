@@ -7,6 +7,7 @@
 #include "edi/fullprof_irf.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
 #include "fullprof_broadening.hpp"
 #include "fullprof_project_io.hpp"
@@ -500,7 +501,15 @@ bool needs_neutron_lengths(const Structure& structure) {
         }));
 }
 
-void add_neutron_lengths(std::map<std::string, double>& lengths, const Structure& structure) {
+// Whether a phase's length follows the wavelength of a constant-wavelength bank: FullProf then gets its real part there.
+bool follows_wavelength(const Project& project, const ExperimentBase& experiment) {
+    return experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH &&
+           experiment.neutron_resonance.value_or("calculated") != "none" &&
+           !resonant_atom_types(project, experiment).empty();
+}
+
+// `wavelength`: where a resonant length is taken, 0 for the table's constant one.
+void add_neutron_lengths(std::map<std::string, double>& lengths, const Structure& structure, double wavelength = 0.) {
     if (magnetic_only(structure)) {
         return;
     }
@@ -509,7 +518,8 @@ void add_neutron_lengths(std::map<std::string, double>& lengths, const Structure
         const auto symbol = detail::fullprof_scattering_type(type);
         const auto& overrides = structure.scattering_lengths_fm.get();
         const auto held = overrides.find(type);
-        const auto standard = detail::fullprof_default_neutron_length(type);
+        const auto standard = wavelength > 0. ? detail::fullprof_neutron_length_at(type, wavelength)
+                                              : detail::fullprof_default_neutron_length(type);
         if (!overrides.empty() && held == overrides.end()) {
             unsupported("missing custom neutron scattering length for " + type);
         }
@@ -1535,8 +1545,12 @@ void write_single_crystal(Project& project, const fs::path& folder, Codes& codes
     }
     scales.resize(6, Field{0.});
     std::map<std::string, double> neutron_lengths;
-    if (!xray && needs_neutron_lengths(structure)) {
-        add_neutron_lengths(neutron_lengths, structure);
+    // The datasets share one wavelength, so any dataset that calculates the resonances decides.
+    const bool follows = !xray && std::ranges::any_of(project.experiments, [&](const auto& exp) {
+        return follows_wavelength(project, *exp);
+    });
+    if (!xray && (follows || needs_neutron_lengths(structure))) {
+        add_neutron_lengths(neutron_lengths, structure, follows ? wavelength : 0.);
     }
     const auto common_extinction = [&](auto field) {
         const auto common = codes.field(first.extinction.*field);
@@ -1646,13 +1660,15 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
     std::vector<Bank> banks;
     for (const auto& experiment : project.experiments) {
         auto bank = bank_for(*experiment, banks.size() + 1);
+        const bool follows = follows_wavelength(project, *experiment);
         if (bank.job != 0 && bank.job != 2 &&
-            std::any_of(project.structures.begin(), project.structures.end(), [&](const auto& phase) {
-                return link_for(bank, *phase) && needs_neutron_lengths(*phase);
-            })) {
+            (follows || std::any_of(project.structures.begin(), project.structures.end(), [&](const auto& phase) {
+                 return link_for(bank, *phase) && needs_neutron_lengths(*phase);
+             }))) {
             for (const auto& phase : project.structures) {
                 if (link_for(bank, *phase)) {
-                    add_neutron_lengths(bank.neutron_lengths, *phase);
+                    add_neutron_lengths(bank.neutron_lengths, *phase,
+                                        follows ? value(experiment->instrument.setup_wavelength) : 0.);
                 }
             }
         }
@@ -1799,6 +1815,16 @@ std::string export_fullprof_project(const Project& source, const std::string& di
         write_pcr(project, folder, fixed);
         // FullProf reads only the PCR, which already holds the fitted values (ADR-0096).
         program_export::write_fit_results(project, folder, "project.pcr", "FullProf");
+        program_export::Notes notes;
+        const bool tof = std::ranges::any_of(project.experiments, [](const auto& experiment) {
+            return experiment->effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+        });
+        if (program_export::note_resonances(project, "FullProf",
+                                            tof ? "one constant real length"
+                                                : "one constant real length, the real part at the wavelength",
+                                            notes)) {
+            notes.write(folder, "FullProf", project);
+        }
     });
 }
 

@@ -29,6 +29,7 @@
 #include "edi/display.hpp"
 #include "cryspy_project.hpp"
 #include "edi/fullprof.hpp"
+#include "edi/selectors.hpp"
 #include "fullprof_project_io.hpp"
 #include "gsas_export.hpp"
 #include "maud_export.hpp"
@@ -331,6 +332,10 @@ void finish_imported_project(Project& project, const ProjectImporter& importer, 
             }
         }
         refuse_ikeda_carpenter_domain(*experiment, filename);
+        // ADR-0014 rule 9: a resonant atom scatters as in the program the project comes from.
+        if (!experiment->neutron_resonance && !resonant_atom_types(project, *experiment).empty()) {
+            experiment->neutron_resonance = importer.program.starts_with("GSAS") ? "calculated" : "none";
+        }
     }
     const auto parameters = project.parameters();
     for (std::size_t i = 0; i < parameters.size(); ++i) {
