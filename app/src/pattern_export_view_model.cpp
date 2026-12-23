@@ -27,6 +27,16 @@ namespace edi_app {
 
 namespace fs = std::filesystem;
 
+namespace {
+
+std::vector<std::string> experiment_names(const edi::Project& project) {
+    std::vector<std::string> names;
+    for (const auto& experiment : project.experiments) names.push_back(experiment->name.value());
+    return names;
+}
+
+}  // namespace
+
 PatternExport::PatternExport(ProjectViewModel& project) : QObject(&project), project_(project) {}
 
 PatternExport::~PatternExport() { worker_.reset(); }
@@ -45,12 +55,17 @@ QString PatternExport::shownName() const {
         // The dataset the model holds, which is the pattern saved: the selection may already name the next one.
         const int dataset = project_.shownDataset();
         if (dataset >= 0 && dataset < static_cast<int>(listing.files.size())) {
-            const auto own = edi::dataset_pattern_names(listing, static_cast<std::size_t>(dataset));
+            // This dataset's name alone, offered in a dialog: the whole scan's names are made only by Save all, in the
+            // background, where a name repeated by another dataset gets its `_2`.
+            const auto names = edi::pattern_file_names({listing.files[static_cast<std::size_t>(dataset)]},
+                                                       listing.joint() ? experiment_names(project)
+                                                                       : std::vector<std::string>());
+            const auto& own = names.front();
             return QString::fromStdString(own[std::min(shown, own.size() - 1)]);
         }
     }
     if (shown >= project.experiments.size()) return {};
-    return QString::fromStdString(edi::export_file_stem(project.experiments[shown]->name.value()) + ".csv");
+    return QString::fromStdString(edi::pattern_file_names({project.experiments[shown]->name.value()}, {}).front().front());
 }
 
 namespace {
@@ -358,8 +373,8 @@ QString PatternExport::structureName() const {
     const int shown = project_.currentStructureIndex();
     if (shown < 0 || shown >= static_cast<int>(project.structures.size())) return {};
     // The same characters a pattern's name may hold.
-    const std::string& name = project.structures[static_cast<std::size_t>(shown)]->name.value();
-    return QString::fromStdString(edi::export_file_stem(name) + ".cif");
+    const std::string name = edi::pattern_file_names({project.structures[static_cast<std::size_t>(shown)]->name.value()}, {}).front().front();
+    return QString::fromStdString(name.substr(0, name.size() - 4)) + QStringLiteral(".cif");
 }
 
 void PatternExport::saveStructure(const QUrl& file) {

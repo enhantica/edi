@@ -71,8 +71,6 @@ fit that did not converge, or with values outside the ranges, says nothing.
   value.
 - While the factor is negative at a peak, the pattern cannot be saved as CSV, nor the structure of such a fit as
   CIF. Correct a and b, fit again and save.
-- A scan with **Save patterns** on writes a dataset's pattern to `analysis/patterns` only when its fit ended well and is
-  physical. The file is named after the whole data file: `T005.xye.csv` for `T005.xye`.
 - Pitschke's loss is largest at s = 2b and shrinks again below that angle. A message says so when the pattern has peaks
   there. Below s = b the authors call the formula empirical: a and b have no geometrical meaning for such peaks.
 
