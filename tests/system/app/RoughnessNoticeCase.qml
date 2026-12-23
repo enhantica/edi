@@ -5,6 +5,8 @@ import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "../../unit/app/SaveOutcome.js" as SaveOutcome
+import "../../unit/app/UiInteraction.js" as Ui
+import "../../unit/app/RenderedTable.js" as Render
 
 TestCase {
     id: test
@@ -303,4 +305,45 @@ TestCase {
         checkRoundedWarning();
         checkNewReflectionWarning();
     }
+
+    function test_signed_calculation_report_charts() {
+        open(inputs.signedReport);
+        const project = Session.project;
+        tryCompare(project, "calculating", false, 15000,
+                   "The no-fit signed calculation settles before the report captures the chart");
+        AppState.open(AppState.Page.Report);
+        let page;
+        tryVerify(() => {
+            page = Render.descendants(window.contentItem).find(item => item.pageName === "report");
+            return page && page.current;
+        }, 5000, "The real Report page opens on the no-fit signed calculation");
+        const preview = findChild(page, "report.preview");
+        verify(preview && waitForPolish(page) && waitForRendering(preview),
+               "The finished report preview captures the live pattern figure");
+        Ui.selectSidebarTab(test, page, "basic");
+        Ui.expandGroup(test, Probe, window, "group.reportExport");
+        const group = Ui.control(Probe, window, "group.reportExport");
+        verify(group, "The report chart publishes through the production Export group");
+        const save = Render.descendants(group).find(item => item.text === "Save report"
+            && typeof item.clicked === "function" && item.enabled);
+        verify(save, "Both selected report formats reach the enabled Save action");
+        save.clicked();
+        const htmlName = "reports/" + project.name + ".html";
+        const pdfName = "reports/" + project.name + ".pdf";
+        tryVerify(() => SettingsProof.fileFacts(inputs.signedReport, htmlName).bytes > 0
+            && SettingsProof.fileFacts(inputs.signedReport, pdfName).bytes > 0,
+            15000, "The production action writes both chart-bearing reports");
+        const html = SettingsProof.htmlModel(SettingsProof.childUrl(inputs.signedReport, htmlName));
+        const bank = html.experiments.find(item => item.id === "bank");
+        verify(bank && bank.pattern, "The saved HTML includes the actual named bank's chart");
+        verify(/not.physical|negative.surface.roughness|"negative_roughness":true/i.test(JSON.stringify(bank.pattern)),
+               "The HTML pattern object carries its own physical qualification without a fit");
+        const pdf = SettingsProof.pdfFacts(SettingsProof.childUrl(inputs.signedReport, pdfName));
+        verify(!pdf.error && pdf.pages.some(page => page.image_draws.length > 0),
+               "The exported PDF actually renders report figures");
+        verify(pdf.pages.some(page => page.image_draws.length > 0
+            && /not.physical|negative.surface.roughness/i.test(page.text.replace(/\s+/g, " "))),
+            "The PDF names the physical qualification on the chart's page");
+    }
+
 }

@@ -51,6 +51,20 @@ def test_desktop_notices_the_fitted_and_reopened_coefficient(tmp_path):
     assert file_coefficient(new_line_saved) == new_line_angles['rounded'], (
         'The second-line witness was saved above the independently placed Bragg sine'
     )
+    check_no_fit_report_charts(tmp_path / 'chart-report')
+
+
+def check_no_fit_report_charts(folder):
+    folder.mkdir()
+    project = folder / 'signed'
+    specimen(project, 'signed')
+    report = project / 'reports'
+    report.mkdir()
+    (report / 'report.edi').write_text(
+        '_edi.schema_version 3\n_report.html true\n_report.pdf true\n_report.html_offline false\n'
+    )
+    (folder / 'input.json').write_text(json.dumps({'signedReport': project.as_uri()}))
+    run_notice_case(folder, 'test_signed_calculation_report_charts')
 
 
 def run_notice_case(folder, case):
