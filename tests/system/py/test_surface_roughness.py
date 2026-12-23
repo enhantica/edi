@@ -15,7 +15,6 @@ import pytest
 
 from tests.fixtures.surface_roughness.project import (
     PHYSICAL_REASON,
-    check_pattern_handoff,
     coefficient,
     file_coefficient,
     remove_result_point,
@@ -249,16 +248,16 @@ def check_signed_scan(root):
         re.search(r'not.physical|negative.surface.roughness', row['text'], re.IGNORECASE)
         for row in fit['rows']
     ), 'The exported scan fit result identifies the physical failure'
-    directory = root / 'analysis/patterns'
-    patterns = sorted(directory.glob('*.csv'))
-    if patterns:
-        assert len(patterns) == 2, 'The signed scan writes one qualified pattern per point'
-        for pattern in patterns:
-            check_pattern_handoff(pattern)
-    else:
-        assert PHYSICAL_REASON.search(result.patterns_problem), (
-            'A scan that declines its signed patterns returns the physical reason'
-        )
+    assert result.patterns_saved == 0, 'Neither signed point is published as a calculated CSV'
+    assert PHYSICAL_REASON.search(result.patterns_problem), (
+        'The scan reports why it declined the signed pattern exports'
+    )
+    assert all(f'negative-{point:02}' in result.patterns_problem for point in (1, 2)), (
+        'The scan names each independently affected point in the refusal'
+    )
+    assert not list((root / 'analysis/patterns').glob('*.csv')), (
+        'The signed fit has no unqualified calculated CSV on disk'
+    )
 
 
 def test_python_reports_fit_completion_and_reopen(tmp_path, capfd):
@@ -383,8 +382,17 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
     assert retained[terminal] == points[terminal], 'The retained terminal row is unchanged'
     check_saved_signed_fit(root)
     machine = dict(line.split('=', 1) for line in resumed.stdout.splitlines() if '=' in line)
-    identity = machine.get('outcome.where') or machine.get('where') or machine.get('message', '')
-    assert deciding in identity, 'The machine record identifies the point deciding the pooled fit'
+    assert deciding in machine.get('x-edi.where', ''), (
+        'The machine record identifies the named fit that decides the scan'
+    )
+    deciding_row = retained[deciding]
+    assert machine['status'] == 'not_physical', 'The deciding fit is physically unsuccessful'
+    assert int(machine['iterations']) == int(deciding_row['fit_result.iterations']), (
+        'The machine record reports iterations of the deciding point'
+    )
+    assert float(machine['reduced_chi_square']) == pytest.approx(
+        float(deciding_row['fit_result.reduced_chi_square']), rel=1e-5, abs=1e-12
+    ), 'The machine report gives the deciding fit quality'
     assert result.success == (points[terminal]['fit_result.success'] == 'True'), (
         'Edi Python still describes the last point in its point result fields'
     )
@@ -399,3 +407,12 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
     assert outcome.stopping_rule == 'negative_surface_roughness', (
         'The Edi Python scan outcome carries the physical cause'
     )
+    assert outcome.status == edi.FitStatus.NOT_PHYSICAL, (
+        'The Edi scan outcome is a full fit result with the same public status as a direct fit'
+    )
+    assert outcome.iterations == int(points[deciding]['fit_result.iterations']), (
+        'The full deciding result includes its own iterations'
+    )
+    assert outcome.reduced_chi_square == pytest.approx(
+        float(points[deciding]['fit_result.reduced_chi_square']), rel=1e-5, abs=1e-12
+    ), 'The full deciding result includes its own quality'

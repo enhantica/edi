@@ -257,12 +257,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352413
+# inventory_python = 352419
 # inventory_cpp = 261
 # inventory_measured = 223628
-# inventory_unmeasured = 129046
+# inventory_unmeasured = 129052
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40396
+# inventory_pr_python = 40402
 # The surface roughness cases added nine measured nodes and five declared holes, from serial runs.
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
@@ -245547,7 +245547,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_stability_feedback.py
 4.010	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[f_failed_send_offers_a_plain_text_report:server]
 UNMEASURED:failed-in-this-run	tests/system/app/test_surface_roughness_messages.py::test_desktop_notices_the_fitted_and_reopened_coefficient
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_surface_roughness_messages.py::test_desktop_reads_the_reopened_physical_scan_result
-UNMEASURED:not-completed-in-this-run	tests/system/app/test_surface_roughness_messages.py::test_desktop_signed_calculation_and_fit_exports_are_qualified_or_refused
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_surface_roughness_messages.py::test_desktop_signed_calculation_and_fit_exports_are_refused
 0.000	tests/system/app/test_table_values_after_fit.py::test_table_draws_the_fitted_value[opengl-fit-on-the-extra-tab]
 0.000	tests/system/app/test_table_values_after_fit.py::test_table_draws_the_fitted_value[opengl-table-kept-open]
 0.000	tests/system/app/test_table_values_after_fit.py::test_table_draws_the_fitted_value[software-fit-on-the-extra-tab]

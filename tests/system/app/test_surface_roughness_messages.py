@@ -8,9 +8,7 @@ import edi
 
 from tests.fixtures.surface_roughness.project import (
     PHYSICAL_REASON,
-    check_pattern_handoff,
     check_refused_handoff,
-    check_structure_handoff,
     file_coefficient,
     remove_result_point,
     specimen,
@@ -81,7 +79,7 @@ def resumed_scan_receipt(root, signed_point):
     }
 
 
-def test_desktop_signed_calculation_and_fit_exports_are_qualified_or_refused(tmp_path):
+def test_desktop_signed_calculation_and_fit_exports_are_refused(tmp_path):
     inputs = []
     destinations = {}
     for scan in (False, True):
@@ -109,6 +107,21 @@ def test_desktop_signed_calculation_and_fit_exports_are_qualified_or_refused(tmp
                 'batch': batch.as_uri(),
                 'structure': structure.as_uri(),
             })
+    root = tmp_path / 'mixed'
+    specimen(root, 'mixed-outcome', route='sequential', alternate=1)
+    edi.Project.load(root).fit()
+    mixed_batch = tmp_path / 'mixed-batch'
+    mixed_batch.mkdir()
+    destinations['mixed-shown'] = tmp_path / 'mixed.csv'
+    destinations['mixed-batch'] = mixed_batch
+    inputs.append({
+        'location': root.as_uri(),
+        'label': 'mixed',
+        'scan': True,
+        'fitted': True,
+        'pattern': destinations['mixed-shown'].as_uri(),
+        'batch': mixed_batch.as_uri(),
+    })
     (tmp_path / 'input.json').write_text(json.dumps({'exports': inputs}), encoding='utf-8')
     (tmp_path / 'handoffs.jsonl').touch()
     driver = tmp_path / 'tst_roughness_handoff.qml'
@@ -133,18 +146,27 @@ def check_app_handoffs(tmp_path, destinations):
         path = destinations[row['label']]
         if path.is_dir():
             patterns = sorted(path.rglob('*.csv'))
-            if row['refused']:
-                assert PHYSICAL_REASON.search(row['refused']), (
-                    'The declined scan batch identifies its negative factor or fit status'
-                )
-                assert not patterns, 'A refused scan batch does not leave unqualified files'
+            explanation = row['refused'] + ' ' + row['written']
+            assert PHYSICAL_REASON.search(explanation), (
+                'The scan batch gives the reason it skipped any independently signed points'
+            )
+            rejected = (
+                ('negative-01',)
+                if row['label'] == 'mixed-batch'
+                else ('negative-01', 'negative-02')
+            )
+            assert all(name in explanation for name in rejected), (
+                'The scan batch identifies each affected dataset'
+            )
+            if row['label'] == 'mixed-batch':
+                (ordinary,) = patterns
+                assert 'negative-02' in ordinary.name, 'Only the physical dataset is exported'
+                with ordinary.open(newline='') as stream:
+                    csv_rows = list(csv.DictReader(stream))
+                assert (
+                    max(float(item['intensity_calc_nuclear[alpha]']) for item in csv_rows) > 0
+                ), 'The surviving dataset retains the ordinary calculated column and its peak'
             else:
-                assert len(patterns) == 2, 'The successful batch writes both named datasets'
-                for pattern in patterns:
-                    check_pattern_handoff(pattern)
-        elif row['refused']:
-            check_refused_handoff(row['refused'], path)
-        elif path.suffix == '.cif':
-            check_structure_handoff(path)
+                assert not patterns, 'A wholly signed scan leaves no calculated CSV files'
         else:
-            check_pattern_handoff(path)
+            check_refused_handoff(row['refused'], path)
