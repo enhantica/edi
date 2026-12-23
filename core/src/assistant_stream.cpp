@@ -374,6 +374,21 @@ struct OpenAiStream::State {
         std::size_t slot = 0;
         for (const auto& original : output) item(original, true, final_positions.at(slot++));
     }
+    void text_event(const J& message, const std::string& type) {
+        const std::string kind = type.starts_with("response.refusal.") ? "refusal" :
+            (type.starts_with("response.reasoning_text.") ? "reasoning_text" : "output_text");
+        auto& owner = content_owner(message, kind);
+        auto& part = started_content(owner, index(message, "content_index"), kind);
+        if (type.ends_with(".done")) {
+            completed_text(part, string(message, part.kind == "refusal" ? "refusal" : "text", true));
+        } else {
+            if (part.text_done || part.part_done) refuse("invalid_argument", "Text arrived after content completion");
+            const auto delta = string(message, "delta", true);
+            part.text += delta; part.deltas = true; retained();
+            if (part.kind == "refusal") refused = true;
+            if (part.kind != "reasoning_text") emit({{"type", "text_delta"}, {"text", delta}});
+        }
+    }
     void event() {
         if (record.empty()) return;
         auto body = std::exchange(record, {}); if (body.back() == '\n') body.pop_back();
@@ -406,19 +421,7 @@ struct OpenAiStream::State {
         if (type == "response.output_text.delta" || type == "response.refusal.delta" ||
             type == "response.output_text.done" || type == "response.refusal.done" ||
             type == "response.reasoning_text.delta" || type == "response.reasoning_text.done") {
-            const std::string kind = type.starts_with("response.refusal.") ? "refusal" :
-                (type.starts_with("response.reasoning_text.") ? "reasoning_text" : "output_text");
-            auto& owner = content_owner(message, kind);
-            auto& part = started_content(owner, index(message, "content_index"), kind);
-            if (type.ends_with(".done")) {
-                completed_text(part, string(message, part.kind == "refusal" ? "refusal" : "text", true));
-            } else {
-                if (part.text_done || part.part_done) refuse("invalid_argument", "Text arrived after content completion");
-                const auto delta = string(message, "delta", true);
-                part.text += delta; part.deltas = true; retained();
-                if (part.kind == "refusal") refused = true;
-                if (part.kind != "reasoning_text") emit({{"type", "text_delta"}, {"text", delta}});
-            }
+            text_event(message, type);
         } else if (type == "response.content_part.added" || type == "response.content_part.done") {
             const auto& original = message.at("part");
             const auto kind = string(original, "type");
