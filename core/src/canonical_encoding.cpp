@@ -330,6 +330,21 @@ void put_excluded_regions(Output& out, const ExperimentBase& experiment) {
     }
 }
 
+// ADR-0129: the TCH Z, the crossover items and the corrections, each by its tag; none adds nothing.
+template<class Output>
+void put_resolution_items(Output& out, const ExperimentBase& experiment, Scope scope) {
+    const auto put_resolution_slots = [&](const auto& slots, const auto& owner) {
+        for (const auto& slot : slots) {
+            if (!(owner.*slot.field)) continue;
+            out += 'Z';
+            put_text(out, slot.tag);
+            put_parameter(out, *(owner.*slot.field), scope);
+        }
+    };
+    put_resolution_slots(detail::peak_resolution_slots(), experiment.peak);
+    put_resolution_slots(detail::instrument_resolution_slots(), experiment.instrument);
+}
+
 template<class Output>
 void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) {
     for (const auto& slot : detail::kPeakSlots) {
@@ -370,17 +385,7 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
         put_double(out, experiment.dataset_weight);  // joint-fit weighting, never a calculation input
     }
     put_excluded_regions(out, experiment);
-    // ADR-0129: the TCH Z, the crossover items and the corrections, each by its tag; none adds nothing.
-    const auto put_resolution_slots = [&](const auto& slots, const auto& owner) {
-        for (const auto& slot : slots) {
-            if (!(owner.*slot.field)) continue;
-            out += 'Z';
-            put_text(out, slot.tag);
-            put_parameter(out, *(owner.*slot.field), scope);
-        }
-    };
-    put_resolution_slots(detail::peak_resolution_slots(), experiment.peak);
-    put_resolution_slots(detail::instrument_resolution_slots(), experiment.instrument);
+    put_resolution_items(out, experiment, scope);
     // ADR-0129: the width laws, the resolution table and the TOF calibration law; the defaults add nothing.
     if (experiment.peak.gauss_law != "tan_theta" || experiment.peak.lorentz_law != "tan_theta" || experiment.peak.resolution_kind != "law" ||
         experiment.instrument.calib_d_to_tof_law != "polynomial" || !experiment.peak_table.empty()) {
