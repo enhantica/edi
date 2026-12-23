@@ -10662,6 +10662,13 @@ void ProjectViewModel::putResultsBack() {
 void ProjectViewModel::takeSetAside() {
     if (retired_ || cleared_for_run_ || scan_session_ == nullptr) return;
     ScanSession::SetAside aside = scan_session_->setAside(*project_);
+    if (!aside.foreign.isEmpty() && results_missing_.isEmpty()) {  // once, not on each new try
+        const QString text = tr("Fit results set aside are kept only in folders of the project itself. This is a link or a "
+                                "file, so it was left as it is: %1")
+                                 .arg(aside.foreign.join(QStringLiteral(", ")));
+        // Said once a window can show it.
+        QMetaObject::invokeMethod(this, [this, text] { if (!retired_) emit message(text); }, Qt::QueuedConnection);
+    }
     if (!aside.why.isEmpty()) {
         results_missing_ = tr("The scan's results are set aside and cannot be shown yet: %1. The project cannot be "
                               "changed or saved until they are back; this is tried again every few seconds.")

@@ -19,6 +19,7 @@
 #include <limits>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <iterator>
 #include <string_view>
 #include <stdexcept>
@@ -567,6 +568,18 @@ std::string fresh_name(const char* kind) {
            "-" + std::to_string(++serial);
 }
 
+// The first of `steps`, each inside the one before, that is there but is not a folder itself: a link, or a file. Empty
+// when every step is a real folder, or one is missing.
+fs::path foreign_step(std::initializer_list<fs::path> steps) {
+    for (const fs::path& step : steps) {
+        std::error_code error;
+        const fs::file_status status = fs::symlink_status(step, error);
+        if (status.type() == fs::file_type::not_found) return {};
+        if (!fs::is_directory(status)) return step;
+    }
+    return {};
+}
+
 // Held by the app that set the folder aside until it is settled: none while another running app has it.
 std::shared_ptr<QLockFile> hold_aside(const fs::path& aside) {
     auto held = std::make_shared<QLockFile>(QString::fromStdString((aside / "held.lock").string()));
@@ -575,11 +588,14 @@ std::shared_ptr<QLockFile> hold_aside(const fs::path& aside) {
 }
 
 // A set-aside folder that cannot be removed stays where it is: its name is never taken again (fresh_name), so nothing
-// is written into it later.
+// is written into it later. One reached through a link is not the project's own: it stays too, and the next opening
+// says so.
 void drop_set_aside(const fs::path& aside) {
+    const fs::path place = aside.parent_path();
+    if (!foreign_step({place.parent_path(), place, aside}).empty()) return;
     std::error_code error;
     (void)crysta::output::remove_all(aside, error);
-    (void)crysta::output::remove(aside.parent_path(), error);  // once nothing is set aside
+    (void)crysta::output::remove(place, error);  // once nothing is set aside
 }
 
 // A parametric fit publishes the result files as one set: one it interrupted is settled first, and reading the files
@@ -645,11 +661,22 @@ ScanSession::SetAside ScanSession::setAside(const edi::Project& project) const {
     if (project.path.empty() && project.scan_data_root.empty()) return answer;
     const fs::path directory = analysis_dir(project);
     const fs::path place = directory / ".edi-set-aside";
+    // Only folders of the project's own are taken up. A link, or a file in their place, stays as it is.
+    const auto foreign = [&answer](const fs::path& step) {
+        answer.foreign.append(QDir::toNativeSeparators(QString::fromStdString(step.string())));
+    };
     try {
-        if (!fs::exists(place)) return answer;
+        if (!fs::exists(fs::symlink_status(place))) return answer;
+        if (const fs::path step = foreign_step({directory, place}); !step.empty()) {
+            foreign(step);
+            return answer;
+        }
         std::vector<fs::path> left;
-        for (const auto& each : fs::directory_iterator(place))
-            if (each.path().filename().string().starts_with("results-")) left.push_back(each.path());
+        for (const auto& each : fs::directory_iterator(place)) {
+            if (!each.path().filename().string().starts_with("results-")) continue;
+            if (foreign_step({each.path()}).empty()) left.push_back(each.path());
+            else foreign(each.path());
+        }
         std::ranges::sort(left);  // the newest last
         for (auto aside = left.rbegin(); aside != left.rend(); ++aside) {
             // A result file there now is the run's own: it had started.
@@ -720,7 +747,8 @@ QString ScanSession::clearFiles(const edi::Project& project, Cleared& taken, boo
         if (keep && !removed.empty()) {
             const fs::path aside = set_aside_dir(project, fresh_name("results"));
             taken.aside = aside.string();
-            fs::create_directories(aside);
+            // A link on the way becomes a folder of the project's own first, as for every file a write set places.
+            crysta::output::own_folder(aside, working_root(project));
             taken.held = hold_aside(aside);
             if (!taken.held) throw std::runtime_error("the copy of the scan's results could not be locked");
             for (const auto& [path, text] : texts)
