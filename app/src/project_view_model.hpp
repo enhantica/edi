@@ -2612,6 +2612,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The file's rows as the route's second phase takes them from the job, or read now for a synchronous caller.
     edi::PlainDataLoad readDataFile(const edi::BraggPdExperiment& experiment, const std::string& reader,
                                     const std::string& source, bool take_file_name, const edi::DatasetBanks& banks = {});
+    // Puts what was read for experiment `index` into the plan's copy of the project; `replace_project` is set when more
+    // than that experiment changes, and `loaded_name` when the data goes under another name.
+    static void placeLoadedData(LoadPlan& plan, int index, edi::PlainDataLoad& load, const edi::Project& project,
+                                const edi::BraggPdExperiment& experiment, bool& replace_project, QString& loaded_name);
     bool loadDataNow(int index, const QUrl& file);
     // Keep where the one file of the load starting now came from, so its storage choice may link it (ADR-0130).
     void rememberLoadOrigin(const CollectionOrigin& origin, const QUrl& file);

@@ -5881,6 +5881,35 @@ void keep_own_name_if_taken(edi::PlainDataLoad& load, const edi::Project& projec
 }
 }  // namespace
 
+void ProjectViewModel::placeLoadedData(LoadPlan& plan, int index, edi::PlainDataLoad& load, const edi::Project& project,
+                                       const edi::BraggPdExperiment& experiment, bool& replace_project,
+                                       QString& loaded_name) {
+    plan.produced = replace_banked_dataset(*plan.next, static_cast<std::size_t>(index), load);
+    if (!plan.produced.empty()) {
+        replace_project = true;
+        const std::string block = plan.next->experiments[plan.produced.front()]->name.value();
+        loaded_name = QString::fromStdString(std::filesystem::path(edi::experiment_file(*plan.next, block)).stem().string());
+    } else {
+        std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held(plan.next->experiments.begin(),
+                                                                   plan.next->experiments.end());
+        held[static_cast<std::size_t>(index)] = std::make_shared<edi::BraggPdExperiment>(load.experiment);
+        plan.produced.push_back(static_cast<std::size_t>(index));
+        if (!load.more.empty()) {
+            std::set<std::string> taken;
+            for (const auto& other : project.experiments)
+                if (other.get() != &experiment) taken.insert(folded_name(other->name));
+            taken.insert(folded_name(load.experiment.name));
+            for (auto& more : load.more) {
+                more.name = reserve_experiment_name(taken, more.name.value());
+                held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(more)));
+                plan.produced.push_back(held.size() - 1);
+            }
+        }
+        plan.next->experiments.assign(std::move(held));
+        plan.next->adopt_experiments();
+    }
+}
+
 bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
     if (analysis_ != nullptr && !retired_) analysis_->settleFittingMode();  // not under this load's read
     LoadAttempt attempt(this);  // a refusal while it lasts attaches only this load's failed file (takeRefusedFile)
@@ -5967,30 +5996,7 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
     plan.next = std::make_shared<edi::Project>(project);
     bool replace_project = !load.more.empty();
     try {
-        plan.produced = replace_banked_dataset(*plan.next, static_cast<std::size_t>(index), load);
-        if (!plan.produced.empty()) {
-            replace_project = true;
-            const std::string block = plan.next->experiments[plan.produced.front()]->name.value();
-            loaded_name = QString::fromStdString(std::filesystem::path(edi::experiment_file(*plan.next, block)).stem().string());
-        } else {
-            std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held(plan.next->experiments.begin(),
-                                                                       plan.next->experiments.end());
-            held[static_cast<std::size_t>(index)] = std::make_shared<edi::BraggPdExperiment>(load.experiment);
-            plan.produced.push_back(static_cast<std::size_t>(index));
-            if (!load.more.empty()) {
-                std::set<std::string> taken;
-                for (const auto& other : project.experiments)
-                    if (other.get() != &experiment) taken.insert(folded_name(other->name));
-                taken.insert(folded_name(load.experiment.name));
-                for (auto& more : load.more) {
-                    more.name = reserve_experiment_name(taken, more.name.value());
-                    held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(more)));
-                    plan.produced.push_back(held.size() - 1);
-                }
-            }
-            plan.next->experiments.assign(std::move(held));
-            plan.next->adopt_experiments();
-        }
+        placeLoadedData(plan, index, load, project, experiment, replace_project, loaded_name);
     } catch (const std::exception& refusal) {
         return refuse(QString::fromUtf8(refusal.what()));
     }
