@@ -389,6 +389,46 @@ void fit(const std::string& source, const std::string& output, bool dry,
     }
 }
 
+// Runs export or export-fullprof and returns the exit code.
+int run_export(int argc, char** argv) {
+    const std::string command = argv[1];
+    const bool named = command == "export";
+    const std::string usage_line = named ? "Usage: edi export PROGRAM PROJECT DIRECTORY [--fixed]\n"
+                                         : "Usage: edi export-fullprof PROJECT DIRECTORY [--fixed]\n";
+    if (argc == 3 && std::string_view(argv[2]) == "--help") {
+        std::cout << usage_line;
+        return 0;
+    }
+    const int first = named ? 3 : 2;  // the PROJECT argument
+    const bool fixed = argc == first + 3 && std::string_view(argv[first + 2]) == "--fixed";
+    if (argc != first + 2 && !fixed) {
+        std::cerr << usage_line;
+        return 2;
+    }
+    const std::string program = named ? argv[2] : "FullProf";
+    const char* source = argv[first];
+    try {
+        auto project = edi::load_project(source);
+        const std::string unpacked = project.scan_data_root;
+        const auto clean = [&] {
+            if (!unpacked.empty() && edi::is_project_archive(source)) edi::remove_archive_directory(unpacked);
+        };
+        try {
+            // export-fullprof is FullProf through the same route as every other program.
+            std::cout << edi::export_project(named ? program : "FullProf", project, argv[first + 1], fixed)
+                      << '\n';
+        } catch (...) {
+            clean();
+            throw;
+        }
+        clean();
+    } catch (const std::exception& error) {
+        std::cerr << "edi " << command << ": " << error.what() << '\n';
+        return 1;
+    }
+    return 0;
+}
+
 }  // namespace
 
 // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
@@ -433,42 +473,7 @@ int main(int argc, char** argv) {
 
     // export PROGRAM PROJECT DIRECTORY [--fixed], and export-fullprof, the same command for FullProf.
     if (argc >= 2 && (std::string_view(argv[1]) == "export" || std::string_view(argv[1]) == "export-fullprof")) {
-        const std::string command = argv[1];
-        const bool named = command == "export";
-        const std::string usage_line = named ? "Usage: edi export PROGRAM PROJECT DIRECTORY [--fixed]\n"
-                                             : "Usage: edi export-fullprof PROJECT DIRECTORY [--fixed]\n";
-        if (argc == 3 && std::string_view(argv[2]) == "--help") {
-            std::cout << usage_line;
-            return 0;
-        }
-        const int first = named ? 3 : 2;  // the PROJECT argument
-        const bool fixed = argc == first + 3 && std::string_view(argv[first + 2]) == "--fixed";
-        if (argc != first + 2 && !fixed) {
-            std::cerr << usage_line;
-            return 2;
-        }
-        const std::string program = named ? argv[2] : "FullProf";
-        const char* source = argv[first];
-        try {
-            auto project = edi::load_project(source);
-            const std::string unpacked = project.scan_data_root;
-            const auto clean = [&] {
-                if (!unpacked.empty() && edi::is_project_archive(source)) edi::remove_archive_directory(unpacked);
-            };
-            try {
-                // export-fullprof is FullProf through the same route as every other program.
-                std::cout << edi::export_project(named ? program : "FullProf", project, argv[first + 1], fixed)
-                          << '\n';
-            } catch (...) {
-                clean();
-                throw;
-            }
-            clean();
-        } catch (const std::exception& error) {
-            std::cerr << "edi " << command << ": " << error.what() << '\n';
-            return 1;
-        }
-        return 0;
+        return run_export(argc, argv);
     }
 
     if (argc >= 2 && std::string_view(argv[1]) == "bonds") {
