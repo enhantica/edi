@@ -157,6 +157,15 @@ qsizetype linkDestinationLength(QStringView source,qsizetype i) {
     }
     return end-i;
 }
+qsizetype bracketLabelLength(QStringView source,qsizetype i) {
+    qsizetype end=i+1;int depth=1;
+    for(;end<source.size();++end) {
+        if(escapedAt(source,end))continue;
+        if(source[end]==u'[')++depth;
+        else if(source[end]==u']' && --depth==0)break;
+    }
+    return end<source.size()?end-i:0;
+}
 MathSource captureMath(QStringView source) {
     MathSource result;const auto nonce=QUuid::createUuid().toString(QUuid::Id128);
     QChar fence;qsizetype fenceLength=0;
@@ -180,13 +189,8 @@ MathSource captureMath(QStringView source) {
         // full/collapsed/shortcut references and image labels use the same rule.
         // Leave bracket labels literal rather than inventing per-occurrence IDs.
         if(source[i]==u'[' && !escapedAt(source,i)) {
-            qsizetype end=i+1;int depth=1;
-            for(;end<source.size();++end) {
-                if(escapedAt(source,end))continue;
-                if(source[end]==u'[')++depth;
-                else if(source[end]==u']' && --depth==0)break;
-            }
-            if(end<source.size()) {result.markdown+=source.mid(i,end-i);i=end;continue;}
+            const auto length=bracketLabelLength(source,i);
+            if(length){result.markdown+=source.mid(i,length);i+=length;continue;}
         }
         // Keep actual inline link/image destinations untouched. Qt still parses
         // their escapes, nesting and optional titles from the original bytes.
