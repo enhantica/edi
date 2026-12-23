@@ -4306,6 +4306,22 @@ bool editorDraftStale(const PanelUsageFrame& f, const EditorShape& shape) {
     }
     return stale;
 }
+// Whether committing `text` writes anything: it differs from what is shown, or confirms a number nobody set.
+bool editorTextChanged(const PanelUsageFrame& f, const EditorShape& shape, const QJSValue& text, const QJSValue& item) {
+    const auto shown = editorGet(f, shape.parameter ? "value" : "shown");
+    bool changed = !text.strictlyEquals(shown);
+    if (shape.parameter) {
+        // The shown value can be rounded: typed over the full one, it is another number.
+        const auto edited = editorGet(f, "editText");
+        const auto number = panelUsageGlobalCall(f, "Number", {text});
+        const bool rounded = !changed && number.isNumber() && std::isfinite(number.toNumber()) &&
+                             !number.strictlyEquals(panelUsageGlobalCall(f, "Number", {edited}));
+        changed = (changed || rounded) && !text.strictlyEquals(edited);
+    }
+    // A draft of the shown spelling over a start value nobody set is a write (edi ADR-0126): the number is confirmed.
+    if (!changed && shape.parameter && panelUsageRead(f, item, "placeholder").strictlyEquals(QJSValue(true))) changed = true;
+    return changed;
+}
 } // namespace
 void ApplicationInfo::editorCommit(EditorKind kind) const {
     const auto f = panelUsageEngine(this);
@@ -4357,18 +4373,7 @@ void ApplicationInfo::editorCommit(EditorKind kind) const {
     }};
     if (!current(false)) return;
     QJSValue message(QString{});
-    const auto shown = editorGet(f, shape.parameter ? "value" : "shown");
-    bool changed = !text.strictlyEquals(shown);
-    if (shape.parameter) {
-        // The shown value can be rounded: typed over the full one, it is another number.
-        const auto edited = editorGet(f, "editText");
-        const auto number = panelUsageGlobalCall(f, "Number", {text});
-        const bool rounded = !changed && number.isNumber() && std::isfinite(number.toNumber()) &&
-                             !number.strictlyEquals(panelUsageGlobalCall(f, "Number", {edited}));
-        changed = (changed || rounded) && !text.strictlyEquals(edited);
-    }
-    // A draft of the shown spelling over a start value nobody set is a write (edi ADR-0126): the number is confirmed.
-    if (!changed && shape.parameter && panelUsageRead(f, item, "placeholder").strictlyEquals(QJSValue(true))) changed = true;
+    const bool changed = editorTextChanged(f, shape, text, item);
     if (!panelUsageReady(f)) return;
     if (changed) {
         const auto typed = editorGet(f, "TypedInput");
