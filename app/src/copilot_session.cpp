@@ -710,6 +710,39 @@ static QString provenLogin(const QJsonObject& status, const QString& expected, c
     return login;
 }
 
+QString CopilotSession::shownLogin(const QJsonObject& error, const QString& text, const QString& expected,
+                                   const QString& email,
+                                   const std::function<void(const QString&, bool)>& refused) {
+    if (!error.isEmpty()) {
+        const bool signedOut = error.value(QStringLiteral("code")).toInt() == auth_required;
+        const auto message = errorText(error);
+        const auto fallback = QStringLiteral("GitHub Copilot did not report the signed-in account.");
+        refused(signedOut || message.isEmpty() ? fallback : message, signedOut);
+        return {};
+    }
+    const auto user = parseUser(text);
+    if (user.signedOut) {
+        refused(QStringLiteral("This GitHub account is signed out."), true);
+        return {};
+    }
+    if (user.login.isEmpty()) {
+        refused(QStringLiteral("GitHub Copilot did not report which account is signed in."), false);
+        return {};
+    }
+    // A reply naming another host, or several, is not this account's; the host itself is proven by the auth status.
+    if (!user.hosts.isEmpty() && user.hosts != QStringList{expected}) {
+        refused(QStringLiteral("GitHub Copilot is signed in to %1, not %2.")
+                    .arg(user.hosts.join(QStringLiteral(", ")), expected),
+                false);
+        return {};
+    }
+    if (!email.isEmpty() && email.compare(user.login, Qt::CaseInsensitive) != 0) {
+        refused(QStringLiteral("GitHub Copilot is signed in as %1, not %2.").arg(user.login, email), false);
+        return {};
+    }
+    return user.login;
+}
+
 void CopilotSession::checkIdentity(const QString& session, const std::function<void(const QString&)>& pass,
                                    std::function<void(const QString&, bool)> refused) {
     // The login lives in the system keychain and the home does not choose it, so an account's login comes from edi's
@@ -758,34 +791,9 @@ void CopilotSession::checkIdentity(const QString& session, const std::function<v
         return;
     }
     const auto compare = [refused, prove, expected, email](const QJsonObject& error, const QString& text) {
-        if (!error.isEmpty()) {
-            const bool signedOut = error.value(QStringLiteral("code")).toInt() == auth_required;
-            const auto message = errorText(error);
-            const auto fallback = QStringLiteral("GitHub Copilot did not report the signed-in account.");
-            refused(signedOut || message.isEmpty() ? fallback : message, signedOut);
-            return;
-        }
-        const auto user = parseUser(text);
-        if (user.signedOut) {
-            refused(QStringLiteral("This GitHub account is signed out."), true);
-            return;
-        }
-        if (user.login.isEmpty()) {
-            refused(QStringLiteral("GitHub Copilot did not report which account is signed in."), false);
-            return;
-        }
-        // A reply naming another host, or several, is not this account's; the host itself is proven by the auth status.
-        if (!user.hosts.isEmpty() && user.hosts != QStringList{expected}) {
-            refused(QStringLiteral("GitHub Copilot is signed in to %1, not %2.")
-                        .arg(user.hosts.join(QStringLiteral(", ")), expected),
-                    false);
-            return;
-        }
-        if (!email.isEmpty() && email.compare(user.login, Qt::CaseInsensitive) != 0) {
-            refused(QStringLiteral("GitHub Copilot is signed in as %1, not %2.").arg(user.login, email), false);
-            return;
-        }
-        prove(user.login);
+        const auto login = shownLogin(error, text, expected, email, refused);
+        if (login.isEmpty()) return;
+        prove(login);
     };
     const auto show = [this, session, compare] { runCommand(session, QStringLiteral("/user show"), compare); };
     // The sign-in finished without naming its login: the readback names it.

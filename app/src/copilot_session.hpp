@@ -113,6 +113,9 @@ private:
     /// Run one CLI command in a session and hand over its text, or the refusal.
     void runCommand(const QString& session, const QString& command,
                     const std::function<void(const QJsonObject&, const QString&)>& done);
+    /// The login `/user show` answered with when it can be the account's; empty once `refused` heard why not.
+    static QString shownLogin(const QJsonObject& error, const QString& text, const QString& expected,
+                              const QString& email, const std::function<void(const QString&, bool)>& refused);
     /// Select the account's login with `/user switch`, then compare `/user show` with the account. `refused`
     /// defaults to `accountRefused` and a retire.
     void checkIdentity(const QString& session, const std::function<void(const QString&)>& pass,
