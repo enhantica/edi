@@ -652,13 +652,7 @@ def check_legacy_and_new_scan_factors(root, route):
         cleared.analysis.sequential_fit.data_dir = ''
         cleared.analysis.calculate()
         cleared.save()
-        after_clear = scan_record(moved)
-        if any(
-            item not in {'', '.', '?'} for tag in legacy for item in after_clear.find_values(tag)
-        ):
-            assert_legacy_qualities(after_clear, legacy)
-        else:
-            check_unscoped_factors_are_gone(after_clear)
+        assert_legacy_qualities(scan_record(moved), legacy)
     new = edi.Project.load(root)
     new.fit()
     new.save()

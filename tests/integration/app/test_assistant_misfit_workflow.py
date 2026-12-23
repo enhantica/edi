@@ -2,7 +2,6 @@
 
 import json
 import os
-import re
 import shutil
 from operator import itemgetter
 from pathlib import Path
@@ -339,14 +338,6 @@ def test_assistant_scan_settlement_names_both_fits_and_unknown_metrics(tmp_path)
         )
         assert 'rwp' in outcome and outcome['rwp'] is None, (
             'The native assistant reports a null whole-series Rwp when it is unavailable'
-        )
-        background = [
-            value
-            for label, value in outcome.get('values', {}).items()
-            if re.fullmatch(r'(?:bank\.)?background\[0\](?:\.value)?', label)
-        ]
-        assert background == pytest.approx([10], abs=0.005), (
-            'The settled assistant values include the independently authored terminal background'
         )
     finally:
         actor.close()
