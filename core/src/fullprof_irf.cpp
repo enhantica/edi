@@ -320,6 +320,35 @@ void check_cw_complete(const Source& file, int res, const std::optional<Row>& wi
     if (res != 4 && !widths) file.fail("no U V W X Y Z row", file.lines.empty() ? 0 : file.lines.size() - 1);
 }
 
+// A bare row of a Res=4 table: first its number of points, then the points.
+void cw_table_row(const Source& file, const Record& record, const Row& values, bool crysfml_table,
+                  std::optional<std::size_t>& count, std::vector<Row>& table) {
+    const std::size_t i = record.line;
+    if (!count) {
+        if (values.size() != 1 || !integer_word(record.values.spelled[0], Grammar::fortran) || values[0] < 1.) {
+            file.fail("a Res=4 table starts with its number of points", i);
+        }
+        // The bound before the conversion, so a count no size_t holds is refused, not converted.
+        if (values[0] > 60.) file.fail("a Res=4 table holds at most 60 points", i);
+        count = static_cast<std::size_t>(values[0]);
+        return;
+    }
+    // FullProf reads the counted table in free format, three values a point (fp2k 8.50: a fourth column
+    // is read as the next point's 2θ), so a row is exactly 2θ, Gaussian FWHM, Lorentzian FWHM.
+    // CrysFML's N_POINTS table may add a peak shift and an intensity factor, which edi's table reads only
+    // as none (0 and 1).
+    if (crysfml_table && (values.size() == 4 || values.size() == 5)) {
+        if (values[3] != 0. || (values.size() == 5 && values[4] != 1.)) {
+            file.fail("a table row's shift or intensity factor is not read (0 and 1 are)", i);
+        }
+    } else if (values.size() != 3) {
+        file.fail("a Res=4 row is 2θ, Gaussian FWHM and Lorentzian FWHM", i);
+    }
+    if (!table.empty() && values[0] <= table.back()[0]) file.fail("the Res=4 table is not in 2θ order", i);
+    if (table.size() == count) file.fail("the table holds more rows than its stated " + std::to_string(*count), i);
+    table.push_back(Row(values.begin(), values.begin() + 3));
+}
+
 Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
     Bank bank;
     // The first wavelength's widths and the second's: CrysFML's UVWXYZ (or UVWXYZ1) sets both, UVWXYZ2 the second
@@ -428,29 +457,7 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
         if (!record.label.empty()) file.fail("unsupported record " + record.word, i);
         const Row& values = numbers(file, record);
         if (res == 4) {
-            if (!count) {
-                if (values.size() != 1 || !integer_word(record.values.spelled[0], Grammar::fortran) || values[0] < 1.) {
-                    file.fail("a Res=4 table starts with its number of points", i);
-                }
-                // The bound before the conversion, so a count no size_t holds is refused, not converted.
-                if (values[0] > 60.) file.fail("a Res=4 table holds at most 60 points", i);
-                count = static_cast<std::size_t>(values[0]);
-                continue;
-            }
-            // FullProf reads the counted table in free format, three values a point (fp2k 8.50: a fourth column
-            // is read as the next point's 2θ), so a row is exactly 2θ, Gaussian FWHM, Lorentzian FWHM.
-            // CrysFML's N_POINTS table may add a peak shift and an intensity factor, which edi's table reads only
-            // as none (0 and 1).
-            if (crysfml_table && (values.size() == 4 || values.size() == 5)) {
-                if (values[3] != 0. || (values.size() == 5 && values[4] != 1.)) {
-                    file.fail("a table row's shift or intensity factor is not read (0 and 1 are)", i);
-                }
-            } else if (values.size() != 3) {
-                file.fail("a Res=4 row is 2θ, Gaussian FWHM and Lorentzian FWHM", i);
-            }
-            if (!table.empty() && values[0] <= table.back()[0]) file.fail("the Res=4 table is not in 2θ order", i);
-            if (table.size() == count) file.fail("the table holds more rows than its stated " + std::to_string(*count), i);
-            table.push_back(Row(values.begin(), values.begin() + 3));
+            cw_table_row(file, record, values, crysfml_table, count, table);
             continue;
         }
         if (values.size() != 6) file.fail("a width row is U V W X Y Z", i);
