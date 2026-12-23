@@ -130,17 +130,9 @@ void put_phase_scales(Output& out, const ExperimentBase& experiment, Scope scope
     }
 }
 
+// The background: its points, then its model.
 template<class Output>
-void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) {
-    for (const auto& slot : detail::kPeakSlots) {
-        put_text(out, slot.first);
-        put_parameter(out, slot.second(const_cast<ExperimentBase&>(experiment)), scope);
-    }
-    put_parameter(out, experiment.instrument.calib_d_to_tof_offset, scope);
-    put_parameter(out, experiment.instrument.calib_d_to_tof_linear, scope);
-    put_parameter(out, experiment.instrument.calib_d_to_tof_quadratic, scope);
-    put_parameter(out, experiment.instrument.calib_d_to_tof_reciprocal, scope);
-    put_phase_scales(out, experiment, scope);
+void put_background(Output& out, const ExperimentBase& experiment, Scope scope) {
     put_u64(out, experiment.background.size());
     for (const auto& point_item : experiment.background) {
         const LineSegment& point = *point_item;
@@ -160,6 +152,20 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
         put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(term->order)));
         put_parameter(out, term->coef, scope);
     }
+}
+
+template<class Output>
+void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) {
+    for (const auto& slot : detail::kPeakSlots) {
+        put_text(out, slot.first);
+        put_parameter(out, slot.second(const_cast<ExperimentBase&>(experiment)), scope);
+    }
+    put_parameter(out, experiment.instrument.calib_d_to_tof_offset, scope);
+    put_parameter(out, experiment.instrument.calib_d_to_tof_linear, scope);
+    put_parameter(out, experiment.instrument.calib_d_to_tof_quadratic, scope);
+    put_parameter(out, experiment.instrument.calib_d_to_tof_reciprocal, scope);
+    put_phase_scales(out, experiment, scope);
+    put_background(out, experiment, scope);
     put_parameter(out, experiment.instrument.setup_twotheta_bank, scope);
     put_double(out, experiment.peak.cutoff_fwhm);
     put_optional_parameter(out, experiment.absorption.abscor1, scope);
