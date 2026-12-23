@@ -355,6 +355,16 @@ struct Phase {  // NOLINT(bugprone-exception-escape): a structure's move may thr
     Structure structure;
 };
 
+struct Follower {
+    Parameter* parameter;
+    std::string reference, path;
+    double offset, ratio;
+    std::size_t line;
+    const Tracked* entry;
+};
+
+using Leaders = std::map<std::string, std::pair<Parameter*, const Tracked*>>;
+
 // Each tracked value as the project holds it.
 Parameter* tracked_parameter(Project& project, const Tracked& entry) {
     if (!entry.experiment.empty()) {
@@ -564,14 +574,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
     // `#ref<n>` names a value; `#equalTo c + r * #ref<n>` makes another follow it (MAUD Parameter).
     static const std::regex ref(R"(#ref(\d+))");
     static const std::regex equal(R"(#equalTo\s+(?:([-+]?[0-9.]+(?:[eE][-+]?\d+)?)\s*([-+])\s*)?(?:([-+]?[0-9.]+(?:[eE][-+]?\d+)?)\s*\*\s*)?#ref(\d+)\s*(?:#|$))");
-    std::map<std::string, std::pair<Parameter*, const Tracked*>> leaders;
-    struct Follower {
-        Parameter* parameter;
-        std::string reference, path;
-        double offset, ratio;
-        std::size_t line;
-        const Tracked* entry;
-    };
+    Leaders leaders;
     std::vector<Follower> followers;
     for (const auto& entry : tracked) {
         const std::string note = maud.comment(*entry.item);
