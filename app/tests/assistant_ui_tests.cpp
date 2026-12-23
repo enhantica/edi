@@ -6905,13 +6905,17 @@ private slots:
 
     void backgroundPositionAcrossNeighbour_data() {
         QTest::addColumn<QString>("actor");
-        QTest::newRow("assistant-ordinary") << "assistant";
-        QTest::newRow("assistant-shown") << "shown";
-        QTest::newRow("user-table") << "user";
+        QTest::addColumn<bool>("outsideMeasuredRange");
+        QTest::newRow("assistant-ordinary") << "assistant" << false;
+        QTest::newRow("assistant-shown") << "shown" << false;
+        QTest::newRow("user-table") << "user" << false;
+        QTest::newRow("assistant-ordinary-outside-measured-range") << "assistant" << true;
+        QTest::newRow("assistant-shown-outside-measured-range") << "shown" << true;
     }
 
     void backgroundPositionAcrossNeighbour() {
         QFETCH(QString, actor);
+        QFETCH(bool, outsideMeasuredRange);
         const bool assistantEdit = actor != "user";
         QTemporaryDir storage;
         QVERIFY2(storage.isValid(), "The edited project needs its own writable save directory");
@@ -6929,11 +6933,25 @@ private slots:
         QVERIFY2(original.size() >= 4, "The fixture has anchors on either side of the crossing");
         QCOMPARE(original.at(1), Point("2", 30.0));
         QCOMPARE(original.at(2), Point("3", 50.0));
-        constexpr double moved = 60.0;
-        QVERIFY2(original.at(3).second > moved, "The move crosses exactly one neighbour in the measured domain");
+        QVERIFY2(bank.data && !bank.data->axis().empty(), "The measured axis defines the limits for a written anchor");
+        const auto& axis = bank.data->axis();
+        const auto [low, high] = std::ranges::minmax_element(axis);
+        QCOMPARE(*high, 164.85);
+        QCOMPARE(original.last(), Point("5", 165.0));
+        QVERIFY2(original.last().second > *high, "The existing untouched anchor is outside the measured axis");
+        const double moved = outsideMeasuredRange ? 166.0 : 60.0;
+        if (outsideMeasuredRange) {
+            QVERIFY2(moved > *high && moved != original.last().second,
+                     "The only defect in the requested anchor is that it lies beyond the measured axis");
+        } else {
+            QVERIFY2(moved >= *low && moved <= *high && original.at(3).second > moved,
+                     "The in-range move crosses exactly one neighbour");
+        }
         auto expected = original;
-        expected[1].second = moved;
-        if (assistantEdit) expected.swapItemsAt(1, 2);
+        if (!outsideMeasuredRange) {
+            expected[1].second = moved;
+            if (assistantEdit) expected.swapItemsAt(1, 2);
+        }
         edi::save_project_as(fixture, path.toStdString());
         const QJsonObject arguments{{"experiment", QString::fromStdString(bank.name)}, {"operation", "update"},
                                     {"id", "2"}, {"position", moved}, {"intensity", bank.background[1]->intensity.value.get()},
@@ -6953,14 +6971,31 @@ private slots:
             auto* group = namedItem(content, "group.background");
             QVERIFY2(group, "The Experiment sidebar exposes its Background group");
             QVERIFY2(group->setProperty("collapsed", false), "Expose the actual background table");
-            QQuickItem* field = nullptr;
-            QTRY_VERIFY2(take(field, namedItem(content, "background.position.1")) && field->isVisible() &&
-                             content->boundingRect().contains(sceneBox(*field).center()),
-                         "The position cell for the second row has finished opening");
             if (!assistantEdit) {
-                quint64 stamp = 0;
-                clickWindowAt(window, sceneBox(*field).center(), stamp);
-                QVERIFY2(field->hasActiveFocus(), "The manual move uses the rendered table field");
+                QPointer<QQuickItem> field;
+                QRectF previousBox;
+                QElapsedTimer still;
+                QVERIFY2(QTest::qWaitFor([&] {
+                    auto* current = namedItem(content, "background.position.1");
+                    if (!group->property("onScreen").toBool() || group->property("folding").toBool() ||
+                        !current || !current->isVisible() || !current->isEnabled()) {
+                        still.invalidate();
+                        return false;
+                    }
+                    const auto box = sceneBox(*current);
+                    if (box.isEmpty() || !content->boundingRect().contains(box.center())) {
+                        still.invalidate();
+                        return false;
+                    }
+                    if (field != current || box != previousBox || !still.isValid()) {
+                        field = current;
+                        previousBox = box;
+                        still.start();
+                    }
+                    return still.hasExpired(150);
+                }, 10000), "The visible position cell must settle after the Background group unfolds");
+                QTest::mouseClick(&window, Qt::LeftButton, {}, previousBox.center().toPoint());
+                QTRY_VERIFY2(field && field->hasActiveFocus(), "The real click focuses the rendered position cell");
                 QTest::keySequence(&window, QKeySequence::SelectAll);
                 QTest::keyClick(&window, Qt::Key_6);
                 QTest::keyClick(&window, Qt::Key_0);
@@ -6981,6 +7016,11 @@ private slots:
             };
             verify(expected);
             if (QTest::currentTestFailed()) return;
+            if (outsideMeasuredRange) {
+                QVERIFY2(!model->canUndo() && !model->modified(), "The refusal leaves no edit or Undo");
+                QCOMPARE(rows(edi::load_project(path.toStdString()).experiment()), original);
+                return;
+            }
             QSignalSpy deferred(&session, &edi_app::Session::deferredSaveSettled);
             if (!session.save()) {
                 QVERIFY2(session.saveGoesOn() || !deferred.isEmpty(), qPrintable(session.lastError()));
@@ -6996,7 +7036,14 @@ private slots:
         toolAnswers(path, storage.filePath("background-position"), tools, actor == "shown", answers, {}, settled);
         if (QTest::currentTestFailed()) return;
         QCOMPARE(answers.size(), 1);
-        if (assistantEdit) QCOMPARE(answers.front().value("background_id").toString(), QString("2"));
+        if (outsideMeasuredRange) {
+            QCOMPARE(answers.front().value("status").toString(), QString("refused"));
+            const auto reason = answers.front().value("message").toString();
+            QVERIFY2(reason.contains("outside", Qt::CaseInsensitive) && reason.contains("measured", Qt::CaseInsensitive),
+                     qPrintable("The refusal must identify the measured-range violation: " + reason));
+        } else if (assistantEdit) {
+            QCOMPARE(answers.front().value("background_id").toString(), QString("2"));
+        }
     }
 
     void shownPointerCuesMatchDeliveredPresses_data() {
@@ -7168,7 +7215,7 @@ private slots:
     void foldedGroupCuesMatchDeliveredPresses_data() {
         QTest::addColumn<QString>("groupName");
         QTest::addColumn<bool>("covered");
-        for (const auto* group : {"constraint", "parameters"})
+        for (const auto* group : {"constraint", "alias"})
             for (const bool covered : {false, true})
                 QTest::addRow("%s-%s", group, covered ? "covered" : "uncovered") << QString::fromLatin1(group) << covered;
     }
@@ -7177,17 +7224,21 @@ private slots:
         QFETCH(QString, groupName);
         QFETCH(bool, covered);
         const bool constraints = groupName == "constraint";
-        const QString path = "structure.atom_sites[La].adp_iso";
-        const QJsonObject arguments = constraints
-            ? QJsonObject{{"aliases", QJsonArray{QJsonObject{{"id", "la_adp"}, {"path", path}}}},
-                          {"constraints", QJsonArray{QJsonObject{{"id", "hold_la"}, {"expression", "la_adp = 1"}, {"enabled", false}}}}}
-            : QJsonObject{{"flags", QJsonArray{QJsonObject{{"path", path}, {"free", true}}}}};
-        const QJsonArray tools{QJsonObject{{"tool", constraints ? "add_relations" : "set_free"}, {"arguments", arguments}}};
+        const QJsonArray aliases{QJsonObject{{"id", "la_adp"}, {"path", "structure.atom_sites[La].adp_iso"}}};
+        const QJsonArray rules{QJsonObject{{"id", "hold_la"}, {"expression", "la_adp = 1"}, {"enabled", false}}};
+        const QJsonObject arguments{{"aliases", constraints ? QJsonArray{} : aliases},
+                                    {"constraints", constraints ? rules : QJsonArray{}}};
+        const QJsonArray tools{QJsonObject{{"tool", "add_relations"}, {"arguments", arguments}}};
         QTemporaryDir storage;
         QVERIFY2(storage.isValid(), "The pointer route needs a writable project copy");
         const QDir project(storage.filePath("project"));
         auto fixture = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
-        for (const auto& slot : edi::named_slots(fixture)) slot.parameter->free = false;
+        if (constraints) {
+            edi::ParameterAlias alias;
+            alias.id = "la_adp";
+            alias.parameter_unique_name = "lbco.atom_site.La.adp_iso";
+            fixture.aliases.push_back(std::move(alias));
+        }
         edi::clear_fit_result(fixture);
         edi::save_project_as(fixture, project.absolutePath().toStdString());
         const auto oldRecord = qgetenv("EDI_UI_RECORD_RESULTS");
@@ -7202,20 +7253,36 @@ private slots:
         bool reached = false;
         bool onFoldedTitle = false;
         qsizetype cues = 0;
+        QPointer<QQuickItem> foldedGroup;
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
-            QVERIFY2(openWorkflowTab(window, "analysis", !constraints), "Open the Analysis sidebar before folding its group");
+            QVERIFY2(openWorkflowTab(window, "analysis"), "Open Analysis before folding its group");
             auto* content = window.contentItem();
-            if (constraints) {
-                auto* extras = namedItem(content, "sideBar.tab.extras");
-                QVERIFY2(extras && extras->isVisible(), "The Constraints group is in the Analysis Extras sidebar");
+            auto* analysis = namedItem(content, "appBar.tab.analysis");
+            auto* loader = analysis ? analysis->property("page").value<QObject*>() : nullptr;
+            auto* page = loader ? qobject_cast<QQuickItem*>(loader->property("item").value<QObject*>()) : nullptr;
+            QVERIFY2(page, "The selected Analysis page owns the sidebar controls");
+            QQuickItem* extras = nullptr;
+            QVERIFY2(QTest::qWaitFor([&] {
+                QList<QQuickItem*> candidates;
+                namedItems(page, "sideBar.tab.extras", candidates);
+                const auto visible = std::ranges::find_if(candidates, [](const auto* item) {
+                    return item->isVisible() && item->isEnabled();
+                });
+                return visible != candidates.end() && take(extras, *visible);
+            }, 10000), "The visible Analysis Extras tab opens the relation groups");
+            if (!extras->property("checked").toBool())
                 QTest::mouseClick(&window, Qt::LeftButton, {}, sceneBox(*extras).center().toPoint());
-            }
             QQuickItem* section = nullptr;
-            QTRY_VERIFY2(take(section, namedItem(content, "group." + groupName)) && section->isVisible(),
+            QTRY_VERIFY2(take(section, namedItem(page, "group." + groupName)) && section->isVisible() &&
+                             section->property("onScreen").toBool() && section->property("collapsible").toBool(),
                          "The actual sidebar group is present before playback");
             QVERIFY2(section->setProperty("collapsed", true), "Start from an intentionally folded group");
-            auto* title = qobject_cast<QQuickItem*>(section->property("titleArea").value<QObject*>());
-            QVERIFY2(title && title->isVisible() && section->property("collapsed").toBool(), "The folded group exposes its title");
+            QQuickItem* title = nullptr;
+            QTRY_VERIFY2(take(title, qobject_cast<QQuickItem*>(section->property("titleArea").value<QObject*>())) &&
+                             title->isVisible() && section->property("collapsed").toBool() &&
+                             !section->property("folding").toBool(),
+                         "The folded group exposes a settled title");
+            foldedGroup = section;
             received.window = &window;
             received.target = title;
             received.observing = [section = QPointer(section)] { return section && section->property("collapsed").toBool(); };
@@ -7243,8 +7310,21 @@ private slots:
                 if (onFoldedTitle) ++cues;
             });
         };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            if (covered) return;
+            QVERIFY2(foldedGroup && !foldedGroup->property("collapsed").toBool(),
+                     "Uncovered playback opens the actual group");
+            auto& live = *session.project()->assistantProject();
+            if (constraints) {
+                QVERIFY2(rowOf(live.constraints, &edi::ParameterConstraint::id, "hold_la") >= 0,
+                         "The uncovered Constraints route publishes its edit");
+            } else {
+                QVERIFY2(rowOf(live.aliases, &edi::ParameterAlias::id, "la_adp") >= 0,
+                         "The uncovered Aliases route publishes its edit");
+            }
+        };
         QList<QJsonObject> answers;
-        toolAnswers(project.absolutePath(), storage.filePath("folded-group"), tools, true, answers, watch);
+        toolAnswers(project.absolutePath(), storage.filePath("folded-group"), tools, true, answers, watch, settled);
         if (QTest::currentTestFailed()) return;
         QVERIFY2(reached, "Playback must reach the real folded title");
         QCOMPARE(cues, static_cast<qsizetype>(received.stamps.size()));
