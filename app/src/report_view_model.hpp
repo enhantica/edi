@@ -3,6 +3,8 @@
 #define EDI_APP_REPORT_VIEW_MODEL_HPP
 
 #include <QAbstractListModel>
+#include <QByteArray>
+#include <QDir>
 #include <QHash>
 #include <QImage>
 #include <QList>
@@ -15,6 +17,7 @@
 #include <utility>
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -23,6 +26,10 @@
 
 #include "edi/report_html.hpp"
 #include "edi/report_model.hpp"
+
+namespace edi {
+struct ReportFile;
+}
 
 namespace edi_app {
 
@@ -252,6 +259,18 @@ class ReportViewModel : public QObject {
     // The digest of the CIF report the project makes now, on its first use after a change; empty when crysta cannot
     // make one.
     const std::string& cifDigest() const;
+
+    // The images setFigure gave since the last save, handed over to this one; their names become lastSavedFigures.
+    QHash<QString, QImage> takeFigures();
+    // Writes `bytes` as the file `name` of the reports folder; whether it was written. Empty bytes are not.
+    bool storeReportFile(const edi::Project& project, const QDir& reports, const QString& name,
+                         const QByteArray& bytes);
+    // Takes a format, its bytes and their digest; whether the file was written.
+    using FormatWriter = std::function<bool(const char*, const QByteArray&, const std::string&)>;
+    // Makes each ticked format and gives it to `write`, up to the first failure; whether all were written.
+    bool writeTickedFormats(const QHash<QString, QImage>& images, const QString& fontFamily, const FormatWriter& write);
+    // Records the written files' rows in reports/report.edi; whether that worked.
+    bool recordWrittenFiles(const std::vector<edi::ReportFile>& rows, const QDir& reports);
 
     ProjectViewModel& project_;
     // What the hidden, embedLibraries, writes and fileStem properties last announced.
