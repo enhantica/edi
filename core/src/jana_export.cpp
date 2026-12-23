@@ -609,6 +609,27 @@ void check_structure(const Structure& structure) {
     }
 }
 
+// The .m90's rows: the angle, the intensity and its s.u.
+std::string points_text(const BraggPdExperiment& experiment, const std::vector<double>& x, const std::vector<double>& y,
+                        const std::vector<double>& sigma, const std::string& name) {
+    if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
+        unsupported(name + "the pattern needs points with intensities and their s.u.s");
+    }
+    const auto out = program_export::excluded_points(x, experiment);
+    if (std::find(out.begin(), out.end(), true) != out.end()) {
+        unsupported(name + "excluded regions are not written to Jana2020");
+    }
+    std::string points;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        if (!std::isfinite(x[i]) || (i > 0 && x[i] <= x[i - 1]) || !std::isfinite(y[i]) || !std::isfinite(sigma[i]) ||
+            sigma[i] <= 0.) {
+            unsupported(name + "the points must increase and every s.u. be positive");
+        }
+        points += std::format("  {} {} {}\n", x[i], y[i], sigma[i]);
+    }
+    return points;
+}
+
 Job build(Project& project, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with one measured powder pattern and one structure");
@@ -635,21 +656,7 @@ Job build(Project& project, program_export::Notes& notes) {
     const auto& x = data.axis();
     const auto& y = data.intensity_meas.get();
     const auto& sigma = data.intensity_meas_su.get();
-    if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
-        unsupported(name + "the pattern needs points with intensities and their s.u.s");
-    }
-    const auto out = program_export::excluded_points(x, experiment);
-    if (std::find(out.begin(), out.end(), true) != out.end()) {
-        unsupported(name + "excluded regions are not written to Jana2020");
-    }
-    std::string points;
-    for (std::size_t i = 0; i < x.size(); ++i) {
-        if (!std::isfinite(x[i]) || (i > 0 && x[i] <= x[i - 1]) || !std::isfinite(y[i]) || !std::isfinite(sigma[i]) ||
-            sigma[i] <= 0.) {
-            unsupported(name + "the points must increase and every s.u. be positive");
-        }
-        points += std::format("  {} {} {}\n", x[i], y[i], sigma[i]);
-    }
+    const std::string points = points_text(experiment, x, y, sigma, name);
 
     const auto held = atoms(structure, values);
     Job job;
