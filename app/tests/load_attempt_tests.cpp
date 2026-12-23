@@ -8473,6 +8473,88 @@ private slots:
         }
     }
 
+    // A local file is copied whole within its limit. Otherwise the reply names what failed, and only a file that is not
+    // there counts as an outage.
+    void aLocalDownloadSaysWhyItFailed() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath(QStringLiteral("five.xye"));
+        QVERIFY(write(source, "12345"));
+        const QString path = root.filePath(QStringLiteral("copy.xye"));
+        const auto download = [](const QString& from, const QString& to, std::uint64_t limit) {
+            return edi_app::download_to_file(from.toStdString(), to.toStdString(), limit);
+        };
+        for (const QString& address : {source, QUrl::fromLocalFile(source).toString()}) {
+            const auto whole = download(address, path, 5);
+            QVERIFY2(whole.ok, whole.error.c_str());
+            QCOMPARE(whole.bytes, std::uint64_t{5});
+            QCOMPARE(bytes(path), QByteArray("12345"));
+            const auto longer = download(address, path, 4);
+            QVERIFY(!longer.ok && !longer.outage);
+            QCOMPARE(QString::fromStdString(longer.error), address + QStringLiteral(" is longer than the 4 bytes its link records"));
+            QCOMPARE(bytes(path), QByteArray());
+        }
+        const QString missing = root.filePath(QStringLiteral("missing.xye"));
+        for (const auto& [from, outage] : {std::pair{missing, true}, std::pair{root.path(), false}}) {
+            const auto unread = download(from, path, 5);
+            QVERIFY(!unread.ok);
+            QCOMPARE(unread.outage, outage);
+            QVERIFY2(QString::fromStdString(unread.error).startsWith(from + QStringLiteral(": ")), unread.error.c_str());
+        }
+        const QString nowhere = root.filePath(QStringLiteral("missing/copy.xye"));
+        const auto unwritten = download(source, nowhere, 5);
+        QVERIFY(!unwritten.ok && !unwritten.outage);
+        QCOMPARE(QString::fromStdString(unwritten.error), nowhere + QStringLiteral(" could not be written"));
+    }
+
+    // The same from a web host: a 404 is its reply and a 503 an outage, however long the page sent with them, and so is
+    // a host that does not reply.
+    void aWebDownloadSaysWhyItFailed() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString path = root.filePath(QStringLiteral("copy.xye"));
+        FolderServer server;
+        server.files.insert(QStringLiteral("/five.xye"), "12345");
+        // /404/100 is refused with status 404 and a page of 100 bytes.
+        server.hold = [](const QString& asked, QTcpSocket* socket, const QByteArray&, const QByteArray&) {
+            const QStringList parts = asked.split(u'/');
+            if (parts.size() != 3) return false;
+            const QByteArray page(parts.at(2).toInt(), '.');
+            socket->write("HTTP/1.1 " + parts.at(1).toLatin1() + " Refused\r\nContent-Length: " + QByteArray::number(page.size()) +
+                          "\r\nConnection: close\r\n\r\n" + page);
+            socket->disconnectFromHost();
+            return true;
+        };
+        const auto download = [&path](const QString& from, std::uint64_t limit) {
+            return edi_app::download_to_file(from.toStdString(), path.toStdString(), limit);
+        };
+        const QString address = server.url(QStringLiteral("/five.xye"));
+        const auto whole = download(address, 5);
+        QVERIFY2(whole.ok, whole.error.c_str());
+        QCOMPARE(whole.bytes, std::uint64_t{5});
+        QCOMPARE(bytes(path), QByteArray("12345"));
+        const auto longer = download(address, 4);
+        QVERIFY(!longer.ok && !longer.outage);
+        QCOMPARE(QString::fromStdString(longer.error), address + QStringLiteral(" is longer than the 4 bytes its link records"));
+        for (const int status : {404, 503}) {
+            for (const int length : {0, 100, 100'000}) {  // the last is past the part of a page that is read
+                const QString refused = server.url(QStringLiteral("/%1/%2").arg(status).arg(length));
+                const auto reply = download(refused, 5);
+                QVERIFY(!reply.ok);
+                QCOMPARE(QString::fromStdString(reply.error), refused + QStringLiteral(" answered %1").arg(status));
+                QCOMPARE(reply.outage, status == 503);
+                QCOMPARE(bytes(path), QByteArray());
+            }
+        }
+        QTcpServer closed;
+        QVERIFY(closed.listen(QHostAddress::LocalHost));
+        const QString silent = QStringLiteral("http://127.0.0.1:%1/five.xye").arg(closed.serverPort());
+        closed.close();
+        const auto unreached = download(silent, 5);
+        QVERIFY(!unreached.ok && unreached.outage);
+        QVERIFY2(QString::fromStdString(unreached.error).startsWith(silent + QStringLiteral(": ")), unreached.error.c_str());
+    }
+
     void addressResolutionPreservesItsOwner_data() {
         QTest::addColumn<QString>("answer");
         QTest::addColumn<QString>("owner");
