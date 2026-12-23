@@ -55,7 +55,9 @@ prevent.
   - a cached project counts only when complete: its marker, a hidden `.<folder>.complete` file beside it holding the
     archive's SHA-256, is written last after the rename, and a later download reuses the folder only when that marker
     is a plain file naming the index's digest and the folder and its `project.edi` are plain entries. Anything else is
-    replaced by a fresh download.
+    replaced by a fresh download. An index that records no digest gives a folder named `<entry id>` alone, which can be
+    the user's own: its marker is empty, and without `overwrite` a folder there that is not a complete download is
+    refused, never replaced.
 - **The transport boundary.** The core never opens a network connection. It works as a small state machine that an
   interface drives: it names the next URL to read; the interface reads it and reports the bytes, or a failure marked as
   an outage or an answer; the core then names the next URL, or finishes with verified bytes or with the reason it

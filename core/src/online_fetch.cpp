@@ -326,8 +326,15 @@ std::string stored(const Placement& where, const File& file) {
     if (!where.folder.empty()) {
         // A project counts as downloaded only when its marker is there and names this archive's digest.
         const fs::path marker = marker_of(where.folder);
-        if (file.sha256.empty() || !plain_file(marker) || read_file(marker) != lowercase(file.sha256)) return {};
-        return project_folder(where.folder);
+        const bool marked = plain_file(marker) && read_file(marker) == lowercase(file.sha256);
+        const std::string project = marked ? project_folder(where.folder) : std::string();
+        // Without a digest the folder has only the entry's id for a name, so it can be the user's own.
+        std::error_code ec;
+        if (project.empty() && file.sha256.empty() &&
+            fs::symlink_status(where.folder, ec).type() != fs::file_type::not_found)
+            throw IoError(where.folder + " exists and is not a complete download of this project; overwrite it or "
+                                         "choose another destination");
+        return project;
     }
     if (plain_file(where.file) && (where.keep_edited || content_mismatch(read_file(where.file), file) == Mismatch::none))
         return where.file;
