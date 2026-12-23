@@ -1416,6 +1416,31 @@ std::string bound_text(const std::string& uid, double bound) {
     }
 }
 
+// A parameter's dictionary item and its numbers as the parameter table writes them.
+void add_cells(ReportParameter& row, const Parameter& parameter, const std::string& rule, const std::string& type) {
+    if (parameter.spec != nullptr) {
+        row.uid = std::string(parameter.spec->category) + "." + parameter.spec->name;
+        if (row.name.empty()) row.name = parameter.spec->name;
+        if (row.category.empty()) row.category = parameter.spec->category;
+        // Each number in its shorter form (table_value_su, table_number).
+        const FileText text = file_text(parameter, rule);
+        // A value with an s.u. keeps the rounding the s.u. gives it; one without has three significant digits.
+        if (row.su && *row.su != 0.0 && std::isfinite(*row.su)) {
+            std::tie(row.value_cell, row.su_cell) = table_value_su(row.value, text.value, text.su, true, rule);
+        } else {
+            row.value_cell = table_number(row.value, text.value, true);
+            row.su_cell = text.su;
+        }
+        // The start in the item's display format, as the CLI table writes it (one rule for every form).
+        if (row.start) row.start_cell = table_number(*row.start, display_text(row.uid, *row.start, type), true);
+        row.min_cell = bound_text(row.uid, parameter.spec->range.min);
+        row.max_cell = bound_text(row.uid, parameter.spec->range.max);
+    } else {
+        row.value_cell = table_number(row.value, shortest(row.value), true);
+        if (row.su) row.su_cell = table_number(*row.su, shortest(*row.su), true);
+    }
+}
+
 }  // namespace
 
 ReportModel build_report(const Project& input, const ReportOptions& options) {
@@ -1508,27 +1533,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
             row.entry = place->second.row_label;
             row.name = place->second.name;
         }
-        if (parameter.spec != nullptr) {
-            row.uid = std::string(parameter.spec->category) + "." + parameter.spec->name;
-            if (row.name.empty()) row.name = parameter.spec->name;
-            if (row.category.empty()) row.category = parameter.spec->category;
-            // Each number in its shorter form (table_value_su, table_number).
-            const FileText text = file_text(parameter, rule);
-            // A value with an s.u. keeps the rounding the s.u. gives it; one without has three significant digits.
-            if (row.su && *row.su != 0.0 && std::isfinite(*row.su)) {
-                std::tie(row.value_cell, row.su_cell) = table_value_su(row.value, text.value, text.su, true, rule);
-            } else {
-                row.value_cell = table_number(row.value, text.value, true);
-                row.su_cell = text.su;
-            }
-            // The start in the item's display format, as the CLI table writes it (one rule for every form).
-            if (row.start) row.start_cell = table_number(*row.start, display_text(row.uid, *row.start, type), true);
-            row.min_cell = bound_text(row.uid, parameter.spec->range.min);
-            row.max_cell = bound_text(row.uid, parameter.spec->range.max);
-        } else {
-            row.value_cell = table_number(row.value, shortest(row.value), true);
-            if (row.su) row.su_cell = table_number(*row.su, shortest(*row.su), true);
-        }
+        add_cells(row, parameter, rule, type);
         // An s.u. the fit could not compute (crysta's su_undefined; owner record 2026-11-08) reads "undefined", with
         // one note under the table.
         const auto& undefined = project.fit_result.undefined_su;
