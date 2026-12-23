@@ -135,6 +135,21 @@ Array mapped_rows(const Object& source,const char* key) {
     if(rows.isEmpty())throw RecipeRefusal(mapped_field,RecipeReason::MinimumItems,1);
     return rows;
 }
+void set_mapped_space_group(edi::Structure& result,const Object& source) {
+    const auto group=mapped_object(source,"space_group");exact(group,{"name_h_m","coord_system_code"},mapped_field);
+    const auto hm=mapped_text(group,"name_h_m"), code=mapped_text(group,"coord_system_code",true);
+    auto setting=edi::space_group_setting_for_name(hm);
+    if(!setting)throw RecipeRefusal(mapped_field,RecipeReason::InvalidText);
+    if(!code.empty())setting=edi::space_group_setting_for_code(setting->it_number,code);
+    if(!setting || !edi::same_space_group_name(hm,setting->name_h_m))throw RecipeRefusal(mapped_field,RecipeReason::InvalidText);
+    edi::Edit::space_group_setting(result.space_group,*setting,false)();
+}
+void set_mapped_cell(edi::Structure& result,const Object& source) {
+    const auto cell=mapped_object(source,"cell");exact(cell,{"length_a","length_b","length_c","angle_alpha","angle_beta","angle_gamma"},mapped_field);
+    const char* cell_keys[]={"length_a","length_b","length_c","angle_alpha","angle_beta","angle_gamma"};
+    auto cell_values=result.cell.parameters();
+    for(std::size_t i=0;i<cell_values.size();++i)edi::assign_value(*cell_values[i],mapped_number(cell,cell_keys[i]));
+}
 // The complete typed input adapter owns no live app object or copied default
 // factory. Original constructors attach every Parameter spec and ItemVec owns
 // the actual memberships. Expected dependent values are checked after final
@@ -143,17 +158,8 @@ edi::Structure mapped_structure(const Object& source) {
     exact(source,{"name","space_group","cell","atom_sites","atom_site_adps"},mapped_field);
     edi::Structure result;result.name=mapped_text(source,"name");
     if(!edi::persistable_name(result.name.value()))throw RecipeRefusal(mapped_field,RecipeReason::InvalidText);
-    const auto group=mapped_object(source,"space_group");exact(group,{"name_h_m","coord_system_code"},mapped_field);
-    const auto hm=mapped_text(group,"name_h_m"), code=mapped_text(group,"coord_system_code",true);
-    auto setting=edi::space_group_setting_for_name(hm);
-    if(!setting)throw RecipeRefusal(mapped_field,RecipeReason::InvalidText);
-    if(!code.empty())setting=edi::space_group_setting_for_code(setting->it_number,code);
-    if(!setting || !edi::same_space_group_name(hm,setting->name_h_m))throw RecipeRefusal(mapped_field,RecipeReason::InvalidText);
-    edi::Edit::space_group_setting(result.space_group,*setting,false)();
-    const auto cell=mapped_object(source,"cell");exact(cell,{"length_a","length_b","length_c","angle_alpha","angle_beta","angle_gamma"},mapped_field);
-    const char* cell_keys[]={"length_a","length_b","length_c","angle_alpha","angle_beta","angle_gamma"};
-    auto cell_values=result.cell.parameters();
-    for(std::size_t i=0;i<cell_values.size();++i)edi::assign_value(*cell_values[i],mapped_number(cell,cell_keys[i]));
+    set_mapped_space_group(result,source);
+    set_mapped_cell(result,source);
     const auto sites=mapped_rows(source,"atom_sites"), adps=mapped_rows(source,"atom_site_adps");
     if(sites.size()!=adps.size())throw RecipeRefusal(mapped_field,RecipeReason::Fields);
     for(const auto& value:sites) {
