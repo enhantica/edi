@@ -14066,15 +14066,23 @@ void ProjectViewModel::keepStructureView() {
     syncUndo();
 }
 
-QString ProjectViewModel::applyText(const QString& file, const QString& text) {
-    text_asked_ = false;
+namespace {
+// Why `text` is not applied when it names a category edi does not know.
+std::optional<QString> unknown_category_refusal(const QString& file, const QString& text) {
     // The structure reader also holds imported ISODISTORT loops. The readback below checks those items.
     const bool structure_file = file.startsWith(QStringLiteral("structures/"));
     for (const std::string& id : edi::text_category_ids(text.toStdString())) {
         if (!(structure_file && id.starts_with("iso_")) && edi::category_label(id).empty()) {
-            return tr("Unknown category '_%1'").arg(QString::fromStdString(id));
+            return ProjectViewModel::tr("Unknown category '_%1'").arg(QString::fromStdString(id));
         }
     }
+    return std::nullopt;
+}
+}  // namespace
+
+QString ProjectViewModel::applyText(const QString& file, const QString& text) {
+    text_asked_ = false;
+    if (const auto refusal = unknown_category_refusal(file, text)) return *refusal;
     // What the reader only warns about in this file (an item it does not know, a value it reads in another way) is
     // not applied either: the text is applied only as it is read. A warning about another file (a value of another
     // block outside its range, say) does not block this one: it goes to Messages, once, and leaves when it no longer
