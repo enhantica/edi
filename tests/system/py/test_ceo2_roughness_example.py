@@ -2,9 +2,11 @@
 
 import json
 import math
+import re
 import shutil
 import subprocess
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 import edi
@@ -82,9 +84,20 @@ def check_published_example(root, shipped, start, model):
     assert gemmi.cif.as_string(experiment.find_value('_edi_surface_roughness.type')) == model
     for letter in ('a', 'b'):
         tag = f'_edi_surface_roughness.{model}_{letter}'
-        actual = gemmi.cif.as_number(experiment.find_value(tag))
-        assert actual == pytest.approx(
-            coefficient(reopened, 'sample', letter=letter).value, abs=1e-5
+        printed = re.fullmatch(r'(-?\d+(?:\.\d+)?)\((\d+)\)', experiment.find_value(tag))
+        assert printed, 'The CIF reports the fitted roughness coefficient with its uncertainty'
+        value = Decimal(printed[1])
+        place = Decimal(1).scaleb(value.as_tuple().exponent)
+        uncertainty = Decimal(printed[2]) * place
+        stored = coefficient(reopened, 'sample', letter=letter)
+        assert abs(Decimal(str(stored.value)) - value) <= place / 2, (
+            'The CIF coefficient agrees with the native value at its reported IUCr precision'
+        )
+        assert (value * Decimal(str(stored.value))) > 0, (
+            'The report preserves the sign of this nonzero fitted coefficient'
+        )
+        assert abs(Decimal(str(stored.uncertainty)) - uncertainty) <= place / 2, (
+            'The CIF uncertainty agrees with the native value at its reported IUCr precision'
         )
     run_command([sys.executable, '-m', 'edi'], 'undo', saved)
     restored = edi.Project.load(saved)

@@ -3,6 +3,7 @@
 import csv
 import json
 import re
+import shutil
 from decimal import Decimal
 from pathlib import Path
 
@@ -132,15 +133,32 @@ def check_selector_and_saved_series(folder):
     specimen(independent, 'rounding-hides-line', route='joint')
     banks = edi.Project.load(independent)
     banks.analysis.fitting_mode = 'independent'
-    assert banks.fit().status == edi.FitStatus.NOT_PHYSICAL
+    assert banks.analysis.fit().status == edi.FitStatus.NOT_PHYSICAL, (
+        'The independent selector fixture has one bank with a real physical failure'
+    )
     banks.save()
     legacy = folder / 'legacy'
     specimen(legacy, 'legacy-factors', route='sequential')
     assert not (legacy / 'analysis/results.csv').exists(), 'The older template has no fitted row'
+    legacy_saved = folder / 'legacy-saved'
+    edi.Project.load(legacy).save_as(legacy_saved)
+    record = gemmi.cif.read_string(
+        'data_analysis\n' + (legacy_saved / 'analysis/analysis.edi').read_text()
+    ).sole_block()
+    assert record.find_value('_fit_result.scope') == 'scan', (
+        'Saving the older fit makes its inferred scan scope explicit'
+    )
+    assert gemmi.cif.as_number(record.find_value('_fit_result.prof_wr_factor')) == 0.654, (
+        'The legacy scan still carries the authored historical factor after Save'
+    )
+    assert not (legacy_saved / 'analysis/results.csv').exists(), (
+        'The saved legacy scan has no available point rows to reopen'
+    )
+    group = stage_banked_outcomes(independent, folder / 'banked-outcomes')
     series = folder / 'series'
     specimen(series, 'parametric-factors')
     aggregate = edi.Project.load(series)
-    result = aggregate.fit()
+    result = aggregate.fit_joint_scan()
     assert result.scan_outcome is not None, 'The fixture really produces a saved parametric fit'
     aggregate.save()
     block = gemmi.cif.read_string(
@@ -163,12 +181,37 @@ def check_selector_and_saved_series(folder):
             'readers': {
                 'banks': independent.as_uri(),
                 'legacy': legacy.as_uri(),
+                'legacySaved': legacy_saved.as_uri(),
+                'bankGroup': group.as_uri(),
                 'series': series.as_uri(),
                 'measures': measures,
             }
         })
     )
     run_notice_case(folder, 'test_selector_and_saved_series_owners')
+
+
+def stage_banked_outcomes(independent, root):
+    shutil.copytree(independent, root)
+    folder = root / 'experiments'
+    blocks = []
+    for bank in ('bank', 'reference'):
+        path = folder / f'{bank}.edi'
+        header, body = path.read_text().split('\n', 1)
+        blocks.append(f'{header}\n_edi.dataset_id paired\n{body}')
+        path.unlink()
+    (folder / 'paired-banks.edi').write_text('\n'.join(blocks))
+    file = root / 'analysis/analysis.edi'
+    document = gemmi.cif.read_string('data_analysis\n' + file.read_text())
+    block = document.sole_block()
+    outcomes = block.find('_fit_result_bank.', ['experiment_id', 'exit_reason'])
+    assert {row[0] for row in outcomes} == {'bank', 'reference'}, (
+        'The saved fit has individual records for the two bank blocks'
+    )
+    for row in outcomes:
+        row[1] = 'max_iter' if row[0] == 'bank' else 'not_physical'
+    file.write_text(document.as_string().split('\n', 1)[1])
+    return root
 
 
 def check_saved_series_report(project, measures):
