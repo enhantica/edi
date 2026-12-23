@@ -8403,6 +8403,46 @@ private slots:
         for (const QString& name : readable) QVERIFY2(!details.contains(name), qPrintable(details));
     }
 
+    // A link to a folder reads it again: every file of an index's entry, but of a plain listing only those of the loaded
+    // type. Files left out that it would read make the loaded ones a part.
+    void filesLeftOutOfAFolderMakeTheRestAPart_data() {
+        QTest::addColumn<bool>("indexed");
+        QTest::addColumn<QString>("unread");
+        QTest::addColumn<bool>("part");
+        QTest::newRow("listing, same type") << false << QStringLiteral("c.xye") << true;
+        QTest::newRow("listing, another type") << false << QStringLiteral("c.raw") << false;
+        QTest::newRow("index, another type") << true << QStringLiteral("c.raw") << true;
+    }
+    void filesLeftOutOfAFolderMakeTheRestAPart() {
+        QFETCH(const bool, indexed);
+        QFETCH(const QString, unread);
+        QFETCH(const bool, part);
+        const bool raw = unread.endsWith(QStringLiteral(".raw"));  // another program's binary file, else an empty one
+        const QMap<QString, QByteArray> files{{QStringLiteral("a.xye"), "20 10 1\n30 12 1\n40 11 1\n"},
+                                              {QStringLiteral("b.xye"), "20 10 1\n30 13 1\n40 11 1\n"},
+                                              {unread, raw ? QByteArray("RAW_1.06STADI\0\1\2", 16) : QByteArray()}};
+        FolderServer host;
+        const QString root = QStringLiteral("/runs/");
+        for (auto it = files.cbegin(); it != files.cend(); ++it) host.files.insert(root + it.key(), it.value());
+        if (indexed) host.files.insert(root + QStringLiteral("index.json"), folderIndex(files));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project && project->createExperiment());
+        OnlineSearch* search = session.onlineSearch();
+        QSignalSpy several(search, &OnlineSearch::filesReady);
+        search->setKind(QStringLiteral("data"));
+        search->loadAddress(host.url(root), project, project->experimentModels().constFirst());
+        QTRY_VERIFY_WITH_TIMEOUT(!search->busy(), 15000);
+        QCOMPARE(several.size(), 1);
+        const auto taken = several.constFirst().at(0).value<QList<QUrl>>();
+        const auto origins = several.constFirst().at(3).value<QList<CollectionOrigin>>();
+        QCOMPARE(taken.size(), 2);
+        QCOMPARE(origins.size(), 2);
+        QCOMPARE(taken.at(0).fileName(), QStringLiteral("a.xye"));
+        QCOMPARE(taken.at(1).fileName(), QStringLiteral("b.xye"));
+        for (const CollectionOrigin& origin : origins) QCOMPARE(origin.partial, part);
+    }
+
     // A file loaded as one more experiment starts Analysis in Single, and the load's one Undo brings Joint back.
     void aFileAsANewExperimentStartsInSingle() {
         QTemporaryDir root;
@@ -9705,6 +9745,36 @@ private slots:
             QCOMPARE(project->project().structures.size(), std::size_t{1});
             QCOMPARE(project->project().experiments.size(), std::size_t{1});
         }
+    }
+
+    // A structure the index lists and the site no longer has refuses the experiment that needs it, naming both; the
+    // experiment's own file comes last, so it is never asked for.
+    void aStructureThatIsGoneRefusesItsExperiment() {
+        const auto entry = [](const char* id, const char* kind) {
+            const QJsonObject file{{QStringLiteral("path"), QString::fromLatin1(id) + QStringLiteral(".cif")}, {QStringLiteral("format"), QStringLiteral("cif")}};
+            return QJsonObject{{QStringLiteral("id"), QLatin1String(id)}, {QStringLiteral("kind"), QLatin1String(kind)}, {QStringLiteral("files"), QJsonArray{file}}};
+        };
+        QJsonObject experiment = entry("mixture", "experiment");
+        experiment.insert(QStringLiteral("structures"), QJsonArray{QStringLiteral("first"), QStringLiteral("second")});
+        const QJsonArray entries{experiment, entry("second", "structure"), entry("first", "structure")};
+        FolderServer host;
+        host.files = {{QStringLiteral("/c/index.json"), QJsonDocument(QJsonObject{{QStringLiteral("schema"), QStringLiteral("edi-data-index/1")}, {QStringLiteral("entries"), entries}}).toJson()},
+                      {QStringLiteral("/c/mixture.cif"), "data_mixture\n"},
+                      {QStringLiteral("/c/first.cif"), "data_first\n"}};
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        OnlineSearch* search = session.onlineSearch();
+        QSignalSpy ready(search, &OnlineSearch::fileReady);
+        search->setKind(QStringLiteral("experiment"));
+        search->loadAddress(host.url(QStringLiteral("/c/")), project, nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!search->busy(), 15000);
+        QCOMPARE(ready.size(), 0);
+        QVERIFY2(search->message().contains(QStringLiteral("No file or folder was found")), qPrintable(search->message()));
+        QVERIFY2(search->detail().startsWith(QStringLiteral("mixture needs the structure second, which could not be loaded: ")), qPrintable(search->detail()));
+        QVERIFY(host.requests.contains(QStringLiteral("/c/first.cif")));
+        QVERIFY(host.requests.contains(QStringLiteral("/c/second.cif")));
+        QVERIFY(!host.requests.contains(QStringLiteral("/c/mixture.cif")));
     }
 
     // Two files of a linked series that differ only in the capitals of the extension could both be one point's: the series
