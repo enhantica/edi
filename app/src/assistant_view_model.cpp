@@ -17646,6 +17646,27 @@ struct AssistantViewModel::State {
         }
         return outcome;
     }
+    void native_dispatch_failed_call(const QJsonValue& id, const QString& thread, const QString& turn, const QString& save_diagnostic, ServerRequestFailure& diagnostic) {
+        if (native_call->rpc != id || native_call->record->thread != thread || native_call->record->turn != turn) return;
+        const auto original_call = *native_call;
+        const auto original_scope = native_settlement_scope(original_call);
+        if (native_worker_admitted() || (native_fit && native_fit->nativeActive())) {
+            diagnostic.stage = "NATIVE_CANCEL";
+            native_cancel_creation();
+        native_cancel_save();
+            if (!original_scope()) return;
+            const auto cancelling_fit = native_fit;
+            if (cancelling_fit) cancelling_fit->cancel();
+            if (original_scope()) native_fence();
+            return;
+        }
+        native_retain_fit_undo(original_call);
+        const bool uncertain = native_call->may_have_written;
+        diagnostic.stage = "NATIVE_OUTCOME";
+        native_finish(false, {{"status", uncertain ? "unconfirmed" : "refused"}, {"message", (uncertain ? QStringLiteral("Native publication failed; inspect the actual displayed project before continuing.") : QStringLiteral("The native action was refused by Edi validation.")) + save_diagnostic}});
+        diagnostic.stage = "NATIVE_FENCE";
+        if (uncertain && original_scope()) native_fence();
+    }
     void generic_server_request(const QJsonValue& id, const QString& method, const Object& params, ServerRequestFailure& diagnostic) {
         const auto publication = file_projection();
         if (!generic_bound(params) || generic_revoke_pending) { diagnostic.stage = "BOUND_REJECT"; agent->reject(id); return; }
@@ -17694,25 +17715,7 @@ struct AssistantViewModel::State {
                     .arg(QString::fromLatin1(dispatch_stage), QString::fromLatin1(reason)) : QString{};
                 diagnostic.stage = "NATIVE_OWNER";
                 if (native_call) {
-                    if (native_call->rpc != id || native_call->record->thread != thread || native_call->record->turn != turn) return;
-                    const auto original_call = *native_call;
-                    const auto original_scope = native_settlement_scope(original_call);
-                    if (native_worker_admitted() || (native_fit && native_fit->nativeActive())) {
-                        diagnostic.stage = "NATIVE_CANCEL";
-                        native_cancel_creation();
-        native_cancel_save();
-                        if (!original_scope()) return;
-                        const auto cancelling_fit = native_fit;
-                        if (cancelling_fit) cancelling_fit->cancel();
-                        if (original_scope()) native_fence();
-                        return;
-                    }
-                    native_retain_fit_undo(original_call);
-                    const bool uncertain = native_call->may_have_written;
-                    diagnostic.stage = "NATIVE_OUTCOME";
-                    native_finish(false, {{"status", uncertain ? "unconfirmed" : "refused"}, {"message", (uncertain ? QStringLiteral("Native publication failed; inspect the actual displayed project before continuing.") : QStringLiteral("The native action was refused by Edi validation.")) + save_diagnostic}});
-                    diagnostic.stage = "NATIVE_FENCE";
-                    if (uncertain && original_scope()) native_fence();
+                    native_dispatch_failed_call(id, thread, turn, save_diagnostic, diagnostic);
                 }
                 else {
                     const Object outcome = native_refusal_outcome(failure, params, dispatch_stage, save_diagnostic, diagnostic);
