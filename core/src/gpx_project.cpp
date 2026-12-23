@@ -691,6 +691,21 @@ void record_pairing(const Term& copy) {
         .emplace_back(Array{copy.variable[0].second, copy.variable[3].second, copy.variable[2].second});
 }
 
+// Whether GSAS-II's fit has the background coefficient `name` of the pattern whose background is `background`, and
+// whether it varies it.
+void read_background_flag(const Records& record, Id background, const std::string& name, Term& out) {
+    // One flag for every background coefficient, the second entry of the background's term list. A
+    // coefficient past the background's count, which a shortened background leaves its constraints
+    // naming, is not in the fit (GSASIIstrIO.GetBackgroundParms).
+    const auto& terms = record.sequence(record.sequence(background).at(0));
+    const auto index = name.substr(5);
+    const bool exists = !index.empty() && index.size() < 6 &&
+                        std::ranges::all_of(index, [](char c) { return c >= '0' && c <= '9'; }) &&
+                        std::stoul(index) + 3 < terms.size();
+    out.active = out.active && exists;
+    out.refined = exists && terms.size() > 1 && record.truth(terms[1]);
+}
+
 ReadConstraints read_constraints(const Records& record, Id input, const std::vector<Id>& phases,
                                  const std::vector<MagneticPhase>& magnetics, const std::vector<Id>& histograms,
                                  const std::vector<std::string>& histogram_names,
@@ -763,16 +778,7 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
             // GSAS-II's own flag, for a value edi may leave out once it is fixed (a zero instrument, sample or
             // phase-link term): whether GSAS-II varies it does not depend on edi keeping it.
             if (phase_record == 0 && name.starts_with("Back;")) {
-                // One flag for every background coefficient, the second entry of the background's term list. A
-                // coefficient past the background's count, which a shortened background leaves its constraints
-                // naming, is not in the fit (GSASIIstrIO.GetBackgroundParms).
-                const auto& terms = record.sequence(record.sequence(backgrounds[h]).at(0));
-                const auto index = name.substr(5);
-                const bool exists = !index.empty() && index.size() < 6 &&
-                                    std::ranges::all_of(index, [](char c) { return c >= '0' && c <= '9'; }) &&
-                                    std::stoul(index) + 3 < terms.size();
-                out.active = out.active && exists;
-                out.refined = exists && terms.size() > 1 && record.truth(terms[1]);
+                read_background_flag(record, backgrounds[h], name, out);
             } else if (phase_record == 0 && name == "BF mult") {
                 // The background pattern's multiplier, varied only with a pattern named and its own flag on.
                 const auto linked = record.find(record.sequence(backgrounds[h]).at(1), "background PWDR");
