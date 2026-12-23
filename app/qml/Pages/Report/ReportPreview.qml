@@ -52,8 +52,49 @@ Flickable {
     signal placed
     function placeSlots() {
         preview.layOut(column);
+        preview.keepPlace();
         preview.placed();
     }
+    // What is read stays in place while the sections above it are made or change their height: the first block that
+    // starts in the view or fills it, and how far its top is below the view's.
+    property Item readBlock: null
+    property real readOffset: 0
+    property bool keepingPlace: false
+    function blockInView(item: Column, top: real): Item {
+        for (const child of item.children) {
+            const y = top + child.y;
+            if (!child.visible || y + child.height < preview.contentY)
+                continue;
+            if (child instanceof Column) {
+                const inner = preview.blockInView(child as Column, y);
+                if (inner)
+                    return inner;
+            } else if (child.height > 0 && (y >= preview.contentY || y + child.height >= preview.contentY + preview.height)) {
+                return child;
+            }
+        }
+        return null;
+    }
+    function takePlace() {
+        readBlock = contentY > 0 ? blockInView(column, column.y) : null;
+        if (readBlock)
+            readOffset = readBlock.mapToItem(contentItem, 0, 0).y - contentY;
+    }
+    function keepPlace() {
+        if (!readBlock || moving)
+            return;
+        const y = readBlock.mapToItem(contentItem, 0, 0).y - readOffset;
+        if (Math.abs(y - contentY) < 1)
+            return;
+        keepingPlace = true;
+        contentY = y;
+        keepingPlace = false;
+    }
+    onContentYChanged: {
+        if (!keepingPlace)
+            takePlace();
+    }
+    onContentHeightChanged: Qt.callLater(preview.placeSlots)
     function layOut(item: Column) {
         for (const child of item.children) {
             if (child instanceof Column)

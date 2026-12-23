@@ -87,9 +87,11 @@ void ReportViewModel::setActive(bool active) {
     if (active != active_) {
         active_ = active;
         EDI_UI_TRACE("view-visibility", {{"view", "V12/report"}, {"shown", active_}});
+        // A build whose whole report is on view ends hidden too: only its saved reports are left to judge, and a page
+        // shown again would make it all anew.
         if (!active_) {
-            withdrawBuilds();
-        } else if (!current()) {
+            if (!shown_whole_) withdrawBuilds();
+        } else if (!current() && (dirty_ || !shown_whole_)) {
             requestBuild();
         }
         emit activeChanged();
@@ -516,7 +518,7 @@ void ReportViewModel::startBuild(std::uint64_t generation) {
                 self->running_generation_ = 0;
                 if (built) EDI_UI_TRACE("result-arrival", report_request(generation));
                 // Only the newest wanted build, on a shown page, becomes the model.
-                if (built && generation == self->build_generation_ && self->active_) {
+                if (built && generation == self->build_generation_ && (self->active_ || self->shown_whole_)) {
                     const bool changed = self->adopt(std::move(*built));
                     self->adopted_generation_ = generation;
                     self->adopted_index_end_ = index_end;
