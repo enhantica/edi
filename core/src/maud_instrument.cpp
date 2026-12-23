@@ -151,6 +151,7 @@ struct MaudBlockReader {
     MaudObject& top() { return block.objects[open.back()]; }
     void declare(const std::string& tag, std::size_t line);
     std::string owned(const std::string& tag);
+    void finish_block(std::size_t end, std::string_view boundary);
     std::vector<MaudBlock> read();
 };
 
@@ -213,41 +214,43 @@ std::string MaudBlockReader::owned(const std::string& tag) {
     return tag + "@" + top().name;
 }
 
+void MaudBlockReader::finish_block(std::size_t end, std::string_view boundary) {
+    auto& out = block.instruments;
+    close_loop();
+    close_item();
+    const auto line = std::min(end, file.lines.empty() ? std::size_t{0} : file.lines.size() - 1);
+    if (inside && open.size() > instrument_depth) {
+        record_error("the object '" + top().name + "' is not closed before the instrument ends", line);
+    }
+    if (inside && rooted) {
+        record_error("the Instrument's object is not closed before the " + std::string(boundary) + " ends", line);
+    }
+    if (!open.empty()) {
+        const auto& outer = block.objects[open.front()];
+        const std::string what = "the object '" + outer.name + "' is not closed before the " +
+                                 std::string(boundary) + " ends";
+        if (!inside && outer.first_instrument == out.size()) block_error(what, line);
+        for (std::size_t k = outer.first_instrument; k < out.size(); ++k) {
+            if (!out[k].error.empty()) continue;
+            out[k].error = what;
+            out[k].error_line = line;
+        }
+        for (std::size_t id : open) block.objects[id].end = end;
+    }
+    block.end = end;
+    // A block without an instrument still holds objects: an analysis writes its phases after data_phase_ blocks.
+    if (!out.empty() || !block.objects.empty()) {
+        bind_dataset_instruments(block);
+        blocks.push_back(std::move(block));
+    }
+    block = {};
+    block.begin = end;
+    open.clear();
+    inside = false;
+}
+
 std::vector<MaudBlock> MaudBlockReader::read() {
     auto& out = block.instruments;
-    const auto finish_block = [&](std::size_t end, std::string_view boundary) {
-        close_loop();
-        close_item();
-        const auto line = std::min(end, file.lines.empty() ? std::size_t{0} : file.lines.size() - 1);
-        if (inside && open.size() > instrument_depth) {
-            record_error("the object '" + top().name + "' is not closed before the instrument ends", line);
-        }
-        if (inside && rooted) {
-            record_error("the Instrument's object is not closed before the " + std::string(boundary) + " ends", line);
-        }
-        if (!open.empty()) {
-            const auto& outer = block.objects[open.front()];
-            const std::string what = "the object '" + outer.name + "' is not closed before the " +
-                                     std::string(boundary) + " ends";
-            if (!inside && outer.first_instrument == out.size()) block_error(what, line);
-            for (std::size_t k = outer.first_instrument; k < out.size(); ++k) {
-                if (!out[k].error.empty()) continue;
-                out[k].error = what;
-                out[k].error_line = line;
-            }
-            for (std::size_t id : open) block.objects[id].end = end;
-        }
-        block.end = end;
-        // A block without an instrument still holds objects: an analysis writes its phases after data_phase_ blocks.
-        if (!out.empty() || !block.objects.empty()) {
-            bind_dataset_instruments(block);
-            blocks.push_back(std::move(block));
-        }
-        block = {};
-        block.begin = end;
-        open.clear();
-        inside = false;
-    };
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
         if (line_starts(file, i, "#custom_object_")) {
             close_loop();
