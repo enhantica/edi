@@ -518,6 +518,27 @@ std::map<std::string, detail::SharedShiftGroup> tied_groups(const Maud& maud, co
     return tied;
 }
 
+// One refined phase scale or quantity is one value however many data sets MAUD fits: each data set's scale is its
+// incident intensity times it, so the others follow the first in proportion.
+void share_phase_scales(Project& project, const std::vector<Tracked>& tracked, const std::vector<Follower>& followers,
+                        std::vector<detail::SharedShiftGroup>& groups) {
+    std::map<const MaudItem*, detail::SharedShiftGroup> shared;
+    for (const auto& entry : tracked) {
+        if (entry.field != "scale" || entry.experiment.empty() || !entry.free) continue;
+        if (std::any_of(followers.begin(), followers.end(), [&](const Follower& f) { return f.entry->item == entry.item; })) continue;
+        Parameter* parameter = tracked_parameter(project, entry);
+        auto& group = shared[entry.item];
+        if (group.members.empty()) {
+            group = {"maud_scale_" + entry.experiment + "_" + entry.structure, {{parameter, entry.factor, entry.experiment + "." + entry.structure}}};
+        } else {
+            group.members.push_back({parameter, entry.factor, entry.experiment + "." + entry.structure});
+        }
+    }
+    for (auto& [item, group] : shared) {
+        if (group.members.size() > 1) groups.push_back(std::move(group));
+    }
+}
+
 Project convert(const std::string& path, const WarningSink& warn) {
     Source file(path);
     file.grammar = Grammar::cif;
@@ -645,23 +666,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
         }
     }
     std::map<std::string, detail::SharedShiftGroup> tied = tied_groups(maud, tracked, followers, leaders);
-    // One refined phase scale or quantity is one value however many data sets MAUD fits: each data set's scale is its
-    // incident intensity times it, so the others follow the first in proportion.
-    std::map<const MaudItem*, detail::SharedShiftGroup> shared;
-    for (const auto& entry : tracked) {
-        if (entry.field != "scale" || entry.experiment.empty() || !entry.free) continue;
-        if (std::any_of(followers.begin(), followers.end(), [&](const Follower& f) { return f.entry->item == entry.item; })) continue;
-        Parameter* parameter = tracked_parameter(project, entry);
-        auto& group = shared[entry.item];
-        if (group.members.empty()) {
-            group = {"maud_scale_" + entry.experiment + "_" + entry.structure, {{parameter, entry.factor, entry.experiment + "." + entry.structure}}};
-        } else {
-            group.members.push_back({parameter, entry.factor, entry.experiment + "." + entry.structure});
-        }
-    }
-    for (auto& [item, group] : shared) {
-        if (group.members.size() > 1) groups.push_back(std::move(group));
-    }
+    share_phase_scales(project, tracked, followers, groups);
     for (auto& [reference, group] : tied) groups.push_back(std::move(group));
     const auto unnamed = [&](const std::string& member) { file.fail("the tied parameter " + member + " has no name", 0); };
     detail::add_shared_shift_relations(project, groups, unnamed);
