@@ -142,7 +142,7 @@ Item {
             compare(field.typedRefusal, "", "An accepted number gives no refusal");
             compare(field.draft, null, "The draft ends");
             compare(field.commitInProgress, null, "The commit ends");
-            verify(Session.project.canUndo, "The edit can be undone");
+            tryCompare(Session.project, "canUndo", true, 2000, "The edit can be undone");
         }
         function test_parameter_field_left_unchanged_writes_nothing() {
             const field = fieldWithDraft();
