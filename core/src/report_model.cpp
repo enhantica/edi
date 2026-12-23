@@ -1406,6 +1406,16 @@ std::vector<ReportEvolution> evolution_of(const Project& scan, const std::string
     return out;
 }
 
+// A parameter's bound as the tables write it: `-inf` or `inf` when there is none.
+std::string bound_text(const std::string& uid, double bound) {
+    if (std::isinf(bound)) return std::string(bound < 0 ? "-inf" : "inf");
+    try {
+        return file_text(uid, bound);
+    } catch (const std::invalid_argument&) {
+        return shortest(bound);
+    }
+}
+
 }  // namespace
 
 ReportModel build_report(const Project& input, const ReportOptions& options) {
@@ -1474,14 +1484,6 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
     for (ParameterEntry& entry : parameter_entries(const_cast<Project&>(project))) {
         places.emplace(entry.parameter, std::move(entry));
     }
-    const auto bound_text = [](const std::string& uid, double bound) {
-        if (std::isinf(bound)) return std::string(bound < 0 ? "-inf" : "inf");
-        try {
-            return file_text(uid, bound);
-        } catch (const std::invalid_argument&) {
-            return shortest(bound);
-        }
-    };
     const std::unordered_map<const Parameter*, SuMarks> marks = su_marks(project);
     for (const NamedParameter& named : named_parameters(project)) {
         if (!view.shown(named.parameter)) continue;
