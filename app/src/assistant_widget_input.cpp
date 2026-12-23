@@ -243,24 +243,29 @@ bool AssistantWidgetInput::current(std::uint64_t id) const {
     if((step_==Step::SearchPress || step_==Step::SearchRelease || (step_==Step::Select && request->kind==Kind::SearchChoice)) && !searchEditorOwned())return false;
     return self && (!draft_ || commit_prepared_ || request->target->property("assistantEditing").toBool());
 }
+namespace {
+// The centre of a text field's editable box, in the field's coordinates.
+bool editableBoxCenter(const QQuickItem& item, QPointF& center) {
+    // FIRST TextField's editable background uses its actual insets. A
+    // ParamTextField's title occupies topInset, not the editable box.
+    // Read the final scalar properties, not the deferred background item.
+    bool leftOk = false, topOk = false, rightOk = false, bottomOk = false;
+    const auto left = item.property("leftInset").toDouble(&leftOk);
+    const auto top = item.property("topInset").toDouble(&topOk);
+    const auto right = item.property("rightInset").toDouble(&rightOk);
+    const auto bottom = item.property("bottomInset").toDouble(&bottomOk);
+    if (!leftOk || !topOk || !rightOk || !bottomOk || !std::isfinite(left) || !std::isfinite(top) ||
+        !std::isfinite(right) || !std::isfinite(bottom)) return false;
+    const QRectF box(left, top, item.width() - left - right, item.height() - top - bottom);
+    if (!std::isfinite(box.width()) || !std::isfinite(box.height()) || box.width() <= 0 || box.height() <= 0) return false;
+    center = box.center();
+    return true;
+}
+} // namespace
 bool AssistantWidgetInput::visibleCenter(QQuickItem& item, QPointF& center, bool scrollGutter, bool allowDisabledTarget) const {
     if (!window_ || item.window() != window_ || !window_->isVisible() || item.width() <= 0 || item.height() <= 0) return false;
     QPointF localCenter(scrollGutter ? std::min(1.0, item.width() / 2) : item.width() / 2, item.height() / 2);
-    if (!scrollGutter && item.inherits("QQuickTextField")) {
-        // FIRST TextField's editable background uses its actual insets. A
-        // ParamTextField's title occupies topInset, not the editable box.
-        // Read the final scalar properties, not the deferred background item.
-        bool leftOk = false, topOk = false, rightOk = false, bottomOk = false;
-        const auto left = item.property("leftInset").toDouble(&leftOk);
-        const auto top = item.property("topInset").toDouble(&topOk);
-        const auto right = item.property("rightInset").toDouble(&rightOk);
-        const auto bottom = item.property("bottomInset").toDouble(&bottomOk);
-        if (!leftOk || !topOk || !rightOk || !bottomOk || !std::isfinite(left) || !std::isfinite(top) ||
-            !std::isfinite(right) || !std::isfinite(bottom)) return false;
-        const QRectF box(left, top, item.width() - left - right, item.height() - top - bottom);
-        if (!std::isfinite(box.width()) || !std::isfinite(box.height()) || box.width() <= 0 || box.height() <= 0) return false;
-        localCenter = box.center();
-    }
+    if (!scrollGutter && item.inherits("QQuickTextField") && !editableBoxCenter(item, localCenter)) return false;
     if(item.inherits("QQuickTextEdit")) {
         // A multiline editor can grow beyond its unchanged ScrollView. Its
         // actual clipped editor area remains the genuine pointer target.
