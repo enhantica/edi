@@ -401,8 +401,8 @@ def test_new_ellipsoid_starts_as_the_sphere_of_the_isotropic_width(tmp_path):
         for item in project.experiments[0].microstructure_size_coefficients
         if item.structure_id == 'phase'
     }
-    diagonal = {'S11', 'S22', 'S33'}
-    assert len(values) == 6 and diagonal < values.keys(), (
+    diagonal = {label for label in values if label[-1] == label[-2]}
+    assert (len(values), len(diagonal)) == (6, 3), (
         'A triclinic size tensor has six independent terms.'
     )
     for label, value in values.items():
