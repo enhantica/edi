@@ -12550,7 +12550,12 @@ void ProjectViewModel::noteScanPlace(const edi::Project& project, const std::str
             read.sequential_fit.data_dir = from.parent_path().string();
         }
         edi::set_scan_template_file(read, series ? file : from.filename().string());
-        return std::vector<edi::BraggPdExperiment>{read.experiment()};
+        // An earlier version read a zero uncertainty, of a point that was not measured, as 1, and its projects hold that.
+        edi::BraggPdExperiment earlier(read.experiment());
+        std::vector<double> su = earlier.data->intensity_meas_su.get();
+        std::ranges::replace(su, 0.0, 1.0);
+        earlier.data->intensity_meas_su = std::move(su);
+        return std::vector<edi::BraggPdExperiment>{read.experiment(), std::move(earlier)};
     });
 }
 
