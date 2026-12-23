@@ -3805,6 +3805,39 @@ PhaseKind phase_kind(const PCR& pcr, std::size_t phase, std::size_t end, bool mu
     return kind;
 }
 
+// The space group of a phase, or its magnetic symmetry in one of the ways a control file gives it.
+void phase_symmetry(const PCR& pcr, const std::shared_ptr<Structure>& structure, std::size_t phase,
+                    std::size_t atom_header, std::size_t end, bool classic_magnetic, bool legacy_magnetic,
+                    bool mode_phase, bool magnetic, bool listed) {
+    if (classic_magnetic) {
+        // The phase's space-group symbol only generates its reflections.
+        structure->magnetic = classic_magnetic_operators(
+            pcr, pcr.require("nsym cen laue magmat", phase + 1, atom_header), atom_header);
+        assign_space_group_setting(structure->space_group, space_group_setting_for_name("P 1").value(), true);
+    } else if (legacy_magnetic) {
+        classic_combined_magnetic_symmetry(pcr, *structure, phase, atom_header);
+    } else if (mode_phase) {
+        database_magnetic_symmetry(pcr, *structure, phase, atom_header);
+    } else if (magnetic) {
+        combined_magnetic_symmetry(pcr, *structure, phase, atom_header);
+    } else {
+        auto group = atom_header;
+        while (group > phase) {
+            --group;
+            if (!pcr.lines[group].text.empty()) break;
+        }
+        auto symbol = pcr.lines[group].text;
+        auto setting = fullprof_space_group(symbol);
+        if (!setting) {
+            pcr.fail("Unsupported FullProf space group " + symbol, group);
+        }
+        assign_space_group_setting(structure->space_group, *setting, true);
+        if (listed) {
+            listed_magnetic_group(pcr, *structure, phase, end);
+        }
+    }
+}
+
 void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& patterns,
                      Refinement& refine, std::size_t start, std::size_t end, bool multi,
                      std::size_t ordinal, std::vector<ReflectionList>& lists) {
@@ -3871,33 +3904,8 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
     if (atom_header == end) {
         atom_header = pcr.require("atom ", phase, end);
     }
-    if (classic_magnetic) {
-        // The phase's space-group symbol only generates its reflections.
-        structure->magnetic = classic_magnetic_operators(
-            pcr, pcr.require("nsym cen laue magmat", phase + 1, atom_header), atom_header);
-        assign_space_group_setting(structure->space_group, space_group_setting_for_name("P 1").value(), true);
-    } else if (legacy_magnetic) {
-        classic_combined_magnetic_symmetry(pcr, *structure, phase, atom_header);
-    } else if (mode_phase) {
-        database_magnetic_symmetry(pcr, *structure, phase, atom_header);
-    } else if (magnetic) {
-        combined_magnetic_symmetry(pcr, *structure, phase, atom_header);
-    } else {
-        auto group = atom_header;
-        while (group > phase) {
-            --group;
-            if (!pcr.lines[group].text.empty()) break;
-        }
-        auto symbol = pcr.lines[group].text;
-        auto setting = fullprof_space_group(symbol);
-        if (!setting) {
-            pcr.fail("Unsupported FullProf space group " + symbol, group);
-        }
-        assign_space_group_setting(structure->space_group, *setting, true);
-        if (listed) {
-            listed_magnetic_group(pcr, *structure, phase, end);
-        }
-    }
+    phase_symmetry(pcr, structure, phase, atom_header, end, classic_magnetic, legacy_magnetic, mode_phase, magnetic,
+                   listed);
 
     auto first_cell = pcr.require("a ", atom_header, end);
     const auto cell = pair_after(pcr, first_cell, end, 6);
