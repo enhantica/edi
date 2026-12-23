@@ -208,7 +208,12 @@ def codec_copy(case, target):
         first = next(i for i, line in enumerate(lines) if line.startswith(('_data.', '_refln.')))
         while first < len(lines) and (not lines[first].strip() or lines[first].startswith('_')):
             first += 1
-        return '\n'.join(lines[: first + 3]) + '\n'
+        header_end = first
+        if case['id'] == 'pd-neut-cwl_yap-spodi_3k':
+            # Keep the first measured triplet of SPODI, past the leading padding.
+            while float(lines[first].split()[-1]) == 0:
+                first += 1
+        return '\n'.join(lines[:header_end] + lines[first : first + 3]) + '\n'
 
     for experiment in (target / 'experiments').glob('*.edi'):
         data = experiment.read_bytes()

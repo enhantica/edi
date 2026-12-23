@@ -15,7 +15,12 @@ import warnings
 from pathlib import Path
 
 from tests.fixtures import experiment_blocks
-from tests.fixtures.metadata_transition import latp_scan, scan_links, schema_six_inputs
+from tests.fixtures.metadata_transition import (
+    latp_scan,
+    scan_links,
+    schema_six_inputs,
+    yap_padding,
+)
 from tests.fixtures.metadata_transition.retired_source_fields import saved_absorption
 from tests.fixtures.metadata_transition.source_bytes import previous_example_description
 from tests.fixtures.metadata_transition.task_inputs import saved_analysis, saved_experiment
@@ -183,6 +188,8 @@ def fingerprints(root, *, order_reference=None, source=None):
             origin = scan_links.source_file(Path(source) / relative)
             if origin == ROOT / latp_scan.EXPERIMENT:
                 content = latp_scan.saved_experiment(content)
+            if origin == ROOT / yap_padding.EXPERIMENT:
+                content = yap_padding.restore_saved(content)
             content = saved_experiment(content, origin)
             content = saved_absorption(content, origin)
         result[relative] = (

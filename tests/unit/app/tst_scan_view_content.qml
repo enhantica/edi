@@ -42,11 +42,13 @@ Rectangle {
         name: "ScanViewContent"
         when: windowShown
         property var chart
+        property var reductionLayer
         property var projectLocation
         property var applicationWindow
         property var preferencesDialog
         property var preferencesSelector
         SignalSpy { id: deferredScanSave; target: Session; signalName: "deferredSaveSettled" }
+        SignalSpy { id: seriesLoadSettled; signalName: "dataLoadSettled" }
         Component {
             id: preferencesFactory
             AppPreferencesDialog {}
@@ -81,6 +83,9 @@ Rectangle {
             };
         }
         function cleanup() {
+            if (reductionLayer)
+                reductionLayer.destroy();
+            reductionLayer = null;
             if (preferencesDialog) {
                 preferencesDialog.close();
                 if (!applicationWindow)
@@ -1235,11 +1240,16 @@ Rectangle {
                 const xmin = axes.axisX.min, xmax = axes.axisX.max;
                 const start = (left - xmin) / (xmax - xmin) * pointer.width;
                 const end = (right - xmin) / (xmax - xmin) * pointer.width;
+                const frames = layer.redrawCount;
                 mouseDrag(pointer, start, pointer.height * .01, end - start, pointer.height * .98, Qt.LeftButton);
                 tryVerify(() => Math.abs(axes.axisX.min - left) < (xmax - xmin) / pointer.width && Math.abs(axes.axisX.max - right) < (xmax - xmin) / pointer.width, 1000, "Real pointer zoom selects a known interior measured-data interval");
-                verify(waitForRendering(chart), "The viewport change reaches the actual scan drawing");
+                tryVerify(() => chart.zoomX.length === 2 && layer.redrawCount > frames &&
+                    Math.abs(layer.xMin - chart.zoomX[0]) < 1e-8 && Math.abs(layer.xMax - chart.zoomX[1]) < 1e-8,
+                    3000, "The accepted pointer zoom reaches the settled drawing range");
             }
-            zoom(30, 90);
+            // Stacked uses two authored samples per column, so the three-column
+            // neighbourhood cannot include all eight samples of the repeating signal.
+            zoom(30, data.mode === "stacked" ? 30 + layer.width / 20 : 90);
             const coarse = logicalImage(chart);
             const columns = Math.round(layer.width);
             let checkedGaps = 0;
@@ -3150,6 +3160,258 @@ Rectangle {
                 verify(drawn, "Reversal changes the actual independent dataset colour or frozen viridis endpoint in the drawn view");
             }
         }
+        // Capture just the production layer against the white test canvas.
+        Component {
+            id: reductionLayerFactory
+            ScanLayer {
+                width: 400
+                height: 240
+                scale: "linear"
+                colourMap: "viridis"
+                background: "white"
+                smoothRows: false
+                highlight: false
+                gpu: false
+                active: true
+                spacing: 0
+            }
+        }
+
+        function reductionProject(banks, regions, series = true, settings = null) {
+            const root = SettingsProof.copyProject(Probe.repoUrl(
+                "docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            Input.reductionSeries(SettingsProof, root, banks, regions, series, settings);
+            verify(Session.openProject(root), "The analytic TOF project opens in the production session");
+            return Session.project;
+        }
+
+        function reductionPlot(scan, mode, x, included = true) {
+            if (reductionLayer)
+                reductionLayer.destroy();
+            scan.rowsByIndex = true;
+            scan.includedOnly = included;
+            reductionLayer = reductionLayerFactory.createObject(surface, {
+                model: scan, mode, includedOnly: included, xMin: x[0], xMax: x[1],
+                yMin: mode === "map" ? scan.rowOf(0) - 0.4 : -0.05,
+                yMax: mode === "map" ? scan.rowOf(0) + 0.4 : 1.05
+            });
+            verify(reductionLayer !== null, "The fixture uses the real production scan layer");
+            scan.wanted = true;
+            tryVerify(() => scan.loaded > 0 && scan.failed === 0, 8000,
+                "The production plot reads an authored row before sampling the reduction");
+            return reductionLayer;
+        }
+
+        function sampleReduction(layer, x, y = null, radius = 0) {
+            surface.Window.window.update();
+            tryVerify(() => layer.redrawCount > 0, 5000,
+                "A frame of the production reduction is drawn before observing pixels");
+            const frame = logicalImage(layer);
+            const px = Math.floor(layer.width * (x - layer.xMin) / (layer.xMax - layer.xMin));
+            if (y === null && layer.mode === "map")
+                return frame.pixel(px, Math.floor(layer.height / 2));
+            const py = y === null ? 0 : Math.round(layer.height * (layer.yMax - y) / (layer.yMax - layer.yMin));
+            const top = y === null ? 0 : Math.max(0, py - radius);
+            const bottom = y === null ? layer.height - 1 : Math.min(layer.height - 1, py + radius);
+            let coverage = 0;
+            const halfWidth = y === null ? 0 : 1;
+            for (let row = top; row <= bottom; ++row)
+                for (let column = Math.max(0, px - halfWidth); column <= Math.min(layer.width - 1, px + halfWidth); ++column)
+                    coverage = Math.max(coverage, reductionInk(frame.pixel(column, row)));
+            return coverage;
+        }
+
+        function reductionInk(pixel) {
+            return 1 - Math.min(pixel.r, pixel.g, pixel.b);
+        }
+
+        function mapCount(layer, x, value, low, high, requirement) {
+            const pixel = sampleReduction(layer, x);
+            const colour = layer.mapColour((value - low) / (high - low));
+            verify(pixel.a > 0.95 && ["r", "g", "b"].every(c => Math.abs(pixel[c] - colour[c]) <= 0.015),
+                requirement + "; actual " + pixel + ", expected " + colour);
+        }
+
+        function test_series_mask_edit_recovers_thinned_sample_data() {
+            return [{tag: "single-bank", merged: false}, {tag: "merged-banks", merged: true}];
+        }
+
+        function test_series_mask_edit_recovers_thinned_sample(data) {
+            const filler = Array.from({length: 8200}, (_, i) =>
+                [i < 4100 ? 1 + 0.8 * i / 4100 : 3 + 2 * (i - 4100) / 4099,
+                 i === 8199 ? 250 : 1]);
+            const left = 2, middle = 2.00001, right = 2.00002;
+            const insertion = data.merged ? [[left, 10], [middle, 190]]
+                                          : [[left, 10], [middle, 190], [right, 230]];
+            const a = [...filler.slice(0, 4100), ...insertion, ...filler.slice(4100)];
+            const b = data.merged ? [[1, 1], [right, 230], [5, 250]] : [[1, 1], [5, 250]];
+            const narrow = d => [d + 0.000002, d + 0.000003];
+            const project = reductionProject([a, b], data.merged
+                ? [[narrow(left)], [narrow(right)]] : [[narrow(left), narrow(right)], []]);
+            const scan = project.scanViews;
+            project.currentBank = 0;
+            const first = project.currentExperiment.excludedRegions;
+            project.currentBank = 1;
+            const second = project.currentExperiment.excludedRegions;
+            scan.rowsExperiment = data.merged ? -1 : 0;
+            const layer = reductionPlot(scan, "map", [1.9999599, 2.0000399]);
+            mapCount(layer, left, 10, 1, 250, "The first of the three fitted observations supplies its Map column");
+            mapCount(layer, right, 230, 1, 250, "The other fitted extremum supplies its Map column");
+
+            function edit(regions, row, time) {
+                tryVerify(() => project.readyForEdit(), 5000, "The preceding bank edit settles");
+                const builds = layer.traceBuildCount;
+                verify(regions.setStart(row, time - 0.00005), "The authored region moves onto its bank's extremum");
+                tryVerify(() => layer.traceBuildCount > builds, 5000,
+                    "The chart rebuilds its rendered reduction for the edited bank mask");
+            }
+
+            edit(first, 0, 13 + 1000 * left);
+            edit(data.merged ? second : first, data.merged ? 0 : 1,
+                 data.merged ? -19 + 2500 * right : 13 + 1000 * right);
+            mapCount(layer, middle, 190, 1, 250,
+                "After excluding both extrema, the middle fitted observation still supplies its Map column");
+            compare(reductionInk(sampleReduction(layer, left)), 0, "The newly excluded first extremum is absent from the Map");
+            if (data.merged) {
+                const interpolated = 190 + (1 - 190) * (right - middle) / (3 - middle);
+                mapCount(layer, right, interpolated, 1, 250,
+                    "At the excluded other-bank extremum, the fitted bank still supplies its own Map intensity");
+            } else {
+                compare(reductionInk(sampleReduction(layer, right)), 0, "The newly excluded other extremum is absent from the Map");
+            }
+            for (let i = 0; i < 2; ++i) {
+                const builds = layer.traceBuildCount;
+                project.undo();
+                tryVerify(() => layer.traceBuildCount > builds && !project.calculating && project.readyForEdit(), 5000,
+                    "Undo of each bank mask reaches the plot");
+            }
+            mapCount(layer, left, 10, 1, 250, "Undo restores the first extremum to the drawn reduction");
+            mapCount(layer, right, 230, 1, 250, "Undo restores the other extremum to the drawn reduction");
+        }
+
+        function test_series_exclusion_breaks_the_drawn_gap_data() {
+            const rows = [];
+            for (const mode of ["map", "stacked"])
+                for (const merged of [false, true])
+                    rows.push({tag: mode + (merged ? "-merged" : "-between-channels"), mode, merged});
+            return rows;
+        }
+
+        function test_series_exclusion_breaks_the_drawn_gap(data) {
+            const inner = data.merged ? [[2.4, 90], [2.6, 100]] : [];
+            const a = [[1, 1], [2, 15], ...inner, [3, 65], [4, 250]];
+            const b = [[1.7, 40], [3.3, 50]];
+            const project = reductionProject([a, b], [[[2.35, 2.65]], [[1.6, 3.4]]]);
+            const scan = project.scanViews;
+            scan.rowsExperiment = data.merged ? -1 : 0;
+            const layer = reductionPlot(scan, data.mode, [1, 4]);
+            const at = x => {
+                const sample = sampleReduction(layer, x);
+                return data.mode === "map" ? reductionInk(sample) : sample;
+            };
+            verify(at(1.5) > 0.2 && at(3.5) > 0.2,
+                "Fitted observations on both sides produce an actual drawn reduction");
+            compare(at(2.5), 0, "Excluded coverage cannot interpolate a Map column or connect the Stacked trace");
+        }
+
+        function test_subpixel_dead_channel_preserves_the_drawn_peak_data() {
+            return ["map", "stacked"].map(mode => ({tag: mode, mode}));
+        }
+
+        function test_subpixel_dead_channel_preserves_the_drawn_peak(data) {
+            const peak = 2.005, dead = peak + 0.00499;
+            function check(padding, requirement) {
+                cleanup();
+                const project = reductionProject([[[1, 1], [peak, 250], ...padding, [3, 65], [5, 1]]], [], false);
+                const scan = project.scanViews;
+                tryCompare(scan, "dAvailable", true, 8000, "The measured chart can project the authored TOF grid");
+                scan.xAxis = "d_spacing";
+                const layer = reductionPlot(scan, data.mode, [1, 5]);
+                if (data.mode === "map")
+                    mapCount(layer, peak, 250, 1, 250, requirement);
+                else
+                    verify(sampleReduction(layer, peak, 1, 2) > 0.2, requirement);
+            }
+            check([], "The clean control paints the authored peak");
+            check([[dead, 900, 0]], "The actual drawing retains a measured peak half a pixel from a dead channel");
+        }
+
+        function test_projected_colour_ignores_unplaceable_peak_data() {
+            const rows = [];
+            for (const axis of ["d_spacing", "q", "sin_theta_over_lambda"])
+                for (const mode of ["map", "stacked"])
+                    rows.push({tag: axis + "-" + mode, axis, mode});
+            return rows;
+        }
+
+        function test_projected_colour_ignores_unplaceable_peak(data) {
+            const convert = d => data.axis === "d_spacing" ? d : data.axis === "q" ? 2 * Math.PI / d : 0.5 / d;
+            const peak = convert(2), edges = [convert(1), convert(5)].sort((a, b) => a - b);
+            function check(padding, requirement) {
+                cleanup();
+                const project = reductionProject([[...padding, [1, 1], [2, 250], [3, 80], [5, 1]]], [], false);
+                const scan = project.scanViews;
+                tryCompare(scan, "dAvailable", true, 8000, "The measured chart can project the authored TOF grid");
+                scan.xAxis = data.axis;
+                const layer = reductionPlot(scan, data.mode, edges, false);
+                if (data.mode === "map")
+                    mapCount(layer, peak, 250, 1, 250, requirement);
+                else
+                    verify(sampleReduction(layer, peak, 1, 3) > 0.2, requirement);
+                compare(layer.displayMax, 250, "The projected intensity scale is set by the largest drawable count");
+            }
+            check([], "The unpadded control paints the authored peak at the expected scale");
+            check([[0, 30000, 0]], "An unplaceable dead count does not change the actual projected peak colour or height");
+        }
+
+        function test_dead_counts_do_not_change_banked_series_units_data() {
+            return [{tag: "same-unit", ratio: 1, dead: 1}, {tag: "per-ms-to-per-us", ratio: 1000, dead: 1999}];
+        }
+
+        function test_dead_counts_do_not_change_banked_series_units(data) {
+            const grid = bank => [1000, 1002, 1004].map((x, i) =>
+                [(x - [13, -19][bank]) / [1000, 2500][bank], i === 1 ? 1999 : data.ratio, i === 1 ? 0 : 1]);
+            const project = reductionProject([grid(0), grid(1)], [], true, {ferrite: 4000, austenite: 2000});
+            const root = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/scan_template/project"));
+            const files = [];
+            for (const [bank, angle] of [["north", 60], ["south", 90]])
+                for (const run of [1, 2]) {
+                    const path = bank + "_" + run + ".gss";
+                    const row = [2, 2, data.dead * 2, 0, 2, 2].map(value =>
+                        value.toFixed(1).padStart(8)).join("");
+                    const contents = "title\n# Total flight path 42.0m, tth " + angle.toFixed(1)
+                        + "deg, DIFC 1000.0\nBANK 1 3 1 CONST 999 2 0 0 ESD\n" + row + "\n";
+                    verify(SettingsProof.write(root, path, contents), "The GSAS member has three authored two-microsecond bins");
+                    files.push(Qt.resolvedUrl(root + "/" + path));
+                }
+
+            const modelValues = () => [
+                Probe.rows(project.currentExperiment.linkedStructures).map(link => link.scale.value),
+                Probe.rows(project.currentExperiment.background).map(point => point.intensity.value)
+            ];
+            const before = [[4000, 2000], [60, 120]];
+            compare(modelValues(), before, "The template holds its authored phase scales and manual background");
+            tryVerify(() => project.readyForEdit(), 8000, "The two TOF banks are ready for a replacement series");
+            seriesLoadSettled.target = project;
+            seriesLoadSettled.clear();
+            verify(project.loadSeriesOfJointFits(project.currentExperiment, files, true),
+                "The real banked-series loader accepts the constructed detector files");
+            tryCompare(seriesLoadSettled, "count", 1, 8000, "The banked load provides a settled receipt");
+            compare(seriesLoadSettled.signalArguments[0][1], true,
+                "The replacement series was installed with the existing-model choices: " + project.lastError);
+            verify(project.series, "The loaded project contains the authored series of detector banks");
+            for (const bank of [0, 1]) {
+                project.currentBank = bank;
+                compare(Probe.rows(project.currentExperiment.pattern)
+                    .map(row => [row.x, row.intensityMeas, row.intensityMeasSu]),
+                    [[1000, 1, 1], [1002, data.dead, 0], [1004, 1, 1]],
+                    "The bank retains both measured channels and the supplied-zero dead channel");
+                const actual = modelValues();
+                const expected = before.map(group => group.map(value => value / data.ratio));
+                compare(actual, expected, "Only the measured counts determine scale and background transfer for bank " + bank);
+            }
+        }
+
         function openTofMembership(series) {
             Preferences.resetToDefaults();
             Preferences.patternYScale = "linear";
@@ -3466,7 +3728,9 @@ Rectangle {
             Preferences.patternYScale = "linear";
             Preferences.scanMapColours = "viridis";
             const root = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/scan_template/project"));
-            Input.gap(SettingsProof, root, data.kind !== "sparse", data.kind === "subpixel");
+            const fixture = Input.gap(SettingsProof, root, data.kind !== "sparse", data.kind === "subpixel");
+            if (data.mode === "map" && data.kind === "subpixel")
+                Preferences.scanMapSmooth = false;
             verify(Session.openProject(root), "The gap actor opens independently authored endpoints and excluded intervals");
             chart = factory.createObject(surface, {
                 project: Session.project,
@@ -3487,12 +3751,21 @@ Rectangle {
                 choose(selector, 1);
                 tryCompare(scan, "dShown", true, 1000, "Real x-axis input selects the measured pattern's falling d coordinates");
             }
+            function zoomTo(x, y = []) {
+                chart.setZoom(x, y);
+                tryVerify(() => (x.length === 0 || (Math.abs(layer.xMin - x[0]) < 1e-8 && Math.abs(layer.xMax - x[1]) < 1e-8)) &&
+                    (y.length === 0 || (Math.abs(layer.yMin - y[0]) < 1e-8 && Math.abs(layer.yMax - y[1]) < 1e-8)),
+                    3000, "The layer finishes its range animation before a pixel comparison");
+            }
+            const paddedY = data.mode === "stacked" && data.kind === "subpixel" ? [-.05, 1.05] : [];
             function setIncluded(on) {
                 if (button.checked !== on)
                     mouseClick(button, button.width / 2, button.height / 2);
-                tryCompare(button, "checked", on, 1000, "Real toolbar input changes the included-only drawing choice");
+                tryCompare(scan, "includedOnly", on, 1000, "Real toolbar input changes the included-only drawing choice");
                 if (data.kind === "sparse")
-                    chart.setZoom([shown(12), shown(18)].sort((a, b) => a - b), []);
+                    zoomTo([shown(12), shown(18)].sort((a, b) => a - b));
+                else if (paddedY.length)
+                    zoomTo([], paddedY);
                 verify(waitForPolish(chart) && waitForRendering(chart), "Each included-range choice and fine zoom reach the completed production frame");
             }
             function pixel(image, x, y) {
@@ -3503,8 +3776,52 @@ Rectangle {
             const full = logicalImage(chart);
             const gapX = shown(data.kind === "subpixel" ? 14.125 : 15);
             const x = Math.floor((gapX - axes.axisX.min) / (axes.axisX.max - axes.axisX.min) * layer.width);
+            function verifyRestored() {
+                setIncluded(false);
+                const restored = logicalImage(chart);
+                for (const y of [.2, .4, .6, .8])
+                    compare(String(pixel(restored, x, Math.floor(layer.height * y))), String(pixel(full, x, Math.floor(layer.height * y))), "Switching back to full range restores the same measured drawing");
+            }
             setIncluded(true);
             const included = logicalImage(chart);
+            if (data.kind === "subpixel") {
+                const inColumn = angle => Math.floor((shown(angle) - layer.xMin) / (layer.xMax - layer.xMin) * layer.width) === x;
+                const fitted = fixture.angles.filter(angle => (angle < fixture.limits[0] || angle > fixture.limits[1]) && inColumn(angle));
+                if (fitted.length) {
+                    if (data.mode === "map") {
+                        const colours = JSON.parse(SettingsProof.repoText("tests/fixtures/scan_views/maps.json")).viridis.colours;
+                        for (const [row, count] of fixture.intensities.entries()) {
+                            const y = (layer.yMax - scan.rowOf(row)) / (layer.yMax - layer.yMin) * layer.height;
+                            const actual = pixel(included, x, y);
+                            const expected = rgb(colours[Math.round(255 * (count - 64) / (255 - 64))]);
+                            verify(["r", "g", "b"].every(channel => Math.abs(actual[channel] - expected[channel]) <= 3 / 255),
+                                "The shared Map column paints each row at its own authored intensity");
+                        }
+                    } else {
+                        for (const [row, count] of fixture.intensities.entries()) {
+                            // Each row is constant at its own authored count, so its trace
+                            // stays at the baseline when its own intensity range is flat.
+                            const y = (layer.yMax - stackedAt(row, 3, 0)) / (layer.yMax - layer.yMin) * layer.height;
+                            verify(y >= 2 && y < layer.height - 2, "All three constant traces are inside the sampled plot");
+                            verify([-2, -1, 0, 1, 2].some(dy => ink(pixel(included, x, y + dy), layer.colourOf(row), chart.colors.chartBackground)),
+                                "Stacked preserves the measured " + count + "-count row in the shared gap pixel");
+                        }
+                    }
+                    // Resolve the same authored gap at more than one pixel to
+                    // distinguish a real segment break from joining equal values.
+                    zoomTo([shown(14.11), shown(14.14)].sort((a, b) => a - b), paddedY);
+                    verify(waitForPolish(chart) && waitForRendering(chart),
+                        "A fine zoom resolves the same subpixel exclusion on the production plot");
+                    const gap = logicalImage(chart);
+                    const column = Math.floor((gapX - layer.xMin) / (layer.xMax - layer.xMin) * layer.width);
+                    const background = pixel(gap, column, Math.floor(layer.height * .1));
+                    for (let y = Math.floor(layer.height * .12); y < layer.height * .88; ++y)
+                        compare(String(pixel(gap, column, y)), String(background),
+                            "No line or Map interpolation joins across the resolved exclusion");
+                    verifyRestored();
+                    return;
+                }
+            }
             // Capture the chart and map the plot origin explicitly: a Qt item grab
             // uses the requested size but can retain the window's pixel origin.
             const blank = pixel(included, x, Math.floor(layer.height * .1));
@@ -3514,10 +3831,7 @@ Rectangle {
                 compare(String(pixel(included, x, y)), String(blank), "Included-only leaves no Stacked segment, reduced-bin stroke or Map interpolation across an excluded interval; y=" + y + " x=" + x + " read=" + pixel(included, x, y) + " expected=" + blank + " referenceY=" + Math.floor(layer.height * .1));
             }
             verify(offInk, "Full-range control retains real measured ink at the same excluded x column");
-            setIncluded(false);
-            const restored = logicalImage(chart);
-            for (const y of [.2, .4, .6, .8])
-                compare(String(pixel(restored, x, Math.floor(layer.height * y))), String(pixel(full, x, Math.floor(layer.height * y))), "Switching back to full range restores the same measured drawing");
+            verifyRestored();
         }
     }
 }

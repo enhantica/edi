@@ -130,14 +130,17 @@ function gap(proof, root, dense, narrow = false) {
         template += x + " 128 1\n";
     if (!proof.write(root, file, template))
         throw Error("The analytic excluded interval could not be written");
+    const intensities = [64, 128, 255];
+    const count = dense ? 10000 : 1;
+    const angles = Array.from({length: count + 1}, (_, i) => Number((10 + 10 * i / count).toFixed(4)));
     for (let row = 0; row < names.length; ++row) {
         let text = "XYDATA independent gap\nTEMP " + [100, 250, 700][row] + "\n";
-        const count = dense ? 10000 : 1;
-        for (let i = 0; i <= count; ++i)
-            text += (10 + 10 * i / count).toFixed(4) + " " + [64, 128, 255][row] + " 1\n";
+        for (const angle of angles)
+            text += angle.toFixed(4) + " " + intensities[row] + " 1\n";
         if (!proof.write(root, "experiments/d20_scan/" + names[row], text))
             throw Error("The independent sparse or dense gap dataset could not be written");
     }
+    return {angles, limits, intensities};
 }
 
 function coincident(proof, root, allEqual) {
@@ -199,4 +202,53 @@ function measuredTofMembership(proof, root, series) {
         analysis += '_sequential_fit.file_pattern "*.xye"\n_sequential_fit.template_file first_expt_n2.xye\n';
     if (!proof.write(root, "analysis/analysis.edi", analysis))
         throw Error("The scan fixture requires its own series declaration");
+}
+
+// Construct independent series files and their matching TOF templates from d-space rows.
+function reductionSeries(proof, root, banks, regions, series = true, settings = null) {
+    requirePrivateRoot(root);
+    joint(proof, root, false);
+    const names = ["expt_n2", "expt_s2"];
+    for (const [index, name] of names.entries()) {
+        const file = "experiments/" + name + ".edi";
+        if (!banks[index]) {
+            if (!proof.remove(root, file))
+                throw Error("The projected witness needs just the authored bank");
+            continue;
+        }
+        const original = proof.text(root, file);
+        let setup = original.split("loop_\n_data.time_of_flight")[0]
+            .replace(/loop_\n_excluded_region\.id[\s\S]*?\n\n/, "")
+            .replace(/^(ferrite|austenite) [^\n]+$/gm,
+                     (line, phase) => phase + " " + (settings ? settings[phase] : 1));
+        if (settings) {
+            setup = setup.replace(/^_instrument.setup_twotheta_bank .*$/m,
+                                  "_instrument.setup_twotheta_bank " + [60, 90][index])
+                         .replace(/loop_\n_background.id[\s\S]*?\n\n/,
+                                  "loop_\n_background.id\n_background.position\n_background.intensity\n"
+                                  + "1 1000 60\n2 1004 120\n\n");
+        }
+        const time = d => [13, -19][index] + [1000, 2500][index] * d;
+        const text = banks[index].map(([d, count, sigma = 1]) =>
+            [time(d).toFixed(8), count, sigma].join(" ")).join("\n") + "\n";
+        if (regions[index]?.length)
+            setup += "loop_\n_excluded_region.id\n_excluded_region.start\n_excluded_region.end\n"
+                + regions[index].map(([a, b], i) => [i + 1, time(a).toFixed(8), time(b).toFixed(8)].join(" ")).join("\n") + "\n\n";
+        if (!proof.write(root, file, setup + "loop_\n_data.time_of_flight\n_data.intensity_meas\n_data.intensity_meas_su\n" + text))
+            throw Error("The chart witness writes every authored template row");
+        if (!settings)
+            for (const frame of ["first", "later"])
+                if (!proof.write(root, "scan/" + frame + "_" + name + ".xye", text))
+                    throw Error("The chart witness writes every authored scan row");
+    }
+    let analysis = "_edi.schema_version 3\n_fitting_mode.type " + (settings ? "joint" : "sequential") + "\n";
+    if (!settings) {
+        analysis += "_sequential_fit.data_dir scan\n";
+        analysis += series
+            ? "loop_\n_sequential_fit_experiment.experiment_id\n_sequential_fit_experiment.file_pattern\n"
+                 + names.map(bank => bank + ' "*_' + bank + '.xye"').join("\n") + "\n"
+            : '_sequential_fit.file_pattern "*.xye"\n_sequential_fit.template_file first_expt_n2.xye\n';
+    }
+    if (!proof.write(root, "analysis/analysis.edi", analysis))
+        throw Error("The witness writes its independent fit and series declaration");
 }

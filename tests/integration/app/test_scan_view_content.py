@@ -49,6 +49,28 @@ CASES = (
             f'test_projected_tof_scan_keeps_first_measured_point:{axis}'
             for axis in ('d', 'q', 'sin-theta-over-lambda')
         ],
+        *[
+            f'test_series_mask_edit_recovers_thinned_sample:{selection}'
+            for selection in ('single-bank', 'merged-banks')
+        ],
+        *[
+            f'test_series_exclusion_breaks_the_drawn_gap:{mode}-{selection}'
+            for mode in ('map', 'stacked')
+            for selection in ('merged', 'between-channels')
+        ],
+        *[
+            f'test_subpixel_dead_channel_preserves_the_drawn_peak:{mode}'
+            for mode in ('map', 'stacked')
+        ],
+        *[
+            f'test_projected_colour_ignores_unplaceable_peak:{axis}-{mode}'
+            for axis in ('d_spacing', 'q', 'sin_theta_over_lambda')
+            for mode in ('map', 'stacked')
+        ],
+        *[
+            f'test_dead_counts_do_not_change_banked_series_units:{conversion}'
+            for conversion in ('same-unit', 'per-ms-to-per-us')
+        ],
         'test_map_interpolation_default',
         *[
             f'test_map_reverse_and_key:{direction}-{theme}'

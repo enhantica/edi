@@ -20,7 +20,7 @@ from tests.fixtures.cif_import_baseline.canonical_positions import (
     restore_representative,
 )
 from tests.fixtures.cif_import_baseline.current_profile import schema_six
-from tests.fixtures.metadata_transition import latp_scan, shared_taurine
+from tests.fixtures.metadata_transition import latp_scan, shared_taurine, yap_padding
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes
 
 BASE = Path(__file__).resolve().parents[2] / 'fixtures/cif_import_baseline'
@@ -37,6 +37,7 @@ def source_reader_values(row, original, data, expected):
     name = original.relative_to(case.ROOT).as_posix()
     expected = source_free_markers.reader_values(name, expected, data)
     expected = shared_taurine.reader_values(name, expected, data)
+    expected = yap_padding.reader_values(name, expected, data)
     if row['path'] == 'tests/fixtures/e02_t2_ncaf_5bank/published_cod_1000236.cif':
         symbol = '_atom_site_type_symbol'
         assert expected[symbol] == ['Ca', 'Al', 'Na', 'F', 'F', 'F'], (

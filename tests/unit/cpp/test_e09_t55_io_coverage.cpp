@@ -611,7 +611,7 @@ TEST_CASE("E09-T55 experiment schema mutations fail at their declared boundary")
         {replace_one("_background.type line-segment", "_background.type mystery"),
          "unknown _background.type"},
         {replace_one("_data.intensity_meas_su", "_data.unmodelled_su"), "missing required column"},
-        {replace_one("18.25 1 0 1", "18.25 1 0 0"), "non-positive"},
+        {replace_one("18.25 1 0 1", "18.25 1 0 -1"), "non-positive"},
         {replace_one("_experiment_type.sample_form powder", "_experiment_type.sample_form liquid"),
          "not a known token"},
         {replace_one("_experiment_type.radiation_probe neutron",
@@ -625,6 +625,11 @@ TEST_CASE("E09-T55 experiment schema mutations fail at their declared boundary")
         check_io_error([&] { static_cast<void>(edi::experiment_from_edi_text(source)); }, fragment,
                        "a malformed experiment schema must fail at its declared boundary");
     }
+
+    const auto padded = edi::experiment_from_edi_text(replace_one("18.25 1 0 1", "18.25 1 0 0"));
+    REQUIRE_MESSAGE(padded.data.has_value(), "the mixed uncertainty column contains observations");
+    CHECK_MESSAGE((padded.data->intensity_meas_su == std::vector<double>{0, 1, 1, 1, 1, 1}),
+                  "a supplied zero beside positive uncertainties remains on its original row");
 
     std::string ambiguous = valid;
     const std::size_t data_loop = ambiguous.find("loop_\n_data.two_theta");
