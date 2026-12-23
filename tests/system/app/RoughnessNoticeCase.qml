@@ -102,8 +102,17 @@ TestCase {
             compare(project.fit.outcome, "notPhysical",
                     "Opening the persisted scan retains the overall physical failure");
             const rows = Probe.rows(project.fit.results);
-            verify(rows.some(row => /notPhysical/i.test(String(row.outcome))),
-                   "The results table reads the unsuccessful scan outcome from disk");
+            const physical = rows.find(row => /notPhysical/i.test(String(row.outcome)));
+            verify(physical, "The results table reads the unsuccessful scan outcome from disk");
+            verify((physical.metric + " " + physical.value).includes(input.signedPoint),
+                   "The app's overall result names the point that decides the physical outcome");
+            const quality = rows.find(row => /goodness.of.fit range/i.test(String(row.metric)));
+            verify(quality, "The scan reader separately labels the quality range over both points");
+            const bounds = String(quality.value).split("–").map(Number);
+            compare(bounds.length, 2, "The app keeps distinct goodness of fit values for both points");
+            for (let index = 0; index < 2; ++index)
+                fuzzyCompare(bounds[index], input.quality[index], 0.006,
+                             "The reopened summary retains the corresponding quality bound");
             for (let point = 0; point < 2; ++point) {
                 project.currentExperimentIndex = point;
                 tryVerify(() => {

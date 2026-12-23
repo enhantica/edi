@@ -18,6 +18,7 @@ from tests.fixtures.surface_roughness.project import (
     check_pattern_handoff,
     coefficient,
     file_coefficient,
+    remove_result_point,
     specimen,
     standalone_command,
 )
@@ -398,17 +399,3 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
     assert outcome.stopping_rule == 'negative_surface_roughness', (
         'The Edi Python scan outcome carries the physical cause'
     )
-
-
-def remove_result_point(root, early):
-    for name in ('results.csv', 'results_experiments.csv', 'results-provenance.csv'):
-        path = root / 'analysis' / name
-        if not path.is_file():
-            continue
-        with path.open(newline='') as stream:
-            header, *rows = csv.reader(stream)
-        with path.open('w', newline='') as stream:
-            csv.writer(stream, lineterminator='\n').writerows([
-                header,
-                *(row for row in rows if row and row[0] != early),
-            ])

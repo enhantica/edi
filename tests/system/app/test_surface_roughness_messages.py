@@ -1,5 +1,6 @@
 """A production Qt fit warns before Save and again after opening the saved project."""
 
+import csv
 import json
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from tests.fixtures.surface_roughness.project import (
     check_refused_handoff,
     check_structure_handoff,
     file_coefficient,
+    remove_result_point,
     specimen,
 )
 from tests.system.app.test_edit_history import run_qt
@@ -45,8 +47,7 @@ def test_desktop_reads_the_reopened_physical_scan_result(tmp_path):
         for signed_point in (1, 2):
             root = tmp_path / f'{route}-{signed_point}'
             specimen(root, 'mixed-outcome', route=route, alternate=signed_point)
-            edi.Project.load(root).fit()
-            scans.append({'location': root.as_uri()})
+            scans.append(resumed_scan_receipt(root, signed_point))
     (tmp_path / 'input.json').write_text(json.dumps({'scans': scans}), encoding='utf-8')
     driver = tmp_path / 'tst_roughness_scan_reader.qml'
     types = Path(__file__).parent.as_uri()
@@ -56,6 +57,28 @@ def test_desktop_reads_the_reopened_physical_scan_result(tmp_path):
         encoding='utf-8',
     )
     run_qt(driver, 'RoughnessNotice::test_read_opposite_scan_outcomes', tmp_path)
+
+
+def resumed_scan_receipt(root, signed_point):
+    edi.Project.load(root).fit()
+    ledger = root / 'analysis/results.csv'
+    with ledger.open(newline='') as stream:
+        (early,) = [
+            identity
+            for row in csv.DictReader(stream)
+            if (identity := next(iter(row.values()))).endswith(('01', '01.xye'))
+        ]
+    remove_result_point(root, early)
+    edi.Project.load(root).fit()
+    with ledger.open(newline='') as stream:
+        rows = list(csv.DictReader(stream))
+    assert len(rows) == 2, 'The fixture refits the gap before the app opens its saved results'
+    quality = [float(row['fit_result.reduced_chi_square']) for row in rows]
+    return {
+        'location': root.as_uri(),
+        'signedPoint': f'{signed_point:02}',
+        'quality': [min(quality), max(quality)],
+    }
 
 
 def test_desktop_signed_calculation_and_fit_exports_are_qualified_or_refused(tmp_path):

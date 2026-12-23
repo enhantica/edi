@@ -183,3 +183,17 @@ def check_structure_handoff(path):
     assert status.find_value('_edi_fit_result.stopping_rule') == 'negative_surface_roughness', (
         'A CIF reader can identify why the retained structure is unqualified'
     )
+
+
+def remove_result_point(root, early):
+    for name in ('results.csv', 'results_experiments.csv', 'results-provenance.csv'):
+        path = root / 'analysis' / name
+        if not path.is_file():
+            continue
+        with path.open(newline='') as stream:
+            header, *rows = csv.reader(stream)
+        with path.open('w', newline='') as stream:
+            csv.writer(stream, lineterminator='\n').writerows([
+                header,
+                *(row for row in rows if row and row[0] != early),
+            ])
