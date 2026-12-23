@@ -3345,6 +3345,25 @@ struct AssistantViewModel::State {
         generic_retiring=wasRetiring;transport->settleOperation();
         return current();
     }
+    void session_list_page(const SessionRequest& request,const Object& result) {
+        if(!result.value("data").isArray() || (!result.value("nextCursor").isNull() && !result.value("nextCursor").isString()))
+            throw std::runtime_error("The session page was not valid metadata");
+        bool added=false;
+        for(const auto& value:result.value("data").toArray()) {
+            if(!value.isObject())throw std::runtime_error("The session page contained an invalid row");
+            const auto thread=value.toObject();if(owned_session(thread)) {
+                const auto threadId=thread.value("id").toString();
+                if(!session_metadata.contains(threadId))added=true;
+                session_metadata[threadId]=thread;
+            }
+        }
+        const auto next=result.value("nextCursor").toString();
+        if(!next.isEmpty() && (next==request.cursor || sessions_seen_cursors.contains(next)))throw std::runtime_error("The session page did not advance its cursor");
+        if(!next.isEmpty())sessions_seen_cursors.insert(next);
+        sessions_cursor=next;sessions_more=!next.isEmpty();sessions_error.clear();
+        if(!added && !next.isEmpty()){session_page(next);return;}
+        sessions_loading=false;publish_sessions();
+    }
     void session_response(const QString& rpc,const QString& method,const Object& reply) noexcept {
         auto it=session_requests.find(rpc);if(it==session_requests.end())return;
         if(account_confirmation_pending && it->kind!="name" && it->kind!="history" && it->kind!="archive") {
@@ -3362,25 +3381,7 @@ struct AssistantViewModel::State {
             if(!reply.value("result").isObject())throw std::runtime_error("The session response was not valid metadata");
             const auto result=reply.value("result").toObject();
             if(request.kind=="history" && method=="thread/items/list") {restore_history_page(request,result);return;}
-            if(request.kind=="list") {
-                if(!result.value("data").isArray() || (!result.value("nextCursor").isNull() && !result.value("nextCursor").isString()))
-                    throw std::runtime_error("The session page was not valid metadata");
-                bool added=false;
-                for(const auto& value:result.value("data").toArray()) {
-                    if(!value.isObject())throw std::runtime_error("The session page contained an invalid row");
-                    const auto thread=value.toObject();if(owned_session(thread)) {
-                        const auto threadId=thread.value("id").toString();
-                        if(!session_metadata.contains(threadId))added=true;
-                        session_metadata[threadId]=thread;
-                    }
-                }
-                const auto next=result.value("nextCursor").toString();
-                if(!next.isEmpty() && (next==request.cursor || sessions_seen_cursors.contains(next)))throw std::runtime_error("The session page did not advance its cursor");
-                if(!next.isEmpty())sessions_seen_cursors.insert(next);
-                sessions_cursor=next;sessions_more=!next.isEmpty();sessions_error.clear();
-                if(!added && !next.isEmpty()){session_page(next);return;}
-                sessions_loading=false;publish_sessions();return;
-            }
+            if(request.kind=="list") {session_list_page(request,result);return;}
             if(request.kind=="name" && method=="thread/name/set") {
                 if(!result.isEmpty())throw std::runtime_error("The session name acknowledgment was unexpected");
                 if(session_named.value(request.target)!=qMakePair(request.name,rpc))return;
