@@ -793,6 +793,33 @@ SizeModelLines axial_size_lines(const Bank& bank, const Structure& structure, co
     return out;
 }
 
+// A monoclinic pair turns back into FullProf's frame (x along c*): exact when both terms or neither are free.
+void turn_harmonic_pairs(std::map<std::string, Field>& values, const Structure& structure, const std::string& where) {
+    double turn = 0.;
+    try {
+        turn = detail::fullprof_harmonic_turn(structure);
+    } catch (const std::invalid_argument& error) {
+        unsupported(std::string(error.what()) + " (" + where + ")");
+    }
+    for (auto& [name, plus] : values) {
+        if (turn == 0. || name.back() != '+') continue;
+        Field& minus = values[name.substr(0, name.size() - 1) + "-"];
+        const auto ordinal = [](double code) { return std::floor(std::abs(code) / 10.); };
+        if ((plus.code == 0.) != (minus.code == 0.) || (plus.code != 0. && ordinal(plus.code) == ordinal(minus.code))) {
+            unsupported(std::string("FullProf turns ")
+                            .append(name)
+                            .append(" and its minus term together; free both independently or neither (")
+                            .append(where)
+                            .append(")"));
+        }
+        const double angle = (name[2] - '0') * turn;
+        const double c = std::cos(angle), s = std::sin(angle);
+        const double plus_value = c * plus.value + s * minus.value;
+        minus.value = -s * plus.value + c * minus.value;
+        plus.value = plus_value;
+    }
+}
+
 // A phase's size and strain models in FullProf's terms (ADR-0129): the harmonics as
 // Size-Model 15-22 with their coefficients as read, the axial model as Size-Model 1 or -1 with
 // LorSiz its width. Every other model is refused, naming it.
@@ -833,30 +860,7 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
             written.push_back(name);
         }
     }
-    // A monoclinic pair turns back into FullProf's frame (x along c*): exact when both terms or neither are free.
-    double turn = 0.;
-    try {
-        turn = detail::fullprof_harmonic_turn(structure);
-    } catch (const std::invalid_argument& error) {
-        unsupported(std::string(error.what()) + " (" + where + ")");
-    }
-    for (auto& [name, plus] : values) {
-        if (turn == 0. || name.back() != '+') continue;
-        Field& minus = values[name.substr(0, name.size() - 1) + "-"];
-        const auto ordinal = [](double code) { return std::floor(std::abs(code) / 10.); };
-        if ((plus.code == 0.) != (minus.code == 0.) || (plus.code != 0. && ordinal(plus.code) == ordinal(minus.code))) {
-            unsupported(std::string("FullProf turns ")
-                            .append(name)
-                            .append(" and its minus term together; free both independently or neither (")
-                            .append(where)
-                            .append(")"));
-        }
-        const double angle = (name[2] - '0') * turn;
-        const double c = std::cos(angle), s = std::sin(angle);
-        const double plus_value = c * plus.value + s * minus.value;
-        minus.value = -s * plus.value + c * minus.value;
-        plus.value = plus_value;
-    }
+    turn_harmonic_pairs(values, structure, where);
     for (std::size_t line = 0; line < headings.size(); ++line) {
         std::vector<Field> fields;
         std::string header;
