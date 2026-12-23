@@ -301,6 +301,9 @@ QJsonObject refusedLinkedDraft(const QString& source, const QString& mode) {
     QFile bank(QString::fromStdString(unpack) + "/experiments/bank.edi");
     need(bank.open(QIODevice::ReadOnly), "The saved archive contains the unrelated bank");
     const auto bytes = bank.readAll();
+    QFile created(QString::fromStdString(unpack) + "/experiments/experiment1.edi");
+    need(created.open(QIODevice::ReadOnly), "The saved archive contains the experiment kept after refusal");
+    const auto createdBytes = created.readAll();
     const bool linked = bytes.contains("_data_source.path");
     bool hasOriginalCounts = false;
     if (!linked) {
@@ -316,5 +319,5 @@ QJsonObject refusedLinkedDraft(const QString& source, const QString& mode) {
             {"archiveLink", linked},
             {"hasOriginalCounts", hasOriginalCounts},
             {"hasAcceptedLink", bytes.contains("earlier.xye")},
-            {"hasRefusedLink", bytes.contains("refused.xye")}};
+            {"hasRefusedLink", bytes.contains("refused.xye") || createdBytes.contains("refused.xye")}};
 }
