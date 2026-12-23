@@ -262,6 +262,8 @@
 #
 # Recorded from: composed edit history cases queued for a focused Linux build
 #
+# Recorded from: focused serial Linux app gate replay.
+#
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
 # the contract it is actually governed by, not a number that governs nothing.
@@ -275,12 +277,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352485
+# inventory_python = 352486
 # inventory_cpp = 261
-# inventory_measured = 223671
-# inventory_unmeasured = 129075
+# inventory_measured = 223673
+# inventory_unmeasured = 129074
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40468
+# inventory_pr_python = 40469
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -1164,12 +1166,13 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_scan_axis_sync.py::test
 UNMEASURED:awaiting-qt-baseline-replay	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_combined_tof_series_respects_bank_local_exclusions]
 0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_current_row_tracks_async_coordinates:map]
 0.004	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_current_row_tracks_async_coordinates:stacked]
-UNMEASURED:awaiting-candidate-run	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_dead_counts_do_not_change_banked_series_units:per-ms-to-per-us]
-UNMEASURED:awaiting-candidate-run	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_dead_counts_do_not_change_banked_series_units:same-unit]
+0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_dead_counts_do_not_change_banked_series_units:per-ms-to-per-us]
+0.006	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_dead_counts_do_not_change_banked_series_units:same-unit]
 0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_every_pattern_is_drawn:map]
 0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_every_pattern_is_drawn:stacked]
 0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_evolution_agreement_percent_and_dimensionless_chi_square]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_evolution_error_bars_and_range_survive_reload]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_held_unmeasured_gap_does_not_change_banked_series_units]
 0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_independent_axis_type_buttons:map-x]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_independent_axis_type_buttons:map-y]
 0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_independent_axis_type_buttons:map-z]

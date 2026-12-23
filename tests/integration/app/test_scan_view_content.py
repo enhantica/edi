@@ -75,6 +75,7 @@ CASES = (
                 'per-ms-to-per-us',
             )
         ],
+        'test_held_unmeasured_gap_does_not_change_banked_series_units',
         'test_map_interpolation_default',
         *[
             f'test_map_reverse_and_key:{direction}-{theme}'

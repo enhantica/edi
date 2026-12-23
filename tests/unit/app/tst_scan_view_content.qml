@@ -3889,6 +3889,80 @@ Rectangle {
             }
         }
 
+        function test_held_unmeasured_gap_does_not_change_banked_series_units() {
+            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish/project"));
+            const angles = [27.081, 58.330, 90, 121.660, 152.827];
+            const measured = Array.from({length: 2021}, (_, i) => {
+                const tof = 9990 + i;
+                return [tof, tof === 10000 ? 10000 : 1, 1];
+            });
+            // Both full grids have area 12019. Bridging the held gap makes its measured-row
+            // area 10006019.5, even though no intensity unit changed.
+            const held = measured.map(([tof, count, sigma]) =>
+                [tof, count, tof > 10000 && tof < 12000 ? 0 : sigma]);
+            const filename = "held-with-gap.xye";
+            verify(SettingsProof.write(root, filename, held.map(row => row.join(" ")).join("\n") + "\n"),
+                "A plain TOF file holds the authored peak and a long window of unmeasured points");
+            const experimentFile = "experiments/wish.edi";
+            const definition = SettingsProof.text(root, experimentFile);
+            const firstData = definition.indexOf("\nloop_\n_data.time_of_flight\n");
+            const secondBank = definition.indexOf("\ndata_wish_2_9\n");
+            verify(firstData > 0 && secondBank > firstData,
+                "The WISH fixture has a first embedded pattern before its second detector bank");
+            verify(SettingsProof.write(root, experimentFile, definition.slice(0, firstData)
+                + "\n_data_source.file_name " + filename + "\n_data_source.path " + filename + "\n"
+                + definition.slice(secondBank)),
+                "The first bank reads its held observations from the plain file while retaining its calibrated model");
+            const records = measured.map(([tof, count, sigma]) => [(tof - 0.5).toFixed(1), count, sigma].join(" "));
+            records.push("12010.5 0 0");
+            const files = [];
+            for (const [bank, angle] of angles.entries()) {
+                for (const run of [1001, 1002]) {
+                    const path = run + "-" + (bank + 1) + ".gss";
+                    const geometry = "# Total flight path 42.0m, tth " + angle.toFixed(3) + "deg, DIFC 1000.0\n";
+                    verify(SettingsProof.write(root, path, "title\n" + geometry
+                        + "BANK 1 2022 2022 RALF 319664 32 319664 0.0001001 FXYE\n"
+                        + records.join("\n") + "\n"),
+                        "Each incoming bank is fully measured on the same one-microsecond grid");
+                    files.push(Qt.resolvedUrl(root + "/" + path));
+                }
+            }
+            verify(Session.openProject(root), "The calibrated WISH project opens for the banked replacement");
+            const project = Session.project;
+            compare(project.experiments.count, angles.length, "The project contains all calibrated detector banks");
+            tryVerify(() => !project.calculating && project.readyForEdit(), 8000,
+                "The five calibrated banks finish calculating before the series is installed");
+            const heldAngles = angles.map((_, bank) => {
+                project.currentExperimentIndex = bank;
+                return project.currentExperiment.instrument.parameterNamed("setup_twotheta_bank")?.value;
+            });
+            compare(heldAngles, angles, "Every bank keeps its authored detector angle through the plain-column load");
+            project.currentExperimentIndex = 0;
+            const observations = () => Probe.rows(project.currentExperiment.pattern)
+                .map(row => [row.x, row.intensityMeas, row.intensityMeasSu]);
+            compare(observations(), held, "The plain-file reader preserves the held peak and each supplied zero uncertainty");
+            const model = () => {
+                const phase = project.currentExperiment.linkedStructures.item(0, "scale");
+                const background = project.currentExperiment.background.item(0, "intensity");
+                verify(phase && background && [phase.value, background.value].every(value => Number.isFinite(value) && value > 0),
+                    "The affected bank has a positive phase scale and manual background");
+                return [phase.value, background.value];
+            };
+            const before = model();
+            compare(before, [40, 210], "The first WISH bank starts with its saved scale and manual background");
+            seriesLoadSettled.target = project;
+            seriesLoadSettled.clear();
+            verify(project.loadSeriesOfJointFits(project.currentExperiment, files, true),
+                "The ordinary banked load schedules the new GSAS series: " + project.lastError);
+            tryCompare(seriesLoadSettled, "count", 1, 15000, "The banked load settles once");
+            compare(seriesLoadSettled.signalArguments[0][1], true, "The banked load succeeds: " + project.lastError);
+            verify(project.series, "The new datasets are installed as a banked series");
+            project.currentBank = 0;
+            compare(project.currentBank, 0, "The post-load comparison selects the same detector bank");
+            compare(observations(), measured, "All incoming measured observations are retained, including the formerly dead window");
+            compare(model(), before, "A held measurement gap cannot change the phase scale or manual background of same-unit data");
+        }
+
         function openTofMembership(series) {
             Preferences.resetToDefaults();
             Preferences.patternYScale = "linear";
@@ -4109,6 +4183,12 @@ Rectangle {
             }
             exposeStack();
             const layer = named("layer"), pointer = named("pointer");
+            if (chart.mode === "stacked") {
+                const axes = named("axes");
+                tryVerify(() => axes.axisY.min === chart.zoomY[0] && axes.axisY.max === chart.zoomY[1], 3000,
+                    "The Stacked zoom animation has reached its requested axes before sampling pixels");
+                surface.Window.window.update();
+            }
             verify(waitForRendering(chart), "The independent identity observer captures completed data pixels without the selection border");
             const frame = logicalImage(chart);
             const colours = chart.mode === "stacked" ? Approved.colours(SettingsProof, "earth", "measured", fixture.intensities.length, false, {
@@ -4121,34 +4201,38 @@ Rectangle {
                     b: Math.round(sample.rgb[2] * 255) / 255
                 };
             });
-            function matches(row, y) {
+            function matches(row, y, image) {
                 return [.31, .57, .79].every(fraction => {
                     const at = layer.mapToItem(chart, Math.round(layer.width * fraction), y);
-                    const pixel = frame.pixel(Math.round(at.x), Math.round(at.y));
+                    const pixel = image.pixel(Math.round(at.x), Math.round(at.y));
                     return chart.mode === "stacked" ? ink(pixel, colours[row], chart.colors.chartBackground) : ["r", "g", "b"].every(c => Math.abs(pixel[c] - colours[row][c]) <= 1 / 255);
                 });
             }
-            const locations = colours.map((_, row) => {
+            function locations(row, image) {
                 const ys = [];
                 for (let y = 4; y < layer.height - 4; ++y)
-                    if (matches(row, y))
+                    if (matches(row, y, image))
                         ys.push(y);
                 return ys;
-            });
+            }
             if (data.subject === "pixels") {
+                const positions = colours.map((_, row) => locations(row, frame));
                 for (let row = 0; row < colours.length; ++row)
-                    verify(locations[row].length > 0, "Every dataset has its own independent constant-intensity Map pixels or approved Stacked ink, irrespective of coincident-coordinate layout; row=" + row + " level=" + fixture.intensities[row] + " temperatures=" + JSON.stringify(fixture.temperatures) + " pixelRows=" + JSON.stringify(locations));
+                    verify(positions[row].length > 0, "Every dataset has its own independent constant-intensity Map pixels or approved Stacked ink, irrespective of coincident-coordinate layout; row=" + row + " level=" + fixture.intensities[row] + " temperatures=" + JSON.stringify(fixture.temperatures) + " pixelRows=" + JSON.stringify(positions));
                 return;
             }
             for (let row = 0; row < colours.length; ++row) {
                 Session.project.currentExperimentIndex = row;
                 selectionLabel(row);
-                const own = locations[row];
+                const own = locations(row, frame);
                 verify(own.length > 0, "The selected dataset retains independently identified data pixels beside its bold label");
                 Session.project.currentExperimentIndex = (row + 1) % colours.length;
                 verify(waitForRendering(chart), "The real-input witness starts with a different selected dataset");
-                const y = own[Math.floor(own.length / 2)];
-                const point = layer.mapToItem(pointer, layer.width * .57, y);
+                const target = chart.mode === "stacked" ? locations(row, logicalImage(chart)) : own;
+                verify(target.length > 0, "The current painted stroke supplies the click coordinate for the intended dataset");
+                const y = target[Math.floor(target.length / 2)];
+                const x = chart.mode === "stacked" ? Math.round(layer.width * .57) : layer.width * .57;
+                const point = layer.mapToItem(pointer, x, y);
                 mouseClick(pointer, point.x, point.y);
                 tryCompare(Session.project, "currentExperimentIndex", row, 1000, "Clicking each dataset's Map pixels or Stacked row selects that exact dataset; row=" + row + " level=" + fixture.intensities[row] + " click=" + JSON.stringify([point.x, point.y]));
             }

@@ -567,6 +567,7 @@ ExperimentWorkflowSession {
     }
 
     SignalSpy { id: loadInformation; signalName: "information" }
+    SignalSpy { id: loadSummary; signalName: "message" }
 
     function check_unmeasured_regions_data() {
         return Object.keys(inputs().unmeasured).map(tag => ({tag}));
@@ -590,6 +591,8 @@ ExperimentWorkflowSession {
         settled.clear();
         loadInformation.target = project;
         loadInformation.clear();
+        loadSummary.target = project;
+        loadSummary.clear();
         verify(project.loadDataInto(project.currentExperiment, fixture.path),
                "The normal data-load route schedules the constructed powder pattern");
         const panel = options();
@@ -609,7 +612,7 @@ ExperimentWorkflowSession {
         if (fixture.observations) {
             compare(measured(experiment), fixture.observations,
                     "The plain Bragg reader keeps the admitted rows and their explicit uncertainties");
-            const skipped = loadInformation.signalArguments.map(args => String(args[0]))
+            const skipped = loadSummary.signalArguments.map(args => String(args[0]))
                 .filter(message => /1 row.*intensity.*0 skipped/i.test(message));
             compare(skipped.length, fixture.skippedNonpositive,
                     "The load reports the one nonpositive row with positive uncertainty when present");
