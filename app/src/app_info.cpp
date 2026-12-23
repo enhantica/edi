@@ -7275,6 +7275,19 @@ QJSValue tableFixedWidths(const PanelUsageFrame& f, const QJSValue& columnsValue
         result.setProperty(static_cast<quint32>(index), columns[index] + (takes[index] ? extra : 0));
     return result;
 }
+// Which columns hold only text, whose width the table's share caps.
+std::vector<bool> tableTextCaps(const PanelUsageFrame& f, bool kindModel, const std::vector<double>& columns, const QJSValue& types, const QString& fallback) {
+    const auto typeOf = [&](std::size_t index) { return tableColumnType(types, fallback, index); };
+    auto caps = tableNativeTextCaps(panelUsageContextRead(f, "table").toQObject());
+    // The kind model: a name narrows, cut in its middle, when the row is too wide for it (a selector of long names
+    // included), and only then (the owner, 2026-11-23).
+    if (kindModel) {
+        caps.resize(std::max(caps.size(), columns.size()), false);
+        for (std::size_t index = 0; index < columns.size(); ++index)
+            if (typeOf(index) == QLatin1String("name")) caps[index] = true;
+    }
+    return caps;
+}
 }  // namespace
 QJSValue ApplicationInfo::tableColumnWidths() const {
     const auto f = panelUsageEngine(this);
@@ -7298,7 +7311,6 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
     // button columns, share the width the fixed ones leave.
     const auto types = panelUsageContextRead(f, "columnTypes");
     const QString fallback = panelUsageContextRead(f, "defaultColumnType").toString();
-    const auto typeOf = [&](std::size_t index) { return tableColumnType(types, fallback, index); };
     const double iconWidth = assistantContextField(f, "AppSizes", "iconColumnWidth").toNumber() + 0.5;
     // The narrowest a number column may get: a two-digit decimal with half a cell's padding. A value that needs
     // ×10ⁿ at that width still shows whole in its popup; nine displacement columns at a two-digit ×10ⁿ form would not
@@ -7328,14 +7340,7 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
     // Rows coming and going change which columns hold only text.
     (void)panelUsageRead(f, panelUsageContextRead(f, "contentItem"), "children");
     if (!panelUsageReady(f)) return {};
-    auto caps = tableNativeTextCaps(panelUsageContextRead(f, "table").toQObject());
-    // The kind model: a name narrows, cut in its middle, when the row is too wide for it (a selector of long names
-    // included), and only then (the owner, 2026-11-23).
-    if (kindModel) {
-        caps.resize(std::max(caps.size(), columns.size()), false);
-        for (std::size_t index = 0; index < columns.size(); ++index)
-            if (typeOf(index) == QLatin1String("name")) caps[index] = true;
-    }
+    const auto caps = tableTextCaps(f, kindModel, columns, types, fallback);
     const auto capped = [&](double value, std::size_t index, double limit) {
         return index < caps.size() && caps[index] ? std::min(value, limit) : value;
     };
