@@ -366,7 +366,7 @@ _atom_site.occupancy
 _atom_site.adp_iso
 _atom_site.adp_type
 A Ni a 0.279 0.75 0.985 1 0.3 Biso
-B O a 0.16 0.34 0.3395 1 0.4 Biso
+B O a 0.16 0.34 0.32 1 0.4 Biso
 loop_
 _atom_site_moment.label
 _atom_site_moment.crystalaxis_x
@@ -396,23 +396,30 @@ _constraint.expression
             verify(source.magnetic, "The starting project uses the signed operations");
             const site = (model, label) => Probe.rows(model.atomSites).find(row => row.label === label);
             fuzzyCompare(site(source, "A").fractX.value, 0.279, 1e-8, "Before the conversion the alias sees the authored image");
-            fuzzyCompare(site(source, "B").fractZ.value, 0.3395, 1e-8, "Before the conversion the relation gives 0.2 + 0.5*0.279");
+            tryVerify(() => Math.abs(site(source, "B").fractZ.value - 0.3395) < 1e-8, 15000, "Before the conversion the relation gives 0.2 + 0.5*0.279");
             const edges = [source.cell.lengthA.value, source.cell.lengthB.value, source.cell.lengthC.value];
-            if (!source.setMagnetic(false)) {
-                verify(/moved|fract_x|site A/i.test(source.magneticGroupRefusal) && /image|move|position|place|transform/i.test(source.magneticGroupRefusal), "A refusal identifies the affected positional relation and the image change");
-                verify(source.magnetic, "A refusal keeps the magnetic model published");
-                fuzzyCompare(site(source, "A").fractX.value, 0.279, 1e-8, "A refusal retains the original parameter value");
-                return;
-            }
+            const relations = model => ["_alias", "_constraint"].map(category => dataLoop(model.analysis.text.text, category).rows);
+            const writtenRelations = relations(project);
+            compare(writtenRelations[0].length, 2, "Both written aliases resolve on opening");
+            compare(writtenRelations[1].length, 1, "The original affine constraint is active");
+            verify(source.setMagnetic(false), "A referenced site can switch to Crystal in the same axes: " + source.magneticGroupRefusal);
             compare(source.magnetic, false, "The accepted edit changes the kind to Crystal");
             compare([source.cell.lengthA.value, source.cell.lengthB.value, source.cell.lengthC.value], edges, "The conventional Pnma setting keeps all three written axes");
             tryVerify(() => !project.calculating, 15000, "The carried relation is evaluated after the edit");
-            fuzzyCompare(site(source, "B").fractZ.value, 0.3395, 1e-8, "In the same axes, changing A's representative preserves the physical B coordinate");
+            const writtenSite = model => {
+                const position = site(model, "A");
+                return [position.fractX.value, position.fractY.value, position.fractZ.value];
+            };
+            compare(writtenSite(source), [0.279, 0.75, 0.985], "The accepted Crystal edit leaves the referenced site at the exact written image");
+            compare(relations(project), writtenRelations, "Both aliases and their constraint keep the original parameter meanings");
+            fuzzyCompare(site(source, "B").fractZ.value, 0.3395, 1e-8, "The Crystal edit keeps B at the value prescribed by the written relation");
             verify(Session.save(), "The accepted same-axes conversion can be saved");
             Session.closeProject();
             verify(Session.openProject(copy), "The same-axes Crystal project reopens: " + Session.lastError);
             const reopened = Session.project;
-            tryVerify(() => !reopened.calculating, 15000, "The rewritten relation evaluates after reopening");
+            tryVerify(() => !reopened.calculating, 15000, "The original relation evaluates after reopening");
+            compare(writtenSite(reopened.structureAt(0)), [0.279, 0.75, 0.985], "The saved Crystal retains the exact written site image");
+            compare(relations(reopened), writtenRelations, "The reopened Crystal retains the original relation and both aliases");
             fuzzyCompare(site(reopened.structureAt(0), "B").fractZ.value, 0.3395, 1e-6, "The written relation still describes B's original physical coordinate");
         }
 
