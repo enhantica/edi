@@ -549,6 +549,9 @@ class Session : public QObject {
     // a scan's data files linked, not duplicated.
     bool openCopy(const QString& source,const QString& target,const QString& example,const std::function<bool()>& afterOpen = {},
                   const std::shared_ptr<RecoveryEntry>& recovery = {});
+    // Loads `source`, copies its folder to `target` and gives the project that works there, with the load's warnings
+    // and the file of each; a `recovery` copy comes back modified and with no history. Throws what stops it.
+    QPointer<ProjectViewModel> loadCopy(const QString& source,const QString& target,bool recovery,QStringList& warnings,QStringList& sources);
     bool replaceProject(ProjectViewModel* project, const QStringList& warnings, const QString& example, bool nativePrepared=false, bool* committed=nullptr, quint64* committedReplacement=nullptr, bool ordinaryEmptyCreate=false, const QString& openedFrom={}, const std::shared_ptr<SessionResetInputs>& resetInputs={}, const QStringList& warningSources={});
     // Gives the open project its readers of linked data and listens to its messages; nothing without a project.
     void connectOpenProject();

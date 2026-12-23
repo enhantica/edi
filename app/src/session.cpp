@@ -3142,6 +3142,37 @@ QString linked_scan_directory(const edi::Project& project) {
 }
 }  // namespace
 
+QPointer<ProjectViewModel> Session::loadCopy(const QString& source,const QString& target,bool recovery,QStringList& warnings,QStringList& sources) {
+    edi::Project project = edi::load_project(source.toStdString(), edi::ProjectLoadMode::Construction,
+                                             edi::SourcedWarningSink([&warnings, &sources](const std::string& file, const std::string& message) {
+        warnings.append(QString::fromStdString(message));
+        sources.append(QString::fromStdString(file));
+    }));
+    const QString data = linked_scan_directory(project);
+    require_separate_copy_target(source,target);
+    if (!copyTree(source, target, data)) {
+        throw std::runtime_error("cannot make a temporary copy of " + source.toStdString());
+    }
+    // Data linked by a relative path outside the folder is still found from the copy.
+    edi::adopt_save_location(project, target.toStdString());
+    for (const std::string& warning : edi::standing_warnings(project, false)) {
+        warnings.append(QString::fromStdString(warning));
+    }
+    for (const std::string& warning : edi::take_engine_warnings()) {
+        warnings.append(QString::fromStdString(warning));
+    }
+    const QPointer<ProjectViewModel> opened(new ProjectViewModel(std::move(project), this, colour_scheme_));
+    if (recovery) {
+        // A recovery copy is untitled, modified, has no history and owns its entry before anything hears of it.
+        opened->forgetHistory();
+        opened->markUnsaved();
+    }
+    // A project whose relations do not hold opens; its calculation says why. Noted here so a later edit
+    // announces the problem only when it changes.
+    opened->noteOpenedRelations();
+    return opened;
+}
+
 bool Session::openCopy(const QString& source,const QString& target,const QString& example,const std::function<bool()>& afterOpen,const std::shared_ptr<RecoveryEntry>& recovery) {
     const PendingOpenSource pending(*this,source);
     const QPointer<Session> receiver(this);const QPointer<ProjectViewModel> before(project_);
@@ -3152,33 +3183,7 @@ bool Session::openCopy(const QString& source,const QString& target,const QString
     QPointer<ProjectViewModel> opened;
     auto adopted=std::make_shared<bool>(false);
     try {
-        edi::Project project = edi::load_project(source.toStdString(), edi::ProjectLoadMode::Construction,
-                                                 edi::SourcedWarningSink([&warnings, &sources](const std::string& file, const std::string& message) {
-            warnings.append(QString::fromStdString(message));
-            sources.append(QString::fromStdString(file));
-        }));
-        const QString data = linked_scan_directory(project);
-        require_separate_copy_target(source,target);
-        if (!copyTree(source, target, data)) {
-            throw std::runtime_error("cannot make a temporary copy of " + source.toStdString());
-        }
-        // Data linked by a relative path outside the folder is still found from the copy.
-        edi::adopt_save_location(project, target.toStdString());
-        for (const std::string& warning : edi::standing_warnings(project, false)) {
-            warnings.append(QString::fromStdString(warning));
-        }
-        for (const std::string& warning : edi::take_engine_warnings()) {
-            warnings.append(QString::fromStdString(warning));
-        }
-        opened = new ProjectViewModel(std::move(project), this, colour_scheme_);
-        if (recovery) {
-            // A recovery copy is untitled, modified, has no history and owns its entry before anything hears of it.
-            opened->forgetHistory();
-            opened->markUnsaved();
-        }
-        // A project whose relations do not hold opens; its calculation says why. Noted here so a later edit
-        // announces the problem only when it changes.
-        opened->noteOpenedRelations();
+        opened = loadCopy(source, target, recovery != nullptr, warnings, sources);
     } catch (const std::exception& refusal) {
         if(preparing()){if(auto* attempt=LoadAttempt::current(this))attempt->keep(); setLastError(QString::fromUtf8(refusal.what()));} // Never overwrite a successor's error.
         return false;
