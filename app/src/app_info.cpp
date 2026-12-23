@@ -7239,6 +7239,42 @@ QJSValue tableWidthsArray(const PanelUsageFrame& f, const std::vector<double>& v
     for (std::size_t index = 0; index < values.size(); ++index) result.setProperty(static_cast<quint32>(index), values[index]);
     return result;
 }
+// The widths of a table of fixed columns only: as they are, or spanning the table's width where it asks for that.
+QJSValue tableFixedWidths(const PanelUsageFrame& f, const QJSValue& columnsValue, const std::vector<double>& columns, double shownGaps, double iconWidth,
+                          const QJSValue& types, const QString& fallback, const std::vector<bool>& numberColumns, const std::vector<double>& numberFloors) {
+    const auto typeOf = [&](std::size_t index) { return tableColumnType(types, fallback, index); };
+    if (!panelUsageContextRead(f, "spansWidth").toBool()) return columnsValue;
+    const auto sizes = assistantContextField(f, "EaStyle", "Sizes");
+    const double gaps = shownGaps;
+    const double room = panelUsageContextRead(f, "width").toNumber() - panelUsageRead(f, sizes, "tableColumnSpacing").toNumber() * gaps -
+                        panelUsageContextRead(f, "rowPadding").toNumber() * 2;
+    const double icon = iconWidth;
+    // Number columns keep their type's width and the standard padding; the spare width goes to the name (a text
+    // column). A table without one keeps every column minimal and leaves the spare at the right (the owner,
+    // 2026-11-22).
+    std::vector<bool> takes(columns.size(), false);
+    for (std::size_t index = 1; index < columns.size(); ++index)
+        if (columns[index] > icon && typeOf(index) == QLatin1String("text")) takes[index] = true;
+    double used = 0;
+    int sharing = 0;
+    for (std::size_t index = 0; index < columns.size(); ++index) {
+        used += std::max(0.0, columns[index]);
+        sharing += takes[index] ? 1 : 0;
+    }
+    if (room < used) {
+        // A table that scrolls sideways keeps every column whole instead (Measured data, ADR-0103).
+        if (panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar"))) return columnsValue;
+        std::vector<double> tight(columns.cbegin(), columns.cend());
+        tighten_numbers(tight, numberColumns, room, numberFloors);
+        return tableWidthsArray(f, tight);
+    }
+    if (sharing == 0) return columnsValue;
+    const double extra = std::floor((room - used) / sharing);
+    auto result = f->newArray(static_cast<uint>(columns.size()));
+    for (std::size_t index = 0; index < columns.size(); ++index)
+        result.setProperty(static_cast<quint32>(index), columns[index] + (takes[index] ? extra : 0));
+    return result;
+}
 }  // namespace
 QJSValue ApplicationInfo::tableColumnWidths() const {
     const auto f = panelUsageEngine(this);
@@ -7279,39 +7315,8 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
     tableKindFloors(f, columns, numberColumns, leastNumber, types, fallback, numberFloors);
     const bool kindModel = panelUsageRead(f, panelUsageContextRead(f, "columnKinds"), "length").toInt() > 0;
     const double shownGaps = tableShownGaps(columns);
-    if (std::find(columns.cbegin(), columns.cend(), -1.0) == columns.cend()) {
-        if (!panelUsageContextRead(f, "spansWidth").toBool()) return columnsValue;
-        const auto sizes = assistantContextField(f, "EaStyle", "Sizes");
-        const double gaps = shownGaps;
-        const double room = panelUsageContextRead(f, "width").toNumber() - panelUsageRead(f, sizes, "tableColumnSpacing").toNumber() * gaps -
-                            panelUsageContextRead(f, "rowPadding").toNumber() * 2;
-        const double icon = iconWidth;
-        // Number columns keep their type's width and the standard padding; the spare width goes to the name (a text
-        // column). A table without one keeps every column minimal and leaves the spare at the right (the owner,
-        // 2026-11-22).
-        std::vector<bool> takes(columns.size(), false);
-        for (std::size_t index = 1; index < columns.size(); ++index)
-            if (columns[index] > icon && typeOf(index) == QLatin1String("text")) takes[index] = true;
-        double used = 0;
-        int sharing = 0;
-        for (std::size_t index = 0; index < columns.size(); ++index) {
-            used += std::max(0.0, columns[index]);
-            sharing += takes[index] ? 1 : 0;
-        }
-        if (room < used) {
-            // A table that scrolls sideways keeps every column whole instead (Measured data, ADR-0103).
-            if (panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar"))) return columnsValue;
-            std::vector<double> tight(columns.cbegin(), columns.cend());
-            tighten_numbers(tight, numberColumns, room, numberFloors);
-            return tableWidthsArray(f, tight);
-        }
-        if (sharing == 0) return columnsValue;
-        const double extra = std::floor((room - used) / sharing);
-        auto result = f->newArray(static_cast<uint>(columns.size()));
-        for (std::size_t index = 0; index < columns.size(); ++index)
-            result.setProperty(static_cast<quint32>(index), columns[index] + (takes[index] ? extra : 0));
-        return result;
-    }
+    if (std::find(columns.cbegin(), columns.cend(), -1.0) == columns.cend()) 
+        return tableFixedWidths(f, columnsValue, columns, shownGaps, iconWidth, types, fallback, numberColumns, numberFloors);
     const double width = panelUsageContextRead(f, "width").toNumber();
     const double share = panelUsageContextRead(f, "maximumTextColumnShare").toNumber();
     const double padding = panelUsageContextRead(f, "autoColumnPadding").toNumber();
