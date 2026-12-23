@@ -11293,6 +11293,17 @@ struct AssistantViewModel::State {
         }
         return false;
     }
+    void native_admit_estimate(const Object& args) {
+        const auto* selected=project->currentExperiment();
+        if(!selected || QString::fromStdString(edi::KeyTraits<edi::BraggPdExperiment>::canonical(selected->experiment()->name.value()))!=args.value("experiment").toString())
+            throw std::invalid_argument("Estimate requires the exact current experiment ID");
+        if(!native_call)throw std::runtime_error("The original native request is no longer current");
+        native_call->record->estimate_view=project->currentExperiment();
+        for(const auto& member:project->assistantProject()->experiments)
+            if(member.get()==selected->experiment())native_call->record->estimate_member=member.get();
+        if(!native_call->record->estimate_member)throw std::runtime_error("The requested Estimate member is no longer owned by this project");
+        native_call->record->estimate_id=args.value("experiment").toString();
+    }
     void native_dispatch(const QJsonValue& rpc, const Object& params, const char*& save_stage, const QString& expectedThread, const QString& expectedTurn) {
         const auto publication=file_projection();
         if(account_confirmation_pending){(void)agent->deferServerRequest(rpc,agent->outputGeneration());return;}
@@ -11432,15 +11443,7 @@ struct AssistantViewModel::State {
             if(native_background_unchanged(args))return;
         }
         if(name=="estimate_background") {
-            const auto* selected=project->currentExperiment();
-            if(!selected || QString::fromStdString(edi::KeyTraits<edi::BraggPdExperiment>::canonical(selected->experiment()->name.value()))!=args.value("experiment").toString())
-                throw std::invalid_argument("Estimate requires the exact current experiment ID");
-            if(!native_call)throw std::runtime_error("The original native request is no longer current");
-            native_call->record->estimate_view=project->currentExperiment();
-            for(const auto& member:project->assistantProject()->experiments)
-                if(member.get()==selected->experiment())native_call->record->estimate_member=member.get();
-            if(!native_call->record->estimate_member)throw std::runtime_error("The requested Estimate member is no longer owned by this project");
-            native_call->record->estimate_id=args.value("experiment").toString();
+            native_admit_estimate(args);
         }
         if ((name == "run_fit" || name == "run_fit_sequence") && native_call) {
             native_call->fit_attempt = fit_attempt;
