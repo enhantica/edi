@@ -1155,6 +1155,40 @@ std::size_t add_bragg_ticks(PatternPresentation& out, const PatternSource& sourc
     return phases.size();
 }
 
+// Turns the residual, the last series added, into its band when the view asks for one.
+void add_residual_band(PatternPresentation& out, bool& any_residual, const PatternSource& source,
+                       const PatternView& view, const std::vector<double>& x, const std::vector<char>& crossing) {
+    const std::vector<double>* resid = sized_column(source.resid, x);
+    const std::vector<double>* su = sized_column(source.su, x);
+    if (view.residual_band && resid != nullptr && !out.series.empty() &&
+        out.series.back().kind == SeriesKind::Residual) {
+        PatternSeries& series = out.series.back();
+        const std::vector<double> centre = masked_rows(displayed(*resid, YScale::Linear), x, source);
+        std::vector<double> low(x.size()), high(x.size());
+        for (std::size_t i = 0; i < x.size(); ++i) {
+            const double half = su != nullptr && std::isfinite((*su)[i]) ? (*su)[i] : 0.0;
+            low[i] = centre[i] - half;
+            high[i] = centre[i] + half;
+        }
+        const Kept kept = union_of(decimate(x, centre, centre, out.x.min, out.x.max, view.columns, crossing),
+                                   decimate(x, low, high, out.x.min, out.x.max, view.columns, crossing));
+        series.points.clear();
+        series.rows.clear();
+        fill_points(series, kept, x, centre);
+        series.bar_low.reserve(series.rows.size());
+        series.bar_high.reserve(series.rows.size());
+        for (const std::size_t row : series.rows) {
+            series.bar_low.push_back(row == kNoRow ? kNaN : low[row]);
+            series.bar_high.push_back(row == kNoRow ? kNaN : high[row]);
+        }
+        for (std::size_t k = 0; k < series.points.size(); ++k) {
+            cover(out.y_residual, any_residual, series.points[k].y);
+            cover(out.y_residual, any_residual, series.bar_low[k]);
+            cover(out.y_residual, any_residual, series.bar_high[k]);
+        }
+    }
+}
+
 }  // namespace
 
 bool has_background(const ExperimentBase& experiment) {
@@ -1341,35 +1375,7 @@ PatternPresentation present_pattern(const PatternSource& given, const PatternVie
         // In band style, the residual's band, ± the measured s.u. (none where it has none): its rows are taken, as the
         // measured band's, from both the centre values and the band's ends, so a narrow s.u. peak between flat
         // residuals is kept.
-        const std::vector<double>* resid = column_for(source.resid);
-        const std::vector<double>* su = column_for(source.su);
-        if (view.residual_band && resid != nullptr && !out.series.empty() &&
-            out.series.back().kind == SeriesKind::Residual) {
-            PatternSeries& series = out.series.back();
-            const std::vector<double> centre = masked(displayed(*resid, YScale::Linear));
-            std::vector<double> low(x.size()), high(x.size());
-            for (std::size_t i = 0; i < x.size(); ++i) {
-                const double half = su != nullptr && std::isfinite((*su)[i]) ? (*su)[i] : 0.0;
-                low[i] = centre[i] - half;
-                high[i] = centre[i] + half;
-            }
-            const Kept kept = union_of(decimate(x, centre, centre, out.x.min, out.x.max, view.columns, crossing),
-                                       decimate(x, low, high, out.x.min, out.x.max, view.columns, crossing));
-            series.points.clear();
-            series.rows.clear();
-            fill_points(series, kept, x, centre);
-            series.bar_low.reserve(series.rows.size());
-            series.bar_high.reserve(series.rows.size());
-            for (const std::size_t row : series.rows) {
-                series.bar_low.push_back(row == kNoRow ? kNaN : low[row]);
-                series.bar_high.push_back(row == kNoRow ? kNaN : high[row]);
-            }
-            for (std::size_t k = 0; k < series.points.size(); ++k) {
-                cover(out.y_residual, any_residual, series.points[k].y);
-                cover(out.y_residual, any_residual, series.bar_low[k]);
-                cover(out.y_residual, any_residual, series.bar_high[k]);
-            }
-        }
+        add_residual_band(out, any_residual, source, view, x, crossing);
     }
     const bool has_residual = std::any_of(out.series.begin(), out.series.end(), [](const auto& s) {
         return s.kind == SeriesKind::Residual;
