@@ -511,29 +511,24 @@ std::map<std::string, std::string> structure_owners(const Project& project, cons
     return owner;
 }
 
-}  // namespace
+constexpr std::size_t every_fit = static_cast<std::size_t>(-1);  // a constraint that goes to every fit
 
-// edi ADR-0081: the independent mode without a scan. Each experiment fits alone, as a single fit of a copy holding it
-// and the structures it links, every copy taken before the first fit so all start from the same values. Only when every
-// fit has succeeded is each written back, as fit_measured_experiments writes its copy back, so a refused or cancelled
-// run leaves the project as it was. A structure two experiments link cannot hold two results and is refused by name;
-// joint mode fits such a project.
-//
-// With `only`, the single mode over several experiments: that experiment alone is fitted, the same way. A structure it
-// shares with another experiment takes its result, and the relations of the other experiments are left out.
-FitResultBase fit_experiments_independently(Project& project, const IterationCallback& on_iteration,
-                                            const PreambleCallback& on_start, const CancelCallback& should_cancel,
-                                            std::optional<std::size_t> only, IndependentProgress progress) {
-    const std::string surface = only ? "edi fit" : "edi fit_independent";
-    if (project.experiments.empty()) {
-        throw std::invalid_argument(surface + ": the project has no experiment");
-    }
+struct RelationOwners {
+    std::map<std::string, std::optional<std::size_t>> alias_owner;  // alias id -> its experiment, if any
+    std::map<std::string, std::size_t> constraint_owner;            // constraint id -> its experiment, or every_fit
+};
+
+// Each experiment's own relations: an alias belongs to the experiment whose structures or data its parameter is in,
+// an enabled constraint to the experiment of the aliases the constraint parser finds in it. One naming aliases of
+// two experiments ties their fits, so it is refused before any fit. A disabled constraint adds no relation and is
+// left out; one that does not parse, or names no known alias, goes to every fit, whose own checks report it.
+RelationOwners relation_owners(const Project& project, const std::string& surface,
+                               const std::optional<std::size_t>& only,
+                               const std::map<std::string, std::string>& owner) {
     const auto takes_part = [&only](std::size_t e) { return !only || *only == e; };
-    const std::map<std::string, std::string> owner = structure_owners(project, surface, only);
-    // Each experiment's own relations: an alias belongs to the experiment whose structures or data its parameter is in,
-    // an enabled constraint to the experiment of the aliases the constraint parser finds in it. One naming aliases of
-    // two experiments ties their fits, so it is refused before any fit. A disabled constraint adds no relation and is
-    // left out; one that does not parse, or names no known alias, goes to every fit, whose own checks report it.
+    RelationOwners out;
+    std::map<std::string, std::optional<std::size_t>>& alias_owner = out.alias_owner;
+    std::map<std::string, std::size_t>& constraint_owner = out.constraint_owner;
     std::map<std::string, std::size_t> datablock;
     for (std::size_t e = 0; e < project.experiments.size(); ++e) {
         datablock[project.experiments[e]->name.value()] = e;
@@ -544,7 +539,6 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             }
         }
     }
-    std::map<std::string, std::optional<std::size_t>> alias_owner;
     std::map<std::string, std::string> alias_target;
     for (const auto& alias : project.aliases) {
         const std::string& name = alias->parameter_unique_name.value();
@@ -552,8 +546,6 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         alias_owner[alias->id.value()] = found == datablock.end() ? std::nullopt : std::optional(found->second);
         alias_target[alias->id.value()] = name;
     }
-    constexpr std::size_t every = static_cast<std::size_t>(-1);
-    std::map<std::string, std::size_t> constraint_owner;
     for (const auto& constraint : project.constraints) {
         if (!constraint->enabled.get()) {
             continue;
@@ -565,7 +557,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             names.push_back(statement.lhs);
             names.insert(names.end(), statement.rhs.references().begin(), statement.rhs.references().end());
         } catch (const crysta::ExpressionError&) {
-            constraint_owner[constraint->id.value()] = every;
+            constraint_owner[constraint->id.value()] = every_fit;
             continue;
         }
         std::set<std::size_t> owners;
@@ -590,8 +582,31 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
                 "'; each experiment fits alone, so it fits in joint mode"}));
         }
         if (outside && owners.empty()) continue;  // another part of the project's alone
-        constraint_owner[constraint->id.value()] = owners.empty() ? every : *owners.begin();
+        constraint_owner[constraint->id.value()] = owners.empty() ? every_fit : *owners.begin();
     }
+    return out;
+}
+
+}  // namespace
+
+// edi ADR-0081: the independent mode without a scan. Each experiment fits alone, as a single fit of a copy holding it
+// and the structures it links, every copy taken before the first fit so all start from the same values. Only when every
+// fit has succeeded is each written back, as fit_measured_experiments writes its copy back, so a refused or cancelled
+// run leaves the project as it was. A structure two experiments link cannot hold two results and is refused by name;
+// joint mode fits such a project.
+//
+// With `only`, the single mode over several experiments: that experiment alone is fitted, the same way. A structure it
+// shares with another experiment takes its result, and the relations of the other experiments are left out.
+FitResultBase fit_experiments_independently(Project& project, const IterationCallback& on_iteration,
+                                            const PreambleCallback& on_start, const CancelCallback& should_cancel,
+                                            std::optional<std::size_t> only, IndependentProgress progress) {
+    const std::string surface = only ? "edi fit" : "edi fit_independent";
+    if (project.experiments.empty()) {
+        throw std::invalid_argument(surface + ": the project has no experiment");
+    }
+    const auto takes_part = [&only](std::size_t e) { return !only || *only == e; };
+    const std::map<std::string, std::string> owner = structure_owners(project, surface, only);
+    const RelationOwners relations = relation_owners(project, surface, only, owner);
     std::map<ParameterKey, const ParameterEntry*> by_key;
     std::vector<ParameterEntry> targets;
     const auto read_targets = [&](Project& from) {
@@ -619,15 +634,15 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         Project& copy = one.copy;
         std::vector<ItemVec<ParameterAlias>::Ptr> own_aliases;
         for (const auto& alias : copy.aliases) {
-            if (alias_owner.at(alias->id.value()) == e) {
+            if (relations.alias_owner.at(alias->id.value()) == e) {
                 own_aliases.push_back(alias);
             }
         }
         copy.aliases.assign(std::move(own_aliases));
         std::vector<ItemVec<ParameterConstraint>::Ptr> own_constraints;
         for (const auto& constraint : copy.constraints) {
-            const auto found = constraint_owner.find(constraint->id.value());
-            if (found != constraint_owner.end() && (found->second == e || found->second == every)) {
+            const auto found = relations.constraint_owner.find(constraint->id.value());
+            if (found != relations.constraint_owner.end() && (found->second == e || found->second == every_fit)) {
                 own_constraints.push_back(constraint);
             }
         }
