@@ -3897,6 +3897,31 @@ struct ProjectViewModel::LinkedReaders {
             return reply;
         };
     }
+
+    // A collection file's web address, so a series with a block table is read by range there as a web link is.
+    static void webAddresses(edi::online::CollectionReader& reader, const QPointer<ProjectViewModel>& self,
+                             const RangeFetcher::Await& await) {
+        reader.address = [self, await](const std::string& id, const std::string& name) -> std::vector<std::string> {
+            const auto answer = std::static_pointer_cast<const FetchedBytes>(await(
+                "address\x1f" + id + "\x1f" + name, [self, id, name](const RangeFetcher::Answered& answered) {
+                    if (!self || self->retired_ || !self->collection_addresser_) {
+                        answered(std::make_shared<const FetchedBytes>(FetchedBytes{{}, {}}));  // no ranges here
+                        return;
+                    }
+                    self->collection_addresser_(QString::fromStdString(id), QString::fromStdString(name),
+                                                [answered](const QString& url, const QString& error) {
+                        answered(std::make_shared<const FetchedBytes>(FetchedBytes{url.toUtf8(), error}));
+                    });
+                }, kWholeWait));
+            if (answer == nullptr) throw edi::online::Unreachable(id + ": no answer in time");
+            if (!answer->error.isEmpty()) throw edi::online::Unreachable(id + ": " + answer->error.toStdString());
+            // One address per line, in the order to try them.
+            std::vector<std::string> addresses;
+            for (const QByteArray& line : answer->bytes.split('\n'))
+                if (!line.isEmpty()) addresses.push_back(line.toStdString());
+            return addresses;
+        };
+    }
 };
 
 void ProjectViewModel::prepareLinkedData(const std::function<void(const QString& error, bool filled)>& done,
@@ -3917,27 +3942,7 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
     edi::online::CollectionReader reader;
     LinkedReaders::collectionFiles(reader, self, await);
     LinkedReaders::scanMembers(reader, self, await);
-    // A collection file's web address, so a series with a block table is read by range there as a web link is.
-    reader.address = [self, await](const std::string& id, const std::string& name) -> std::vector<std::string> {
-        const auto answer = std::static_pointer_cast<const FetchedBytes>(await(
-            "address\x1f" + id + "\x1f" + name, [self, id, name](const RangeFetcher::Answered& answered) {
-                if (!self || self->retired_ || !self->collection_addresser_) {
-                    answered(std::make_shared<const FetchedBytes>(FetchedBytes{{}, {}}));  // no ranges here
-                    return;
-                }
-                self->collection_addresser_(QString::fromStdString(id), QString::fromStdString(name),
-                                            [answered](const QString& url, const QString& error) {
-                    answered(std::make_shared<const FetchedBytes>(FetchedBytes{url.toUtf8(), error}));
-                });
-            }, kWholeWait));
-        if (answer == nullptr) throw edi::online::Unreachable(id + ": no answer in time");
-        if (!answer->error.isEmpty()) throw edi::online::Unreachable(id + ": " + answer->error.toStdString());
-        // One address per line, in the order to try them.
-        std::vector<std::string> addresses;
-        for (const QByteArray& line : answer->bytes.split('\n'))
-            if (!line.isEmpty()) addresses.push_back(line.toStdString());
-        return addresses;
-    };
+    LinkedReaders::webAddresses(reader, self, await);
     // The download count shows from the checked list on, while the template's own file is still on its way.
     reader.listed = [self](const std::shared_ptr<edi::ScanDemand>& demand) {
         QMetaObject::invokeMethod(QCoreApplication::instance(), [self, demand] {
