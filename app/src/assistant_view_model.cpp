@@ -11953,6 +11953,15 @@ struct AssistantViewModel::State {
         release_original();
         if (original_call()) native_finish(complete, outcome);
     }
+    static Object native_creation_refusal(const std::shared_ptr<NativeCreation>& creation) {
+        const bool cancelled = creation->cancelled || creation->receipt->retired || creation->failure_size == 0;
+        Object outcome{{"status",cancelled?"cancelled":"refused"},{"adopted",false},
+            {"message",creation->failure_size==0?QString("Native creation was cancelled or its original owner changed."):bounded_error(QString::fromUtf8(creation->failure.data(),static_cast<qsizetype>(creation->failure_size)))}};
+        if(!cancelled && creation->recipe_refused) {
+            native_recipe_refusal(outcome,creation->refusal_field,creation->refusal_reason,creation->refusal_bound);
+        }
+        return outcome;
+    }
     void native_creation_finished(const std::shared_ptr<NativeCreation>& creation) noexcept {
         if (!publishing || native_creation != creation) return; // Permanently retired owner, never a replacement's action.
         const QPointer<AssistantViewModel> receiver(&owner);
@@ -11987,15 +11996,7 @@ struct AssistantViewModel::State {
         try {
             if (!native_creation_current(creation) || !creation->candidate) {
                 release_original();
-                if (original_call()) {
-                    const bool cancelled = creation->cancelled || creation->receipt->retired || creation->failure_size == 0;
-                    Object outcome{{"status",cancelled?"cancelled":"refused"},{"adopted",false},
-                        {"message",creation->failure_size==0?QString("Native creation was cancelled or its original owner changed."):bounded_error(QString::fromUtf8(creation->failure.data(),static_cast<qsizetype>(creation->failure_size)))}};
-                    if(!cancelled && creation->recipe_refused) {
-                        native_recipe_refusal(outcome,creation->refusal_field,creation->refusal_reason,creation->refusal_bound);
-                    }
-                    native_finish(false,outcome);
-                }
+                if (original_call()) native_finish(false,native_creation_refusal(creation));
             } else if (creation->visible_setup) {
                 start_prepared_visible_creation(creation);
                 return; // Original frame/ordinary controls now own this SAME RPC.
