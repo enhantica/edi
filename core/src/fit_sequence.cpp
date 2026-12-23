@@ -1285,11 +1285,11 @@ struct FitSequenceRun::State {
     std::map<std::string, std::string> owner_of;  // independent mode: path -> the experiment whose fit varies it
 
     FitSequenceReport restore(const std::string& status, const std::string& reason);
-    std::function<FitSequenceReport(const std::string&, const std::string&)> finish;
+    FitSequenceReport finish(const std::string& given_status, const std::string& given_reason);
     void record(const FitSequenceStageOutcome& outcome);
     void adopt(std::unique_ptr<Project> candidate, FitOutcome fit, Covariance covariance,
                const std::vector<std::string>& released, const std::string& stage);
-    std::function<FitSequenceReport(const std::string&, FitSequenceStageOutcome&)> fell_back;
+    FitSequenceReport fell_back(const std::string& reason, FitSequenceStageOutcome& outcome);
     void report_counts(Project& candidate);  // tells the caller what the next fit frees and holds
     void count_iterations(const FitResultBase& result);
     bool cancelled();
@@ -1334,159 +1334,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
     starts = values_of(*accepted);  // the report's Start column: the values before the sequence
     origin = std::make_unique<Project>(*accepted);
 
-    finish = [this](const std::string& given_status, const std::string& given_reason) {
-        // The sequence never ends worse than one fit of everything it set out to fit, from the same start.
-        const bool lower = (given_status == "completed" || given_status == "handed_back") && one_fit();
-        const std::string status = lower ? "completed" : given_status;
-        const std::string reason = lower ? "one_fit_lower" : given_reason;
-        if (!any_accepted && status != "completed") return restore(status, reason);
-        // A parameter a stage held out of range or for a correlation and the end did not free again is listed with
-        // that rule, as a parameter a skipped stage left is.
-        if (status == "completed") {
-            const auto held_values = values_of(*accepted);
-            for (const auto& [path, rule] : hold_rule)
-                if (!accepted_free.contains(path)) {
-                    const auto value = held_values.find(path);
-                    report.held.push_back({path, rule, value == held_values.end() ? std::numeric_limits<double>::quiet_NaN() : value->second});
-                }
-        }
-        // The record is the last accepted fit's; its iterations are the whole run's, and so is its time, set at the end.
-        if (accepted_result) {
-            accepted_result->iterations = iterations;
-            accepted_result->multistart_probe_iterations = probe_iterations;
-            accepted->fit_result.iterations = iterations;
-        }
-        report.result = accepted_result;
-        report.status = status;
-        report.reason = reason;
-        if (accepted_result) {
-            const auto& r = *accepted_result;
-            report.n_points = r.n_points_fitted;
-            report.n_free = static_cast<std::size_t>(accepted->fit_result.n_free_parameters);
-            report.reduced_chi_square = r.reduced_chi_square;
-            report.weighted_sum_of_squares = accepted_wss;
-            report.rwp = r.rwp;
-            for (const auto& bank : r.banks) {
-                const auto experiment = std::find_if(
-                    accepted->experiments.begin(), accepted->experiments.end(),
-                    [&](const auto& item) { return item->name.value() == bank.name; });
-                FitSequenceBank row{bank.name, bank.n_points, bank.rwp, bank.chi_square, {}, {}};
-                if (experiment != accepted->experiments.end()) {
-                    row.rp = (*experiment)->fit_prof_r_factor;
-                    row.rexp = (*experiment)->fit_prof_wr_expected;
-                }
-                report.banks.push_back(std::move(row));
-            }
-            report.rp = accepted->fit_result.prof_r_factor;
-            report.rexp = accepted->fit_result.prof_wr_expected;
-        }
-        for (const auto& constraint : accepted->constraints)
-            report.relations.push_back({std::string(constraint->id.value()), constraint->expression,
-                                        constraint->enabled.get()});
-        // The label the machine report gives a parameter: a structure's cell and site values by themselves, an
-        // experiment's by its name only when the project has several (the structure's name likewise).
-        const auto structures = accepted->structures.size(), experiments = accepted->experiments.size();
-        const auto label_of = [&](const std::string& name) {
-            std::vector<std::string> parts;
-            for (std::size_t at = 0; at <= name.size();) {
-                const auto dot = std::min(name.find('.', at), name.size());
-                parts.push_back(name.substr(at, dot - at));
-                at = dot + 1;
-            }
-            if (parts.size() >= 3 && parts[1] == "cell")
-                return (structures > 1 ? parts[0] + "." : std::string()) + "cell_" + parts[2];
-            if (parts.size() >= 4 && (parts[1] == "atom_site" || parts[1] == "atom_site_aniso"))
-                return (structures > 1 ? parts[0] + "." : std::string()) + parts[2] + "." + parts.back();
-            return (experiments > 1 ? parts[0] + "." : std::string()) + parts.back();
-        };
-        // Only the directions the fit varied: a flagged component fixed by site symmetry or a relation is not one.
-        refresh_fittability(*accepted);
-        for (auto& entry : parameter_entries(*accepted)) {
-            if (!entry.parameter || !accepted_free.count(entry.path) || !fittable(entry)) continue;
-            // The engine's own record of the directions it varied, when it gives one.
-            if (accepted_result && !accepted_result->values.empty() && !accepted_result->values.count(entry.path) &&
-                !accepted_result->values.count(edi_name_of(entry)))
-                continue;
-            FitSequenceParameter row{.path = entry.path,
-                                     .name = edi_name_of(entry),
-                                     .stage = released_in[entry.path],
-                                     .value = entry.parameter->value,
-                                     .su = std::nullopt,
-                                     .su_reason = {},
-                                     .unit = unit_of(*entry.parameter),
-                                     .scope = entry.block_name};
-            // The machine record's key for the same value (param.<label>); the short form when the engine gave none.
-            const auto engine_label = accepted_result ? accepted_result->engine_labels.find(entry.path)
-                                                      : std::map<std::string, std::string>::const_iterator{};
-            row.label = accepted_result && engine_label != accepted_result->engine_labels.end() ? engine_label->second
-                                                                                                 : label_of(row.name);
-            if (const auto start = starts.find(entry.path); start != starts.end()) row.start = start->second;
-            const std::optional<double>& su = entry.parameter->uncertainty;
-            if (su && std::isfinite(*su) && *su > 0.0) row.su = su;
-            else row.su_reason = "not_estimated";
-            report.parameters.push_back(std::move(row));
-        }
-        // A structure described by magnetic modes fits their amplitudes; the moments people read follow from them.
-        const bool modes_fitted = std::any_of(accepted_free.begin(), accepted_free.end(), [](const std::string& path) {
-            return path.find(".iso_magneticmode[") != std::string::npos;
-        });
-        for (auto& entry : parameter_entries(*accepted)) {
-            if (!modes_fitted || !entry.parameter || entry.category != "atom_site_moment" ||
-                entry.parameter->dependence != Dependence::Constrained)
-                continue;
-            FitSequenceParameter row{.path = entry.path,
-                                     .name = edi_name_of(entry),
-                                     .stage = "magnetic",
-                                     .value = entry.parameter->value,
-                                     .su = std::nullopt,
-                                     .su_reason = "set_by_modes",
-                                     .unit = unit_of(*entry.parameter),
-                                     .scope = entry.block_name};
-            row.label = entry.row_label + "." + entry.name;
-            report.moments.push_back(std::move(row));
-        }
-        try {
-            adopt_fit_sequence(*live, *accepted);
-        } catch (const std::exception& error) {
-            report.result.reset();
-            report.parameters.clear();
-            report.moments.clear();
-            report.n_points = report.n_free = 0;
-            report.rp.reset();
-            report.rwp.reset();
-            report.rexp.reset();
-            report.banks.clear();
-            report.relations_added.clear();
-            report.relations.clear();
-            report.weighted_sum_of_squares = std::numeric_limits<double>::quiet_NaN();
-            report.reduced_chi_square = std::numeric_limits<double>::quiet_NaN();
-            return restore("refused", std::string("internal_error: ") + error.what());
-        }
-        // Taken after the project has the result, so that the time covers everything the run did for it.
-        if (report.result) {
-            report.result->elapsed_ms =
-                std::chrono::duration<double, std::milli>(spent + (std::chrono::steady_clock::now() - entered)).count();
-            accepted->fit_result.fitting_time = live->fit_result.fitting_time = report.result->elapsed_ms / 1000.0;
-        }
-        if (detail::FitRecordLater::active()) {
-            detail::FitRecordLater::keep(std::move(write_record));
-        } else if (write_record) {
-            try {
-                write_record();
-            } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the record never undoes the fit
-            }
-        }
-        return report;
-    };
-
     for (auto& entry : parameter_entries(*accepted)) path_of[edi_name_of(entry)] = entry.path;
-
-    fell_back = [this](const std::string& reason, FitSequenceStageOutcome& outcome) {
-        outcome.status = "handed_back";
-        outcome.reason = reason;
-        record(outcome);
-        return finish("handed_back", outcome.reason);
-    };
 
     step = [this](std::size_t index, FitSequenceStageOutcome& outcome) -> std::optional<FitSequenceReport> {
         const auto& stage = plan.stages[index];
@@ -1642,6 +1490,152 @@ FitSequenceReport FitSequenceRun::State::restore(const std::string& status, cons
     return report;
 }
 
+FitSequenceReport FitSequenceRun::State::finish(const std::string& given_status,
+                                                const std::string& given_reason) {
+    // The sequence never ends worse than one fit of everything it set out to fit, from the same start.
+    const bool lower = (given_status == "completed" || given_status == "handed_back") && one_fit();
+    const std::string status = lower ? "completed" : given_status;
+    const std::string reason = lower ? "one_fit_lower" : given_reason;
+    if (!any_accepted && status != "completed") return restore(status, reason);
+    // A parameter a stage held out of range or for a correlation and the end did not free again is listed with
+    // that rule, as a parameter a skipped stage left is.
+    if (status == "completed") {
+        const auto held_values = values_of(*accepted);
+        for (const auto& [path, rule] : hold_rule)
+            if (!accepted_free.contains(path)) {
+                const auto value = held_values.find(path);
+                report.held.push_back({path, rule, value == held_values.end() ? std::numeric_limits<double>::quiet_NaN() : value->second});
+            }
+    }
+    // The record is the last accepted fit's; its iterations are the whole run's, and so is its time, set at the end.
+    if (accepted_result) {
+        accepted_result->iterations = iterations;
+        accepted_result->multistart_probe_iterations = probe_iterations;
+        accepted->fit_result.iterations = iterations;
+    }
+    report.result = accepted_result;
+    report.status = status;
+    report.reason = reason;
+    if (accepted_result) {
+        const auto& r = *accepted_result;
+        report.n_points = r.n_points_fitted;
+        report.n_free = static_cast<std::size_t>(accepted->fit_result.n_free_parameters);
+        report.reduced_chi_square = r.reduced_chi_square;
+        report.weighted_sum_of_squares = accepted_wss;
+        report.rwp = r.rwp;
+        for (const auto& bank : r.banks) {
+            const auto experiment = std::find_if(
+                accepted->experiments.begin(), accepted->experiments.end(),
+                [&](const auto& item) { return item->name.value() == bank.name; });
+            FitSequenceBank row{bank.name, bank.n_points, bank.rwp, bank.chi_square, {}, {}};
+            if (experiment != accepted->experiments.end()) {
+                row.rp = (*experiment)->fit_prof_r_factor;
+                row.rexp = (*experiment)->fit_prof_wr_expected;
+            }
+            report.banks.push_back(std::move(row));
+        }
+        report.rp = accepted->fit_result.prof_r_factor;
+        report.rexp = accepted->fit_result.prof_wr_expected;
+    }
+    for (const auto& constraint : accepted->constraints)
+        report.relations.push_back({std::string(constraint->id.value()), constraint->expression,
+                                    constraint->enabled.get()});
+    // The label the machine report gives a parameter: a structure's cell and site values by themselves, an
+    // experiment's by its name only when the project has several (the structure's name likewise).
+    const auto structures = accepted->structures.size(), experiments = accepted->experiments.size();
+    const auto label_of = [&](const std::string& name) {
+        std::vector<std::string> parts;
+        for (std::size_t at = 0; at <= name.size();) {
+            const auto dot = std::min(name.find('.', at), name.size());
+            parts.push_back(name.substr(at, dot - at));
+            at = dot + 1;
+        }
+        if (parts.size() >= 3 && parts[1] == "cell")
+            return (structures > 1 ? parts[0] + "." : std::string()) + "cell_" + parts[2];
+        if (parts.size() >= 4 && (parts[1] == "atom_site" || parts[1] == "atom_site_aniso"))
+            return (structures > 1 ? parts[0] + "." : std::string()) + parts[2] + "." + parts.back();
+        return (experiments > 1 ? parts[0] + "." : std::string()) + parts.back();
+    };
+    // Only the directions the fit varied: a flagged component fixed by site symmetry or a relation is not one.
+    refresh_fittability(*accepted);
+    for (auto& entry : parameter_entries(*accepted)) {
+        if (!entry.parameter || !accepted_free.count(entry.path) || !fittable(entry)) continue;
+        // The engine's own record of the directions it varied, when it gives one.
+        if (accepted_result && !accepted_result->values.empty() && !accepted_result->values.count(entry.path) &&
+            !accepted_result->values.count(edi_name_of(entry)))
+            continue;
+        FitSequenceParameter row{.path = entry.path,
+                                 .name = edi_name_of(entry),
+                                 .stage = released_in[entry.path],
+                                 .value = entry.parameter->value,
+                                 .su = std::nullopt,
+                                 .su_reason = {},
+                                 .unit = unit_of(*entry.parameter),
+                                 .scope = entry.block_name};
+        // The machine record's key for the same value (param.<label>); the short form when the engine gave none.
+        const auto engine_label = accepted_result ? accepted_result->engine_labels.find(entry.path)
+                                                  : std::map<std::string, std::string>::const_iterator{};
+        row.label = accepted_result && engine_label != accepted_result->engine_labels.end() ? engine_label->second
+                                                                                             : label_of(row.name);
+        if (const auto start = starts.find(entry.path); start != starts.end()) row.start = start->second;
+        const std::optional<double>& su = entry.parameter->uncertainty;
+        if (su && std::isfinite(*su) && *su > 0.0) row.su = su;
+        else row.su_reason = "not_estimated";
+        report.parameters.push_back(std::move(row));
+    }
+    // A structure described by magnetic modes fits their amplitudes; the moments people read follow from them.
+    const bool modes_fitted = std::any_of(accepted_free.begin(), accepted_free.end(), [](const std::string& path) {
+        return path.find(".iso_magneticmode[") != std::string::npos;
+    });
+    for (auto& entry : parameter_entries(*accepted)) {
+        if (!modes_fitted || !entry.parameter || entry.category != "atom_site_moment" ||
+            entry.parameter->dependence != Dependence::Constrained)
+            continue;
+        FitSequenceParameter row{.path = entry.path,
+                                 .name = edi_name_of(entry),
+                                 .stage = "magnetic",
+                                 .value = entry.parameter->value,
+                                 .su = std::nullopt,
+                                 .su_reason = "set_by_modes",
+                                 .unit = unit_of(*entry.parameter),
+                                 .scope = entry.block_name};
+        row.label = entry.row_label + "." + entry.name;
+        report.moments.push_back(std::move(row));
+    }
+    try {
+        adopt_fit_sequence(*live, *accepted);
+    } catch (const std::exception& error) {
+        report.result.reset();
+        report.parameters.clear();
+        report.moments.clear();
+        report.n_points = report.n_free = 0;
+        report.rp.reset();
+        report.rwp.reset();
+        report.rexp.reset();
+        report.banks.clear();
+        report.relations_added.clear();
+        report.relations.clear();
+        report.weighted_sum_of_squares = std::numeric_limits<double>::quiet_NaN();
+        report.reduced_chi_square = std::numeric_limits<double>::quiet_NaN();
+        return restore("refused", std::string("internal_error: ") + error.what());
+    }
+    // Taken after the project has the result, so that the time covers everything the run did for it.
+    if (report.result) {
+        report.result->elapsed_ms =
+            std::chrono::duration<double, std::milli>(spent + (std::chrono::steady_clock::now() - entered)).count();
+        accepted->fit_result.fitting_time = live->fit_result.fitting_time = report.result->elapsed_ms / 1000.0;
+    }
+    if (detail::FitRecordLater::active()) {
+        detail::FitRecordLater::keep(std::move(write_record));
+    } else if (write_record) {
+        try {
+            write_record();
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the record never undoes the fit
+        }
+    }
+    return report;
+}
+
 void FitSequenceRun::State::record(const FitSequenceStageOutcome& outcome) {
     report.stages.push_back(outcome);
     if (callbacks->on_stage) callbacks->on_stage(outcome);
@@ -1657,6 +1651,14 @@ void FitSequenceRun::State::adopt(std::unique_ptr<Project> candidate, FitOutcome
     write_record = std::move(fit.write_record);
     accepted = std::move(candidate);
     any_accepted = true;
+}
+
+FitSequenceReport FitSequenceRun::State::fell_back(const std::string& reason,
+                                                   FitSequenceStageOutcome& outcome) {
+    outcome.status = "handed_back";
+    outcome.reason = reason;
+    record(outcome);
+    return finish("handed_back", outcome.reason);
 }
 
 void FitSequenceRun::State::report_counts(Project& candidate) {
