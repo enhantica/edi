@@ -996,6 +996,29 @@ struct BankReader {
         }
         bank.note = note + ". Refine S/L and D/L on a standard.";
     }
+
+    void polarization(Bank& bank) const {
+        single("_pd_instr_2theta_monochr_pre");
+        single("_pd_instr_2theta_monochr_post");
+        single("_diffrn_radiation_polarisn_ratio");
+        const Row pre = numbers("_pd_instr_2theta_monochr_pre"), post = numbers("_pd_instr_2theta_monochr_post");
+        const double before = pre.empty() ? 0. : pre[0], after = post.empty() ? 0. : post[0];
+        if (before != 0. && after != 0.) {
+            file.fail("monochromators before and after the sample are not read", line_of("_pd_instr_2theta_monochr_pre"));
+        }
+        // MAUD's tube is unpolarised unless its polarisation ratio says otherwise (GeometryDiffractometer, ratio 0 by
+        // default); a stated ratio is a correction edi does not read, so it is refused, never replaced.
+        const Row ratio = numbers("_diffrn_radiation_polarisn_ratio");
+        if (!ratio.empty() && ratio[0] != 0.) {
+            file.fail("a polarised MAUD tube (_diffrn_radiation_polarisn_ratio " + number(ratio[0]) + ") is not read",
+                      line_of("_diffrn_radiation_polarisn_ratio"));
+        }
+        bank.item("_instrument.setup_polarization_coefficient", 0.5);
+        // An angle the file does not give stays the experiment's own; a stated one, zero included, is taken.
+        if (!pre.empty() || !post.empty()) {
+            bank.item("_instrument.setup_monochromator_twotheta", before != 0. ? before : after);
+        }
+    }
 };
 
 Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& instrument) {
@@ -1095,28 +1118,7 @@ Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& ins
     if (asymmetry.on()) reader.fcj_items(block, asymmetry, caglioti, eta_0, eta_1, tan_law, bank);
     // An unpolarised tube with an analyser crystal: MAUD's (1 + Pm cos²2θ)/2 with Pm = cos²2θm is edi's K = 1/2
     // (GeometryDiffractometer.polarization at η = 0).
-    if (tube) {
-        single("_pd_instr_2theta_monochr_pre");
-        single("_pd_instr_2theta_monochr_post");
-        single("_diffrn_radiation_polarisn_ratio");
-        const Row pre = numbers("_pd_instr_2theta_monochr_pre"), post = numbers("_pd_instr_2theta_monochr_post");
-        const double before = pre.empty() ? 0. : pre[0], after = post.empty() ? 0. : post[0];
-        if (before != 0. && after != 0.) {
-            file.fail("monochromators before and after the sample are not read", line_of("_pd_instr_2theta_monochr_pre"));
-        }
-        // MAUD's tube is unpolarised unless its polarisation ratio says otherwise (GeometryDiffractometer, ratio 0 by
-        // default); a stated ratio is a correction edi does not read, so it is refused, never replaced.
-        const Row ratio = numbers("_diffrn_radiation_polarisn_ratio");
-        if (!ratio.empty() && ratio[0] != 0.) {
-            file.fail("a polarised MAUD tube (_diffrn_radiation_polarisn_ratio " + number(ratio[0]) + ") is not read",
-                      line_of("_diffrn_radiation_polarisn_ratio"));
-        }
-        bank.item("_instrument.setup_polarization_coefficient", 0.5);
-        // An angle the file does not give stays the experiment's own; a stated one, zero included, is taken.
-        if (!pre.empty() || !post.empty()) {
-            bank.item("_instrument.setup_monochromator_twotheta", before != 0. ? before : after);
-        }
-    }
+    if (tube) reader.polarization(bank);
     if (wavelengths.empty()) {
         bank.line("_instrument.setup_wavelength ?");
     } else {
