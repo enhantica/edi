@@ -13521,6 +13521,30 @@ bool ProjectViewModel::undoStep(const std::shared_ptr<edi::History::Extra>& step
     return true;
 }
 
+bool ProjectViewModel::undoFitStep(const StepExtra* extra, bool whole_trial, bool& undone) {
+    const QPointer<ProjectViewModel> self(this);
+    const std::vector<edi::Slot> changes = history_.next_undo()->changes;
+    const bool to_template = goesToTemplate(extra);
+    if (to_template)
+        template_step_ = [this, &changes, whole_trial,
+                          folder = history_.next_undo()->folder](edi::Project& project) {
+            if (!whole_trial || !trial_opening_)
+                return edi::restore_slots(project, changes, edi::Side::Before, folder);
+            const edi::Project opened = trial_opening_->scan_template ? *trial_opening_->scan_template : *project_;
+            project = opened;
+            keepSavedPlace(project);
+            keepDescriptions(project, opened);
+        };
+    fit_undo_invoking_ = true;
+    undone = fit_->undo();
+    if (!self) return false;
+    template_step_ = nullptr;
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
+    if (retired_) return false;
+    if (undone && to_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
+    return true;
+}
+
 void ProjectViewModel::undo() {
     const PublicationScope publication(*this);
     if (fit_undo_invoking_) return; // A completed/retired prearm never becomes a nested manual Undo.
@@ -13583,25 +13607,7 @@ void ProjectViewModel::undo() {
     if (extra == nullptr || !(extra->fit && input)) {
         if (!undoStep(step_extra, undone, edited)) return;
     } else {
-        const std::vector<edi::Slot> changes = history_.next_undo()->changes;
-        const bool to_template = goesToTemplate(extra);
-        if (to_template)
-            template_step_ = [this, &changes, whole_trial,
-                              folder = history_.next_undo()->folder](edi::Project& project) {
-                if (!whole_trial || !trial_opening_)
-                    return edi::restore_slots(project, changes, edi::Side::Before, folder);
-                const edi::Project opened = trial_opening_->scan_template ? *trial_opening_->scan_template : *project_;
-                project = opened;
-                keepSavedPlace(project);
-                keepDescriptions(project, opened);
-            };
-        fit_undo_invoking_ = true;
-        undone = fit_->undo();
-        if (!self) return;
-        template_step_ = nullptr;
-        // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
-        if (retired_) return;
-        if (undone && to_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
+        if (!undoFitStep(extra, whole_trial, undone)) return;
     }
     if (!self || retired_) return;
     if (whole_trial && undone) {

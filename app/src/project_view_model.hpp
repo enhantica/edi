@@ -1932,6 +1932,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Takes the newest step back, all but its run record and its place in the history; `edited` is the Text tab's file,
     // when that is what goes back. False when Undo ends there: a file could not be read, or as above.
     bool undoStep(const std::shared_ptr<edi::History::Extra>& step_extra, bool& undone, QString& edited);
+    // The assistant's Undo of a fit, or of its whole trial, through the fit. False once this model is gone or retired.
+    bool undoFitStep(const StepExtra* extra, bool whole_trial, bool& undone);
     // The project as the running fit found it, and the shown model where a scan has no template for the fit to change.
     std::optional<edi::Capture> fit_start_, fit_shown_start_;
     bool template_refitted_ = false;  // the adopted fit gave the scan its template
