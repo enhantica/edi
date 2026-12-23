@@ -481,8 +481,9 @@ a text the reader refuses stops the save, the tab comes back showing the edit wi
 refusal names the line of the text as the tab shows it (the hidden heading and the output categories the apply puts
 back do not count; a file of several blocks is read a block at a time, and the refusal's line is found in the block the
 reader refuses on its own), the line of the edit without which the reader no longer says it (a value is checked after
-the lexer, so its refusal carries no line; of several edits each is put back in turn and the text read again, and when
-none of them alone is the reason no line is named), or the first line holding an unknown category; an item the file does not hold, or one a
+the lexer, so its refusal carries no line; of several edits it is the first the reader stops at, found by keeping the
+edits from the text's start and putting the rest back, halving, so a long pasted table takes a few reads; in a row added
+whole it is the value the refusal quotes, on its own line; when the file says the same without the edits no line is named), or the first line holding an unknown category; an item the file does not hold, or one a
 block states twice, is placed by the check itself (its block and the line in it, from the lexer, so a comment or a
 value spelling the tag does not count), and a file of several blocks lists each item under its block ("Not an item
 this file holds: block d1: …; block d2: …"); Messages carries the refusal, "The text of structures/lbco.edi was not

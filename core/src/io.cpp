@@ -9126,6 +9126,7 @@ struct TextChange {
     std::vector<std::string> values;  // what the edit wrote there
     std::string was;                  // the value before, for one value changed
     std::vector<std::string> names;
+    std::vector<TextValue> cells{};  // an added row's values, each with its own place
 };
 
 std::vector<TextChange> text_changes(const std::string& text, const std::string& current, bool block) {
@@ -9166,6 +9167,7 @@ std::vector<TextChange> text_changes(const std::string& text, const std::string&
                 for (const TextValue* value : row) {
                     added.values.push_back(value->value);
                     added.names.push_back(value->item.name);
+                    added.cells.push_back(*value);
                 }
                 changes.push_back(std::move(added));
                 continue;
@@ -9190,30 +9192,45 @@ std::optional<UnappliedItem> text_refusal_item(const std::string& text, const st
     const auto says = [&](const std::vector<std::string>& said, const std::string& what) { return std::ranges::find(said, what) != said.end(); };
     if (!read || !says(read(text), refusal))  // not the reader's own: only an edit alone is certain
         return changes.size() == 1 ? std::optional<UnappliedItem>(changes.front().item) : std::nullopt;
-    // The likely ones first: what the refusal quotes, then what it names.
-    const auto rank = [&](const TextChange& change) {
-        const bool quoted = std::ranges::any_of(change.values, [&](const std::string& value) { return refusal.find("'" + value + "'") != std::string::npos; });
-        const bool named = std::ranges::any_of(change.names, [&](const std::string& name) { return ascii_lower(refusal).find(name) != std::string::npos; });
-        return (quoted ? 0 : 2) + (named ? 0 : 1);
-    };
-    std::ranges::stable_sort(changes, {}, rank);
-    constexpr std::size_t kReads = 24;  // each reads the project again
-    if (changes.size() > kReads) changes.resize(kReads);
-    for (const TextChange& change : changes) {
-        std::string without = text;
-        without.replace(change.begin, change.end - change.begin, change.before);
-        const std::vector<std::string> said = read(without);
-        if (says(said, refusal)) continue;
-        // A label the refusal quotes to say where it is: put back, the same refusal quotes the label it was.
-        std::string renamed = refusal;
-        if (!change.was.empty()) {
+    // The edits from the text's start that the refusal needs: with the first `kept` of them made and the rest put back,
+    // the reader says it or not. The last one it needs is where it stopped, the first of several alike too, and halving
+    // finds it in a pasted table of any length without reading once per value.
+    std::ranges::sort(changes, {}, &TextChange::begin);
+    const auto refused_with = [&](std::size_t kept) {
+        std::string part = text, renamed = refusal;
+        for (std::size_t at = changes.size(); at-- > kept;) {
+            const TextChange& change = changes[at];
+            part.replace(change.begin, change.end - change.begin, change.before);
+            if (change.was.empty()) continue;
+            // A label the refusal quotes to say where it is: put back, the same refusal quotes the label it was.
             const std::string now = "'" + change.values.front() + "'", was = "'" + change.was + "'";
-            for (std::size_t at = renamed.find(now); at != std::string::npos; at = renamed.find(now, at + was.size()))
-                renamed.replace(at, now.size(), was);
+            for (std::size_t place = renamed.find(now); place != std::string::npos; place = renamed.find(now, place + was.size()))
+                renamed.replace(place, now.size(), was);
         }
-        if (!says(said, renamed)) return change.item;
+        const std::vector<std::string> said = read(part);
+        return says(said, refusal) || says(said, renamed);
+    };
+    if (refused_with(0)) return std::nullopt;  // the file as it is says it too
+    std::size_t reads = 0, refuses = changes.size();
+    while (refuses - reads > 1) {
+        const std::size_t half = reads + (refuses - reads) / 2;
+        (refused_with(half) ? refuses : reads) = half;
     }
-    return std::nullopt;
+    const TextChange& change = changes[refuses - 1];
+    if (change.cells.empty()) return change.item;
+    // Of a row added whole, the value the refusal quotes or names, on its own line.
+    const TextValue* found = nullptr;
+    int best = 0;
+    for (const TextValue& cell : change.cells) {
+        const int fits = (refusal.find("'" + cell.value + "'") != std::string::npos ? 2 : 0) +
+                         (ascii_lower(refusal).find(cell.item.name) != std::string::npos ? 1 : 0);
+        // The row's own label says where the refusal is, and a value it also quotes says what.
+        if (fits > best || (fits == best && fits > 0)) {
+            found = &cell;
+            best = fits;
+        }
+    }
+    return found != nullptr ? found->item : change.item;
 }
 
 detail::DeferInstrumentCheck::DeferInstrumentCheck() : outer_(instrument_check_deferred) {
