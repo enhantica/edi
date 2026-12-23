@@ -6771,6 +6771,75 @@ static void read_scan_declaration(const Block& block, const std::string& where, 
     }
 }
 
+// The aliases and constraints of the analysis file `where`.
+static void read_relation_rows(const Block& block, const std::string& where, Project& project,
+                               const std::map<std::string, std::string>& legacy_names,
+                               const std::map<std::string, int>& experiment_versions) {
+    if (const Loop* aliases = block.loop_with("_alias.id")) {
+        for (const auto& row : aliases->rows) {
+            ParameterAlias alias;
+            alias.id = loop_cell(*aliases, row, "_alias.id", where);
+            const std::string name = detail::current_parameter_reference(
+                legacy_names, experiment_versions,
+                loop_cell(*aliases, row, "_alias.parameter_unique_name", where));
+            // An older file's position name is refused, never guessed.
+            refuse_older_parameter_name(project, name);
+            alias.parameter_unique_name = name;
+            project.aliases.push_back(alias);
+        }
+    }
+    if (const Loop* constraints = block.loop_with("_constraint.expression")) {
+        const bool has_id = constraints->column("_constraint.id") >= 0;
+        for (const auto& row : constraints->rows) {
+            ParameterConstraint constraint;
+            constraint.expression = detail::project_constraint_expression(
+                loop_cell(*constraints, row, "_constraint.expression", where),
+                [&](const std::string& name) {
+                    return detail::current_parameter_reference(legacy_names, experiment_versions, name);
+                });
+            // An omitted id is the text left of the '=', as diffraction-lib and crysta read it;
+            // crysta then checks the whole constraint (refresh_relations below).
+            std::string id;
+            if (has_id) {
+                id = loop_cell(*constraints, row, "_constraint.id", where);
+            } else {
+                const std::string& text = constraint.expression.value();
+                const std::size_t equals = text.find('=');
+                id = equals == std::string::npos ? std::string() : text.substr(0, equals);
+                id.erase(0, id.find_first_not_of(" \t"));
+                id.erase(id.find_last_not_of(" \t") + 1);
+                // crysta's reader refuses the same two rows with the same codes.
+                const auto refuse = [&where](const char* code, std::string message) {
+                    throw DomainValidationError({Diagnostic{code, Severity::Error,
+                                                            where,
+                                                            std::move(message), {}, "crysta"}});
+                };
+                if (id.empty()) {
+                    refuse("crysta.domain.constraint_syntax",
+                           "constraint '" + std::to_string(project.constraints.size() + 1) +
+                               "': a constraint is '<alias> = <expression>', and '" + text +
+                               "' names no alias left of an '='");
+                }
+                for (const auto& other : project.constraints) {
+                    if (other->id.value() == id) {
+                        std::string message = "parameter '";
+                        message.append(id).append("' is set by two constraints, '");
+                        message.append(other->expression.value()).append("' and '").append(text).append("'");
+                        refuse("crysta.domain.constraint_target", message);
+                    }
+                }
+            }
+            constraint.id = id;
+            if (constraints->column("_constraint.enabled") >= 0) {  // absent: every constraint applies
+                constraint.enabled = strict_bool(
+                    loop_cell(*constraints, row, "_constraint.enabled", where),
+                    "_constraint.enabled", where);
+            }
+            project.constraints.push_back(constraint);
+        }
+    }
+}
+
 // analysis/analysis.edi: the fit's settings, the relations and the last fit's result, onto a project whose structures
 // and experiments are read.
 static void read_analysis_file(Project& project, const fs::path& analysis_file, bool assistant_result,
@@ -6818,69 +6887,7 @@ static void read_analysis_file(Project& project, const fs::path& analysis_file, 
     }
     read_minimizer_settings(block, analysis_file.string(), project, warn);
     read_scan_declaration(block, analysis_file.string(), project, legacy_names, experiment_versions);
-    if (const Loop* aliases = block.loop_with("_alias.id")) {
-        for (const auto& row : aliases->rows) {
-            ParameterAlias alias;
-            alias.id = loop_cell(*aliases, row, "_alias.id", analysis_file.string());
-            const std::string name = detail::current_parameter_reference(
-                legacy_names, experiment_versions,
-                loop_cell(*aliases, row, "_alias.parameter_unique_name", analysis_file.string()));
-            // An older file's position name is refused, never guessed.
-            refuse_older_parameter_name(project, name);
-            alias.parameter_unique_name = name;
-            project.aliases.push_back(alias);
-        }
-    }
-    if (const Loop* constraints = block.loop_with("_constraint.expression")) {
-        const bool has_id = constraints->column("_constraint.id") >= 0;
-        for (const auto& row : constraints->rows) {
-            ParameterConstraint constraint;
-            constraint.expression = detail::project_constraint_expression(
-                loop_cell(*constraints, row, "_constraint.expression", analysis_file.string()),
-                [&](const std::string& name) {
-                    return detail::current_parameter_reference(legacy_names, experiment_versions, name);
-                });
-            // An omitted id is the text left of the '=', as diffraction-lib and crysta read it;
-            // crysta then checks the whole constraint (refresh_relations below).
-            std::string id;
-            if (has_id) {
-                id = loop_cell(*constraints, row, "_constraint.id", analysis_file.string());
-            } else {
-                const std::string& text = constraint.expression.value();
-                const std::size_t equals = text.find('=');
-                id = equals == std::string::npos ? std::string() : text.substr(0, equals);
-                id.erase(0, id.find_first_not_of(" \t"));
-                id.erase(id.find_last_not_of(" \t") + 1);
-                // crysta's reader refuses the same two rows with the same codes.
-                const auto refuse = [&analysis_file](const char* code, std::string message) {
-                    throw DomainValidationError({Diagnostic{code, Severity::Error,
-                                                            analysis_file.string(),
-                                                            std::move(message), {}, "crysta"}});
-                };
-                if (id.empty()) {
-                    refuse("crysta.domain.constraint_syntax",
-                           "constraint '" + std::to_string(project.constraints.size() + 1) +
-                               "': a constraint is '<alias> = <expression>', and '" + text +
-                               "' names no alias left of an '='");
-                }
-                for (const auto& other : project.constraints) {
-                    if (other->id.value() == id) {
-                        std::string message = "parameter '";
-                        message.append(id).append("' is set by two constraints, '");
-                        message.append(other->expression.value()).append("' and '").append(text).append("'");
-                        refuse("crysta.domain.constraint_target", message);
-                    }
-                }
-            }
-            constraint.id = id;
-            if (constraints->column("_constraint.enabled") >= 0) {  // absent: every constraint applies
-                constraint.enabled = strict_bool(
-                    loop_cell(*constraints, row, "_constraint.enabled", analysis_file.string()),
-                    "_constraint.enabled", analysis_file.string());
-            }
-            project.constraints.push_back(constraint);
-        }
-    }
+    read_relation_rows(block, analysis_file.string(), project, legacy_names, experiment_versions);
     // edi ADR-0081: independent without a scan fits each experiment alone; sequential needs one.
     if (project.fitting_mode == "sequential" &&
         !project.sequential_fit.declared()) {
