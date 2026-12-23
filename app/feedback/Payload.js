@@ -312,6 +312,11 @@ function attachmentProblem(files, bytes) {
     return "";
 }
 
+// Why a message this long cannot be sent, naming the limit, or "": the forms say so before sending, so none is cut.
+function textProblem(text) {
+    return text.length > maxTextCharacters ? "at most " + maxTextCharacters + " characters can be sent" : "";
+}
+
 // Why `files` (as the form holds them, each with its `size`) cannot be sent, naming the limit, or "".
 function filesProblem(files) {
     if (!Array.isArray(files) || files.length === 0)

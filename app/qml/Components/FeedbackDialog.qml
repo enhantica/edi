@@ -41,6 +41,8 @@ AppDialog {
     }
     // Why the files cannot be sent, naming the limit; Send waits until a file is removed.
     readonly property string attachmentError: Payload.filesProblem(sentFiles)
+    // Why the message cannot be sent, naming the limit; Send waits until it is shorter.
+    readonly property string textError: Payload.textProblem(textArea.text)
     // This run's log as the form opened, so the message does not change while it is shown.
     property string logSnapshot: ""
     property bool sending: false
@@ -341,6 +343,14 @@ AppDialog {
                         // the same. Two lines: a placeholder does not wrap, and the field is at most 48 units wide.
                         placeholderText: qsTr("Feedback, a question, a problem or an idea: tell us what it is about.\nFor a problem, what did you do, what happened, and what did you expect?")
                     }
+                    EaElements.Label {
+                        objectName: "feedback.text.error"
+                        visible: dialog.textError !== ""
+                        width: parent.width
+                        wrapMode: Text.WordWrap
+                        color: EaStyle.Colors.red
+                        text: qsTr("Not sent: %1. Shorten the message or attach it as a file.").arg(dialog.textError)
+                    }
                     // The log box, and Attach files at the right of the same row (owner, 2026-11-17).
                     Item {
                         width: parent.width
@@ -526,9 +536,9 @@ AppDialog {
                 objectName: "feedback.send"
                 fontIcon: "ed:send"
                 visible: !dialog.sent
-                enabled: dialog.endpoint !== "" && textArea.text.trim() !== "" && !dialog.sending && dialog.attachmentError === ""
+                enabled: dialog.endpoint !== "" && textArea.text.trim() !== "" && !dialog.sending && dialog.attachmentError === "" && dialog.textError === ""
                 text: qsTr("Send")
-                ToolTip.text: enabled ? "" : dialog.sending ? qsTr("Sending...") : dialog.endpoint === "" ? qsTr("No feedback address is set: add one in Preferences, Develop") : qsTr("Write your message first")
+                ToolTip.text: enabled ? "" : dialog.sending ? qsTr("Sending...") : dialog.endpoint === "" ? qsTr("No feedback address is set: add one in Preferences, Develop") : textArea.text.trim() === "" ? qsTr("Write your message first") : ""
                 onClicked: dialog.send()
             }
         }
