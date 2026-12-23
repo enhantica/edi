@@ -316,48 +316,53 @@ void add_category(FilterEntries& entries, const QList<FilterRow>& rows, const QS
     add_entry(entries, rows, category, title, presentation.icon);
 }
 
+// One block kind as a whole, then its categories in the order of the rows; a structure's mode categories come last.
+void add_kind_entries(FilterEntries& entries, const QList<FilterRow>& rows, const QString& kind) {
+    add_entry(entries, rows, QLatin1Char('@') + kind,
+              kind == QLatin1String("structure") ? ParameterFilterModel::tr("Structure")
+                                                 : ParameterFilterModel::tr("Experiment"),
+              kind == QLatin1String("structure") ? QStringLiteral("ed:structure") : QStringLiteral("ed:experiment"),
+              true);
+    QStringList seen;
+    for (const FilterRow& row : rows) {
+        if (row.kind != kind || seen.contains(row.category)) continue;
+        seen.append(row.category);
+        if (std::ranges::any_of(kModeCategoryOrder,
+                                [&](std::string_view id) { return row.category == QLatin1StringView(id.data(), static_cast<qsizetype>(id.size())); })) {
+            continue;
+        }
+        if (row.category == QLatin1String("atom_site") || row.category == QLatin1String("atom_site_aniso")) {
+            if (seen.contains(QStringLiteral("@atoms"))) continue;
+            seen.append(QStringLiteral("@atoms"));
+            add_atom_entries(entries, rows);
+            continue;
+        }
+        add_category(entries, rows, row.category);
+        if (row.category == QLatin1String("instrument_profile")) {
+            add_subset(entries, rows, row.category, QStringLiteral("@peakBroadening"),
+                       ParameterFilterModel::tr("Peak broadening"), QStringLiteral("arrows-alt-h"));
+            add_subset(entries, rows, row.category, QStringLiteral("@peakAsymmetry"),
+                       ParameterFilterModel::tr("Peak asymmetry"), QStringLiteral("balance-scale-left"));
+        } else if (row.category == QLatin1String("peak_profile")) {
+            add_subset(entries, rows, row.category, QStringLiteral("@peakMixing"),
+                       ParameterFilterModel::tr("Peak mixing"), QStringLiteral("shapes"));
+        }
+    }
+    if (kind == QLatin1String("structure")) {
+        for (const std::string_view id : kModeCategoryOrder) {
+            const QString key = QString::fromLatin1(id.data(), static_cast<qsizetype>(id.size()));
+            const auto presentation = category_presentation(key);
+            add_entry(entries, rows, key, presentation.title, presentation.icon);
+        }
+    }
+}
+
 // The categories of the selected datablocks' rows: all, then each block kind with its own.
 FilterEntries category_entries(const QList<FilterRow>& rows) {
     FilterEntries entries;
     add_entry(entries, rows, {}, ParameterFilterModel::tr("All categories"), {});
     for (const QString& kind : {QStringLiteral("structure"), QStringLiteral("experiment")}) {
-        add_entry(entries, rows, QLatin1Char('@') + kind,
-                  kind == QLatin1String("structure") ? ParameterFilterModel::tr("Structure")
-                                                     : ParameterFilterModel::tr("Experiment"),
-                  kind == QLatin1String("structure") ? QStringLiteral("ed:structure") : QStringLiteral("ed:experiment"),
-                  true);
-        QStringList seen;
-        for (const FilterRow& row : rows) {
-            if (row.kind != kind || seen.contains(row.category)) continue;
-            seen.append(row.category);
-            if (std::ranges::any_of(kModeCategoryOrder,
-                                    [&](std::string_view id) { return row.category == QLatin1StringView(id.data(), static_cast<qsizetype>(id.size())); })) {
-                continue;
-            }
-            if (row.category == QLatin1String("atom_site") || row.category == QLatin1String("atom_site_aniso")) {
-                if (seen.contains(QStringLiteral("@atoms"))) continue;
-                seen.append(QStringLiteral("@atoms"));
-                add_atom_entries(entries, rows);
-                continue;
-            }
-            add_category(entries, rows, row.category);
-            if (row.category == QLatin1String("instrument_profile")) {
-                add_subset(entries, rows, row.category, QStringLiteral("@peakBroadening"),
-                           ParameterFilterModel::tr("Peak broadening"), QStringLiteral("arrows-alt-h"));
-                add_subset(entries, rows, row.category, QStringLiteral("@peakAsymmetry"),
-                           ParameterFilterModel::tr("Peak asymmetry"), QStringLiteral("balance-scale-left"));
-            } else if (row.category == QLatin1String("peak_profile")) {
-                add_subset(entries, rows, row.category, QStringLiteral("@peakMixing"),
-                           ParameterFilterModel::tr("Peak mixing"), QStringLiteral("shapes"));
-            }
-        }
-        if (kind == QLatin1String("structure")) {
-            for (const std::string_view id : kModeCategoryOrder) {
-                const QString key = QString::fromLatin1(id.data(), static_cast<qsizetype>(id.size()));
-                const auto presentation = category_presentation(key);
-                add_entry(entries, rows, key, presentation.title, presentation.icon);
-            }
-        }
+        add_kind_entries(entries, rows, kind);
     }
     // Any additional block kind remains selectable when the parameter walk grows.
     for (const FilterRow& row : rows) {
