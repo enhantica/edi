@@ -6132,6 +6132,7 @@ BraggPdExperiment experiment_copy(const Project& project, const BraggPdExperimen
     copy.fit_n_data_points.reset();
     copy.fit_prof_wr_factor.reset();
     copy.fit_chi_square.reset();
+    copy.fit_exit_reason.clear();
     return copy;
 }
 
@@ -6153,6 +6154,7 @@ std::vector<BraggPdExperiment> experiment_copies(const Project& project, const s
         copy.fit_n_data_points.reset();
         copy.fit_prof_wr_factor.reset();
         copy.fit_chi_square.reset();
+        copy.fit_exit_reason.clear();
         copies.push_back(std::move(copy));
     }
     if (!datasets.empty()) {
@@ -6928,7 +6930,20 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             result.stopping_rule = text("_fit_result.stopping_rule");
             result.stopping_value = factor("_fit_result.stopping_value");
             result.last_shift_su = factor("_fit_result.last_shift_su");
-            result.fitted_here = !project.sequential_fit.declared();
+            result.scope = text("_fit_result.scope");
+            if (result.scope.empty()) {
+                // A record written before the item: the one place the project's settings say what was fitted, as in
+                // crysta's read. The next save writes it.
+                const std::string fitted_as = fit_kind(project);
+                result.scope = project.sequential_fit.declared()      ? (fitted_as == "parametric" ? "series" : "scan")
+                               : project.experiments.size() < 2       ? "single"
+                               : project.fitting_mode == "independent" ? "independent"
+                                                                       : "joint";
+            } else if (result.scope != "single" && result.scope != "joint" && result.scope != "independent" &&
+                       result.scope != "scan" && result.scope != "series") {
+                throw IoError("malformed _fit_result.scope '" + result.scope +
+                              "' (need single, joint, independent, scan or series): " + where);
+            }
             // A result cell: '.' or a column written before it existed is not recorded.
             const auto cell = [&where](const Loop& loop, const std::vector<std::string>& row,
                                        const std::string& tag) -> std::optional<double> {
@@ -6967,6 +6982,10 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                     bank->fit_prof_wr_expected = cell(*banks, row, "_fit_result_bank.prof_wr_expected");
                     bank->fit_prof_cr_factor = cell(*banks, row, "_fit_result_bank.prof_cr_factor");
                     bank->fit_prof_cwr_factor = cell(*banks, row, "_fit_result_bank.prof_cwr_factor");
+                    if (const int ended = banks->column("_fit_result_bank.exit_reason"); ended >= 0) {
+                        const std::string& reason = row[static_cast<std::size_t>(ended)];
+                        bank->fit_exit_reason = reason == "." ? std::string() : reason;
+                    }
                 }
             }
             // Each phase's R_Bragg and R_F, on the link of its experiment and structure.
@@ -8089,6 +8108,7 @@ void copy_fit_share(ExperimentBase& to, const ExperimentBase& from) noexcept {
     to.fit_prof_cr_factor = from.fit_prof_cr_factor;
     to.fit_prof_cwr_factor = from.fit_prof_cwr_factor;
     to.fit_chi_square = from.fit_chi_square;
+    to.fit_exit_reason = from.fit_exit_reason;
     to.admission = from.admission;  // the reflections that fit admitted
     for (const auto& link : to.linked_structures) {
         link->fit_bragg_r_factor.reset();
@@ -8107,6 +8127,7 @@ void copy_fit_share(ExperimentBase& to, const ExperimentBase& from) noexcept {
 void clear_fit_share(ExperimentBase& experiment) {
     experiment.fit_n_data_points.reset();
     experiment.admission.reset();
+    experiment.fit_exit_reason.clear();
     for (std::optional<double>* field :
          {&experiment.fit_prof_r_factor, &experiment.fit_prof_wr_factor, &experiment.fit_prof_wr_expected,
           &experiment.fit_prof_cr_factor, &experiment.fit_prof_cwr_factor, &experiment.fit_chi_square}) {
@@ -8386,15 +8407,16 @@ bool adopt_values(Project& project, const Project& saved) {
             const auto record = std::tie(experiment->fit_n_data_points, experiment->fit_prof_r_factor,
                                          experiment->fit_prof_wr_factor, experiment->fit_prof_wr_expected,
                                          experiment->fit_prof_cr_factor, experiment->fit_prof_cwr_factor,
-                                         experiment->fit_chi_square);
+                                         experiment->fit_chi_square, experiment->fit_exit_reason);
             const auto kept = std::tie(stored->fit_n_data_points, stored->fit_prof_r_factor,
                                        stored->fit_prof_wr_factor, stored->fit_prof_wr_expected,
                                        stored->fit_prof_cr_factor, stored->fit_prof_cwr_factor,
-                                       stored->fit_chi_square);
+                                       stored->fit_chi_square, stored->fit_exit_reason);
             if (record != kept) {
                 std::tie(experiment->fit_n_data_points, experiment->fit_prof_r_factor, experiment->fit_prof_wr_factor,
                          experiment->fit_prof_wr_expected, experiment->fit_prof_cr_factor,
-                         experiment->fit_prof_cwr_factor, experiment->fit_chi_square) = kept;
+                         experiment->fit_prof_cwr_factor, experiment->fit_chi_square,
+                         experiment->fit_exit_reason) = kept;
                 changed = true;
             }
             const std::size_t links = std::min(experiment->linked_structures.size(), stored->linked_structures.size());
@@ -8471,6 +8493,7 @@ void calculation_fields(Project& project, const Project& other, Visit&& visit) {
         visit(experiment.fit_prof_cr_factor, same.fit_prof_cr_factor);
         visit(experiment.fit_prof_cwr_factor, same.fit_prof_cwr_factor);
         visit(experiment.fit_chi_square, same.fit_chi_square);
+        visit(experiment.fit_exit_reason, same.fit_exit_reason);
         for (std::size_t l = 0; l < experiment.linked_structures.size() && l < same.linked_structures.size(); ++l) {
             auto& link = *experiment.linked_structures[l];
             const auto& held = *same.linked_structures[l];

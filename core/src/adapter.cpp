@@ -9135,6 +9135,7 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
         built.fit_prof_cr_factor = e.fit_prof_cr_factor;
         built.fit_prof_cwr_factor = e.fit_prof_cwr_factor;
         built.fit_chi_square = e.fit_chi_square;
+        built.fit_exit_reason = e.fit_exit_reason;
         // Each phase's share; the links crossed in order (convert_experiment).
         for (std::size_t index = 0; index < built.linked_structures.size() && index < e.linked_structures.size();
              ++index) {
@@ -9204,7 +9205,7 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
         to.stopping_rule = from.stopping_rule;
         to.stopping_value = from.stopping_value;
         to.last_shift_su = from.last_shift_su;
-        to.fitted_here = from.fitted_here;
+        to.scope = from.scope;
         // A scan's per-file pairs are held with no result, so they cross whether or not one is held.
         std::vector<crysta::FitParameterCorrelation> rows;
         rows.reserve(from.correlations.size());
@@ -9391,6 +9392,7 @@ void refresh_agreement_records(Project& project) {
                 item->fit_prof_cr_factor = bank.fit_prof_cr_factor.get();
                 item->fit_prof_cwr_factor = bank.fit_prof_cwr_factor.get();
                 item->fit_chi_square = bank.fit_chi_square.get();
+                item->fit_exit_reason = bank.fit_exit_reason.get();
                 auto link = item->linked_structures.begin();
                 for (const crysta::LinkedStructure& phase : bank.linked_structures) {
                     if (link == item->linked_structures.end()) {
@@ -15153,6 +15155,7 @@ void record_scan_result(FitResultRecord& record, const crysta::FitResultBase& fi
     take_outcome(ended, fit);
     record.result_kind = "deterministic";
     record_outcome(record, ended);
+    record.scope = fit.series ? "series" : "scan";
     if (!fit.series) return;
     const std::size_t points = fit.series->n_observed;
     const std::size_t free = fit.series->n_free;
@@ -15234,7 +15237,7 @@ void record_fit_result(Project& project, FitResultBase& outcome, std::size_t con
         record.background_function = *background;
     }
     record.descent = outcome.descent;  // review-1 F3: the descent that produced it
-    record.fitted_here = true;
+    record.scope = project.experiments.size() > 1 ? "joint" : "single";
     project.shown_dataset = project.shown_not_physical = false;  // the values are this fit's now
     const std::size_t pooled = quality.pooled.n_points;
     record.prof_r_factor = factor_over(pooled, quality.pooled.rp);
@@ -15302,17 +15305,18 @@ bool links_structure(const ExperimentBase& experiment, const LinkedStructure& li
 bool fit_not_physical(const Project& project, const ExperimentBase& experiment) {
     if (project.shown_dataset || project.shown_not_physical) return project.shown_not_physical;
     const FitResultRecord& record = project.fit_result;
-    if (record.exit_reason != "not_physical" || !record.fitted_here) return false;
-    if (project.fitting_mode != "independent" || project.experiments.size() < 2) return true;
-    // Each experiment fitted alone: the message names every one and how it ended.
-    return ("; " + record.message).find("; " + experiment.name.value() + ": not_physical") != std::string::npos ||
-           record.message.find("(" + experiment.name.value() + ")") != std::string::npos;
+    if (record.exit_reason != "not_physical" || !record.of_own_values()) return false;
+    // Each experiment fitted alone has an outcome of its own; one fit of them all, or a record without them, is every
+    // experiment's.
+    const bool alone = std::any_of(project.experiments.begin(), project.experiments.end(),
+                                   [](const auto& each) { return !each->fit_exit_reason.empty(); });
+    return !alone || experiment.fit_exit_reason == "not_physical";
 }
 
 bool take_saved_outcome(const Project& project, FitResultBase& outcome) {
     const FitResultRecord& record = project.fit_result;
     if (record.exit_reason != "not_physical" || outcome.status == FitStatus::NOT_PHYSICAL || outcome.scan_outcome ||
-        !outcome.values_of.empty() || !record.fitted_here)
+        !outcome.values_of.empty() || !record.of_own_values())
         return false;
     FitResultRecord before;
     record_outcome(before, outcome);
@@ -16435,12 +16439,8 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // Where the termination cell sits in a row: by the header, since derived columns may follow the conditions.
         auto termination_at = std::make_shared<std::optional<std::size_t>>();
         const crysta::FileResultCallback engine_file_result =
-            [file_history, last_file_history, completed_files, scan, &on_file_complete, &cproject, &pattern_files,
-             termination_at](const std::vector<std::string>& row, const crysta::FitResultBase& file_result) {
+            [file_history, last_file_history, completed_files, scan, &on_file_complete, &cproject, termination_at](const std::vector<std::string>& row, const crysta::FitResultBase& file_result) {
                 ++*completed_files;
-                if (pattern_files && !row.empty())
-                    pattern_files->ended(scan_file_name(row[0]),
-                                         file_result.reason == crysta::TerminationReason::NOT_PHYSICAL);
                 std::swap(*last_file_history, *file_history);
                 file_history->clear();
                 std::optional<ScanFileRecord> record = scan_record_from_cells(row);
@@ -16470,6 +16470,14 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                     on_file_complete(*record);
                 }
             };
+        // Each dataset this run finished, one that has only a note included: its files follow how it ended.
+        crysta::PointEndCallback engine_point_end;
+        if (pattern_files) {
+            engine_point_end = [&pattern_files](const std::string& point, const crysta::FitResultBase* ended) {
+                pattern_files->ended(scan_file_name(point),
+                                     ended != nullptr && ended->reason == crysta::TerminationReason::NOT_PHYSICAL);
+            };
+        }
         crysta::FileFittedCallback engine_file_fitted;
         if (on_file_fitted || pattern_files) {
             engine_file_fitted = [this, &on_file_fitted, &pattern_files, parametric](
@@ -16529,7 +16537,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         } return_starts{*this, cproject};
         const crysta::FitResultBase result = crysta::fit_project(
             cproject, engine_callback, should_cancel, crysta::FileCompleteCallback{}, engine_file_fitted,
-            engine_file_result);
+            engine_file_result, engine_point_end);
         const double elapsed_ms = std::chrono::duration<double, std::milli>(
                                       std::chrono::steady_clock::now() - fit_start)
                                       .count();

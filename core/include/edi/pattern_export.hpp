@@ -150,10 +150,12 @@ class FittedPatternFiles {
    private:
     void write(const std::string& name, const std::string& text);
     void remove(const std::string& name);
+    std::vector<std::string> names_of_unlisted(const std::string& dataset) const;
     std::string root_;
     std::vector<PatternSource> patterns_;  // the dataset's being saved, until its row is written
     std::vector<std::string> axes_;
     std::vector<std::string> experiments_;
+    std::vector<std::string> experiment_names_;  // those the file names carry: none for a scan of one experiment
     std::vector<std::vector<std::string>> names_;
     std::unordered_map<std::string, std::size_t> places_;
     std::set<std::string> written_;

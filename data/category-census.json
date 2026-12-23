@@ -3725,6 +3725,13 @@
           "items": [
             "last_shift_su"
           ]
+        },
+        {
+          "member": "FitResultRecord::scope",
+          "type": "std::string",
+          "items": [
+            "scope"
+          ]
         }
       ],
       "owner": "FitResultRecord"
@@ -3780,6 +3787,13 @@
           "type": "std::optional<double>",
           "items": [
             "chi_square"
+          ]
+        },
+        {
+          "member": "ExperimentBase::fit_exit_reason",
+          "type": "std::string",
+          "items": [
+            "exit_reason"
           ]
         }
       ],
@@ -7927,6 +7941,11 @@
       "category": "_fit_result_bank"
     },
     {
+      "member": "ExperimentBase::fit_exit_reason",
+      "type": "std::string",
+      "category": "_fit_result_bank"
+    },
+    {
       "member": "ExperimentBase::data",
       "type": "std::optional<PdDataBase>",
       "holds": [
@@ -8926,9 +8945,9 @@
       "not_storage": "a scan's results by file, shared, not saved (ADR-0034)"
     },
     {
-      "member": "FitResultRecord::fitted_here",
-      "type": "bool",
-      "not_storage": "whether the record is of the values the project holds"
+      "member": "FitResultRecord::scope",
+      "type": "std::string",
+      "category": "_fit_result"
     },
     {
       "member": "FitResultRecord::table_row",

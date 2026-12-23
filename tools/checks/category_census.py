@@ -192,7 +192,6 @@ NOT_STORAGE = {
     'ExperimentBase::carried_calculation': 'whether its file held calculated results',
     'PdDataBase::negative_roughness': 'whether its curve is no pattern of a real surface',
     'PdDataBase::warnings': 'what the calculation warned of, so a save repeats none',
-    'FitResultRecord::fitted_here': 'whether the record is of the values the project holds',
     'Project::shown_dataset': 'whether the values shown are a fitted scan dataset',
     'Project::shown_not_physical': 'how the fit of the shown scan dataset ended',
     'ExperimentBase::description_chosen': 'whether the user may choose its description (ADR-0054)',

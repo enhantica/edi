@@ -61,8 +61,9 @@ join three places to know what a number is.
    or calculated again. A fit writes files only for the datasets it fits: those fitted before, by an earlier run, get
    theirs from Save data. Each file is written whole under a temporary name and then put in place, so a stopped write
    never leaves part of one. Files are replaced. A dataset's files are written once its row says how its fit ended. They
-   are deleted when the dataset is fitted again and either the fit ends not physical or the dataset cannot be fitted, as
-   the older files would pass for the new fit's. A file that cannot be made or written does not stop the fit; the fit
+   are deleted when the run is done with the dataset and its fit ended not physical or it could not be fitted, one with
+   only a note or with a file missing included, as the older files would pass for the new fit's. A dataset the run did
+   not reach, or whose row it kept, keeps its files. A file that cannot be made or written does not stop the fit; the fit
    says why. Only a sequential fit writes them. A parametric fit (Joint over a scan) writes none: its points are solved
    together and published as one set at its end, so there is no per-file result to save as it goes, and after it the
    user saves the patterns with Save data as CSV, All datasets; the setting's tooltip says so (decision of 2026-12-18).
