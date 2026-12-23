@@ -380,6 +380,26 @@ void set_polarization(BraggPdExperiment& experiment, const std::string& prefix, 
     }
 }
 
+void check_absorption_and_wavelength(BraggPdExperiment& experiment, const std::string& prefix, bool tof,
+                                      bool xray) {
+    const auto& instrument = experiment.instrument;
+    const auto absorption = experiment.absorption.type.value_or("none");
+    if (absorption != "none" && absorption != (tof ? "cylinder" : "cylinder-hewat")) {
+        unsupported(prefix + "absorption model " + absorption);
+    }
+    if (!tof) {
+        const double first = value(instrument.setup_wavelength);
+        const double second = value(instrument.setup_wavelength_2);
+        const double ratio = value(instrument.setup_wavelength_2_to_1_ratio);
+        if (const char* problem = detail::fullprof_wavelength_export_problem(first, second, ratio)) {
+            unsupported(prefix + problem);
+        }
+        if (!xray && detail::fullprof_doublet(first, second, ratio)) {
+            unsupported(prefix + "a neutron pattern has one wavelength");
+        }
+    }
+}
+
 Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
     const auto prefix = experiment.name.value() + ": ";
     check_instrument_readable(experiment, experiment.name.value());
@@ -420,21 +440,7 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
 
     const auto& instrument = experiment.instrument;
     set_polarization(experiment, prefix, xray, bank);
-    const auto absorption = experiment.absorption.type.value_or("none");
-    if (absorption != "none" && absorption != (tof ? "cylinder" : "cylinder-hewat")) {
-        unsupported(prefix + "absorption model " + absorption);
-    }
-    if (!tof) {
-        const double first = value(instrument.setup_wavelength);
-        const double second = value(instrument.setup_wavelength_2);
-        const double ratio = value(instrument.setup_wavelength_2_to_1_ratio);
-        if (const char* problem = detail::fullprof_wavelength_export_problem(first, second, ratio)) {
-            unsupported(prefix + problem);
-        }
-        if (!xray && detail::fullprof_doublet(first, second, ratio)) {
-            unsupported(prefix + "a neutron pattern has one wavelength");
-        }
-    }
+    check_absorption_and_wavelength(experiment, prefix, tof, xray);
     const auto& profile = experiment.peak;
     const bool table = profile.resolution_kind == "table";
     const bool g2 = profile.gauss_law == "two_theta", l2 = profile.lorentz_law == "two_theta";
