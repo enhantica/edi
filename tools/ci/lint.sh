@@ -55,10 +55,9 @@ if [ "${1:-all}" != style ]; then
     if ! PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pixi run --skip-deps python -m pytest --noconftest \
         -o addopts= tests/fixtures/ci/check_cadence.py tests/fixtures/ci/check_workflow_conditions.py \
         tests/fixtures/ci/check_required_steps.py tests/fixtures/ci/check_outcomes.py tests/fixtures/ci/check_system_split.py \
-        tests/fixtures/ci/check_caches.py tests/fixtures/ci/check_crysta_known_reds.py \
+        tests/fixtures/ci/check_caches.py \
         tests/fixtures/ci/check_job_rules.py tests/fixtures/ci/check_portable_compile.py \
-        tests/fixtures/ci/check_crysta_pin_existing.py tests/fixtures/ci/check_crysta_parts.py \
-        tests/fixtures/ci/check_cpp_portability.py -q; then
+        tests/fixtures/ci/check_cpp_portability.py tests/fixtures/ci/check_crysta_archives.py -q; then
         status=1
         failed+=(ci-cadence)
     fi
@@ -77,10 +76,8 @@ if [ "${1:-all}" != style ]; then
     # Every workflow signs in to the one GitHub App with the repository secret CRYSTA_READ_KEY and asks for a
     # token of the one repository and right it needs. No branch may bring back another name for that key, nor
     # the old environment, nor spell the source repository's address (ADR-0148).
-    # One required step's name still does; it leaves with crysta-pin.yml.
     if grep -rnE 'ENHANTICA_APP_KEY|CRYSTA_SOURCE_KEY|EDI_APP_KEY|environment: crysta-sdk|crysta-sdk'"'"' \}\}' .github \
-        || grep -rnE 'enhantica/crysta\b|repositories: crysta$' .github tools/ci --exclude=lint.sh \
-            | grep -v 'Refuse a commit enhantica/crysta does not have'; then
+        || grep -rnE 'enhantica/crysta\b|repositories: crysta$' .github tools/ci --exclude=lint.sh; then
         echo "lint: sign in with CRYSTA_READ_KEY and read crysta by vars.CRYSTA_SOURCE in the environment crysta-source (ADR-0148)" >&2
         status=1
         failed+=(app-key-name)

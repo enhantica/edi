@@ -22,9 +22,8 @@ requires-pixi = "==0.76.2"
 
 [activation.env]
 PYTHONUTF8 = "1"
-# The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
-# (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
-# moves it.
+# The crysta commit edi builds against. The public crysta repository publishes that commit's archives
+# (ADR-0148) and every job and product uses them. `pixi run crysta-sdk-pin <sha>` moves it.
 CRYSTA_COMMIT = "16e9896b1e850bd9f9a563b398b3eefed8e141de"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
@@ -337,7 +336,6 @@ wasm-toolchain = { cmd = ["bash", "tools/ci/wasm-toolchain.sh"] }
 # crysta compiled for the browser or with ThreadSanitizer, packed for wasm-build and tsan-worker (ADR-0147):
 # `CRYSTA_SRC=<crysta checkout> pixi run -e app crysta-compile wasm32`.
 crysta-compile = { cmd = ["bash", "tools/ci/crysta-compile.sh"] }
-crysta-browser-observers = { cmd = ["bash", "tools/ci/crysta-browser-observers.sh"] }
 wasm-build = { cmd = ["bash", "tools/ci/wasm-build.sh"], depends-on = [{ task = "crysta-sdk", environment = "default" }, { task = "wasm-toolchain", environment = "app" }] }
 # Every app gate, for verify-quick / verify-full, which reach it through `app-verify` in the default
 # environment (so the default environment stays Qt-free).

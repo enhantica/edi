@@ -163,14 +163,13 @@ def native_handoff(spec: dict, platform: str) -> list[str]:
 
 # What compiles or tests crysta, by the text that starts it.
 CRYSTA_PRODUCERS = re.compile(
-    r'workflows/crysta(?:-sdk)?\.yml|crysta-compile(?!\.sh"? --key)|crysta-browser-observers'
-    r'|crysta_tasks\.py|pack-sdk\.sh|web_(?:parallel|simd)/build\.py'
+    r'workflows/(?:crysta(?:-sdk|-pin)?|isodistort)\.yml|crysta-compile(?!\.sh"? --key)'
+    r'|pack-sdk\.sh|\bsdk-pack\b|web_(?:parallel|simd)/build\.py'
 )
-CRYSTA_WORKFLOWS = {'crysta-pin.yml', 'crysta-sdk.yml', 'crysta.yml', 'isodistort.yml'}
 
 
 def crysta_path_problems(workflows: dict[str, dict]) -> list[str]:
-    """Only crysta-pin.yml reaches what builds or tests crysta (ADR-0147)."""
+    """No workflow builds or tests crysta; a job that takes an archive starts after its fetch."""
     found = []
     for script in sorted((ROOT / 'tools/ci').glob('*.sh')):
         lines = script.read_text(encoding='utf-8').splitlines()
@@ -178,92 +177,24 @@ def crysta_path_problems(workflows: dict[str, dict]) -> list[str]:
         if not script.name.startswith('crysta-') and (match := CRYSTA_PRODUCERS.search(code)):
             found.append(f'{script.name}: {match[0]} builds or tests crysta')
     for filename, workflow in sorted(workflows.items()):
+        jobs = workflow.get('jobs') or {}
         called = {'uses': [], 'run': []}
-        for job in (workflow.get('jobs') or {}).values():
+        for job in jobs.values():
             for node in [job, *(job.get('steps') or [])]:
                 for key in called:
                     called[key] += str(node.get(key) or '').splitlines()
         code = [line for line in called['run'] if not line.lstrip().startswith('#')]
-        text = '\n'.join([*called['uses'], *code])
-        if filename not in CRYSTA_WORKFLOWS and (match := CRYSTA_PRODUCERS.search(text)):
-            found.append(f'{filename}: {match[0]} builds or tests crysta; only crysta-pin.yml may')
-        if filename != 'crysta-pin.yml':
-            found += [
-                f'{filename}: only crysta-pin.yml may call {name}'
-                for name in sorted(CRYSTA_WORKFLOWS - {'crysta-pin.yml'})
-                if f'workflows/{name}' in text and filename in CRYSTA_WORKFLOWS
-            ]
-        jobs = workflow.get('jobs') or {}
+        if match := CRYSTA_PRODUCERS.search('\n'.join([*called['uses'], *code])):
+            found.append(
+                f'{filename}: {match[0]} builds or tests crysta, which its own repository does'
+            )
         for key, job in jobs.items():
-            takes = any('actions/crysta-sdk' in s.get('uses', '') for s in job.get('steps') or [])
-            if filename in CRYSTA_WORKFLOWS or not takes:
+            if not any('actions/crysta-sdk' in s.get('uses', '') for s in job.get('steps') or []):
                 continue
             if 'crysta-archives.yml' not in jobs.get('crysta-sdk', {}).get('uses', ''):
                 found.append(f'{filename}: {key} takes a crysta archive the run never fetched')
             elif 'crysta-sdk' not in before(jobs, key):
                 found.append(f'{filename}: {key} must start after crysta-sdk')
-    return found
-
-
-def sparse_holds(patterns: list[str], path: str) -> bool:
-    """Whether a non-cone sparse checkout holds `path`: the last pattern over it wins."""
-    held = False
-    parts = path.split('/')
-    for raw in patterns:
-        pattern = raw.strip()
-        if not pattern or pattern.startswith('#'):
-            continue
-        keep = not pattern.startswith('!')
-        pattern = pattern.lstrip('!')
-        folder = pattern.endswith('/')
-        anchored = '/' in pattern.strip('/')
-        body = re.escape(pattern.strip('/')).replace(r'\*', '[^/]*')
-        for depth in range(1, len(parts) + 1):
-            if folder and depth == len(parts):
-                break
-            candidate = '/'.join(parts[:depth])
-            if re.fullmatch(
-                body, candidate if (anchored or pattern.startswith('/')) else parts[depth - 1]
-            ):
-                held = keep
-                break
-    return held
-
-
-def checkout_holds(job: dict, path: str) -> bool:
-    """Whether the job's own checkout holds `path`, as actions/checkout reads its sparse inputs."""
-    for step in job.get('steps') or []:
-        if not str(step.get('uses', '')).startswith('actions/checkout@') or (
-            step.get('with') or {}
-        ).get('path'):
-            continue
-        given = (step.get('with') or {}).get('sparse-checkout')
-        if not given:
-            return True
-        patterns = str(given).splitlines()
-        if str((step.get('with') or {}).get('sparse-checkout-cone-mode', True)).lower() != 'false':
-            return '/' not in path or any(
-                path.startswith(p.strip().strip('/') + '/') for p in patterns if p.strip()
-            )
-        return sparse_holds(patterns, path)
-    return False
-
-
-def recipe_input_problems(workflows: dict[str, dict]) -> list[str]:
-    """A job that computes the archive recipe checks out every file the recipe reads."""
-    from crysta_archives import INPUTS  # noqa: PLC0415
-
-    found = []
-    for filename, workflow in sorted(workflows.items()):
-        for key, job in (workflow.get('jobs') or {}).items():
-            text = '\n'.join(str(s.get('run') or '') for s in job.get('steps') or [])
-            if 'crysta_archives.py' not in text and 'crysta_pin.py' not in text:
-                continue
-            found += [
-                f'{filename}: {key} computes the archive recipe without {name} in its checkout'
-                for name in INPUTS
-                if not checkout_holds(job, name)
-            ]
     return found
 
 
@@ -557,25 +488,17 @@ def runner_timeouts(filename: str, workflow: dict) -> list[str]:
         if 'runs-on' not in job:
             continue
         timeout = job.get('timeout-minutes')
-        limits = {f'{filename}/{key}': timeout}
-        if (filename, key) == ('crysta-sdk.yml', 'build') and isinstance(timeout, str):
-            # The SDK build chooses a constant by platform; the final default is Linux.
-            matrix = r"\$\{\{ (?:matrix\.platform == '[a-z0-9-]+' && \d+ \|\| )+\d+ }}"
-            if re.fullmatch(matrix, timeout):
-                arms = re.findall(r"== '([a-z0-9-]+)' && (\d+)", timeout)
-                arms.append(('linux-64', re.findall(r'\d+', timeout)[-1]))
-                limits = {f'{filename}/{key} · {name}': int(limit) for name, limit in arms}
-        for name, limit in limits.items():
-            if type(limit) is not int or not 0 < limit < 360:
-                found.append(
-                    f'{filename}: {key} needs an explicit timeout below the hosted runner limit'
-                )
-            elif (cap := job_cap(name, table)) is None:
-                found.append(f'{name} has no measured duration in {DURATIONS.name}')
-            elif limit > cap:
-                found.append(
-                    f'{name} may run {limit} minutes, over the {cap} allowed by {DURATIONS.name}'
-                )
+        name = f'{filename}/{key}'
+        if type(timeout) is not int or not 0 < timeout < 360:
+            found.append(
+                f'{filename}: {key} needs an explicit timeout below the hosted runner limit'
+            )
+        elif (cap := job_cap(name, table)) is None:
+            found.append(f'{name} has no measured duration in {DURATIONS.name}')
+        elif timeout > cap:
+            found.append(
+                f'{name} may run {timeout} minutes, over the {cap} allowed by {DURATIONS.name}'
+            )
     return found
 
 
@@ -859,106 +782,6 @@ def check_required(base: Path) -> int:
     return 1 if found else 0
 
 
-def crysta_python_cache_shape(jobs: dict) -> list[str]:
-    """The Linux suite gets the producer's checked objects before installing its environment."""
-    producer = jobs.get('python-full-cache', {})
-    shards = jobs['python-full']
-    produced = {step.get('name'): step for step in producer.get('steps', [])}
-    consumed = {step.get('name'): step for step in shards.get('steps', [])}
-    dependency = 'python-full-cache' in needs(
-        shards
-    ) and "needs.python-full-cache.result == 'success'" in shards.get('if', '')
-    transport = consumed.get("Download this run's prepared Python compiler cache", {})
-    install = "Install crysta's environments"
-    found = []
-    if (
-        not dependency
-        or producer.get('runs-on') != shards.get('runs-on')
-        or producer.get('env') != shards.get('env')
-        or producer.get('strategy')
-    ):
-        found.append(
-            'Crysta Linux Python shards must depend on one producer on their own toolchain'
-        )
-    if (
-        producer.get('outputs', {}).get('artifact') != '${{ steps.cache-artifact.outputs.name }}'
-        or transport.get('uses') != 'actions/download-artifact@v4'
-        or transport.get('with', {}).get('name')
-        != '${{ needs.python-full-cache.outputs.artifact }}'
-        or install not in consumed
-        or list(consumed).index(transport['name']) >= list(consumed).index(install)
-    ):
-        found.append('Crysta Linux Python shards must restore the exact cache before installation')
-    restore = produced.get('Restore the prepared Python compiler cache', {}).get('with', {})
-    save = produced.get('Save the exact prepared cache for later runs', {}).get('with', {})
-    artifact = produced.get('Keep the prepared compiler objects for the shards', {})
-    stored = artifact.get('with', {})
-    key = restore.get('key')
-    if not key or key != save.get('key'):
-        found.append('Crysta Linux Python must restore and save the same exact cache key')
-    if (
-        artifact.get('uses') != './.github/actions/store'
-        or stored.get('artifact') != '${{ steps.cache-artifact.outputs.name }}'
-        or not stored.get('ccache')
-        or stored.get('path') != transport.get('with', {}).get('path')
-    ):
-        found.append('Crysta Linux Python must hand on only the checked exact-key compiler cache')
-    timeout = shards.get('timeout-minutes')
-    if type(timeout) is not int or not 0 < timeout <= 60:
-        found.append('Crysta Linux Python shards must finish within an hour including setup')
-    suite = consumed.get('Hidden numerical suite with coverage (Python tiers)', {})
-    if (
-        '--dependencies-only'
-        not in produced.get('Prepare the numerical suite dependencies once', {}).get('run', '')
-        or type(suite.get('timeout-minutes')) is not int
-        or not 0 < suite['timeout-minutes'] < timeout
-        or 'cpp-ci suite-coverage' not in suite.get('run', '')
-    ):
-        found.append('Crysta Linux Python needs shared preparation and a bounded coverage step')
-    return found
-
-
-def crysta_full_shape(workflow: dict, table: dict) -> list[str]:
-    """The full Crysta cohorts read their own matrices and select runtime shards."""
-    found = []
-    counts = table['crysta_python_full']
-    groups = {platform: set(parts) for platform, parts in counts.items()}
-    if groups != {'Linux': {'others', 'nightly'}, 'macOS': {'others'}} or any(
-        type(n) is not int or n < 1 for parts in counts.values() for n in parts.values()
-    ):
-        found.append('the Crysta Python shard table needs both Linux groups and one for macOS')
-    python_jobs = (
-        (
-            'python-full',
-            'python full · Linux · ${{ matrix.group }} ${{ matrix.shard }}',
-            'python_full',
-        ),
-        (
-            'full-macos',
-            "full · macOS · ${{ matrix.check || format('{0} {1}', matrix.group, matrix.shard) }}",
-            'macos_full',
-        ),
-    )
-    jobs = workflow['jobs']
-    for key, title, output in python_jobs:
-        job = jobs[key]
-        matrix = job['strategy']['matrix']
-        if (
-            job['name'] != title
-            or matrix.get('include') != f'${{{{ fromJSON(needs.plan.outputs.{output}) }}}}'
-        ):
-            found.append(f'{key} must name each shard and use its matrix from {output}')
-        suites = [step for step in job['steps'] if 'crysta_tasks.py' in step.get('run', '')]
-        if (
-            len(suites) != 1
-            or (job.get('env', {}) | suites[0].get('env', {})).get('CRYSTA_PYTEST_SHARD')
-            != '${{ matrix.shard }}'
-        ):
-            found.append(f'{key} must pass its shard to Crysta pytest')
-    found += crysta_python_cache_shape(jobs)
-    return found
-
-
 def cadence_problems(workflow: dict, schedule: dict) -> list[str]:
     """The fast gate proves the selected Linux work. Full jobs depend on the cadence plan."""
     jobs = workflow['jobs']
@@ -983,8 +806,6 @@ def cadence_problems(workflow: dict, schedule: dict) -> list[str]:
     steps = schedule.get('jobs', {}).get('dispatch', {}).get('steps', [])
     if not any('--ref dev -f scheduled=true' in step.get('run', '') for step in steps):
         found.append('the schedule must dispatch the full workflow on dev')
-    if not any('crysta-pin.yml' in step.get('run', '') for step in steps):
-        found.append('the weekly schedule must dispatch crysta-pin.yml on dev')
     return found
 
 
@@ -1007,9 +828,6 @@ def main(argv: list[str]) -> int:
         found += runner_problems(publisher.name, workflow)
         found += runner_timeouts(publisher.name, workflow)
     found += crysta_path_problems(read_workflows(WORKFLOWS))
-    found += recipe_input_problems(read_workflows(WORKFLOWS))
-    crysta = ROOT / '.github/workflows/crysta.yml'
-    found += crysta_full_shape(yaml.safe_load(crysta.read_text(encoding='utf-8')), table)
     tasks = tomllib.loads((ROOT / 'pixi.toml').read_text(encoding='utf-8'))['tasks']
     task = tasks.get('group-app')
     command = task.get('cmd') if isinstance(task, dict) else None

@@ -4,7 +4,6 @@
     ".github/actions",
     ".github/workflows/ci.yml",
     ".github/workflows/crysta-archives.yml",
-    ".github/workflows/crysta-sdk.yml",
     ".qmllint.ini",
     "CMakeLists.txt",
     "app",

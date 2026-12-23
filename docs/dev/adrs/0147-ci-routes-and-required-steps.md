@@ -141,29 +141,16 @@ saved its own 0.5 GB Linux cache, which pushed out the macOS and Windows caches 
 
 ### crysta is built and tested once per commit
 
-`.github/workflows/crysta-pin.yml` is the only workflow that compiles or tests crysta. It runs for a pull request
-and for a push to `dev`, and by hand for any crysta commit.
-
-- It builds the pinned commit for Linux, macOS, Windows, the browser and ThreadSanitizer, and runs crysta's whole
-  suite. A pull request into `dev` builds and tests Linux, the browser and ThreadSanitizer; every other run takes all
-  platforms.
-- A commit that passed is not run again. Its qualification is stored for 90 days, and a later run names the run
-  that made it. The commit is built and tested again when an archive is gone or the way it is built changed, so the
-  results always belong to the archives edi uses. One run a week repeats the whole set.
-- Every other workflow takes the archives (`.github/workflows/crysta-archives.yml`) and waits while they are being
-  made. `tools/ci/ci_shape.py` refuses a workflow that starts a crysta build or test elsewhere.
-- A commit is qualified only when every collected test has an outcome (`tools/ci/qualification.py` in crysta).
-- Some crysta tests need a processor with AVX-512, which hosted machines have only sometimes. They carry the mark
-  `avx512` and may skip elsewhere. A separate job tries up to six machines for one that has it. If none has, the
-  qualification says that these tests are not covered.
+The public crysta repository does this now ([ADR-0148](0148-crysta-built-in-its-own-public-repository.md)). Every edi workflow takes the
+commit's release through `.github/workflows/crysta-archives.yml`, and `tools/ci/ci_shape.py` refuses a workflow that
+builds or tests crysta.
 
 ## Consequences
 
 A renamed job fails in the pull request that renames it, and nowhere else. A wanted change to a required step
 costs one small extra pull request.
 
-A pull request that does not move the pin spends no time on crysta. A changed recipe or an expired archive costs one
-full crysta run.
+No edi run spends time on crysta.
 
 ## Alternatives considered
 

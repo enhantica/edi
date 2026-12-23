@@ -5,8 +5,8 @@
 #   pixi run -e app wasm-build                 # the multithread build and zip
 #   pixi run -e app wasm-build multithread     # the build without packing
 #
-# crysta comes compiled for wasm, as the pinned commit's `wasm32` archive (ADR-0147): in CI from the crysta-pin
-# run, at a desk from `pixi run -e app crysta-compile wasm32`. Nothing here compiles it.
+# crysta comes compiled for wasm, as the pinned commit's `wasm32` archive, from its public release
+# (ADR-0148) or, at a desk, `pixi run -e app crysta-compile wasm32`. Nothing here compiles it.
 #
 # Trees: build/wasm/<kit>/{crysta-prefix,app}. The app configures incrementally per kit.
 set -euo pipefail
@@ -60,6 +60,7 @@ build_kit() {
   mkdir -p "$out"
   out="$(cd "$out" && pwd -P)"
 
+  [ -n "${CI:-}" ] || python "$ROOT/tools/ci/crysta_archives.py" desk wasm32 >&2
   crysta="$(python "$ROOT/tools/ci/crysta_sdk.py" fetch --platform wasm32 --key "$KEY")"
   echo "${crysta%%$'\n'*}"  # the archive's provenance line, then its folder
   if [ "$(cat "$out/crysta-prefix/.edi-wasm-key" 2>/dev/null)" != "crysta $SHA $KEY" ]; then

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Move or check the crysta commit edi builds (edi ADR-0083).
+"""Move or check the crysta commit edi builds (ADR-0148).
 
   crysta_sdk_pin.py <40-hex sha>    write it as CRYSTA_COMMIT in pixi.toml
   crysta_sdk_pin.py --check         is a single, well-formed commit pinned?
 
-edi's CI builds the pinned commit's SDK itself (.github/workflows/crysta-sdk.yml), so moving the
-pin is the whole update: nothing has to be published by crysta first.
+The public crysta repository must have published the commit's release first. Until it has, edi's CI
+refuses the pin by name.
 """
 
 from __future__ import annotations

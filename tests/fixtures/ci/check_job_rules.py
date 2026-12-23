@@ -7,16 +7,28 @@ import pytest
 
 from tools.ci import ci_shape
 
-WORKFLOWS = ci_shape.read_workflows(ci_shape.WORKFLOWS)
-SDK = WORKFLOWS['crysta-sdk.yml']
-
-
 LINUX = '[{"runner":"ubuntu-24.04"}]'
 MACOS = '[{"runner":"macos-15"}]'
+ROWS = 'needs.resolve.outputs.build'
+# A called workflow whose caller chooses between two written lists of rows.
+SDK = {
+    'on': {'workflow_call': {'inputs': {'linux-only': {'type': 'boolean'}}}},
+    'jobs': {
+        'resolve': {
+            'runs-on': 'ubuntu-24.04',
+            'outputs': {'build': f"${{{{ inputs.linux-only && '{LINUX}' || '{MACOS}' }}}}"},
+        },
+        'build': {
+            'needs': 'resolve',
+            'runs-on': '${{ matrix.runner }}',
+            'strategy': {'matrix': {'include': f'${{{{ fromJSON({ROWS}) }}}}'}},
+        },
+    },
+}
 
 
 def sdk(rows=None, include=None):
-    """crysta-sdk.yml with other rows in the job output, or another build matrix."""
+    """The workflow with other rows in the job output, or another build matrix."""
     changed = copy.deepcopy(SDK)
     if rows is not None:
         changed['jobs']['resolve']['outputs']['build'] = f'${{{{ {rows} }}}}'
@@ -27,15 +39,15 @@ def sdk(rows=None, include=None):
 
 
 def refused(workflow):
-    problems = ci_shape.runner_problems('crysta-sdk.yml', workflow)
-    start = 'crysta-sdk.yml: build must run on a GitHub-hosted runner'
+    problems = ci_shape.runner_problems('sdk.yml', workflow)
+    start = 'sdk.yml: build must run on a GitHub-hosted runner'
     return len(problems) == 1 and problems[0].startswith(start)
 
 
 def test_sdk_runners_are_the_rows_written_in_the_output():
     runners = ci_shape.matrix_runners(SDK, SDK['jobs']['build'], 'runner')
-    assert set(runners) == {'ubuntu-24.04', 'macos-15', 'windows-2022'}
-    assert ci_shape.runner_problems('crysta-sdk.yml', SDK) == []
+    assert set(runners) == {'ubuntu-24.04', 'macos-15'}
+    assert ci_shape.runner_problems('sdk.yml', SDK) == []
 
 
 @pytest.mark.parametrize('place', ['rows', 'include'])
@@ -98,10 +110,10 @@ def test_a_runner_axis_and_its_added_rows_are_both_read(matrix, hosted):
 
 
 def test_a_caller_cannot_choose_the_rows_with_a_repository_variable():
-    pin = copy.deepcopy(WORKFLOWS['crysta-pin.yml'])
-    assert ci_shape.runner_problems('crysta-pin.yml', pin) == []
-    pin['jobs']['crysta-sdk']['with']['linux-only'] = "${{ vars.LINUX_ONLY == 'true' }}"
-    (problem,) = ci_shape.runner_problems('crysta-pin.yml', pin)
+    call = {'uses': './.github/workflows/sdk.yml', 'with': {'linux-only': True}}
+    assert ci_shape.runner_problems('x.yml', {'jobs': {'sdk': call}}) == []
+    call['with']['linux-only'] = "${{ vars.LINUX_ONLY == 'true' }}"
+    (problem,) = ci_shape.runner_problems('x.yml', {'jobs': {'sdk': call}})
     assert 'must not pass a repository variable as linux-only' in problem
 
 

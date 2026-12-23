@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-18
-- **Implementation:** 🔴 Not started
+- **Implementation:** 🟡 edi takes the releases and builds nothing of crysta. The public repository still has its working name.
 - **Priority:** High
 - **Supersedes:** points 1 to 3 and 5 of [ADR-0083](0083-edi-builds-crysta-in-its-own-ci.md), and the section "crysta is built and tested
   once per commit" of [ADR-0147](0147-ci-routes-and-required-steps.md)
@@ -22,8 +22,8 @@ A new public repository named `crysta` holds no source. It only builds, tests an
 
 1. **Two repositories.** `enhantica/crysta-private` holds the source. `enhantica/crysta` holds the workflows that build, test and
    publish, crysta's dated list of known reds, its required steps, a README and the licence. It is created under a working name
-   and gets its final name last. edi finds it by its GitHub repository id, a constant in `tools/ci/crysta_sdk.py`, so a rename
-   never changes what edi reads. The source's name is the organization variable `CRYSTA_SOURCE`.
+   and gets its final name last. edi finds it by its GitHub repository id, a constant in `tools/ci/crysta_archives.py`, so a
+   rename never changes what edi reads. The source's name is the organization variable `CRYSTA_SOURCE`.
 2. **One pin, a commit.** `CRYSTA_COMMIT` in `pixi.toml` stays the one pin, moved by `pixi run crysta-sdk-pin <sha>`. The public repository builds that
    commit with its `build.yml`, started by hand with the commit, the platform set and the edi commit whose shared tools it uses.
    That edi commit must be on `dev` or `main`.
@@ -34,16 +34,18 @@ A new public repository named `crysta` holds no source. It only builds, tests an
    site and a desk. It is judged once, when it is published: if anything fails after that, the pin is not used and the next
    crysta merge publishes a new one.
 4. **Fetching.** `tools/ci/crysta_archives.py take` is the one reader, in CI and at a desk. A pin without a release is refused
-   at once, by name. A build that failed or left no usable release runs again only when someone asks for it.
+   at once, by name. So is one that can still be changed, lacks a file, or whose tag is not a commit of the public `main`.
+   Each file must have the digest GitHub recorded for it. A desk build calls the reader when it has no archive yet.
+   A build that failed or left no usable release runs again only when someone asks for it.
 5. **Who proves crysta.** A crysta commit counts as proven only by a public run for exactly that commit and set. edi's runs
    prove that edi works with the archives.
-6. **Credentials.** Only the public repository's `main` workflows get a key. Reading the source uses a token for the private
-   repository alone with read access; publishing uses a separate app installed only on the public repository. The source is
-   neither stored nor printed, by the same filter and store check as in ADR-0083. Until edi stops reading the source, its
-   key is an environment secret of each environment whose jobs read the source (`crysta-source`, `codesign`, `public-site`,
-   `testing-feed`), never a repository secret; `tools/ci/ci_shape.py` refuses a job that reads the source anywhere else.
-   Every source read checks that GitHub answers with the private source's id, since an old name keeps answering after
-   a rename.
+6. **Credentials.** One GitHub App, `enhantica`, signs in everywhere. In the public repository its key is a secret of the environment
+   `crysta-source`, which only `main` may use. Each job asks for a token of one repository and one right: reading the source,
+   or publishing in its own repository. The source is neither stored nor printed, by the same filter and store check as
+   in ADR-0083. Until edi stops reading the source, edi keeps the same key as its repository secret `CRYSTA_READ_KEY`;
+   `tools/ci/ci_shape.py` refuses a job that reads the source outside the environments `crysta-source`, `codesign`,
+   `public-site` and `testing-feed`. Every source read checks that GitHub answers with the private source's id, since an old
+   name keeps answering after a rename.
 7. **Retired in edi:** `crysta-pin.yml`, `crysta-sdk.yml`, `crysta.yml` and every other crysta build or test, through ADR-0147's
    two-step removal of required steps.
 

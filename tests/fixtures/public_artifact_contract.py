@@ -15,14 +15,6 @@ ROUTES = {
         )
         for platform in NATIVE_PRODUCERS
     },
-    ('crysta-sdk.yml', 'build', CRYSTA_SDK_ARTIFACT): (
-        {'crysta-sdk-archives'},
-        ('crysta_sdk_record.py show --archives crysta-sdk-archives',),
-    ),
-    ('crysta-sdk.yml', 'compiled', CRYSTA_SDK_ARTIFACT): (
-        {'crysta-sdk-archives'},
-        ('crysta_sdk_record.py show --archives crysta-sdk-archives',),
-    ),
     ('ci.yml', 'docs', 'docs-site-${{ github.run_attempt }}'): (
         {'website/_build'},
         ('pixi run site-build --require-outputs',),
@@ -232,7 +224,7 @@ def reviewed_delivery(filename, name, job, upload):
                     )
                 )
             )
-            and (filename == 'crysta-sdk.yml' or 'cache-hit' not in str(step.get('if', '')))
+            and 'cache-hit' not in str(step.get('if', ''))
         ]
     programs = [
         '\n'.join(

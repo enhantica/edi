@@ -1,5 +1,5 @@
 # edi's public CI uses GitHub-hosted runners. It neither builds nor tests crysta: `crysta-sdk` takes the pinned commit's
-# archives from the crysta-pin run that did (ADR-0147), and every native build starts after it.
+# archives from their public release (ADR-0148), and every native build starts after it.
 #
 # Each platform builds the native code once, and its checks and tests run on that build. A job starts only once its
 # inputs exist: one that started first would hold its runner while it waited, and the hosted macOS runners are few.
@@ -218,7 +218,7 @@ jobs:
           filters: |
             app_build: ['tools/ci/app-build.sh']
 
-  # The archives of the crysta commit `changes` read, from the crysta-pin run that built and tested them (ADR-0147).
+  # The archives of the crysta commit `changes` read, from its public release (ADR-0148).
   crysta-sdk:
     if: ${{ needs.changes.outputs.mode != 'replay' && needs.changes.outputs.mode != 'content' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     needs: changes

@@ -38,7 +38,7 @@ jobs:
       - id: pin
         run: bash tools/ci/crysta-source.sh
 
-  # The pinned crysta commit's archives, from the crysta-pin run that built them (ADR-0147).
+  # The pinned crysta commit's archives, from its public release (ADR-0148).
   crysta-sdk:
     if: github.event_name != 'release' || (!github.event.release.prerelease && startsWith(github.ref, 'refs/tags/v'))
     needs: pin

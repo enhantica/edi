@@ -15,13 +15,13 @@ unequal time, since a few files hold most of the run time.
 
 ## Decision
 
-1. **The same shape on every platform**, in `ci.yml` and `crysta.yml`: one build job (edi and crysta built once and
+1. **The same shape on every platform**, in `ci.yml` and in the public crysta repository's tests (ADR-0148): one build job (edi and crysta built once and
    kept as an artifact), then test shards that take that build, the static checks (clang-tidy, cppcheck, the runtime
    audit) beside the shards, then one report that names every failure of every shard (`Report`, ADR-0112's jobs
    included).
 2. **Shards are balanced by committed test times**, never by file count: the longest tests first, each to the shard
    with the least time so far, a test without a time counted as the mean. crysta's shards read its
-   `tests/per-pr-runtimes.tsv` (`tools/ci/crysta_pytest.py`).
+   `tests/per-pr-runtimes.tsv`.
 3. **The shard count comes from one committed table**, `tools/ci/ci-shards.json` (Linux 4,
    Windows 2, macOS 4, WebAssembly 1). Static analysis runs on Linux alone (ADR-0147).
 4. **Acceptance:** each platform's critical path, its build plus its slowest shard, is at most what it was before,

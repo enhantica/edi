@@ -6,7 +6,7 @@
 # instrumented, and requires that nothing is reported.
 #
 # The ordinary SDK is not instrumented, so a race inside crysta would go unseen. crysta comes as the
-# pinned commit's `linux-64-tsan` archive (ADR-0147): in CI from the crysta-pin run, at a desk from
+# pinned commit's `linux-64-tsan` archive, from its public release (ADR-0148) or, at a desk,
 # `pixi run -e app crysta-compile linux-64-tsan`. Nothing here compiles it.
 #
 # Linux only: one platform witnesses the sharing, and macOS's sanitizer runtime is not in the pinned
@@ -34,6 +34,7 @@ TREE="$ROOT/build/tsan"
 mkdir -p "$TREE"
 FLAGS="-fsanitize=thread -fno-omit-frame-pointer -g"
 SHA="$(python tools/ci/crysta_sdk.py pins pixi.toml)"
+[ -n "${CI:-}" ] || python tools/ci/crysta_archives.py desk linux-64-tsan >&2
 CRYSTA="$(python tools/ci/crysta_sdk.py fetch --platform linux-64-tsan \
     --key "$(bash tools/ci/crysta-compile.sh --key linux-64-tsan)")"
 echo "${CRYSTA%%$'\n'*}"  # the archive's provenance line, then its folder

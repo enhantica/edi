@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Take a crysta commit's archives from the crysta-pin run that built them (edi ADR-0147).
+"""Take a crysta commit's archives from its release in the public crysta repository (ADR-0148).
 
-    python3 tools/ci/crysta_archives.py recipe
-        the digest of the files that decide how an archive is built
     python3 tools/ci/crysta_archives.py take --sha SHA --archives DIR PLATFORM...
-        each platform's archive, checksum and record into DIR/<platform>, checked as ADR-0083 asks
+        each platform's archive, checksum and record into DIR/<platform>
+    python3 tools/ci/crysta_archives.py desk PLATFORM
+        the pinned commit's archive into the folder crysta_sdk.py reads, unless it is there; when
+        there is no release yet, says so and leaves the refusal to crysta_sdk.py
 
-A run never builds what is missing. It waits only while a crysta-pin run at its own commit is
-still going, as on a pull request that moves the pin, and otherwise refuses by name at once.
+A release is taken whole or refused by name: it is immutable, holds every platform, its tag is a
+commit of the public main, and each file taken has the digest GitHub recorded for it. Nothing is
+built or waited for here. No login is needed; a token in GH_TOKEN only raises GitHub's limit.
 """
 
 from __future__ import annotations
@@ -17,194 +19,187 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
-from crysta_sdk import PLATFORMS
-from crysta_sdk_reuse import index_name, trusted
+from crysta_fetch import SOURCE_ID
+from crysta_sdk import MANIFEST, PLATFORMS, RefusedError, archive_name, pinned
 
 ROOT = Path(__file__).resolve().parents[2]
-# The scripts that compile, pack and record an archive, and the pixi version that installs its
-# locked environment. Fetching the source (crysta_fetch.py, its action), setting pixi up and naming
-# the run change no byte of an archive, so editing them builds nothing again.
-PRODUCER = (
-    'tools/ci/pixi-launcher.sh',
-    'tools/ci/crysta-compile.sh',
-    'tools/ci/crysta_sdk.py',
-    'tools/ci/crysta_sdk_record.py',
-    'tools/ci/wasm-env.sh',
-    'tools/ci/wasm-toolchain.sh',
-)
-# wasm32 and linux-64-tsan compile in edi's own app environment, so its locked Linux packages
-# decide their bytes as crysta's lock decides the native archives'.
-LOCK = 'pixi.lock'
-LOCK_ENVIRONMENT = 'app'
-# The workflow counts without its comments and without the steps that only fetch, set up, cache or
-# hand files on; what stays is what runs: the jobs' runners, matrix and settings, and each command.
-WORKFLOW_FILE = '.github/workflows/crysta-sdk.yml'
-# Every file the recipe reads: a job that computes it must check each of them out.
-INPUTS = (WORKFLOW_FILE, LOCK, *PRODUCER)
-PASSIVE = re.compile(
-    rb'uses: (?:\./\.github/actions/(?:setup-pixi|crysta-source|store)'
-    rb'|actions/(?:checkout|cache|cache/restore|cache/save|upload-artifact|download-artifact|setup-python)'
-    rb')(?:@\S+)?\s*$'
-)
-QUIET_KEY = re.compile(rb'^\s*(?:- )?(?:name|timeout-minutes):')
+# The public crysta repository, by its id: a rename changes nothing here.
+PUBLIC_ID = 1505732032
+API = 'https://api.github.com'
+COMMIT = re.compile(r'[0-9a-f]{40}')
+DIGEST = re.compile(r'sha256:[0-9a-f]{64}')
+TRIES = 4
 
 
-def locked_packages(
-    text: str, environment: str = LOCK_ENVIRONMENT, subdir: str = 'linux-64'
-) -> bytes:
-    """The package entries the lock holds for one environment on one platform, or a refusal."""
-    lines = text.splitlines()
-    name = subdir
-    for at, line in enumerate(lines):
-        if (
-            line.startswith('- name: ')
-            and at + 1 < len(lines)
-            and lines[at + 1].strip() == f'subdir: {subdir}'
-        ):
-            name = line.removeprefix('- name: ').strip()
-    found: list[str] = []
-    where = ''
-    for line in lines:
-        if line in {'environments:', 'packages:'} or not line.startswith(' '):
-            where = line if line == 'environments:' else ''
-            continue
-        if where.startswith('environments:') and line == f'  {environment}:':
-            where = 'environment'
-        elif where == 'environment' and line.startswith('  ') and not line.startswith('   '):
-            where = 'environments:'
-        elif where == 'environment' and line == f'      {name}:':
-            where = 'platform'
-        elif where == 'platform' and line.startswith('      - '):
-            found.append(line.strip())
-        elif where == 'platform':
-            where = 'environment'
-    if not found:
-        raise SystemExit(f'crysta-archives: {LOCK} holds no {environment} packages for {subdir}')
-    return '\n'.join(found).encode()
+def request(path: str, accept: str) -> urllib.request.Request:
+    """A request that hands the token to GitHub alone, not to the host a download moves to."""
+    asked = urllib.request.Request(  # noqa: S310 - one fixed https address
+        f'{API}/repositories/{PUBLIC_ID}/{path}', headers={'Accept': accept}
+    )
+    if token := os.environ.get('GH_TOKEN'):
+        asked.add_unredirected_header('Authorization', f'Bearer {token}')
+    return asked
 
 
-def workflow_recipe(text: bytes) -> bytes:
-    """The workflow's lines that decide an archive's bytes."""
-    kept: list[bytes] = []
-    block: list[bytes] = []
-    dash = -1
-    for raw in [*text.split(b'\n'), b'']:
-        line, bare = raw, raw.strip()
-        indent = len(line) - len(line.lstrip())
-        if block and (not bare or indent <= dash) and not bare.startswith(b'#'):
-            if not any(PASSIVE.search(entry.strip()) for entry in block):
-                kept += block
-            block, dash = [], -1
-        if not bare or bare.startswith(b'#'):
-            continue
-        if bare.startswith(b'- ') and dash < 0:
-            block, dash = [b'-'], indent
-            line = line[:indent] + b'  ' + line[indent + 2 :]
-        if QUIET_KEY.match(line):
-            continue
-        if block:
-            block.append(line)
-        else:
-            kept.append(line)
-    return b'\n'.join(kept)
+def read(path: str, accept: str, out: Path | None = None) -> bytes | None:
+    """One answer, or None when GitHub has no such thing. A file goes to `out`."""
+    for left in reversed(range(TRIES)):
+        try:
+            with urllib.request.urlopen(request(path, accept), timeout=60) as answer:  # noqa: S310
+                if out is None:
+                    return answer.read()
+                with out.open('wb') as file:
+                    shutil.copyfileobj(answer, file, 1 << 20)
+                return b''
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                return None
+            why, again = f'HTTP {error.code}', error.code in {403, 429} or error.code >= 500
+        except OSError as error:
+            why, again = str(error), True
+        if not again or not left:
+            break
+        time.sleep(5 * (TRIES - left))
+    raise RefusedError(f'GitHub does not answer {path}: {why}')
 
 
-WORKFLOW = 'crysta-pin.yml'
-DEADLINE = 4 * 3600  # an archive's own build and its queue
-PAUSE = 30
-GRACE = 120  # both workflows of one event are created within this
+def answer(path: str) -> dict | None:
+    data = read(path, 'application/vnd.github+json')
+    return None if data is None else json.loads(data)
 
 
-def recipe() -> str:
-    """What built the archives, the same for every run of one tree."""
-    if missing := [name for name in INPUTS if not (ROOT / name).is_file()]:
-        raise SystemExit(
-            f'crysta-archives: the checkout lacks {", ".join(missing)}, which the recipe reads'
+def release_files(sha: str) -> tuple[dict[str, dict], str]:
+    """The release's files by name, and the recipe commit its tag is at."""
+    tag = f'build-{sha}'
+    found = answer(f'releases/tags/{tag}')
+    if found is None:
+        raise RefusedError(f'crysta {sha} has no release: build it in the public repository first')
+    if found.get('draft') is not False or found.get('immutable') is not True:
+        raise RefusedError(f'{tag} can still be changed')
+    files = {each['name']: each for each in found['assets']}
+    wanted = {'build.json', 'qualification.json'}
+    for platform in PLATFORMS:
+        name = archive_name(sha, platform)
+        wanted |= {name, f'{name}.sha256', f'crysta-sdk-{platform}.json'}
+    if files.keys() != wanted:
+        raise RefusedError(
+            f'{tag} has other files than expected: {", ".join(sorted(files.keys() ^ wanted))}'
         )
+    at = (answer(f'git/ref/tags/{tag}') or {}).get('object') or {}
+    if at.get('type') != 'commit' or not COMMIT.fullmatch(str(at.get('sha'))):
+        raise RefusedError(f'{tag} is not at a commit')
+    recipe = at['sha']
+    place = answer(f'compare/{recipe}...main') or {}
+    if place.get('status') not in {'ahead', 'identical'}:
+        raise RefusedError(f'{tag} is at {recipe}, which is not on the public main')
+    return files, recipe
+
+
+def download(file: dict, folder: Path) -> Path:
+    """One file of the release, with the digest GitHub recorded for it."""
+    out = folder / file['name']
+    if read(f'releases/assets/{file["id"]}', 'application/octet-stream', out) is None:
+        raise RefusedError(f'{file["name"]} is gone')
     digest = hashlib.sha256()
-    workflow = workflow_recipe((ROOT / WORKFLOW_FILE).read_bytes())
-    digest.update(WORKFLOW_FILE.encode() + b'\0' + workflow + b'\0')
-    packages = locked_packages((ROOT / LOCK).read_text(encoding='utf-8'))
-    digest.update(LOCK.encode() + b'\0' + packages + b'\0')
-    for name in PRODUCER:
-        digest.update(name.encode() + b'\0' + (ROOT / name).read_bytes() + b'\0')
-    return digest.hexdigest()
+    with out.open('rb') as stream:
+        while block := stream.read(1 << 20):
+            digest.update(block)
+    said = str(file.get('digest'))
+    if not DIGEST.fullmatch(said) or said != f'sha256:{digest.hexdigest()}':
+        raise RefusedError(f'{file["name"]} is not the file GitHub recorded: {said}')
+    return out
 
 
-def gh(*args: str) -> str:
-    """One call of the GitHub CLI, tried three times."""
-    for left in (2, 1, 0):
-        run = subprocess.run(['gh', *args], capture_output=True, text=True, check=False)
-        if run.returncode == 0:
-            return run.stdout
-        if left:
-            time.sleep(10)
-    raise SystemExit(f'crysta-archives: gh {args[0]} failed: {run.stderr.strip()[:200]}')
+def built(files: dict[str, dict], sha: str, recipe: str, folder: Path) -> dict:
+    """What the release says was built: this commit, whole, qualified, by that recipe."""
+    made = json.loads(download(files['build.json'], folder).read_bytes())
+    passed = json.loads(download(files['qualification.json'], folder).read_bytes())
+    expected = {
+        'crysta': sha,
+        'set': 'full',
+        'source': SOURCE_ID,
+        'producer': PUBLIC_ID,
+        'recipe': recipe,
+    }
+    if wrong := [key for key, value in expected.items() if made.get(key) != value]:
+        raise RefusedError(f'build.json names another {", ".join(wrong)}')
+    if (passed.get('commit'), passed.get('set')) != (sha, 'full'):
+        raise RefusedError('the qualification is not of this whole commit')
+    return made
 
 
-def producing(repo: str, head: str) -> bool:
-    """Whether a crysta-pin run at this commit has not ended."""
-    listed = gh('api', f'repos/{repo}/actions/workflows/{WORKFLOW}/runs?head_sha={head}')
-    return any(run.get('status') != 'completed' for run in json.loads(listed)['workflow_runs'])
+def take(sha: str, archives: Path, platforms: list[str]) -> None:
+    """Each platform's three files, checked, or a refusal that leaves nothing behind."""
+    if not COMMIT.fullmatch(sha):
+        raise RefusedError(f'{sha!r} is not a full commit')
+    files, recipe = release_files(sha)
+    archives.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=archives, prefix='.taking-') as made_in:
+        made = built(files, sha, recipe, Path(made_in))
+        for platform in platforms:
+            folder = Path(made_in) / platform
+            folder.mkdir()
+            name = archive_name(sha, platform)
+            for each in (name, f'{name}.sha256', f'crysta-sdk-{platform}.json'):
+                download(files[each], folder)
+            record = json.loads((folder / f'crysta-sdk-{platform}.json').read_bytes())
+            if record.get('tree') != made.get('tree'):
+                raise RefusedError(f'{platform} was built from another tree than build.json names')
+            show = [sys.executable, str(ROOT / 'tools/ci/crysta_sdk_record.py')]
+            show += ['show' if os.environ.get('GITHUB_RUN_ID') else 'verify']
+            show += ['--archives', str(folder), '--sha', sha, '--platform', platform]
+            show += ['--recipe', str(record.get('recipe'))]
+            if subprocess.run(show, check=False).returncode:
+                raise RefusedError(f'{platform}: the record does not hold')
+        for platform in platforms:
+            shutil.rmtree(archives / platform, ignore_errors=True)
+            (Path(made_in) / platform).rename(archives / platform)
+    print(f'crysta-archives: {", ".join(platforms)} of crysta {sha}, built by run {made["run"]}')
 
 
-def found(repo: str, name: str, head: str) -> tuple[str, str]:
-    """The run holding this index and the run that built its archive, or two empty strings."""
-    # Waits while the pin's own run may still make it.
-    started = time.monotonic()
-    while True:
-        # The runs are read first: one that ends between the two reads has indexed its archive.
-        going = producing(repo, head)
-        listed = json.loads(gh('api', f'repos/{repo}/actions/artifacts?name={name}&per_page=100'))
-        run, made = trusted(repo, listed.get('artifacts') or [], name)
-        if run:
-            return run, made
-        waited = time.monotonic() - started
-        if waited > DEADLINE or (not going and waited > GRACE):
-            return '', ''
-        time.sleep(PAUSE)
-
-
-def take(repo: str, sha: str, platform: str, archives: Path, made: str, head: str) -> None:
-    """One platform's archive, with the record that names its build, or a refusal."""
-    name = index_name(platform, sha, made)
-    run, producer = found(repo, name, head)
-    if not run:
-        raise SystemExit(
-            f'crysta-archives: REFUSED: no crysta-pin run holds {platform} of crysta {sha}: '
-            f'run {WORKFLOW} for it first'
-        )
-    folder = archives / platform
-    artifact = f'edi-crysta-sdk-{platform}'
-    gh('run', 'download', run, '--repo', repo, '--name', artifact, '--dir', str(folder))
-    record = [sys.executable, str(ROOT / 'tools/ci/crysta_sdk_record.py'), 'show']
-    record += ['--archives', str(folder), '--sha', sha, '--platform', platform, '--recipe', made]
-    record += ['--producer', producer]
-    if code := subprocess.run(record, check=False).returncode:
-        raise SystemExit(code)
-    print(f'crysta-archives: {platform} from run {run}')
+def desk(platform: str) -> None:
+    """The pinned archive where crysta_sdk.py looks for it."""
+    sha = pinned()
+    home = ROOT / 'build/crysta-sdk' / f'{sha}-{platform}'
+    if os.environ.get('CRYSTA_SDK_ARCHIVES'):
+        return
+    archives = ROOT / 'build/crysta-sdk-archives'
+    if (home / MANIFEST).is_file() or (archives / archive_name(sha, platform)).is_file():
+        return
+    archives.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=archives, prefix='.desk-') as made_in:
+        take(sha, Path(made_in), [platform])
+        for file in sorted((Path(made_in) / platform).iterdir()):
+            file.replace(archives / file.name)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
-    sub.add_parser('recipe')
     taken = sub.add_parser('take')
     taken.add_argument('--sha', required=True)
     taken.add_argument('--archives', required=True, type=Path)
     taken.add_argument('platforms', nargs='+', choices=PLATFORMS)
+    sub.add_parser('desk').add_argument('platform', choices=PLATFORMS)
     args = parser.parse_args()
-    if args.command == 'recipe':
-        print(recipe())
-        return 0
-    repo, head = os.environ['GITHUB_REPOSITORY'], os.environ['HEAD_SHA']
-    for platform in args.platforms:
-        take(repo, args.sha, platform, args.archives, recipe(), head)
+    try:
+        if args.command == 'desk':
+            desk(args.platform)
+        else:
+            take(args.sha, args.archives, args.platforms)
+    except (RefusedError, OSError, ValueError, KeyError, TypeError) as refusal:
+        print(f'crysta-archives: REFUSED: {refusal}', file=sys.stderr)
+        # At a desk crysta_sdk.py refuses next and names the other ways to get an archive.
+        return 0 if args.command == 'desk' else 1
     return 0
 
 

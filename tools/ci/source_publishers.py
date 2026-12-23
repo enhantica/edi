@@ -51,17 +51,10 @@ PUBLISHERS = {
             'build/test-durations.json',
         )
     },
-    # The archives as a crysta-pin run stored them, where the store action checked each one.
+    # The archives of the public release, each with the digest GitHub recorded for it.
     'crysta-archives.yml/resolve': {
         ('artifact', f'edi-crysta-sdk-{platform}', f'archives/{platform}')
         for platform in ('linux-64', 'osx-arm64', 'win-64', 'wasm32', 'linux-64-tsan')
-    },
-    'crysta-pin.yml/pin': {
-        (
-            'artifact',
-            'crysta-testing-${{ steps.commit.outputs.set }}-${{ steps.commit.outputs.sha }}',
-            'testing.txt',
-        )
     },
     'installer-accessibility.yml/macos': {
         (
@@ -130,10 +123,6 @@ APP = {
 SCAN_ARCHIVE = {'${{ runner.temp }}/scan-archive/44k.zip': 'edi-scan-archive-'}
 WASM = {'~/.cache/edi-ccache': 'ccache2-wasm-', '~/.cache/edi-wasm': 'edi-wasm2-'}
 DURATIONS = {'build/test-durations.json': 'test-durations-'}
-CRYSTA = {'${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-checks-'}
-CRYSTA_PYTHON_FULL = {
-    '${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-python-full-v3-ubuntu22-'
-}
 CACHES = {
     **dict.fromkeys([f'ci.yml/{job}' for job in ('audit', 'notebooks', 'docs')], CORE),
     # The docs build reads the native jobs' cache when no native build of its commit is kept.
@@ -175,33 +164,9 @@ CACHES = {
         WASM,
     ),
     'pages.yml/wasm': WASM,
-    'crysta-sdk.yml/build': {
-        '${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-sdk-',
-    },
     'installers.yml/installers': {'${{ runner.temp }}/edi-ccache': 'ccache2-installer-'},
     # The Tests nightly's wheel job reads the installers' cache; it never saves one.
     'ci.yml/wheel-linux': {'${{ runner.temp }}/edi-ccache': 'ccache2-installer-'},
-    **dict.fromkeys(
-        [
-            f'crysta.yml/{job}'
-            for job in (
-                'checks',
-                'tidy',
-                'edi-verification',
-                'cpp-full',
-                'full-macos',
-                'asan',
-                'coverage',
-                'cppcheck',
-                'release',
-            )
-        ],
-        CRYSTA,
-    ),
-    # The A/B gate's base is one fixed commit with a cache of its own.
-    'crysta.yml/performance': CRYSTA
-    | {'${{ runner.temp }}/crysta-base-ccache': 'ccache2-crysta-perf-base-'},
-    **dict.fromkeys(('crysta.yml/python-full-cache', 'crysta.yml/avx512'), CRYSTA_PYTHON_FULL),
 }
 USES = {
     'actions/upload-artifact': 'artifact',
