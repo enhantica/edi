@@ -1,6 +1,7 @@
 """ADR-0157 measured CeO2 acceptance on the shipped round-robin example."""
 
 import json
+import math
 import shutil
 from pathlib import Path
 
@@ -61,7 +62,11 @@ def test_shipped_ceo2_keeps_positive_displacements_and_improves_same_data_fit(tm
         parameter.value = 0
 
     other = load(tmp_path / 'other-start')
-    for name, value in zip(('a', 'b'), OTHER_START[model], strict=True):
+    alternate = OTHER_START[model]
+    declared = tuple(coefficient(other, 'sample', letter=name).value for name in ('a', 'b'))
+    if alternate == declared:
+        alternate = (alternate[0] / 2, alternate[1])
+    for name, value in zip(('a', 'b'), alternate, strict=True):
         coefficient(other, 'sample', letter=name).value = value
 
     narrowed = load(tmp_path / 'shortened')
@@ -75,9 +80,19 @@ def test_shipped_ceo2_keeps_positive_displacements_and_improves_same_data_fit(tm
             ('shortened', narrowed),
         ]
     }
+    evidence = {label: record(result) for label, result in measured.items()}
+    sensitive = []
+    for element, full in displacements(shipped).items():
+        short = displacements(narrowed)[element]
+        if full.value * short.value <= 0 or (
+            full.uncertainty is not None
+            and short.uncertainty is not None
+            and abs(full.value - short.value) > 3 * math.hypot(full.uncertainty, short.uncertainty)
+        ):
+            sensitive.append(element)
+    evidence['range_sensitive_displacements'] = sensitive
     (tmp_path / 'ceo2-fit-record.json').write_text(
-        json.dumps({label: record(result) for label, result in measured.items()}, indent=2),
-        encoding='utf-8',
+        json.dumps(evidence, indent=2), encoding='utf-8'
     )
     for element, parameter in displacements(shipped).items():
         assert parameter.value > 0, f'The fitted {element} displacement is positive'
