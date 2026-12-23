@@ -255,20 +255,37 @@ TestCase {
     }
     function test_loop_tables(data) {
         open(data.project);
-        if (["structure", "experiment"].includes(data.page)) {
+        const groupedWish = data.page === "experiment" &&
+            /pd-neut-tof_ncaf-wish-(2bank_start-3|3bank_start-5|5bank_start-5)\/project$/.test(data.project);
+        if (groupedWish) {
+            const project = Session.project;
+            compare(project.experimentGroups.count, 1, "The WISH banks share one experiment setup");
+            project.currentExperimentGroup = 0;
+            compare(project.datasets.count, 1, "The WISH banks share one measured dataset");
+            compare(project.datasets.text(0, "name"), "wish", "Select the authored WISH dataset");
+            const bank = project.bankLabels.indexOf(data.block);
+            verify(bank >= 0, "gate 3: the authored block is selectable as a WISH bank");
+            project.currentBank = bank;
+            tryCompare(project, "currentBank", bank, 2000, "The sidebar selects the requested bank");
+            compare(project.currentExperiment.name, data.block, "The loop is read from the exact authored bank");
+        } else if (["structure", "experiment"].includes(data.page)) {
             const model = Session.project[data.page === "structure" ? "structures" : "experiments"];
             const index = Probe.rows(model).findIndex(row => row.name === data.block);
             verify(index >= 0, "gate 3: fixture block is selectable by its file identity");
             Session.project[data.page === "structure" ? "currentStructureIndex" : "currentExperimentIndex"] = index;
         }
+        const tiers = groupedWish && ["data", "refln"].includes(data.category) ? ["info"] : ["basic", "extras"];
         let box = null;
-        for (const tier of ["basic", "extras"]) {
+        for (const tier of tiers) {
             pane(data.page, tier);
             if (Ui.groupNames(Ui.page(appWindow)).includes(data.category)) {
                 box = group(data.category); break;
             }
         }
-        verify(box !== null, "gate 3: each fixture loop category appears in Basic or Extras: " + data.category);
+        verify(box !== null, "gate 3: the fixture loop appears in " + tiers.join(" or ") + ": " + data.category);
+        if (groupedWish)
+            tryVerify(() => Review.tableProblem(box, data.rows) === "", 5000,
+                      "The selected WISH bank finishes displaying the authored loop");
         compare(Review.tableProblem(box, data.rows), "", "gate 3: loop renders as a populated table: " + data.tag);
     }
     function test_theme_system_seam() {
