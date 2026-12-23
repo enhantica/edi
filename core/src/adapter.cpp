@@ -13314,6 +13314,38 @@ std::pair<double, double> new_shape_start(const ExperimentBase& experiment, cons
     return {start, start_tau};
 }
 
+// A new ellipsoid starts as a sphere with the width the phase has now (ADR-0129: its FWHM is 1e-4/D in
+// 1/Å, D in µm, split by the size mixing): an Isotropic size moves into it exactly. With no size its tensor starts
+// at 0, no size broadening (ADR-0129). A new Uniaxial reads the isotropic size beside its own
+// term, which starts at 0, so it needs nothing.
+// Returns the sphere's size (µm) and mixing, each empty when it is left as it is.
+std::pair<std::optional<double>, std::optional<double>> new_ellipsoid_start(
+    const ExperimentBase& experiment, const Structure& structure, SampleBroadening& next, bool new_spheroid,
+    bool from_sphere, const std::string& inexact) {
+    std::optional<double> sphere;
+    std::optional<double> sphere_mixing;
+    if (in_use(next.broad_gauss_size) || in_use(next.broad_lorentz_size)) {
+        const bool sized = next.broad_gauss_size.value.get() != 0. || next.broad_lorentz_size.value.get() != 0.;
+        if (sized && !from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
+        const auto widths = isotropic_size_widths(experiment, next);
+        const double width = widths ? widths->first + widths->second : 0.;
+        if (!widths || !(width > 0.) || !std::isfinite(width)) {
+            throw std::invalid_argument("structure '" + structure.name +
+                                        "' has an isotropic size with no positive width to start an "
+                                        "ellipsoid from; set its terms to 0 and fixed first");
+        }
+        sphere = 1.e-4 / width;
+        sphere_mixing = widths->first / width;
+        for (Parameter* term : {&next.broad_gauss_size, &next.broad_lorentz_size}) {
+            term->value = 0.;
+            term->free = false;
+        }
+    } else if (new_spheroid) {
+        sphere = kNoWidthSize;  // sizes too large to add width, shown as ∞
+    }
+    return {sphere, sphere_mixing};
+}
+
 }  // namespace
 
 void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
@@ -13349,10 +13381,6 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         next_shape = MicrostructureShape();
         next_shape.structure_id = structure.name;
     }
-    // A new ellipsoid starts as a sphere with the width the phase has now (ADR-0129: its FWHM is 1e-4/D in
-    // 1/Å, D in µm, split by the size mixing): an Isotropic size moves into it exactly. With no size its tensor starts
-    // at 0, no size broadening (ADR-0129). A new Uniaxial reads the isotropic size beside its own
-    // term, which starts at 0, so it needs nothing.
     const std::string key_of_phase = datablock_key(structure.name, "structure");
     const bool new_size_model = item == "size_model" && next.size_model.value() != token;
     // A spheroid (a Uniaxial's GSAS-II form) starts as the same sphere, its two sizes equal.
@@ -13362,25 +13390,8 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     std::optional<double> sphere;
     std::optional<double> sphere_mixing;
     if (new_ellipsoid) {
-        if (in_use(next.broad_gauss_size) || in_use(next.broad_lorentz_size)) {
-            const bool sized = next.broad_gauss_size.value.get() != 0. || next.broad_lorentz_size.value.get() != 0.;
-            if (sized && !from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
-            const auto widths = isotropic_size_widths(experiment, next);
-            const double width = widths ? widths->first + widths->second : 0.;
-            if (!widths || !(width > 0.) || !std::isfinite(width)) {
-                throw std::invalid_argument("structure '" + structure.name +
-                                            "' has an isotropic size with no positive width to start an "
-                                            "ellipsoid from; set its terms to 0 and fixed first");
-            }
-            sphere = 1.e-4 / width;
-            sphere_mixing = widths->first / width;
-            for (Parameter* term : {&next.broad_gauss_size, &next.broad_lorentz_size}) {
-                term->value = 0.;
-                term->free = false;
-            }
-        } else if (new_spheroid) {
-            sphere = kNoWidthSize;  // sizes too large to add width, shown as ∞
-        }
+        std::tie(sphere, sphere_mixing) =
+            new_ellipsoid_start(experiment, structure, next, new_spheroid, from_sphere, inexact);
     }
     // A model the user picks computes on its own law; an import's law goes with the model it came with.
     if (new_size_model) {
