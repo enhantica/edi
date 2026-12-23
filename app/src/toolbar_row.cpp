@@ -153,8 +153,10 @@ int ToolbarRow::rank(const QString& name) {
     return static_cast<int>(it - kOrder.begin()) * 2;
 }
 
-QVariantMap ToolbarRow::layout(const QVariantList& list, double left, double right, double spacing,
-                               double groupSpacing, double moreWidth) const {
+namespace {
+
+// The controls as the row counts them; one the view puts in the More popup starts out of the row.
+std::vector<Unit> readUnits(const QVariantList& list) {
     std::vector<Unit> units;
     units.reserve(static_cast<std::size_t>(list.size()));
     for (const QVariant& entry : list) {
@@ -163,9 +165,17 @@ QVariantMap ToolbarRow::layout(const QVariantList& list, double left, double rig
         const QString name = map.value(QStringLiteral("name")).toString();
         const QString last = name.section(QLatin1Char('.'), -1);
         units.push_back({map.value(QStringLiteral("width")).toDouble(), map.value(QStringLiteral("group")).toString(),
-                         rank(name), map.value(QStringLiteral("movable")).toBool(), !inMore, inMore,
+                         ToolbarRow::rank(name), map.value(QStringLiteral("movable")).toBool(), !inMore, inMore,
                          last == QLatin1String("a") || last == QLatin1String("b") || last == QLatin1String("c")});
     }
+    return units;
+}
+
+}  // namespace
+
+QVariantMap ToolbarRow::layout(const QVariantList& list, double left, double right, double spacing,
+                               double groupSpacing, double moreWidth) const {
+    std::vector<Unit> units = readUnits(list);
     const double room = right - left;
     bool more = std::any_of(units.begin(), units.end(), [](const Unit& unit) { return unit.inMore; });
     // With the ⋯ button the row ends in its own group.
