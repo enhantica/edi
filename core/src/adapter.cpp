@@ -16142,14 +16142,14 @@ struct ReturnStarts {
 };
 
 // The scan's final values by edi's own parameters. A label edi cannot place is left out with a warning.
-std::vector<detail::RefinedValue> refined_scan_values(Project& project, const crysta::FitResultBase& result) {
+std::vector<detail::RefinedValue> refined_scan_values(Project& project, const crysta::FitResultBase& result,
+                                                      bool joint) {
     std::vector<detail::RefinedValue> refined;
     refined.reserve(result.values.size());
     for (const auto& [label, value] : result.values) {
         std::optional<detail::ResolvedParameter> resolved =
-            project.sequential_fit.joint()
-                ? detail::resolve_joint_project_label(project, label)
-                : detail::resolve_project_label(project, project.experiment(), label);
+            joint ? detail::resolve_joint_project_label(project, label)
+                  : detail::resolve_project_label(project, project.experiment(), label);
         if (!resolved) {
             // The scan's results are published by now and are the fit's: a label edi cannot place is left out
             // of the values it reports, said as a warning, never an error that would drop the published fit.
@@ -16403,7 +16403,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // Translate the terminal result exactly as fit does: every crysta label resolves to
         // an edi parameter BEFORE any write-back, fail-closed; a completed-scan resume returns
         // empty maps and mutates nothing.
-        const std::vector<detail::RefinedValue> refined = refined_scan_values(*this, result);
+        const std::vector<detail::RefinedValue> refined = refined_scan_values(*this, result, joint);
 
         // Review-1 F3 at this boundary: a completed-scan resume runs no solve. crysta marks that
         // state by leaving `rwp` unavailable (a quiet NaN — results.csv has no Rwp column to
