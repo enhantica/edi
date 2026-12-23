@@ -3004,6 +3004,67 @@ std::optional<QString> copy_linked_series(edi::Project& written, std::size_t i, 
     series_copies.push_back(target);
     return std::nullopt;
 }
+
+// Copies every file of the linked scan in `source` into scans/<name> of the project at `directory`, which `target` then
+// names and `written` reads. None, or why the save cannot include it (then nothing copied stays).
+std::optional<QString> copy_scan_files(edi::Project& written, const QString& directory, const QString& source,
+                                       const edi::ScanDatasets& datasets, const std::vector<Embedded>& embedded,
+                                       const QJsonObject* frames, QString& target) {
+    const QDir root(directory);
+    const QString name =
+        QString::fromStdString(written.experiments.empty() ? std::string("scan") : written.experiment().name.value());
+    QString folder = QStringLiteral("scans/") + name;
+    for (int n = 2; root.exists(folder); ++n) folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
+    if (!root.mkpath(folder)) {
+        return ProjectViewModel::tr("The folder %1 could not be made in the saved project").arg(folder);
+    }
+    target = QDir::cleanPath(root.filePath(folder));
+    std::vector<edi::online::ListedFile> copied;
+    // A scan linked online is checked against the file list the project saved, below: its files may still be
+    // downloading when the save begins.
+    const auto link = std::find_if(embedded.begin(), embedded.end(), [](const Embedded& each) {
+        return each.file_count && *each.file_count > 1;
+    });
+    // Every file of every point: a series of joint fits has one per experiment.
+    for (const std::string& path : edi::scan_source_files(datasets)) {
+        const std::string file = QDir(source).relativeFilePath(QString::fromStdString(path)).toStdString();
+        const QString each = QString::fromStdString(file);
+        const QString to = QDir(target).filePath(each);
+        // The copy must have the SHA-256 the frame had as the save started (linkedInputsKey): a frame rewritten
+        // since, even to the same size and time, is not included (ADR-0069). One the save did not see is not either.
+        const QString from = QDir::cleanPath(QDir(source).filePath(each));
+        const QString started = frames != nullptr
+                                    ? frames->value(from).toObject().value(QStringLiteral("sha256")).toString()
+                                    : QString();
+        if (!QFile::copy(from, to)) {
+            QDir(target).removeRecursively();
+            return ProjectViewModel::tr("%1 could not be copied into the saved project").arg(each);
+        }
+        const std::string hash = hash_or_empty(to.toStdString());
+        if (link == embedded.end() && (started.isEmpty() || hash.empty() || QString::fromStdString(hash) != started)) {
+            QDir(target).removeRecursively();
+            return ProjectViewModel::tr("%1 changed while the project was being saved: save again").arg(each);
+        }
+        copied.push_back({file, hash, QFileInfo(to).size()});
+    }
+    // A scan linked online: the copied files must be the ones its saved file list names before its link goes.
+    if (link != embedded.end()) {
+        std::string digest;
+        try {
+            edi::online::sort_file_list(copied);
+            digest = edi::online::file_list_digest(copied);
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): an unlisted file fails the match below
+        }
+        if (digest != QString::fromStdString(link->digest).toLower().toStdString()) {
+            QDir(target).removeRecursively();
+            return ProjectViewModel::tr("The scan's copied files do not match the file list the project saved: they were not "
+                                        "included");
+        }
+    }
+    written.sequential_fit.data_dir = target.toStdString();
+    written.scan_data_root.clear();
+    return std::nullopt;
+}
 }  // namespace
 
 QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& directory, QString* linked,
@@ -3055,63 +3116,10 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
     const std::string before_root = written.scan_data_root;
     QString target;
     if (!source.isEmpty() && scan_session_ != nullptr) {  // a source is only set from the scan session
-        const QDir root(directory);
-        const QString name =
-            QString::fromStdString(written.experiments.empty() ? std::string("scan") : written.experiment().name.value());
-        QString folder = QStringLiteral("scans/") + name;
-        for (int n = 2; root.exists(folder); ++n) folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
-        if (!root.mkpath(folder)) {
+        if (const auto refusal = copy_scan_files(written, directory, source, scan_session_->datasets(), embedded, frames, target)) {
             restore();
-            return tr("The folder %1 could not be made in the saved project").arg(folder);
+            return *refusal;
         }
-        target = QDir::cleanPath(root.filePath(folder));
-        std::vector<edi::online::ListedFile> copied;
-        // A scan linked online is checked against the file list the project saved, below: its files may still be
-        // downloading when the save begins.
-        const auto link = std::find_if(embedded.begin(), embedded.end(), [](const Embedded& each) {
-            return each.file_count && *each.file_count > 1;
-        });
-        // Every file of every point: a series of joint fits has one per experiment.
-        for (const std::string& path : edi::scan_source_files(scan_session_->datasets())) {
-            const std::string file = QDir(source).relativeFilePath(QString::fromStdString(path)).toStdString();
-            const QString each = QString::fromStdString(file);
-            const QString to = QDir(target).filePath(each);
-            // The copy must have the SHA-256 the frame had as the save started (linkedInputsKey): a frame rewritten
-            // since, even to the same size and time, is not included (ADR-0069). One the save did not see is not either.
-            const QString from = QDir::cleanPath(QDir(source).filePath(each));
-            const QString started = frames != nullptr
-                                        ? frames->value(from).toObject().value(QStringLiteral("sha256")).toString()
-                                        : QString();
-            if (!QFile::copy(from, to)) {
-                QDir(target).removeRecursively();
-                restore();
-                return tr("%1 could not be copied into the saved project").arg(each);
-            }
-            const std::string hash = hash_or_empty(to.toStdString());
-            if (link == embedded.end() && (started.isEmpty() || hash.empty() || QString::fromStdString(hash) != started)) {
-                QDir(target).removeRecursively();
-                restore();
-                return tr("%1 changed while the project was being saved: save again").arg(each);
-            }
-            copied.push_back({file, hash, QFileInfo(to).size()});
-        }
-        // A scan linked online: the copied files must be the ones its saved file list names before its link goes.
-        if (link != embedded.end()) {
-            std::string digest;
-            try {
-                edi::online::sort_file_list(copied);
-                digest = edi::online::file_list_digest(copied);
-            } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): an unlisted file fails the match below
-            }
-            if (digest != QString::fromStdString(link->digest).toLower().toStdString()) {
-                QDir(target).removeRecursively();
-                restore();
-                return tr("The scan's copied files do not match the file list the project saved: they were not "
-                          "included");
-            }
-        }
-        written.sequential_fit.data_dir = target.toStdString();
-        written.scan_data_root.clear();
     }
     // Written again where it is: the save re-expresses the scan folder for its place.
     try {
