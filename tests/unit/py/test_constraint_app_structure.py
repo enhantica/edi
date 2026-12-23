@@ -17,6 +17,33 @@ def source(path):
     return re.sub(r'//[^\n]*|/\*.*?\*/', '', text, flags=re.DOTALL)
 
 
+def test_each_pointer_click_is_emitted_after_a_checked_press():
+    producers = {
+        path.name: source(path.relative_to(APP))
+        for path in (APP / 'src').glob('assistant*.cpp')
+    }
+    cue = r'\bemit\s+(?:\w+[.>])?pointerPressed\s*\('
+    owners = {name for name, body in producers.items() if re.search(cue, body)}
+    assert owners == {'assistant_widget_input.cpp'}, (
+        'All shown click cues must come from the component that observes target delivery'
+    )
+    phases = re.split(r'\bcase\s+Step::\w+\s*:', producers['assistant_widget_input.cpp'])
+    unchecked = []
+    for phase_number, phase in enumerate(phases):
+        before_cue = re.split(cue, phase)[:-1]
+        for prefix in before_cue:
+            if not re.search(
+                r'if\s*\(\s*!mouse\(QEvent::MouseButtonPress,[^;{}]*?\)\s*\{[^{}]*\breturn\s*;\s*\}'
+                r'\s*(?:if\s*\([^{};]*\)\s*return\s*;\s*)?\Z',
+                prefix,
+            ):
+                unchecked.append(phase_number)
+    assert not unchecked, (
+        'Every click cue needs its own successful checked mouse press, including motion-only request branches: '
+        f'{unchecked}'
+    )
+
+
 def test_excluded_regions_are_in_the_basic_category_tier():
     text = source('src/category_list_model.cpp')
     assert re.search(r'QStringLiteral\("excluded_region"\)\s*,\s*\{\s*T::Basic\b', text), (
@@ -224,7 +251,7 @@ def assert_shared_preview_route(apply_edit, write_edit):
         'for ordinary edits and restores'
     )
     before_preview = write_edit[: publication.start()]
-    refusals = re.sub(r'refuse\(tr\("[^"\n]*"\)\)', 'refuse(fit)', before_preview)
+    refusals = re.sub(r'refuse\(runningFitRefusal\(\)\)', 'refuse(fit)', before_preview)
     guards = ' '.join(refusals.split())
     assert (
         before_preview.count('{') == before_preview.count('}')
