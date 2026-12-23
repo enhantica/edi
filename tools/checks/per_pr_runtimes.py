@@ -72,6 +72,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / 'tests' / 'per-pr-runtimes.tsv'
@@ -928,15 +929,16 @@ def merge_losses(base: str, known: set[str]) -> list[str]:
     shallow = _git_text('rev-parse', '--is-shallow-repository').strip() == 'true'
     if shallow and _git_text('rev-list', f'{base}..HEAD').strip():
         raise ManifestError('the merges of this change need its history: git fetch --unshallow')
-    found = []
-    for line in merges:
-        merge, *parents = line.split()
-        found += [
-            f'{node} (merge {merge[:12]})'
-            for node in sorted(_dropped_by(merge, parents) - known)
-            if not _git_text('log', '--format=%h', f'-S\t{node}\n', f'{merge}..HEAD', '--', table)
-        ]
-    return found
+    commits = [line.split() for line in merges]
+    # A long branch holds dozens of merges, a few seconds of git each.
+    with ThreadPoolExecutor(4) as pool:
+        dropped = list(pool.map(lambda ids: _dropped_by(ids[0], ids[1:]) - known, commits))
+    return [
+        f'{node} (merge {merge[:12]})'
+        for (merge, *_), nodes in zip(commits, dropped, strict=True)
+        for node in sorted(nodes)
+        if not _git_text('log', '--format=%h', f'-S\t{node}\n', f'{merge}..HEAD', '--', table)
+    ]
 
 
 def _lost_text(base: str, known: set[str]) -> str | None:
