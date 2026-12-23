@@ -122,8 +122,12 @@ ExperimentWorkflowSession {
                     "Each detector bank has its own required calibration field");
             compare(new Set(missing.map(value => value.item)).size, 2,
                     "The two calibration controls have distinct answer keys");
-            const panel = findChild(app, "dataLoad.options");
-            tryVerify(() => panel?.opened, 5000, "The two missing calibrations reach the visible options window");
+            let panel;
+            tryVerify(() => {
+                settle();
+                panel = findChild(app, "dataLoad.options");
+                return panel?.opened;
+            }, 5000, "The two missing calibrations reach the visible options window");
             const difc = {bank3: 4321.125, bank7: 5019.25};
             for (const value of missing) {
                 const field = findChild(panel.contentItem, "dataLoad.essential." + value.item);
