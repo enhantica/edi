@@ -365,6 +365,21 @@ void set_background(BraggPdExperiment& experiment, const std::string& prefix, Ba
     }
 }
 
+void set_polarization(BraggPdExperiment& experiment, const std::string& prefix, bool xray, Bank& bank) {
+    const auto& instrument = experiment.instrument;
+    if (xray && value(instrument.setup_polarization_coefficient) != 0.) {
+        if (value(instrument.setup_polarization_coefficient) != 0.5) {
+            unsupported(prefix + "only characteristic X-ray polarization is representable");
+        }
+        const double angle = value(instrument.setup_monochromator_twotheta) * std::numbers::pi / 180.;
+        bank.cthm = std::pow(std::cos(angle), 2);
+        if (bank.cthm < 1.e-12) {
+            unsupported(prefix + "ambiguous zero Cthm polarization");
+        }
+        bank.intensity_scale = 0.5;
+    }
+}
+
 Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
     const auto prefix = experiment.name.value() + ": ";
     check_instrument_readable(experiment, experiment.name.value());
@@ -404,17 +419,7 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
     set_background(experiment, prefix, bank);
 
     const auto& instrument = experiment.instrument;
-    if (xray && value(instrument.setup_polarization_coefficient) != 0.) {
-        if (value(instrument.setup_polarization_coefficient) != 0.5) {
-            unsupported(prefix + "only characteristic X-ray polarization is representable");
-        }
-        const double angle = value(instrument.setup_monochromator_twotheta) * std::numbers::pi / 180.;
-        bank.cthm = std::pow(std::cos(angle), 2);
-        if (bank.cthm < 1.e-12) {
-            unsupported(prefix + "ambiguous zero Cthm polarization");
-        }
-        bank.intensity_scale = 0.5;
-    }
+    set_polarization(experiment, prefix, xray, bank);
     const auto absorption = experiment.absorption.type.value_or("none");
     if (absorption != "none" && absorption != (tof ? "cylinder" : "cylinder-hewat")) {
         unsupported(prefix + "absorption model " + absorption);
