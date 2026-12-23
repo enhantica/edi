@@ -6432,6 +6432,18 @@ bool has_detector_settings(const BraggPdExperiment& experiment) {
     return before.peak.type != after.peak.type || before.instrument.calib_d_to_tof_law != after.instrument.calib_d_to_tof_law ||
            state(before) != state(after);
 }
+
+// Clears what an experiment says about its old data, before it takes new data.
+void forget_old_data(BraggPdExperiment& into) {
+    // New data from this file, reflections or a pattern: an earlier link of the experiment's data no longer holds. A
+    // caller that links the new file says so itself.
+    into.detach_data_source();
+    // New data starts with an unknown facility and instrument, which the user chooses (ADR-0054); the previous
+    // data's description does not carry over.
+    into.description_chosen = true;
+    into.instrument.name.clear();
+    into.instrument.facility.clear();
+}
 }  // namespace
 
 PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name,
@@ -6440,17 +6452,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         throw IoError("the data file was read for another kind of experiment");
     const std::string& source_path = read.source_path;
     PlainDataLoad load{BraggPdExperiment(experiment), std::filesystem::path(source_path).filename().string()};
-    const auto for_new_data = [](BraggPdExperiment& into) {
-        // New data from this file, reflections or a pattern: an earlier link of the experiment's data no longer holds. A
-        // caller that links the new file says so itself.
-        into.detach_data_source();
-        // New data starts with an unknown facility and instrument, which the user chooses (ADR-0054); the previous
-        // data's description does not carry over.
-        into.description_chosen = true;
-        into.instrument.name.clear();
-        into.instrument.facility.clear();
-    };
-    for_new_data(load.experiment);
+    forget_old_data(load.experiment);
     if (read.kind.reflections) {
         const bool cw = read.kind.beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH;
         const crysta::ReflectionFile& file = read.reflection->file;
@@ -6565,7 +6567,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         const auto own = pattern.bank.empty() ? banks.blocks.end() : banks.blocks.find(pattern.bank);
         if (own != banks.blocks.end()) {
             into = BraggPdExperiment(*own->second);
-            for_new_data(into);
+            forget_old_data(into);
         }
         const bool keeps = own != banks.blocks.end() || pattern.bank.empty() || &pattern == matched || banks.made_for_file;
         if (!keeps) clear_detector(into);
