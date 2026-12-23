@@ -576,6 +576,35 @@ def test_topas_mask_preserves_source_index_boundaries(controls, indices, tmp_pat
     _assert_source_mask(source, tmp_path, OBSERVATIONS, indices)
 
 
+def test_topas_refuses_one_name_for_a_size_and_a_strain(tmp_path):
+    # A size width goes as 1/c and a strain width as c (TOPAS Technical Reference, CS_L and
+    # Strain_L): one TOPAS value cannot be one edi value for both.
+    record = '        scale 0.008\n        TCHZ_Peak_Type(!u_Si1'
+    shared = (
+        '        scale 0.008\n        CS_L(mix, 45)\n        Strain_L(mix, 0.1)\n'
+        '        TCHZ_Peak_Type(!u_Si1'
+    )
+    source = _edited_source(tmp_path, 'topas', 'two', [(record, shared)])
+    with pytest.raises(edi.IoError, match=r'\bmix\b'):
+        edi.Project.load(source)
+
+
+def test_topas_refuses_limits_that_leave_no_point(tmp_path):
+    # OBSERVATIONS end at 20.00; TOPAS fits from start_X on, so nothing is left.
+    record = 'xdd "observed.xye"'
+    source = _edited_source(tmp_path, 'topas', 'one', [(record, f'{record}\n    start_X 25')])
+    with pytest.raises(edi.IoError, match=r'(?i)start_X|no point'):
+        edi.Project.load(source)
+
+
+def test_topas_refuses_a_refined_monochromator_angle(tmp_path):
+    # A name without ! refines the value (TOPAS Technical Reference); edi keeps the angle fixed.
+    edits = [('LP_Factor(!mono, 26.6)', 'LP_Factor(mono, 26.6)')]
+    source = _edited_source(tmp_path, 'topas', 'one', edits)
+    with pytest.raises(edi.IoError, match=r'LP_Factor'):
+        edi.Project.load(source)
+
+
 def _maud_scales(bank, phases, incident=80.50761048226708):
     # S10 and the MAUD 3.06 calculation give 4 * intensity / V² for unit layer quantity.
     ca, cb, cg = np.cos(np.radians([86, 92, 95]))
