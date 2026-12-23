@@ -448,6 +448,7 @@ class PatternChartController : public QObject {
     // Whether the panes stay for a calculation still to come.
     bool publishPanes(const std::vector<edi::SeriesStyle>& table, const edi::PatternSeries* measured,
                       const edi::PatternSeries* calculated, const edi::PatternSeries* residual, int rows, int shown_rows);
+    QList<BraggLabel> braggLabelsOf(const std::vector<edi::SeriesStyle>& table) const;
     edi::PatternView view() const;
     // The view moves to these ranges (unset: fitted) over `animationDuration`. Each frame is an ordinary
     // refresh at that frame's ranges — the pattern presented and decimated for them — so no point of a frame's

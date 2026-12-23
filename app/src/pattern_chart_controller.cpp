@@ -1434,6 +1434,21 @@ bool PatternChartController::publishPanes(const std::vector<edi::SeriesStyle>& t
     return pending;
 }
 
+// Each Bragg row's label at its left: the structure's name in its colour, at the row's centre.
+QList<BraggLabel> PatternChartController::braggLabelsOf(const std::vector<edi::SeriesStyle>& table) const {
+    QList<BraggLabel> labels;
+    for (const edi::BraggRowLabel& label : shown_.bragg_labels) {
+        // Hidden with its row's ticks, which share its style.
+        const auto tickSeries = std::find_if(shown_.series.begin(), shown_.series.end(), [&label](const edi::PatternSeries& series) {
+            return series.kind == edi::SeriesKind::BraggTicks && series.style == label.style;
+        });
+        labels.append({QString::fromStdString(label.text), style_colour(table, label.style, dark_), label.centre,
+                       tickSeries != shown_.series.end() && hiddenId(tickSeries->id), label.magnetic,
+                       QString::fromStdString(std::string(edi::structure_icon(label.magnetic)))});
+    }
+    return labels;
+}
+
 void PatternChartController::refresh() {
     dirty_ = false;
     // The first drawing waits for the chart's layout: its axes, panes, legend and titles change the plot's size, and
@@ -1552,18 +1567,7 @@ void PatternChartController::refresh() {
     publish(y_title_, styledTitle(shown_.y_main, table), &PatternChartController::yTitleChanged);
     if (!pending || residual != nullptr)
         publish(residual_title_, styledTitle(shown_.y_residual, table), &PatternChartController::residualTitleChanged);
-    // Each Bragg row's label at its left: the structure's name in its colour, at the row's centre.
-    QList<BraggLabel> labels;
-    for (const edi::BraggRowLabel& label : shown_.bragg_labels) {
-        // Hidden with its row's ticks, which share its style.
-        const auto tickSeries = std::find_if(shown_.series.begin(), shown_.series.end(), [&label](const edi::PatternSeries& series) {
-            return series.kind == edi::SeriesKind::BraggTicks && series.style == label.style;
-        });
-        labels.append({QString::fromStdString(label.text), colour_of(label.style), label.centre,
-                       tickSeries != shown_.series.end() && hiddenId(tickSeries->id), label.magnetic,
-                       QString::fromStdString(std::string(edi::structure_icon(label.magnetic)))});
-    }
-    publish(bragg_labels_, labels, &PatternChartController::braggLabelsChanged);
+    publish(bragg_labels_, braggLabelsOf(table), &PatternChartController::braggLabelsChanged);
     const bool subtractable = !report_ && experiment_ != nullptr && edi::has_background(*experiment_->experiment());
     publish(background_available_, subtractable, &PatternChartController::backgroundAvailableChanged);
     if (laying_out) {
