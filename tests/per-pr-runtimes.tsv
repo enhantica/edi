@@ -269,12 +269,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352473
+# inventory_python = 352529
 # inventory_cpp = 261
 # inventory_measured = 223649
-# inventory_unmeasured = 129085
+# inventory_unmeasured = 129141
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40456
+# inventory_pr_python = 40512
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -237019,6 +237019,62 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py:
 0.010	tests/integration/py/test_free_header_declaration.py::test_analysis_free_header_declares_the_owner_radio_popup
 0.350	tests/integration/py/test_frozen_writer_bytes.py::test_c11_t4_existing_tof_writer_goldens_remain_byte_exact
 0.990	tests/integration/py/test_frozen_writer_bytes.py::test_c11_t56_datablock_bytes_match_pre_fix_regression_pins
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[absorption]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[angles]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[atom-model]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[chi-squared-weights]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[contribution-2]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[cw-special-reflection]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[distances]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[extinction-law]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[gausiz-and-quadratic]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[half-wavelength]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[jbt-2-irf-3]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[jbt-3-irf-0]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[jbt-4]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[list-for-one-pattern]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[list-with-atoms]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[mag-only]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[moment-vector]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[no-name]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[occupancy]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[one-block-too-many]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[overall-b-and-biso-vary]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[overall-b-of-tensors]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[overfull-mass]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[overfull-site]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[own-operators]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[pattern-irf-2]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[propagation-vector]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[second-phase]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[short-atom]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[short-special-row]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[size-and-model]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[space-group]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[special-of-a-vector]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[str-3]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[texture-axis]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[texture]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[tof-size-and-model]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[tof-size-and-quadratic]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[tof-texture]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[too-few-special-rows]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[two-cells]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[two-overall-b]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[x-and-stephens]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[y-and-lorsiz-vary]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[cell-and-overall-b]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[intensities-and-distances]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[negative-and-overfull]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[operators-and-distances]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[overfull-and-mag-only]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[space-group-and-occupancy]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[str-3-and-distances]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[texture-and-lorsiz]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[tof-size-and-missing-rows]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_first_of_two_faults_is_reported[x-and-lorsiz]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_the_phase_mass_settles_the_factor_of_a_single_site
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_whole_number_occupancies_move_into_the_scale
 0.040	tests/integration/py/test_fullprof_project_import.py::test_fullprof_combines_nuclear_and_magnetic_overlays
 0.000	tests/integration/py/test_fullprof_project_import.py::test_fullprof_companion_error_names_the_file
 0.050	tests/integration/py/test_fullprof_project_import.py::test_fullprof_imports_phase_profile_and_isis_ralf_observations

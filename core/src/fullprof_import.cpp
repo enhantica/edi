@@ -3109,262 +3109,356 @@ std::map<std::size_t, double> phase_d_limits(const PCR& pcr, std::size_t start, 
     return limits;
 }
 
-void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& patterns,
-                     Refinement& refine, std::size_t start, std::size_t end, bool multi,
-                     std::size_t ordinal, std::vector<ReflectionList>& lists) {
-    auto structure = std::make_shared<Structure>();
-    const auto phase = pcr.require("nat ", start + 1, end);
-    const auto name = std::find_if(pcr.lines.begin() + static_cast<std::ptrdiff_t>(start + 1),
-                                   pcr.lines.begin() + static_cast<std::ptrdiff_t>(phase),
-                                   [](const auto& line) { return !line.text.empty(); });
-    auto title = name->text.empty() ? std::string("phase") : name->text;
-    if (lower(title).starts_with("name:")) {
-        title = trim(std::string_view(title).substr(5));
-    }
-    const auto labels = words(title);
-    if (labels.empty()) {
-        pcr.fail("Missing FullProf phase name", start);
-    }
-    const auto base = detail::imported_name(labels.front(), "phase");
-    structure->name = base;
-    for (unsigned i = 2; std::any_of(project.structures.begin(), project.structures.end(), [&](const auto& held) {
-             return datablock_key(held->name.value(), "structure") == datablock_key(structure->name.value(), "structure");
-         }); ++i) {
-        const auto suffix = "_" + std::to_string(i);
-        structure->name = base.substr(0, 31 - suffix.size()) + suffix;
-    }
-    const auto options = pcr.after(phase, end, multi ? 10 : 15);
-    const int count = integer(options[0], pcr.path.string());
-    const auto jbt = multi ? 3U : 6U;
-    const auto isy = multi ? 4U : 8U;
-    const auto nvk = multi ? 8U : 12U;
-    const bool legacy_magnetic = !multi && std::abs(options[jbt]) == 10. && std::abs(options[isy]) == 1.;
-    // Jbt=-6 with Isy=2: nuclear and magnetic symmetry modes, the group from FullProf's database.
-    const bool mode_phase = options[jbt] == -6. && options[isy] == 2.;
-    // Jbt=6 with Isy=0: displacive symmetry modes of a nuclear phase in its own space group, the atoms
-    // listed at their reference positions.
-    const bool nuclear_mode_phase = !multi && options[jbt] == 6. && options[isy] == 0.;
-    // Jbt=1 or -1 with Isy=-1 among several patterns: a magnetic phase of its own, with its SYMM and MSYM operators.
-    const bool classic_magnetic = multi && std::abs(options[jbt]) == 1. && options[isy] == -1.;
-    const bool magnetic =
-        classic_magnetic || legacy_magnetic || (std::abs(options[jbt]) == 10. && options[isy] == 2.) || mode_phase;
-    const bool magnetic_only = classic_magnetic || std::any_of(labels.begin(), labels.end(),
-                                           [](const auto& label) { return lower(label) == "mag_only"; });
-    const bool spherical = options[jbt] < 0. && !mode_phase;
-    // Profile matching with a constant scale (Jbt=2) is a Le Bail fit (ADR-0114). It needs no
-    // atoms; atoms it has give the intensities FullProf starts from.
-    const bool le_bail = options[jbt] == 2.;
-    // Jbt=3 takes fixed relative intensities from the phase's .hkl file (Irf=2)
-    // and refines the phase scale.
-    const bool fixed_intensities = !magnetic && options[jbt] == 3.;
-    // Str=3 is the quadratic size with FullProf's generalised strain (STR4-STR15), which EDI has no model for.
-    const double str = options[isy + 1];
-    if (str == 3.) {
-        pcr.fail("FullProf's generalised strain (Str=3, STR4-STR15) is not read; EDI reads Stephens strain (Str=1 or "
-                 "-1) and the quadratic size (Str=2 or -1)",
-                 phase);
-    }
-    if (count < (le_bail || fixed_intensities ? 0 : 1) ||
-        (!magnetic &&
-         ((options[jbt] != 0. && !le_bail && !fixed_intensities && !nuclear_mode_phase) || options[isy] != 0.)) ||
-        (str != 0. && str != 1. && str != 2. && str != -1.) || (options[nvk] != 0. && !classic_magnetic)) {
-        pcr.fail("Unsupported FullProf phase type, symmetry operators or propagation vectors", phase);
-    }
-    if (classic_magnetic) {
-        zero_propagation_vectors(pcr, phase, end, integer(std::abs(options[nvk]), pcr.path.string()));
-    }
-    const auto d_limits = magnetic ? phase_d_limits(pcr, start, phase) : std::map<std::size_t, double>{};
-    // Str=1 or -1: the phase's strain is Stephens' quartic form (S_HKL); Str=2 or -1: its size is the quadratic form
-    // (SZ1-SZ6). Both are read per pattern below.
-    const bool stephens = str == 1. || str == -1.;
-    const bool quadratic = str == 2. || str == -1.;
-    if (le_bail) {
-        structure->calc_method = "le_bail";
-    } else if (fixed_intensities) {
-        structure->calc_method = "pawley";
-    }
-    // Irf=2 reads the intensities a previous Le Bail run left in its .hkl file. They are not read:
-    // the fit starts them again. Irf=1 is the reflection list EDI writes for a magnetic Le Bail
-    // phase.
-    std::vector<double> reflection_files(patterns.size(), 0.);
-    const auto reflection_file = [&](double irf, std::size_t pattern, std::size_t line) {
-        if (fixed_intensities) {
-            if (irf != 2.) {
-                pcr.fail("FullProf profile matching with constant relative intensities (Jbt=3) needs its "
-                         "intensity file (Irf=2)",
-                         line);
-            }
-            reflection_files[pattern] = irf;
-            return true;
-        }
-        if (!le_bail || irf == 0.) {
-            return false;
-        }
-        if (irf != 1. && irf != 2.) {
-            pcr.fail("Unsupported FullProf reflection file for a profile-matching phase", line);
-        }
-        if (irf == 2.) {
-            note("The FullProf intensity file of phase '" + structure->name.value() +
-                 "' is not read; its Le Bail intensities start again");
-        }
-        reflection_files[pattern] = irf;
-        return true;
-    };
-    if (!multi) {
-        (void)reflection_file(options[7], 0, phase);
-    }
-    if (options[1] != 0. || options[2] != 0.) {
-        pcr.fail("FullProf restrained phases need manual conversion", phase);
-    }
-    Row contributions(patterns.size(), 1.);
-    std::vector<Row> axes(patterns.size());
-    std::vector<int> special_counts(patterns.size(), 0);  // Nsp_Ref per pattern
-    double brindley = 1.;
-    if (!multi && options[14] != 0.) {
-        const auto extra = pcr.header("jvi ", phase + 1, end);
-        if (extra != end) {
-            brindley = pcr.after(extra, end, 7)[6];
+// The whole number a phase's occupancies are given in multiples of; 1 when they are given as they are.
+double occupancy_scale(const PCR& pcr, std::size_t phase,
+                       const std::map<std::array<long, 3>, double>& orbit_occupancies, double largest_site,
+                       bool mass_known, double nominal_mass, double atz, double brindley) {
+    double occupancy_factor = 1.;
+    const auto largest =
+        orbit_occupancies.empty()
+            ? 0.
+            : std::max_element(orbit_occupancies.begin(), orbit_occupancies.end(),
+                               [](const auto& a, const auto& b) { return a.second < b.second; })
+                  ->second;
+    if (largest_site > 1.00015) {
+        const auto matches = [](double candidate, double observed) {
+            return std::abs(candidate - observed) <= 0.005 * std::max(candidate, observed);
+        };
+        const double integral_plateau = std::round(largest);
+        const auto filled_orbits = std::count_if(orbit_occupancies.begin(), orbit_occupancies.end(),
+                                                [integral_plateau, &matches](const auto& orbit) {
+                                                    return matches(integral_plateau, orbit.second);
+                                                });
+        const bool has_mass = mass_known && nominal_mass > 0. && atz > 0. && brindley > 0.;
+        const double atz_mass_ratio = has_mass ? atz * brindley / nominal_mass : 0.;
+        const bool mass_matches = has_mass &&
+            (matches(integral_plateau, atz_mass_ratio) || matches(integral_plateau, nominal_mass / atz));
+        const bool plateau_matches = filled_orbits >= 2 &&
+            (static_cast<std::size_t>(filled_orbits) == orbit_occupancies.size() || matches(1., atz_mass_ratio));
+        if (integral_plateau >= 2. && matches(integral_plateau, largest) &&
+            (mass_matches || plateau_matches)) {
+            // An integer plateau across all orbits is independent of stale ATZ.
+            // Some files store the mass of their raw atom table in ATZ. In
+            // that convention two filled orbits establish the same plateau.
+            occupancy_factor = integral_plateau;
+        } else if (!(matches(1., atz_mass_ratio) && largest <= 1.05)) {
+            pcr.fail("FullProf occupancy normalization conflicts with the phase mass", phase);
         }
     }
-    if (multi) {
-        const auto contribution = pcr.require("contributions", phase, end);
-        contributions = pcr.after(contribution, end, patterns.size());
-        auto options_line = contribution;
-        for (std::size_t i = 0; i < patterns.size(); ++i) {
-            if (contributions[i] == 1. && !patterns[i].enabled) {
-                options_line = pcr.require("pr1 ", pcr.require("irf ", options_line + 1, end), end);
-            } else if (contributions[i] == 1.) {
-                const auto ref = pcr.require("irf ", options_line + 1, end);
-                const auto pattern_flags = pcr.after(ref, end, 3);
-                // Irf=-1 generates a magnetic phase's reflections, as Irf=0 does a nuclear one's.
-                if ((pattern_flags[0] != 0. && !(classic_magnetic && pattern_flags[0] == -1.) && !reflection_file(pattern_flags[0], i, ref)) ||
-                    (pattern_flags.size() > 4 && pattern_flags[4] != 0.)) {
-                    pcr.fail("Unsupported FullProf phase-specific reflections", ref);
-                }
-                // Special reflections (Nsp_Ref), crysta's for a time-of-flight pattern (ADR-0148).
-                if (pattern_flags.size() > 3 && pattern_flags[3] != 0.) {
-                    if (!patterns[i].tof()) {
-                        pcr.fail("Unsupported FullProf special reflections of a constant-wavelength pattern", ref);
-                    }
-                    special_counts[i] = integer(pattern_flags[3], pcr.path.string());
-                }
-                options_line = pcr.require("pr1 ", ref, end);
-                axes[i] = pcr.after(options_line, end, 3);
-                if (axes[i].size() > 3 && axes[i][3] != 1.) {
-                    brindley = axes[i][3];
-                }
-            }
-        }
-    } else {
-        axes[0] = {options[3], options[4], options[5]};
-    }
-    // A structure has one set of reflections, so a list read for one pattern holds for all of
-    // them.
-    const bool listed =
-        std::find(reflection_files.begin(), reflection_files.end(), 1.) != reflection_files.end();
-    for (std::size_t i = 0; listed && i < patterns.size(); ++i) {
-        if (contributions[i] == 1. && patterns[i].enabled && reflection_files[i] != 1.) {
-            pcr.fail("FullProf phase '" + structure->name.value() +
-                         "' lists its reflections (Irf=1) for some patterns only",
-                     phase);
-        }
-    }
-    if (listed && count != 0) {
-        pcr.fail("EDI reads a FullProf phase with a reflection list (Irf=1) without atoms", phase);
-    }
-    auto atom_header = pcr.header("atom ", phase, end);
-    if (atom_header == end && (le_bail || fixed_intensities) && count == 0) {
-        // A Le Bail phase without atoms may leave out the atom header; its space group then comes
-        // before its first profile block.
-        atom_header = pcr.require("profile parameters for pattern", phase, end);
-    }
-    if (atom_header == end) {
-        atom_header = pcr.require("atom ", phase, end);
-    }
-    if (classic_magnetic) {
-        // The phase's space-group symbol only generates its reflections.
-        structure->magnetic = classic_magnetic_operators(
-            pcr, pcr.require("nsym cen laue magmat", phase + 1, atom_header), atom_header);
-        assign_space_group_setting(structure->space_group, space_group_setting_for_name("P 1").value(), true);
-    } else if (legacy_magnetic) {
-        classic_combined_magnetic_symmetry(pcr, *structure, phase, atom_header);
-    } else if (mode_phase) {
-        database_magnetic_symmetry(pcr, *structure, phase, atom_header);
-    } else if (magnetic) {
-        combined_magnetic_symmetry(pcr, *structure, phase, atom_header);
-    } else {
-        auto group = atom_header;
-        while (group > phase) {
-            --group;
-            if (!pcr.lines[group].text.empty()) break;
-        }
-        auto symbol = pcr.lines[group].text;
-        auto setting = fullprof_space_group(symbol);
-        if (!setting) {
-            pcr.fail("Unsupported FullProf space group " + symbol, group);
-        }
-        assign_space_group_setting(structure->space_group, *setting, true);
-        if (listed) {
-            listed_magnetic_group(pcr, *structure, phase, end);
-        }
-    }
+    return occupancy_factor;
+}
 
-    auto first_cell = pcr.require("a ", atom_header, end);
-    const auto cell = pair_after(pcr, first_cell, end, 6);
-    refine.set(structure->cell.parameters(), cell.values, cell.codes);
-    if (magnetic || listed) {
-        (void)adopt_magnetic_family_setting(*structure);
+// The scales, extinction and weights of a phase in a pattern of single-crystal intensities.
+void single_crystal_phase(const PCR& pcr, Pattern& pattern, std::size_t begin, std::size_t limit, bool le_bail,
+                          bool fixed_intensities, double occupancy_factor, bool multi, const Row& options,
+                          std::size_t phase, std::size_t atom_header) {
+    if (le_bail || fixed_intensities) {
+        pcr.fail("FullProf profile matching (Jbt=2 or 3) needs a powder pattern", begin);
     }
-    // FullProf's names: CODFILn.hkl (or hkln.hkl) for one pattern, CODFILn_p.hkl (or hkln_p.hkl)
-    // for pattern p of several.
-    const auto phase_file = [&](std::size_t i) {
-        const auto suffix = std::to_string(ordinal) + (multi ? "_" + std::to_string(i + 1) : std::string()) + ".hkl";
-        auto file = pcr.path.parent_path() / (pcr.path.stem().string() + suffix);
-        std::error_code error;
-        if (!fs::exists(file, error)) {
-            const auto other = pcr.path.parent_path() / ("hkl" + suffix);
-            if (fs::exists(other, error)) {
-                file = other;
+    const auto harmonic = pcr.header("x-lambda/2", begin, limit);
+    if (harmonic != limit) {
+        const auto correction = pair_after(pcr, harmonic, limit, 1).at(0);
+        if (correction.value != 0. || correction.code != 0.) {
+            pcr.fail("FullProf single-crystal lambda/2 contamination needs a harmonic correction", harmonic);
+        }
+    }
+    const auto scale = pair_after(pcr, pcr.require("sc1 ", begin, limit), limit, 6);
+    const auto ext = pair_after(pcr, pcr.require("ext1 ", begin, limit), limit, 7);
+    pcr.zero(ext.values, 6, 7, "seventh single-crystal extinction coefficient");
+    pcr.zero(ext.codes, 6, 7, "seventh single-crystal extinction code");
+    const auto nonzero = [](const Row& values) {
+        return std::any_of(values.begin(), values.begin() + 6, [](double value) { return value != 0.; });
+    };
+    if (nonzero(ext.values) || nonzero(ext.codes)) {
+        if (ext.values.size() < 8 || (ext.values[7] != 1. && ext.values[7] != 4.)) {
+            pcr.fail("Unsupported FullProf single-crystal extinction law", begin);
+        }
+        pattern.reflection_extinction_model = static_cast<int>(ext.values[7]);
+        const std::size_t size = pattern.reflection_extinction_model == 1 ? 1 : 6;
+        // The isotropic Larson selector uses only Ext1. Older projects
+        // can retain fixed coefficients from a prior anisotropic model.
+        pcr.zero(ext.codes, size, 7, "extra single-crystal extinction codes");
+        for (std::size_t coefficient = 0; coefficient < size; ++coefficient) {
+            pattern.reflection_extinction.push_back(ext.at(coefficient, occupancy_factor * occupancy_factor));
+        }
+    }
+    if (pattern.model->linked_structures.size() != 1) {
+        pcr.fail("A FullProf INT dataset requires one linked structure", begin);
+    }
+    for (std::size_t r = 0; r < 6; ++r) {
+        pattern.reflection_scales.push_back(scale.at(r, occupancy_factor * occupancy_factor));
+    }
+    if (!multi && options[14] != 0.) {
+        const auto extra = pcr.header("jvi ", phase + 1, atom_header);
+        if (extra != atom_header) {
+            const auto values = pcr.after(extra, atom_header, 10);
+            if (values[7] > 0.) {
+                pattern.model->dataset_weight = values[7];
+            }
+            if (values[8] > 0.) {
+                pattern.model->reflns_threshold_sigma = values[8];
+            }
+            if (values[9] > 0.9) {
+                pcr.fail("Unsupported FullProf chi-squared weighting of single-crystal datasets", extra);
             }
         }
-        return file;
-    };
-    for (std::size_t i = 0; listed && i < patterns.size(); ++i) {
-        if (contributions[i] != 1. || !patterns[i].enabled) {
-            continue;
-        }
-        const auto file = phase_file(i);
-        lists.push_back({structure->name.value(), i, file, phase,
-                         reflection_rows(pcr, file, structure->name.value(), phase)});
     }
-    for (std::size_t i = 0; fixed_intensities && i < patterns.size(); ++i) {
-        if (contributions[i] != 1. || !patterns[i].enabled) {
-            continue;
-        }
-        if (reflection_files[i] != 2.) {
-            pcr.fail("FullProf profile matching with constant relative intensities (Jbt=3) needs its "
-                     "intensity file (Irf=2)",
-                     phase);
-        }
-        held_intensities(pcr, phase_file(i), *structure, patterns[i], phase);
+}
+
+// A phase's profile in a time-of-flight pattern: widths, absorption, special reflections, size and strain.
+void tof_phase_profile(const PCR& pcr, Pattern& pattern, const std::shared_ptr<LinkedStructure>& link,
+                       Refinement& refine, const std::shared_ptr<Structure>& structure, std::size_t begin,
+                       std::size_t limit, const CodedRow& shape, const std::vector<int>& special_counts,
+                       std::size_t i, bool quadratic, bool stephens) {
+    const auto sigma = pair_after(pcr, pcr.require("sigma-2 ", begin, limit), limit, 7);
+    const auto gamma = pair_after(pcr, pcr.require("gamma-2 ", begin, limit), limit, 5);
+    CodedRow sigma_instrument = sigma;
+    CodedRow gamma_instrument = gamma;
+    tof_instrument_part(sigma_instrument, gamma_instrument);
+    auto signature = profile_signature(sigma_instrument, shape, gamma_instrument);
+    const auto shape_start = pcr.require("pref1 ", begin, limit);
+    auto shape_codes = pcr.next(pcr.next(shape_start + 1, limit) + 1, limit);
+    CodedRow thermal;
+    if (pattern.profile == 10) {
+        const auto thermal_start = pcr.require("alph0t", shape_codes + 1, limit);
+        thermal = pair_after(pcr, thermal_start, limit, 4);
+        shape_codes = pcr.next(pcr.next(thermal_start + 1, limit) + 1, limit);
+        signature.push_back(thermal.values);
+        signature.push_back(thermal.codes);
     }
-    struct PendingMoment {
-        std::shared_ptr<AtomSite> site;
-        MagneticType type;
-        std::optional<NativeMagneticType> native;
-        CodedRow observation;
-        bool spherical = false;
-        std::size_t line = 0;
-    };
+    const auto last = pcr.lines.begin() + static_cast<std::ptrdiff_t>(limit);
+    const auto absorption_line = std::find_if(
+        pcr.lines.begin() + static_cast<std::ptrdiff_t>(shape_codes + 1), last,
+        [](const auto& line) { return !line.text.empty(); });
+    CodedRow absorption;
+    if (absorption_line != last && lower(absorption_line->text).find("abs:") != std::string::npos) {
+        const auto tokens = words(absorption_line->text);
+        if (tokens.size() < 5) {
+            pcr.fail("Incomplete FullProf TOF absorption row");
+        }
+        absorption.values = numbers(Words(tokens.begin(), tokens.begin() + 4), pcr.path.string());
+        if (!pcr.refinement_enabled) {
+            absorption.values[1] = 0.;
+            absorption.values[3] = 0.;
+        }
+    }
+    const bool first = pattern.instrument_profile_rows.empty();
+    const auto absorption_values = absorption.values.empty() ? Row(4, 0.) : absorption.values;
+    if (first) {
+        pattern.tof_absorption = absorption_values;
+    } else if (pattern.tof_absorption != absorption_values) {
+        note("FullProf absorption of phase '" + structure->name.value() + "' in experiment '" +
+             pattern.model->name.value() + "' differs from the first phase's absorption");
+    }
+    // The special reflections follow: h k l nvk, then D-HG^2, D-HL, Shift, Del_alpha and Del_beta, each with
+    // its code. They add to sigma_0^2, gamma_0 and the zero of their reflection.
+    auto special_line = absorption_line != last && !absorption.values.empty()
+                            ? absorption_line + 1
+                            : pcr.lines.begin() + static_cast<std::ptrdiff_t>(shape_codes + 1);
+    for (int n = 0; n < special_counts[i]; ++n) {
+        special_line = std::find_if(special_line, last, [](const auto& line) { return !line.text.empty(); });
+        if (special_line == last) {
+            pcr.fail("FullProf special reflections end before their count", begin);
+        }
+        const auto tokens = words(special_line->text);
+        if (tokens.size() < 10) {
+            pcr.fail("Incomplete FullProf special reflection row");
+        }
+        const auto field_count =
+            static_cast<Words::difference_type>(std::min<Words::size_type>(tokens.size(), 14));
+        const Row values = numbers(Words(tokens.begin(), tokens.begin() + field_count), pcr.path.string());
+        if (values[3] != 0. || (values.size() > 10 && values[10] != 0.) ||
+            (values.size() > 12 && values[12] != 0.)) {
+            pcr.fail("Unsupported FullProf special reflection of a propagation vector or with Del_alpha or "
+                     "Del_beta");
+        }
+        auto row = std::make_shared<SpecialReflection>();
+        row->structure_id = structure->name.value();
+        row->index_h = integer(values[0], pcr.path.string());
+        row->index_k = integer(values[1], pcr.path.string());
+        row->index_l = integer(values[2], pcr.path.string());
+        refine.set(row->broad_gauss_sigma_0, Coded{values[4], pcr.refinement_enabled ? values[5] : 0.});
+        refine.set(row->broad_lorentz_gamma_0, Coded{values[6], pcr.refinement_enabled ? values[7] : 0.});
+        refine.set(row->calib_d_to_tof_offset, Coded{values[8], pcr.refinement_enabled ? values[9] : 0.});
+        pattern.model->special_reflections.push_back(row);
+        ++special_line;
+    }
+    auto terms = tof_sample_terms(sigma, gamma);
+    import_phase_peak(pcr, pattern, *link, refine, std::move(signature), begin,
+                      [&](BraggPdExperiment& experiment, Refinement& profile_refine) {
+                          tof_profile(pcr, pattern, experiment, profile_refine, sigma, gamma, shape, thermal,
+                                      first ? absorption : CodedRow{});
+                      }, &terms);
+    anisotropic_size(pcr, pattern, refine, *structure, begin, limit,
+                     sigma.values.size() > 7 ? sigma.values[7] : 0., sigma.at(6));
+    if (quadratic) {
+        if (sigma.values.size() > 7 && sigma.values[7] != 0.) {
+            pcr.fail("FullProf phase '" + structure->name.value() +
+                         "' has both the quadratic size (Str) and a Size-Model; EDI reads one size model",
+                     begin);
+        }
+        if ((terms[0].value != 0. || terms[0].code != 0. || terms[2].value != 0. || terms[2].code != 0.)) {
+            pcr.fail("FullProf isotropic size of phase '" + structure->name.value() +
+                         "' beside its quadratic size is not read on time of flight",
+                     begin);
+        }
+        quadratic_size(pcr, pattern, refine, *structure, begin, limit, {});
+    }
+    // TOF Str=1 is the constant-wavelength form in d* (measured with fp2k), so the same reader serves.
+    if (stephens) stephens_strain(pcr, pattern, refine, *structure, begin, limit);
+    // The phase's own isotropic size and strain terms; a code two phases share ties them.
+    if (std::any_of(terms.begin(), terms.end(),
+                    [](const SampleTerm& term) { return term.value != 0. || term.code != 0.; })) {
+        SampleBroadening& row = broadening_row(pattern, *structure);
+        refine.set_sample(row.broad_gauss_size, terms[0]);
+        refine.set_sample(row.broad_gauss_strain, terms[1]);
+        refine.set_sample(row.broad_lorentz_size, terms[2]);
+        refine.set_sample(row.broad_lorentz_strain, terms[3]);
+    }
+}
+
+// A phase's profile in a constant-wavelength pattern: widths, size and strain.
+void cw_phase_profile(const PCR& pcr, Pattern& pattern, const std::shared_ptr<LinkedStructure>& link,
+                      Refinement& refine, const std::shared_ptr<Structure>& structure, std::size_t begin,
+                      std::size_t limit, const CodedRow& scale, const CodedRow& shape, bool quadratic, bool stephens,
+                      bool multi, bool magnetic, double str) {
+    const auto width = pair_after(pcr, pcr.require("u ", begin, limit), limit, 7);
+    pcr.zero(width.values, 8, width.values.size(), "CWL width row");
+    if (pattern.profile != 7) {
+        pcr.zero(width.values, 5, 7, "non-TCH size coefficients");
+        pcr.zero(width.codes, 5, 6, "non-TCH size refinement");
+    }
+    CodedRow shared = cw_instrument_part(width);
+    if (pattern.profile == 7) {
+        // TCH X and Y are the phase's Lorentzian strain and size, so phases may differ in them.
+        for (std::size_t column = 3; column < 5 && column < shared.values.size(); ++column) {
+            shared.values[column] = 0.;
+        }
+        for (std::size_t column = 3; column < 5 && column < shared.codes.size(); ++column) {
+            shared.codes[column] = 0.;
+        }
+        // Beside a resolution file U is the phase's Gaussian strain.
+        if (pattern.resolution_bank() != nullptr) {
+            shared.values[0] = 0.;
+            if (!shared.codes.empty()) shared.codes[0] = 0.;
+        }
+    }
+    auto signature = profile_signature(shared, shape, {});
+    signature.push_back({scale.values[1], scale.codes[1]});
+    import_phase_peak(pcr, pattern, *link, refine, std::move(signature), begin,
+                      [&](BraggPdExperiment& experiment, Refinement& profile_refine) {
+                          cw_profile(pcr, pattern, experiment, profile_refine, scale, width, shape);
+                      });
+    const Coded gauss_size = width.at(5);
+    Coded lorentz_size = width.at(6);
+    if (anisotropic_size(pcr, pattern, refine, *structure, begin, limit,
+                         width.values.size() > 7 ? width.values[7] : 0., lorentz_size)) {
+        lorentz_size = {};
+    }
+    const auto set = [](const Coded& term) { return term.value != 0. || term.code != 0.; };
+    const double size_model = width.values.size() > 7 ? width.values[7] : 0.;
+    if (quadratic && size_model != 0.) {
+        pcr.fail("FullProf phase '" + structure->name.value() +
+                     "' has both the quadratic size (Str) and a Size-Model; EDI reads one size model",
+                 begin);
+    }
+    if (quadratic && pattern.profile != 7) {
+        quadratic_size(pcr, pattern, refine, *structure, begin, limit, lorentz_size);
+        lorentz_size = {};
+    }
+    if (pattern.profile == 7) {
+        // FullProf's H_L = X tan θ + (Y + LorSiz) / cos θ: X is the phase's Lorentzian strain, and Y and
+        // LorSiz add into its Lorentzian size, one of them at most varying. A harmonic or quadratic size,
+        // Lorentzian too, takes that isotropic size into its own form.
+        // Beside a resolution file U is the phase's Gaussian strain.
+        const Coded x = width.at(3);
+        const Coded y = width.at(4);
+        const Coded u = pattern.resolution_bank() != nullptr ? width.at(0) : Coded{};
+        if (stephens && set(x)) {
+            pcr.fail("FullProf X of phase '" + structure->name.value() +
+                         "' beside its Stephens strain is not read: X tan θ is an isotropic Lorentzian strain, "
+                         "which EDI's Stephens model does not add; set X to 0 or Str to 0",
+                     begin);
+        }
+        if (stephens && set(u)) {
+            pcr.fail("FullProf U of phase '" + structure->name.value() +
+                         "' beside a resolution file and its Stephens strain is not read: U tan²θ is an isotropic "
+                         "Gaussian strain, which EDI's Stephens model does not add; set U to 0 or Str to 0",
+                     begin);
+        }
+        if (y.code != 0. && lorentz_size.code != 0.) {
+            pcr.fail("FullProf varies both Y and LorSiz of phase '" + structure->name.value() +
+                         "', which are one Lorentzian size in EDI",
+                     begin);
+        }
+        Coded size{y.value + lorentz_size.value, y.code != 0. ? y.code : lorentz_size.code,
+                   y.code != 0. ? y.multiplier : lorentz_size.multiplier};
+        const bool harmonic = size_model != 0. && size_model != 1. && size_model != -1.;
+        if (quadratic || harmonic) {
+            if (set(gauss_size)) {
+                pcr.fail("FullProf GauSiz of phase '" + structure->name.value() + "' beside its " +
+                             (quadratic ? "quadratic" : "harmonic") +
+                             " size is not read: that size is Lorentzian",
+                         begin);
+            }
+            if (quadratic) {
+                quadratic_size(pcr, pattern, refine, *structure, begin, limit, size);
+            } else if (set(size)) {
+                isotropic_into_harmonic(pcr, pattern, refine, *structure, begin, size);
+            }
+            size = {};
+        }
+        if (set(gauss_size) || set(size) || set(x) || set(u)) {
+            SampleBroadening& row = broadening_row(pattern, *structure);
+            refine.set(row.broad_gauss_size, gauss_size);
+            refine.set(row.broad_lorentz_size, size);
+            refine.set(row.broad_lorentz_strain, x);
+            if (set(u)) refine.set(row.broad_gauss_strain, u);
+        }
+    }
+    if (stephens) stephens_strain(pcr, pattern, refine, *structure, begin, limit);
+    if (!multi && !pattern.xray() && !magnetic) {
+        // A classic magnetic overlay must match its nuclear phase's full source profile.
+        pattern.cw_source_profiles.emplace(
+            structure->name.value(), classic_cw_source_signature(pcr, begin, limit, width, shape, scale, str));
+    }
+}
+
+struct PendingMoment {
+    std::shared_ptr<AtomSite> site;
+    MagneticType type;
+    std::optional<NativeMagneticType> native;
+    CodedRow observation;
+    bool spherical = false;
+    std::size_t line = 0;
+};
+
+// What the atom rows of a phase leave for its moments, occupancies and modes.
+struct PhaseAtoms {
     std::vector<PendingMoment> moments;
     std::map<std::string, std::set<std::string>> external_ions;
-    auto atom_line = atom_header;
     std::vector<std::pair<std::shared_ptr<AtomSite>, Coded>> occupancies;
     double nominal_mass = 0.;
     bool mass_known = true;
     double largest_site = 0.;
     std::map<std::array<long, 3>, double> orbit_occupancies;
     std::map<std::string, std::array<int, 9>> site_rotations;  // a site moved to its Wyckoff representative
+};
+
+// The atom rows of a phase: each site with its type, position, occupancy, displacement and moment row.
+PhaseAtoms read_phase_atoms(const PCR& pcr, const std::shared_ptr<Structure>& structure, Refinement& refine,
+                            std::size_t atom_header, std::size_t first_cell, int count, bool classic_magnetic,
+                            bool magnetic, bool spherical) {
+    PhaseAtoms atoms;
+    auto& moments = atoms.moments;
+    auto& external_ions = atoms.external_ions;
+    auto atom_line = atom_header;
+    auto& occupancies = atoms.occupancies;
+    auto& nominal_mass = atoms.nominal_mass;
+    auto& mass_known = atoms.mass_known;
+    auto& largest_site = atoms.largest_site;
+    auto& orbit_occupancies = atoms.orbit_occupancies;
+    auto& site_rotations = atoms.site_rotations;
     for (int i = 0; i < count; ++i) {
         atom_line = pcr.next(atom_line + 1, first_cell);
         const auto atom_source = atom_line;
@@ -3483,6 +3577,13 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             pcr.fail("Unsupported FullProf atom model N_t=" + number_text(atom_model), atom_line);
         }
     }
+    return atoms;
+}
+
+// The moments of a phase's sites and the magnetic form factors of their ions.
+void set_phase_moments(const PCR& pcr, const std::shared_ptr<Structure>& structure, Refinement& refine,
+                       const std::vector<PendingMoment>& moments,
+                       const std::map<std::string, std::set<std::string>>& external_ions) {
     std::map<std::string, FullProfIonDeclaration> ion_declarations;
     for (const auto& moment : moments) {
         if (!moment.native && external_ions.at(moment.type.element).size() > 1) {
@@ -3510,53 +3611,238 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             factor.ion = "";
         }
     }
-    double occupancy_factor = 1.;
-    const auto largest =
-        orbit_occupancies.empty()
-            ? 0.
-            : std::max_element(orbit_occupancies.begin(), orbit_occupancies.end(),
-                               [](const auto& a, const auto& b) { return a.second < b.second; })
-                  ->second;
-    if (largest_site > 1.00015) {
-        const auto matches = [](double candidate, double observed) {
-            return std::abs(candidate - observed) <= 0.005 * std::max(candidate, observed);
-        };
-        const double integral_plateau = std::round(largest);
-        const auto filled_orbits = std::count_if(orbit_occupancies.begin(), orbit_occupancies.end(),
-                                                [integral_plateau, &matches](const auto& orbit) {
-                                                    return matches(integral_plateau, orbit.second);
-                                                });
-        const double atz = options[multi ? 7 : 11];
-        const bool has_mass = mass_known && nominal_mass > 0. && atz > 0. && brindley > 0.;
-        const double atz_mass_ratio = has_mass ? atz * brindley / nominal_mass : 0.;
-        const bool mass_matches = has_mass &&
-            (matches(integral_plateau, atz_mass_ratio) || matches(integral_plateau, nominal_mass / atz));
-        const bool plateau_matches = filled_orbits >= 2 &&
-            (static_cast<std::size_t>(filled_orbits) == orbit_occupancies.size() || matches(1., atz_mass_ratio));
-        if (integral_plateau >= 2. && matches(integral_plateau, largest) &&
-            (mass_matches || plateau_matches)) {
-            // An integer plateau across all orbits is independent of stale ATZ.
-            // Some files store the mass of their raw atom table in ATZ. In
-            // that convention two filled orbits establish the same plateau.
-            occupancy_factor = integral_plateau;
-        } else if (!(matches(1., atz_mass_ratio) && largest <= 1.05)) {
-            pcr.fail("FullProf occupancy normalization conflicts with the phase mass", phase);
+}
+
+// What a phase says for each pattern.
+struct PhasePatterns {
+    std::vector<double> reflection_files;  // Irf
+    Row contributions;
+    std::vector<Row> axes;
+    std::vector<int> special_counts;  // Nsp_Ref
+    double brindley = 1.;
+    bool listed = false;  // whether the phase comes with its list of reflections
+};
+
+PhasePatterns read_phase_patterns(const PCR& pcr, const std::vector<Pattern>& patterns,
+                                  const std::shared_ptr<Structure>& structure, std::size_t phase, std::size_t end,
+                                  bool multi, const Row& options, int count, bool le_bail, bool fixed_intensities,
+                                  bool classic_magnetic) {
+    // Irf=2 reads the intensities a previous Le Bail run left in its .hkl file. They are not read:
+    // the fit starts them again. Irf=1 is the reflection list EDI writes for a magnetic Le Bail
+    // phase.
+    PhasePatterns out;
+    auto& reflection_files = out.reflection_files;
+    reflection_files.assign(patterns.size(), 0.);
+    const auto reflection_file = [&](double irf, std::size_t pattern, std::size_t line) {
+        if (fixed_intensities) {
+            if (irf != 2.) {
+                pcr.fail("FullProf profile matching with constant relative intensities (Jbt=3) needs its "
+                         "intensity file (Irf=2)",
+                         line);
+            }
+            reflection_files[pattern] = irf;
+            return true;
+        }
+        if (!le_bail || irf == 0.) {
+            return false;
+        }
+        if (irf != 1. && irf != 2.) {
+            pcr.fail("Unsupported FullProf reflection file for a profile-matching phase", line);
+        }
+        if (irf == 2.) {
+            note("The FullProf intensity file of phase '" + structure->name.value() +
+                 "' is not read; its Le Bail intensities start again");
+        }
+        reflection_files[pattern] = irf;
+        return true;
+    };
+    if (!multi) {
+        (void)reflection_file(options[7], 0, phase);
+    }
+    if (options[1] != 0. || options[2] != 0.) {
+        pcr.fail("FullProf restrained phases need manual conversion", phase);
+    }
+    auto& contributions = out.contributions;
+    contributions.assign(patterns.size(), 1.);
+    auto& axes = out.axes;
+    axes.resize(patterns.size());
+    auto& special_counts = out.special_counts;
+    special_counts.assign(patterns.size(), 0);
+    auto& brindley = out.brindley;
+    if (!multi && options[14] != 0.) {
+        const auto extra = pcr.header("jvi ", phase + 1, end);
+        if (extra != end) {
+            brindley = pcr.after(extra, end, 7)[6];
         }
     }
-    for (const auto& [site, occupancy] : occupancies) {
-        refine.set(site->occupancy,
-                   {occupancy.value / occupancy_factor, occupancy.code, occupancy.multiplier / occupancy_factor});
-    }
-    if (magnetic_only) {
-        if (!magnetic) {
-            pcr.fail("FullProf MAG_ONLY requires a combined magnetic phase", phase);
+    if (multi) {
+        const auto contribution = pcr.require("contributions", phase, end);
+        contributions = pcr.after(contribution, end, patterns.size());
+        auto options_line = contribution;
+        for (std::size_t i = 0; i < patterns.size(); ++i) {
+            if (contributions[i] == 1. && !patterns[i].enabled) {
+                options_line = pcr.require("pr1 ", pcr.require("irf ", options_line + 1, end), end);
+            } else if (contributions[i] == 1.) {
+                const auto ref = pcr.require("irf ", options_line + 1, end);
+                const auto pattern_flags = pcr.after(ref, end, 3);
+                // Irf=-1 generates a magnetic phase's reflections, as Irf=0 does a nuclear one's.
+                if ((pattern_flags[0] != 0. && !(classic_magnetic && pattern_flags[0] == -1.) && !reflection_file(pattern_flags[0], i, ref)) ||
+                    (pattern_flags.size() > 4 && pattern_flags[4] != 0.)) {
+                    pcr.fail("Unsupported FullProf phase-specific reflections", ref);
+                }
+                // Special reflections (Nsp_Ref), crysta's for a time-of-flight pattern (ADR-0148).
+                if (pattern_flags.size() > 3 && pattern_flags[3] != 0.) {
+                    if (!patterns[i].tof()) {
+                        pcr.fail("Unsupported FullProf special reflections of a constant-wavelength pattern", ref);
+                    }
+                    special_counts[i] = integer(pattern_flags[3], pcr.path.string());
+                }
+                options_line = pcr.require("pr1 ", ref, end);
+                axes[i] = pcr.after(options_line, end, 3);
+                if (axes[i].size() > 3 && axes[i][3] != 1.) {
+                    brindley = axes[i][3];
+                }
+            }
         }
-        std::map<std::string, double> nuclear_lengths;
-        for (const auto& site : structure->atom_sites) {
-            nuclear_lengths.emplace(site->type_symbol.value(), 0.);
-        }
-        structure->scattering_lengths_fm = std::move(nuclear_lengths);
+    } else {
+        axes[0] = {options[3], options[4], options[5]};
     }
+    // A structure has one set of reflections, so a list read for one pattern holds for all of
+    // them.
+    const bool listed =
+        std::find(reflection_files.begin(), reflection_files.end(), 1.) != reflection_files.end();
+    for (std::size_t i = 0; listed && i < patterns.size(); ++i) {
+        if (contributions[i] == 1. && patterns[i].enabled && reflection_files[i] != 1.) {
+            pcr.fail("FullProf phase '" + structure->name.value() +
+                         "' lists its reflections (Irf=1) for some patterns only",
+                     phase);
+        }
+    }
+    if (listed && count != 0) {
+        pcr.fail("EDI reads a FullProf phase with a reflection list (Irf=1) without atoms", phase);
+    }
+    out.listed = listed;
+    return out;
+}
+
+// The row of options of a phase and the kind of phase it declares.
+struct PhaseKind {
+    Row options;
+    int count = 0;     // Nat
+    unsigned nvk = 0;  // the place of Nvk in the options
+    bool legacy_magnetic = false;
+    bool mode_phase = false;
+    bool nuclear_mode_phase = false;
+    bool classic_magnetic = false;
+    bool magnetic = false;
+    bool magnetic_only = false;
+    bool spherical = false;
+    bool le_bail = false;
+    bool fixed_intensities = false;
+    bool stephens = false;
+    bool quadratic = false;
+    double str = 0.;  // Str
+};
+
+PhaseKind phase_kind(const PCR& pcr, std::size_t phase, std::size_t end, bool multi, const Words& labels) {
+    const auto options = pcr.after(phase, end, multi ? 10 : 15);
+    const int count = integer(options[0], pcr.path.string());
+    const auto jbt = multi ? 3U : 6U;
+    const auto isy = multi ? 4U : 8U;
+    const auto nvk = multi ? 8U : 12U;
+    const bool legacy_magnetic = !multi && std::abs(options[jbt]) == 10. && std::abs(options[isy]) == 1.;
+    // Jbt=-6 with Isy=2: nuclear and magnetic symmetry modes, the group from FullProf's database.
+    const bool mode_phase = options[jbt] == -6. && options[isy] == 2.;
+    // Jbt=6 with Isy=0: displacive symmetry modes of a nuclear phase in its own space group, the atoms
+    // listed at their reference positions.
+    const bool nuclear_mode_phase = !multi && options[jbt] == 6. && options[isy] == 0.;
+    // Jbt=1 or -1 with Isy=-1 among several patterns: a magnetic phase of its own, with its SYMM and MSYM operators.
+    const bool classic_magnetic = multi && std::abs(options[jbt]) == 1. && options[isy] == -1.;
+    const bool magnetic =
+        classic_magnetic || legacy_magnetic || (std::abs(options[jbt]) == 10. && options[isy] == 2.) || mode_phase;
+    const bool magnetic_only = classic_magnetic || std::any_of(labels.begin(), labels.end(),
+                                           [](const auto& label) { return lower(label) == "mag_only"; });
+    const bool spherical = options[jbt] < 0. && !mode_phase;
+    // Profile matching with a constant scale (Jbt=2) is a Le Bail fit (ADR-0114). It needs no
+    // atoms; atoms it has give the intensities FullProf starts from.
+    const bool le_bail = options[jbt] == 2.;
+    // Jbt=3 takes fixed relative intensities from the phase's .hkl file (Irf=2)
+    // and refines the phase scale.
+    const bool fixed_intensities = !magnetic && options[jbt] == 3.;
+    // Str=3 is the quadratic size with FullProf's generalised strain (STR4-STR15), which EDI has no model for.
+    const double str = options[isy + 1];
+    if (str == 3.) {
+        pcr.fail("FullProf's generalised strain (Str=3, STR4-STR15) is not read; EDI reads Stephens strain (Str=1 or "
+                 "-1) and the quadratic size (Str=2 or -1)",
+                 phase);
+    }
+    if (count < (le_bail || fixed_intensities ? 0 : 1) ||
+        (!magnetic &&
+         ((options[jbt] != 0. && !le_bail && !fixed_intensities && !nuclear_mode_phase) || options[isy] != 0.)) ||
+        (str != 0. && str != 1. && str != 2. && str != -1.) || (options[nvk] != 0. && !classic_magnetic)) {
+        pcr.fail("Unsupported FullProf phase type, symmetry operators or propagation vectors", phase);
+    }
+    // Str=1 or -1: the phase's strain is Stephens' quartic form (S_HKL); Str=2 or -1: its size is the quadratic form
+    // (SZ1-SZ6). Both are read per pattern below.
+    const bool stephens = str == 1. || str == -1.;
+    const bool quadratic = str == 2. || str == -1.;
+    PhaseKind kind;
+    kind.options = options;
+    kind.count = count;
+    kind.nvk = nvk;
+    kind.legacy_magnetic = legacy_magnetic;
+    kind.mode_phase = mode_phase;
+    kind.nuclear_mode_phase = nuclear_mode_phase;
+    kind.classic_magnetic = classic_magnetic;
+    kind.magnetic = magnetic;
+    kind.magnetic_only = magnetic_only;
+    kind.spherical = spherical;
+    kind.le_bail = le_bail;
+    kind.fixed_intensities = fixed_intensities;
+    kind.stephens = stephens;
+    kind.quadratic = quadratic;
+    kind.str = str;
+    return kind;
+}
+
+// The space group of a phase, or its magnetic symmetry in one of the ways a control file gives it.
+void phase_symmetry(const PCR& pcr, const std::shared_ptr<Structure>& structure, std::size_t phase,
+                    std::size_t atom_header, std::size_t end, bool classic_magnetic, bool legacy_magnetic,
+                    bool mode_phase, bool magnetic, bool listed) {
+    if (classic_magnetic) {
+        // The phase's space-group symbol only generates its reflections.
+        structure->magnetic = classic_magnetic_operators(
+            pcr, pcr.require("nsym cen laue magmat", phase + 1, atom_header), atom_header);
+        assign_space_group_setting(structure->space_group, space_group_setting_for_name("P 1").value(), true);
+    } else if (legacy_magnetic) {
+        classic_combined_magnetic_symmetry(pcr, *structure, phase, atom_header);
+    } else if (mode_phase) {
+        database_magnetic_symmetry(pcr, *structure, phase, atom_header);
+    } else if (magnetic) {
+        combined_magnetic_symmetry(pcr, *structure, phase, atom_header);
+    } else {
+        auto group = atom_header;
+        while (group > phase) {
+            --group;
+            if (!pcr.lines[group].text.empty()) break;
+        }
+        auto symbol = pcr.lines[group].text;
+        auto setting = fullprof_space_group(symbol);
+        if (!setting) {
+            pcr.fail("Unsupported FullProf space group " + symbol, group);
+        }
+        assign_space_group_setting(structure->space_group, *setting, true);
+        if (listed) {
+            listed_magnetic_group(pcr, *structure, phase, end);
+        }
+    }
+}
+
+// The symmetry modes of a phase, the check of its magnetic structure, then the amplitudes of the modes.
+void finish_phase_model(const PCR& pcr, const std::shared_ptr<Structure>& structure, Refinement& refine,
+                        std::size_t start, std::size_t phase, std::size_t atom_header, std::size_t end,
+                        bool mode_phase, bool nuclear_mode_phase, bool magnetic,
+                        const std::map<std::string, std::array<int, 9>>& site_rotations) {
     ModeFamilies modes;
     if (mode_phase || nuclear_mode_phase) {
         // FullProf's reference_cell command gives the cell its mode vectors were made in; without it, the phase's.
@@ -3591,6 +3877,155 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             refine.set((*row)->value, coded);
         }
     }
+}
+
+// The .hkl files of a phase: the reflections it lists, or the intensities it holds fixed.
+void read_phase_intensity_files(const PCR& pcr, const std::shared_ptr<Structure>& structure,
+                                std::vector<Pattern>& patterns, const Row& contributions,
+                                const std::vector<double>& reflection_files, bool listed, bool fixed_intensities,
+                                bool multi, std::size_t ordinal, std::size_t phase,
+                                std::vector<ReflectionList>& lists) {
+    // FullProf's names: CODFILn.hkl (or hkln.hkl) for one pattern, CODFILn_p.hkl (or hkln_p.hkl)
+    // for pattern p of several.
+    const auto phase_file = [&](std::size_t i) {
+        const auto suffix = std::to_string(ordinal) + (multi ? "_" + std::to_string(i + 1) : std::string()) + ".hkl";
+        auto file = pcr.path.parent_path() / (pcr.path.stem().string() + suffix);
+        std::error_code error;
+        if (!fs::exists(file, error)) {
+            const auto other = pcr.path.parent_path() / ("hkl" + suffix);
+            if (fs::exists(other, error)) {
+                file = other;
+            }
+        }
+        return file;
+    };
+    for (std::size_t i = 0; listed && i < patterns.size(); ++i) {
+        if (contributions[i] != 1. || !patterns[i].enabled) {
+            continue;
+        }
+        const auto file = phase_file(i);
+        lists.push_back({structure->name.value(), i, file, phase,
+                         reflection_rows(pcr, file, structure->name.value(), phase)});
+    }
+    for (std::size_t i = 0; fixed_intensities && i < patterns.size(); ++i) {
+        if (contributions[i] != 1. || !patterns[i].enabled) {
+            continue;
+        }
+        if (reflection_files[i] != 2.) {
+            pcr.fail("FullProf profile matching with constant relative intensities (Jbt=3) needs its "
+                     "intensity file (Irf=2)",
+                     phase);
+        }
+        held_intensities(pcr, phase_file(i), *structure, patterns[i], phase);
+    }
+}
+
+void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& patterns,
+                     Refinement& refine, std::size_t start, std::size_t end, bool multi,
+                     std::size_t ordinal, std::vector<ReflectionList>& lists) {
+    auto structure = std::make_shared<Structure>();
+    const auto phase = pcr.require("nat ", start + 1, end);
+    const auto name = std::find_if(pcr.lines.begin() + static_cast<std::ptrdiff_t>(start + 1),
+                                   pcr.lines.begin() + static_cast<std::ptrdiff_t>(phase),
+                                   [](const auto& line) { return !line.text.empty(); });
+    auto title = name->text.empty() ? std::string("phase") : name->text;
+    if (lower(title).starts_with("name:")) {
+        title = trim(std::string_view(title).substr(5));
+    }
+    const auto labels = words(title);
+    if (labels.empty()) {
+        pcr.fail("Missing FullProf phase name", start);
+    }
+    const auto base = detail::imported_name(labels.front(), "phase");
+    structure->name = base;
+    for (unsigned i = 2; std::any_of(project.structures.begin(), project.structures.end(), [&](const auto& held) {
+             return datablock_key(held->name.value(), "structure") == datablock_key(structure->name.value(), "structure");
+         }); ++i) {
+        const auto suffix = "_" + std::to_string(i);
+        structure->name = base.substr(0, 31 - suffix.size()) + suffix;
+    }
+    const auto kind = phase_kind(pcr, phase, end, multi, labels);
+    const auto& options = kind.options;
+    const int count = kind.count;
+    const auto nvk = kind.nvk;
+    const bool legacy_magnetic = kind.legacy_magnetic;
+    const bool mode_phase = kind.mode_phase;
+    const bool nuclear_mode_phase = kind.nuclear_mode_phase;
+    const bool classic_magnetic = kind.classic_magnetic;
+    const bool magnetic = kind.magnetic;
+    const bool magnetic_only = kind.magnetic_only;
+    const bool spherical = kind.spherical;
+    const bool le_bail = kind.le_bail;
+    const bool fixed_intensities = kind.fixed_intensities;
+    const bool stephens = kind.stephens;
+    const bool quadratic = kind.quadratic;
+    const double str = kind.str;
+    if (classic_magnetic) {
+        zero_propagation_vectors(pcr, phase, end, integer(std::abs(options[nvk]), pcr.path.string()));
+    }
+    const auto d_limits = magnetic ? phase_d_limits(pcr, start, phase) : std::map<std::size_t, double>{};
+    if (le_bail) {
+        structure->calc_method = "le_bail";
+    } else if (fixed_intensities) {
+        structure->calc_method = "pawley";
+    }
+    const auto per_pattern = read_phase_patterns(pcr, patterns, structure, phase, end, multi, options, count, le_bail,
+                                                 fixed_intensities, classic_magnetic);
+    const auto& reflection_files = per_pattern.reflection_files;
+    const auto& contributions = per_pattern.contributions;
+    const auto& axes = per_pattern.axes;
+    const auto& special_counts = per_pattern.special_counts;
+    const double brindley = per_pattern.brindley;
+    const bool listed = per_pattern.listed;
+    auto atom_header = pcr.header("atom ", phase, end);
+    if (atom_header == end && (le_bail || fixed_intensities) && count == 0) {
+        // A Le Bail phase without atoms may leave out the atom header; its space group then comes
+        // before its first profile block.
+        atom_header = pcr.require("profile parameters for pattern", phase, end);
+    }
+    if (atom_header == end) {
+        atom_header = pcr.require("atom ", phase, end);
+    }
+    phase_symmetry(pcr, structure, phase, atom_header, end, classic_magnetic, legacy_magnetic, mode_phase, magnetic,
+                   listed);
+
+    auto first_cell = pcr.require("a ", atom_header, end);
+    const auto cell = pair_after(pcr, first_cell, end, 6);
+    refine.set(structure->cell.parameters(), cell.values, cell.codes);
+    if (magnetic || listed) {
+        (void)adopt_magnetic_family_setting(*structure);
+    }
+    read_phase_intensity_files(pcr, structure, patterns, contributions, reflection_files, listed, fixed_intensities,
+                               multi, ordinal, phase, lists);
+    PhaseAtoms atoms = read_phase_atoms(pcr, structure, refine, atom_header, first_cell, count, classic_magnetic,
+                                        magnetic, spherical);
+    auto& moments = atoms.moments;
+    auto& external_ions = atoms.external_ions;
+    auto& occupancies = atoms.occupancies;
+    auto& nominal_mass = atoms.nominal_mass;
+    auto& mass_known = atoms.mass_known;
+    auto& largest_site = atoms.largest_site;
+    auto& orbit_occupancies = atoms.orbit_occupancies;
+    auto& site_rotations = atoms.site_rotations;
+    set_phase_moments(pcr, structure, refine, moments, external_ions);
+    const double occupancy_factor = occupancy_scale(pcr, phase, orbit_occupancies, largest_site, mass_known,
+                                                    nominal_mass, options[multi ? 7 : 11], brindley);
+    for (const auto& [site, occupancy] : occupancies) {
+        refine.set(site->occupancy,
+                   {occupancy.value / occupancy_factor, occupancy.code, occupancy.multiplier / occupancy_factor});
+    }
+    if (magnetic_only) {
+        if (!magnetic) {
+            pcr.fail("FullProf MAG_ONLY requires a combined magnetic phase", phase);
+        }
+        std::map<std::string, double> nuclear_lengths;
+        for (const auto& site : structure->atom_sites) {
+            nuclear_lengths.emplace(site->type_symbol.value(), 0.);
+        }
+        structure->scattering_lengths_fm = std::move(nuclear_lengths);
+    }
+    finish_phase_model(pcr, structure, refine, start, phase, atom_header, end, mode_phase, nuclear_mode_phase, magnetic,
+                       site_rotations);
     project.structures.push_back(structure);
 
     const auto prefix = patterns.front().single_crystal() ? "scale, extinction and cell parameters for pattern"
@@ -3625,57 +4060,8 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         }
         pattern.model->linked_structures.push_back(link);
         if (pattern.single_crystal()) {
-            if (le_bail || fixed_intensities) {
-                pcr.fail("FullProf profile matching (Jbt=2 or 3) needs a powder pattern", begin);
-            }
-            const auto harmonic = pcr.header("x-lambda/2", begin, limit);
-            if (harmonic != limit) {
-                const auto correction = pair_after(pcr, harmonic, limit, 1).at(0);
-                if (correction.value != 0. || correction.code != 0.) {
-                    pcr.fail("FullProf single-crystal lambda/2 contamination needs a harmonic correction", harmonic);
-                }
-            }
-            const auto scale = pair_after(pcr, pcr.require("sc1 ", begin, limit), limit, 6);
-            const auto ext = pair_after(pcr, pcr.require("ext1 ", begin, limit), limit, 7);
-            pcr.zero(ext.values, 6, 7, "seventh single-crystal extinction coefficient");
-            pcr.zero(ext.codes, 6, 7, "seventh single-crystal extinction code");
-            const auto nonzero = [](const Row& values) {
-                return std::any_of(values.begin(), values.begin() + 6, [](double value) { return value != 0.; });
-            };
-            if (nonzero(ext.values) || nonzero(ext.codes)) {
-                if (ext.values.size() < 8 || (ext.values[7] != 1. && ext.values[7] != 4.)) {
-                    pcr.fail("Unsupported FullProf single-crystal extinction law", begin);
-                }
-                pattern.reflection_extinction_model = static_cast<int>(ext.values[7]);
-                const std::size_t size = pattern.reflection_extinction_model == 1 ? 1 : 6;
-                // The isotropic Larson selector uses only Ext1. Older projects
-                // can retain fixed coefficients from a prior anisotropic model.
-                pcr.zero(ext.codes, size, 7, "extra single-crystal extinction codes");
-                for (std::size_t coefficient = 0; coefficient < size; ++coefficient) {
-                    pattern.reflection_extinction.push_back(ext.at(coefficient, occupancy_factor * occupancy_factor));
-                }
-            }
-            if (pattern.model->linked_structures.size() != 1) {
-                pcr.fail("A FullProf INT dataset requires one linked structure", begin);
-            }
-            for (std::size_t r = 0; r < 6; ++r) {
-                pattern.reflection_scales.push_back(scale.at(r, occupancy_factor * occupancy_factor));
-            }
-            if (!multi && options[14] != 0.) {
-                const auto extra = pcr.header("jvi ", phase + 1, atom_header);
-                if (extra != atom_header) {
-                    const auto values = pcr.after(extra, atom_header, 10);
-                    if (values[7] > 0.) {
-                        pattern.model->dataset_weight = values[7];
-                    }
-                    if (values[8] > 0.) {
-                        pattern.model->reflns_threshold_sigma = values[8];
-                    }
-                    if (values[9] > 0.9) {
-                        pcr.fail("Unsupported FullProf chi-squared weighting of single-crystal datasets", extra);
-                    }
-                }
-            }
+            single_crystal_phase(pcr, pattern, begin, limit, le_bail, fixed_intensities, occupancy_factor, multi,
+                                 options, phase, atom_header);
             continue;
         }
         const auto scale = pair_after(pcr, pcr.require("scale ", begin, limit), limit, 6, 5);
@@ -3716,212 +4102,11 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             refine.set(row->march_random_fract, shape.at(1));
         }
         if (pattern.tof()) {
-            const auto sigma = pair_after(pcr, pcr.require("sigma-2 ", begin, limit), limit, 7);
-            const auto gamma = pair_after(pcr, pcr.require("gamma-2 ", begin, limit), limit, 5);
-            CodedRow sigma_instrument = sigma;
-            CodedRow gamma_instrument = gamma;
-            tof_instrument_part(sigma_instrument, gamma_instrument);
-            auto signature = profile_signature(sigma_instrument, shape, gamma_instrument);
-            const auto shape_start = pcr.require("pref1 ", begin, limit);
-            auto shape_codes = pcr.next(pcr.next(shape_start + 1, limit) + 1, limit);
-            CodedRow thermal;
-            if (pattern.profile == 10) {
-                const auto thermal_start = pcr.require("alph0t", shape_codes + 1, limit);
-                thermal = pair_after(pcr, thermal_start, limit, 4);
-                shape_codes = pcr.next(pcr.next(thermal_start + 1, limit) + 1, limit);
-                signature.push_back(thermal.values);
-                signature.push_back(thermal.codes);
-            }
-            const auto last = pcr.lines.begin() + static_cast<std::ptrdiff_t>(limit);
-            const auto absorption_line = std::find_if(
-                pcr.lines.begin() + static_cast<std::ptrdiff_t>(shape_codes + 1), last,
-                [](const auto& line) { return !line.text.empty(); });
-            CodedRow absorption;
-            if (absorption_line != last && lower(absorption_line->text).find("abs:") != std::string::npos) {
-                const auto tokens = words(absorption_line->text);
-                if (tokens.size() < 5) {
-                    pcr.fail("Incomplete FullProf TOF absorption row");
-                }
-                absorption.values = numbers(Words(tokens.begin(), tokens.begin() + 4), pcr.path.string());
-                if (!pcr.refinement_enabled) {
-                    absorption.values[1] = 0.;
-                    absorption.values[3] = 0.;
-                }
-            }
-            const bool first = pattern.instrument_profile_rows.empty();
-            const auto absorption_values = absorption.values.empty() ? Row(4, 0.) : absorption.values;
-            if (first) {
-                pattern.tof_absorption = absorption_values;
-            } else if (pattern.tof_absorption != absorption_values) {
-                note("FullProf absorption of phase '" + structure->name.value() + "' in experiment '" +
-                     pattern.model->name.value() + "' differs from the first phase's absorption");
-            }
-            // The special reflections follow: h k l nvk, then D-HG^2, D-HL, Shift, Del_alpha and Del_beta, each with
-            // its code. They add to sigma_0^2, gamma_0 and the zero of their reflection.
-            auto special_line = absorption_line != last && !absorption.values.empty()
-                                    ? absorption_line + 1
-                                    : pcr.lines.begin() + static_cast<std::ptrdiff_t>(shape_codes + 1);
-            for (int n = 0; n < special_counts[i]; ++n) {
-                special_line = std::find_if(special_line, last, [](const auto& line) { return !line.text.empty(); });
-                if (special_line == last) {
-                    pcr.fail("FullProf special reflections end before their count", begin);
-                }
-                const auto tokens = words(special_line->text);
-                if (tokens.size() < 10) {
-                    pcr.fail("Incomplete FullProf special reflection row");
-                }
-                const auto field_count =
-                    static_cast<Words::difference_type>(std::min<Words::size_type>(tokens.size(), 14));
-                const Row values = numbers(Words(tokens.begin(), tokens.begin() + field_count), pcr.path.string());
-                if (values[3] != 0. || (values.size() > 10 && values[10] != 0.) ||
-                    (values.size() > 12 && values[12] != 0.)) {
-                    pcr.fail("Unsupported FullProf special reflection of a propagation vector or with Del_alpha or "
-                             "Del_beta");
-                }
-                auto row = std::make_shared<SpecialReflection>();
-                row->structure_id = structure->name.value();
-                row->index_h = integer(values[0], pcr.path.string());
-                row->index_k = integer(values[1], pcr.path.string());
-                row->index_l = integer(values[2], pcr.path.string());
-                refine.set(row->broad_gauss_sigma_0, Coded{values[4], pcr.refinement_enabled ? values[5] : 0.});
-                refine.set(row->broad_lorentz_gamma_0, Coded{values[6], pcr.refinement_enabled ? values[7] : 0.});
-                refine.set(row->calib_d_to_tof_offset, Coded{values[8], pcr.refinement_enabled ? values[9] : 0.});
-                pattern.model->special_reflections.push_back(row);
-                ++special_line;
-            }
-            auto terms = tof_sample_terms(sigma, gamma);
-            import_phase_peak(pcr, pattern, *link, refine, std::move(signature), begin,
-                              [&](BraggPdExperiment& experiment, Refinement& profile_refine) {
-                                  tof_profile(pcr, pattern, experiment, profile_refine, sigma, gamma, shape, thermal,
-                                              first ? absorption : CodedRow{});
-                              }, &terms);
-            anisotropic_size(pcr, pattern, refine, *structure, begin, limit,
-                             sigma.values.size() > 7 ? sigma.values[7] : 0., sigma.at(6));
-            if (quadratic) {
-                if (sigma.values.size() > 7 && sigma.values[7] != 0.) {
-                    pcr.fail("FullProf phase '" + structure->name.value() +
-                                 "' has both the quadratic size (Str) and a Size-Model; EDI reads one size model",
-                             begin);
-                }
-                if ((terms[0].value != 0. || terms[0].code != 0. || terms[2].value != 0. || terms[2].code != 0.)) {
-                    pcr.fail("FullProf isotropic size of phase '" + structure->name.value() +
-                                 "' beside its quadratic size is not read on time of flight",
-                             begin);
-                }
-                quadratic_size(pcr, pattern, refine, *structure, begin, limit, {});
-            }
-            // TOF Str=1 is the constant-wavelength form in d* (measured with fp2k), so the same reader serves.
-            if (stephens) stephens_strain(pcr, pattern, refine, *structure, begin, limit);
-            // The phase's own isotropic size and strain terms; a code two phases share ties them.
-            if (std::any_of(terms.begin(), terms.end(),
-                            [](const SampleTerm& term) { return term.value != 0. || term.code != 0.; })) {
-                SampleBroadening& row = broadening_row(pattern, *structure);
-                refine.set_sample(row.broad_gauss_size, terms[0]);
-                refine.set_sample(row.broad_gauss_strain, terms[1]);
-                refine.set_sample(row.broad_lorentz_size, terms[2]);
-                refine.set_sample(row.broad_lorentz_strain, terms[3]);
-            }
+            tof_phase_profile(pcr, pattern, link, refine, structure, begin, limit, shape, special_counts, i, quadratic,
+                              stephens);
         } else {
-            const auto width = pair_after(pcr, pcr.require("u ", begin, limit), limit, 7);
-            pcr.zero(width.values, 8, width.values.size(), "CWL width row");
-            if (pattern.profile != 7) {
-                pcr.zero(width.values, 5, 7, "non-TCH size coefficients");
-                pcr.zero(width.codes, 5, 6, "non-TCH size refinement");
-            }
-            CodedRow shared = cw_instrument_part(width);
-            if (pattern.profile == 7) {
-                // TCH X and Y are the phase's Lorentzian strain and size, so phases may differ in them.
-                for (std::size_t column = 3; column < 5 && column < shared.values.size(); ++column) {
-                    shared.values[column] = 0.;
-                }
-                for (std::size_t column = 3; column < 5 && column < shared.codes.size(); ++column) {
-                    shared.codes[column] = 0.;
-                }
-                // Beside a resolution file U is the phase's Gaussian strain.
-                if (pattern.resolution_bank() != nullptr) {
-                    shared.values[0] = 0.;
-                    if (!shared.codes.empty()) shared.codes[0] = 0.;
-                }
-            }
-            auto signature = profile_signature(shared, shape, {});
-            signature.push_back({scale.values[1], scale.codes[1]});
-            import_phase_peak(pcr, pattern, *link, refine, std::move(signature), begin,
-                              [&](BraggPdExperiment& experiment, Refinement& profile_refine) {
-                                  cw_profile(pcr, pattern, experiment, profile_refine, scale, width, shape);
-                              });
-            const Coded gauss_size = width.at(5);
-            Coded lorentz_size = width.at(6);
-            if (anisotropic_size(pcr, pattern, refine, *structure, begin, limit,
-                                 width.values.size() > 7 ? width.values[7] : 0., lorentz_size)) {
-                lorentz_size = {};
-            }
-            const auto set = [](const Coded& term) { return term.value != 0. || term.code != 0.; };
-            const double size_model = width.values.size() > 7 ? width.values[7] : 0.;
-            if (quadratic && size_model != 0.) {
-                pcr.fail("FullProf phase '" + structure->name.value() +
-                             "' has both the quadratic size (Str) and a Size-Model; EDI reads one size model",
-                         begin);
-            }
-            if (quadratic && pattern.profile != 7) {
-                quadratic_size(pcr, pattern, refine, *structure, begin, limit, lorentz_size);
-                lorentz_size = {};
-            }
-            if (pattern.profile == 7) {
-                // FullProf's H_L = X tan θ + (Y + LorSiz) / cos θ: X is the phase's Lorentzian strain, and Y and
-                // LorSiz add into its Lorentzian size, one of them at most varying. A harmonic or quadratic size,
-                // Lorentzian too, takes that isotropic size into its own form.
-                // Beside a resolution file U is the phase's Gaussian strain.
-                const Coded x = width.at(3);
-                const Coded y = width.at(4);
-                const Coded u = pattern.resolution_bank() != nullptr ? width.at(0) : Coded{};
-                if (stephens && set(x)) {
-                    pcr.fail("FullProf X of phase '" + structure->name.value() +
-                                 "' beside its Stephens strain is not read: X tan θ is an isotropic Lorentzian strain, "
-                                 "which EDI's Stephens model does not add; set X to 0 or Str to 0",
-                             begin);
-                }
-                if (stephens && set(u)) {
-                    pcr.fail("FullProf U of phase '" + structure->name.value() +
-                                 "' beside a resolution file and its Stephens strain is not read: U tan²θ is an isotropic "
-                                 "Gaussian strain, which EDI's Stephens model does not add; set U to 0 or Str to 0",
-                             begin);
-                }
-                if (y.code != 0. && lorentz_size.code != 0.) {
-                    pcr.fail("FullProf varies both Y and LorSiz of phase '" + structure->name.value() +
-                                 "', which are one Lorentzian size in EDI",
-                             begin);
-                }
-                Coded size{y.value + lorentz_size.value, y.code != 0. ? y.code : lorentz_size.code,
-                           y.code != 0. ? y.multiplier : lorentz_size.multiplier};
-                const bool harmonic = size_model != 0. && size_model != 1. && size_model != -1.;
-                if (quadratic || harmonic) {
-                    if (set(gauss_size)) {
-                        pcr.fail("FullProf GauSiz of phase '" + structure->name.value() + "' beside its " +
-                                     (quadratic ? "quadratic" : "harmonic") +
-                                     " size is not read: that size is Lorentzian",
-                                 begin);
-                    }
-                    if (quadratic) {
-                        quadratic_size(pcr, pattern, refine, *structure, begin, limit, size);
-                    } else if (set(size)) {
-                        isotropic_into_harmonic(pcr, pattern, refine, *structure, begin, size);
-                    }
-                    size = {};
-                }
-                if (set(gauss_size) || set(size) || set(x) || set(u)) {
-                    SampleBroadening& row = broadening_row(pattern, *structure);
-                    refine.set(row.broad_gauss_size, gauss_size);
-                    refine.set(row.broad_lorentz_size, size);
-                    refine.set(row.broad_lorentz_strain, x);
-                    if (set(u)) refine.set(row.broad_gauss_strain, u);
-                }
-            }
-            if (stephens) stephens_strain(pcr, pattern, refine, *structure, begin, limit);
-            if (!multi && !pattern.xray() && !magnetic) {
-                // A classic magnetic overlay must match its nuclear phase's full source profile.
-                pattern.cw_source_profiles.emplace(
-                    structure->name.value(), classic_cw_source_signature(pcr, begin, limit, width, shape, scale, str));
-            }
+            cw_phase_profile(pcr, pattern, link, refine, structure, begin, limit, scale, shape, quadratic, stephens,
+                             multi, magnetic, str);
         }
     }
     if (profile_number != profiles.size()) {
