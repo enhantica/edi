@@ -815,6 +815,21 @@ void add_excluded_regions(ReportCategory& next, const BraggPdExperiment& experim
     }
 }
 
+void add_preferred_orientation(ReportCategory& next, const BraggPdExperiment& experiment, const std::string& rule) {
+    next.table.columns = {header("preferred_orientation.structure_id"), header("preferred_orientation.march_r"),
+                          header("preferred_orientation.march_random_fract")};
+    for (const auto& row : experiment.preferred_orientation) {
+        // A disabled link's texture is in no report table.
+        const bool enabled = std::any_of(
+            experiment.linked_structures.begin(), experiment.linked_structures.end(), [&row](const auto& link) {
+                return link->enabled.get() && link->structure_id.value() == row->structure_id.value();
+            });
+        if (!enabled) continue;
+        next.table.rows.push_back({row->structure_id.value(), value_of(row->march_r, rule).text,
+                                   value_of(row->march_random_fract, rule).text});
+    }
+}
+
 // An experiment's categories in its page's order, filled as the page shows them, and its calculated reflections when
 // they describe the model; a loop without rows is left out.
 ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& experiment, const std::string& rule) {
@@ -851,18 +866,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
         } else if (listed.id == "excluded_region") {
             add_excluded_regions(next, experiment);
         } else if (listed.id == "preferred_orientation") {
-            next.table.columns = {header("preferred_orientation.structure_id"), header("preferred_orientation.march_r"),
-                                  header("preferred_orientation.march_random_fract")};
-            for (const auto& row : experiment.preferred_orientation) {
-                // A disabled link's texture is in no report table.
-                const bool enabled = std::any_of(
-                    experiment.linked_structures.begin(), experiment.linked_structures.end(), [&row](const auto& link) {
-                        return link->enabled.get() && link->structure_id.value() == row->structure_id.value();
-                    });
-                if (!enabled) continue;
-                next.table.rows.push_back({row->structure_id.value(), value_of(row->march_r, rule).text,
-                                           value_of(row->march_random_fract, rule).text});
-            }
+            add_preferred_orientation(next, experiment, rule);
         } else if (listed.id == edi::microstructure::kCategory || listed.id == edi::microstructure::kShapeCategory) {
             // ADR-0129: one row per field a structure's models read, or a free one, as the page shows them.
             namespace names = edi::microstructure;
