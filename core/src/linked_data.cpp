@@ -470,39 +470,40 @@ std::optional<File> listed_in(const Entry* entry, const std::string& own) {
     return found == entry->files.end() ? std::nullopt : std::optional<File>(*found);
 }
 
+// Location `at`'s own listing of the file: the shared index for the location that served it, that location's own
+// index otherwise, so a location is only ever asked for the path its own index gives. Empty when its index does
+// not list the file; `reached` is false when that index could not be read.
+std::optional<File> own_listing(SharedCollection& shared, const Transport& transport,
+                                const std::vector<std::string>& bases, std::size_t at, const std::string& id,
+                                const std::string& own, bool& reached) {
+    reached = true;
+    if (at == 0) {
+        try {
+            return listed_in(&entry_of(shared, transport, id), own);
+        } catch (const std::invalid_argument&) {
+            return std::nullopt;
+        }
+    }
+    const Reply reply = transport(location_url(bases[at], "index.json"), kMetadataBytes);
+    if (!reply.ok) {
+        reached = false;
+        return std::nullopt;
+    }
+    try {
+        const Index other = parse_index(reply.bytes);
+        return listed_in(find(other, id), own);
+    } catch (const std::invalid_argument&) {
+        return std::nullopt;  // a broken index lists nothing
+    }
+}
+
 }  // namespace
 
 CollectionReader collection_reader(const std::vector<std::string>& sources, const Transport& transport) {
     auto shared = std::make_shared<SharedCollection>();
     shared->bases = sources;
     CollectionReader reader;
-    // Location `at`'s own listing of the file: the shared index for the location that served it, that location's own
-    // index otherwise, so a location is only ever asked for the path its own index gives. Empty when its index does
-    // not list the file; `reached` is false when that index could not be read.
-    const auto own_listing = [shared, transport](const std::vector<std::string>& bases, std::size_t at,
-                                                 const std::string& id, const std::string& own, bool& reached) -> std::optional<File> {
-        reached = true;
-        if (at == 0) {
-            try {
-                return listed_in(&entry_of(*shared, transport, id), own);
-            } catch (const std::invalid_argument&) {
-                return std::nullopt;
-            }
-        }
-        const Reply reply = transport(location_url(bases[at], "index.json"), kMetadataBytes);
-        if (!reply.ok) {
-            reached = false;
-            return std::nullopt;
-        }
-        try {
-            const Index other = parse_index(reply.bytes);
-            return listed_in(find(other, id), own);
-        } catch (const std::invalid_argument&) {
-            return std::nullopt;  // a broken index lists nothing
-        }
-    };
-    reader.file = [shared, transport, own_listing](const std::string& id, const std::string& own,
-                                                   std::uint64_t limit) {
+    reader.file = [shared, transport](const std::string& id, const std::string& own, std::uint64_t limit) {
         // The first index that answers decides the order (none answering is an outage); one not listing the entry
         // still lets the other locations be asked.
         try {
@@ -516,7 +517,7 @@ CollectionReader collection_reader(const std::vector<std::string>& sources, cons
         // does not list the file. A wrong answer (size or content) stops here: the caller checks the digest.
         for (std::size_t at = 0; at < bases->size(); ++at) {
             bool reached = true;
-            const std::optional<File> found = own_listing(*bases, at, id, own, reached);
+            const std::optional<File> found = own_listing(*shared, transport, *bases, at, id, own, reached);
             if (!reached) {
                 out.reply.error = (*bases)[at] + " could not be reached";
                 out.reply.outage = true;
@@ -543,7 +544,7 @@ CollectionReader collection_reader(const std::vector<std::string>& sources, cons
     reader.members = [shared, transport](const std::string& id) {
         return entry_members(entry_of(*shared, transport, id));
     };
-    reader.address = [shared, transport, own_listing](const std::string& id, const std::string& own) {
+    reader.address = [shared, transport](const std::string& id, const std::string& own) {
         try {
             entry_of(*shared, transport, id);
         } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): asked below, location by location
@@ -557,7 +558,7 @@ CollectionReader collection_reader(const std::vector<std::string>& sources, cons
         for (std::size_t at = 0; at < bases->size(); ++at) {
             if (!web(location_url((*bases)[at], "index.json"))) continue;
             bool reached = true;
-            if (const std::optional<File> found = own_listing(*bases, at, id, own, reached)) {
+            if (const std::optional<File> found = own_listing(*shared, transport, *bases, at, id, own, reached)) {
                 listed = true;
                 addresses.push_back(location_url((*bases)[at], found->path));
             }
