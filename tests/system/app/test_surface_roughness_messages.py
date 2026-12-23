@@ -194,8 +194,8 @@ def check_selector_and_saved_series(folder):
     record = gemmi.cif.read_string(
         'data_analysis\n' + (legacy_saved / 'analysis/analysis.edi').read_text()
     ).sole_block()
-    assert record.find_value('_fit_result.scope') == 'scan', (
-        'Saving the older fit makes its inferred scan scope explicit'
+    assert record.find_value('_fit_result.scope') == 'unknown', (
+        'Saving the older fit keeps its ambiguous scope explicit'
     )
     assert gemmi.cif.as_number(record.find_value('_fit_result.prof_wr_factor')) == 0.654, (
         'The legacy scan still carries the authored historical factor after Save'

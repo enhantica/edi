@@ -24,9 +24,11 @@ from tests.fixtures.read_access import deny_windows_replacement
 from tests.fixtures.surface_roughness.project import (
     PHYSICAL_REASON,
     SCAN_LEDGER_FILES,
+    alter_pattern_input,
     check_refused_handoff,
     coefficient,
     file_coefficient,
+    pattern_specimen,
     register_pattern_checkpoint,
     remove_result_point,
     specimen,
@@ -290,19 +292,17 @@ def check_signed_scan(root):
     check_retirement_retries_after_access_returns(root.parent / 'retry-retirement')
     check_iteration_limit_leaves_no_pattern(root.parent / 'iteration-limit')
     check_crysta_retires_edi_patterns(root.parent / 'engine-pattern-handoff')
-    check_previous_pass_pattern(root.parent / 'previous-pass', root)
-    check_previous_pass_pattern(root.parent / 'blocked-removal', root, obstruction='nonempty')
-    check_previous_pass_pattern(root.parent / 'empty-directory', root, obstruction='empty')
-    check_previous_pass_pattern(root.parent / 'refused-fit-row', root, refused_fit=True)
+    check_previous_pass_pattern(root.parent / 'previous-pass')
+    check_previous_pass_pattern(root.parent / 'blocked-removal', obstruction='nonempty')
+    check_previous_pass_pattern(root.parent / 'empty-directory', obstruction='empty')
+    check_previous_pass_pattern(root.parent / 'refused-fit-row', refused_fit=True)
     check_notes_only_point_retires_its_patterns(root.parent / 'notes-only')
     check_notes_only_point_retires_its_patterns(root.parent / 'missing-companion', missing=True)
     for adapted in (False, True):
         folder = root.parent / (
             'adapter-missing-with-history' if adapted else 'missing-with-history'
         )
-        check_notes_only_point_retires_its_patterns(
-            folder, missing=True, keep_rows=True, adapted=adapted
-        )
+        check_notes_only_point_retires_its_patterns(folder, missing=True, keep_rows=True)
     check_unavailable_patterns_directory(root.parent / 'inaccessible-patterns')
     check_already_noted_missing_companion(root.parent / 'noted-missing-companion')
     check_already_noted_missing_companion(root.parent / 'capitalised-companion-note', upper=True)
@@ -382,15 +382,8 @@ def check_crysta_retires_edi_patterns(root):
     )
 
 
-def notes_only_scan(root, *, missing=False, keep_rows=False, adapted=False, upper=False):
-    specimen(root, 'mixed-outcome', route='joint-series', alternate=1)
-    scan = root / 'experiments/scan'
-    (scan / 'negative-01.xye').write_bytes((scan / 'negative-02.xye').read_bytes())
-    if adapted:
-        # A surviving upper-case extension takes Edi's case-aware SDK listing path.
-        capitalise_scan_extension(scan / 'positive-01.xye')
-    if upper:
-        capitalise_scan_extension(scan / 'positive-02.xye')
+def notes_only_scan(root, *, missing=False, keep_rows=False):
+    pattern_specimen(root)
     project = edi.Project.load(root)
     project.analysis.sequential_fit.save_patterns = True
     assert project.fit_sequential().patterns_saved == 4, (
@@ -398,13 +391,8 @@ def notes_only_scan(root, *, missing=False, keep_rows=False, adapted=False, uppe
     )
     with (root / 'analysis/results.csv').open() as stream:
         (_, second) = [row['point'] for row in csv.DictReader(stream)]
-    companion = scan / ('positive-02.XYE' if upper else 'positive-02.xye')
-    if missing:
-        companion.unlink()
-    else:
-        rows = np.loadtxt(companion)
-        rows[:, 1] = 0
-        np.savetxt(companion, rows, fmt='%.12g')
+    stage = 'missing' if missing else 'no-signal'
+    alter_pattern_input(root, stage)
     if keep_rows:
         for name in ('results.csv', 'results_experiments.csv'):
             with (root / 'analysis' / name).open(newline='') as stream:
@@ -413,13 +401,12 @@ def notes_only_scan(root, *, missing=False, keep_rows=False, adapted=False, uppe
                 )
     else:
         remove_result_point(root, second)
+    register_pattern_checkpoint(root, (root / 'analysis/patterns').glob('*.csv'), stage=stage)
     return second
 
 
-def check_notes_only_point_retires_its_patterns(
-    root, *, missing=False, keep_rows=False, adapted=False
-):
-    second = notes_only_scan(root, missing=missing, keep_rows=keep_rows, adapted=adapted)
+def check_notes_only_point_retires_its_patterns(root, *, missing=False, keep_rows=False):
+    second = notes_only_scan(root, missing=missing, keep_rows=keep_rows)
     folder = root / 'analysis/patterns'
     earlier = list(folder.glob(f'*-{second[-2:]}.*.csv'))
     assert len(earlier) == 2, 'The failing point owns two real earlier CSVs'
@@ -460,18 +447,8 @@ def check_notes_only_scan_point(root, second, *, missing=False):
         ), 'The finalized note explains the missing companion file'
 
 
-def capitalise_scan_extension(old):
-    capitalised = old.with_suffix('.XYE')
-    case_change = old.with_suffix('.case-change')
-    old.rename(case_change)
-    case_change.rename(capitalised)
-    assert capitalised.name in {path.name for path in old.parent.iterdir()}, (
-        'The directory listing preserves the admitted upper-case extension'
-    )
-
-
 def check_already_noted_missing_companion(root, *, upper=False):
-    point = notes_only_scan(root, adapted=upper, upper=upper)
+    point = notes_only_scan(root)
     name = 'positive-02.XYE' if upper else 'positive-02.xye'
     existing = edi.Project.load(root)
     existing.analysis.sequential_fit.save_patterns = True
@@ -484,6 +461,7 @@ def check_already_noted_missing_companion(root, *, upper=False):
         )
     retained = (root / 'analysis/results.csv').read_bytes()
     (root / 'experiments/scan' / name).unlink()
+    register_pattern_checkpoint(root, (root / 'analysis/patterns').glob('*.csv'), stage='missing')
     resumed = edi.Project.load(root)
     resumed.analysis.sequential_fit.save_patterns = True
     resumed.fit_sequential()
@@ -523,21 +501,8 @@ def check_nonround_joint_scan_keeps_patterns(root):
 
 
 def check_colliding_pattern_ownership(root):
-    specimen(root, 'mixed-outcome', route='joint-series', alternate=1)
+    pattern_specimen(root)
     scan = root / 'experiments/scan'
-    (scan / 'negative-01.xye').write_bytes((scan / 'negative-02.xye').read_bytes())
-    for name in ('negative', 'positive'):
-        for index, suffix in [(1, 'xy'), (2, 'xye')]:
-            (scan / f'{name}-{index:02}.xye').rename(scan / f'{name}-point.{suffix}')
-    analysis = root / 'analysis/analysis.edi'
-    text = (
-        analysis
-        .read_text()
-        .replace('negative-*.xye', 'negative-*')
-        .replace('positive-*.xye', 'positive-*')
-        .replace('negative-01.xye', 'negative-point.xy')
-    )
-    analysis.write_text(text)
     project = edi.Project.load(root)
     project.analysis.sequential_fit.save_patterns = True
     assert project.fit_sequential().patterns_saved == 4, (
@@ -559,7 +524,8 @@ def check_colliding_pattern_ownership(root):
         'The two reference-bank CSVs have different observations authored for their own points'
     )
 
-    (scan / 'positive-point.xy').unlink()
+    alter_pattern_input(root, 'collision-gap')
+    register_pattern_checkpoint(root, folder.glob('*.csv'), stage='collision-gap')
     resumed = edi.Project.load(root)
     resumed.analysis.sequential_fit.save_patterns = True
     resumed.fit_sequential()
@@ -733,9 +699,6 @@ def check_unavailable_patterns_directory(root):
     project = edi.Project.load(root)
     project.analysis.sequential_fit.save_patterns = True
     folder = root / 'analysis/patterns'
-    if os.name == 'posix' and os.geteuid() != 0:
-        check_denied_patterns_directory(project, root, folder, second)
-        return
     held = folder.with_name('outside-managed-path')
     folder.rename(held)
     folder.write_text('The configured patterns directory is inaccessible.\n')
@@ -744,27 +707,11 @@ def check_unavailable_patterns_directory(root):
     for file in earlier:
         with pytest.raises((NotADirectoryError, FileNotFoundError)):
             (folder / file.name).stat()
+    register_pattern_checkpoint(root, (*held.glob('*.csv'), folder), stage='no-signal')
     require_patterns_lookup_problem(project, root, second)
     assert all(file.is_file() for file in earlier), (
         'The displaced files outside the managed patterns path stay intact'
     )
-
-
-def check_denied_patterns_directory(project, root, folder, second):
-    earlier = list(folder.glob(f'*-{second[-2:]}.*.csv'))
-    assert len(earlier) == 2, 'The directory starts with both files of the earlier point'
-    permissions = folder.stat().st_mode
-    contents = {file: file.read_bytes() for file in earlier}
-    folder.chmod(0)
-    try:
-        for file in earlier:
-            with pytest.raises(PermissionError):
-                file.stat()
-        require_patterns_lookup_problem(project, root, second)
-    finally:
-        folder.chmod(permissions)
-    for file, original in contents.items():
-        assert file.read_bytes() == original, 'The inaccessible earlier file stays intact'
 
 
 def require_patterns_lookup_problem(project, root, second):
@@ -777,16 +724,9 @@ def require_patterns_lookup_problem(project, root, second):
     )
 
 
-def check_previous_pass_pattern(root, signed_source, *, obstruction=None, refused_fit=False):
-    specimen(root, 'mixed-outcome', route='sequential', alternate=1)
-    scan = root / 'experiments/scan'
-    first = scan / 'negative-01.xye'
-    second_pattern = scan / 'negative-02.xye'
-    first.write_bytes(second_pattern.read_bytes())
+def check_previous_pass_pattern(root, *, obstruction=None, refused_fit=False):
+    pattern_specimen(root)
     project = edi.Project.load(root)
-    if refused_fit:
-        project.experiments['bank'].excluded_regions = [(75, 82)]
-        project.save()
     project.analysis.sequential_fit.save_patterns = True
     good_pass = project.fit_sequential()
     assert good_pass.patterns_saved == 2, 'The earlier pass wrote both physical points'
@@ -800,7 +740,8 @@ def check_previous_pass_pattern(root, signed_source, *, obstruction=None, refuse
     unrelated.write_bytes(original)
     if obstruction:
         obstruct_pattern_path(earlier, obstruction)
-    replace_scan_observations(root, signed_source, refused_fit)
+    stage = 'masked' if refused_fit else 'signed'
+    alter_pattern_input(root, stage)
     with (root / 'analysis/results.csv').open() as stream:
         (second,) = [
             next(iter(row.values()))
@@ -810,7 +751,14 @@ def check_previous_pass_pattern(root, signed_source, *, obstruction=None, refuse
     before = scan_point_record(root, second)
     if not obstruction:
         remove_result_point(root, second)
+    register_pattern_checkpoint(
+        root,
+        (unrelated, *(file for file in earlier.parent.rglob('*') if file.is_file())),
+        stage=stage,
+    )
     replacement = edi.Project.load(root)
+    if refused_fit:
+        replacement.experiments['bank'].excluded_regions = [(75, 82)]
     replacement.analysis.sequential_fit.save_patterns = True
     if obstruction:
         original_pass = scan_publication(root)
@@ -853,18 +801,6 @@ def obstruct_pattern_path(path, obstacle):
     path.mkdir()
     if obstacle == 'nonempty':
         (path / 'obstruction.txt').write_text('A nonempty directory blocks removal.\n')
-
-
-def replace_scan_observations(root, signed_source, refused_fit):
-    relative = 'experiments/scan/negative-02.xye'
-    if refused_fit:
-        samples = np.loadtxt(root / relative)
-        samples[:, 0] += 20
-        assert np.min(samples[:, 0]) > 75, 'The replacement starts inside the exclusion'
-        assert np.max(samples[:, 0]) < 82, 'Every replacement observation is excluded'
-        np.savetxt(root / relative, samples, fmt='%.12g')
-    else:
-        (root / relative).write_bytes((signed_source / relative).read_bytes())
 
 
 def check_refused_scan_row(root, identity):

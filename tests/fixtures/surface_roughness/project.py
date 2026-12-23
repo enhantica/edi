@@ -10,6 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import gemmi
+import numpy as np
 
 from tests.conftest import crysta_reference_source
 from tools.testing.fit_policy import generated_project
@@ -105,13 +106,104 @@ for route in ('sequential', 'joint-series'):
 FIT_SPECIMENS['series'] = ('parametric-factors', 'single', False)
 FIT_SPECIMENS['historical-report'] = ('mixed-outcome', 'sequential', 2)
 FIT_SPECIMENS['nonround-joint'] = ('mixed-outcome', 'joint-series', 0)
-for folder in (
+PATTERN_SINGLE = ('previous-pass', 'blocked-removal', 'empty-directory', 'refused-fit-row')
+PATTERN_JOINT = (
+    'notes-only',
+    'missing-companion',
+    'missing-with-history',
+    'adapter-missing-with-history',
+    'inaccessible-patterns',
+    'noted-missing-companion',
+    'capitalised-companion-note',
+    'colliding-pattern-names',
+)
+PATTERN_RUNS = {
+    *PATTERN_SINGLE,
+    *PATTERN_JOINT,
+    'signed-scan',
+    'nonround-joint',
     'retry-retirement',
     'continue-retirement',
     'engine-pattern-handoff',
     'iteration-limit',
-):
-    FIT_SPECIMENS[folder] = ('mixed-outcome', 'sequential', 0)
+}
+for folder in PATTERN_RUNS - {'signed-scan'}:
+    route = 'joint-series' if folder in {*PATTERN_JOINT, 'nonround-joint'} else 'sequential'
+    FIT_SPECIMENS[folder] = (
+        'mixed-outcome',
+        route,
+        int(folder in {*PATTERN_SINGLE, *PATTERN_JOINT}),
+    )
+FIT_SPECIMENS.update({
+    'independent': ('rounding-hides-line', 'joint', False),
+    'joint': ('rounding-hides-line', 'joint', False),
+    'fit-then-declare-scan': ('rounding-hides-line', 'single', False),
+    'refused-single': ('rounding-sign', 'single', False),
+    'refused-joint': ('rounding-sign', 'joint', False),
+    'project-fit': ('signed', 'single', False),
+    'scan-fit': ('signed', 'sequential', False),
+})
+
+
+def pattern_specimen(root):
+    case, route, alternate = FIT_SPECIMENS[root.name]
+    specimen(root, case, route=route, alternate=alternate)
+    if root.name not in {*PATTERN_SINGLE, *PATTERN_JOINT}:
+        return
+    scan = root / 'experiments/scan'
+    (scan / 'negative-01.xye').write_bytes((scan / 'negative-02.xye').read_bytes())
+    if root.name in {'adapter-missing-with-history', 'capitalised-companion-note'}:
+        _upper_extension(scan / 'positive-01.xye')
+    if root.name == 'capitalised-companion-note':
+        _upper_extension(scan / 'positive-02.xye')
+    if root.name == 'colliding-pattern-names':
+        for name in ('negative', 'positive'):
+            for index, suffix in [(1, 'xy'), (2, 'xye')]:
+                (scan / f'{name}-{index:02}.xye').rename(scan / f'{name}-point.{suffix}')
+        analysis = root / 'analysis/analysis.edi'
+        text = analysis.read_text().replace('negative-*.xye', 'negative-*')
+        text = text.replace('positive-*.xye', 'positive-*')
+        analysis.write_text(text.replace('negative-01.xye', 'negative-point.xy'))
+
+
+def _upper_extension(old):
+    capitalised = old.with_suffix('.XYE')
+    temporary = old.with_suffix('.case-change')
+    old.rename(temporary)
+    temporary.rename(capitalised)
+    assert capitalised.name in {path.name for path in old.parent.iterdir()}, (
+        'The directory listing preserves the admitted upper-case extension'
+    )
+
+
+def alter_pattern_input(root, stage):
+    scan = root / 'experiments/scan'
+    data = scan / 'negative-02.xye'
+    companion = scan / (
+        'positive-02.XYE' if root.name == 'capitalised-companion-note' else 'positive-02.xye'
+    )
+    if stage == 'collision-gap':
+        (scan / 'positive-point.xy').unlink()
+    elif stage == 'missing':
+        companion.unlink()
+    elif stage == 'no-signal':
+        samples = np.loadtxt(companion)
+        samples[:, 1] = 0
+        np.savetxt(companion, samples, fmt='%.12g')
+    elif stage == 'masked':
+        samples = np.loadtxt(data)
+        samples[:, 0] += 78.5 - (samples[0, 0] + samples[-1, 0]) / 2
+        assert np.min(samples[:, 0]) > 75 and np.max(samples[:, 0]) < 82, (
+            'Every replacement observation lies inside the independently set exclusion'
+        )
+        np.savetxt(data, samples, fmt='%.12g')
+    elif stage == 'signed':
+        with TemporaryDirectory(prefix='signed-pattern-input-') as scratch:
+            signed = Path(scratch) / 'signed'
+            specimen(signed, 'signed', route='sequential')
+            data.write_bytes((signed / 'experiments/scan/negative-02.xye').read_bytes())
+    else:
+        raise ValueError(f'unknown pattern fixture stage: {stage}')
 
 
 def project_files(name):
@@ -124,7 +216,13 @@ def project_files(name):
     case, route, alternate = recipe
     with TemporaryDirectory(prefix='roughness-fit-reference-') as scratch:
         root = Path(scratch) / name
-        specimen(root, case, route=route, alternate=alternate)
+        checkpoint, stage = PATTERN_CHECKPOINTS.get(name, ({}, None))
+        if name in PATTERN_RUNS:
+            pattern_specimen(root)
+            if stage is not None:
+                alter_pattern_input(root, stage)
+        else:
+            specimen(root, case, route=route, alternate=alternate)
         reference = {
             path.relative_to(root).as_posix(): path.read_bytes()
             for path in root.rglob('*')
@@ -132,7 +230,7 @@ def project_files(name):
         }
         if continuation:
             reference.update(SCAN_GAPS[name])
-        reference.update(PATTERN_CHECKPOINTS.get(name, {}))
+        reference.update(checkpoint)
         return reference
 
 
@@ -154,16 +252,11 @@ def stage_scan_gap(source, destination, missing):
     }
 
 
-def register_pattern_checkpoint(root, patterns):
+def register_pattern_checkpoint(root, patterns=(), *, stage=None):
     # Fit admission still checks the independently authored start in full.
     # This one resumed folder additionally holds the known result tables and
     # the exact outputs of its first real pass.
-    assert root.name in {
-        'retry-retirement',
-        'continue-retirement',
-        'engine-pattern-handoff',
-        'signed-scan',
-    }, 'Only the named scan recipes may carry these fitted outputs'
+    assert root.name in PATTERN_RUNS, 'Only the named scan recipes may carry these fitted outputs'
     registered = generated_project(Path(__file__).resolve())['PATTERN_CHECKPOINTS']
     held = {
         f'analysis/{name}': (root / 'analysis' / name).read_bytes()
@@ -171,7 +264,7 @@ def register_pattern_checkpoint(root, patterns):
         if (root / 'analysis' / name).is_file()
     }
     held.update({path.relative_to(root).as_posix(): path.read_bytes() for path in patterns})
-    registered[root.name] = held
+    registered[root.name] = (held, stage)
 
 
 def coefficient(project, name='bank', *, letter='a'):
