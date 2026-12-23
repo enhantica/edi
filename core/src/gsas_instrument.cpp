@@ -388,6 +388,48 @@ double detector_azimuth(const Source& file, const Records& records, int index) {
     return read->value;
 }
 
+// The incident spectrum (GSASIIfiles.SetPowderInstParms): I ITYP is int() type and two float() bounds, and
+// types 1, 2 and 4 read three ICOFF and IECOF rows of float()s and eight IECOR rows of six-column fields. edi
+// uses no spectrum, yet a bank whose spectrum GSAS-II cannot read is no bank.
+void check_incident_spectrum(const Source& file, const Records& records, int index) {
+    if (const auto* ityp = records.find(index, "I ITYP")) {
+        const auto words = python_split(ityp->first);
+        const auto kind = words.empty() ? std::nullopt : scan_number(words[0], Grammar::python, true);
+        if (words.size() < 3 || !kind) file.fail("I ITYP is a whole-number type and two bounds", ityp->second);
+        file.numbers({words[1], words[2]}, 0, ityp->second);
+        if (kind->value == 1. || kind->value == 2. || kind->value == 4.) {
+            for (const char* name : {"ICOFF", "IECOF"}) {
+                for (int row = 1; row <= 3; ++row) {
+                    const std::string record = name + std::to_string(row);
+                    const auto* line = records.find(index, record);
+                    if (!line) file.fail("incident spectrum type " + words[0] + " needs its " + record + " record", ityp->second);
+                    // GSAS writes twelve coefficients and twelve uncertainties, four a row; GSAS-II indexes all
+                    // twelve uncertainties into the covariance matrix and up to the twelfth coefficient
+                    // (GSASIIpwd.calcIncident), so a shorter vector cannot be evaluated.
+                    const Row values = file.numbers(python_split(line->first), 0, line->second);
+                    if (values.size() != 4) {
+                        file.fail(record + " holds " + std::to_string(values.size()) +
+                                      " values; the incident spectrum's rows hold four, twelve in all",
+                                  line->second);
+                    }
+                }
+            }
+            for (int row = 1; row <= 8; ++row) {
+                const std::string record = "IECOR" + std::to_string(row);
+                const auto* line = records.find(index, record);
+                if (!line) file.fail("incident spectrum type " + words[0] + " needs its " + record + " record", ityp->second);
+                for (std::size_t field = 0; field < (row == 8 ? 8u : 10u); ++field) {
+                    const std::string text = line->first.size() > 6 * field ? line->first.substr(6 * field, 6) : std::string();
+                    if (!scan_number(text, Grammar::python)) {
+                        file.fail(std::string(record).append(" field ").append(std::to_string(field + 1)).append(" '").append(text).append("' is not a number"),
+                                  line->second);
+                    }
+                }
+            }
+        }
+    }
+}
+
 // `sample_shifts` reads a CW profile's trns and shft as the sample's own line shifts, as a project (.EXP) holds them;
 // an instrument file has no place for them, so there each must be zero.
 Bank prm_bank(const Source& file, const Records& records, const std::string& htype, int index, bool sample_shifts = false) {
@@ -407,45 +449,7 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
         }
     }
     if (htype[2] == 'T') {
-        // The incident spectrum (GSASIIfiles.SetPowderInstParms): I ITYP is int() type and two float() bounds, and
-        // types 1, 2 and 4 read three ICOFF and IECOF rows of float()s and eight IECOR rows of six-column fields. edi
-        // uses no spectrum, yet a bank whose spectrum GSAS-II cannot read is no bank.
-        if (const auto* ityp = records.find(index, "I ITYP")) {
-            const auto words = python_split(ityp->first);
-            const auto kind = words.empty() ? std::nullopt : scan_number(words[0], Grammar::python, true);
-            if (words.size() < 3 || !kind) file.fail("I ITYP is a whole-number type and two bounds", ityp->second);
-            file.numbers({words[1], words[2]}, 0, ityp->second);
-            if (kind->value == 1. || kind->value == 2. || kind->value == 4.) {
-                for (const char* name : {"ICOFF", "IECOF"}) {
-                    for (int row = 1; row <= 3; ++row) {
-                        const std::string record = name + std::to_string(row);
-                        const auto* line = records.find(index, record);
-                        if (!line) file.fail("incident spectrum type " + words[0] + " needs its " + record + " record", ityp->second);
-                        // GSAS writes twelve coefficients and twelve uncertainties, four a row; GSAS-II indexes all
-                        // twelve uncertainties into the covariance matrix and up to the twelfth coefficient
-                        // (GSASIIpwd.calcIncident), so a shorter vector cannot be evaluated.
-                        const Row values = file.numbers(python_split(line->first), 0, line->second);
-                        if (values.size() != 4) {
-                            file.fail(record + " holds " + std::to_string(values.size()) +
-                                          " values; the incident spectrum's rows hold four, twelve in all",
-                                      line->second);
-                        }
-                    }
-                }
-                for (int row = 1; row <= 8; ++row) {
-                    const std::string record = "IECOR" + std::to_string(row);
-                    const auto* line = records.find(index, record);
-                    if (!line) file.fail("incident spectrum type " + words[0] + " needs its " + record + " record", ityp->second);
-                    for (std::size_t field = 0; field < (row == 8 ? 8u : 10u); ++field) {
-                        const std::string text = line->first.size() > 6 * field ? line->first.substr(6 * field, 6) : std::string();
-                        if (!scan_number(text, Grammar::python)) {
-                            file.fail(std::string(record).append(" field ").append(std::to_string(field + 1)).append(" '").append(text).append("' is not a number"),
-                                      line->second);
-                        }
-                    }
-                }
-            }
-        }
+        check_incident_spectrum(file, records, index);
         if (const auto* fpath = records.find(0, "FPATH1")) {
             const auto values = python_split(fpath->first);
             if (values.empty()) file.fail("FPATH1 states no flight path", fpath->second);
