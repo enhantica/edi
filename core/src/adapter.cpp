@@ -16028,6 +16028,30 @@ const std::string& scan_working_root(const Project& project) {
     }
     return working_root;
 }
+
+// The engine's project for a scan: the project's structures and its template experiment, or every experiment of a series
+// of joint fits, which `built` holds.
+crysta::Project scan_engine_project(Project& project, BuiltExperiments& built) {
+    const bool phases =
+        project.structures.size() > 1 || std::any_of(project.experiments.begin(), project.experiments.end(), [](const auto& experiment) {
+            return experiment->linked_structures.size() != 1 || !experiment->linked_structure().enabled.get();
+        });
+    if (project.sequential_fit.joint()) {
+        // Every experiment, as a joint fit builds them; crysta reads each point's files into them.
+        for (const auto& experiment_item : project.experiments) {
+            make_fit_ready(build_on_heap(built, *experiment_item));
+        }
+        if (phases) {
+            return crysta::Project(to_crysta_structures(project), experiment_list(built));
+        }
+        return crysta::Project(to_crysta_structure(project.structure()), experiment_list(built));
+    }
+    if (phases) {
+        return crysta::Project(to_crysta_structures(project),
+                               std::vector<crysta::BraggPdExperiment>{detail::to_crysta_experiment(project.experiment())});
+    }
+    return build_crysta_project(project.structure(), project.experiment());
+}
 }  // namespace
 
 FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
@@ -16070,28 +16094,8 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // column grammar; the scan block and iteration bound are the declared inputs).
         // Several structures (phases) are all handed over, as the single fit does, and crysta
         // fits each scan file through its phase-sum residual.
-        const bool phases =
-            structures.size() > 1 || std::any_of(experiments.begin(), experiments.end(), [](const auto& experiment) {
-                return experiment->linked_structures.size() != 1 || !experiment->linked_structure().enabled.get();
-            });
         BuiltExperiments built;
-        crysta::Project cproject = [&]() -> crysta::Project {
-            if (joint) {
-                // Every experiment, as a joint fit builds them; crysta reads each point's files into them.
-                for (const auto& experiment_item : experiments) {
-                    make_fit_ready(build_on_heap(built, *experiment_item));
-                }
-                if (phases) {
-                    return crysta::Project(to_crysta_structures(*this), experiment_list(built));
-                }
-                return crysta::Project(to_crysta_structure(structure()), experiment_list(built));
-            }
-            if (phases) {
-                return crysta::Project(to_crysta_structures(*this),
-                                       std::vector<crysta::BraggPdExperiment>{detail::to_crysta_experiment(experiment())});
-            }
-            return build_crysta_project(structure(), experiment());
-        }();
+        crysta::Project cproject = scan_engine_project(*this, built);
         free_pawley_intensities(cproject);  // edi ADR-0114 §5
         detail::require_populated_participants(cproject, "edi fit_sequential");
         fill_crysta_relations(*this, cproject);
