@@ -872,6 +872,19 @@ void FitViewModel::releaseFitTarget() {
     if (self && !owner_.retired_) sync();
 }
 
+QString FitViewModel::refusalAfterWait(std::uint64_t attempt, quint64 revision, bool staged) const {
+    QString refusal;
+    if (owner_.revision() != revision || (attempt && attempt != latest_attempt_))
+        refusal = tr("The project changed while its data was downloaded: start the fit again");
+    if (refusal.isEmpty() && owner_.needsCollectionData())
+        refusal = tr("The project's linked data could not be prepared");
+    // What the downloaded files showed: a scan that cannot run says why.
+    if (refusal.isEmpty()) refusal = owner_.scanFitNeedsDownload();
+    if (refusal.isEmpty() && !(available_ || (staged && staged_ready_)))
+        refusal = unavailable_reason_;
+    return refusal;
+}
+
 void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
     if (waiting_for_data_ || nativeRunning()) return;
     // The assistant's fit, by either of its routes (its own start, or the visible Fit button its action presses), is
@@ -910,14 +923,7 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
         self->sync();
         if (!self || self->owner_.retired_) return;
         QString refusal = error;
-        if (refusal.isEmpty() && (self->owner_.revision() != revision || (attempt && attempt != self->latest_attempt_)))
-            refusal = tr("The project changed while its data was downloaded: start the fit again");
-        if (refusal.isEmpty() && self->owner_.needsCollectionData())
-            refusal = tr("The project's linked data could not be prepared");
-        // What the downloaded files showed: a scan that cannot run says why.
-        if (refusal.isEmpty()) refusal = self->owner_.scanFitNeedsDownload();
-        if (refusal.isEmpty() && !(self->available_ || (sequence && self->staged_ready_)))
-            refusal = self->unavailable_reason_;
+        if (refusal.isEmpty()) refusal = self->refusalAfterWait(attempt, revision, sequence.has_value());
         // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
         const auto token = self->native_completion_serial_;
         // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
