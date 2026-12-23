@@ -467,6 +467,13 @@ ReportMirror openMirror(const QString& projectRoot,const std::shared_ptr<std::at
     }catch(...) {} // An unavailable mirror cannot veto the stable primary.
     return mirror;
 }
+Object noWorkCoverage(const AssistantWorkReportCoverage& counts,bool unknown,quint64 missed) {
+    auto zero=work_report_receipt_coverage("no_work");
+    if(!counts.known)throw std::length_error("Unknown ownership is not no work");
+    zero["retained_rows"]=observed("0");zero["included_rows"]=observed("0");zero["omitted_rows"]=observed("0");
+    zero["excluded_rows"]=observed(decimal(counts.excluded));zero["omitted_automatic_captures"]=observed(decimal(missed));
+    zero["extent_unknown"]=unknown;return zero;
+}
 } // namespace
 #endif
 
@@ -581,11 +588,8 @@ QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantW
             return immediate(receipt);
         }
         if(snapshot.document.isEmpty()) {
-            receipt["disposition"]="no_work";auto zero=work_report_receipt_coverage("no_work");
-            if(!counts.known)throw std::length_error("Unknown ownership is not no work");
-            zero["retained_rows"]=observed("0");zero["included_rows"]=observed("0");zero["omitted_rows"]=observed("0");
-            zero["excluded_rows"]=observed(decimal(counts.excluded));zero["omitted_automatic_captures"]=observed(decimal(state->missed));
-            zero["extent_unknown"]=state->unknown;receipt["coverage"]=zero;return immediate(receipt);
+            receipt["disposition"]="no_work";const auto zero=noWorkCoverage(counts,state->unknown,state->missed);
+            receipt["coverage"]=zero;return immediate(receipt);
         }
         preparationCode="artifact_capacity";
         auto document=snapshot.document;
