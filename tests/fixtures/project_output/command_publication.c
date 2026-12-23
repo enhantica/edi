@@ -26,6 +26,63 @@ static void record(const char* phase) {
     }
 }
 
+// These observations run in the command's thread at the filesystem boundary.
+static int result_table_path(const char* path) {
+    const char* table = getenv("EDI_COMMAND_FIT_TABLE");
+    return table && strcmp(path, table) == 0;
+}
+
+static int saved_fit_is_not_physical(void) {
+    const char* analysis = getenv("EDI_COMMAND_FIT_ANALYSIS");
+    FILE* in = analysis ? fopen(analysis, "r") : NULL;
+    if (!in) return 0;
+    char line[512], tag[64], value[64];
+    int signed_fit = 0;
+    while (fgets(line, sizeof line, in)) {
+        if (sscanf(line, "%63s %63s", tag, value) == 2 &&
+            strcmp(tag, "_fit_result.exit_reason") == 0 &&
+            strcmp(value, "not_physical") == 0) {
+            signed_fit = 1;
+            break;
+        }
+    }
+    fclose(in);
+    return signed_fit;
+}
+
+static void observe_saved_fit_table(void) {
+    const char* table = getenv("EDI_COMMAND_FIT_TABLE");
+    const char* earlier = getenv("EDI_COMMAND_FIT_EARLIER");
+    if (!table || !earlier || !saved_fit_is_not_physical()) return;
+    FILE* current_file = fopen(table, "rb");
+    FILE* earlier_file = fopen(earlier, "rb");
+    if (!earlier_file) {
+        if (current_file) fclose(current_file);
+        record("could not read the earlier table witness\n");
+        return;
+    }
+    int equal = current_file != NULL;
+    if (current_file) {
+        int byte;
+        do {
+            byte = fgetc(current_file);
+            equal = byte == fgetc(earlier_file);
+        } while (equal && byte != EOF);
+        fclose(current_file);
+    }
+    fclose(earlier_file);
+    record(equal ? "saved failure visible with earlier success\n"
+                 : "saved failure visible without earlier success\n");
+}
+
+static int refuse_early_table_removal(const char* path) {
+    const char* phase = getenv("EDI_COMMAND_FIT_FAILURE");
+    if (!phase || strcmp(phase, "early") != 0 || !result_table_path(path)) return 0;
+    record("earlier table removal refused\n");
+    errno = EACCES;
+    return 1;
+}
+
 static int save_scan_prefix(const char* path) {
     FILE* in = fopen(path, "r");
     FILE* out = fopen(getenv("EDI_COMMAND_PUBLICATION_PREFIX"), "w");
@@ -106,6 +163,14 @@ static void record_move_lock(const char* from, const char* to) {
 int FAULT(rename)(const char* from, const char* to) {
     int (*original)(const char*, const char*) = REAL(rename);
     static int fired = 0, restore_failed = 0;
+    if (refuse_early_table_removal(from)) return -1;
+    const char* fit_phase = getenv("EDI_COMMAND_FIT_FAILURE");
+    if (fit_phase && strcmp(fit_phase, "late") == 0 && result_table_path(to) &&
+        saved_fit_is_not_physical()) {
+        record("results replacement refused after saved physical failure\n");
+        errno = EACCES;
+        return -1;
+    }
     const char* save_parent = getenv("EDI_COMMAND_PUBLICATION_FIRST_SAVE_PARENT");
     const char* archive = getenv("EDI_COMMAND_PUBLICATION_ARCHIVE");
     const char* trace = getenv("EDI_COMMAND_PUBLICATION_TRACE");
@@ -174,6 +239,7 @@ int FAULT(rename)(const char* from, const char* to) {
     record_move_lock(from, to);
     const int result = original(from, to);
     const int saved_errno = errno;
+    if (result == 0) observe_saved_fit_table();
     const char* first = getenv("EDI_COMMAND_PUBLICATION_FIRST");
     if (result == 0 && !fired && first && ends_with(to, first))
         record("first experiment replaced\n");
@@ -214,7 +280,14 @@ static void replace_parent(const char* path) {
 
 int FAULT(remove)(const char* path) {
     int (*original)(const char*) = REAL(remove);
+    if (refuse_early_table_removal(path)) return -1;
     replace_parent(path);
+    return original(path);
+}
+
+int FAULT(unlink)(const char* path) {
+    int (*original)(const char*) = REAL(unlink);
+    if (refuse_early_table_removal(path)) return -1;
     return original(path);
 }
 
@@ -289,4 +362,5 @@ INTERPOSE(close)
 INTERPOSE(mkdir)
 INTERPOSE(realpath)
 INTERPOSE(remove)
+INTERPOSE(unlink)
 INTERPOSE(rmdir)
