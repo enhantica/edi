@@ -690,6 +690,14 @@ bool AssistantWidgetInput::choiceKeyboardOwned() const {
     for (auto* item = focus; item; item = item->parentItem()) if (item == content) return content->window() == window_;
     return false;
 }
+// Only a prepared original menu/filter/choice commit may drop focus.
+// Its balancing release stays on the original surviving control.
+bool AssistantWidgetInput::keyMayDropFocus(int code, Kind kind) const {
+    return (code == Qt::Key_Escape && kind == Kind::DismissMenu && commit_prepared_) ||
+        (code == Qt::Key_Return && commit_prepared_ &&
+        ((step_ == Step::Commit && (kind == Kind::ParameterFilter || kind == Kind::SearchChoice)) ||
+         (step_ == Step::ChooseCommit && kind == Kind::Choose)));
+}
 bool AssistantWidgetInput::key(int code, Qt::KeyboardModifiers modifiers, const QString& text) {
     const bool delivered = [&]() {
         if (!window_ || !window_->isActive() || !request_ || !request_->target || !choiceKeyboardOwned()) return false;
@@ -698,12 +706,7 @@ bool AssistantWidgetInput::key(int code, Qt::KeyboardModifiers modifiers, const 
         const auto original = request_; const auto id = serial_;
         const bool old = injecting_; injecting_ = true;
         const auto release = qScopeGuard([self, old] { if (self) self->injecting_ = old; });
-        // Only a prepared original menu/filter/choice commit may drop focus.
-        // Its balancing release stays on the original surviving control.
-        const bool terminal = (code == Qt::Key_Escape && original->kind == Kind::DismissMenu && commit_prepared_) ||
-            (code == Qt::Key_Return && commit_prepared_ &&
-            ((step_ == Step::Commit && (original->kind == Kind::ParameterFilter || original->kind == Kind::SearchChoice)) ||
-             (step_ == Step::ChooseCommit && original->kind == Kind::Choose)));
+        const bool terminal = keyMayDropFocus(code, original->kind);
         const QPointer<QQuickItem> target(original->target);
         if (terminal && target->window() != window) return false;
         QKeyEvent press(QEvent::KeyPress, code, modifiers, text);
