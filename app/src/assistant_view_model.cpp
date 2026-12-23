@@ -5265,6 +5265,31 @@ struct AssistantViewModel::State {
         }
         emit owner.showingActionsChanged();
     }
+    // Lets go of a Save that has not started, and closes its form or hands the form to the user who took it over.
+    template <typename Current>
+    void widget_end_save(const std::shared_ptr<NativeWidget>& run, const QPointer<Session>& save_session,
+                         const QPointer<QObject>& save_form, const Current& original_cleanup) noexcept {
+        if (original_cleanup() && native_save && native_save->call.record == run->call.record &&
+            !native_save->ticket && !native_save->submitting) {
+            native_save->visible_pending = false;
+            native_save->cancelled = true;
+            native_save.reset();
+
+        }
+        // Everything below uses captured exact-token QPointers only, even if charge/helper signals replaced State.
+        auto form = save_form;  // NOLINT(performance-unnecessary-copy-initialization): a snapshot; a reentrant call may replace the original
+        if (save_session) try { save_session->cancelAssistantSaveAs(run->save_intent); } catch (...) {}
+        if (run->save_manual_takeover) {
+            // Queue only exact-token projection: the genuine event sees its unchanged target/draft.
+            try { if (form) QMetaObject::invokeMethod(form, [form, token=run->save_intent] {
+                if (form && form->property("intent").toString()==token)
+                    QMetaObject::invokeMethod(form,"retireAssistantSave",Qt::DirectConnection,
+                        Q_ARG(QVariant,QVariant(token)),Q_ARG(QVariant,QVariant(true)));
+            }, Qt::QueuedConnection); } catch (...) {}
+        } else try { if (form && form->property("intent").toString()==run->save_intent)
+            QMetaObject::invokeMethod(form,"retireAssistantSave",Qt::DirectConnection,
+                Q_ARG(QVariant,QVariant(run->save_intent)),Q_ARG(QVariant,QVariant(false))); } catch (...) {}
+    }
     void widget_end(const std::shared_ptr<NativeWidget>& run) noexcept {
         if (native_widget != run || !run) return;
         if (run->tool == "run_fit" && run->project) run->project->fit()->setAssistantFitAllowed(false);
@@ -5323,26 +5348,7 @@ struct AssistantViewModel::State {
             generic_clear_pending || generic_context_pending || !generic_authenticated || generic_retiring))
             try { widget_showing(false); } catch (...) {}
         if (run->tool == "save_project") {
-            if (original_cleanup() && native_save && native_save->call.record == run->call.record &&
-                !native_save->ticket && !native_save->submitting) {
-                native_save->visible_pending = false;
-                native_save->cancelled = true;
-                native_save.reset();
-
-            }
-            // Everything below uses captured exact-token QPointers only, even if charge/helper signals replaced State.
-            auto form = save_form;  // NOLINT(performance-unnecessary-copy-initialization): a snapshot; a reentrant call may replace the original
-            if (save_session) try { save_session->cancelAssistantSaveAs(run->save_intent); } catch (...) {}
-            if (run->save_manual_takeover) {
-                // Queue only exact-token projection: the genuine event sees its unchanged target/draft.
-                try { if (form) QMetaObject::invokeMethod(form, [form, token=run->save_intent] {
-                    if (form && form->property("intent").toString()==token)
-                        QMetaObject::invokeMethod(form,"retireAssistantSave",Qt::DirectConnection,
-                            Q_ARG(QVariant,QVariant(token)),Q_ARG(QVariant,QVariant(true)));
-                }, Qt::QueuedConnection); } catch (...) {}
-            } else try { if (form && form->property("intent").toString()==run->save_intent)
-                QMetaObject::invokeMethod(form,"retireAssistantSave",Qt::DirectConnection,
-                    Q_ARG(QVariant,QVariant(run->save_intent)),Q_ARG(QVariant,QVariant(false))); } catch (...) {}
+            widget_end_save(run,save_session,save_form,original_cleanup);
             return;
         }
         // No duplicate science stage remains to clear. The actual user rows/menu stay intact.
