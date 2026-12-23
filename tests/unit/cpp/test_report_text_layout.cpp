@@ -55,20 +55,22 @@ TEST_CASE("Parameter table counts Pawley intensities without listing them") {
 TEST_CASE("Parameter table explains undefined and large uncertainties under the rows") {
     edi::FitResultBase outcome;
     outcome.values = {{"structure.cell.length_a", 5.0}, {"structure.cell.length_b", 6.0}};
-    outcome.uncertainty = {{"structure.cell.length_a", 8.0}};
+    outcome.uncertainty = {{"structure.cell.length_a", 8.0}, {"structure.cell.length_b", 0.5}};
     const std::string flagged = edi::parameter_table(outcome);
     check_contains(flagged,
                    "\n  - !       a poorly determined or strongly correlated parameter:\n"
                    "      structure.cell.length_a: s.u. larger than the value\n",
                    "An uncertainty of 8 on a cell length of 5 is named under the table");
-    CHECK_MESSAGE(flagged.find("- undefined") == std::string::npos,
-                  "A table whose uncertainties are all known has no note on undefined ones");
+    CHECK_MESSAGE(flagged.find("- undetermined") == std::string::npos,
+                  "A table whose uncertainties are all known has no note on undetermined ones");
 
-    outcome.uncertainty = {{"structure.cell.length_a", std::numeric_limits<double>::quiet_NaN()}};
+    outcome.uncertainty = {{"structure.cell.length_a", std::numeric_limits<double>::quiet_NaN()},
+                           {"structure.cell.length_b", 0.5}};
     const std::string undefined = edi::parameter_table(outcome);
     check_contains(undefined,
-                   "\n  - undefined the data do not determine it at the fitted value, so its standard uncertainty "
-                   "cannot be computed\n",
+                   "\n  - undetermined the fit gave it no usable standard uncertainty (none, or zero); where the "
+                   "fit's rank names it, the data cannot tell it apart from another parameter: fix it, or constrain "
+                   "it to the other, and fit again\n",
                    "An uncertainty the fit could not compute is explained under the table");
     CHECK_MESSAGE(undefined.find("- !") == std::string::npos,
                   "An undefined uncertainty is not reported as a poorly determined value");
