@@ -11853,6 +11853,14 @@ struct AssistantViewModel::State {
             notify();
         } catch (...) { if (completion_scope()) native_fence(); }
     }
+    void native_creation_answer_failure(const std::shared_ptr<NativeCreation>& creation) {
+        if (creation->adopted) {
+            const auto& actual=creation->estimate_outcome;
+            const auto index=actual && actual->applied ? (actual->published?2u:1u) : 0u;
+            native_finish(false,creation->partial_outcomes[index]);
+        }
+        else native_finish(false, {{"status", "refused"}, {"adopted", false}, {"message", "The native input recipe or created-project attachment could not be completed; the original project was preserved."}});
+    }
     void native_creation_finished(const std::shared_ptr<NativeCreation>& creation) noexcept {
         if (!publishing || native_creation != creation) return; // Permanently retired owner, never a replacement's action.
         const QPointer<AssistantViewModel> receiver(&owner);
@@ -11987,14 +11995,7 @@ struct AssistantViewModel::State {
             }
         } catch (...) {
             release_original();
-            if (original_call()) {
-                if (creation->adopted) {
-                    const auto& actual=creation->estimate_outcome;
-                    const auto index=actual && actual->applied ? (actual->published?2u:1u) : 0u;
-                    native_finish(false,creation->partial_outcomes[index]);
-                }
-                else native_finish(false, {{"status", "refused"}, {"adopted", false}, {"message", "The native input recipe or created-project attachment could not be completed; the original project was preserved."}});
-            }
+            if (original_call()) native_creation_answer_failure(creation);
         }
         native_creation_settle(completion_scope);
     }
