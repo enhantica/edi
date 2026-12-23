@@ -6228,117 +6228,955 @@ struct PreparedTextEdit {
     const Structure* edited;
 };
 
-static Project load_project_folder(const std::string& directory, const WarningSink& on_warning,
-                                   ProjectLoadPolicy policy=ProjectLoadPolicy::Complete, bool assistant_result=false,
-                                   const std::string& data_root = {}, const PreparedTextEdit* prepared = nullptr) {
-    const bool whole=policy==ProjectLoadPolicy::Complete;
-    // ADR-0137: the folder is read under the project's lock, after any write a stopped writer left part way is
-    // settled; one that cannot be settled refuses the load.
-    // The lock comes before any look at the folder: a save swapping it leaves the path empty for a moment.
-    const std::shared_ptr<void> project_lock = lock_project(directory);
-    recover_project_writes(directory);
-    // A fit's publication a crash interrupted is settled before the results are read; one that cannot be settled
-    // refuses the load rather than reading half of it.
-    recover_scan_publication(directory);
-    // The project file being read, for a sourced sink (relative to the project; empty between files).
-    std::string source;
-    // One exit for the loader's warnings — the sourced sink while a file's text is applied, else the sink when given,
-    // else stderr as before.
-    const auto warn = [&on_warning, &source](const std::string& message) {
-        if (sourced_warnings != nullptr) {
-            (*sourced_warnings)(source, message);
-        } else if (on_warning) {
-            on_warning(message);
-        } else {
-            std::cerr << "Warning: " << message << "\n";
+// A flag of the analysis file: `true` or `false`, any other token is refused.
+static bool strict_bool(const std::string& token, const char* tag, const std::string& where) {
+    if (token == "true") {
+        return true;
+    }
+    if (token == "false") {
+        return false;
+    }
+    throw IoError(std::string("malformed ") + tag + " '" + token + "' (need true or false): " + where);
+}
+
+// One value of the project record as written: the bare `?` is empty, a double-quoted value is what stands between its
+// quotes, any other value is one word.
+static std::string record_lexical_value(const std::string& line, std::size_t value_start, const std::string& tag,
+                                        const std::string& record_where) {
+    const std::size_t start = line.find_first_not_of(" \t", value_start);
+    if (start == std::string::npos) {
+        throw IoError("project.edi " + tag + " has no value: " + record_where);
+    }
+    std::string value = line.substr(start);
+    while (!value.empty() &&
+           (value.back() == ' ' || value.back() == '\t' || value.back() == '\r')) {
+        value.pop_back();
+    }
+    if (value == "?") {
+        return std::string();  // the BARE missing-value sentinel — empty
+    }
+    if (value.front() == '"') {
+        if (value.size() < 2 || value.back() != '"' ||
+            value.find('"', 1) != value.size() - 1) {
+            throw IoError("project.edi " + tag +
+                          " has a malformed quoted value: " + record_where);
         }
-    };
-    const WarningSink file_warning = [&warn](const std::string& message) { warn(message); };
-    const fs::path root(directory);
-    if (!fs::is_directory(root)) {
-        throw IoError("not a project directory: " + directory);
+        return value.substr(1, value.size() - 2);  // a quoted LITERAL — "?" stays ?
     }
-    const auto relative_to_root = [&root](const std::string& path) {
-        return fs::path(path).lexically_relative(root).generic_string();
-    };
-    // Which file holds each datablock, for warnings raised after the files are read.
-    std::map<std::string, std::string> structure_source;
-    std::map<std::string, std::string> experiment_source;
-    // crysta's rule: each `.edi` and `.cif`, the suffix in any case, a `.cif` beside a `.edi` of its
-    // name reported and not read; any other file is passed over.
-    std::vector<std::string> hidden;
-    const std::vector<std::string> structure_files =
-        detail::project_structure_files((root / "structures").string(), &hidden);
-    const std::vector<std::string> experiment_files =
-        detail::project_structure_files((root / "experiments").string(), &hidden);
-    for (const std::string& path : hidden) {
-        source = relative_to_root(path);
-        warn(kCifReport + path + " not read: " + fs::path(path).stem().string() + ".edi in the same folder is read");
+    if (value.find_first_of(" \t") != std::string::npos) {
+        throw IoError("project.edi " + tag +
+                      " has an unquoted value carrying whitespace: " + record_where);
     }
-    source.clear();
-    if (structure_files.empty() && whole) {
-        throw IoError("project has no structures/*.edi: " + directory);
+    return value;
+}
+
+// The accepted domain is the one the public boundary can MATERIALIZE, not merely
+// the lexical shape — `31 Feb 2024 12:34:56` matches the shape, parses through
+// std::get_time (which validates no calendar), and then blows up in the binding's
+// datetime construction at first attribute access, far from the record. So after
+// the shape, the fields are checked as a real calendar datetime: year >= 1 (Python
+// datetime's floor), day within the month (leap Februaries included), clock fields
+// in range.
+static void require_star_timestamp(const char* tag, const std::string& value, const std::string& record_where) {
+    static const std::regex star_timestamp(
+        R"((\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4}) (\d{2}):(\d{2}):(\d{2}))");
+    static const char* const kMonths[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                            "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    if (value.empty()) {
+        return;
     }
-    Project project;
-    // The loader REPLACES the default-constructed placeholders wholesale — a seeded default
-    // surviving next to loaded banks would be a phantom nameless block.
-    project.structures.clear();
-    project.experiments.clear();
-    // Every structure file is a structure (phase), in file order; two declaring one name refuse.
-    // Each is read as crysta reads one, so a CIF written in one is refused.
-    for (const std::string& path : structure_files) {
-        const fs::path file(path);
-        source = relative_to_root(path);
-        const Structure* edited = prepared && prepared->relative == source ? prepared->edited : nullptr;
-        const Structure* untouched = nullptr;
-        if (prepared && !edited) {
-            const auto& live = prepared->live.structures;
-            const auto match = std::ranges::find_if(live, [&source](const auto& item) {
-                return !item->mode_amplitudes.empty() &&
-                       fs::path(entity_path("", "structure", item->name.value())).generic_string() == source;
-            });
-            if (match != live.end()) untouched = match->get();
+    std::smatch parts;
+    if (!std::regex_match(value, parts, star_timestamp)) {
+        throw IoError(std::string("project.edi ") + tag + " '" + value +
+                      "' is not a STAR timestamp ('%d %b %Y %H:%M:%S'): " +
+                      record_where);
+    }
+    const int day = std::stoi(parts[1]);
+    int month = 0;
+    while (parts[2] != kMonths[month]) {
+        ++month;
+    }
+    const int year = std::stoi(parts[3]);
+    const int hour = std::stoi(parts[4]);
+    const int minute = std::stoi(parts[5]);
+    const int second = std::stoi(parts[6]);
+    const bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    static const int kDays[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    const int days_in_month = kDays[month] + (month == 1 && leap ? 1 : 0);
+    if (year < 1 || day < 1 || day > days_in_month || hour > 23 || minute > 59 ||
+        second > 59) {
+        throw IoError(std::string("project.edi ") + tag + " '" + value +
+                      "' is not a materializable calendar datetime: " + record_where);
+    }
+}
+
+// The project record:
+//   - a restorable record restores silently — the round trip is identity on every field the
+//     writer emits (bare `?` is the record's spelling for an empty value; a quoted value is
+//     a literal);
+//   - a malformed, unreadable, or not-provably-understood record REFUSES (IoError naming
+//     the file and the offending item) — the record exists, so defaulting would silently
+//     discard what it holds;
+//   - a present-but-incomplete record (every partial record written before records were complete, the committed
+//     corpus ones included) restores what it carries and keeps constructed defaults for the
+//     rest, silently — nothing saved is substituted, and a diagnostic here fired on all
+//     prior output forever, breaking the shipped stderr-silence contracts;
+//   - an absent record defaults with the named diagnostic below.
+static void read_project_record(Project& project, const fs::path& root, const std::string& directory,
+                                const WarningSink& warn) {
+    const fs::path record_file = root / "project.edi";
+    // Presence is decided IN THE NAMESPACE (symlink_status — the only query that does not
+    // follow), never by is_regular_file alone: a directory, a symlink that does not resolve, a
+    // FIFO, a socket, a device or an entry stat cannot examine all used to read as "absent" and
+    // silently default — the silent-default class reached through the filesystem instead of
+    // through content. Present in the namespace, the record is restored only from a readable
+    // regular file (following links); every other shape REFUSES naming what it is.
+    std::error_code record_link_error;
+    const fs::file_status record_link = fs::symlink_status(record_file, record_link_error);
+    if (record_link_error && record_link.type() != fs::file_type::not_found) {
+        throw IoError("project.edi at '" + record_file.string() + "' cannot be examined (" +
+                      record_link_error.message() + ")");
+    }
+    if (fs::exists(record_link)) {
+        const std::string record_where = record_file.string();
+        const ReadingScope reading(record_where);  // its reading and every check of its values
+        std::error_code record_status_error;
+        const fs::file_status record_status = fs::status(record_file, record_status_error);
+        if (record_status_error && record_status.type() != fs::file_type::not_found) {
+            throw IoError("project.edi at '" + record_where + "' cannot be examined (" +
+                          record_status_error.message() + ")");
         }
-        const Structure* input = edited ? edited : untouched;
-        Structure structure = input ? *input : load_structure_as_named(file.string(), file_warning);
-        if (untouched) {
-            // Text edits keep the live basis and coefficients. The analysis file supplies the starts below.
-            for (auto* parameter : structure.parameters()) {
-                if (parameter->start_value.get()) parameter->start_value = std::nullopt;
-                if (parameter->start_uncertainty.get()) parameter->start_uncertainty = std::nullopt;
+        if (!fs::is_regular_file(record_status)) {
+            throw IoError("project.edi at '" + record_where +
+                          "' is present but is not a readable regular file (" +
+                          describe_non_regular_entry(record_status, record_link) + ")");
+        }
+        const std::string record_text = read_file(record_where);
+        // Content-level readability, same tier: the record must be text this process can hand
+        // to Python faithfully, so invalid UTF-8 refuses HERE, naming the file and offset —
+        // restored into metadata it would leak a RuntimeError at first attribute access, far
+        // from its cause (and the offending bytes are deliberately not echoed into the message).
+        if (const std::optional<std::size_t> bad = first_invalid_utf8_offset(record_text)) {
+            throw IoError("project.edi at '" + record_where +
+                          "' is not valid UTF-8 (first invalid byte at offset " +
+                          std::to_string(*bad) + ")");
+        }
+        // Structural well-formedness of the WHOLE document stays parse_block's job — an
+        // unterminated quote or truncated loop anywhere in the record refuses exactly as
+        // before; the parsed block is deliberately NOT consumed for the owned fields.
+        parse_block(record_text, record_where, false);
+        // The six owned fields and the version declaration are extracted LEXICALLY, line by
+        // line, in the writer's own grammar — parse_block's token stream erases the
+        // quoted-vs-bare distinction, so a quoted literal "?" silently collapsed into the
+        // bare `?` missing-value sentinel and a save-load changed a reachable user value. The
+        // grammar, exactly as the writer emits it: bare `?` is the empty sentinel; a
+        // double-quoted value is a LITERAL (quotes stripped, no interior quote); any other
+        // whitespace-free token is a literal; a value line the writer cannot produce refuses.
+        // A tag compared whole, in any case, as crysta's reader compares it.
+        const auto tag_is = [](const ProjectRecordItem& item, const std::string& tag) {
+            return item.tag.size() == tag.size() &&
+                   std::equal(tag.begin(), tag.end(), item.tag.begin(), [](char a, char b) {
+                       return ascii_lower(a) == ascii_lower(b);
+                   });
+        };
+        static const char* const kMetadataFields[7] = {
+            "name", "title", "description", "authors", "created", "last_modified", "timestamp"};
+        std::optional<std::string> declared_version;
+        // ADR-0017 §14: the plot renderer diffraction-lib declares in the record - an engine
+        // choice, beside the calculator and the minimizer, that edi does not make.
+        std::optional<std::string> declared_plot_renderer;
+        // How the project writes values with a standard uncertainty.
+        std::optional<std::string> declared_su_rule;
+        std::map<std::string, std::string> restored;
+        std::vector<std::pair<std::string, std::string>> retired;
+        {
+            // Whole items as crysta's one tokenizer reads them (project_record_items): a tag with its complete value,
+            // so a line inside another item's text value is never read as a field.
+            const std::string version_tag = "_edi.schema_version";
+            const std::string renderer_tag = "_rendering_plot.type";
+            const std::string su_rule_tag = "_su_format.rule";
+            for (const ProjectRecordItem& item : project_record_items(record_text)) {
+                if (item.tag.empty()) continue;
+                if (tag_is(item, version_tag) && !declared_version.has_value()) {
+                    declared_version = record_lexical_value(item.value, 0, version_tag, record_where);
+                    continue;
+                }
+                if (tag_is(item, renderer_tag) && !declared_plot_renderer.has_value()) {
+                    declared_plot_renderer = record_lexical_value(item.value, 0, renderer_tag, record_where);
+                    continue;
+                }
+                // The project's Structure view settings, each checked as a structure's; another program's item
+                // (diffraction-lib's `show_labels`, in projects it wrote) is left in the record, as crysta reads it.
+                if (item.tag.starts_with("_structure_view.") &&
+                    detail::is_structure_view_item(item.tag.substr(std::string_view("_structure_view.").size()))) {
+                    const std::string name = item.tag.substr(std::string_view("_structure_view.").size());
+                    const std::string value = record_lexical_value(item.value, 0, item.tag, record_where);
+                    if (const std::string why = detail::structure_view_refusal(name, value); !why.empty()) {
+                        std::string message = "project.edi: ";
+                        message.append(why).append(": ").append(record_where);
+                        throw IoError(message);
+                    }
+                    std::map<std::string, std::string> view = project.structure_view.get();
+                    view[name] = value;
+                    project.structure_view = std::move(view);
+                    continue;
+                }
+                if (tag_is(item, su_rule_tag)) {
+                    if (declared_su_rule.has_value()) {
+                        throw IoError(std::string("project.edi declares ").append(su_rule_tag).append(" more than once: ").append(record_where));
+                    }
+                    declared_su_rule = record_lexical_value(item.value, 0, su_rule_tag, record_where);
+                    continue;
+                }
+                // A retired description tag (ADR-0054) converts below, once, and is never
+                // written back.
+                if (detail::is_retired_metadata_tag(item.tag)) {
+                    retired.emplace_back(item.tag, record_lexical_value(item.value, 0, item.tag, record_where));
+                    continue;
+                }
+                for (const char* field : kMetadataFields) {
+                    const std::string tag = std::string("_metadata.") + field;
+                    if (!tag_is(item, tag)) continue;
+                    // A duplicated field is ambiguous about what the record holds — refuse,
+                    // the `_fit_parameter` duplicate rule's shape.
+                    if (restored.count(tag) != 0) {
+                        throw IoError(std::string("project.edi declares ").append(tag).append(" more than once: ").append(record_where));
+                    }
+                    // A long description is a semicolon text field after its tag, as crysta writes it (crysta's
+                    // ADR on display metadata, item 12): a line break inside a paragraph is a space, and an empty
+                    // line a paragraph break.
+                    if (item.text_field) {
+                        if (!item.text_closed)
+                            throw IoError(std::string("project.edi ").append(tag).append(" has an unterminated text field: ").append(record_where));
+                        restored.emplace(tag, text_field_paragraphs(item.text));
+                        break;
+                    }
+                    restored.emplace(tag, record_lexical_value(item.value, 0, tag, record_where));
+                    break;
+                }
             }
         }
-        structure_source[datablock_key(structure.name, "structure")] = source;
-        if (std::any_of(project.structures.begin(), project.structures.end(),
-                        [&](const std::shared_ptr<Structure>& held) {
-                            return datablock_key(held->name, "structure") ==
-                                   datablock_key(structure.name, "structure");
-                        })) {
-            throw IoError("two structure files declare the datablock '" +
-                          datablock_key(structure.name, "structure") + "' (" + file.string() +
-                          "): a project's structures need distinct names");
+        // The format declaration is required, integer, and no newer than the version the
+        // delegated writer emits (3): a record from a NEWER writer refuses rather than being
+        // misread. The 3 here and crysta's writer constant cannot drift silently — a crysta
+        // version bump reds the round-trip gate at crysta's own edi-verification step.
+        if (!declared_version.has_value()) {
+            throw IoError("project.edi declares no _edi.schema_version: " + record_where);
         }
-        project.structures.push_back(structure);
+        {
+            std::size_t consumed = 0;
+            int version = 0;
+            try {
+                version = std::stoi(*declared_version, &consumed);
+            } catch (const std::exception&) {
+                consumed = 0;
+            }
+            if (consumed != declared_version->size() || version < 1 || version > 3) {
+                throw IoError("project.edi declares unsupported _edi.schema_version '" +
+                              *declared_version + "' (this loader reads 1..3): " + record_where);
+            }
+        }
+        // `auto` is the one plot renderer: each host draws with its own. Any other declared
+        // `_rendering_plot.type` warns naming it, as the calculator and the minimizer do, and the
+        // project loads; a missing value (`?`) declares no choice.
+        if (declared_plot_renderer.has_value() && !declared_plot_renderer->empty() &&
+            *declared_plot_renderer != "auto") {
+            warn("unsupported _rendering_plot.type \"" + *declared_plot_renderer +
+                 "\" - using auto");
+        }
+        // / paired-verify ruling: a field the record does not carry keeps its constructed
+        // default SILENTLY. Every record committed before then is partial, so an
+        // incomplete-record stderr diagnostic fired on every load of the tool's own prior
+        // output, forever, and broke the shipped stderr-silence contracts (c09_t9's silent
+        // library fit, the machine channel, c11_t35's CLI runs). Nothing saved is being
+        // substituted here — what the record carries restores exactly — so silence is not the
+        // defect this task removes; the ABSENT-record diagnostic below is unchanged.
+        const auto restore = [&restored](const char* field, std::string& into) {
+            const auto found = restored.find(std::string("_metadata.") + field);
+            if (found != restored.end()) {
+                into = found->second;
+            }
+        };
+        if (!retired.empty()) {
+            std::vector<std::string> notices;
+            try {
+                notices = detail::apply_legacy_metadata(retired, project);
+            } catch (const std::invalid_argument& refusal) {
+                throw IoError(std::string("project.edi: ") + refusal.what() + ": " + record_where);
+            }
+            for (const std::string& notice : notices) {
+                warn(notice);
+            }
+        }
+        restore("name", project.metadata.name);
+        restore("title", project.metadata.title);
+        restore("description", project.metadata.description);
+        restore("authors", project.metadata.authors);
+        if (declared_su_rule.has_value()) {
+            if (*declared_su_rule != "iucr_19" && *declared_su_rule != "iucr_99") {
+                throw IoError("project.edi _su_format.rule is '" + *declared_su_rule +
+                              "', expected iucr_19 or iucr_99: " + record_where);
+            }
+            project.su_rule = *declared_su_rule;
+        }
+        // A project saved before the view was the project's: its first structure's settings, once.
+        if (project.structure_view.get().empty() && !project.structures.empty()) {
+            project.structure_view = project.structures.front()->view.get();
+        }
+        restore("created", project.metadata.created);
+        restore("last_modified", project.metadata.last_modified);
+        restore("timestamp", project.metadata.timestamp);
+        // Semantic validity of what was restored: a name carrying a path separator reaches
+        // datablock paths on the next save (the binding setter and crysta's writer both refuse
+        // it), and a created/last_modified this grammar cannot read would break every later
+        // access far from its cause (the binding parses BOTH via star_datetime) — refuse here,
+        // at the boundary, instead. `_metadata.timestamp` is deliberately NOT validated: the
+        // binding exposes it as an opaque string, and upstream's own written records carry it
+        // as ISO-8601 (the committed cosio-d20-scan-3f corpus record) — STAR-validating it
+        // refused real saved data.
+        if (project_name_has_separator(project.metadata.name)) {
+            throw IoError("project.edi _metadata.name '" + project.metadata.name +
+                          "' contains a path separator: " + record_where);
+        }
+        require_star_timestamp("_metadata.created", project.metadata.created, record_where);
+        require_star_timestamp("_metadata.last_modified", project.metadata.last_modified, record_where);
+    } else {
+        // , the packet-committed decision (2026-09-20): a record-less directory is VALID —
+        // every directory saved before the record writer landed is in this state, and refusing
+        // would make edi's own prior output unopenable. The substitution is no longer silent:
+        // exactly one diagnostic line, on stderr, because stdout stays the machine channel's
+        // versioned record (`--report machine`).
+        warn("no project.edi in '" + directory +
+             "' - loading with default metadata (name 'untitled_project')");
     }
+}
 
-    // A project may hold experiments with measured data and experiments with a calculation grid side by
-    // side: a calculation covers every experiment, a fit only those with data.
+// The `_minimizer` items of the analysis file `where`.
+static void read_minimizer_settings(const Block& block, const std::string& where, Project& project,
+                                    const WarningSink& warn) {
+    // The declared iteration bound. The tag has ridden in analysis files since the
+    // diffraction-lib ports; honoring it makes the project data the ONE place a bounded fit
+    // is declared (edi's CLI deliberately has no iteration flag). Malformed values fail
+    // closed — a bound that silently parsed as unbounded would run a fit the project said
+    // not to run.
+    const std::string* declared_bound = block.find("_minimizer.max_iterations");
+    if (declared_bound != nullptr) {
+        std::size_t consumed = 0;
+        int bound = 0;
+        try {
+            bound = std::stoi(*declared_bound, &consumed);
+        } catch (const std::exception&) {
+            consumed = 0;
+        }
+        if (consumed != declared_bound->size() || bound < 1) {
+            throw IoError("malformed _minimizer.max_iterations '" + *declared_bound +
+                          "' (need a positive integer): " + where);
+        }
+        project.minimizer_max_iterations = bound;
+    }
+    // `crysta` is the supported minimizer and the default. Any other value warns naming it
+    // and the fit runs with crysta; the value is kept as written, so a save returns it and
+    // a later edi that supports it still sees it.
+    if (const std::string* type = block.find("_minimizer.type")) {
+        if (*type != "crysta") {
+            warn("unsupported _minimizer.type \"" + *type + "\" - using crysta");
+        }
+        project.minimizer_type = *type;
+    }
+    // The declared descent and chi-square tolerance, under the bound's fail-closed rule. The
+    // descent must be a registered id verbatim (resolved from the linked crysta registry,
+    // never a transcribed list) — an unknown or lookalike token refuses naming the registry
+    // rather than running the default.
+    if (const std::string* descent = block.find("_minimizer.descent")) {
+        // An older file may name a descent crysta has since retired: it loads as fast descent,
+        // says so once, and a save writes fast_descent.
+        if (detail::is_retired_descent(*descent)) {
+            warn("_minimizer.descent " + *descent + " is retired; the fit runs fast_descent instead");
+            project.descent = "fast_descent";
+        } else {
+            // The default's former id loads under its current one, so a save writes that.
+            const std::string id = current_descent_id(*descent);
+            const std::vector<std::string> ids = descent_ids();
+            if (std::find(ids.begin(), ids.end(), id) == ids.end()) {
+                std::string registered;
+                for (const std::string& known : ids) {
+                    registered += (registered.empty() ? "" : ", ") + known;
+                }
+                throw IoError("unknown _minimizer.descent '" + *descent +
+                              "' (registered descents: " + registered +
+                              "): " + where);
+            }
+            project.descent = id;
+        }
+    }
+    if (const std::string* tolerance = block.find("_minimizer.chi_square_tolerance")) {
+        double value = 0.0;
+        try {
+            value = to_double(*tolerance, where);
+        } catch (const std::exception&) {
+            value = 0.0;
+        }
+        if (!(value > 0.0)) {
+            throw IoError("malformed _minimizer.chi_square_tolerance '" + *tolerance +
+                          "' (need a positive number): " + where);
+        }
+        project.minimizer_chi_square_tolerance = value;
+    }
+    // The stop rules, their Shift/s.u. value and the moment-zero option, as crysta reads them. An older file's
+    // single `_minimizer.stop_rule` reads as the set it meant: `shift_su` also stopped on the chi-square change.
+    const std::string* rules = block.find("_minimizer.stop_rules");
+    const std::string* old_rule = block.find("_minimizer.stop_rule");
+    if (rules != nullptr && old_rule != nullptr) {
+        throw IoError("_minimizer.stop_rules and the older _minimizer.stop_rule are both declared; keep "
+                      "_minimizer.stop_rules: " + where);
+    }
+    if (rules != nullptr) {
+        std::string text = *rules;
+        if (text.size() >= 2 && (text.front() == '"' || text.front() == '\'') && text.back() == text.front()) {
+            text = text.substr(1, text.size() - 2);
+        }
+        try {
+            set_minimizer_stop_rules(project, text);
+        } catch (const std::invalid_argument& error) {
+            throw IoError(std::string(error.what()) + ": " + where);
+        }
+    } else if (old_rule != nullptr) {
+        if (*old_rule != "chi_square_change" && *old_rule != "shift_su") {
+            throw IoError("unknown _minimizer.stop_rule '" + *old_rule + "' (chi_square_change or shift_su): " +
+                          where);
+        }
+        project.minimizer_stop_rules = *old_rule == "shift_su" ? "chi_square_change shift_su" : "chi_square_change";
+    }
+    if (const std::string* shift = block.find("_minimizer.shift_tolerance")) {
+        double value = 0.0;
+        try {
+            value = to_double(*shift, where);
+        } catch (const std::exception&) {
+            value = 0.0;
+        }
+        if (!(value > 0.0)) {
+            throw IoError("malformed _minimizer.shift_tolerance '" + *shift +
+                          "' (need a positive number): " + where);
+        }
+        project.minimizer_shift_tolerance = value;
+    }
+    if (const std::string* zero = block.find("_minimizer.moments_near_zero")) {
+        if (*zero != "try_exact_zero" && *zero != "keep_free") {
+            throw IoError("unknown _minimizer.moments_near_zero '" + *zero + "' (try_exact_zero or keep_free): " +
+                          where);
+        }
+        project.minimizer_moments_near_zero = *zero;
+    }
+}
+
+// The scan the analysis file `where` declares, the parameters its files share and the experiment sets.
+static void read_scan_declaration(const Block& block, const std::string& where, Project& project,
+                                  const std::map<std::string, std::string>& legacy_names,
+                                  const std::map<std::string, int>& experiment_versions) {
+    // The `_sequential_fit.*` declaration and its extract loop (crysta's parse,
+    // mirrored). Boolean tokens are strict ("true"/"false" only) — a token that silently
+    // parsed as false would run the scan in the wrong order, the iteration bound's own
+    // fail-closed rule.
+    if (const std::string* data_dir = block.find("_sequential_fit.data_dir")) {
+        // Review-1 F5: refuse an escaping spelling before it can cross into the engine.
+        validate_sequential_data_dir(*data_dir, ": " + where);
+        project.sequential_fit.data_dir = *data_dir;
+    }
+    if (const std::string* pattern = block.find("_sequential_fit.file_pattern")) {
+        project.sequential_fit.file_pattern = *pattern;
+    }
+    if (const std::string* reverse = block.find("_sequential_fit.reverse")) {
+        project.sequential_fit.reverse = strict_bool(*reverse, "_sequential_fit.reverse", where);
+    }
+    if (const std::string* parallel = block.find("_sequential_fit.parallel_fits")) {
+        std::size_t used = 0;
+        long count = 0;
+        try {
+            count = std::stol(*parallel, &used);
+        } catch (const std::exception&) {
+            used = 0;
+        }
+        if (used != parallel->size() || count < 1 || count > 1024) {
+            throw std::invalid_argument("_sequential_fit.parallel_fits is '" + *parallel +
+                                        "' (need a whole number from 1 to 1024): " + where);
+        }
+        project.sequential_fit.parallel_fits = static_cast<int>(count);
+    }
+    if (const std::string* save = block.find("_sequential_fit.save_patterns")) {
+        project.sequential_fit.save_patterns =
+            strict_bool(*save, "_sequential_fit.save_patterns", where);
+    }
+    if (const std::string* file = block.find("_sequential_fit.template_file")) {
+        project.sequential_fit.template_file = *file;
+    }
+    if (const Loop* extract = block.loop_with("_sequential_fit_extract.id")) {
+        for (const auto& row : extract->rows) {
+            SequentialExtractRule rule;
+            rule.id = loop_cell(*extract, row, "_sequential_fit_extract.id",
+                                where);
+            rule.target = loop_cell(*extract, row, "_sequential_fit_extract.target",
+                                    where);
+            rule.pattern = loop_cell(*extract, row, "_sequential_fit_extract.pattern",
+                                     where);
+            rule.required = strict_bool(loop_cell(*extract, row,
+                                                  "_sequential_fit_extract.required",
+                                                  where),
+                                        "_sequential_fit_extract.required", where);
+            project.sequential_fit.extract.push_back(rule);
+        }
+    }
+    // A series of joint fits: one file pattern per experiment, and then no `file_pattern`.
+    if (const Loop* members = block.loop_with("_sequential_fit_experiment.experiment_id")) {
+        if (block.find("_sequential_fit.file_pattern") != nullptr) {
+            throw std::invalid_argument(
+                "_sequential_fit.file_pattern and a _sequential_fit_experiment loop are both declared (a series "
+                "of joint fits takes one pattern per experiment): " +
+                where);
+        }
+        for (const auto& row : members->rows) {
+            SequentialFitExperiment member;
+            member.experiment_id = loop_cell(*members, row, "_sequential_fit_experiment.experiment_id",
+                                             where);
+            member.file_pattern = loop_cell(*members, row, "_sequential_fit_experiment.file_pattern",
+                                            where);
+            project.sequential_fit.experiments.push_back(member);
+        }
+    }
+    if (const Loop* shared = block.loop_with("_parametric_fit_shared.parameter_unique_name")) {
+        for (const auto& row : shared->rows) {
+            ParametricSharedParameter parameter;
+            parameter.parameter_unique_name = detail::current_parameter_reference(
+                legacy_names, experiment_versions,
+                loop_cell(*shared, row, "_parametric_fit_shared.parameter_unique_name", where));
+            project.sequential_fit.shared.push_back(parameter);
+        }
+    }
+    if (const Loop* sets = block.loop_with("_experiment_set.id")) {
+        for (const auto& row : sets->rows) {
+            ExperimentSet set;
+            set.id = loop_cell(*sets, row, "_experiment_set.id", where);
+            set.template_experiment_id =
+                loop_cell(*sets, row, "_experiment_set.template_experiment_id", where);
+            project.experiment_sets.push_back(set);
+        }
+    }
+    if (const Loop* members = block.loop_with("_experiment_set_member.experiment_id")) {
+        for (const auto& row : members->rows) {
+            ExperimentSetMember member;
+            member.experiment_id =
+                loop_cell(*members, row, "_experiment_set_member.experiment_id", where);
+            member.set_id = loop_cell(*members, row, "_experiment_set_member.set_id", where);
+            project.experiment_set_members.push_back(member);
+        }
+    }
+}
+
+// The aliases and constraints of the analysis file `where`.
+static void read_relation_rows(const Block& block, const std::string& where, Project& project,
+                               const std::map<std::string, std::string>& legacy_names,
+                               const std::map<std::string, int>& experiment_versions) {
+    if (const Loop* aliases = block.loop_with("_alias.id")) {
+        for (const auto& row : aliases->rows) {
+            ParameterAlias alias;
+            alias.id = loop_cell(*aliases, row, "_alias.id", where);
+            const std::string name = detail::current_parameter_reference(
+                legacy_names, experiment_versions,
+                loop_cell(*aliases, row, "_alias.parameter_unique_name", where));
+            // An older file's position name is refused, never guessed.
+            refuse_older_parameter_name(project, name);
+            alias.parameter_unique_name = name;
+            project.aliases.push_back(alias);
+        }
+    }
+    if (const Loop* constraints = block.loop_with("_constraint.expression")) {
+        const bool has_id = constraints->column("_constraint.id") >= 0;
+        for (const auto& row : constraints->rows) {
+            ParameterConstraint constraint;
+            constraint.expression = detail::project_constraint_expression(
+                loop_cell(*constraints, row, "_constraint.expression", where),
+                [&](const std::string& name) {
+                    return detail::current_parameter_reference(legacy_names, experiment_versions, name);
+                });
+            // An omitted id is the text left of the '=', as diffraction-lib and crysta read it;
+            // crysta then checks the whole constraint (refresh_relations below).
+            std::string id;
+            if (has_id) {
+                id = loop_cell(*constraints, row, "_constraint.id", where);
+            } else {
+                const std::string& text = constraint.expression.value();
+                const std::size_t equals = text.find('=');
+                id = equals == std::string::npos ? std::string() : text.substr(0, equals);
+                id.erase(0, id.find_first_not_of(" \t"));
+                id.erase(id.find_last_not_of(" \t") + 1);
+                // crysta's reader refuses the same two rows with the same codes.
+                const auto refuse = [&where](const char* code, std::string message) {
+                    throw DomainValidationError({Diagnostic{code, Severity::Error,
+                                                            where,
+                                                            std::move(message), {}, "crysta"}});
+                };
+                if (id.empty()) {
+                    refuse("crysta.domain.constraint_syntax",
+                           "constraint '" + std::to_string(project.constraints.size() + 1) +
+                               "': a constraint is '<alias> = <expression>', and '" + text +
+                               "' names no alias left of an '='");
+                }
+                for (const auto& other : project.constraints) {
+                    if (other->id.value() == id) {
+                        std::string message = "parameter '";
+                        message.append(id).append("' is set by two constraints, '");
+                        message.append(other->expression.value()).append("' and '").append(text).append("'");
+                        refuse("crysta.domain.constraint_target", message);
+                    }
+                }
+            }
+            constraint.id = id;
+            if (constraints->column("_constraint.enabled") >= 0) {  // absent: every constraint applies
+                constraint.enabled = strict_bool(
+                    loop_cell(*constraints, row, "_constraint.enabled", where),
+                    "_constraint.enabled", where);
+            }
+            project.constraints.push_back(constraint);
+        }
+    }
+}
+
+// The last fit's result in the analysis file `where`, with each bank's and each phase's share.
+static void read_fit_result(const Block& block, const std::string& where, Project& project) {
+    // The last fit's result (`_fit_result`, diffraction-lib's names) and each bank's share
+    // (`_fit_result_bank`), read iff `_fit_result.result_kind` is present — crysta's read,
+    // mirrored. A malformed value fails closed: a result read wrong would describe a fit that never
+    // ran. The category stays outside the covered set, so the fields diffraction-lib writes and edi
+    // does not carry yet (its other R factors) load as they always did.
+    if (const std::string* kind = block.find("_fit_result.result_kind")) {
+        const auto text = [&block](const char* tag) {
+            const std::string* value = block.find(tag);
+            return value != nullptr ? *value : std::string();
+        };
+        const auto number = [&block, &where](const char* tag) {
+            const std::string* value = block.find(tag);
+            return value != nullptr ? to_double(*value, where) : 0.0;
+        };
+        const auto count = [&number, &block, &where](const char* tag) {
+            const double value = number(tag);
+            if (!(value >= 0.0) || value > 2.0e9 || value != std::floor(value)) {
+                const std::string* raw = block.find(tag);
+                throw IoError(std::string("malformed ") + tag + " '" + (raw != nullptr ? *raw : "") +
+                              "' (need a whole number): " + where);
+            }
+            return static_cast<int>(value);
+        };
+        const auto flag = [&block, &where](const char* tag) {
+            const std::string* value = block.find(tag);
+            return value != nullptr && strict_bool(*value, tag, where);
+        };
+        FitResultRecord& result = project.fit_result;
+        result.result_kind = *kind;
+        result.success = flag("_fit_result.success");
+        result.message = text("_fit_result.message");
+        result.iterations = count("_fit_result.iterations");
+        result.fitting_time = number("_fit_result.fitting_time");
+        // An agreement factor is absent when it was not a number, or in a result written before it.
+        const auto factor = [&block, &number](const char* tag) {
+            return block.find(tag) != nullptr ? std::optional<double>(number(tag)) : std::nullopt;
+        };
+        result.reduced_chi_square = factor("_fit_result.reduced_chi_square");
+        result.objective_name = text("_fit_result.objective_name");
+        result.objective_value = factor("_fit_result.objective_value");
+        result.n_data_points = count("_fit_result.n_data_points");
+        result.n_parameters = count("_fit_result.n_parameters");
+        result.n_free_parameters = count("_fit_result.n_free_parameters");
+        result.degrees_of_freedom = count("_fit_result.degrees_of_freedom");
+        result.covariance_available = flag("_fit_result.covariance_available");
+        result.exit_reason = text("_fit_result.exit_reason");
+        result.prof_wr_factor = factor("_fit_result.prof_wr_factor");
+        result.prof_r_factor = factor("_fit_result.prof_r_factor");
+        result.prof_wr_expected = factor("_fit_result.prof_wr_expected");
+        result.prof_cr_factor = factor("_fit_result.prof_cr_factor");
+        result.prof_cwr_factor = factor("_fit_result.prof_cwr_factor");
+        result.profile_function = detail::saved_result_profile(text("_fit_result.profile_function"));
+        result.background_function = text("_fit_result.background_function");
+        result.descent = text("_fit_result.descent");
+        result.stopping_rule = text("_fit_result.stopping_rule");
+        result.stopping_value = factor("_fit_result.stopping_value");
+        result.last_shift_su = factor("_fit_result.last_shift_su");
+        // A result cell: '.' or a column written before it existed is not recorded.
+        const auto cell = [&where](const Loop& loop, const std::vector<std::string>& row,
+                                   const std::string& tag) -> std::optional<double> {
+            const int column = loop.column(tag);
+            if (column < 0 || row[static_cast<std::size_t>(column)] == ".") {
+                return std::nullopt;
+            }
+            return to_double(row[static_cast<std::size_t>(column)], where);
+        };
+        if (const Loop* banks = block.loop_with("_fit_result_bank.experiment_id")) {
+            std::set<const ExperimentBase*> seen;
+            for (const auto& row : banks->rows) {
+                const std::string id = loop_cell(*banks, row, "_fit_result_bank.experiment_id", where);
+                ExperimentBase* bank = nullptr;
+                for (auto& experiment_item : project.experiments) {
+                    bank = experiment_item->name == id ? experiment_item.get() : bank;
+                }
+                if (bank == nullptr) {
+                    throw IoError(std::string("_fit_result_bank row '").append(id).append("' names no experiment of the project: ").append(where));
+                }
+                if (!seen.insert(bank).second) {
+                    throw IoError(std::string("_fit_result_bank has two rows for experiment '").append(id).append("': ").append(where));
+                }
+                const std::string points = loop_cell(*banks, row, "_fit_result_bank.n_data_points", where);
+                if (points != ".") {
+                    const double value = to_double(points, where);
+                    if (!(value >= 0.0) || value > 2.0e9 || value != std::floor(value)) {
+                        throw IoError(std::string("malformed _fit_result_bank.n_data_points '").append(points).append("': ").append(where));
+                    }
+                    bank->fit_n_data_points = static_cast<int>(value);
+                }
+                loop_cell(*banks, row, "_fit_result_bank.prof_wr_factor", where);
+                bank->fit_prof_wr_factor = cell(*banks, row, "_fit_result_bank.prof_wr_factor");
+                bank->fit_chi_square = cell(*banks, row, "_fit_result_bank.chi_square");
+                bank->fit_prof_r_factor = cell(*banks, row, "_fit_result_bank.prof_r_factor");
+                bank->fit_prof_wr_expected = cell(*banks, row, "_fit_result_bank.prof_wr_expected");
+                bank->fit_prof_cr_factor = cell(*banks, row, "_fit_result_bank.prof_cr_factor");
+                bank->fit_prof_cwr_factor = cell(*banks, row, "_fit_result_bank.prof_cwr_factor");
+            }
+        }
+        // Each phase's R_Bragg and R_F, on the link of its experiment and structure.
+        if (const Loop* phases = block.loop_with("_fit_result_phase.experiment_id")) {
+            std::set<const LinkedStructure*> seen;
+            for (const auto& row : phases->rows) {
+                const std::string experiment_id =
+                    loop_cell(*phases, row, "_fit_result_phase.experiment_id", where);
+                const std::string structure_id = loop_cell(*phases, row, "_fit_result_phase.structure_id", where);
+                loop_cell(*phases, row, "_fit_result_phase.bragg_r_factor", where);
+                const std::string wanted = KeyTraits<Structure>::canonical(structure_id);
+                LinkedStructure* phase = nullptr;
+                for (auto& experiment_item : project.experiments) {
+                    if (experiment_item->name != experiment_id) {
+                        continue;
+                    }
+                    for (const auto& link : experiment_item->linked_structures) {
+                        const std::string& linked = link->structure_id.value();
+                        const std::string resolved = linked.empty() && !project.structures.empty()
+                                                         ? project.structures.front()->name.value()
+                                                         : linked;
+                        phase = KeyTraits<Structure>::canonical(resolved) == wanted ? link.get() : phase;
+                    }
+                }
+                if (phase == nullptr) {
+                    throw IoError(std::string("_fit_result_phase row ('").append(experiment_id).append("', '").append(structure_id)
+                                      .append("') names no linked structure of the project: ").append(where));
+                }
+                if (!seen.insert(phase).second) {
+                    throw IoError(std::string("_fit_result_phase has two rows for ('").append(experiment_id).append("', '")
+                                      .append(structure_id).append("'): ").append(where));
+                }
+                phase->fit_bragg_r_factor = cell(*phases, row, "_fit_result_phase.bragg_r_factor");
+                phase->fit_f_r_factor = cell(*phases, row, "_fit_result_phase.f_r_factor");
+                phase->fit_magnetic_r_factor = cell(*phases, row, "_fit_result_phase.magnetic_r_factor");
+            }
+        }
+    }
+}
+
+// The last fit's correlations and the values its parameters started from, in the analysis file `where`.
+static void read_fit_parameter_state(const Block& block, const std::string& where, Project& project,
+                                     const std::map<std::string, std::string>& legacy_names,
+                                     const std::map<std::string, std::string>& legacy_ids,
+                                     const std::map<std::string, int>& experiment_versions) {
+    // The fit's parameter correlations (diffraction-lib's `_fit_parameter_correlation`), crysta's read mirrored:
+    // read whether or not a result is held, as a scan keeps each file's pairs with none. `file_path` is optional;
+    // a coefficient outside [-1, 1] fails closed.
+    if (const Loop* correlations = block.loop_with("_fit_parameter_correlation.id")) {
+        const bool per_file = correlations->column("_fit_parameter_correlation.file_path") >= 0;
+        std::vector<ItemVec<FitParameterCorrelation>::Ptr> rows;
+        rows.reserve(correlations->rows.size());
+        for (const auto& row : correlations->rows) {
+            auto pair = std::make_shared<FitParameterCorrelation>();
+            pair->id = loop_cell(*correlations, row, "_fit_parameter_correlation.id", where);
+            pair->source_kind = loop_cell(*correlations, row, "_fit_parameter_correlation.source_kind", where);
+            pair->parameter_unique_name_i = detail::current_parameter_reference(
+                legacy_names, experiment_versions, loop_cell(*correlations, row, "_fit_parameter_correlation.parameter_unique_name_i", where));
+            pair->parameter_unique_name_j = detail::current_parameter_reference(
+                legacy_names, experiment_versions, loop_cell(*correlations, row, "_fit_parameter_correlation.parameter_unique_name_j", where));
+            refuse_older_correlation_name(pair->parameter_unique_name_i.value());
+            refuse_older_correlation_name(pair->parameter_unique_name_j.value());
+            const std::string text = loop_cell(*correlations, row, "_fit_parameter_correlation.correlation", where);
+            const double value = to_double(text, where);
+            if (std::isnan(value) || value < -1.0 || value > 1.0) {
+                throw IoError(std::string("_fit_parameter_correlation row '").append(pair->id.value()).append("' has correlation '")
+                                  .append(text).append("' outside [-1, 1]: ").append(where));
+            }
+            pair->correlation = value;
+            if (per_file) {
+                pair->file_path = loop_cell(*correlations, row, "_fit_parameter_correlation.file_path", where);
+            }
+            rows.push_back(std::move(pair));
+        }
+        project.fit_result.correlations.assign(std::move(rows));
+    }
+    // Read the persisted pre-fit snapshot back onto the model. Each row's id resolves
+    // through the SAME slot walk the writer emits from, so the two cannot drift; an
+    // unresolvable or duplicate id fails closed — a start state silently dropped would make
+    // undo restore less than the file promised. `.` = disengaged uncertainty.
+    const Loop* fit_rows = block.loop_with("_fit_parameter.id");
+    if (fit_rows != nullptr) {
+        // ADR-0016: the composed ids pass the one predicate, so a collision refuses by name
+        // here rather than resolving first-wins.
+        std::map<std::string, Parameter*> slot_map;
+        std::vector<std::string> composed;
+        for (const auto& [slot_id, parameter] : fit_state_slots(project)) {
+            slot_map.emplace(slot_id, parameter);
+            composed.push_back(slot_id);
+        }
+        try {
+            require_unique_ids(composed, "fit-state row", "fit-state composition");
+        } catch (const std::invalid_argument& error) {
+            throw IoError(std::string(error.what()) + ": " + where);
+        }
+        // Review-9 (the start_tied mirror): the optional _fit_parameter.start_tied column
+        // carries a tied basic's free-companion priors. Its per-row tokens are collected
+        // here and resolved by the adapter (the constraint knowledge is crysta's, ADR-0003);
+        // a file without the column seeds companions from their own coordinate su — under
+        // the keep-prior rule that IS the prior.
+        const bool has_tied = fit_rows->column("_fit_parameter.start_tied") >= 0;
+        std::vector<std::pair<Parameter*, std::optional<std::string>>> tied_rows;
+        for (const auto& row : fit_rows->rows) {
+            // An older file's position name is refused, never guessed.
+            const std::string id = detail::current_parameter_reference(
+                legacy_ids, experiment_versions,
+                loop_cell(*fit_rows, row, "_fit_parameter.id", where));
+            refuse_older_parameter_name(project, id);
+            const auto slot = slot_map.find(id);
+            if (slot == slot_map.end()) {
+                throw IoError("analysis.edi: _fit_parameter row '" + id +
+                              "' does not resolve to a model parameter: " +
+                              where);
+            }
+            if (slot->second->start_value.has_value()) {
+                throw IoError("analysis.edi: _fit_parameter declares '" + id +
+                              "' more than once: " + where);
+            }
+            slot->second->start_value = to_double(
+                loop_cell(*fit_rows, row, "_fit_parameter.start_value",
+                          where),
+                where);
+            const std::string su = loop_cell(*fit_rows, row,
+                                              "_fit_parameter.start_uncertainty",
+                                              where);
+            slot->second->start_uncertainty =
+                su == "." ? std::optional<double>()
+                          : std::optional<double>(to_double(su, where));
+            tied_rows.emplace_back(
+                slot->second,
+                has_tied ? std::optional<std::string>(loop_cell(
+                               *fit_rows, row, "_fit_parameter.start_tied",
+                               where))
+                         : std::optional<std::string>());
+        }
+        seed_positional_start_companions(project, tied_rows, where);
+    }
+}
+
+// analysis/analysis.edi: the fit's settings, the relations and the last fit's result, onto a project whose structures
+// and experiments are read.
+static void read_analysis_file(Project& project, const fs::path& analysis_file, bool assistant_result,
+                               const std::map<std::string, std::string>& legacy_names,
+                               const std::map<std::string, std::string>& legacy_ids,
+                               const std::map<std::string, int>& experiment_versions, const WarningSink& warn) {
+    const ReadingScope reading(analysis_file.string());  // its reading and every check of its values
+    const Block block = parse_block(read_file(analysis_file.string()), analysis_file.string(), false);
+    const std::string* mode = block.find("_fitting_mode.type");
+    if (assistant_result && (block.find("_sequential_fit.data_dir") || (mode && *mode == "sequential"))) {
+        throw IoError("assistant result external scan declarations are unsupported");
+    }
+    if (mode != nullptr) {
+        // Review-1 F4: the closed set is enforced at LOAD on this side too. Without it a
+        // lookalike survived loading and then performed one plausible template fit through
+        // the single-bank path, writing no scan CSV — a wrong answer that looked right.
+        // A project saved while the scan's Joint fit was spelled `parametric` reads as Joint; no release wrote it.
+        const std::string read = *mode == "parametric" ? std::string("joint") : *mode;
+        if (!is_declared_fitting_mode(read)) {
+            throw IoError("_fitting_mode.type is '" + *mode + "', expected " +
+                          declared_fitting_modes() + ": " + analysis_file.string());
+        }
+        project.fitting_mode = read;
+    }
+    // ADR-0036 §7: the correlation chart's threshold and the pattern chart's x axis, each checked by crysta's rules.
+    try {
+        if (const std::string* threshold = block.find("_correlation_chart.threshold")) {
+            project.correlation_threshold = detail::read_correlation_threshold(*threshold);
+        }
+        if (const std::string* axis = block.find("_pattern_chart.x_axis")) {
+            project.pattern_x_axis = detail::read_pattern_x_axis(*axis);
+        }
+        if (const std::string* bars = block.find("_evolution_chart.error_bars")) {
+            project.evolution_error_bars = detail::read_evolution_error_bars(*bars);
+        }
+        if (const std::string* range = block.find("_evolution_chart.range")) {
+            project.evolution_range = detail::read_evolution_range(*range);
+        }
+        // A single-crystal fit's cutoff (edi ADR-0050).
+        if (const std::string* cutoff = block.find("_refine_ls.threshold_sigma")) {
+            project.refine_ls_threshold_sigma = detail::read_threshold_sigma(*cutoff, "_refine_ls.threshold_sigma");
+        }
+    } catch (const std::invalid_argument& error) {
+        throw IoError(std::string(error.what()) + ": " + analysis_file.string());
+    }
+    read_minimizer_settings(block, analysis_file.string(), project, warn);
+    read_scan_declaration(block, analysis_file.string(), project, legacy_names, experiment_versions);
+    read_relation_rows(block, analysis_file.string(), project, legacy_names, experiment_versions);
+    // edi ADR-0081: independent without a scan fits each experiment alone; sequential needs one.
+    if (project.fitting_mode == "sequential" &&
+        !project.sequential_fit.declared()) {
+        throw IoError("_fitting_mode.type is '" + project.fitting_mode +
+                      "' but no _sequential_fit.data_dir is declared - a scan fit needs the "
+                      "scan directory: " +
+                      analysis_file.string());
+    }
+    const Loop* weights = block.loop_with("_joint_fit.experiment_id");
+    if (weights != nullptr) {
+        for (const auto& row : weights->rows) {
+            const std::string id =
+                loop_cell(*weights, row, "_joint_fit.experiment_id", analysis_file.string());
+            const double weight =
+                to_double(loop_cell(*weights, row, "_joint_fit.weight", analysis_file.string()),
+                          analysis_file.string());
+            for (auto& experiment_item : project.experiments) {
+                ExperimentBase& experiment = *experiment_item;
+                if (experiment.name == id) {
+                    experiment.dataset_weight = weight;
+                }
+            }
+        }
+    }
+    read_fit_result(block, analysis_file.string(), project);
+    read_fit_parameter_state(block, analysis_file.string(), project, legacy_names, legacy_ids, experiment_versions);
+}
+
+// A project may hold experiments with measured data and experiments with a calculation grid side by
+// side: a calculation covers every experiment, a fit only those with data.
+// `source` names the file being read, for the caller's `warn`. The terms, versions and files of the experiments go to
+// the last three arguments.
+static void read_experiment_files(Project& project, const std::string& directory, const fs::path& root,
+                                  const std::vector<std::string>& experiment_files, ProjectLoadPolicy policy,
+                                  bool assistant_result, std::string& source, const WarningSink& warn,
+                                  detail::LegacyWidthTerms& legacy_isotropic,
+                                  std::map<std::string, int>& experiment_versions,
+                                  std::map<std::string, std::string>& experiment_source) {
+    const bool whole = policy == ProjectLoadPolicy::Complete;
     // `crysta` is the one calculator. Any other `_calculator.type` warns naming it, once per distinct
     // value, exactly as the minimizer below does, and the calculation runs with crysta. The category is
     // not modelled, so the value is not kept.
     std::set<std::string> warned_calculators;
-    detail::LegacyWidthTerms legacy_isotropic;  // ADR-0129
-    std::map<std::string, int> experiment_versions;
     // crysta's rule, as for structures.
     for (const std::string& path : experiment_files) {
         const fs::path file(path);
-        source = relative_to_root(path);
+        source = fs::path(path).lexically_relative(root).generic_string();
         // ADR-0134: an experiment file holds its datasets' blocks, including individual detector banks.
         const std::vector<std::string> texts =
             reading_file(file.string(), [&] { return dataset_texts(read_file(file.string()), file.string()); });
         for (const std::string& dataset_text : texts) {
             const Block experiment_block = reading_file(file.string(), [&] {
-                return edi_text_block(dataset_text, file.string(), true, file_warning);
+                return edi_text_block(dataset_text, file.string(), true, warn);
             });
             if (const std::string* calculator = experiment_block.find("_calculator.type")) {
                 if (*calculator != "crysta" && warned_calculators.insert(*calculator).second) {
@@ -6448,10 +7286,54 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     // A one-block file whose block is named as a file of several blocks would merge with it (ADR-0134).
     require_distinct_experiment_files(project);
     source.clear();
+}
 
-    // ADR-0036 §7: reports/report.edi, the report's settings and its saved-report rows, each checked by crysta's rules:
-    // a value an item does not take, an item the category does not have and a row without a known format are refused,
-    // naming them.
+// Every structure file is a structure (phase), in file order; two declaring one name refuse.
+// Each is read as crysta reads one, so a CIF written in one is refused.
+static void read_structure_files(Project& project, const fs::path& root,
+                                 const std::vector<std::string>& structure_files, const PreparedTextEdit* prepared,
+                                 std::string& source, const WarningSink& warn,
+                                 std::map<std::string, std::string>& structure_source) {
+    for (const std::string& path : structure_files) {
+        const fs::path file(path);
+        source = fs::path(path).lexically_relative(root).generic_string();
+        const Structure* edited = prepared && prepared->relative == source ? prepared->edited : nullptr;
+        const Structure* untouched = nullptr;
+        if (prepared && !edited) {
+            const auto& live = prepared->live.structures;
+            const auto match = std::ranges::find_if(live, [&source](const auto& item) {
+                return !item->mode_amplitudes.empty() &&
+                       fs::path(entity_path("", "structure", item->name.value())).generic_string() == source;
+            });
+            if (match != live.end()) untouched = match->get();
+        }
+        const Structure* input = edited ? edited : untouched;
+        Structure structure = input ? *input : load_structure_as_named(file.string(), warn);
+        if (untouched) {
+            // Text edits keep the live basis and coefficients. The analysis file supplies the starts below.
+            for (auto* parameter : structure.parameters()) {
+                if (parameter->start_value.get()) parameter->start_value = std::nullopt;
+                if (parameter->start_uncertainty.get()) parameter->start_uncertainty = std::nullopt;
+            }
+        }
+        structure_source[datablock_key(structure.name, "structure")] = source;
+        if (std::any_of(project.structures.begin(), project.structures.end(),
+                        [&](const std::shared_ptr<Structure>& held) {
+                            return datablock_key(held->name, "structure") ==
+                                   datablock_key(structure.name, "structure");
+                        })) {
+            throw IoError("two structure files declare the datablock '" +
+                          datablock_key(structure.name, "structure") + "' (" + file.string() +
+                          "): a project's structures need distinct names");
+        }
+        project.structures.push_back(structure);
+    }
+}
+
+// ADR-0036 §7: reports/report.edi, the report's settings and its saved-report rows, each checked by crysta's rules:
+// a value an item does not take, an item the category does not have and a row without a known format are refused,
+// naming them.
+static void read_report_settings(Project& project, const fs::path& root, bool assistant_result, std::string& source) {
     const fs::path report_settings = root / "reports" / "report.edi";
     if (fs::is_regular_file(report_settings)) {
         source = "reports/report.edi";
@@ -6481,919 +7363,13 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             throw IoError(std::string(error.what()) + ": " + where);
         }
     }
+}
 
-    const fs::path analysis_file = root / "analysis" / "analysis.edi";
-    source = "analysis/analysis.edi";
-    // An older project's names of the experiments' size and strain terms, read as the first phase's copies.
-    const std::map<std::string, std::string> legacy_names = detail::legacy_isotropic_names(project, legacy_isotropic, false);
-    const std::map<std::string, std::string> legacy_ids = detail::legacy_isotropic_names(project, legacy_isotropic, true);
-    if (fs::is_regular_file(analysis_file)) {
-        const ReadingScope reading(analysis_file.string());  // its reading and every check of its values
-        const Block block = parse_block(read_file(analysis_file.string()), analysis_file.string(), false);
-        const std::string* mode = block.find("_fitting_mode.type");
-        if (assistant_result && (block.find("_sequential_fit.data_dir") || (mode && *mode == "sequential"))) {
-            throw IoError("assistant result external scan declarations are unsupported");
-        }
-        if (mode != nullptr) {
-            // Review-1 F4: the closed set is enforced at LOAD on this side too. Without it a
-            // lookalike survived loading and then performed one plausible template fit through
-            // the single-bank path, writing no scan CSV — a wrong answer that looked right.
-            // A project saved while the scan's Joint fit was spelled `parametric` reads as Joint; no release wrote it.
-            const std::string read = *mode == "parametric" ? std::string("joint") : *mode;
-            if (!is_declared_fitting_mode(read)) {
-                throw IoError("_fitting_mode.type is '" + *mode + "', expected " +
-                              declared_fitting_modes() + ": " + analysis_file.string());
-            }
-            project.fitting_mode = read;
-        }
-        // ADR-0036 §7: the correlation chart's threshold and the pattern chart's x axis, each checked by crysta's rules.
-        try {
-            if (const std::string* threshold = block.find("_correlation_chart.threshold")) {
-                project.correlation_threshold = detail::read_correlation_threshold(*threshold);
-            }
-            if (const std::string* axis = block.find("_pattern_chart.x_axis")) {
-                project.pattern_x_axis = detail::read_pattern_x_axis(*axis);
-            }
-            if (const std::string* bars = block.find("_evolution_chart.error_bars")) {
-                project.evolution_error_bars = detail::read_evolution_error_bars(*bars);
-            }
-            if (const std::string* range = block.find("_evolution_chart.range")) {
-                project.evolution_range = detail::read_evolution_range(*range);
-            }
-            // A single-crystal fit's cutoff (edi ADR-0050).
-            if (const std::string* cutoff = block.find("_refine_ls.threshold_sigma")) {
-                project.refine_ls_threshold_sigma = detail::read_threshold_sigma(*cutoff, "_refine_ls.threshold_sigma");
-            }
-        } catch (const std::invalid_argument& error) {
-            throw IoError(std::string(error.what()) + ": " + analysis_file.string());
-        }
-        // The declared iteration bound. The tag has ridden in analysis files since the
-        // diffraction-lib ports; honoring it makes the project data the ONE place a bounded fit
-        // is declared (edi's CLI deliberately has no iteration flag). Malformed values fail
-        // closed — a bound that silently parsed as unbounded would run a fit the project said
-        // not to run.
-        const std::string* declared_bound = block.find("_minimizer.max_iterations");
-        if (declared_bound != nullptr) {
-            std::size_t consumed = 0;
-            int bound = 0;
-            try {
-                bound = std::stoi(*declared_bound, &consumed);
-            } catch (const std::exception&) {
-                consumed = 0;
-            }
-            if (consumed != declared_bound->size() || bound < 1) {
-                throw IoError("malformed _minimizer.max_iterations '" + *declared_bound +
-                              "' (need a positive integer): " + analysis_file.string());
-            }
-            project.minimizer_max_iterations = bound;
-        }
-        // `crysta` is the supported minimizer and the default. Any other value warns naming it
-        // and the fit runs with crysta; the value is kept as written, so a save returns it and
-        // a later edi that supports it still sees it.
-        if (const std::string* type = block.find("_minimizer.type")) {
-            if (*type != "crysta") {
-                warn("unsupported _minimizer.type \"" + *type + "\" - using crysta");
-            }
-            project.minimizer_type = *type;
-        }
-        // The declared descent and chi-square tolerance, under the bound's fail-closed rule. The
-        // descent must be a registered id verbatim (resolved from the linked crysta registry,
-        // never a transcribed list) — an unknown or lookalike token refuses naming the registry
-        // rather than running the default.
-        if (const std::string* descent = block.find("_minimizer.descent")) {
-            // An older file may name a descent crysta has since retired: it loads as fast descent,
-            // says so once, and a save writes fast_descent.
-            if (detail::is_retired_descent(*descent)) {
-                warn("_minimizer.descent " + *descent + " is retired; the fit runs fast_descent instead");
-                project.descent = "fast_descent";
-            } else {
-                // The default's former id loads under its current one, so a save writes that.
-                const std::string id = current_descent_id(*descent);
-                const std::vector<std::string> ids = descent_ids();
-                if (std::find(ids.begin(), ids.end(), id) == ids.end()) {
-                    std::string registered;
-                    for (const std::string& known : ids) {
-                        registered += (registered.empty() ? "" : ", ") + known;
-                    }
-                    throw IoError("unknown _minimizer.descent '" + *descent +
-                                  "' (registered descents: " + registered +
-                                  "): " + analysis_file.string());
-                }
-                project.descent = id;
-            }
-        }
-        if (const std::string* tolerance = block.find("_minimizer.chi_square_tolerance")) {
-            double value = 0.0;
-            try {
-                value = to_double(*tolerance, analysis_file.string());
-            } catch (const std::exception&) {
-                value = 0.0;
-            }
-            if (!(value > 0.0)) {
-                throw IoError("malformed _minimizer.chi_square_tolerance '" + *tolerance +
-                              "' (need a positive number): " + analysis_file.string());
-            }
-            project.minimizer_chi_square_tolerance = value;
-        }
-        // The stop rules, their Shift/s.u. value and the moment-zero option, as crysta reads them. An older file's
-        // single `_minimizer.stop_rule` reads as the set it meant: `shift_su` also stopped on the chi-square change.
-        const std::string* rules = block.find("_minimizer.stop_rules");
-        const std::string* old_rule = block.find("_minimizer.stop_rule");
-        if (rules != nullptr && old_rule != nullptr) {
-            throw IoError("_minimizer.stop_rules and the older _minimizer.stop_rule are both declared; keep "
-                          "_minimizer.stop_rules: " + analysis_file.string());
-        }
-        if (rules != nullptr) {
-            std::string text = *rules;
-            if (text.size() >= 2 && (text.front() == '"' || text.front() == '\'') && text.back() == text.front()) {
-                text = text.substr(1, text.size() - 2);
-            }
-            try {
-                set_minimizer_stop_rules(project, text);
-            } catch (const std::invalid_argument& error) {
-                throw IoError(std::string(error.what()) + ": " + analysis_file.string());
-            }
-        } else if (old_rule != nullptr) {
-            if (*old_rule != "chi_square_change" && *old_rule != "shift_su") {
-                throw IoError("unknown _minimizer.stop_rule '" + *old_rule + "' (chi_square_change or shift_su): " +
-                              analysis_file.string());
-            }
-            project.minimizer_stop_rules = *old_rule == "shift_su" ? "chi_square_change shift_su" : "chi_square_change";
-        }
-        if (const std::string* shift = block.find("_minimizer.shift_tolerance")) {
-            double value = 0.0;
-            try {
-                value = to_double(*shift, analysis_file.string());
-            } catch (const std::exception&) {
-                value = 0.0;
-            }
-            if (!(value > 0.0)) {
-                throw IoError("malformed _minimizer.shift_tolerance '" + *shift +
-                              "' (need a positive number): " + analysis_file.string());
-            }
-            project.minimizer_shift_tolerance = value;
-        }
-        if (const std::string* zero = block.find("_minimizer.moments_near_zero")) {
-            if (*zero != "try_exact_zero" && *zero != "keep_free") {
-                throw IoError("unknown _minimizer.moments_near_zero '" + *zero + "' (try_exact_zero or keep_free): " +
-                              analysis_file.string());
-            }
-            project.minimizer_moments_near_zero = *zero;
-        }
-        // The `_sequential_fit.*` declaration and its extract loop (crysta's parse,
-        // mirrored). Boolean tokens are strict ("true"/"false" only) — a token that silently
-        // parsed as false would run the scan in the wrong order, the iteration bound's own
-        // fail-closed rule.
-        const auto strict_bool = [&analysis_file](const std::string& token, const char* tag) {
-            if (token == "true") {
-                return true;
-            }
-            if (token == "false") {
-                return false;
-            }
-            throw IoError(std::string("malformed ") + tag + " '" + token +
-                          "' (need true or false): " + analysis_file.string());
-        };
-        if (const std::string* data_dir = block.find("_sequential_fit.data_dir")) {
-            // Review-1 F5: refuse an escaping spelling before it can cross into the engine.
-            validate_sequential_data_dir(*data_dir, ": " + analysis_file.string());
-            project.sequential_fit.data_dir = *data_dir;
-        }
-        if (const std::string* pattern = block.find("_sequential_fit.file_pattern")) {
-            project.sequential_fit.file_pattern = *pattern;
-        }
-        if (const std::string* reverse = block.find("_sequential_fit.reverse")) {
-            project.sequential_fit.reverse = strict_bool(*reverse, "_sequential_fit.reverse");
-        }
-        if (const std::string* parallel = block.find("_sequential_fit.parallel_fits")) {
-            std::size_t used = 0;
-            long count = 0;
-            try {
-                count = std::stol(*parallel, &used);
-            } catch (const std::exception&) {
-                used = 0;
-            }
-            if (used != parallel->size() || count < 1 || count > 1024) {
-                throw std::invalid_argument("_sequential_fit.parallel_fits is '" + *parallel +
-                                            "' (need a whole number from 1 to 1024): " + analysis_file.string());
-            }
-            project.sequential_fit.parallel_fits = static_cast<int>(count);
-        }
-        if (const std::string* save = block.find("_sequential_fit.save_patterns")) {
-            project.sequential_fit.save_patterns = strict_bool(*save, "_sequential_fit.save_patterns");
-        }
-        if (const std::string* file = block.find("_sequential_fit.template_file")) {
-            project.sequential_fit.template_file = *file;
-        }
-        if (const Loop* extract = block.loop_with("_sequential_fit_extract.id")) {
-            for (const auto& row : extract->rows) {
-                SequentialExtractRule rule;
-                rule.id = loop_cell(*extract, row, "_sequential_fit_extract.id",
-                                    analysis_file.string());
-                rule.target = loop_cell(*extract, row, "_sequential_fit_extract.target",
-                                        analysis_file.string());
-                rule.pattern = loop_cell(*extract, row, "_sequential_fit_extract.pattern",
-                                         analysis_file.string());
-                rule.required = strict_bool(loop_cell(*extract, row,
-                                                      "_sequential_fit_extract.required",
-                                                      analysis_file.string()),
-                                            "_sequential_fit_extract.required");
-                project.sequential_fit.extract.push_back(rule);
-            }
-        }
-        // A series of joint fits: one file pattern per experiment, and then no `file_pattern`.
-        if (const Loop* members = block.loop_with("_sequential_fit_experiment.experiment_id")) {
-            if (block.find("_sequential_fit.file_pattern") != nullptr) {
-                throw std::invalid_argument(
-                    "_sequential_fit.file_pattern and a _sequential_fit_experiment loop are both declared (a series "
-                    "of joint fits takes one pattern per experiment): " +
-                    analysis_file.string());
-            }
-            for (const auto& row : members->rows) {
-                SequentialFitExperiment member;
-                member.experiment_id = loop_cell(*members, row, "_sequential_fit_experiment.experiment_id",
-                                                 analysis_file.string());
-                member.file_pattern = loop_cell(*members, row, "_sequential_fit_experiment.file_pattern",
-                                                analysis_file.string());
-                project.sequential_fit.experiments.push_back(member);
-            }
-        }
-        if (const Loop* shared = block.loop_with("_parametric_fit_shared.parameter_unique_name")) {
-            for (const auto& row : shared->rows) {
-                ParametricSharedParameter parameter;
-                parameter.parameter_unique_name = detail::current_parameter_reference(
-                    legacy_names, experiment_versions,
-                    loop_cell(*shared, row, "_parametric_fit_shared.parameter_unique_name", analysis_file.string()));
-                project.sequential_fit.shared.push_back(parameter);
-            }
-        }
-        if (const Loop* sets = block.loop_with("_experiment_set.id")) {
-            for (const auto& row : sets->rows) {
-                ExperimentSet set;
-                set.id = loop_cell(*sets, row, "_experiment_set.id", analysis_file.string());
-                set.template_experiment_id =
-                    loop_cell(*sets, row, "_experiment_set.template_experiment_id", analysis_file.string());
-                project.experiment_sets.push_back(set);
-            }
-        }
-        if (const Loop* members = block.loop_with("_experiment_set_member.experiment_id")) {
-            for (const auto& row : members->rows) {
-                ExperimentSetMember member;
-                member.experiment_id =
-                    loop_cell(*members, row, "_experiment_set_member.experiment_id", analysis_file.string());
-                member.set_id = loop_cell(*members, row, "_experiment_set_member.set_id", analysis_file.string());
-                project.experiment_set_members.push_back(member);
-            }
-        }
-        if (const Loop* aliases = block.loop_with("_alias.id")) {
-            for (const auto& row : aliases->rows) {
-                ParameterAlias alias;
-                alias.id = loop_cell(*aliases, row, "_alias.id", analysis_file.string());
-                const std::string name = detail::current_parameter_reference(
-                    legacy_names, experiment_versions,
-                    loop_cell(*aliases, row, "_alias.parameter_unique_name", analysis_file.string()));
-                // An older file's position name is refused, never guessed.
-                refuse_older_parameter_name(project, name);
-                alias.parameter_unique_name = name;
-                project.aliases.push_back(alias);
-            }
-        }
-        if (const Loop* constraints = block.loop_with("_constraint.expression")) {
-            const bool has_id = constraints->column("_constraint.id") >= 0;
-            for (const auto& row : constraints->rows) {
-                ParameterConstraint constraint;
-                constraint.expression = detail::project_constraint_expression(
-                    loop_cell(*constraints, row, "_constraint.expression", analysis_file.string()),
-                    [&](const std::string& name) {
-                        return detail::current_parameter_reference(legacy_names, experiment_versions, name);
-                    });
-                // An omitted id is the text left of the '=', as diffraction-lib and crysta read it;
-                // crysta then checks the whole constraint (refresh_relations below).
-                std::string id;
-                if (has_id) {
-                    id = loop_cell(*constraints, row, "_constraint.id", analysis_file.string());
-                } else {
-                    const std::string& text = constraint.expression.value();
-                    const std::size_t equals = text.find('=');
-                    id = equals == std::string::npos ? std::string() : text.substr(0, equals);
-                    id.erase(0, id.find_first_not_of(" \t"));
-                    id.erase(id.find_last_not_of(" \t") + 1);
-                    // crysta's reader refuses the same two rows with the same codes.
-                    const auto refuse = [&analysis_file](const char* code, std::string message) {
-                        throw DomainValidationError({Diagnostic{code, Severity::Error,
-                                                                analysis_file.string(),
-                                                                std::move(message), {}, "crysta"}});
-                    };
-                    if (id.empty()) {
-                        refuse("crysta.domain.constraint_syntax",
-                               "constraint '" + std::to_string(project.constraints.size() + 1) +
-                                   "': a constraint is '<alias> = <expression>', and '" + text +
-                                   "' names no alias left of an '='");
-                    }
-                    for (const auto& other : project.constraints) {
-                        if (other->id.value() == id) {
-                            std::string message = "parameter '";
-                            message.append(id).append("' is set by two constraints, '");
-                            message.append(other->expression.value()).append("' and '").append(text).append("'");
-                            refuse("crysta.domain.constraint_target", message);
-                        }
-                    }
-                }
-                constraint.id = id;
-                if (constraints->column("_constraint.enabled") >= 0) {  // absent: every constraint applies
-                    constraint.enabled = strict_bool(
-                        loop_cell(*constraints, row, "_constraint.enabled", analysis_file.string()),
-                        "_constraint.enabled");
-                }
-                project.constraints.push_back(constraint);
-            }
-        }
-        // edi ADR-0081: independent without a scan fits each experiment alone; sequential needs one.
-        if (project.fitting_mode == "sequential" &&
-            !project.sequential_fit.declared()) {
-            throw IoError("_fitting_mode.type is '" + project.fitting_mode +
-                          "' but no _sequential_fit.data_dir is declared - a scan fit needs the "
-                          "scan directory: " +
-                          analysis_file.string());
-        }
-        const Loop* weights = block.loop_with("_joint_fit.experiment_id");
-        if (weights != nullptr) {
-            for (const auto& row : weights->rows) {
-                const std::string id =
-                    loop_cell(*weights, row, "_joint_fit.experiment_id", analysis_file.string());
-                const double weight =
-                    to_double(loop_cell(*weights, row, "_joint_fit.weight", analysis_file.string()),
-                              analysis_file.string());
-                for (auto& experiment_item : project.experiments) {
-                    ExperimentBase& experiment = *experiment_item;
-                    if (experiment.name == id) {
-                        experiment.dataset_weight = weight;
-                    }
-                }
-            }
-        }
-        // The last fit's result (`_fit_result`, diffraction-lib's names) and each bank's share
-        // (`_fit_result_bank`), read iff `_fit_result.result_kind` is present — crysta's read,
-        // mirrored. A malformed value fails closed: a result read wrong would describe a fit that never
-        // ran. The category stays outside the covered set, so the fields diffraction-lib writes and edi
-        // does not carry yet (its other R factors) load as they always did.
-        if (const std::string* kind = block.find("_fit_result.result_kind")) {
-            const std::string where = analysis_file.string();
-            const auto text = [&block](const char* tag) {
-                const std::string* value = block.find(tag);
-                return value != nullptr ? *value : std::string();
-            };
-            const auto number = [&block, &where](const char* tag) {
-                const std::string* value = block.find(tag);
-                return value != nullptr ? to_double(*value, where) : 0.0;
-            };
-            const auto count = [&number, &block, &where](const char* tag) {
-                const double value = number(tag);
-                if (!(value >= 0.0) || value > 2.0e9 || value != std::floor(value)) {
-                    const std::string* raw = block.find(tag);
-                    throw IoError(std::string("malformed ") + tag + " '" + (raw != nullptr ? *raw : "") +
-                                  "' (need a whole number): " + where);
-                }
-                return static_cast<int>(value);
-            };
-            const auto flag = [&block, &strict_bool](const char* tag) {
-                const std::string* value = block.find(tag);
-                return value != nullptr && strict_bool(*value, tag);
-            };
-            FitResultRecord& result = project.fit_result;
-            result.result_kind = *kind;
-            result.success = flag("_fit_result.success");
-            result.message = text("_fit_result.message");
-            result.iterations = count("_fit_result.iterations");
-            result.fitting_time = number("_fit_result.fitting_time");
-            // An agreement factor is absent when it was not a number, or in a result written before it.
-            const auto factor = [&block, &number](const char* tag) {
-                return block.find(tag) != nullptr ? std::optional<double>(number(tag)) : std::nullopt;
-            };
-            result.reduced_chi_square = factor("_fit_result.reduced_chi_square");
-            result.objective_name = text("_fit_result.objective_name");
-            result.objective_value = factor("_fit_result.objective_value");
-            result.n_data_points = count("_fit_result.n_data_points");
-            result.n_parameters = count("_fit_result.n_parameters");
-            result.n_free_parameters = count("_fit_result.n_free_parameters");
-            result.degrees_of_freedom = count("_fit_result.degrees_of_freedom");
-            result.covariance_available = flag("_fit_result.covariance_available");
-            result.exit_reason = text("_fit_result.exit_reason");
-            result.prof_wr_factor = factor("_fit_result.prof_wr_factor");
-            result.prof_r_factor = factor("_fit_result.prof_r_factor");
-            result.prof_wr_expected = factor("_fit_result.prof_wr_expected");
-            result.prof_cr_factor = factor("_fit_result.prof_cr_factor");
-            result.prof_cwr_factor = factor("_fit_result.prof_cwr_factor");
-            result.profile_function = detail::saved_result_profile(text("_fit_result.profile_function"));
-            result.background_function = text("_fit_result.background_function");
-            result.descent = text("_fit_result.descent");
-            result.stopping_rule = text("_fit_result.stopping_rule");
-            result.stopping_value = factor("_fit_result.stopping_value");
-            result.last_shift_su = factor("_fit_result.last_shift_su");
-            // A result cell: '.' or a column written before it existed is not recorded.
-            const auto cell = [&where](const Loop& loop, const std::vector<std::string>& row,
-                                       const std::string& tag) -> std::optional<double> {
-                const int column = loop.column(tag);
-                if (column < 0 || row[static_cast<std::size_t>(column)] == ".") {
-                    return std::nullopt;
-                }
-                return to_double(row[static_cast<std::size_t>(column)], where);
-            };
-            if (const Loop* banks = block.loop_with("_fit_result_bank.experiment_id")) {
-                std::set<const ExperimentBase*> seen;
-                for (const auto& row : banks->rows) {
-                    const std::string id = loop_cell(*banks, row, "_fit_result_bank.experiment_id", where);
-                    ExperimentBase* bank = nullptr;
-                    for (auto& experiment_item : project.experiments) {
-                        bank = experiment_item->name == id ? experiment_item.get() : bank;
-                    }
-                    if (bank == nullptr) {
-                        throw IoError(std::string("_fit_result_bank row '").append(id).append("' names no experiment of the project: ").append(where));
-                    }
-                    if (!seen.insert(bank).second) {
-                        throw IoError(std::string("_fit_result_bank has two rows for experiment '").append(id).append("': ").append(where));
-                    }
-                    const std::string points = loop_cell(*banks, row, "_fit_result_bank.n_data_points", where);
-                    if (points != ".") {
-                        const double value = to_double(points, where);
-                        if (!(value >= 0.0) || value > 2.0e9 || value != std::floor(value)) {
-                            throw IoError(std::string("malformed _fit_result_bank.n_data_points '").append(points).append("': ").append(where));
-                        }
-                        bank->fit_n_data_points = static_cast<int>(value);
-                    }
-                    loop_cell(*banks, row, "_fit_result_bank.prof_wr_factor", where);
-                    bank->fit_prof_wr_factor = cell(*banks, row, "_fit_result_bank.prof_wr_factor");
-                    bank->fit_chi_square = cell(*banks, row, "_fit_result_bank.chi_square");
-                    bank->fit_prof_r_factor = cell(*banks, row, "_fit_result_bank.prof_r_factor");
-                    bank->fit_prof_wr_expected = cell(*banks, row, "_fit_result_bank.prof_wr_expected");
-                    bank->fit_prof_cr_factor = cell(*banks, row, "_fit_result_bank.prof_cr_factor");
-                    bank->fit_prof_cwr_factor = cell(*banks, row, "_fit_result_bank.prof_cwr_factor");
-                }
-            }
-            // Each phase's R_Bragg and R_F, on the link of its experiment and structure.
-            if (const Loop* phases = block.loop_with("_fit_result_phase.experiment_id")) {
-                std::set<const LinkedStructure*> seen;
-                for (const auto& row : phases->rows) {
-                    const std::string experiment_id =
-                        loop_cell(*phases, row, "_fit_result_phase.experiment_id", where);
-                    const std::string structure_id = loop_cell(*phases, row, "_fit_result_phase.structure_id", where);
-                    loop_cell(*phases, row, "_fit_result_phase.bragg_r_factor", where);
-                    const std::string wanted = KeyTraits<Structure>::canonical(structure_id);
-                    LinkedStructure* phase = nullptr;
-                    for (auto& experiment_item : project.experiments) {
-                        if (experiment_item->name != experiment_id) {
-                            continue;
-                        }
-                        for (const auto& link : experiment_item->linked_structures) {
-                            const std::string& linked = link->structure_id.value();
-                            const std::string resolved = linked.empty() && !project.structures.empty()
-                                                             ? project.structures.front()->name.value()
-                                                             : linked;
-                            phase = KeyTraits<Structure>::canonical(resolved) == wanted ? link.get() : phase;
-                        }
-                    }
-                    if (phase == nullptr) {
-                        throw IoError(std::string("_fit_result_phase row ('").append(experiment_id).append("', '").append(structure_id)
-                                          .append("') names no linked structure of the project: ").append(where));
-                    }
-                    if (!seen.insert(phase).second) {
-                        throw IoError(std::string("_fit_result_phase has two rows for ('").append(experiment_id).append("', '")
-                                          .append(structure_id).append("'): ").append(where));
-                    }
-                    phase->fit_bragg_r_factor = cell(*phases, row, "_fit_result_phase.bragg_r_factor");
-                    phase->fit_f_r_factor = cell(*phases, row, "_fit_result_phase.f_r_factor");
-                    phase->fit_magnetic_r_factor = cell(*phases, row, "_fit_result_phase.magnetic_r_factor");
-                }
-            }
-        }
-        // The fit's parameter correlations (diffraction-lib's `_fit_parameter_correlation`), crysta's read mirrored:
-        // read whether or not a result is held, as a scan keeps each file's pairs with none. `file_path` is optional;
-        // a coefficient outside [-1, 1] fails closed.
-        if (const Loop* correlations = block.loop_with("_fit_parameter_correlation.id")) {
-            const std::string where = analysis_file.string();
-            const bool per_file = correlations->column("_fit_parameter_correlation.file_path") >= 0;
-            std::vector<ItemVec<FitParameterCorrelation>::Ptr> rows;
-            rows.reserve(correlations->rows.size());
-            for (const auto& row : correlations->rows) {
-                auto pair = std::make_shared<FitParameterCorrelation>();
-                pair->id = loop_cell(*correlations, row, "_fit_parameter_correlation.id", where);
-                pair->source_kind = loop_cell(*correlations, row, "_fit_parameter_correlation.source_kind", where);
-                pair->parameter_unique_name_i = detail::current_parameter_reference(
-                    legacy_names, experiment_versions, loop_cell(*correlations, row, "_fit_parameter_correlation.parameter_unique_name_i", where));
-                pair->parameter_unique_name_j = detail::current_parameter_reference(
-                    legacy_names, experiment_versions, loop_cell(*correlations, row, "_fit_parameter_correlation.parameter_unique_name_j", where));
-                refuse_older_correlation_name(pair->parameter_unique_name_i.value());
-                refuse_older_correlation_name(pair->parameter_unique_name_j.value());
-                const std::string text = loop_cell(*correlations, row, "_fit_parameter_correlation.correlation", where);
-                const double value = to_double(text, where);
-                if (std::isnan(value) || value < -1.0 || value > 1.0) {
-                    throw IoError(std::string("_fit_parameter_correlation row '").append(pair->id.value()).append("' has correlation '")
-                                      .append(text).append("' outside [-1, 1]: ").append(where));
-                }
-                pair->correlation = value;
-                if (per_file) {
-                    pair->file_path = loop_cell(*correlations, row, "_fit_parameter_correlation.file_path", where);
-                }
-                rows.push_back(std::move(pair));
-            }
-            project.fit_result.correlations.assign(std::move(rows));
-        }
-        // Read the persisted pre-fit snapshot back onto the model. Each row's id resolves
-        // through the SAME slot walk the writer emits from, so the two cannot drift; an
-        // unresolvable or duplicate id fails closed — a start state silently dropped would make
-        // undo restore less than the file promised. `.` = disengaged uncertainty.
-        const Loop* fit_rows = block.loop_with("_fit_parameter.id");
-        if (fit_rows != nullptr) {
-            // ADR-0016: the composed ids pass the one predicate, so a collision refuses by name
-            // here rather than resolving first-wins.
-            std::map<std::string, Parameter*> slot_map;
-            std::vector<std::string> composed;
-            for (const auto& [slot_id, parameter] : fit_state_slots(project)) {
-                slot_map.emplace(slot_id, parameter);
-                composed.push_back(slot_id);
-            }
-            try {
-                require_unique_ids(composed, "fit-state row", "fit-state composition");
-            } catch (const std::invalid_argument& error) {
-                throw IoError(std::string(error.what()) + ": " + analysis_file.string());
-            }
-            // Review-9 (the start_tied mirror): the optional _fit_parameter.start_tied column
-            // carries a tied basic's free-companion priors. Its per-row tokens are collected
-            // here and resolved by the adapter (the constraint knowledge is crysta's, ADR-0003);
-            // a file without the column seeds companions from their own coordinate su — under
-            // the keep-prior rule that IS the prior.
-            const bool has_tied = fit_rows->column("_fit_parameter.start_tied") >= 0;
-            std::vector<std::pair<Parameter*, std::optional<std::string>>> tied_rows;
-            for (const auto& row : fit_rows->rows) {
-                // An older file's position name is refused, never guessed.
-                const std::string id = detail::current_parameter_reference(
-                    legacy_ids, experiment_versions,
-                    loop_cell(*fit_rows, row, "_fit_parameter.id", analysis_file.string()));
-                refuse_older_parameter_name(project, id);
-                const auto slot = slot_map.find(id);
-                if (slot == slot_map.end()) {
-                    throw IoError("analysis.edi: _fit_parameter row '" + id +
-                                  "' does not resolve to a model parameter: " +
-                                  analysis_file.string());
-                }
-                if (slot->second->start_value.has_value()) {
-                    throw IoError("analysis.edi: _fit_parameter declares '" + id +
-                                  "' more than once: " + analysis_file.string());
-                }
-                slot->second->start_value = to_double(
-                    loop_cell(*fit_rows, row, "_fit_parameter.start_value",
-                              analysis_file.string()),
-                    analysis_file.string());
-                const std::string su = loop_cell(*fit_rows, row,
-                                                  "_fit_parameter.start_uncertainty",
-                                                  analysis_file.string());
-                slot->second->start_uncertainty =
-                    su == "." ? std::optional<double>()
-                              : std::optional<double>(to_double(su, analysis_file.string()));
-                tied_rows.emplace_back(
-                    slot->second,
-                    has_tied ? std::optional<std::string>(loop_cell(
-                                   *fit_rows, row, "_fit_parameter.start_tied",
-                                   analysis_file.string()))
-                             : std::optional<std::string>());
-            }
-            seed_positional_start_companions(project, tied_rows, analysis_file.string());
-        }
-    }
-
-    // The completeness count: a successful return proves every experiment declared what it
-    // computes over — measured data (fit-ready; per-bank validity — non-empty, required columns,
-    // finite values, positive sigma — was enforced during parsing) or a declared calculation
-    // grid. A project with no experiments at all declares neither, so it refuses here for the
-    // same reason.
-    if (project.experiments.empty() && whole) {
-        throw IoError("project has no experiments/*.edi: " + directory);
-    }
-
-    // The project record:
-    //   - a restorable record restores silently — the round trip is identity on every field the
-    //     writer emits (bare `?` is the record's spelling for an empty value; a quoted value is
-    //     a literal);
-    //   - a malformed, unreadable, or not-provably-understood record REFUSES (IoError naming
-    //     the file and the offending item) — the record exists, so defaulting would silently
-    //     discard what it holds;
-    //   - a present-but-incomplete record (every partial record written before records were complete, the committed
-    //     corpus ones included) restores what it carries and keeps constructed defaults for the
-    //     rest, silently — nothing saved is substituted, and a diagnostic here fired on all
-    //     prior output forever, breaking the shipped stderr-silence contracts;
-    //   - an absent record defaults with the named diagnostic below.
-    source = "project.edi";
-    const fs::path record_file = root / "project.edi";
-    // Presence is decided IN THE NAMESPACE (symlink_status — the only query that does not
-    // follow), never by is_regular_file alone: a directory, a symlink that does not resolve, a
-    // FIFO, a socket, a device or an entry stat cannot examine all used to read as "absent" and
-    // silently default — the silent-default class reached through the filesystem instead of
-    // through content. Present in the namespace, the record is restored only from a readable
-    // regular file (following links); every other shape REFUSES naming what it is.
-    std::error_code record_link_error;
-    const fs::file_status record_link = fs::symlink_status(record_file, record_link_error);
-    if (record_link_error && record_link.type() != fs::file_type::not_found) {
-        throw IoError("project.edi at '" + record_file.string() + "' cannot be examined (" +
-                      record_link_error.message() + ")");
-    }
-    if (fs::exists(record_link)) {
-        const std::string record_where = record_file.string();
-        const ReadingScope reading(record_where);  // its reading and every check of its values
-        std::error_code record_status_error;
-        const fs::file_status record_status = fs::status(record_file, record_status_error);
-        if (record_status_error && record_status.type() != fs::file_type::not_found) {
-            throw IoError("project.edi at '" + record_where + "' cannot be examined (" +
-                          record_status_error.message() + ")");
-        }
-        if (!fs::is_regular_file(record_status)) {
-            throw IoError("project.edi at '" + record_where +
-                          "' is present but is not a readable regular file (" +
-                          describe_non_regular_entry(record_status, record_link) + ")");
-        }
-        const std::string record_text = read_file(record_where);
-        // Content-level readability, same tier: the record must be text this process can hand
-        // to Python faithfully, so invalid UTF-8 refuses HERE, naming the file and offset —
-        // restored into metadata it would leak a RuntimeError at first attribute access, far
-        // from its cause (and the offending bytes are deliberately not echoed into the message).
-        if (const std::optional<std::size_t> bad = first_invalid_utf8_offset(record_text)) {
-            throw IoError("project.edi at '" + record_where +
-                          "' is not valid UTF-8 (first invalid byte at offset " +
-                          std::to_string(*bad) + ")");
-        }
-        // Structural well-formedness of the WHOLE document stays parse_block's job — an
-        // unterminated quote or truncated loop anywhere in the record refuses exactly as
-        // before; the parsed block is deliberately NOT consumed for the owned fields.
-        parse_block(record_text, record_where, false);
-        // The six owned fields and the version declaration are extracted LEXICALLY, line by
-        // line, in the writer's own grammar — parse_block's token stream erases the
-        // quoted-vs-bare distinction, so a quoted literal "?" silently collapsed into the
-        // bare `?` missing-value sentinel and a save-load changed a reachable user value. The
-        // grammar, exactly as the writer emits it: bare `?` is the empty sentinel; a
-        // double-quoted value is a LITERAL (quotes stripped, no interior quote); any other
-        // whitespace-free token is a literal; a value line the writer cannot produce refuses.
-        const auto lexical_value = [&record_where](const std::string& line,
-                                                   std::size_t value_start,
-                                                   const std::string& tag) -> std::string {
-            const std::size_t start = line.find_first_not_of(" \t", value_start);
-            if (start == std::string::npos) {
-                throw IoError("project.edi " + tag + " has no value: " + record_where);
-            }
-            std::string value = line.substr(start);
-            while (!value.empty() &&
-                   (value.back() == ' ' || value.back() == '\t' || value.back() == '\r')) {
-                value.pop_back();
-            }
-            if (value == "?") {
-                return std::string();  // the BARE missing-value sentinel — empty
-            }
-            if (value.front() == '"') {
-                if (value.size() < 2 || value.back() != '"' ||
-                    value.find('"', 1) != value.size() - 1) {
-                    throw IoError("project.edi " + tag +
-                                  " has a malformed quoted value: " + record_where);
-                }
-                return value.substr(1, value.size() - 2);  // a quoted LITERAL — "?" stays ?
-            }
-            if (value.find_first_of(" \t") != std::string::npos) {
-                throw IoError("project.edi " + tag +
-                              " has an unquoted value carrying whitespace: " + record_where);
-            }
-            return value;
-        };
-        // A tag compared whole, in any case, as crysta's reader compares it.
-        const auto tag_is = [](const ProjectRecordItem& item, const std::string& tag) {
-            return item.tag.size() == tag.size() &&
-                   std::equal(tag.begin(), tag.end(), item.tag.begin(), [](char a, char b) {
-                       return ascii_lower(a) == ascii_lower(b);
-                   });
-        };
-        static const char* const kMetadataFields[7] = {
-            "name", "title", "description", "authors", "created", "last_modified", "timestamp"};
-        std::optional<std::string> declared_version;
-        // ADR-0017 §14: the plot renderer diffraction-lib declares in the record - an engine
-        // choice, beside the calculator and the minimizer, that edi does not make.
-        std::optional<std::string> declared_plot_renderer;
-        // How the project writes values with a standard uncertainty.
-        std::optional<std::string> declared_su_rule;
-        std::map<std::string, std::string> restored;
-        std::vector<std::pair<std::string, std::string>> retired;
-        {
-            // Whole items as crysta's one tokenizer reads them (project_record_items): a tag with its complete value,
-            // so a line inside another item's text value is never read as a field.
-            const std::string version_tag = "_edi.schema_version";
-            const std::string renderer_tag = "_rendering_plot.type";
-            const std::string su_rule_tag = "_su_format.rule";
-            for (const ProjectRecordItem& item : project_record_items(record_text)) {
-                if (item.tag.empty()) continue;
-                if (tag_is(item, version_tag) && !declared_version.has_value()) {
-                    declared_version = lexical_value(item.value, 0, version_tag);
-                    continue;
-                }
-                if (tag_is(item, renderer_tag) && !declared_plot_renderer.has_value()) {
-                    declared_plot_renderer = lexical_value(item.value, 0, renderer_tag);
-                    continue;
-                }
-                // The project's Structure view settings, each checked as a structure's; another program's item
-                // (diffraction-lib's `show_labels`, in projects it wrote) is left in the record, as crysta reads it.
-                if (item.tag.starts_with("_structure_view.") &&
-                    detail::is_structure_view_item(item.tag.substr(std::string_view("_structure_view.").size()))) {
-                    const std::string name = item.tag.substr(std::string_view("_structure_view.").size());
-                    const std::string value = lexical_value(item.value, 0, item.tag);
-                    if (const std::string why = detail::structure_view_refusal(name, value); !why.empty()) {
-                        std::string message = "project.edi: ";
-                        message.append(why).append(": ").append(record_where);
-                        throw IoError(message);
-                    }
-                    std::map<std::string, std::string> view = project.structure_view.get();
-                    view[name] = value;
-                    project.structure_view = std::move(view);
-                    continue;
-                }
-                if (tag_is(item, su_rule_tag)) {
-                    if (declared_su_rule.has_value()) {
-                        throw IoError(std::string("project.edi declares ").append(su_rule_tag).append(" more than once: ").append(record_where));
-                    }
-                    declared_su_rule = lexical_value(item.value, 0, su_rule_tag);
-                    continue;
-                }
-                // A retired description tag (ADR-0054) converts below, once, and is never
-                // written back.
-                if (detail::is_retired_metadata_tag(item.tag)) {
-                    retired.emplace_back(item.tag, lexical_value(item.value, 0, item.tag));
-                    continue;
-                }
-                for (const char* field : kMetadataFields) {
-                    const std::string tag = std::string("_metadata.") + field;
-                    if (!tag_is(item, tag)) continue;
-                    // A duplicated field is ambiguous about what the record holds — refuse,
-                    // the `_fit_parameter` duplicate rule's shape.
-                    if (restored.count(tag) != 0) {
-                        throw IoError(std::string("project.edi declares ").append(tag).append(" more than once: ").append(record_where));
-                    }
-                    // A long description is a semicolon text field after its tag, as crysta writes it (crysta's
-                    // ADR on display metadata, item 12): a line break inside a paragraph is a space, and an empty
-                    // line a paragraph break.
-                    if (item.text_field) {
-                        if (!item.text_closed)
-                            throw IoError(std::string("project.edi ").append(tag).append(" has an unterminated text field: ").append(record_where));
-                        restored.emplace(tag, text_field_paragraphs(item.text));
-                        break;
-                    }
-                    restored.emplace(tag, lexical_value(item.value, 0, tag));
-                    break;
-                }
-            }
-        }
-        // The format declaration is required, integer, and no newer than the version the
-        // delegated writer emits (3): a record from a NEWER writer refuses rather than being
-        // misread. The 3 here and crysta's writer constant cannot drift silently — a crysta
-        // version bump reds the round-trip gate at crysta's own edi-verification step.
-        if (!declared_version.has_value()) {
-            throw IoError("project.edi declares no _edi.schema_version: " + record_where);
-        }
-        {
-            std::size_t consumed = 0;
-            int version = 0;
-            try {
-                version = std::stoi(*declared_version, &consumed);
-            } catch (const std::exception&) {
-                consumed = 0;
-            }
-            if (consumed != declared_version->size() || version < 1 || version > 3) {
-                throw IoError("project.edi declares unsupported _edi.schema_version '" +
-                              *declared_version + "' (this loader reads 1..3): " + record_where);
-            }
-        }
-        // `auto` is the one plot renderer: each host draws with its own. Any other declared
-        // `_rendering_plot.type` warns naming it, as the calculator and the minimizer do, and the
-        // project loads; a missing value (`?`) declares no choice.
-        if (declared_plot_renderer.has_value() && !declared_plot_renderer->empty() &&
-            *declared_plot_renderer != "auto") {
-            warn("unsupported _rendering_plot.type \"" + *declared_plot_renderer +
-                 "\" - using auto");
-        }
-        // / paired-verify ruling: a field the record does not carry keeps its constructed
-        // default SILENTLY. Every record committed before then is partial, so an
-        // incomplete-record stderr diagnostic fired on every load of the tool's own prior
-        // output, forever, and broke the shipped stderr-silence contracts (c09_t9's silent
-        // library fit, the machine channel, c11_t35's CLI runs). Nothing saved is being
-        // substituted here — what the record carries restores exactly — so silence is not the
-        // defect this task removes; the ABSENT-record diagnostic below is unchanged.
-        const auto restore = [&restored](const char* field, std::string& into) {
-            const auto found = restored.find(std::string("_metadata.") + field);
-            if (found != restored.end()) {
-                into = found->second;
-            }
-        };
-        if (!retired.empty()) {
-            std::vector<std::string> notices;
-            try {
-                notices = detail::apply_legacy_metadata(retired, project);
-            } catch (const std::invalid_argument& refusal) {
-                throw IoError(std::string("project.edi: ") + refusal.what() + ": " + record_where);
-            }
-            for (const std::string& notice : notices) {
-                warn(notice);
-            }
-        }
-        restore("name", project.metadata.name);
-        restore("title", project.metadata.title);
-        restore("description", project.metadata.description);
-        restore("authors", project.metadata.authors);
-        if (declared_su_rule.has_value()) {
-            if (*declared_su_rule != "iucr_19" && *declared_su_rule != "iucr_99") {
-                throw IoError("project.edi _su_format.rule is '" + *declared_su_rule +
-                              "', expected iucr_19 or iucr_99: " + record_where);
-            }
-            project.su_rule = *declared_su_rule;
-        }
-        // A project saved before the view was the project's: its first structure's settings, once.
-        if (project.structure_view.get().empty() && !project.structures.empty()) {
-            project.structure_view = project.structures.front()->view.get();
-        }
-        restore("created", project.metadata.created);
-        restore("last_modified", project.metadata.last_modified);
-        restore("timestamp", project.metadata.timestamp);
-        // Semantic validity of what was restored: a name carrying a path separator reaches
-        // datablock paths on the next save (the binding setter and crysta's writer both refuse
-        // it), and a created/last_modified this grammar cannot read would break every later
-        // access far from its cause (the binding parses BOTH via star_datetime) — refuse here,
-        // at the boundary, instead. `_metadata.timestamp` is deliberately NOT validated: the
-        // binding exposes it as an opaque string, and upstream's own written records carry it
-        // as ISO-8601 (the committed cosio-d20-scan-3f corpus record) — STAR-validating it
-        // refused real saved data.
-        if (project_name_has_separator(project.metadata.name)) {
-            throw IoError("project.edi _metadata.name '" + project.metadata.name +
-                          "' contains a path separator: " + record_where);
-        }
-        {
-            // The accepted domain is the one the public boundary can MATERIALIZE, not merely
-            // the lexical shape — `31 Feb 2024 12:34:56` matches the shape, parses through
-            // std::get_time (which validates no calendar), and then blows up in the binding's
-            // datetime construction at first attribute access, far from the record. So after
-            // the shape, the fields are checked as a real calendar datetime: year >= 1 (Python
-            // datetime's floor), day within the month (leap Februaries included), clock fields
-            // in range.
-            static const std::regex star_timestamp(
-                R"((\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4}) (\d{2}):(\d{2}):(\d{2}))");
-            static const char* const kMonths[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                                                    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-            const auto validate_timestamp = [&record_where](const char* tag,
-                                                            const std::string& value) {
-                if (value.empty()) {
-                    return;
-                }
-                std::smatch parts;
-                if (!std::regex_match(value, parts, star_timestamp)) {
-                    throw IoError(std::string("project.edi ") + tag + " '" + value +
-                                  "' is not a STAR timestamp ('%d %b %Y %H:%M:%S'): " +
-                                  record_where);
-                }
-                const int day = std::stoi(parts[1]);
-                int month = 0;
-                while (parts[2] != kMonths[month]) {
-                    ++month;
-                }
-                const int year = std::stoi(parts[3]);
-                const int hour = std::stoi(parts[4]);
-                const int minute = std::stoi(parts[5]);
-                const int second = std::stoi(parts[6]);
-                const bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-                static const int kDays[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-                const int days_in_month = kDays[month] + (month == 1 && leap ? 1 : 0);
-                if (year < 1 || day < 1 || day > days_in_month || hour > 23 || minute > 59 ||
-                    second > 59) {
-                    throw IoError(std::string("project.edi ") + tag + " '" + value +
-                                  "' is not a materializable calendar datetime: " + record_where);
-                }
-            };
-            validate_timestamp("_metadata.created", project.metadata.created);
-            validate_timestamp("_metadata.last_modified", project.metadata.last_modified);
-        }
-    } else {
-        // , the packet-committed decision (2026-09-20): a record-less directory is VALID —
-        // every directory saved before the record writer landed is in this state, and refusing
-        // would make edi's own prior output unopenable. The substitution is no longer silent:
-        // exactly one diagnostic line, on stderr, because stdout stays the machine channel's
-        // versioned record (`--report machine`).
-        warn("no project.edi in '" + directory +
-             "' - loading with default metadata (name 'untitled_project')");
-    }
-
-    project.path = directory;
-    project.metadata.path = directory;
-    project.scan_data_root = data_root;
-    detail::group_legacy_isotropic(project, legacy_isotropic);
-    // A linked scan's declaration, then a declared template dataset checked by the scan's source (ADR-0130).
-    check_linked_scan_declaration(project);
-    if (!project.sequential_fit.template_file.empty()) {
-        // The app's open, a save's check of what it wrote and an edit of a project open without its folder take a
-        // folder that is not there; every other reader refuses it.
-        const bool open_without = prepared != nullptr && !missing_scan_folder(prepared->live).empty();
-        check_scan_template_file(project, project.sequential_fit.template_file, !whole || open_without);
-    }
-    // Each value outside its admissible range — a fit may leave one there — is loaded and named in one
-    // warning; the app marks it red. Its source is the file of the datablock that holds it.
+// Each value outside its admissible range — a fit may leave one there — is loaded and named in one
+// warning; the app marks it red. Its source is the file of the datablock that holds it.
+static void warn_values_outside_range(Project& project, const std::map<std::string, std::string>& structure_source,
+                                      const std::map<std::string, std::string>& experiment_source,
+                                      std::string& source, const WarningSink& warn) {
     for (const ParameterEntry& entry : parameter_entries(project)) {
         const ParameterSpec* spec = entry.parameter != nullptr ? entry.parameter->spec : nullptr;
         if (spec == nullptr) {
@@ -7411,6 +7387,130 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             warn(message.str());
         }
     }
+}
+
+// A structure whose magnetic operators form no table setting takes no Wyckoff letter; each one a
+// file supplies is said, as crysta says it (edi ADR-0078).
+static void warn_letters_not_taken(const Project& project, const std::map<std::string, std::string>& structure_source,
+                                   std::string& source, const WarningSink& warn) {
+    for (const auto& structure : project.structures) {
+        // A type IV structure's letters are crysta's, which warns only on a differing one.
+        if (letter_source(*structure) != LetterSource::None) {
+            continue;
+        }
+        const auto held = structure_source.find(datablock_key(structure->name, "structure"));
+        source = held != structure_source.end() ? held->second : std::string();
+        for (const auto& site : structure->atom_sites) {
+            const std::string& letter = site->wyckoff_letter.value();
+            if (!letter.empty() && letter != "." && letter != "?") {
+                warn("crysta.domain.wyckoff_letter_not_taken: site '" + site->id.value() + "': Wyckoff letter '" +
+                     letter + "' is not taken: the structure's symmetry comes from its magnetic operators, which "
+                     "form no table setting");
+            }
+        }
+    }
+}
+
+static Project load_project_folder(const std::string& directory, const WarningSink& on_warning,
+                                   ProjectLoadPolicy policy=ProjectLoadPolicy::Complete, bool assistant_result=false,
+                                   const std::string& data_root = {}, const PreparedTextEdit* prepared = nullptr) {
+    const bool whole=policy==ProjectLoadPolicy::Complete;
+    // ADR-0137: the folder is read under the project's lock, after any write a stopped writer left part way is
+    // settled; one that cannot be settled refuses the load.
+    // The lock comes before any look at the folder: a save swapping it leaves the path empty for a moment.
+    const std::shared_ptr<void> project_lock = lock_project(directory);
+    recover_project_writes(directory);
+    // A fit's publication a crash interrupted is settled before the results are read; one that cannot be settled
+    // refuses the load rather than reading half of it.
+    recover_scan_publication(directory);
+    // The project file being read, for a sourced sink (relative to the project; empty between files).
+    std::string source;
+    // One exit for the loader's warnings — the sourced sink while a file's text is applied, else the sink when given,
+    // else stderr as before.
+    const auto warn = [&on_warning, &source](const std::string& message) {
+        if (sourced_warnings != nullptr) {
+            (*sourced_warnings)(source, message);
+        } else if (on_warning) {
+            on_warning(message);
+        } else {
+            std::cerr << "Warning: " << message << "\n";
+        }
+    };
+    const WarningSink file_warning = [&warn](const std::string& message) { warn(message); };
+    const fs::path root(directory);
+    if (!fs::is_directory(root)) {
+        throw IoError("not a project directory: " + directory);
+    }
+    const auto relative_to_root = [&root](const std::string& path) {
+        return fs::path(path).lexically_relative(root).generic_string();
+    };
+    // Which file holds each datablock, for warnings raised after the files are read.
+    std::map<std::string, std::string> structure_source;
+    std::map<std::string, std::string> experiment_source;
+    // crysta's rule: each `.edi` and `.cif`, the suffix in any case, a `.cif` beside a `.edi` of its
+    // name reported and not read; any other file is passed over.
+    std::vector<std::string> hidden;
+    const std::vector<std::string> structure_files =
+        detail::project_structure_files((root / "structures").string(), &hidden);
+    const std::vector<std::string> experiment_files =
+        detail::project_structure_files((root / "experiments").string(), &hidden);
+    for (const std::string& path : hidden) {
+        source = relative_to_root(path);
+        warn(kCifReport + path + " not read: " + fs::path(path).stem().string() + ".edi in the same folder is read");
+    }
+    source.clear();
+    if (structure_files.empty() && whole) {
+        throw IoError("project has no structures/*.edi: " + directory);
+    }
+    Project project;
+    // The loader REPLACES the default-constructed placeholders wholesale — a seeded default
+    // surviving next to loaded banks would be a phantom nameless block.
+    project.structures.clear();
+    project.experiments.clear();
+    read_structure_files(project, root, structure_files, prepared, source, file_warning, structure_source);
+
+    detail::LegacyWidthTerms legacy_isotropic;  // ADR-0129
+    std::map<std::string, int> experiment_versions;
+    read_experiment_files(project, directory, root, experiment_files, policy, assistant_result, source, file_warning,
+                          legacy_isotropic, experiment_versions, experiment_source);
+
+    read_report_settings(project, root, assistant_result, source);
+
+    const fs::path analysis_file = root / "analysis" / "analysis.edi";
+    source = "analysis/analysis.edi";
+    // An older project's names of the experiments' size and strain terms, read as the first phase's copies.
+    const std::map<std::string, std::string> legacy_names = detail::legacy_isotropic_names(project, legacy_isotropic, false);
+    const std::map<std::string, std::string> legacy_ids = detail::legacy_isotropic_names(project, legacy_isotropic, true);
+    if (fs::is_regular_file(analysis_file)) {
+        read_analysis_file(project, analysis_file, assistant_result, legacy_names, legacy_ids, experiment_versions,
+                           file_warning);
+    }
+
+    // The completeness count: a successful return proves every experiment declared what it
+    // computes over — measured data (fit-ready; per-bank validity — non-empty, required columns,
+    // finite values, positive sigma — was enforced during parsing) or a declared calculation
+    // grid. A project with no experiments at all declares neither, so it refuses here for the
+    // same reason.
+    if (project.experiments.empty() && whole) {
+        throw IoError("project has no experiments/*.edi: " + directory);
+    }
+
+    source = "project.edi";
+    read_project_record(project, root, directory, file_warning);
+
+    project.path = directory;
+    project.metadata.path = directory;
+    project.scan_data_root = data_root;
+    detail::group_legacy_isotropic(project, legacy_isotropic);
+    // A linked scan's declaration, then a declared template dataset checked by the scan's source (ADR-0130).
+    check_linked_scan_declaration(project);
+    if (!project.sequential_fit.template_file.empty()) {
+        // The app's open, a save's check of what it wrote and an edit of a project open without its folder take a
+        // folder that is not there; every other reader refuses it.
+        const bool open_without = prepared != nullptr && !missing_scan_folder(prepared->live).empty();
+        check_scan_template_file(project, project.sequential_fit.template_file, !whole || open_without);
+    }
+    warn_values_outside_range(project, structure_source, experiment_source, source, file_warning);
     // The declared and symmetry relations, as crysta reads them: refused when they cannot hold,
     // every parameter marked, a dependent's free flag cleared with a warning (not for the bracket of a
     // dependent saved with its s.u.). No one file is their warnings' source.
@@ -7447,24 +7547,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     if (relations_hold) {
         restore_dependent_uncertainties(project);
     }
-    // A structure whose magnetic operators form no table setting takes no Wyckoff letter; each one a
-    // file supplies is said, as crysta says it (edi ADR-0078).
-    for (const auto& structure : project.structures) {
-        // A type IV structure's letters are crysta's, which warns only on a differing one.
-        if (letter_source(*structure) != LetterSource::None) {
-            continue;
-        }
-        const auto held = structure_source.find(datablock_key(structure->name, "structure"));
-        source = held != structure_source.end() ? held->second : std::string();
-        for (const auto& site : structure->atom_sites) {
-            const std::string& letter = site->wyckoff_letter.value();
-            if (!letter.empty() && letter != "." && letter != "?") {
-                warn("crysta.domain.wyckoff_letter_not_taken: site '" + site->id.value() + "': Wyckoff letter '" +
-                     letter + "' is not taken: the structure's symmetry comes from its magnetic operators, which "
-                     "form no table setting");
-            }
-        }
-    }
+    warn_letters_not_taken(project, structure_source, source, file_warning);
     // A free mark a fit could not honour (a descriptor, a value this fit's data cannot determine, one crysta cannot
     // differentiate) loads fixed, its value and s.u. kept, and is said (ADR-0053).
     // ADR-0116: a shared parameter counts as free; a name that cannot be shared is dropped. Settled first, so the
