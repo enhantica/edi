@@ -293,7 +293,9 @@ class SingleCrystalReflectionModel : public RowTableModel {
     void sortAscendingChanged();
 
    private:
+    struct Points;
     void publish();
+    void addMeasured(Points& points, const std::optional<double>& cutoff, bool table) const;
     void refresh(bool table = true);
 
     QList<Row> file_rows_;
