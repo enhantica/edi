@@ -1103,6 +1103,18 @@ void add_minimizer(ReportCategory& minimizer, const Project& project) {
     }
 }
 
+// The fit result of a scan: its template dataset's row, then the scan's counts.
+void add_scan_result(ReportCategory& result, const ScanTemplate& scan, const ScanResultIndex::Row& row) {
+    result.rows = {{"Dataset", scan.file, ""},
+                   {"Overall status", row.converged ? "Success" : "Failed", ""},
+                   {label("fit_result.iterations"), std::to_string(row.iterations), ""},
+                   {label("fit_result.reduced_chi_square"),
+                    formatted("fit_result.reduced_chi_square", row.reduced_chi_square), ""},
+                   {"Files fitted", std::to_string(scan.fitted) + "/" + std::to_string(scan.files), ""},
+                   {"Converged", std::to_string(scan.converged), ""},
+                   {"Failed", std::to_string(scan.fitted - scan.converged), ""}};
+}
+
 // The analysis categories: the software, the minimizer, the fitting mode and the fit result (the reference report's
 // subsections). A scan's fit result is its dataset's, with the scan's counts.
 std::vector<ReportCategory> analysis_of(const Project& project, const std::optional<ScanTemplate>& scan, bool fitted) {
@@ -1115,15 +1127,7 @@ std::vector<ReportCategory> analysis_of(const Project& project, const std::optio
     ReportCategory result = category("fit_result");
     const FitResultRecord& record = project.fit_result;
     if (scan && scan->row) {
-        const ScanResultIndex::Row& row = *scan->row;
-        result.rows = {{"Dataset", scan->file, ""},
-                       {"Overall status", row.converged ? "Success" : "Failed", ""},
-                       {label("fit_result.iterations"), std::to_string(row.iterations), ""},
-                       {label("fit_result.reduced_chi_square"),
-                        formatted("fit_result.reduced_chi_square", row.reduced_chi_square), ""},
-                       {"Files fitted", std::to_string(scan->fitted) + "/" + std::to_string(scan->files), ""},
-                       {"Converged", std::to_string(scan->converged), ""},
-                       {"Failed", std::to_string(scan->fitted - scan->converged), ""}};
+        add_scan_result(result, *scan, *scan->row);
     } else if (fitted) {
         result.rows = {{"Overall status", status_word(record), ""},
                        {label("fit_result.fitting_time"), duration_text(record.fitting_time),
