@@ -4676,6 +4676,25 @@ private slots:
             return context.value("datasets").toArray().at(0).toObject().value("background").toObject().value("fixed_anchors_omitted").toInt(-1);
         };
         QCOMPARE(omitted(read.at(0)), 3194);
+        // The groups the pages show, as the assistant is told them (ADR-0118).
+        const auto native = read.at(0).value("native_state").toObject();
+        QCOMPARE(native.value("calculations").toArray().size(), 1);
+        const auto groups = native.value("interface_groups").toArray();
+        QVERIFY2(!groups.isEmpty(), "The opened project shows a structure or an experiment");
+        for (const auto& value : groups) {
+            const auto group = value.toObject();
+            const auto page = group.value("page").toString();
+            const auto category = group.value("category_id").toString();
+            const auto tier = group.value("tier").toString();
+            QVERIFY2(page == "structure" || page == "experiment", qPrintable(page));
+            QVERIFY2(tier == "Basic" || tier == "Extras" || tier == "Info", qPrintable(tier));
+            QCOMPARE(group.value("member_id").toString(), native.value("selected_" + page + "_id").toString());
+            QVERIFY(group.value("admitted").isBool());
+            // The project has one experiment, so Extra shows no Phase ratios.
+            QVERIFY2(page != "experiment" || category != "linked_structure" || tier != "Extras", "Phase ratios on Extra");
+            // A powder pattern's reflections are on Info only.
+            if (page == "experiment" && category == "refln") QCOMPARE(tier, QString("Info"));
+        }
         bool sent = false;  // the first message's own context
         const auto turn = QJsonDocument::fromJson(fileText(storage.filePath("dense.turn")).toUtf8()).object();
         for (const auto& input : turn.value("input").toArray())
