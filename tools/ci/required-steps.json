@@ -2285,6 +2285,18 @@
   },
   {
    "workflow": "crysta-pin.yml",
+   "job": "crysta / compile · Linux",
+   "date": "2026-12-23",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
+   "job": "crysta / compile · Windows",
+   "date": "2026-12-23",
+   "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
+  },
+  {
+   "workflow": "crysta-pin.yml",
    "job": "crysta / Prepare Linux Python compiler cache",
    "date": "2026-12-22",
    "reason": "crysta is built and tested in its own public repository, and edi reads its releases (ADR-0148)"
