@@ -19,9 +19,15 @@ from pathlib import Path
 from tests.fixtures.surface_roughness.specimens import FIXTURE, write_fit
 
 root, case, route, alternate = sys.argv[1:]
-reference = json.loads((FIXTURE / 'fit_reference.json').read_text())[case]
-write_fit(Path(root), case, reference, route=route, alternate=alternate == 'True')
-print(json.dumps(reference))
+if case == 'signed':
+    from tests.fixtures.surface_roughness.specimens import write_negative_project
+
+    write_negative_project(Path(root), route=route)
+    print('{}')
+else:
+    reference = json.loads((FIXTURE / 'fit_reference.json').read_text())[case]
+    write_fit(Path(root), case, reference, route=route, alternate=alternate == 'True')
+    print(json.dumps(reference))
 """
 
 
@@ -50,6 +56,7 @@ FIT_SPECIMENS = {
     'switch-suortti': ('suortti', 'single', False),
     'switch-smooth_free': ('smooth_free', 'single', False),
     'smooth': ('smooth', 'single', False),
+    'signed': ('signed', 'single', False),
 }
 
 

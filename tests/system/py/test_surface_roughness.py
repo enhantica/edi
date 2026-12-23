@@ -1,5 +1,6 @@
 """The edi fit and file boundaries preserve experiment-owned roughness."""
 
+import math
 import re
 import subprocess
 import sys
@@ -137,6 +138,57 @@ def test_background_calculates_without_a_contributing_phase(tmp_path, contributi
         loaded.analysis.calculate()
 
 
+def check_signed_warning(output):
+    (line,) = [
+        line for line in output.splitlines() if 'crysta.domain.surface_roughness_negative' in line
+    ]
+    assert "experiment 'bank'" in line, 'The signed-factor warning identifies the experiment'
+    assert re.search(r'pitschke_a\s*=\s*0\.5\b', line), (
+        'The fitted strength is present in the signed-factor warning'
+    )
+    assert re.search(r'pitschke_b\s*=\s*0\b', line), (
+        'The held thickness is present in the signed-factor warning'
+    )
+    angle = re.search(r'2theta\s+([0-9.]+)', line)
+    assert angle, 'The warning gives the lowest inverted Bragg angle'
+    assert float(angle[1]) == pytest.approx(math.degrees(2 * math.asin(0.49)), abs=0.01), (
+        'The warning gives the independently calculated cubic angle'
+    )
+
+
+def check_signed_python(root, saved, capfd):
+    specimen(root, 'signed')
+    loaded = edi.Project.load(root)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        result = loaded.fit()
+    assert not result.success, 'A fit with an inverted reflection is unsuccessful'
+    assert result.status == edi.FitStatus.NOT_PHYSICAL, (
+        'The Edi Python result distinguishes a terminal physical failure'
+    )
+    assert result.stopping_rule == 'negative_surface_roughness', (
+        'The result names the reason for the terminal physical failure'
+    )
+    check_signed_warning(observed_messages(capfd, caught))
+    loaded.save_as(saved)
+    reopened = edi.Project.load(saved)
+    capfd.readouterr()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        reopened.analysis.calculate()
+    check_signed_warning(observed_messages(capfd, caught))
+    bank = reopened.experiments['bank']
+    signed = np.asarray(bank.data.intensity_calc).copy()
+    baseline = bank.background[0].intensity.value
+    bank.surface_roughness_type = 'none'
+    reopened.analysis.calculate()
+    plain = np.asarray(bank.data.intensity_calc)
+    assert np.max(plain) > baseline, 'The reopened phase really paints the reference line'
+    np.testing.assert_allclose(
+        signed, baseline - (2 / 49) * (plain - baseline), atol=2e-10, rtol=2e-10
+    )
+
+
 def test_python_reports_fit_completion_and_reopen(tmp_path, capfd):
     root = tmp_path / 'smooth'
     reference = specimen(root, 'smooth')
@@ -173,15 +225,16 @@ def test_python_reports_fit_completion_and_reopen(tmp_path, capfd):
     )
     (line,) = relevant(observed_messages(capfd, caught))
     check_notice(line, coefficient(reopened).value, reopened=True)
+    check_signed_python(tmp_path / 'signed', tmp_path / 'signed-saved', capfd)
 
 
 def test_cli_reports_fit_completion_and_reopen(tmp_path):
     root = tmp_path / 'smooth'
     reference = specimen(root, 'smooth')
 
-    def command(operation, *flags):
+    def command(operation, *flags, project=root):
         result = subprocess.run(
-            [sys.executable, '-m', 'edi', operation, str(root), *flags],
+            [sys.executable, '-m', 'edi', operation, str(project), *flags],
             text=True,
             capture_output=True,
             check=False,
@@ -202,3 +255,17 @@ def test_cli_reports_fit_completion_and_reopen(tmp_path):
     reopened = command('calc', '--dry')
     (line,) = relevant(reopened.stderr)
     check_notice(line, value, reopened=True)
+
+    signed = tmp_path / 'signed'
+    specimen(signed, 'signed')
+    fit = command('fit', '--report', 'machine', '--verbosity', 'full', project=signed)
+    assert 'status=not_physical' in fit.stdout, (
+        'The Edi CLI reports the physical failure without dropping the fit record'
+    )
+    assert 'converged=false' in fit.stdout, 'The signed CLI fit does not declare convergence'
+    assert 'stopping_rule=negative_surface_roughness' in fit.stdout, (
+        'The Edi CLI gives the dedicated signed fit reason'
+    )
+    check_signed_warning(fit.stderr)
+    reopened = command('calc', '--dry', project=signed)
+    check_signed_warning(reopened.stderr)
