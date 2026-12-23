@@ -193,6 +193,20 @@ struct FitJob::State {
     work::Ticket ticket = 0;  // the running fit's job, or 0
     // The job a Stop was asked for. The worker forgets a job when its work ends, before its delivery runs here.
     work::Ticket stopped = 0;
+    work::Delivery parked;  // a sequence's result kept back while hooks.sequence_waits says so
+    // A Stop wins up to the delivery, also while the fit's result was being calculated.
+    bool stopped_here(const work::CancelToken& token) const {
+        return token.cancelled() || (ticket != 0 && stopped == ticket);
+    }
+    // Owner thread: a sequence's result, handed over now or kept until deliver_held.
+    static void deliver(const std::shared_ptr<State>& self, const work::CancelToken& token, const work::Delivery& result) {
+        if (!self->open) return;
+        if (!self->stopped_here(token) && self->hooks.sequence_waits && self->hooks.sequence_waits()) {
+            self->parked = [self, token, result] { deliver(self, token, result); };
+            return;
+        }
+        result();
+    }
     // A sequence run one stage at a time (begin_sequence): its snapshot, the run on it and what finishing compares.
     struct Steps {
         std::shared_ptr<WorkSnapshot> snapshot;
@@ -388,8 +402,7 @@ struct FitJob::State {
     // ended and its last pattern was being calculated: nothing it fitted is adopted.
     static void finish_sequence_unless_stopped(const std::shared_ptr<State>& self, const work::CancelToken& token,
                                                Outcome& outcome) {
-        const bool stopped_here = token.cancelled() || (self->ticket != 0 && self->stopped == self->ticket);
-        if (stopped_here && outcome.sequence && !outcome.sequence->project_restored) {
+        if (self->stopped_here(token) && outcome.sequence && !outcome.sequence->project_restored) {
             auto stopped = std::make_shared<FitSequenceReport>(*outcome.sequence);
             cancel_fit_sequence_report(*stopped);
             outcome.sequence = std::move(stopped);
@@ -443,6 +456,7 @@ FitJob::FitJob(Project& live, work::Worker& worker, Hooks hooks, Seams seams, Ca
 
 FitJob::~FitJob() {
     state_->open = false;
+    state_->parked = {};
     State::drop_preview(state_);
     if (state_->ticket != 0) {
         state_->worker.cancel(state_->ticket);
@@ -920,11 +934,9 @@ bool FitJob::start_sequence_fit(std::function<void(const std::vector<FitSequence
                 }
                 self->end_work();
             }
-            return [self, outcomes, ended, run = steps.run, calculated, rejected, intermediate, pattern, name, token, failure] {
-                if (!self->open) return;
-                // A Stop wins up to this delivery, also while the fit's result was being calculated: its stage
-                // ends stopped, none of it is shown and the sequence does not go on.
-                const bool stopped = token.cancelled() || (self->ticket != 0 && self->stopped == self->ticket);
+            const work::Delivery result = [self, outcomes, ended, run = steps.run, calculated, rejected, intermediate, pattern, name, token, failure] {
+                // A stopped stage ends stopped: none of it is shown and the sequence does not go on.
+                const bool stopped = self->stopped_here(token);
                 self->ticket = 0;
                 if (stopped) {
                     FitSequenceStageOutcome last;
@@ -944,6 +956,7 @@ bool FitJob::start_sequence_fit(std::function<void(const std::vector<FitSequence
                 }
                 if (ended) ended(*outcomes);
             };
+            return [self, token, result] { State::deliver(self, token, result); };
         });
     return true;
 }
@@ -998,7 +1011,8 @@ bool FitJob::finish_sequence(std::function<void(const FitSequenceStageOutcome&)>
                 outcome->sequence->project_restored = true;
             }
             self->end_work();
-            return [self, outcome, token] { State::finish_sequence_unless_stopped(self, token, *outcome); };
+            const work::Delivery result = [self, outcome, token] { State::finish_sequence_unless_stopped(self, token, *outcome); };
+            return [self, token, result] { State::deliver(self, token, result); };
         });
     return true;
 }
@@ -1408,6 +1422,10 @@ bool FitJob::sequence_finished() const noexcept {
 
 bool FitJob::sequence_cancelled() const noexcept {
     return state_->steps && (state_->steps->stopped || state_->steps->run->report().status == "cancelled");
+}
+
+void FitJob::deliver_held() {
+    if (const auto result = std::exchange(state_->parked, {})) result();
 }
 
 void FitJob::cancel() {

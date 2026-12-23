@@ -611,6 +611,11 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
     hooks.sequence_counted = [this](const edi::FitSequenceCounts& counts) {
         if (!owner_.retired_ && running_) owner_.parameters()->setFitCounts(std::make_pair(counts.free, counts.fixed));
     };
+    hooks.sequence_waits = [this] {
+        if (!staged_waits_ || !staged_waits_()) return false;
+        QTimer::singleShot(100, this, [this] { if (job_) job_->deliver_held(); });
+        return true;
+    };
     preview_worker_ = std::make_unique<edi::work::Worker>([this](edi::work::Delivery delivery) {
         QMetaObject::invokeMethod(this, std::move(delivery), Qt::QueuedConnection);
     });

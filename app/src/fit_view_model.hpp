@@ -262,6 +262,8 @@ class FitViewModel : public QObject {
     std::optional<edi::FitSequenceInputs> stagedInputs() const { return job_ ? job_->sequence_inputs() : std::nullopt; }
     const edi::Project* stagedAccepted() const { return job_ ? job_->sequence_accepted() : nullptr; }
     const std::set<std::string>* stagedFree() const { return job_ ? job_->sequence_free() : nullptr; }
+    // Asked before a staged fit's result, or the sequence's, is taken: while true it is kept and asked for again.
+    void holdStagedResults(std::function<bool()> waits) { staged_waits_ = std::move(waits); }
     bool offerStagedUndo();
     bool showStagedBackground();
     bool showStagedInputs();
@@ -594,6 +596,7 @@ class FitViewModel : public QObject {
     std::shared_ptr<const edi::Project> accepted_fit_;
     UndoTarget starting_, undo_target_;
     std::function<void(const std::vector<edi::FitSequenceStageOutcome>&)> staged_fit_ended_;
+    std::function<bool()> staged_waits_;
     bool staged_finishing_ = false;  // the next start of an open staged sequence finishes it
     bool staged_rows_ = false;       // the open staged sequence added background rows to the project
     bool staged_quiet_ = false;      // the assistant starts a stage without a press: its trial's own start
