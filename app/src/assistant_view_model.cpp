@@ -434,6 +434,19 @@ static QJsonObject selected_skill_source(const QUrl& url) {
     for(const auto& text:{id,label,path,canonical,identity})if(!codex_encoded_size(text,L::context_bytes,encoded))throw std::length_error("Skill source metadata exceeds capacity");
     return {{"id",id},{"label",label},{"path",path},{"canonical",canonical},{"identity",identity},{"enabled",true},{"builtin",false},{"status",QString()}};
 }
+// Refuses a file that changes while it is read. `payload` is the size of the files captured so far.
+static QByteArray read_skill_file(int parent,const QByteArray& raw,const struct stat& info,quint64 payload) {
+    using L=edi::assistant::Limits;
+                        if(info.st_size<0 || static_cast<quint64>(info.st_size)>L::context_bytes-payload)throw std::length_error("Skill file exceeds capacity");
+
+                        const int descriptor=::openat(parent,raw.constData(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);if(descriptor<0)throw std::runtime_error("Skill file changed");
+                        QFile file;if(!file.open(descriptor,QIODevice::ReadOnly,QFileDevice::AutoCloseHandle)){::close(descriptor);throw std::runtime_error("Skill file cannot be read");}
+                        struct stat opened{};if(::fstat(descriptor,&opened)||!S_ISREG(opened.st_mode)||opened.st_dev!=info.st_dev||opened.st_ino!=info.st_ino||opened.st_size!=info.st_size)throw std::runtime_error("Skill file changed");
+                        auto bytes=file.read(info.st_size+1);struct stat after{};
+                        struct stat named{};
+                        if(bytes.size()!=info.st_size || ::fstat(descriptor,&after) || ::fstatat(parent,raw.constData(),&named,AT_SYMLINK_NOFOLLOW) || !same_skill_stat(opened,after) || !same_skill_stat(after,named))throw std::runtime_error("Skill file changed during capture");
+    return bytes;
+}
 #endif
 // Puts the declarations in order and sums all files into the fingerprint.
 static void seal_skill_inventory(const std::shared_ptr<AssistantSkillInventory>& result) {
@@ -618,14 +631,7 @@ static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJso
                     else if(S_ISREG(info.st_mode)) {
                         if(prefix.isEmpty()) {errno=0;continue;} // Collection-level README/index is not an instruction package.
 
-                        if(info.st_size<0 || static_cast<quint64>(info.st_size)>L::context_bytes-payload)throw std::length_error("Skill file exceeds capacity");
-
-                        const int descriptor=::openat(parent,raw.constData(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);if(descriptor<0)throw std::runtime_error("Skill file changed");
-                        QFile file;if(!file.open(descriptor,QIODevice::ReadOnly,QFileDevice::AutoCloseHandle)){::close(descriptor);throw std::runtime_error("Skill file cannot be read");}
-                        struct stat opened{};if(::fstat(descriptor,&opened)||!S_ISREG(opened.st_mode)||opened.st_dev!=info.st_dev||opened.st_ino!=info.st_ino||opened.st_size!=info.st_size)throw std::runtime_error("Skill file changed");
-                        auto bytes=file.read(info.st_size+1);struct stat after{};
-                        struct stat named{};
-                        if(bytes.size()!=info.st_size || ::fstat(descriptor,&after) || ::fstatat(parent,raw.constData(),&named,AT_SYMLINK_NOFOLLOW) || !same_skill_stat(opened,after) || !same_skill_stat(after,named))throw std::runtime_error("Skill file changed during capture");
+                        auto bytes=read_skill_file(parent,raw,info,payload);
                         addFile(relative,std::move(bytes));declaration(relative,result->files.last().bytes);
                     } else throw std::runtime_error("Skill packages contain only regular files and directories");
                     errno=0;
