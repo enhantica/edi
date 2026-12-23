@@ -16949,6 +16949,35 @@ struct AssistantViewModel::State {
         }
         return row;
     }
+    void generic_item_validate(const Object& item, const Object& old, const QString& id, const QString& type, bool completed, std::shared_ptr<NativeRecord>& record) {
+        if (type == "agentMessage" && !item.value("text").isString()) throw std::runtime_error("Agent text item is invalid");
+        if (type == "commandExecution") {
+            if (!item.value("command").isString() || !item.value("cwd").isString() || !item.value("commandActions").isArray() ||
+                !item.value("status").isString()) throw std::runtime_error("Agent command item is invalid");
+            if (!old.isEmpty() && (old.value("command") != item.value("command") || old.value("cwd") != item.value("cwd"))) throw std::runtime_error("Agent command identity changed");
+        }
+        if (type == "dynamicToolCall") {
+            if (!item.value("tool").isString() || !item.value("arguments").isObject() ||
+                (!item.value("namespace").isUndefined() && !item.value("namespace").isNull() && !item.value("namespace").isString()))
+                throw std::runtime_error("Agent dynamic tool identity is invalid");
+            const auto boundRecord = native_records.value(native_key(generic_thread, generic_turn, id));
+            record = boundRecord;
+            const auto identity = boundRecord ? boundRecord->original : old;
+            if (!identity.isEmpty() && (identity.value("tool") != item.value("tool") ||
+                identity.value("namespace") != item.value("namespace") || identity.value("arguments") != item.value("arguments")))
+                throw std::runtime_error("Agent dynamic tool identity changed");
+        }
+        if (type == "webSearch") {
+            if (!item.value("action").isUndefined() && !item.value("action").isNull() && !item.value("action").isObject())
+                throw std::runtime_error("Agent public research action is invalid");
+        }
+        if (type == "fileChange" && (!item.value("changes").isArray() || !item.value("status").isString())) throw std::runtime_error("Agent file item is invalid");
+        if (generic_status_item(type)) {
+            if (!item.value("status").isString() || (item.value("status") != "inProgress" && !generic_final_status(type, item.value("status"))))
+                throw std::runtime_error("Agent tool status is invalid");
+            if (completed && !generic_final_status(type, item.value("status"))) throw std::runtime_error("Agent tool final item is not settled");
+        }
+    }
     bool generic_item(const Object& item, bool completed, bool snapshot, EventFailure& diagnostic) {
         const auto publication = file_projection();
         const char*& stage = diagnostic.stage;
@@ -16979,33 +17008,7 @@ struct AssistantViewModel::State {
                 if (old == item) return false;
                 throw std::runtime_error("A repeated agent item declaration changed");
             }
-            if (type == "agentMessage" && !item.value("text").isString()) throw std::runtime_error("Agent text item is invalid");
-            if (type == "commandExecution") {
-                if (!item.value("command").isString() || !item.value("cwd").isString() || !item.value("commandActions").isArray() ||
-                    !item.value("status").isString()) throw std::runtime_error("Agent command item is invalid");
-                if (!old.isEmpty() && (old.value("command") != item.value("command") || old.value("cwd") != item.value("cwd"))) throw std::runtime_error("Agent command identity changed");
-            }
-            if (type == "dynamicToolCall") {
-                if (!item.value("tool").isString() || !item.value("arguments").isObject() ||
-                    (!item.value("namespace").isUndefined() && !item.value("namespace").isNull() && !item.value("namespace").isString()))
-                    throw std::runtime_error("Agent dynamic tool identity is invalid");
-                const auto boundRecord = native_records.value(native_key(generic_thread, generic_turn, id));
-                record = boundRecord;
-                const auto identity = boundRecord ? boundRecord->original : old;
-                if (!identity.isEmpty() && (identity.value("tool") != item.value("tool") ||
-                    identity.value("namespace") != item.value("namespace") || identity.value("arguments") != item.value("arguments")))
-                    throw std::runtime_error("Agent dynamic tool identity changed");
-            }
-            if (type == "webSearch") {
-                if (!item.value("action").isUndefined() && !item.value("action").isNull() && !item.value("action").isObject())
-                    throw std::runtime_error("Agent public research action is invalid");
-            }
-            if (type == "fileChange" && (!item.value("changes").isArray() || !item.value("status").isString())) throw std::runtime_error("Agent file item is invalid");
-            if (generic_status_item(type)) {
-                if (!item.value("status").isString() || (item.value("status") != "inProgress" && !generic_final_status(type, item.value("status"))))
-                    throw std::runtime_error("Agent tool status is invalid");
-                if (completed && !generic_final_status(type, item.value("status"))) throw std::runtime_error("Agent tool final item is not settled");
-            }
+            generic_item_validate(item, old, id, type, completed, record);
             stage = "ITEM_SIZE";
             const auto oldBytes = old.isEmpty() ? 0 : generic_measured_size(old);
             const auto bytes = generic_measured_size(item);
