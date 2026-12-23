@@ -97,6 +97,30 @@ inline void append_constraints(const std::vector<NativeConstraintInput>& constra
     }
 }
 
+// The whole batch is validated at once. A refusal from crysta keeps its reason; it names a row only when
+// crysta's diagnostic is about that row's constraint or alias, else the batch.
+inline std::pair<std::string, std::string> refused_row(const std::string& reason, const std::vector<NativeAliasInput>& aliases,
+                                                       const std::vector<NativeConstraintInput>& constraints) {
+    // crysta writes a diagnostic as "<kind> '<id>': <problem>"; the first such subject is the row it is about.
+    static const std::regex pattern("(constraint|alias) '([^']*)':");
+    std::smatch found;
+    const bool named = std::regex_search(reason, found, pattern);
+    const auto subject = [&](const std::string& kind) -> std::optional<std::string> {
+        if (named && found[1].str() == kind) return found[2].str();
+        return std::nullopt;
+    };
+    if (const auto id = subject("constraint"))
+        for (std::size_t i = 0; i < constraints.size(); ++i)
+            if (constraints[i].id == *id)
+                return {relation_field("constraints", i, "expression"), "Write one dependent alias = an expression of other aliases, as in co2_biso = co1_biso."};
+    if (const auto id = subject("alias"))
+        for (std::size_t i = 0; i < aliases.size(); ++i)
+            if (aliases[i].id == *id)
+                return {relation_field("aliases", i, "id"), "Use a short id of letters, digits and _, such as co1_biso."};
+    return {constraints.empty() ? "aliases" : "constraints",
+            "Check each row against list_parameters and the project's relations; a parameter a constraint already sets takes no second one."};
+}
+
 inline Edit prepare_relation_append(Project& project, const std::vector<NativeAliasInput>& aliases,
                                      const std::vector<NativeConstraintInput>& constraints) {
     check_relation_texts(aliases, constraints);
@@ -119,28 +143,6 @@ inline Edit prepare_relation_append(Project& project, const std::vector<NativeAl
     }
     append_aliases(aliases, names, paths, alias_ids, declaration);
     append_constraints(constraints, constraint_ids, declaration);
-    // The whole batch is validated at once. A refusal from crysta keeps its reason; it names a row only when
-    // crysta's diagnostic is about that row's constraint or alias, else the batch.
-    const auto refused_row = [&](const std::string& reason) -> std::pair<std::string, std::string> {
-        // crysta writes a diagnostic as "<kind> '<id>': <problem>"; the first such subject is the row it is about.
-        static const std::regex pattern("(constraint|alias) '([^']*)':");
-        std::smatch found;
-        const bool named = std::regex_search(reason, found, pattern);
-        const auto subject = [&](const std::string& kind) -> std::optional<std::string> {
-            if (named && found[1].str() == kind) return found[2].str();
-            return std::nullopt;
-        };
-        if (const auto id = subject("constraint"))
-            for (std::size_t i = 0; i < constraints.size(); ++i)
-                if (constraints[i].id == *id)
-                    return {relation_field("constraints", i, "expression"), "Write one dependent alias = an expression of other aliases, as in co2_biso = co1_biso."};
-        if (const auto id = subject("alias"))
-            for (std::size_t i = 0; i < aliases.size(); ++i)
-                if (aliases[i].id == *id)
-                    return {relation_field("aliases", i, "id"), "Use a short id of letters, digits and _, such as co1_biso."};
-        return {constraints.empty() ? "aliases" : "constraints",
-                "Check each row against list_parameters and the project's relations; a parameter a constraint already sets takes no second one."};
-    };
     Project validated = project;
     try {
         Edit::restore_relations(validated, declaration)();
@@ -158,7 +160,7 @@ inline Edit prepare_relation_append(Project& project, const std::vector<NativeAl
     } catch (const Refusal&) {
         throw;
     } catch (const std::exception& error) {
-        const auto [field, accepted] = refused_row(error.what());
+        const auto [field, accepted] = refused_row(error.what(), aliases, constraints);
         refuse_relation(field, "refused: " + clipped(error.what(), 160), accepted);
     }
     // Parameter-state list is intentionally empty. The actual editor's completion
