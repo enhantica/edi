@@ -12158,6 +12158,16 @@ QJSValue createGeneration(const PanelUsageFrame& f) { return projectInvoke(f, "S
 bool createCurrent(const PanelUsageFrame& f, const QJSValue& life, const QJSValue& generation) {
     return createAlive(f, life) && generation.isNumber() && createGeneration(f).strictlyEquals(generation);
 }
+// The Create project form has closed: what it was opened for is dropped, so that the button opens it again.
+QJSValue forgetClosedCreateForm(const PanelUsageFrame& f, const std::function<QJSValue(uint)>& saved) {
+    const auto life = saved(0), original = saved(1), generation = saved(2);
+    if (!createCurrent(f, life, generation) || !createGroupField(f, "createIntent").strictlyEquals(original) || panelUsageTruth(assistantContextField(f, "createDialog", "visible"))) return {};
+    if (!original.isNull() && !panelUsageRead(f, original, "assistant").isNull() && createGroupField(f, "assistantCreate").strictlyEquals(panelUsageRead(f, original, "assistant"))) createGroupWrite(f, "assistantCreate", consentNull());
+    if (!createCurrent(f, life, generation) || !createGroupField(f, "createIntent").strictlyEquals(original) || panelUsageTruth(assistantContextField(f, "createDialog", "visible"))) return {};
+    createGroupWrite(f, "createIntent", consentNull());
+    if (!createCurrent(f, life, generation) || !createGroupField(f, "createIntent").isNull() || panelUsageTruth(assistantContextField(f, "createDialog", "visible"))) return {};
+    assistantMemberWrite(f, panelUsageRead(f, panelUsageContextRead(f, "EaGlobals"), "Vars"), "showProjectDescriptionDialog", QJSValue(false)); return {};
+}
 QJSValue lifecycleCallback(const PanelUsageFrame& f, uint op,
     const std::function<QJSValue(uint)>& saved, const std::function<QJSValue(uint)>& a) {
     if (op == 380) { projectInvoke(f, "Preferences", "apply"); projectInvoke(f, "RecentProjects", "refresh"); return projectInvoke(f, "whatsNewDialog", "showIfUpdated"); }
@@ -12177,15 +12187,7 @@ QJSValue lifecycleCallback(const PanelUsageFrame& f, uint op,
     if (op == 385) {
         if (!saved(0).isNull()) { const auto assistant = assistantContextField(f, "Session", "assistant"); return panelUsageDeferredMemberCall(f, assistant, "nativeProjectCreateReady", [&] { return QJSValueList{panelUsageRead(f, saved(0), "id"), QJSValue(false)}; }); } return {};
     }
-    if (op == 386) {
-        const auto life = saved(0), original = saved(1), generation = saved(2);
-        if (!createCurrent(f, life, generation) || !createGroupField(f, "createIntent").strictlyEquals(original) || panelUsageTruth(assistantContextField(f, "createDialog", "visible"))) return {};
-        if (!original.isNull() && !panelUsageRead(f, original, "assistant").isNull() && createGroupField(f, "assistantCreate").strictlyEquals(panelUsageRead(f, original, "assistant"))) createGroupWrite(f, "assistantCreate", consentNull());
-        if (!createCurrent(f, life, generation) || !createGroupField(f, "createIntent").strictlyEquals(original) || panelUsageTruth(assistantContextField(f, "createDialog", "visible"))) return {};
-        createGroupWrite(f, "createIntent", consentNull());
-        if (!createCurrent(f, life, generation) || !createGroupField(f, "createIntent").isNull() || panelUsageTruth(assistantContextField(f, "createDialog", "visible"))) return {};
-        assistantMemberWrite(f, panelUsageRead(f, panelUsageContextRead(f, "EaGlobals"), "Vars"), "showProjectDescriptionDialog", QJSValue(false)); return {};
-    }
+    if (op == 386) return forgetClosedCreateForm(f, saved);
     if (op == 387) {
         const auto life = saved(0), original = saved(1);
         if (!createCurrent(f, life, saved(9)) || !createGroupField(f, "createOperation").strictlyEquals(original) || !createSameProject(f, original) || (!panelUsageRead(f, original, "assistant").isNull() && panelUsageTruth(panelUsageRead(f, panelUsageRead(f, original, "assistant"), "cancelled")))) return {};
