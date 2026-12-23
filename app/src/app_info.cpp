@@ -7395,6 +7395,134 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
         tighten_numbers(widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors, fillerIndex);
     return asArray(widths);
 }
+namespace {
+// A row's style key: what styles it, then the identity of each of its cells.
+QString tableRowStyleKey(const QString& base, const QQuickItem* holder) {
+    QString key = base;
+    for (const auto* cell : holder->childItems()) key += QString::number(quintptr(cell), 16) + QLatin1Char(',');
+    return key;
+}
+// Whether a view row needs no styling pass: no item, the header, no cells, or its style key unchanged.
+bool tableViewRowSkipped(QObject* rowObject, const QObject* headerObject, const QString& base) {
+    if (rowObject == nullptr || rowObject == headerObject) return true;
+    const auto rowCells = tableNativeCells(rowObject);
+    if (rowCells.isEmpty()) return true;
+    if (auto* rowHolder = rowCells.constFirst()->parentItem())
+        return rowHolder->property("ediTableStyle").toString() == tableRowStyleKey(base, rowHolder);
+    return false;
+}
+// Styles and measures one fresh row; false stops the pass, and `complete` is false when the table went away meanwhile.
+bool tableMeasureFreshRow(const PanelUsageFrame& f, const QJSValue& life, const QJSValue& parent, const QStringList& freshKinds,
+                          const TableFreshInputs& freshInputs, std::vector<double>& freshWidths, bool& complete) {
+    // A row made only to be measured is styled and measured directly on its cells.
+    auto* row = qobject_cast<QQuickItem*>(parent.toQObject());
+    if (row == nullptr) return panelUsageReady(f);
+    const auto rowCells = row->childItems();
+    for (qsizetype index = 0; index < rowCells.size() && static_cast<std::size_t>(index) < freshWidths.size(); ++index) {
+        auto* cell = rowCells[index];
+        const QString kind = index > 0 && index < freshKinds.size() && !freshKinds[index].isEmpty()
+            && !tableFreshHas(cell, "keepsAlignment") ? freshKinds[index] : QString();
+        if (!kind.isEmpty()) tableFreshAlign(cell, kind);
+        double left = 0, naturalRight = 0;
+        const bool padded = tableFreshPad(cell, static_cast<int>(index), kind, freshInputs, left, naturalRight);
+        const double measured = tableFreshMeasure(f.data(), cell, kind, padded, left, freshInputs);
+        const double filler = padded ? tableFreshNumber(cell, "rightPadding") - naturalRight : 0;
+        auto& width = freshWidths[static_cast<std::size_t>(index)];
+        width = std::max(width, std::ceil(measured - filler));
+    }
+    if (!editorLife(f, life)) { complete = false; return false; }
+    return panelUsageReady(f);
+}
+// Styles one row the view made and keeps its style key; false stops the pass, and `complete` is false when the table
+// or the row changed meanwhile.
+bool tableStyleViewRow(const PanelUsageFrame& f, const QJSValue& life, QQuickItem* holder, const QString& styleKey, const QJSValue& widths,
+                       const QStringList& freshKinds, const TableFreshInputs& freshInputs, const QJSValue& viewKinds,
+                       const QJSValue& viewPaddings, const QJSValue& viewChecks, const QJSValue& viewTable, bool& complete) {
+    if (holder == nullptr) return panelUsageReady(f);
+    QList<QPointer<QQuickItem>> owned;
+    for (auto* cell : holder->childItems()) owned.append(cell);
+    const auto stillOwned = [&](qsizetype index) {
+        const auto current = holder->childItems();
+        return current.size() == owned.size() && owned[index] && current[index] == owned[index].data();
+    };
+    const qsizetype columnCount = panelUsageRead(f, widths, "length").toInt();
+    for (qsizetype index = 0; index < owned.size() && index < columnCount && panelUsageReady(f); ++index) {
+        if (!stillOwned(index)) { complete = false; return false; }
+        QQuickItem* cell = owned[index].data();
+        const bool keeps = tableFreshHas(cell, "keepsAlignment");
+        const QString given = index > 0 && index < freshKinds.size() && !freshKinds[index].isEmpty() && !keeps ? freshKinds[index] : QString();
+        const auto cellValue = f->newQObject(cell);
+        // alignCell: a cell keeps its kind's alignment.
+        QJSValue mapped = panelUsageMemberCall(f, viewKinds, "get", {cellValue});
+        if (!given.isEmpty() && !keeps && !(mapped.isString() && mapped.toString() == given)) {
+            panelUsageMemberCall(f, viewKinds, "set", {cellValue, QJSValue(given)});
+            mapped = QJSValue(given);
+            tableFreshAlign(cell, given);
+        }
+        if (!panelUsageReady(f) || !stillOwned(index)) { complete = false; return false; }
+        // padForFiller for a view cell: its own paddings kept in the map once, then the column's padding.
+        if (!tableFreshHas(cell, "rightPadding") || keeps) continue;
+        QJSValue base = panelUsageMemberCall(f, viewPaddings, "get", {cellValue});
+        if (!base.isObject()) {
+            base = f->newObject();
+            base.setProperty(QStringLiteral("left"), tableFreshNumber(cell, "leftPadding"));
+            base.setProperty(QStringLiteral("right"), tableFreshNumber(cell, "rightPadding"));
+            base.setProperty(QStringLiteral("styled"), QString());
+            panelUsageMemberCall(f, viewPaddings, "set", {cellValue, base});
+        }
+        const QString kind = mapped.isString() ? mapped.toString() : QString();
+        const bool rightAligned = kind == QLatin1String("number") || kind == QLatin1String("check");
+        double right = base.property(QStringLiteral("right")).toNumber();
+        const bool margined = rightAligned || kind == QLatin1String("text");
+        if (margined) right = std::max(right, freshInputs.margin);
+        const double naturalRight = right;
+        if (index == freshInputs.fillerIndex && kind != QLatin1String("text")) right += freshInputs.fillerWidth;
+        const QString style = kind + QLatin1Char(':') + QJSValue(right).toString();
+        if (kind != QLatin1String("check") && base.property(QStringLiteral("styled")).toString() == style) continue;
+        base.setProperty(QStringLiteral("styled"), style);
+        base.setProperty(QStringLiteral("naturalRight"), naturalRight);
+        cell->setProperty("rightPadding", right);
+        if (!stillOwned(index)) { complete = false; return false; }
+        const double left = base.property(QStringLiteral("left")).toNumber();
+        auto* indicator = kind == QLatin1String("check") ? cell->property("indicator").value<QQuickItem*>() : nullptr;
+        if (indicator != nullptr) {
+            // Set, not bound: the box's implicit width follows its padding, and its column's width its implicit one.
+            cell->setProperty("leftPadding", std::max(left, cell->width() - tableFreshNumber(cell, "rightPadding") - indicator->width()));
+            if (!panelUsageTruth(panelUsageMemberCall(f, viewChecks, "has", {cellValue}))) {
+                panelUsageMemberCall(f, viewChecks, "add", {cellValue});
+                panelUsageDeferredMemberCall(f, panelUsageRead(f, cellValue, "widthChanged"), "connect",
+                    [&] { return QJSValueList({panelUsageClosure(f, 395, {viewTable, life, cellValue, QJSValue(static_cast<int>(index))}, 0)}); });
+            }
+            continue;
+        }
+        cell->setProperty("leftPadding", margined ? std::max(left, rightAligned ? freshInputs.margin - 1 : freshInputs.margin) : left);
+        // A row button's box a cell margin off its column's edges, the last one's at the right edge (T1, T3).
+        if (freshInputs.insetButtons && kind == QLatin1String("icon") && tableFreshHas(cell, "leftInset") && tableFreshHas(cell, "rightInset")) {
+            const double rightInset = index == owned.size() - 1 ? 0.0 : freshInputs.margin;
+            cell->setProperty("leftInset", freshInputs.margin);
+            cell->setProperty("rightInset", rightInset);
+            // The icon centred in the box.
+            cell->setProperty("leftPadding", tableFreshNumber(cell, "rightPadding") + freshInputs.margin - rightInset);
+        }
+    }
+    if (!editorLife(f, life)) { complete = false; return false; }
+    if (panelUsageReady(f)) holder->setProperty("ediTableStyle", styleKey);
+    return panelUsageReady(f);
+}
+// Aligns and pads the header's cells by the rows' kinds; false when the header row changed owner meanwhile.
+bool tableAlignHeaderCells(const PanelUsageFrame& f, const QJSValue& headerCells, const QJSValue& kinds) {
+    if (!(panelUsageTruth(kinds) && panelUsageTruth(headerCells) && panelUsageTruth(panelUsageRead(f, headerCells, "length")))) return true;
+    const auto first = textIndex(f, headerCells, QJSValue(0)); const auto owns = panelUsageGlobalCall(f, "columnRowOwner", {panelUsageRead(f, first, "parent")});
+    for (int index = 1; panelUsageReady(f) && assistantRelation(f, QJSValue(double(index)), panelUsageRead(f, headerCells, "length"), 0)
+         && assistantRelation(f, QJSValue(double(index)), panelUsageRead(f, kinds, "length"), 0); ++index) {
+        if (!panelUsageTruth(projectCall(f, owns))) return false;
+        panelUsageGlobalCall(f, "alignCell", {textIndex(f, headerCells, QJSValue(double(index))), textIndex(f, kinds, QJSValue(double(index)))});
+        if (!panelUsageTruth(projectCall(f, owns))) return false;
+        panelUsageGlobalCall(f, "padForFiller", {textIndex(f, headerCells, QJSValue(double(index))), QJSValue(double(index))});
+    }
+    return true;
+}
+}  // namespace
 // Styles the cells of `rows` (or of the rows the view made) and returns the widths `rows` need, at least `from` (a part
 // of the model measured before); undefined means the table or a row changed meanwhile. Rows passed in are fresh, made
 // only to be measured; the view's rows are only styled, and their widths come from the measured model.
@@ -7455,17 +7583,8 @@ QJSValue ApplicationInfo::tableFitColumns(const QJSValue& rows, const QJSValue& 
         if (!editorLife(f, life)) { complete = false; return false; }
         // After the first row has set the columns' kinds, a view row whose styling inputs are unchanged is skipped
         // before any script call.
-        if (!fresh && !styleKinds.isEmpty()) {
-            QObject* rowObject = item.toQObject();
-            if (rowObject == nullptr || rowObject == headerObject) return panelUsageReady(f);
-            const auto rowCells = tableNativeCells(rowObject);
-            if (rowCells.isEmpty()) return panelUsageReady(f);
-            if (auto* rowHolder = rowCells.constFirst()->parentItem()) {
-                QString key = styleBase + styleKinds;
-                for (const auto* cell : rowHolder->childItems()) key += QString::number(quintptr(cell), 16) + QLatin1Char(',');
-                if (rowHolder->property("ediTableStyle").toString() == key) return panelUsageReady(f);
-            }
-        }
+        if (!fresh && !styleKinds.isEmpty() && tableViewRowSkipped(item.toQObject(), headerObject, styleBase + styleKinds))
+            return panelUsageReady(f);
         const auto cells = tableCellsOf(f, item);
         if (!panelUsageTruth(cells) || panelUsageRead(f, cells, "length").strictlyEquals(QJSValue(0)) || assistantSameName(f, item, "headerItem")) return panelUsageReady(f);
         if (!editorLife(f, life)) { complete = false; return false; }
@@ -7484,105 +7603,15 @@ QJSValue ApplicationInfo::tableFitColumns(const QJSValue& rows, const QJSValue& 
                 }
             }
         }
-        if (fresh) {
-            // A row made only to be measured is styled and measured directly on its cells.
-            auto* row = qobject_cast<QQuickItem*>(parent.toQObject());
-            if (row == nullptr) return panelUsageReady(f);
-            const auto rowCells = row->childItems();
-            for (qsizetype index = 0; index < rowCells.size() && static_cast<std::size_t>(index) < freshWidths.size(); ++index) {
-                auto* cell = rowCells[index];
-                const QString kind = index > 0 && index < freshKinds.size() && !freshKinds[index].isEmpty()
-                    && !tableFreshHas(cell, "keepsAlignment") ? freshKinds[index] : QString();
-                if (!kind.isEmpty()) tableFreshAlign(cell, kind);
-                double left = 0, naturalRight = 0;
-                const bool padded = tableFreshPad(cell, static_cast<int>(index), kind, freshInputs, left, naturalRight);
-                const double measured = tableFreshMeasure(f.data(), cell, kind, padded, left, freshInputs);
-                const double filler = padded ? tableFreshNumber(cell, "rightPadding") - naturalRight : 0;
-                auto& width = freshWidths[static_cast<std::size_t>(index)];
-                width = std::max(width, std::ceil(measured - filler));
-            }
-            if (!editorLife(f, life)) { complete = false; return false; }
-            return panelUsageReady(f);
-        }
+        if (fresh) return tableMeasureFreshRow(f, life, parent, freshKinds, freshInputs, freshWidths, complete);
         auto* holder = qobject_cast<QQuickItem*>(parent.toQObject());
         QString styleKey;
         if (!fresh && holder) {
-            styleKey = styleBase + styleKinds;
-            for (const auto* cell : holder->childItems()) styleKey += QString::number(quintptr(cell), 16) + QLatin1Char(',');
+            styleKey = tableRowStyleKey(styleBase + styleKinds, holder);
             if (holder->property("ediTableStyle").toString() == styleKey) return panelUsageReady(f);
         }
-        if (!fresh) {
-            if (holder == nullptr) return panelUsageReady(f);
-            QList<QPointer<QQuickItem>> owned;
-            for (auto* cell : holder->childItems()) owned.append(cell);
-            const auto stillOwned = [&](qsizetype index) {
-                const auto current = holder->childItems();
-                return current.size() == owned.size() && owned[index] && current[index] == owned[index].data();
-            };
-            const qsizetype columnCount = panelUsageRead(f, widths, "length").toInt();
-            for (qsizetype index = 0; index < owned.size() && index < columnCount && panelUsageReady(f); ++index) {
-                if (!stillOwned(index)) { complete = false; return false; }
-                QQuickItem* cell = owned[index].data();
-                const bool keeps = tableFreshHas(cell, "keepsAlignment");
-                const QString given = index > 0 && index < freshKinds.size() && !freshKinds[index].isEmpty() && !keeps ? freshKinds[index] : QString();
-                const auto cellValue = f->newQObject(cell);
-                // alignCell: a cell keeps its kind's alignment.
-                QJSValue mapped = panelUsageMemberCall(f, viewKinds, "get", {cellValue});
-                if (!given.isEmpty() && !keeps && !(mapped.isString() && mapped.toString() == given)) {
-                    panelUsageMemberCall(f, viewKinds, "set", {cellValue, QJSValue(given)});
-                    mapped = QJSValue(given);
-                    tableFreshAlign(cell, given);
-                }
-                if (!panelUsageReady(f) || !stillOwned(index)) { complete = false; return false; }
-                // padForFiller for a view cell: its own paddings kept in the map once, then the column's padding.
-                if (!tableFreshHas(cell, "rightPadding") || keeps) continue;
-                QJSValue base = panelUsageMemberCall(f, viewPaddings, "get", {cellValue});
-                if (!base.isObject()) {
-                    base = f->newObject();
-                    base.setProperty(QStringLiteral("left"), tableFreshNumber(cell, "leftPadding"));
-                    base.setProperty(QStringLiteral("right"), tableFreshNumber(cell, "rightPadding"));
-                    base.setProperty(QStringLiteral("styled"), QString());
-                    panelUsageMemberCall(f, viewPaddings, "set", {cellValue, base});
-                }
-                const QString kind = mapped.isString() ? mapped.toString() : QString();
-                const bool rightAligned = kind == QLatin1String("number") || kind == QLatin1String("check");
-                double right = base.property(QStringLiteral("right")).toNumber();
-                const bool margined = rightAligned || kind == QLatin1String("text");
-                if (margined) right = std::max(right, freshInputs.margin);
-                const double naturalRight = right;
-                if (index == freshInputs.fillerIndex && kind != QLatin1String("text")) right += freshInputs.fillerWidth;
-                const QString style = kind + QLatin1Char(':') + QJSValue(right).toString();
-                if (kind != QLatin1String("check") && base.property(QStringLiteral("styled")).toString() == style) continue;
-                base.setProperty(QStringLiteral("styled"), style);
-                base.setProperty(QStringLiteral("naturalRight"), naturalRight);
-                cell->setProperty("rightPadding", right);
-                if (!stillOwned(index)) { complete = false; return false; }
-                const double left = base.property(QStringLiteral("left")).toNumber();
-                auto* indicator = kind == QLatin1String("check") ? cell->property("indicator").value<QQuickItem*>() : nullptr;
-                if (indicator != nullptr) {
-                    // Set, not bound: the box's implicit width follows its padding, and its column's width its implicit one.
-                    cell->setProperty("leftPadding", std::max(left, cell->width() - tableFreshNumber(cell, "rightPadding") - indicator->width()));
-                    if (!panelUsageTruth(panelUsageMemberCall(f, viewChecks, "has", {cellValue}))) {
-                        panelUsageMemberCall(f, viewChecks, "add", {cellValue});
-                        panelUsageDeferredMemberCall(f, panelUsageRead(f, cellValue, "widthChanged"), "connect",
-                            [&] { return QJSValueList({panelUsageClosure(f, 395, {viewTable, life, cellValue, QJSValue(static_cast<int>(index))}, 0)}); });
-                    }
-                    continue;
-                }
-                cell->setProperty("leftPadding", margined ? std::max(left, rightAligned ? freshInputs.margin - 1 : freshInputs.margin) : left);
-                // A row button's box a cell margin off its column's edges, the last one's at the right edge (T1, T3).
-                if (freshInputs.insetButtons && kind == QLatin1String("icon") && tableFreshHas(cell, "leftInset") && tableFreshHas(cell, "rightInset")) {
-                    const double rightInset = index == owned.size() - 1 ? 0.0 : freshInputs.margin;
-                    cell->setProperty("leftInset", freshInputs.margin);
-                    cell->setProperty("rightInset", rightInset);
-                    // The icon centred in the box.
-                    cell->setProperty("leftPadding", tableFreshNumber(cell, "rightPadding") + freshInputs.margin - rightInset);
-                }
-            }
-            if (!editorLife(f, life)) { complete = false; return false; }
-            if (panelUsageReady(f)) holder->setProperty("ediTableStyle", styleKey);
-            return panelUsageReady(f);
-        }
+        if (!fresh)
+            return tableStyleViewRow(f, life, holder, styleKey, widths, freshKinds, freshInputs, viewKinds, viewPaddings, viewChecks, viewTable, complete);
         for (int index = 0; panelUsageReady(f) && assistantRelation(f, QJSValue(double(index)), panelUsageRead(f, cells, "length"), 0)
              && assistantRelation(f, QJSValue(double(index)), panelUsageRead(f, widths, "length"), 0); ++index) {
             if (!panelUsageTruth(projectCall(f, owns))) { complete = false; return false; }
@@ -7605,16 +7634,7 @@ QJSValue ApplicationInfo::tableFitColumns(const QJSValue& rows, const QJSValue& 
     });
     if (!complete || !panelUsageReady(f)) return {};
     for (std::size_t index = 0; fresh && index < freshWidths.size(); ++index) widths.setProperty(static_cast<quint32>(index), freshWidths[index]);
-    if (panelUsageTruth(kinds) && panelUsageTruth(headerCells) && panelUsageTruth(panelUsageRead(f, headerCells, "length"))) {
-        const auto first = textIndex(f, headerCells, QJSValue(0)); const auto owns = panelUsageGlobalCall(f, "columnRowOwner", {panelUsageRead(f, first, "parent")});
-        for (int index = 1; panelUsageReady(f) && assistantRelation(f, QJSValue(double(index)), panelUsageRead(f, headerCells, "length"), 0)
-             && assistantRelation(f, QJSValue(double(index)), panelUsageRead(f, kinds, "length"), 0); ++index) {
-            if (!panelUsageTruth(projectCall(f, owns))) return {};
-            panelUsageGlobalCall(f, "alignCell", {textIndex(f, headerCells, QJSValue(double(index))), textIndex(f, kinds, QJSValue(double(index)))});
-            if (!panelUsageTruth(projectCall(f, owns))) return {};
-            panelUsageGlobalCall(f, "padForFiller", {textIndex(f, headerCells, QJSValue(double(index))), QJSValue(double(index))});
-        }
-    }
+    if (!tableAlignHeaderCells(f, headerCells, kinds)) return {};
     // The resolved-width notification only queues this header; write after it returns.
     // Keep sizing a newly created header even when the numeric widths did not change.
     if (editorLife(f, life) && consentQtObject(f, headerRow)
