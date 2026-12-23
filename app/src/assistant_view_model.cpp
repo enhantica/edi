@@ -5290,6 +5290,15 @@ struct AssistantViewModel::State {
             QMetaObject::invokeMethod(form,"retireAssistantSave",Qt::DirectConnection,
                 Q_ARG(QVariant,QVariant(run->save_intent)),Q_ARG(QVariant,QVariant(false))); } catch (...) {}
     }
+    // Removes an alias that an ended add_relations left unfinished, and keeps the outcome that says so.
+    template <typename Current>
+    void widget_end_alias(const std::shared_ptr<NativeWidget>& run, const Current& original_cleanup) noexcept {
+        if (run->tool == "add_relations" && original_cleanup()) {
+            drop_partial_alias(run);
+            if ((run->partial_alias_removed || run->partial_alias_deferred || !run->partial_alias_left.isEmpty()) && original_cleanup())
+                try { widget_sequence_retain(run); } catch (...) {}
+        }
+    }
     void widget_end(const std::shared_ptr<NativeWidget>& run) noexcept {
         if (native_widget != run || !run) return;
         if (run->tool == "run_fit" && run->project) run->project->fit()->setAssistantFitAllowed(false);
@@ -5339,11 +5348,7 @@ struct AssistantViewModel::State {
         // Every exit of add_relations, Stop and retirement included, removes an alias it left unfinished; the retained
         // outcome then says so.
         // The helper's cancellation callbacks may have replaced or destroyed the original owner: only it cleans up.
-        if (run->tool == "add_relations" && original_cleanup()) {
-            drop_partial_alias(run);
-            if ((run->partial_alias_removed || run->partial_alias_deferred || !run->partial_alias_left.isEmpty()) && original_cleanup())
-                try { widget_sequence_retain(run); } catch (...) {}
-        }
+        widget_end_alias(run,original_cleanup);
         if (original_cleanup() && publishing && (!generic_busy || generic_revoke_pending ||
             generic_clear_pending || generic_context_pending || !generic_authenticated || generic_retiring))
             try { widget_showing(false); } catch (...) {}
