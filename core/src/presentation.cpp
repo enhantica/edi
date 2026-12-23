@@ -111,6 +111,24 @@ void close_group(Kept& kept, Group& group, std::size_t run) {
     group = Group{};
 }
 
+// Takes row `i` into the group.
+void add_row(Group& group, std::size_t i, std::span<const double> low, std::span<const double> high) {
+    if (group.count == 0) {
+        group.first = group.least = group.greatest = i;
+    }
+    if (group.count < 4) {
+        group.few[group.count] = i;
+    }
+    if (low[i] < low[group.least]) {
+        group.least = i;
+    }
+    if (high[i] > high[group.greatest]) {
+        group.greatest = i;
+    }
+    group.last = i;
+    ++group.count;
+}
+
 // `breaks`, when given, marks the rows a run must not continue into from the row before (a segment crossing an
 // excluded region with no sample inside it).
 Kept decimate(std::span<const double> x, std::span<const double> low, std::span<const double> high,
@@ -151,20 +169,7 @@ Kept decimate(std::span<const double> x, std::span<const double> low, std::span<
         }
         in_run = true;
         column = here;
-        if (group.count == 0) {
-            group.first = group.least = group.greatest = i;
-        }
-        if (group.count < 4) {
-            group.few[group.count] = i;
-        }
-        if (low[i] < low[group.least]) {
-            group.least = i;
-        }
-        if (high[i] > high[group.greatest]) {
-            group.greatest = i;
-        }
-        group.last = i;
-        ++group.count;
+        add_row(group, i, low, high);
     }
     close_group(kept, group, run);
     return kept;
