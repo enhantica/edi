@@ -6076,8 +6076,13 @@ NB_MODULE(_edi, m) {
                          return readonly_array(live_data(p).intensity_calc);
                      })
         .def_prop_ro("calculated_not_physical",
-                     [live_data](const edi::PdDataBase& p) { return live_data(p).negative_roughness; },
-                     "Whether the calculated pattern has a reflection with a negative surface roughness factor.")
+                     [live_data](const edi::PdDataBase& p) -> std::optional<bool> {
+                         const edi::PdDataBase& data = live_data(p);
+                         if (data.intensity_calc.empty()) return std::nullopt;
+                         return data.negative_roughness;
+                     },
+                     "Whether the calculated pattern has a reflection with a negative surface roughness factor; None "
+                     "without a calculated pattern.")
         .def_prop_ro("intensity_bkg",
                      [live_data](const edi::PdDataBase& p) {
                          return readonly_array(live_data(p).intensity_bkg);
