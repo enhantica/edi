@@ -6574,6 +6574,19 @@ void take_preset(BraggPdExperiment& into, const InstrumentPreset& preset) {
     if (preset.d_to_tof_reciprocal) instrument.calib_d_to_tof_reciprocal.value = *preset.d_to_tof_reciprocal;
     if (preset.twotheta_bank) instrument.setup_twotheta_bank.value = *preset.twotheta_bank;
 }
+
+// Moves the columns of a pattern into an experiment as its measured data, with the instrument values of the file.
+void take_pattern(BraggPdExperiment& into, PlainDataRows& pattern, const std::string& file_name, bool cw) {
+    PdDataBase data;
+    (cw ? data.two_theta : data.time_of_flight) = std::move(pattern.x);
+    data.intensity_meas = std::move(pattern.y);
+    data.intensity_meas_su = std::move(pattern.sigma);
+    into.data = std::move(data);
+    into.calculation_only = false;
+    into.data_file = file_name;
+    into.pending_axis = pattern.pending_axis;
+    take_preset(into, pattern.preset);
+}
 }  // namespace
 
 PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name,
@@ -6627,18 +6640,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     };
     keep_calibration(load.experiment, rows);
     load.experiment.name = blank.name.value();
-    const auto take = [cw, &load](BraggPdExperiment& into, PlainDataRows& pattern) {
-        PdDataBase data;
-        (cw ? data.two_theta : data.time_of_flight) = std::move(pattern.x);
-        data.intensity_meas = std::move(pattern.y);
-        data.intensity_meas_su = std::move(pattern.sigma);
-        into.data = std::move(data);
-        into.calculation_only = false;
-        into.data_file = load.file_name;
-        into.pending_axis = pattern.pending_axis;
-        take_preset(into, pattern.preset);
-    };
-    take(load.experiment, rows);
+    take_pattern(load.experiment, rows, load.file_name, cw);
     if (take_file_name) {
         name_after_file(load.experiment, source_path);
     }
@@ -6654,7 +6656,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
             load.points += bank.x.size();
             load.nonpositive += bank.nonpositive;
             load.unweighted += bank.unweighted;
-            take(next, bank);
+            take_pattern(next, bank, load.file_name, cw);
             next.name = base + '_' + bank.bank;
             load.more.push_back(std::move(next));
         }
