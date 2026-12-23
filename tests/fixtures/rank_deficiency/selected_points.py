@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 
 import edi
 
+from tests.fixtures.c13_t6_background.project import materialize as background_project
 from tests.fixtures.joint_series import cases as joint
 from tests.fixtures.rank_deficiency.lifecycles import materialize as linear
 
@@ -524,6 +525,9 @@ def project_files(case):
             _prepared_width_input(root)
         elif case == 'refused':
             parallel_scan(root, 'linked')
+        elif case.startswith('correlation-rank-'):
+            mode, deficient = case.removeprefix('correlation-rank-').split('-', 1)
+            correlation_scan(root, mode, deficient)
         else:
             build = {
                 'rowless-other-file': rowless_other_file,
@@ -536,6 +540,52 @@ def project_files(case):
         return {
             p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob('*') if p.is_file()
         }
+
+
+def correlation_scan(root, mode, deficient):
+    """Two disjoint linear segments, with only the first segment able to lose rank."""
+
+    def observations(point):
+        x = [30] * 4 if deficient == f'p{point}' else [24, 28, 32, 36]
+        # Unit errors and (1,-1,-1,1) residuals are orthogonal to each segment.
+        # The first segment is flat. The second has endpoints 7+i and 9+i.
+        noise = [1, -1, -1, 1]
+        return (
+            [*x, 64, 68, 72, 76],
+            [
+                *(5 + n for n in noise),
+                *(7 + point + 2 * t + n for t, n in zip((0.2, 0.4, 0.6, 0.8), noise, strict=True)),
+            ],
+        )
+
+    grid, measured = observations(0)
+    background_project(
+        root, {'project': 'pd-neut-cwl-linear', 'type': 'line-segment'}, grid, measured
+    )
+    bank = root / 'experiments/experiment.edi'
+    tag = '_background.intensity\n'
+    before, after = bank.read_text().split(tag, 1)
+    bank.write_text(
+        before.replace('_background.position\n', '_background.id\n_background.position\n')
+        + tag
+        + 'a 20 5()\nb 40 5()\nc 60 7()\nd 80 9()\n\n'
+        + after.split('\n\n', 1)[1]
+    )
+    analysis = root / 'analysis/analysis.edi'
+    settings = analysis.read_text().replace(
+        '_fitting_mode.type single', f'_fitting_mode.type {mode}'
+    )
+    settings += '_sequential_fit.data_dir scan\n_sequential_fit.file_pattern "p?.xy"\n'
+    if deficient == 'p1':
+        settings += '_sequential_fit.template_file p1.xy\n'
+    analysis.write_text(settings)
+    (root / 'scan').mkdir()
+    for point in (0, 1):
+        angles, intensities = observations(point)
+        (root / f'scan/p{point}.xy').write_text(
+            ''.join(f'{x:.17g} {y:.17g} 1\n' for x, y in zip(angles, intensities, strict=True))
+        )
+    return root
 
 
 def scan_history(root, *, mode='single'):

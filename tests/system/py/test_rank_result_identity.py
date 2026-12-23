@@ -3,6 +3,7 @@
 import csv
 import math
 import re
+from itertools import combinations
 from pathlib import Path
 
 import edi
@@ -11,15 +12,83 @@ from edi import __main__ as cli
 
 from tests.fixtures.rank_deficiency.selected_points import (
     TERMINAL_BANK_CELLS,
+    correlation_scan,
     series,
     start_scan,
     terminal_history,
 )
+from tests.fixtures.report_units.iucr_reference import rounded_correlation
+from tests.integration.py.test_parameter_correlations import correlations
 
 COEFFICIENTS = ('background[1].coef', 'background[2].coef')
 ENGINE_LABELS = ('background[0]', 'background[1]')
 POINT = re.compile(r'(?<!\w)p0(?!\w)')
 TERMINAL = (math.sqrt(12 / (7 * 9)), math.sqrt((12 / 7) * (64 / 60)))
+
+
+def check_correlation_scan_values(path, names, deficient):
+    with path.open(newline='') as stream:
+        rows = list(csv.DictReader(stream))
+    assert [Path(row['file_path']).name for row in rows] == ['p0.xy', 'p1.xy']
+    for point, row in enumerate(rows):
+        assert row['fit_result.success'].casefold() == 'true'
+        values = [float(row[name]) for name in names]
+        uncertainties = [float(row[name + '.uncertainty']) for name in names]
+        if deficient == f'p{point}':
+            assert sum(values[:2]) == pytest.approx(10), 'The midpoint determines their sum'
+            assert all(math.isnan(error) for error in uncertainties[:2])
+            values, uncertainties = values[2:], uncertainties[2:]
+            expected_values = [7 + point, 9 + point]
+        else:
+            expected_values = [5, 5, 7 + point, 9 + point]
+        assert values == pytest.approx(expected_values)
+        # SSE=8 and 4 residual degrees of freedom give variance 2. Each
+        # determined segment has inverse normal-matrix diagonal 1.5.
+        assert uncertainties == pytest.approx([math.sqrt(3)] * len(values), abs=0.1)
+
+
+@pytest.mark.parametrize('mode', ['independent', 'sequential'])
+@pytest.mark.parametrize('deficient', ['p0', 'p1', 'none'], ids=['first', 'later', 'determined'])
+def test_scan_saves_only_numeric_correlations_and_reopens_all_results(tmp_path, mode, deficient):
+    source = correlation_scan(tmp_path / f'correlation-rank-{mode}-{deficient}', mode, deficient)
+    project = edi.Project.load(source)
+    project.analysis.fit()
+    history = 'analysis/results.csv'
+    names = [f'experiment.background.{label}.intensity' for label in 'abcd']
+    check_correlation_scan_values(source / history, names, deficient)
+    template = 'p1.xy' if deficient == 'p1' else 'p0.xy'
+    columns = names if deficient == 'none' else names[2:]
+    # Each intact segment has r=-0.8/1.2. The two segments have disjoint support.
+    within_segment = {tuple(names[:2]), tuple(names[2:])}
+    expected = [
+        {
+            'id': str(index),
+            'source_kind': 'deterministic',
+            'parameter_unique_name_i': first,
+            'parameter_unique_name_j': second,
+            'correlation': rounded_correlation(-2 / 3 if (first, second) in within_segment else 0),
+            'file_path': template,
+        }
+        for index, (first, second) in enumerate(combinations(columns, 2), 1)
+    ]
+    saved = tmp_path / 'saved'
+    project.save_as(saved)
+    analysis = 'analysis/analysis.edi'
+    assert correlations((saved / analysis).read_text()) == expected, (
+        'The complete template correlation loop contains exactly the numeric pairs'
+    )
+    reopened = edi.Project.load(saved)
+    reopened._scan_notes()
+    roundtrip = tmp_path / 'roundtrip'
+    reopened.save_as(roundtrip)
+    assert (
+        (roundtrip / history).read_bytes()
+        == (saved / history).read_bytes()
+        == (source / history).read_bytes()
+    ), 'Both dataset rows retain each value and uncertainty, including unavailable s.u.'
+    assert correlations((roundtrip / analysis).read_text()) == expected, (
+        'Reopening and saving again preserves the correlation identities and coefficients exactly'
+    )
 
 
 def check_point(point, *, deficient):
