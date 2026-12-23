@@ -2903,6 +2903,31 @@ std::array<double, 3> placed_mode_vector(const PCR& pcr, const FullProfMode& mod
     return vector;
 }
 
+// A mode as ISODISTORT's column.
+struct ModeColumn {
+    double amplitude = 0.;
+    double norm = 0.;
+    std::vector<std::pair<std::size_t, double>> entries;  // (delta row, matrix value)
+};
+
+// Adds what a mode shifts, the deltas it is the first to move, and its matrix entries.
+void add_mode_entries(const FullProfMode& mode,
+                      const std::vector<std::pair<std::string, std::array<double, 3>>>& lattice, double scale,
+                      bool moments, std::vector<std::string>& deltas,
+                      std::map<std::string, std::array<double, 3>>& shifts, ModeColumn& column) {
+    for (const auto& [id, vector] : lattice) {
+        auto& shift = shifts[id];
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            if (vector[axis] == 0.) continue;
+            shift[axis] += mode.amplitude.value * vector[axis];
+            const std::string delta = id + "_" + (moments ? "dm" : "d") + "xyz"[axis];
+            auto found = std::find(deltas.begin(), deltas.end(), delta);
+            if (found == deltas.end()) found = deltas.insert(deltas.end(), delta);
+            column.entries.emplace_back(static_cast<std::size_t>(found - deltas.begin()), vector[axis] * scale);
+        }
+    }
+}
+
 ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::size_t start, std::size_t end,
                                     const std::array<double, 3>& reference_cell,
                                     const std::map<std::string, std::array<int, 9>>& site_rotations) {
@@ -2936,17 +2961,12 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
         const auto geometry = fullprof_site_geometry(structure, mode_atom_site(pcr, structure, id, start));
         return static_cast<double>(geometry.site_multiplicity);
     };
-    struct Column {
-        double amplitude = 0.;
-        double norm = 0.;
-        std::vector<std::pair<std::size_t, double>> entries;  // (delta row, matrix value)
-    };
     // The deltas a family moves, in first-listed order, and each mode as ISODISTORT's column.
     const auto family = [&](const std::vector<FullProfMode>& modes, bool moments, std::vector<std::string>& deltas,
                             std::map<std::string, std::array<double, 3>>& shifts) {
-        std::vector<Column> columns;
+        std::vector<ModeColumn> columns;
         for (const auto& mode : modes) {
-            Column column;
+            ModeColumn column;
             double length = 0.;
             double scale = 0.;
             std::vector<std::pair<std::string, std::array<double, 3>>> lattice;
@@ -2971,17 +2991,7 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
             }
             column.amplitude = length;
             column.norm = 1. / (length * scale);
-            for (const auto& [id, vector] : lattice) {
-                auto& shift = shifts[id];
-                for (std::size_t axis = 0; axis < 3; ++axis) {
-                    if (vector[axis] == 0.) continue;
-                    shift[axis] += mode.amplitude.value * vector[axis];
-                    const std::string delta = id + "_" + (moments ? "dm" : "d") + "xyz"[axis];
-                    auto found = std::find(deltas.begin(), deltas.end(), delta);
-                    if (found == deltas.end()) found = deltas.insert(deltas.end(), delta);
-                    column.entries.emplace_back(static_cast<std::size_t>(found - deltas.begin()), vector[axis] * scale);
-                }
-            }
+            add_mode_entries(mode, lattice, scale, moments, deltas, shifts, column);
             columns.push_back(std::move(column));
         }
         return columns;
