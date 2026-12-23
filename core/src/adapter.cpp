@@ -196,7 +196,7 @@ bool rotational_row(const std::string& id) { return id.starts_with("rotational."
 crysta::Parameter param(const Parameter& p, const crysta::ParameterType& type, const char* name) {
     crysta::Parameter built(p.value, type, crysta::ParameterLabel(name), p.free, std::nullopt,
                             p.uncertainty);
-    built.set_fit_start(p.start_value, p.start_uncertainty);
+    built.set_fit_start(p.start_value, p.start_uncertainty, p.fitted);
     return built;
 }
 
@@ -227,7 +227,8 @@ void type_magnetic_amplitudes(const Structure& s, crysta::Structure& built) {
         for (crysta::SymmetryModeAmplitude& row : built.mode_amplitudes) {
             const auto found = given.find(row.id.value());
             if (found == given.end()) continue;
-            row.value.set_fit_start(found->second.start_value(), found->second.start_uncertainty());
+            row.value.set_fit_start(found->second.start_value(), found->second.start_uncertainty(),
+                                    found->second.fitted());
         }
     } catch (const std::invalid_argument&) {
         built = before;  // an amplitude crysta refuses leaves the moments as they are; the calculation reports it
@@ -248,7 +249,8 @@ void type_distortion_amplitudes(const Structure& s, crysta::Structure& built) {
                     row.value.set_value(item->value.value.get());
                     row.value.set_free(item->value.free.get());
                     row.value.set_uncertainty(item->value.uncertainty.get());
-                    row.value.set_fit_start(item->value.start_value.get(), item->value.start_uncertainty.get());
+                    row.value.set_fit_start(item->value.start_value.get(), item->value.start_uncertainty.get(),
+                                            item->value.fitted.get());
                 }
             }
         }
@@ -265,7 +267,7 @@ void type_distortion_amplitudes(const Structure& s, crysta::Structure& built) {
 }
 
 crysta::ParameterState state(const Parameter& p) {
-    return {p.value, p.free, p.uncertainty, p.start_value, p.start_uncertainty};
+    return {p.value, p.free, p.uncertainty, p.start_value, p.start_uncertainty, p.fitted};
 }
 
 // Resolve the model's space group through crysta's resolver — two-path selection: an optional
@@ -2072,6 +2074,7 @@ void complete_atom_site_aniso(Structure& s) {
                 site->adp_iso.uncertainty = before.has_value() ? std::optional<double>(0.0) : std::nullopt;
                 site->adp_iso.start_value = std::nullopt;
                 site->adp_iso.start_uncertainty = std::nullopt;
+                site->adp_iso.fitted = false;
             }
         }
     }
@@ -3146,6 +3149,7 @@ void adopt_targets(Structure& s, const crysta::Structure& built, crysta::ModeTyp
         if (to.uncertainty.get() != from.uncertainty()) to.uncertainty = from.uncertainty();
         if (to.start_value.get()) to.start_value = std::nullopt;
         if (to.start_uncertainty.get()) to.start_uncertainty = std::nullopt;
+        if (to.fitted.get()) to.fitted = false;
     };
     if (mode == crysta::ModeType::Displacive || mode == crysta::ModeType::Occupational) {
         for (const crysta::AtomSite& site : built.atom_sites) {
@@ -3177,6 +3181,7 @@ void adopt_targets(Structure& s, const crysta::Structure& built, crysta::ModeTyp
                 for (auto* parameter : item->spherical_parameters()) {
                     if (parameter->start_value.get()) parameter->start_value = std::nullopt;
                     if (parameter->start_uncertainty.get()) parameter->start_uncertainty = std::nullopt;
+                    if (parameter->fitted.get()) parameter->fitted = false;
                 }
             }
         }
@@ -4040,6 +4045,7 @@ void change_adp_type(Structure& s, AtomSite& site, const std::string& adp_type) 
                              : std::optional<double>(0.0);
         to.start_value = from.start_value();
         to.start_uncertainty = from.start_uncertainty();
+        to.fitted = from.fitted();
     };
     take(site.adp_iso, engine.atom_sites[0].adp_iso);
     site.adp_type = adp_type;
@@ -4118,6 +4124,7 @@ void rebalance_positional_fit_state(Structure& s) {
                         // Its own prior state is still intact — snapshot it, then land.
                         p.start_value = p.value;
                         p.start_uncertainty = p.uncertainty;
+                        p.fitted = true;
                         p.uncertainty = fitted_esd;
                     }
                     // designated == representative: write_back already did both.
@@ -4138,6 +4145,7 @@ void rebalance_positional_fit_state(Structure& s) {
                     p.uncertainty = p.start_uncertainty;
                     p.start_value.reset();
                     p.start_uncertainty.reset();
+                    p.fitted = false;
                 }
             }
         }
@@ -10274,7 +10282,7 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
             const std::string leaf = std::string(tag).substr(std::string(tag).find('.') + 1);
             crysta::Parameter out(held.value, type, crysta::ParameterLabel(leaf, "", tag), held.free, std::nullopt,
                                   held.uncertainty);
-            out.set_fit_start(held.start_value, held.start_uncertainty);
+            out.set_fit_start(held.start_value, held.start_uncertainty, held.fitted);
             return out;
         };
         using Family = detail::ResolutionFamily;
@@ -14684,6 +14692,7 @@ void adopt_extracted_intensities(Project& project, const crysta::Project& conver
                     (held.value.get() != was || held.uncertainty.get() != was_su)) {
                     held.start_value = was;
                     held.start_uncertainty = was_su;
+                    held.fitted = held.free.get();
                 }
             }
             continue;
@@ -14718,6 +14727,7 @@ void forget_extracted_fit_starts(Project& project) {
         for (const auto& row : experiment->extracted_intensities) {
             row->f_squared.start_value.reset();
             row->f_squared.start_uncertainty.reset();
+            row->f_squared.fitted = false;
         }
     }
 }
@@ -14736,6 +14746,16 @@ std::size_t fitted_columns(const FitResultBase& outcome) {
 
 void publish_fit_state(Project& project, crysta::Project& converted, const std::vector<detail::RefinedValue>& refined,
                        bool surface_refusal = false, const std::vector<PdDataBase>* supplied = nullptr) {
+    std::set<const Parameter*> fitted;
+    for (const detail::RefinedValue& item : refined) {
+        fitted.insert(item.resolved.target);
+    }
+    // Only this fit's parameters are the last fit's: write_back marked them, an earlier fit's mark goes.
+    for (const NamedSlot& slot : named_slots(project)) {
+        if (slot.parameter->fitted.get() && !fitted.contains(slot.parameter)) {
+            slot.parameter->fitted = false;
+        }
+    }
     // The extracted rows as the fit left them, with their s.u., before anything walks the model.
     adopt_extracted_intensities(project, converted, true);
     // A shared size or strain term of an experiment's phases is one value again, idle phases included.
@@ -14751,10 +14771,6 @@ void publish_fit_state(Project& project, crysta::Project& converted, const std::
     // dependent no fitted parameter reaches, which crysta cleared) has none. Its prior s.u. becomes a start row at
     // its own value, as in crysta, so undo gives it back after a save and load too. Without an s.u. it gets no
     // row: an earlier fit's row would make undo restore a value this fit never moved.
-    std::set<const Parameter*> fitted;
-    for (const detail::RefinedValue& item : refined) {
-        fitted.insert(item.resolved.target);
-    }
     for (const NamedSlot& slot : named_slots(project)) {
         Parameter& p = *slot.parameter;
         if (fitted.contains(&p)) {

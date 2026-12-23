@@ -110,6 +110,11 @@ an estimate is due; it is never fitted to be measured.
   s.u., never a small number: the fit result counts those directions in `rank_deficiency` and names the parameters
   in `undetermined_columns`. The app and the report show it as "undetermined". A zero or missing s.u. counts as undetermined, so such
   a parameter is never determined under the owner's |value| ≥ 2 s.u. rule (owner records 2026-12-20 17:45 and 19:30).
+  Only a parameter the last fit refined reads it. The recorded start does not say so, since a held parameter keeps
+  one for Undo, so each `_fit_parameter` row also saves `fitted`, `true` or `false` (`Parameter.fitted` in Python),
+  which follows the start through copies, renames, history and Undo. A file saved without the column shows no mark
+  from its starts until the next fit. Releases 26.19 and 26.20 open a file with the column and drop it when they save.
+  A scan's dataset reads its own results row (ADR-0026).
 - **Stage checks.** Every value the stage changed, free or driven through a relation (ADR-0024), must be physical:
   scales > 0, Biso ≥ 0, a changed anisotropic tensor positive definite, occupancy in [0, 1], cell lengths > 0 with a
   positive-definite metric and scalar extinction ≥ 0. The anisotropic Larson quadratic must stay nonnegative in every

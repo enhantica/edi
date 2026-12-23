@@ -952,6 +952,9 @@ void copy_extracted_rows(ExperimentBase& to, const std::vector<const ExtractedIn
         if (target.start_uncertainty.get() != source.start_uncertainty.get()) {
             target.start_uncertainty = source.start_uncertainty.get();
         }
+        if (target.fitted.get() != source.fitted.get()) {
+            target.fitted = source.fitted.get();
+        }
     };
     bool same = to.extracted_intensities.size() == from.size();
     for (std::size_t i = 0; same && i < to.extracted_intensities.size(); ++i) {
@@ -1030,6 +1033,9 @@ bool copy_parameter_states(Project& to, Project& from) {
         }
         if (target.start_uncertainty.get() != source.start_uncertainty.get()) {
             target.start_uncertainty = source.start_uncertainty.get();
+        }
+        if (target.fitted.get() != source.fitted.get()) {
+            target.fitted = source.fitted.get();
         }
     }
     // A moment fitted in spherical form shows the components its fitted modulus and angles give.

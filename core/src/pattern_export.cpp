@@ -562,6 +562,7 @@ void overlay_point_starts(std::vector<Edit::ScanValue>& values, const Project& s
 void show_template_alone(Project& shown) {
     for (const NamedSlot& slot : named_slots(shown)) {
         slot.parameter->start_value = std::nullopt;
+        slot.parameter->fitted = false;
         if (const std::optional<double> su = slot.parameter->uncertainty.get(); su && std::isnan(*su))
             slot.parameter->uncertainty = std::nullopt;
     }
@@ -577,6 +578,7 @@ void show_point_starts(Project& project, const std::string& point) {
         if (!pending.contains(slot.unique_name)) continue;
         slot.parameter->uncertainty = std::nullopt;
         slot.parameter->start_value = std::nullopt;
+        slot.parameter->fitted = false;
         std::erase(record.shown_fitted_names, slot.unique_name);
         std::erase(*record.shown_undefined_su_names, slot.unique_name);
     }

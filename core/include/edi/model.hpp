@@ -1265,6 +1265,9 @@ struct Parameter {
     // (single-level fit-undo). Disengaged = no fit state recorded.
     detail::Written<std::optional<double>> start_value;
     detail::Written<std::optional<double>> start_uncertainty;
+    // Whether the last fit refined this parameter. One it held keeps a start for undo as well, so the start alone
+    // does not say it. Written, saved, copied and cleared with the start (`_fit_parameter.fitted`).
+    detail::Written<bool> fitted{false};
     // Shared static metadata. Attached by model constructors and the spec-preserving write paths;
     // null only on a bare Parameter{} that no reachable Project may carry (the substrate gate
     // proves it). Copies share the pointer.
@@ -1748,13 +1751,14 @@ class ItemVec;
 namespace detail {
 // ADR-0018 §1: the typed value columns that store one cell field of every row of a table, in
 // row order. A cell of a value has one column of that value; a text and an id have a column of
-// strings; a parameter has five.
+// strings; a parameter has six.
 struct ParameterColumns {
     crysta::Column<double> value;
     crysta::Column<std::optional<double>> uncertainty;
     crysta::Column<std::uint8_t> free;
     crysta::Column<std::optional<double>> start_value;
     crysta::Column<std::optional<double>> start_uncertainty;
+    crysta::Column<std::uint8_t> fitted;
 };
 template <typename Field>
 struct FieldColumns;
@@ -1805,7 +1809,7 @@ class CellHold {
     static constexpr std::size_t width(const Written<U>* /*cell*/) noexcept { return 1; }
     static constexpr std::size_t width(const WrittenText* /*cell*/) noexcept { return 1; }
     static constexpr std::size_t width(const ItemKey* /*cell*/) noexcept { return 1; }
-    static constexpr std::size_t width(const Parameter* /*cell*/) noexcept { return 5; }
+    static constexpr std::size_t width(const Parameter* /*cell*/) noexcept { return 6; }
 
     template <typename U>
     static void set(Written<U>& cell, const RowHold* hold, std::size_t& column) noexcept {
@@ -1823,6 +1827,7 @@ class CellHold {
         set(cell.free, hold, column);
         set(cell.start_value, hold, column);
         set(cell.start_uncertainty, hold, column);
+        set(cell.fitted, hold, column);
     }
 
     template <typename U>
@@ -1847,6 +1852,7 @@ class CellHold {
         note(cell.free, notes, column);
         note(cell.start_value, notes, column);
         note(cell.start_uncertainty, notes, column);
+        note(cell.fitted, notes, column);
     }
 
     // The columns the cells of a row type make, in schema order.
@@ -1897,6 +1903,7 @@ class CellHold {
         found.push_back(&columns.free);
         found.push_back(&columns.start_value);
         found.push_back(&columns.start_uncertainty);
+        found.push_back(&columns.fitted);
     }
     template <typename Columns>
     static std::vector<void*> value_columns(Columns& columns) {
@@ -1946,6 +1953,8 @@ class CellHold {
             rows, [member](const auto& row) { return (row.*member).start_value.get(); });
         columns.start_uncertainty = gathered<std::optional<double>>(
             rows, [member](const auto& row) { return (row.*member).start_uncertainty.get(); });
+        columns.fitted = gathered<std::uint8_t>(
+            rows, [member](const auto& row) { return (row.*member).fitted.get(); });
     }
     // The value columns of `rows`, gathered from the rows' cells: the allocating step of a change
     // of a table's rows. It changes nothing.
@@ -2014,6 +2023,7 @@ inline void encode_cell(std::string& out, const Parameter& parameter) {
     encode_cell(out, parameter.free);
     encode_cell(out, parameter.start_value);
     encode_cell(out, parameter.start_uncertainty);
+    encode_cell(out, parameter.fitted);
 }
 template <typename T>
 void encode_cell(std::string& out, const std::optional<T>& cell) {
@@ -4329,7 +4339,7 @@ struct PreparedAbsorptionRestore {
                 // their written identities; Undo restores only differing state.
                 const bool equal=held.value.get()==wanted.value.get() && held.uncertainty.get()==wanted.uncertainty.get() &&
                     held.free.get()==wanted.free.get() && held.start_value.get()==wanted.start_value.get() &&
-                    held.start_uncertainty.get()==wanted.start_uncertainty.get() && held.spec==wanted.spec && held.dependence==wanted.dependence && held.fit_blocker==wanted.fit_blocker && held.fit_reason==wanted.fit_reason && held.fit_idle==wanted.fit_idle && held.fit_method_idle==wanted.fit_method_idle;
+                    held.start_uncertainty.get()==wanted.start_uncertainty.get() && held.fitted.get()==wanted.fitted.get() && held.spec==wanted.spec && held.dependence==wanted.dependence && held.fit_blocker==wanted.fit_blocker && held.fit_reason==wanted.fit_reason && held.fit_idle==wanted.fit_idle && held.fit_method_idle==wanted.fit_method_idle;
                 if(!equal)held=std::move(incoming.live_->parameter);
             }
             else if(!current.live_ && incoming.live_) {
@@ -4405,7 +4415,7 @@ struct PreparedExtinctionRestore {
                 // their written identities; Undo restores only differing state.
                 const bool equal=held.value.get()==wanted.value.get() && held.uncertainty.get()==wanted.uncertainty.get() &&
                     held.free.get()==wanted.free.get() && held.start_value.get()==wanted.start_value.get() &&
-                    held.start_uncertainty.get()==wanted.start_uncertainty.get() && held.spec==wanted.spec && held.dependence==wanted.dependence && held.fit_blocker==wanted.fit_blocker && held.fit_reason==wanted.fit_reason && held.fit_idle==wanted.fit_idle && held.fit_method_idle==wanted.fit_method_idle;
+                    held.start_uncertainty.get()==wanted.start_uncertainty.get() && held.fitted.get()==wanted.fitted.get() && held.spec==wanted.spec && held.dependence==wanted.dependence && held.fit_blocker==wanted.fit_blocker && held.fit_reason==wanted.fit_reason && held.fit_idle==wanted.fit_idle && held.fit_method_idle==wanted.fit_method_idle;
                 if(!equal)held=std::move(incoming.live_->parameter);
             }
             else if(!current.live_ && incoming.live_) {
@@ -6193,8 +6203,8 @@ struct FitResultRecord {
     // The same parameters by edi's unique names (`d20.instrument_profile.broad_gauss_u`), what the fields look up; not
     // saved, empty when crysta could not name them.
     std::vector<std::string> undefined_su_names;
-    // A shown scan dataset's parameters whose value and s.u. its stored fit gave, by unique name; not saved. With a
-    // recorded start, what makes a parameter's s.u. a fitted one.
+    // A shown scan dataset's parameters whose value and s.u. its stored fit gave, by unique name; not saved. With
+    // Parameter::fitted, what makes a parameter's s.u. a fitted one.
     std::vector<std::string> shown_fitted_names;
     // Of `undefined_su_names`, those that hold for the shown scan dataset: this record's own fit gave the value shown.
     // Empty where a results row, a pending edit or a running fit gave it; not set outside a dataset's view; not saved.

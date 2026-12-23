@@ -205,7 +205,7 @@ bool su_rank_undetermined_in(const FitResultRecord& record, const Parameter& par
 }
 
 bool su_undetermined(const Parameter& parameter, std::string_view name, const FitResultRecord& record) {
-    const bool fitted = parameter.start_value.get().has_value() || shown_fitted(record, name);
+    const bool fitted = parameter.fitted.get() || shown_fitted(record, name);
     return parameter.free.get() && (su_rank_undetermined_in(record, parameter, name) ||
                                     su_undetermined(parameter.uncertainty.get(), name, {}, fitted));
 }

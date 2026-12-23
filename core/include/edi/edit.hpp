@@ -88,6 +88,7 @@ struct PreparedScanView {
             target.parameter->value = target.value;
             target.parameter->uncertainty = target.uncertainty;
             target.parameter->start_value = target.start;
+            target.parameter->fitted = false;  // `fitted` below says which the dataset's stored fit gave
         }
         if (record != nullptr) {
             record->shown_fitted_names = std::move(fitted);
@@ -463,7 +464,7 @@ struct BackgroundPointChange {
         const auto& x = a.intensity; const auto& y = b.intensity;
         return a.id.value() == b.id.value() && a.position.get() == b.position.get() && x.value.get() == y.value.get() &&
             x.uncertainty.get() == y.uncertainty.get() && x.free.get() == y.free.get() && x.spec == y.spec &&
-            x.start_value.get() == y.start_value.get() && x.start_uncertainty.get() == y.start_uncertainty.get() && x.dependence == y.dependence;
+            x.start_value.get() == y.start_value.get() && x.start_uncertainty.get() == y.start_uncertainty.get() && x.fitted.get() == y.fitted.get() && x.dependence == y.dependence;
     }
     bool native_request = false, calculation_only = false;
     bool same_source(const ExperimentBase& bank) const noexcept {
@@ -804,7 +805,7 @@ class Edit {
                 const Parameter& from = *sources[i].parameter;
                 to.value = from.value.get(); to.uncertainty = from.uncertainty.get();
                 to.free = from.free.get(); to.start_value = from.start_value.get();
-                to.start_uncertainty = from.start_uncertainty.get();
+                to.start_uncertainty = from.start_uncertainty.get(); to.fitted = from.fitted.get();
             }
             static_assert(std::is_nothrow_move_assignable_v<FitResultRecord>);
             project.fit_result = std::move(source->fit_result);
@@ -3001,6 +3002,7 @@ class Edit {
                 into.uncertainty = kept.uncertainty.get();
                 into.start_value = kept.start_value.get();
                 into.start_uncertainty = kept.start_uncertainty.get();
+                into.fitted = kept.fitted.get();
                 flags.push_back(kept.free.get());
             }
             std::vector<std::shared_ptr<ParameterAlias>> alias_rows;

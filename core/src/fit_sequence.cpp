@@ -1150,6 +1150,7 @@ struct SequenceAdoption {
         } else {
             fitted.start_value.reset();
             fitted.start_uncertainty.reset();
+            fitted.fitted = false;
         }
     }
 
@@ -1173,6 +1174,7 @@ struct SequenceAdoption {
                 rows.push_back(*row);
                 rows.back().f_squared.start_value.reset();
                 rows.back().f_squared.start_uncertainty.reset();
+                rows.back().f_squared.fitted = false;
             }
             return;
         }
@@ -1197,6 +1199,7 @@ struct SequenceAdoption {
             exchange_written(target->uncertainty, source->uncertainty);
             exchange_written(target->start_value, source->start_value);
             exchange_written(target->start_uncertainty, source->start_uncertainty);
+            exchange_written(target->fitted, source->fitted);
             exchange_written(target->free, source->free);
             std::swap(target->dependence, source->dependence);
         }

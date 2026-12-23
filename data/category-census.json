@@ -66,7 +66,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -80,7 +81,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -94,7 +96,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -108,7 +111,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -122,7 +126,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         }
       ],
@@ -156,7 +161,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -170,7 +176,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -184,7 +191,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -198,7 +206,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -212,7 +221,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -226,7 +236,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         }
       ],
@@ -257,7 +268,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -271,7 +283,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -285,7 +298,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -309,7 +323,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -323,7 +338,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -337,7 +353,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         }
       ],
@@ -388,7 +405,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -402,7 +420,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -416,7 +435,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         }
       ],
@@ -450,7 +470,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         }
       ],
@@ -517,7 +538,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         }
       ],
@@ -827,7 +849,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         }
       ],
@@ -899,7 +922,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -913,7 +937,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -927,7 +952,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         }
       ],
@@ -968,7 +994,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         }
       ],
@@ -1003,7 +1030,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -1027,7 +1055,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -1093,7 +1122,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -1107,7 +1137,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -1233,7 +1264,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -1257,7 +1289,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -1271,7 +1304,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -1285,7 +1319,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -1299,7 +1334,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -1313,7 +1349,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         }
       ],
@@ -1364,7 +1401,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -1378,7 +1416,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -1392,7 +1431,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -1406,7 +1446,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -1420,7 +1461,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -1434,7 +1476,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         },
         {
@@ -1448,7 +1491,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         }
       ],
@@ -1497,7 +1541,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         }
       ],
@@ -1546,7 +1591,8 @@
             "uncertainty: crysta::Column<std::optional<double>>",
             "free: crysta::Column<std::uint8_t>",
             "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
+            "start_uncertainty: crysta::Column<std::optional<double>>",
+            "fitted: crysta::Column<std::uint8_t>"
           ]
         }
       ],
@@ -4840,6 +4886,11 @@
       "not_storage": "a parameter: the cells of one parameter column bundle"
     },
     {
+      "member": "Parameter::fitted",
+      "type": "detail::Written<bool>",
+      "not_storage": "a parameter: the cells of one parameter column bundle"
+    },
+    {
       "member": "Parameter::spec",
       "type": "const ParameterSpec*",
       "not_storage": "a parameter: the cells of one parameter column bundle"
@@ -4987,6 +5038,11 @@
     {
       "member": "ParameterColumns::start_uncertainty",
       "type": "crysta::Column<std::optional<double>>",
+      "not_storage": "the five value columns that store one parameter of every row of a table"
+    },
+    {
+      "member": "ParameterColumns::fitted",
+      "type": "crysta::Column<std::uint8_t>",
       "not_storage": "the five value columns that store one parameter of every row of a table"
     },
     {

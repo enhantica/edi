@@ -154,6 +154,7 @@ void write_back(const std::vector<RefinedValue>& refined) {
         // back to absent, not to a measured-looking 0.0. The writer already emits '.' for a
         // disengaged optional and the reader maps '.' back, so absence round-trips as-is.
         item.resolved.target->start_uncertainty = item.resolved.target->uncertainty;
+        item.resolved.target->fitted = true;
         item.resolved.target->value = item.value;
         // An undefined s.u. (crysta's NaN for a singular covariance) leaves it without one.
         item.resolved.target->uncertainty =
@@ -277,6 +278,7 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
         target.uncertainty = source.uncertainty.get();
         target.start_value = source.start_value.get();
         target.start_uncertainty = source.start_uncertainty.get();
+        target.fitted = source.fitted.get();
     }
     result.values = translated(result.values, paths);
     result.uncertainty = translated(result.uncertainty, paths);
@@ -843,6 +845,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             target.uncertainty = source.uncertainty.get();
             target.start_value = source.start_value.get();
             target.start_uncertainty = source.start_uncertainty.get();
+            target.fitted = source.fitted.get();
         }
         const BraggPdExperiment& fitted = one.copy.experiment();
         for (const auto& target : project.experiments) {

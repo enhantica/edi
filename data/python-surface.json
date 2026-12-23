@@ -4386,6 +4386,14 @@
      "reason": "C",
      "verdict": "public"
     },
+    "fitted": {
+     "need": {
+      "by": "owner",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "free": {
      "need": {
       "by": "counterpart",
@@ -9995,6 +10003,7 @@
    "kind": "class",
    "members": [
     "description",
+    "fitted",
     "free",
     "is_attached",
     "max_value",

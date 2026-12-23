@@ -646,7 +646,7 @@ class Census:
 
     def parameter_problems(self) -> None:
         """Record a parameter attribute that is not a cell view, as its value is."""
-        cells = {'value', 'uncertainty', 'free', 'start_value', 'start_uncertainty'}
+        cells = {'value', 'uncertainty', 'free', 'start_value', 'start_uncertainty', 'fitted'}
         for member in self.known.get('Parameter', {'members': []})['members']:
             if member['name'] in cells and not VIEW.match(member['type']):
                 self.problems.append(

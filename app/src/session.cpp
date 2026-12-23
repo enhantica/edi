@@ -81,8 +81,8 @@ struct ResultDefinition {
     std::string model;
     using Parameter = std::tuple<std::string, std::string, std::uint64_t,
         std::optional<std::uint64_t>, bool, std::optional<std::uint64_t>,
-        std::optional<std::uint64_t>, edi::Dependence, const edi::ParameterSpec*,
-        std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t>;
+        std::optional<std::uint64_t>, bool, edi::Dependence, const edi::ParameterSpec*,
+        std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t>;
     std::vector<Parameter> parameters;
     std::vector<std::tuple<std::string, std::string, std::uint64_t>> aliases;
     std::vector<std::tuple<std::string, std::string, std::uint64_t, bool, std::uint64_t>> constraints;
@@ -99,9 +99,9 @@ ResultDefinition result_definition(edi::Project& project) {
         const auto& p = *entry.parameter;
         result.parameters.emplace_back(entry.block_name, entry.path, bits(p.value.get()),
             optional_bits(p.uncertainty.get()), p.free.get(), optional_bits(p.start_value.get()),
-            optional_bits(p.start_uncertainty.get()), p.dependence, p.spec,
+            optional_bits(p.start_uncertainty.get()), p.fitted.get(), p.dependence, p.spec,
             p.value.written(), p.uncertainty.written(), p.free.written(),
-            p.start_value.written(), p.start_uncertainty.written());
+            p.start_value.written(), p.start_uncertainty.written(), p.fitted.written());
     }
     for (const auto& a : project.aliases)
         result.aliases.emplace_back(a->id.value(), a->parameter_unique_name.value(), a->parameter_unique_name.written());

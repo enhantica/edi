@@ -3550,6 +3550,7 @@ NB_MODULE(_edi, m) {
                 refuse_detached(p);
                 refuse_estimated(p.category.get());
                 p.start_value = start_value;
+                if (!start_value) p.fitted = false;  // no fit is recorded without a start
             })
         .def_prop_rw(
             "start_uncertainty", [](const edi::Parameter& p) { return p.start_uncertainty.get(); },
@@ -3558,6 +3559,9 @@ NB_MODULE(_edi, m) {
                 refuse_estimated(p.category.get());
                 p.start_uncertainty = start_uncertainty;
             })
+        .def_prop_ro(
+            "fitted", [](const edi::Parameter& p) { return p.fitted.get(); },
+            "Whether the last fit refined this parameter. A parameter it held or that follows another reads False.")
         .def_prop_rw(
             "free", [](const edi::Parameter& p) { return p.free.get(); },
             [](edi::Parameter& p, bool free) {

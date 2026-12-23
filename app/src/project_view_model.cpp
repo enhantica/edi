@@ -10410,7 +10410,8 @@ edi::Project ProjectViewModel::promotedTemplate() {
         now[slot.unique_name] = {row, before.value.get() != is.value.get() || before.free.get() != is.free.get() ||
                                           before.uncertainty.get() != is.uncertainty.get() ||
                                           before.start_value.get() != is.start_value.get() ||
-                                          before.start_uncertainty.get() != is.start_uncertainty.get()};
+                                          before.start_uncertainty.get() != is.start_uncertainty.get() ||
+                                          before.fitted.get() != is.fitted.get()};
     }
     const bool points = scanProcessed();
     for (const edi::NamedSlot& slot : edi::named_slots(promoted)) {
@@ -10427,6 +10428,7 @@ edi::Project ProjectViewModel::promotedTemplate() {
             own.uncertainty = its.uncertainty.get();
             own.start_value = its.start_value.get();
             own.start_uncertainty = its.start_uncertainty.get();
+            own.fitted = its.fitted.get();
         }
     }
     // Every experiment keeps the template's own file: a series point showed one file of each.

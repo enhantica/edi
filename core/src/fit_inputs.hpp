@@ -21,6 +21,7 @@ inline FitInputs inputs_of(Project& project) {
         inputs.identities.push_back(parameter->free.written());
         inputs.identities.push_back(parameter->start_value.written());
         inputs.identities.push_back(parameter->start_uncertainty.written());
+        inputs.identities.push_back(parameter->fitted.written());
     }
     std::ostringstream settings;
     settings.imbue(std::locale::classic());

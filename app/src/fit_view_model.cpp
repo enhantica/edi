@@ -1211,6 +1211,7 @@ edi::BackgroundState earlier_background(const edi::ExperimentBase& experiment) {
     const auto forget = [](edi::Parameter& parameter) {
         parameter.start_value.reset();
         parameter.start_uncertainty.reset();
+        parameter.fitted = false;
     };
     for (auto& point : state.points) forget(point.intensity);
     for (auto& term : state.terms) forget(term.coef);
