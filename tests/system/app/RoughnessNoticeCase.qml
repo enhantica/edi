@@ -168,18 +168,21 @@ TestCase {
         const measures = input.measures;
         rows = Probe.rows(Session.project.fit.results);
         const expected = [
-            [/iterations/i, measures.iterations, 0],
-            [/observations|(?:data )?points/i, measures.observations, 0],
-            [/free parameters/i, measures.free, 0],
-            [/reduced.*(?:χ²|chi)|goodness of fit/i, measures.quality,
-             Math.max(0.005, 0.006 * Math.abs(measures.quality))]
+            [/iterations/i, measures.iterations, false],
+            [/observations|(?:data )?points/i, measures.observations, false],
+            [/free parameters/i, measures.free, false],
+            [/reduced.*(?:χ²|chi)|goodness of fit/i, measures.quality, true]
         ];
-        for (const [label, value, tolerance] of expected) {
+        for (const [label, value, rounded] of expected) {
             const metrics = rows.filter(row => label.test(String(row.metric))
                 && /^[-+0-9.eE]+$/.test(String(row.value)));
             compare(metrics.length, 1, "The saved series publishes a unique number for " + label);
-            verify(Math.abs(Number(metrics[0].value) - value) <= tolerance,
-                   "The shown value belongs to the saved series");
+            const shown = String(metrics[0].value);
+            const [mantissa, exponent = "0"] = shown.toLowerCase().split("e");
+            const decimals = (mantissa.split(".")[1] || "").length;
+            const tolerance = rounded ? 0.500001 * Math.pow(10, Number(exponent) - decimals) : 0;
+            verify(Math.abs(Number(shown) - value) <= tolerance,
+                   "The shown value belongs to the saved series at its shown precision");
         }
         verify(!rows.some(row => /\bRwp\b|R.w.p./i.test(String(row.metric))),
                "A whole-series window does not show a point's Rwp as its own");

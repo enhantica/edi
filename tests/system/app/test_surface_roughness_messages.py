@@ -3,6 +3,7 @@
 import csv
 import json
 import re
+from decimal import Decimal
 from pathlib import Path
 
 import edi
@@ -194,10 +195,12 @@ def check_saved_series_report(project, measures):
             if re.search(pattern, entry['label'], re.IGNORECASE)
             and re.fullmatch(r'[-+0-9.eE]+', entry['text'])
         ]
-        tolerance = max(0.005, abs(measures[key]) * 0.006) if key == 'quality' else 0
-        assert abs(float(metric['text']) - measures[key]) <= tolerance, (
-            f'The report shows the series own {key} at its written precision'
-        )
+        shown = Decimal(metric['text'])
+        saved = Decimal(str(measures[key]))
+        if key == 'quality':
+            assert saved.quantize(shown) == shown, 'Series quality matches at written precision'
+        else:
+            assert saved == shown, f'The report shows the series own {key}'
     assert not any(
         re.search(r'\bRwp\b|R.w.p.', row['label'], re.IGNORECASE) for row in fit['rows']
     ), 'The whole-series summary has no point Rwp'
