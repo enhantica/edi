@@ -321,6 +321,29 @@ std::string joined_lines(const std::vector<std::string>& lines) {
     return out;
 }
 
+// Where one data block names the linked data of one category: the lines of its link and of its checksum, and whether
+// the data has an address or a collection instead.
+struct LinkLines {
+    std::optional<std::size_t> link, digest;
+    bool remote = false;
+};
+
+LinkLines link_lines(const std::vector<std::string>& lines, std::size_t block, std::size_t end,
+                     std::string_view category, std::string_view key) {
+    std::optional<std::size_t> link, digest;
+    bool remote = false;
+    bool inside = false;
+    for (std::size_t k = block; k < end; ++k) {
+        if (lines[k].starts_with(';')) inside = !inside;
+        if (inside || !lines[k].starts_with('_')) continue;
+        if (item_value(lines[k], category, key)) link = k;
+        if (item_value(lines[k], category, "digest")) digest = k;
+        for (const char* other : {"collection_id", "url"})
+            if (const auto value = item_value(lines[k], category, other); value && !value->empty()) remote = true;
+    }
+    return {link, digest, remote};
+}
+
 // The text files of `folder` whose links `rule` changes, each with its new text. Only items declared on a line of
 // their own are read, never a line inside a ';' text field such as a description (ADR-0069).
 // `held`: the SHA-256 the open project holds for each linked file, by the file's absolute place, used where the text
@@ -342,17 +365,7 @@ std::map<std::string, std::string> relinked_members(const fs::path& folder, cons
                                                     std::string_view("sequential_fit"), std::string_view("edi_sequential_fit")}) {
                 const bool file = category.ends_with("data_source");
                 const std::string_view key = file ? "path" : "data_dir";
-                std::optional<std::size_t> link, digest;
-                bool remote = false;
-                bool inside = false;
-                for (std::size_t k = block; k < end; ++k) {
-                    if (lines[k].starts_with(';')) inside = !inside;
-                    if (inside || !lines[k].starts_with('_')) continue;
-                    if (item_value(lines[k], category, key)) link = k;
-                    if (item_value(lines[k], category, "digest")) digest = k;
-                    for (const char* other : {"collection_id", "url"})
-                        if (const auto value = item_value(lines[k], category, other); value && !value->empty()) remote = true;
-                }
+                const auto [link, digest, remote] = link_lines(lines, block, end, category, key);
                 if (!link || remote) continue;
                 const std::string written = *item_value(lines[*link], category, key);
                 // A link already marked as not found keeps that mark until Locate puts it right.
