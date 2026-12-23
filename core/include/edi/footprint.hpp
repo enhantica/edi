@@ -106,11 +106,11 @@ class Footprint {
     }
     // Parameters anywhere: one value can set others through the relations.
     static Footprint parameters() { return every(kParameterSections); }
-    static Footprint relations() { return every(kParameterSections | Sections{Section::Relations}); }
+    static Footprint relations() { return every(kParameterSections | Sections{Section::Relations}).rebinding(); }
     static Footprint document() { return every(kProjectSections | kStructureSections | kExperimentSections); }
     // The document with its measured data.
     static Footprint loaded() {
-        return every(kProjectSections | kStructureSections | kExperimentSections | Sections{Section::Data});
+        return every(kProjectSections | kStructureSections | kExperimentSections | Sections{Section::Data}).rebinding();
     }
     // What names a parameter by the ids of its rows comes along, as it follows an id that changes.
     static Footprint structure(const Structure& structure, Sections sections = kStructureSections) {
@@ -126,7 +126,17 @@ class Footprint {
         return out;
     }
 
+    // The same parts, by an edit that adds, removes or changes an alias or a constraint, renames what they name, or
+    // copies a row with its Free flags. A fit shown step by step finds what it wrote by these, so they wait for its end.
+    Footprint rebinding() const {
+        Footprint out = *this;
+        out.rebinds_ = true;
+        return out;
+    }
+    bool rebinds() const { return rebinds_; }
+
     friend Footprint operator|(Footprint a, const Footprint& b) {
+        a.rebinds_ = a.rebinds_ || b.rebinds_;
         a.everywhere_ = a.everywhere_ | b.everywhere_;
         a.structures_.insert(a.structures_.end(), b.structures_.begin(), b.structures_.end());
         a.experiments_.insert(a.experiments_.end(), b.experiments_.begin(), b.experiments_.end());
@@ -157,6 +167,7 @@ class Footprint {
         return out;
     }
 
+    bool rebinds_ = false;
     Sections everywhere_;
     std::vector<Named<Structure>> structures_;
     std::vector<Named<ExperimentBase>> experiments_;

@@ -1090,10 +1090,10 @@ class Edit {
     // A polynomial or Chebyshev background's terms: one appended at the lowest free order, a term's order, the
     // polynomial's origin and an end of the Chebyshev domain, each under its rule.
     static Edit background_point_ids(ExperimentBase& experiment, std::vector<std::string> ids) {
-        return Edit(Footprint::experiment(experiment), [&experiment, ids = std::move(ids)] { set_background_point_ids(experiment, ids); });
+        return Edit(Footprint::experiment(experiment).rebinding(), [&experiment, ids = std::move(ids)] { set_background_point_ids(experiment, ids); });
     }
     static Edit background_term_ids(ExperimentBase& experiment, std::vector<std::string> ids) {
-        return Edit(Footprint::experiment(experiment), [&experiment, ids = std::move(ids)] { set_background_term_ids(experiment, ids); });
+        return Edit(Footprint::experiment(experiment).rebinding(), [&experiment, ids = std::move(ids)] { set_background_term_ids(experiment, ids); });
     }
     // ADR-0040: an estimate's points, recorded as what the estimate with `options` wrote (the estimate is
     // computed before the Edit exists); and the points with the mode and their record as they were, which its
@@ -1308,13 +1308,13 @@ class Edit {
     // --- Renames ----------------------------------------------------------------------------------
     // An id (ItemKey) is refused by its collection before it is written.
     static Edit rename_experiment(Project& project, ExperimentBase& experiment, std::string name) {
-        return Edit(Footprint::document(), [&project, &experiment, name = std::move(name)] {
+        return Edit(Footprint::document().rebinding(), [&project, &experiment, name = std::move(name)] {
             require_model_owner<BraggPdExperiment>(experiment.name, "the experiment");
             edi::rename_experiment(project, experiment, name);
         });
     }
     static Edit rename_atom_site(Structure& structure, AtomSite& site, std::string id) {
-        return Edit(Footprint::document(), [&structure, &site, id = std::move(id)] {
+        return Edit(Footprint::document().rebinding(), [&structure, &site, id = std::move(id)] {
             require_model_owner<AtomSite>(site.id, "the atom site");
             check_structure_change(structure, [&](Structure& candidate) {
                 edi::rename_atom_site(candidate, candidate_site(candidate, site), id);
@@ -1323,21 +1323,21 @@ class Edit {
         });
     }
     static Edit structure_name(Structure& structure, std::string name) {
-        return Edit(Footprint::document(), [&structure, name = std::move(name)] {
+        return Edit(Footprint::document().rebinding(), [&structure, name = std::move(name)] {
             require_model_owner<Structure>(structure.name, "the structure");
             structure.name = name;
         });
     }
     // The structure a texture row corrects, which keys the row in its experiment's collection.
     static Edit texture_structure(PrefOrient& row, std::string id) {
-        return Edit(Footprint::document(), [&row, id = std::move(id)] {
+        return Edit(Footprint::document().rebinding(), [&row, id = std::move(id)] {
             require_model_owner<PrefOrient>(row.structure_id, "the texture row");
             row.structure_id = id;
         });
     }
     // The structure a linked-structure row names, which keys the row in its experiment's collection.
     static Edit link_structure(LinkedStructure& row, std::string id) {
-        return Edit(Footprint::document(), [&row, id = std::move(id)] {
+        return Edit(Footprint::document().rebinding(), [&row, id = std::move(id)] {
             require_model_owner<LinkedStructure>(row.structure_id, "the linked structure");
             row.structure_id = id;
         });
@@ -1346,18 +1346,18 @@ class Edit {
     // (append_phase, retarget_phase, remove_phase).
     static Edit append_phase(Project& project, ExperimentBase& experiment, const LinkedStructure& link) {
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
-        return Edit(Footprint::document(), [&project, &experiment, link = std::make_shared<LinkedStructure>(link)] {
+        return Edit(Footprint::document().rebinding(), [&project, &experiment, link = std::make_shared<LinkedStructure>(link)] {
             edi::append_phase(project, experiment, *link);
         });
     }
     static Edit retarget_phase(Project& project, ExperimentBase& experiment, LinkedStructure& row, std::string id) {
-        return Edit(Footprint::document(), [&project, &experiment, &row, id = std::move(id)] {
+        return Edit(Footprint::document().rebinding(), [&project, &experiment, &row, id = std::move(id)] {
             require_model_owner<LinkedStructure>(row.structure_id, "the linked structure");
             edi::retarget_phase(project, experiment, row, id);
         });
     }
     static Edit remove_phase(Project& project, ExperimentBase& experiment, std::size_t index) {
-        return Edit(Footprint::document(), [&project, &experiment, index] { edi::remove_phase(project, experiment, index); });
+        return Edit(Footprint::document().rebinding(), [&project, &experiment, index] { edi::remove_phase(project, experiment, index); });
     }
     // An alias's or a constraint's id, which keys it in the project's collection.
     static Edit rename_alias(ParameterAlias& alias, std::string id) {
@@ -1487,7 +1487,7 @@ class Edit {
     static Edit append(ItemVec<ParameterConstraint>& rows, const ParameterConstraint& row) {
         if (Project* project = rows.host()) {
             // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
-            return Edit(Footprint::document(), [project, row = std::make_shared<ParameterConstraint>(row)] {
+            return Edit(Footprint::document().rebinding(), [project, row = std::make_shared<ParameterConstraint>(row)] {
                 check_relation_change(*project, [&](Project& candidate) { candidate.constraints.push_back(*row); });
                 project->constraints.push_back(*row);
             });
@@ -1503,7 +1503,7 @@ class Edit {
     }
     // A copy of a site under a new id, with a copy of its tensor row when it has one.
     static Edit duplicate_atom_site(Structure& structure, const AtomSite& source, std::string id) {
-        return Edit(Footprint::document(), [&structure, &source, id = std::move(id)] {
+        return Edit(Footprint::document().rebinding(), [&structure, &source, id = std::move(id)] {
             for (const auto& existing : structure.atom_sites) {
                 if (existing->id.value() == id) {
                     throw std::invalid_argument("an atom site labelled '" + detail::printable_id(id) +
@@ -1576,10 +1576,10 @@ class Edit {
     static Edit erase(ItemVec<BraggPdExperiment>& rows, std::size_t index) { return erasing(rows, index); }
     /// Rename a background row under its collection's uniqueness rule.
     static Edit background_id(LineSegment& point, std::string id) {
-        return Edit(Footprint::document(), [&point, id = std::move(id)] { point.id = id; });
+        return Edit(Footprint::document().rebinding(), [&point, id = std::move(id)] { point.id = id; });
     }
     static Edit background_id(PolynomialTerm& term, std::string id) {
-        return Edit(Footprint::document(), [&term, id = std::move(id)] { term.id = id; });
+        return Edit(Footprint::document().rebinding(), [&term, id = std::move(id)] { term.id = id; });
     }
     /// Rename an exclusion row under its collection's uniqueness rule.
     static Edit excluded_region_id(ExcludedRegion& region, std::string id) {
@@ -1767,12 +1767,19 @@ class Edit {
                 inserted->atom_sites.size()==1?inserted->atom_sites[0].get():nullptr};
         });
     }
+    // A copy of a structure of the project under a free name (structure_copy).
+    static Edit duplicate_structure(Project& project, const Structure& source) {
+        return Edit(Footprint::document().rebinding(),
+                    [&project, copy = std::make_shared<const Structure>(structure_copy(project, source))] {
+                        add_loaded_structure(project, *copy);
+                    });
+    }
     // The magnetic popup's Add (edi ADR-0078): the prepared candidate structures, each powder experiment's links to
     // them with only the first enabled, its parent's link disabled, and the carried texture rows and isotropic size and strain terms, all or none.
     // The parent link's free scale and texture move to the first child: free there, fixed on the parent (owner,
     // 2026-11-27), and Undo restores both.
     static Edit add_magnetic_candidates(Project& project, std::shared_ptr<const PreparedMagneticCandidates> prepared) {
-        return Edit(Footprint::document(), [&project, prepared = std::move(prepared)] {
+        return Edit(Footprint::document().rebinding(), [&project, prepared = std::move(prepared)] {
             validate_magnetic_add(project, *prepared);
             place_magnetic_candidates(project, *prepared);
         });
@@ -1784,7 +1791,7 @@ class Edit {
         auto prepared = std::make_shared<const PreparedMagneticCandidates>(batch);
         validate_magnetic_add(snapshot.project, *prepared);
         return [stamps = snapshot.stamps, prepared = std::move(prepared)](Project& project) {
-            return Edit(Footprint::document(), [&project, stamps, prepared] {
+            return Edit(Footprint::document().rebinding(), [&project, stamps, prepared] {
                 if (!unchanged_since(project, stamps))
                     throw std::invalid_argument("the project changed during magnetic preparation; add again");
                 place_magnetic_candidates(project, *prepared);
@@ -2129,7 +2136,7 @@ class Edit {
     }
     // A structure removed with every experiment's link to it and texture row for it, all or none.
     static Edit remove_structure(Project& project, std::size_t index) {
-        return Edit(Footprint::document(), [&project, index] {
+        return Edit(Footprint::document().rebinding(), [&project, index] {
             if (index >= project.structures.size()) {
                 throw std::out_of_range("the project has no structure " + std::to_string(index));
             }

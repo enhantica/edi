@@ -1598,6 +1598,7 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
             const auto restore=qScopeGuard([self,publishing_before]{if(self)self->editing_=publishing_before;});
             try {syncUndo();}catch(...){if(!result.applied)throw;result.published=false;result.message=tr("The edit was applied, but its presentation could not be completed.\nUndo or reopen the project before further changes.");if(input)input->outcome=result;if(self)holdPublicationFailure(result.message);}
         }
+        if(self && !retired_ && !input && !result.applied)setLastError(result.message);
         return result.applied?QString{}:result.message;
     }
     const bool structure_metadata=actual.kind==Kind::SpaceGroupName || actual.kind==Kind::SpaceGroupNumber || actual.kind==Kind::SpaceGroupSetting;
@@ -7420,7 +7421,7 @@ bool ProjectViewModel::duplicateStructure() {
     QString error;
     try {
         const edi::Structure& source = *project.structures[static_cast<std::size_t>(current_structure_)];
-        error = apply(edi::Edit::add_structure(project, edi::structure_copy(project, source)), true);
+        error = apply(edi::Edit::duplicate_structure(project, source), true);
     } catch (const std::exception& refusal) {
         error = QString::fromUtf8(refusal.what());
         setLastError(error);
@@ -12045,11 +12046,10 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
     if (!restoring && !applying_view_)
         if (const QString full = pendingFullRefusal(); !full.isEmpty()) return refuse(full);
     // The aliases and constraints are a shown fit's while it plays, and so is what replaces them with everything else.
-    if (staged_fit_hold_ && !restoring && !applying_view_ && !reversing_ && !widget_input_executing_ && assistant_edit_ == 0) {
-        const edi::Sections touched = change.footprint().everywhere();
-        if (touched == edi::Footprint::relations().everywhere() || touched.has(edi::Section::Data))
-            return refuse(shownFitRefusal());
-    }
+    // What renames or copies the rows they name waits too.
+    if (staged_fit_hold_ && change.footprint().rebinds() && !restoring && !applying_view_ && !reversing_ &&
+        !widget_input_executing_ && assistant_edit_ == 0)
+        return refuse(shownFitRefusal());
     const QPointer<ProjectViewModel> self(this);
     editing_ = true;
     const auto release = qScopeGuard([self] { if (self) self->editing_ = false; });
@@ -12831,7 +12831,7 @@ void ProjectViewModel::rebaseStep(edi::History::Id id, const StepRebase& rebase)
 
 QString ProjectViewModel::shownFitRefusal() const {
     return staged_fit_hold_ ? tr("The standard fit is still running: press Stop, or wait until it has finished, before you "
-                                 "undo, redo or change aliases and constraints")
+                                 "undo, redo, rename, copy or change aliases and constraints")
                             : QString();
 }
 
@@ -13444,6 +13444,7 @@ QString ProjectViewModel::rename_background_point(edi::ExperimentBase& experimen
     if (input) input->outcome = result;
     if (!self || retired_) return result.applied ? QString{} : result.message;
     try { syncUndo(); } catch (...) { if (!result.applied) throw; holdPublicationFailure(tr("The background rename and Undo are retained")); }
+    if (self && !retired_ && !input && !result.applied) setLastError(result.message);
     return result.applied ? QString{} : result.message;
 }
 

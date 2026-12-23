@@ -10068,6 +10068,140 @@ private slots:
         }
         for (const auto& state : edi::report_file_states(project, {})) QCOMPARE(state.state, std::string("current"));
     }
+
+    // While a fit is shown step by step, nothing adds, removes or changes an alias or a constraint, and nothing renames
+    // or copies what they name (edi ADR-0149). Any other value can change, and Undo, Redo and a save hold no more.
+    void shownFitKeepsWhatRelationsName() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        project->setTitle(QStringLiteral("Before"));
+        const std::string title = project->assistantProject()->metadata.title;
+
+        project->openShownFit();
+        const auto start = edi::capture_relations(*project->assistantProject());
+        const auto own = [&](const edi::Edit& edit) {
+            project->assistant_edit_ = 1;
+            const auto done = qScopeGuard([&] { project->assistant_edit_ = 0; });
+            return project->applyEdit(edit, true);
+        };
+        // What the fit adds: two aliases and a tie of them that is off.
+        for (const char* point : {"1", "2"}) {
+            edi::ParameterAlias alias;
+            alias.id = std::string("fit_") + point;
+            alias.parameter_unique_name = std::string("spodi.background.") + point + ".intensity";
+            QVERIFY(own(edi::Edit::append(project->assistantProject()->aliases, alias)).applied);
+        }
+        edi::ParameterConstraint tie;
+        tie.id = "fit_tie";
+        tie.expression = "fit_2 = fit_1";
+        tie.enabled = false;
+        QVERIFY(own(edi::Edit::append(project->assistantProject()->constraints, tie)).applied);
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+
+        const auto everything = edi::Footprint::document();
+        const auto refused = [&](const char* what, const std::function<void()>& edit) {
+            const edi::Capture before = edi::capture(*project->assistantProject(), everything);
+            project->setLastError({});
+            edit();
+            const QString reason = project->lastError();
+            if (!edi::changed_slots(before, edi::capture(*project->assistantProject(), everything)).empty())
+                return QStringLiteral("%1 changed the project").arg(QLatin1String(what));
+            return reason.contains(QStringLiteral("press Stop")) ? QString()
+                                                                : QStringLiteral("%1: %2").arg(QLatin1String(what), reason);
+        };
+        auto* aliases = project->analysis()->aliases();
+        auto* constraints = project->analysis()->constraints();
+        auto* structure = project->structureModels().constFirst();
+        auto* experiment = project->experimentModels().constFirst();
+        const auto& model_now = *project->assistantProject();
+        const auto linked = model_now.experiments.front()->linked_structures[0]->structure_id.value();
+        const auto other = std::ranges::find_if(model_now.structures,
+                                                [&](const auto& held) { return held->name.value() != linked; });
+        QVERIFY(other != model_now.structures.end());
+        const QString offered = QString::fromStdString((*other)->name.value());
+        const std::vector<std::pair<const char*, std::function<void()>>> edits{
+            {"constraint duplicate", [&] { constraints->duplicate(0); }},
+            {"constraint enable", [&] { constraints->setEnabled(0, true); }},
+            {"constraint remove", [&] { constraints->remove(0); }},
+            {"alias duplicate", [&] { aliases->duplicate(0); }},
+            {"alias remove", [&] { aliases->remove(0); }},
+            {"structure rename", [&] { structure->setName(QStringLiteral("other")); }},
+            {"structure duplicate", [&] { project->duplicateStructure(); }},
+            {"structure remove", [&] { project->removeStructure(1); }},
+            {"experiment rename", [&] { experiment->setName(QStringLiteral("other")); }},
+            {"atom rename", [&] { structure->atomSites()->setText(0, QStringLiteral("label"), QStringLiteral("X9")); }},
+            {"atom duplicate", [&] { structure->atomSites()->duplicate(0); }},
+            {"background rename", [&] { experiment->background()->setId(0, QStringLiteral("other")); }},
+            {"phase retarget", [&] { experiment->linkedStructures()->setStructureId(0, offered); }},
+            {"phase remove", [&] { experiment->linkedStructures()->remove(1); }},
+        };
+        for (const auto& [what, edit] : edits) {
+            const QString wrong = refused(what, edit);
+            QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
+        }
+        // Another value is the user's to change.
+        QVERIFY(project->assistantProject()->experiments.front()->peak.cutoff_fwhm != 23.0);
+        const auto cutoff = project->assistantProject()->experiments.front()->peak.cutoff_fwhm;
+        experiment->setCutoffFwhm(23.0);
+        QCOMPARE(double(project->assistantProject()->experiments.front()->peak.cutoff_fwhm), 23.0);
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+
+        // Stop: the fit takes its rows back.
+        const auto newest = project->newestStep();
+        project->assistant_edit_ = 1;
+        const bool back = project->applyEdit(edi::Edit::restore_relations(*project->assistantProject(), start), true).applied;
+        project->assistant_edit_ = 0;
+        QVERIFY(back);
+        project->endShownFit(true, project->newestStep() != newest ? project->newestStep() : 0);
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+
+        const auto clean = [&] {
+            const edi::Project& model = *project->assistantProject();
+            return model.aliases.empty() && model.constraints.empty();
+        };
+        QVERIFY(clean());
+        for (int round = 0; round < 2; ++round) {
+            project->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            QVERIFY(clean());
+            QVERIFY(project->assistantProject()->experiments.front()->peak.cutoff_fwhm == cutoff);
+            project->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            QVERIFY(clean());
+            QVERIFY(std::string(project->assistantProject()->metadata.title) != title);
+            for (int step = 0; step < 2; ++step) {
+                project->redo();
+                QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+                QVERIFY(clean());
+            }
+            QCOMPARE(double(project->assistantProject()->experiments.front()->peak.cutoff_fwhm), 23.0);
+        }
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        // Save right after Undo and Redo: at once, or by itself when the last change is calculated.
+        project->setTitle(QStringLiteral("After"));
+        project->undo();
+        project->redo();
+        const bool undecided = project->editUndecided();
+        const bool at_once = session.save();
+        QVERIFY2(at_once || undecided, qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!project->modified(), 60000);
+        const edi::Project reopened = edi::load_project(saved.toStdString());
+        QVERIFY(reopened.aliases.empty() && reopened.constraints.empty());
+        QCOMPARE(double(reopened.experiments.front()->peak.cutoff_fwhm), 23.0);
+        QCOMPARE(std::string(reopened.metadata.title), std::string("After"));
+        // The same edit is free again.
+        structure->setName(QStringLiteral("other"));
+        QCOMPARE(project->assistantProject()->structures.front()->name.value(), std::string("other"));
+    }
 };
 
 }  // namespace edi_app
