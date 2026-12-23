@@ -72,7 +72,8 @@ equality (TOPAS, GSAS-II, FullProf, Jana); general fitting tools put a Share col
    the mark's width in its right padding, so the digits and the mark together sit where the digits alone did, and the
    mark hides beside the text being edited. The tooltip adds the mark's words to the parameter's name, and keeps them
    under the value where a narrow cell or the tooltip level shows the value alone: what the mark means is data about
-   the value, not help. The popup shows the mark and the words on a line under the path. A derived cell (|M|, a weight
+   the value, not help. The popup shows the mark in its Value field, between the number and the
+   unit, also while the value is edited; it is no part of the text, and hovering the field gives the words. A derived cell (|M|, a weight
    fraction) carries the computed mark. Each colour has a light and a dark tone and does not depend on the palette.
    (Until 2026-12-22 the marks were private-use glyphs of the bundled Edi Sans, appended to the value's text; the
    motif repository was outside the task's reach.)

@@ -761,6 +761,7 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     if (scan_session_ != nullptr) {
         showScanResults();
     }
+    syncFitMarks(FitMarks::Renewed);
     // ADR-0031 §1: the project opens on the structure and experiment last selected in it (the app's settings, keyed
     // by its folder); a scan on the dataset last selected, found by its file name, else on its template dataset.
     // Restoring never changes the template.
@@ -6066,6 +6067,7 @@ QString ProjectViewModel::replaceData(int index, edi::BraggPdExperiment replacem
         }
         if (!self || retired_) return error;
     }
+    syncFitMarks(FitMarks::Renewed);
     if (!self || retired_) return error;
     syncDatasets();
     return {};
@@ -10678,6 +10680,8 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
         current_dataset_ = index;
     }
     projected_dataset_ = index;
+    syncFitMarks(FitMarks::Renewed);
+    if (retired_) return;
     syncUndoBlocked();
     syncDataset(index);
     if (series()) syncBanks();
@@ -14001,7 +14005,7 @@ void ProjectViewModel::undo() {
                 if (!self || retired_) return;
             }
             syncCorrelations();
-            judgeRestoredFit();
+            syncFitMarks(FitMarks::Renewed);
             if (!self || retired_) return;
         }
         if (undone && data) {
@@ -14432,6 +14436,7 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
     if (!error.isEmpty()) {
         return error;
     }
+    syncFitMarks(FitMarks::Renewed);
     if (file == QLatin1String("project.edi")) extra->metadata = project_->metadata;
     if (edit_calculation_ && edit_calculation_->from == action_from_) {
         // The text stands once its calculation is accepted: who applied it is told then (whenTextSettled).
@@ -14701,7 +14706,7 @@ void ProjectViewModel::redo() {
             if (!self || retired_) return;
         }
         syncCorrelations();
-        judgeRestoredFit();
+        syncFitMarks(FitMarks::Renewed);
         if (!self || retired_) return;
     }
     if (redone && data) {
@@ -15028,6 +15033,8 @@ void ProjectViewModel::publish(bool structural) {
     const bool free_flag = free_flag_edit_ && !structural;
     free_flag_calculation_ = free_flag;
     registry_->setSpellingDeferred(view || fitted || free_flag);
+    syncFitMarks(FitMarks::Changed);
+    if (retired_) return;
     publishRegistry();
     registry_->setSpellingDeferred(false);
     if (view || fitted || free_flag) refreshSpellingLater();
@@ -15214,7 +15221,7 @@ void ProjectViewModel::publishFit(bool recorded) {
     const auto released = qScopeGuard([self] {
         if (self) self->releasing_ = self->fit_publication_ = false;
     });
-    judgeFit();
+    syncFitMarks(FitMarks::Ended);
     publish(false);
     if (retired_) return;
     QString error;
@@ -15247,9 +15254,14 @@ void ProjectViewModel::publishFit(bool recorded) {
 
 // A finished plain fit is judged on its result as the staged fit judges a stage (edi ADR-0152; the owner, 2026-12-18):
 // a value that is not physical is red in its cell while it stands, and Messages names it in plain words.
-void ProjectViewModel::judgeFit() {
+struct ProjectViewModel::FitJudgement {
     std::map<QString, ParameterRegistry::FitWarning> warnings;
     QStringList messages;
+};
+
+ProjectViewModel::FitJudgement ProjectViewModel::judgeFit() {
+    FitJudgement judged;
+    auto& [warnings, messages] = judged;
     const auto item_of = [this](const std::string& path) -> const ParameterItem* {
         const QString wanted = QString::fromStdString(path);
         for (const ParameterItem* item : registry_->items())
@@ -15321,28 +15333,62 @@ void ProjectViewModel::judgeFit() {
         messages.append(tr("After the fit, %1 is outside its documented range, %2 to %3.")
                             .arg(item->fullName(), QString::number(item->minimum()), QString::number(item->maximum())));
     }
-    registry_->setFitWarnings(std::move(warnings));
-    fit_messages_ = messages;
-    emit fitChecked();
+    return judged;
 }
 
-void ProjectViewModel::judgeRefusedFit() {
-    try {
-        const std::vector<std::string> widths = edi::fit_width_check(*project_);
-        if (std::ranges::any_of(widths, [](const std::string& width) { return width.starts_with("width"); })) {
-            judgeFit();
-            registry_->publish(*project_);
-        }
-    } catch (const std::exception&) {
-        return;  // a project the check cannot read: the refusal itself says what is wrong
+// Which held result the page shows: the project's, or in a scan the shown point's.
+ProjectViewModel::FitMarksOf ProjectViewModel::shownFit() const {
+    if (!scan_ || scan_session_ == nullptr) {
+        const auto& record = project_->fit_result;
+        if (!record.held()) return {};
+        return {true, -1, record.fitting_time, record.reduced_chi_square.value_or(-1.0), record.iterations};
     }
+    const int dataset = projected_dataset_ >= 0 ? projected_dataset_ : templateIndex();
+    FitMarksOf shown{false, dataset};
+    if (dataset < 0) return shown;
+    const auto at = static_cast<std::size_t>(dataset);
+    const auto& files = scan_session_->datasets().files;
+    if (scan_session_->run().last_single && at < files.size() && scan_session_->run().single_file == files[at]) {
+        const auto& record = scanTemplateOrModel().fit_result;
+        return {true, dataset, record.fitting_time, record.reduced_chi_square.value_or(-1.0), record.iterations};
+    }
+    const auto& rows = scan_session_->index().rows;
+    if (at >= rows.size() || rows[at].offset < 0) return shown;
+    const double chi2 = rows[at].reduced_chi_square;
+    shown.held = true;
+    shown.reduced_chi_square = std::isnan(chi2) ? -1.0 : chi2;
+    return shown;
 }
 
-// Undo and Redo put a fit's record back or take it away: Messages says what is true of the fit that stands now.
-void ProjectViewModel::judgeRestoredFit() {
-    if (project_->fit_result.held()) return judgeFit();
-    registry_->setFitWarnings({});
-    fit_messages_.clear();
+void ProjectViewModel::syncFitMarks(FitMarks why) {
+    const bool ended = why == FitMarks::Ended || why == FitMarks::Refused;
+    // A running fit keeps the marks of the result before it, and a point is judged once its data stand with its values.
+    if (!ended && (applying_view_ || (fit_ != nullptr && fit_->running()))) return;
+    const FitMarksOf shown = shownFit();
+    if (why == FitMarks::Changed && shown == fit_marks_of_) return;
+    if (why == FitMarks::Calculated && !fit_marks_due_) return;
+    FitJudgement judged;
+    bool due = false;
+    if (why == FitMarks::Refused) {
+        try {
+            const std::vector<std::string> widths = edi::fit_width_check(*project_);
+            if (std::ranges::none_of(widths, [](const std::string& width) { return width.starts_with("width"); })) return;
+        } catch (const std::exception&) {
+            return;  // a project the check cannot read: the refusal itself says what is wrong
+        }
+        judged = judgeFit();
+    } else if (ended || shown.held) {
+        // The judgement reads where the reflections are, so a result shown before its calculation waits for it.
+        due = !ended && why != FitMarks::Calculated &&
+              std::ranges::any_of(project_->experiments, [](const auto& experiment) {
+                  return experiment->data && !experiment->calculation_only && !experiment->computed_current();
+              });
+        if (!due) judged = judgeFit();
+    }
+    fit_marks_of_ = shown;
+    fit_marks_due_ = due;
+    registry_->setFitWarnings(*project_, std::move(judged.warnings));
+    fit_messages_ = std::move(judged.messages);
     emit fitChecked();
 }
 
@@ -15602,6 +15648,8 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     }
     const bool view = std::exchange(view_calculation_, false);
     const bool spell_later = std::exchange(free_flag_calculation_, false) || view;
+    syncFitMarks(FitMarks::Calculated);
+    if (retired_) return;
     registry_->setSpellingDeferred(spell_later);
     publishRegistry();
     registry_->setSpellingDeferred(false);

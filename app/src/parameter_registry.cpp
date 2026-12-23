@@ -396,7 +396,11 @@ void ParameterRegistry::refreshDefiniteness(const edi::Project& project) {
     }
 }
 
-void ParameterRegistry::setFitWarnings(std::map<QString, FitWarning> warnings) { fit_warnings_ = std::move(warnings); }
+void ParameterRegistry::setFitWarnings(const edi::Project& project, std::map<QString, FitWarning> warnings) {
+    if (warnings.empty() && fit_warnings_.empty()) return;
+    fit_warnings_ = std::move(warnings);
+    refreshDefiniteness(project);
+}
 
 void ParameterRegistry::publish(edi::Project& project) {
     const QPointer<ParameterRegistry> receiver(this);

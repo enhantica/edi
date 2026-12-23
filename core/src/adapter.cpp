@@ -93,6 +93,7 @@
 #include "crysta/parameter.hpp"
 #include "crysta/reflection_admission.hpp"
 #include "crysta/scale_estimate.hpp"
+#include "crysta/sharing.hpp"
 #include "crysta/scan_intensities.hpp"
 #include "crysta/partype.hpp"
 #include "crysta/microstructure_names.hpp"
@@ -12048,10 +12049,11 @@ enum class Completion : std::uint8_t { Values, ValuesAndUncertainties, Uncertain
 
 // Every dependent of `converted` set from its relation by crysta's one applier, then copied onto
 // the model by unique name: its value, and after a fit its e.s.d., keeping the one it held before
-// the fit for undo (a dependent has no fit-start row, so nothing is written for it).
+// the fit for undo (a dependent has no fit-start row, so nothing is written for it). With the uncertainties, every
+// member of a shared group takes the group's from crysta too, unless `fitted` names it as one the fit itself wrote.
 std::set<const Parameter*> copy_dependents(crysta::Project& converted, Project& model,
                                            Completion completion, bool from_file = false,
-                                           const SetAside& aside = {}) {
+                                           const SetAside& aside = {}, const std::set<const Parameter*>& fitted = {}) {
     const crysta::RelationGraph relations = crysta::apply_relations(converted, false);
     std::map<std::string, Parameter*> by_name;
     for (const NamedSlot& slot : named_slots(model)) {
@@ -12070,8 +12072,9 @@ std::set<const Parameter*> copy_dependents(crysta::Project& converted, Project& 
     // is then undefined, never edi's present zero of a fixed value (crysta's rule for an undefined
     // s.u.); one no seed moves keeps edi's spelling.
     std::vector<bool> moved(relations.relations().size(), false);
+    crysta::SeedCovariance sigma;
     if (completion != Completion::Values) {
-        const crysta::SeedCovariance sigma = crysta::seed_covariance(converted);
+        sigma = crysta::seed_covariance(converted);
         const std::size_t n = sigma.seeds.size();
         const std::vector<double> rows = relations.derivatives(sigma.seeds);
         for (std::size_t r = 0; r < moved.size(); ++r) {
@@ -12100,6 +12103,20 @@ std::set<const Parameter*> copy_dependents(crysta::Project& converted, Project& 
                 target.uncertainty.get() != std::optional<double>(0.0)) {
                 target.uncertainty = relation.target->uncertainty();
             }
+        }
+    }
+    if (completion != Completion::Values) {
+        const auto take = [&](const crysta::Parameter* member) {
+            if (std::find(sigma.seeds.begin(), sigma.seeds.end(), member) == sigma.seeds.end()) return;
+            const auto found = by_name.find(crysta::unique_name(converted, *member));
+            if (found == by_name.end() || fitted.contains(found->second) || !dependents.insert(found->second).second) return;
+            Parameter& target = *found->second;
+            target.start_uncertainty = target.uncertainty.get();
+            target.uncertainty = member->uncertainty();
+        };
+        for (const crysta::SharedCoordinate& group : crysta::shared_coordinates(converted)) {
+            take(group.leader);
+            std::ranges::for_each(group.copies, take);
         }
     }
     // A Mode-based structure's values just written are the ones its amplitudes give: the family text written with
@@ -12162,8 +12179,10 @@ void mark_dependents(Project& model, const crysta::RelationGraph& relations,
         target.computed = relation.source == crysta::Dependence::Constrained && relation.constraint_id.empty();
         if (target.free.get()) {
             target.free = false;
+            // Beside a held fit's result `()` says the s.u. is unknown, as crysta reads it.
+            const auto& su = target.uncertainty.get();
             const bool saved_su = from_file && relation.source == crysta::Dependence::Constrained &&
-                                  target.uncertainty.get().value_or(0.0) != 0.0;
+                                  (su.value_or(0.0) != 0.0 || (!su.has_value() && model.fit_result.held()));
             if (warn && !saved_su) {
                 warn("crysta.domain.dependent_free_ignored: parameter '" + relation.target_name + "' is " +
                      dependent_source(relation) + "; free = True is ignored and it stays dependent (cannot be fitted: " +
@@ -12627,6 +12646,17 @@ void restore_dependents(Project& project, const std::set<const Parameter*>& rest
         }
         target.uncertainty = target.start_uncertainty.get();
         target.start_uncertainty = std::nullopt;
+    }
+    // A shared copy the fit only gave its group's s.u. goes back with the group's fitted member.
+    for (const NamedSlot& slot : named_slots(project)) {
+        Parameter& copy = *slot.parameter;
+        if (!copy.free.get() || restored.contains(&copy) || !copy.uncertainty.get() || !parametric_shared(project, copy)) {
+            continue;
+        }
+        if (std::ranges::any_of(shared_group(project, copy), [&](const Parameter* member) { return restored.contains(member); })) {
+            copy.uncertainty = copy.start_uncertainty.get();
+            copy.start_uncertainty = std::nullopt;
+        }
     }
 }
 
@@ -14863,25 +14893,25 @@ void publish_fit_state(Project& project, crysta::Project& converted, const std::
     }
     // Every dependent as crysta completed it on the fit's own project (Wyckoff followers, cell
     // siblings and constrained parameters), values and e.s.d.s.
-    const std::set<const Parameter*> dependents =
-        copy_dependents(converted, project, Completion::ValuesAndUncertainties);
-    // An s.u. belongs to the latest fit: a parameter this fit gave none (fixed, free in a phase it left out, or a
-    // dependent no fitted parameter reaches, which crysta cleared) has none. Its prior s.u. becomes a start row at
-    // its own value, as in crysta, so undo gives it back after a save and load too. Without an s.u. it gets no
-    // row: an earlier fit's row would make undo restore a value this fit never moved.
     std::set<const Parameter*> fitted;
     for (const detail::RefinedValue& item : refined) {
         fitted.insert(item.resolved.target);
     }
+    const std::set<const Parameter*> dependents =
+        copy_dependents(converted, project, Completion::ValuesAndUncertainties, false, {}, fitted);
+    // An s.u. belongs to the latest fit: a parameter this fit gave none (fixed, free in a phase it left out, or a
+    // dependent no fitted parameter reaches, which crysta cleared) has none. Its prior s.u. becomes a start row at
+    // its own value, as in crysta, so undo gives it back after a save and load too. Without an s.u. it gets no
+    // row: an earlier fit's row would make undo restore a value this fit never moved.
     for (const NamedSlot& slot : named_slots(project)) {
         Parameter& p = *slot.parameter;
         if (fitted.contains(&p)) {
             continue;
         }
         if (dependents.contains(&p)) {
-            // Its prior s.u. needs a row when crysta cleared it, and on a constrained dependent, whose s.u. a save
-            // keeps, so undo after a reload gives it back.
-            const bool kept = p.dependence == Dependence::Constrained && p.start_uncertainty.get().value_or(0.0) != 0.0;
+            // Its prior s.u. needs a row when crysta cleared it, and on a constrained dependent or a shared copy, whose
+            // s.u. a save keeps, so undo after a reload gives it back.
+            const bool kept = (p.dependence == Dependence::Constrained || p.dependence == Dependence::Independent) && p.start_uncertainty.get().value_or(0.0) != 0.0;
             const bool cleared = !p.uncertainty.get().has_value() && p.start_uncertainty.get().value_or(0.0) != 0.0;
             if (kept || cleared) {
                 p.start_value = p.value.get();

@@ -19,21 +19,24 @@ a negative width looked like a good one (the owner, 2026-12-18).
    value in scope through `edi::fit_value_failures` and the widths over each fitted range through
    `edi::fit_width_check`, both the staged fit's own code. A tensor that is not positive definite is already red
    through its definiteness warning (ADR-0027).
-2. **Red in the cell, named in Messages.** Each value that is not physical is shown as a warned value in every cell and
-   field that shows it, with the reason as its tooltip, for as long as it holds that value (`ParameterRegistry`'s fit
-   warnings; a change of the value clears it). Messages lists one line per value, "After the fit, <name>: the
-   occupancy is outside 0 to 1.", and one per failing experiment, phase and width family (a Gaussian and a
-   Lorentzian failure of one phase are two lines) naming the width terms that width reads (the experiment's
-   instrument terms and that phase's own, the negative ones alone when there are any, so another phase's term is
-   never painted) and the phase, so two phases failing on the same instrument terms are two lines; a CW doublet's
-   second line is judged like the first, at its own wavelength, and crysta hands both of a line's widths over even
-   where the pair makes no profile; a width crysta cannot evaluate, or one no term holds or no family explains, gets
-   a line in words with no cell marked; a bank with no reflection in its range
-   says so whatever another bank found; a value outside its documented range (ADR-0053) gets a line too. The next fit replaces the lines; a
-   new project drops them. The staged fit and the plain fit read one predicate per value and one width scan; the
-   stage stops at its first finding, the plain fit reports every one. A Lorentzian width of 0 is a pure Gaussian, and
-   fine, only where every Lorentzian term the width reads is 0 and none was fitted; else a width of 0, as terms that
-   cancel or a fitted term that ends at 0 give, is not physical.
+2. **Red in the cell, named in Messages.** Each value that is not physical is shown as a warned value in every cell
+   and field that shows it, with the reason as its tooltip, for as long as it holds that value (`ParameterRegistry`'s
+   fit warnings; a change of the value clears it). Messages lists one line per value, "After the fit, <name>: the
+   occupancy is outside 0 to 1.", and one per failing experiment, phase and width family (a Gaussian and a Lorentzian
+   failure of one phase are two lines) naming the width terms that width reads (the experiment's instrument terms and
+   that phase's own, the negative ones alone when there are any, so another phase's term is never painted) and the
+   phase, so two phases failing on the same instrument terms are two lines; a CW doublet's second line is judged like
+   the first, at its own wavelength, and crysta hands both of a line's widths over even where the pair makes no
+   profile; a width crysta cannot evaluate, or one no term holds or no family explains, gets a line in words with no
+   cell marked; a bank with no reflection in its range says so whatever another bank found; a value outside its
+   documented range (ADR-0053) gets a line too. The marks and lines belong to the fit result shown and the data it
+   describes: one function (`ProjectViewModel::syncFitMarks`) sets and clears them after a fit of any kind, when a
+   project opens, after Undo and Redo, when another point of a scan is shown and when new data or an edit drops the
+   result. A result shown before its pattern is calculated is judged when that calculation is done. The staged fit and
+   the plain fit read one predicate per value and one width scan; the stage stops at its first finding, the plain fit
+   reports every one. A Lorentzian width of 0 is a pure Gaussian, and fine, only where every Lorentzian term the width
+   reads, a special reflection's own included, is 0 and none was fitted; else a width of 0, as terms that cancel or a
+   fitted term that ends at 0 give, is not physical.
    crysta calculates no pattern with a width that is not positive, so there is none to take the reflections from in the
    very case this check is for: they are then placed by a copy of the project with plain widths, and the fitted widths
    are judged at them. After a fit the widths are judged at every measured point of the fitted range too, as a term can

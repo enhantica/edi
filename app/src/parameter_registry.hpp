@@ -46,7 +46,7 @@ class ParameterRegistry : public QObject {
         double value = 0.0;
         QString message;
     };
-    void setFitWarnings(std::map<QString, FitWarning> warnings);
+    void setFitWarnings(const edi::Project& project, std::map<QString, FitWarning> warnings);
     ParameterItem* find(const edi::Parameter* parameter) const;
     // Whether these already-published fileValue/fileSu pairs describe this exact
     // live owner. Inspection never recalculates its save-spelling decision.

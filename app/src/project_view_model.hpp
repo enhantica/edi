@@ -1712,10 +1712,29 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         EditOutcome outcome;
     };
     std::shared_ptr<FitUndoInput> fit_undo_input_;
+    // The red marks of the shown fit result and their Messages lines (edi ADR-0152). syncFitMarks alone sets, keeps or
+    // clears them: they describe one held result and the data it is shown with.
+    enum class FitMarks {
+        Changed,     // any publication: judged again only when another result, or none, is shown
+        Renewed,     // a result was opened, restored, left or removed
+        Calculated,  // the calculation the judgement waited for is here
+        Ended,       // a fit ended with this result
+        Refused,     // a fit ended without one: its widths are named when they are why
+    };
+    struct FitMarksOf {
+        bool held = false;
+        int dataset = -1;  // a scan's shown point
+        double seconds = 0.0, reduced_chi_square = 0.0;
+        int iterations = 0;
+        bool operator==(const FitMarksOf&) const = default;
+    };
+    struct FitJudgement;
+    void syncFitMarks(FitMarks why);
+    FitMarksOf shownFit() const;
+    FitJudgement judgeFit();
     QStringList fit_messages_;
-    void judgeFit();
-    void judgeRestoredFit();
-    void judgeRefusedFit();
+    FitMarksOf fit_marks_of_;
+    bool fit_marks_due_ = false;  // waiting for the calculation that places the reflections
     QMap<QString, QString> text_refusals_;
     void keepTextRefusal(const QString& file, const QString& refusal);
     QString applyTextRefusal(const QString& file, const QString& text, const QString& shown);
