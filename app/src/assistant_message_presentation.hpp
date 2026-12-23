@@ -39,6 +39,12 @@ inline QString messageText(const char* source) {
     // Keep the source QML context, rather than translating under AppInfo/AVM.
     return QCoreApplication::translate("AssistantMessage", source);
 }
+inline QString activityOutcomeKey(const QString& state) {
+    return state == "completed" ? QStringLiteral("success")
+        : state == "failed" ? QStringLiteral("failed")
+        : state == "refused" || state == "declined" ? QStringLiteral("refused")
+        : state == "interrupted" ? QStringLiteral("stopped") : QStringLiteral("notConverged");
+}
 inline ActivityPresentation presentActivity(const ActivityInput& in) {
     ActivityPresentation out;
     out.commandActivity = in.kind == "activity" && in.type == "commandExecution";
@@ -96,10 +102,7 @@ inline ActivityPresentation presentActivity(const ActivityInput& in) {
     else if (out.state == "interrupted") out.explanation = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Stopped"));
     else if (out.state == "in_progress") out.explanation = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "In progress"));
     else out.explanation = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Result unavailable"));
-    out.outcomeKey = out.state == "completed" ? QStringLiteral("success")
-        : out.state == "failed" ? QStringLiteral("failed")
-        : out.state == "refused" || out.state == "declined" ? QStringLiteral("refused")
-        : out.state == "interrupted" ? QStringLiteral("stopped") : QStringLiteral("notConverged");
+    out.outcomeKey = activityOutcomeKey(out.state);
     return out;
 }
 
