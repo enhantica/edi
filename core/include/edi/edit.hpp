@@ -596,7 +596,7 @@ inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
     const auto found = std::find_if(experiment.background.begin(), experiment.background.end(),
         [&](const auto& p) { return p->id.value() == input.id; });
     detail::require_background_request(project, experiment, input, found, native_request, low, high);
-    const auto prepared = detail::record_background_source(project, experiment, found, native_request, low, high);
+    auto prepared = detail::record_background_source(project, experiment, found, native_request, low, high);
     detail::make_background_rows(prepared, experiment, input, found, native_request);
     for (const auto& point : prepared->after) if (!std::isfinite(point->position.get()) || !std::isfinite(point->intensity.value.get()))
         throw std::invalid_argument("background anchors must be finite");
