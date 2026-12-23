@@ -490,6 +490,22 @@ inline void require_background_admission(
     for (const auto& alias : project.aliases) if (alias->parameter_unique_name.value().size() > max_text)
         throw std::length_error("background relation identity exceeds its admitted capacity");
 }
+// The lowest and highest measured position; refuses an axis that is unusable or not of the bank's mode.
+inline std::pair<double, double> measured_background_domain(const ExperimentBase& experiment, std::size_t max_samples) {
+    double low = 0, high = 0;
+    const auto& axis = experiment.data->axis();
+    if (axis.size() > max_samples) throw std::length_error("background source exceeds its admitted capacity");
+    if (bool(experiment.data->two_theta) != (experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH))
+        throw std::invalid_argument("the measured axis does not match this experiment's mode");
+    if (axis.empty() || axis.size() != experiment.data->intensity_meas.size())
+        throw std::invalid_argument("the measured background axis is unavailable");
+    low = high = axis.front();
+    for (const double x : axis) {
+        if (!std::isfinite(x)) throw std::invalid_argument("the measured axis is nonfinite");
+        low = std::min(low, x); high = std::max(high, x);
+    }
+    return {low, high};
+}
 } // namespace detail
 /// Prepare a bounded, validated line-segment add/update/remove without live writes.
 /// Native callers require a measured bank and finite, distinct in-domain anchors.
@@ -512,19 +528,7 @@ inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
     require_background_edit(experiment);
     detail::require_background_admission(project, experiment, input, max_points, max_text, max_aliases, native_request);
     double low = 0, high = 0;
-    if (native_request) {
-        const auto& axis = experiment.data->axis();
-        if (axis.size() > max_samples) throw std::length_error("background source exceeds its admitted capacity");
-        if (bool(experiment.data->two_theta) != (experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH))
-            throw std::invalid_argument("the measured axis does not match this experiment's mode");
-        if (axis.empty() || axis.size() != experiment.data->intensity_meas.size())
-            throw std::invalid_argument("the measured background axis is unavailable");
-        low = high = axis.front();
-        for (const double x : axis) {
-            if (!std::isfinite(x)) throw std::invalid_argument("the measured axis is nonfinite");
-            low = std::min(low, x); high = std::max(high, x);
-        }
-    }
+    if (native_request) std::tie(low, high) = detail::measured_background_domain(experiment, max_samples);
     const auto found = std::find_if(experiment.background.begin(), experiment.background.end(),
         [&](const auto& p) { return p->id.value() == input.id; });
     if ((input.action == BackgroundPointInput::Action::Add) != (found == experiment.background.end()))
