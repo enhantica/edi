@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-23T08:20:52Z
+# measured_utc = 2026-12-23T08:26:52Z
 #
-# Recorded from: measured test run (2912 node(s) measured once, 223156 banked, 7535 stale row(s) dropped)
-# Collected tests: 347776; with a reported duration: 117772
+# Recorded from: measured test run (10 node(s) measured once, 223159 banked, 0 stale row(s) dropped)
+# Collected tests: 347776; with a reported duration: 117778
 # Module-scoped fixture costs recorded: 269
 #
 # Breaches are decided PER TIER against the table
@@ -31,8 +31,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 347776
 # inventory_cpp = 261
-# inventory_measured = 223159
-# inventory_unmeasured = 124878
+# inventory_measured = 223165
+# inventory_unmeasured = 124872
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 40160
 
@@ -250689,7 +250689,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_catalogue_check_escapes.py::t
 0.560	tests/system/py/test_catalogue_descent.py::test_default_variant_is_also_bound_to_the_independent_fullprof_reference
 0.380	tests/system/py/test_ceb6_fullprof_profiles.py::test_ceb6_measured_fit_agrees_with_its_fullprof_profile[npr5-asymmetry-off]
 0.560	tests/system/py/test_ceb6_fullprof_profiles.py::test_ceb6_measured_fit_agrees_with_its_fullprof_profile[npr5-only]
-UNMEASURED:failed-in-this-run	tests/system/py/test_ceo2_roughness_example.py::test_shipped_ceo2_keeps_positive_displacements_and_improves_same_data_fit
+3.300	tests/system/py/test_ceo2_roughness_example.py::test_shipped_ceo2_keeps_positive_displacements_and_improves_same_data_fit
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_common_pool_and_earth_reservation:Classic]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_common_pool_and_earth_reservation:Colour-blind safe]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_common_pool_and_earth_reservation:Earth]
@@ -340885,12 +340885,12 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_structure_component_curves.py
 0.590	tests/system/py/test_surface_roughness.py::test_background_calculates_without_a_contributing_phase[disabled]
 UNMEASURED:failed-in-this-run	tests/system/py/test_surface_roughness.py::test_background_calculates_without_a_contributing_phase[zero_scale]
 UNMEASURED:failed-in-this-run	tests/system/py/test_surface_roughness.py::test_cli_reports_fit_completion_and_reopen
-UNMEASURED:failed-in-this-run	tests/system/py/test_surface_roughness.py::test_inactive_free_flags_survive_both_switches_without_affecting_fit[pitschke-none-smooth_free]
-UNMEASURED:failed-in-this-run	tests/system/py/test_surface_roughness.py::test_inactive_free_flags_survive_both_switches_without_affecting_fit[pitschke-suortti-suortti]
-UNMEASURED:failed-in-this-run	tests/system/py/test_surface_roughness.py::test_inactive_free_flags_survive_both_switches_without_affecting_fit[suortti-none-smooth_free]
-UNMEASURED:failed-in-this-run	tests/system/py/test_surface_roughness.py::test_inactive_free_flags_survive_both_switches_without_affecting_fit[suortti-pitschke-pitschke]
+0.970	tests/system/py/test_surface_roughness.py::test_inactive_free_flags_survive_both_switches_without_affecting_fit[pitschke-none-smooth_free]
+0.960	tests/system/py/test_surface_roughness.py::test_inactive_free_flags_survive_both_switches_without_affecting_fit[pitschke-suortti-suortti]
+1.070	tests/system/py/test_surface_roughness.py::test_inactive_free_flags_survive_both_switches_without_affecting_fit[suortti-none-smooth_free]
+0.960	tests/system/py/test_surface_roughness.py::test_inactive_free_flags_survive_both_switches_without_affecting_fit[suortti-pitschke-pitschke]
 UNMEASURED:failed-in-this-run	tests/system/py/test_surface_roughness.py::test_overlap_uses_one_fitted_pair_per_experiment[joint]
-UNMEASURED:failed-in-this-run	tests/system/py/test_surface_roughness.py::test_overlap_uses_one_fitted_pair_per_experiment[single]
+1.140	tests/system/py/test_surface_roughness.py::test_overlap_uses_one_fitted_pair_per_experiment[single]
 UNMEASURED:failed-in-this-run	tests/system/py/test_surface_roughness.py::test_python_reports_fit_completion_and_reopen
 0.946	tests/system/py/test_survey_events.py::test_survey_event_windows_in_browser[authored-2030-05-09T23:59:59Z]
 0.520	tests/system/py/test_survey_events.py::test_survey_event_windows_in_browser[authored-2030-05-10T00:00:00Z]
