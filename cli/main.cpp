@@ -184,6 +184,21 @@ std::filesystem::path output_target(const std::string& output, const std::string
     return target;
 }
 
+// Saves the project into a private folder beside `target` and returns that folder; a refused save leaves nothing new.
+std::filesystem::path save_beside(edi::Project& project, const std::filesystem::path& target) {
+    std::vector<std::filesystem::path> made;
+    auto stage = private_folder(target, made);
+    try {
+        edi::save_project_as(project, stage.string());
+    } catch (...) {
+        std::error_code cleanup;
+        std::filesystem::remove_all(stage, cleanup);
+        remove_made(made);
+        throw;
+    }
+    return stage;
+}
+
 void fit(const std::string& source, const std::string& output, bool dry,
          edi::VerbosityEnum verbosity, bool machine) {
     auto project = edi::load_project(source, [](const std::string& warning) {
@@ -226,18 +241,9 @@ void fit(const std::string& source, const std::string& output, bool dry,
     // the fit's last save, by a rename that never replaces what another run put there meanwhile.
     std::filesystem::path target;
     std::filesystem::path stage;
-    std::vector<std::filesystem::path> made;
     if (!output.empty()) {
         target = output_target(output, source);
-        stage = private_folder(target, made);
-        try {
-            edi::save_project_as(project, stage.string());
-        } catch (...) {
-            std::error_code cleanup;
-            std::filesystem::remove_all(stage, cleanup);
-            remove_made(made);
-            throw;
-        }
+        stage = save_beside(project, target);
         project.archive.clear();
     }
     // The saved copy holds the project before the fit and whatever the fit saved since, a scan's finished files
