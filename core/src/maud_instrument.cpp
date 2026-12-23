@@ -123,16 +123,32 @@ bool is_word(const CifToken& token, std::string_view word) { return !token.quote
 // A `data_` token opens a block wherever it stands on its line.
 bool opens_block(const CifToken& token) { return !token.quoted && lower(token.text).starts_with("data_"); }
 
-std::vector<MaudBlock> read_maud_blocks(const Source& file) {
+// One walk over the lines and tokens of a MAUD file: its data blocks, their objects and their instruments.
+struct MaudBlockReader {
+    const Source& file;
     std::vector<MaudBlock> blocks;
     MaudBlock block;
-    auto& out = block.instruments;
     bool inside = false;
     std::vector<std::string> loop_tags;
     std::size_t loop_column = 0;
     bool in_loop = false, loop_values = false;
     std::string pending;  // an item tag whose value is on the next line
     std::size_t loop_line = 0;
+    std::size_t pending_line = 0;
+    std::vector<std::size_t> open;
+    std::size_t instrument_depth = 0;
+    bool rooted = false;
+    // MAUD saves a data file's computed results (texture factors, structure factors) as custom objects, whose
+    // per-phase tables open `data_phase_` lines inside the data set. Only the measured points are read from them.
+    bool skipping = false;
+
+    explicit MaudBlockReader(const Source& source) : file(source) {}
+
+    std::vector<MaudBlock> read();
+};
+
+std::vector<MaudBlock> MaudBlockReader::read() {
+    auto& out = block.instruments;
     // A loop's values fill whole rows: a short last row gives no value to the columns it lacks.
     // Each record of the instrument is whole, or the instrument is refused when chosen: never a value dropped.
     const auto record_error = [&](const std::string& what, std::size_t line) {
@@ -155,7 +171,6 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
         }
         in_loop = false;
     };
-    std::size_t pending_line = 0;
     // An item tag followed by another tag, a loop or a block has no value.
     const auto close_item = [&]() {
         if (!pending.empty()) record_error(pending + " has no value", pending_line);
@@ -167,8 +182,6 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
     // data set may repeat are not the instrument's to read.
     // MAUD writes each line of a tube's spectrum as its own subordinate object, so a wavelength item is declared
     // once per object and the instrument collects one value from each.
-    std::vector<std::size_t> open;
-    std::size_t instrument_depth = 0;
     const auto declare = [&](const std::string& tag, std::size_t line) {
         const bool per_line = tag.starts_with("_diffrn_radiation_wavelength") && open.size() > instrument_depth + 1;
         const std::string once = per_line ? tag + "#" + std::to_string(open.back()) : tag;
@@ -183,7 +196,6 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
         if (tag != "_riet_par_2-theta_offset" && tag != "_inst_ang_calibration_coeff") return tag;
         return tag + "@" + top().name;
     };
-    bool rooted = false;
     const auto block_error = [&](std::string what, std::size_t line) {
         if (!block.error.empty()) return;
         block.error = std::move(what);
@@ -222,9 +234,6 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
         open.clear();
         inside = false;
     };
-    // MAUD saves a data file's computed results (texture factors, structure factors) as custom objects, whose
-    // per-phase tables open `data_phase_` lines inside the data set. Only the measured points are read from them.
-    bool skipping = false;
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
         if (line_starts(file, i, "#custom_object_")) {
             close_loop();
@@ -358,8 +367,10 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
         }
     }
     finish_block(file.lines.size(), "file");
-    return blocks;
+    return std::move(blocks);
 }
+
+std::vector<MaudBlock> read_maud_blocks(const Source& file) { return MaudBlockReader(file).read(); }
 
 // A MAUD number, decoded as every reader decodes one, its quote bit kept: a quoted `'?'` is no number.
 double value_of(const Source& file, const CifToken& token, std::size_t line) {
