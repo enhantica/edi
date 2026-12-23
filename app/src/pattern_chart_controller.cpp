@@ -365,6 +365,39 @@ bool holds(const QPointer<QXYSeries>& target, const QList<QPointF>& list) {
                       [&same](const QPointF& a, const QPointF& b) { return same(a.x(), b.x()) && same(a.y(), b.y()); });
 }
 
+// A series' entry in the legend, in its style's colour, width and mark.
+void append_legend_entry(QList<ChartLegendModel::Entry>& legend, const std::vector<edi::SeriesStyle>& table,
+                         const edi::PatternPresentation& shown, const QStringList& hidden, bool dark,
+                         const edi::PatternSeries& series) {
+    const bool bragg = series.kind == edi::SeriesKind::BraggTicks;
+    double width = 1.0;
+    for (const edi::SeriesStyle& style : table) {
+        if (style.key == series.style) {
+            width = style.width_px;
+        }
+    }
+    // The label's pieces, each in its style's colour; a plain piece (no style) is drawn in the theme's colour.
+    QStringList texts, colours;
+    for (const edi::TitleSegment& segment : edi::legend_label(shown, series)) {
+        texts.append(QString::fromStdString(segment.text));
+        colours.append(segment.style.empty() ? QString() : style_colour(table, segment.style, dark).name(QColor::HexArgb));
+    }
+    const QColor mark = style_colour(table, series.style, dark);
+    // A dashed series has a dashed sample.
+    bool dashed = false;
+    for (const edi::SeriesStyle& style : table) {
+        dashed = dashed || (style.key == series.style && style.mark.find("dash") != std::string::npos);
+    }
+    legend.append({QString::fromStdString(series.label), mark,
+                   bragg    ? QStringLiteral("tick")
+                   : dashed ? QStringLiteral("dash")
+                            : QStringLiteral("line"),
+                   bragg, width, texts, colours});
+    legend.back().key = QString::fromStdString(series.id);
+    legend.back().hidden = hidden.contains(legend.back().key);
+    legend.back().magnetic = bragg && series.id.ends_with("/magnetic");
+}
+
 }  // namespace
 
 PatternChartController::PatternChartController(QObject* parent)
@@ -1355,35 +1388,6 @@ void PatternChartController::refresh() {
     // The style table, built once for the whole drawing.
     const std::vector<edi::SeriesStyle> table = styles();
     const auto colour_of = [&](const std::string& key) { return style_colour(table, key, dark_); };
-    const auto entry = [&](const edi::PatternSeries& series) {
-        const bool bragg = series.kind == edi::SeriesKind::BraggTicks;
-        double width = 1.0;
-        for (const edi::SeriesStyle& style : table) {
-            if (style.key == series.style) {
-                width = style.width_px;
-            }
-        }
-        // The label's pieces, each in its style's colour; a plain piece (no style) is drawn in the theme's colour.
-        QStringList texts, colours;
-        for (const edi::TitleSegment& segment : edi::legend_label(shown_, series)) {
-            texts.append(QString::fromStdString(segment.text));
-            colours.append(segment.style.empty() ? QString() : colour_of(segment.style).name(QColor::HexArgb));
-        }
-        const QColor mark = colour_of(series.style);
-        // A dashed series has a dashed sample.
-        bool dashed = false;
-        for (const edi::SeriesStyle& style : table) {
-            dashed = dashed || (style.key == series.style && style.mark.find("dash") != std::string::npos);
-        }
-        legend.append({QString::fromStdString(series.label), mark,
-                       bragg    ? QStringLiteral("tick")
-                       : dashed ? QStringLiteral("dash")
-                                : QStringLiteral("line"),
-                       bragg, width, texts, colours});
-        legend.back().key = QString::fromStdString(series.id);
-        legend.back().hidden = hidden_.contains(legend.back().key);
-        legend.back().magnetic = bragg && series.id.ends_with("/magnetic");
-    };
     int rows = 0, shown_rows = 0;
     for (const edi::PatternSeries& series : shown_.series) {
         switch (series.kind) {
@@ -1406,7 +1410,7 @@ void PatternChartController::refresh() {
                 break;
             }
         }
-        entry(series);
+        append_legend_entry(legend, table, shown_, hidden_, dark_, series);
     }
 
     const auto [x_low, x_high, y_low, y_high, y_step, y_anchor] = mainRanges(measured, calculated);
