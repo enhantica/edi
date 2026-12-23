@@ -6303,10 +6303,10 @@ private slots:
     }
 
     // Every parameter's value and free flag, and the relations, as one list to compare.
-    static QStringList stagedState(edi::Project& project) {
+    static QStringList stagedState(edi::Project& project, int precision = 17) {
         QStringList rows;
         for (const auto& slot : edi::named_slots(project))
-            rows << QStringLiteral("%1 %2 %3").arg(QString::fromStdString(slot.unique_name)).arg(slot.parameter->value.get(), 0, 'g', 17)
+            rows << QStringLiteral("%1 %2 %3").arg(QString::fromStdString(slot.unique_name)).arg(slot.parameter->value.get(), 0, 'g', precision)
                         .arg(slot.parameter->free.get());
         for (const auto& alias : project.aliases)
             rows << QString::fromStdString("alias " + std::string(alias->id.value()) + " " + std::string(alias->parameter_unique_name.value()));
@@ -6535,6 +6535,7 @@ private slots:
         QTest::newRow("first-free-call-undo") << "call" << false << false;
         QTest::newRow("first-free-button-redo") << "button" << true << false;
         QTest::newRow("first-free-shortcut-redo") << "shortcut" << true << false;
+        QTest::newRow("first-free-control-shift-z") << "control-shift-z" << true << false;
         QTest::newRow("first-free-call-redo") << "call" << true << false;
         QTest::newRow("after-stage-button-undo") << "button" << false << true;
         QTest::newRow("after-stage-button-redo") << "button" << true << true;
@@ -6552,7 +6553,10 @@ private slots:
                                            {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
         QObject observer;
         QStringList before;
-        QString previousTitle, currentTitle;
+        QString previousTitle;
+        const bool keyboard = entrance == "shortcut" || entrance == "control-shift-z";
+        int pressesAtInput = -1;
+        std::unique_ptr<QSignalSpy> presses, takeovers;
         const QString userTitle = QStringLiteral("User edit");
         const QString redoTitle = QStringLiteral("User redo");
         bool exercised = false, started = false;
@@ -6568,6 +6572,11 @@ private slots:
             QCOMPARE(model->title(), userTitle);
             QVERIFY(model->canUndo() && model->canRedo());
             before = stagedState(*model->assistantProject());
+            auto* fitButton = namedItem(window.contentItem(), "statusBar.fit.button");
+            QVERIFY2(fitButton, "Observe the actual Fit button for the whole playback");
+            presses = std::make_unique<QSignalSpy>(fitButton, SIGNAL(clicked()));
+            QVERIFY2(presses->isValid(), "Count every delivered Fit press");
+            takeovers = std::make_unique<QSignalSpy>(session.assistant(), &edi_app::AssistantViewModel::actionManualTakeover);
 
             const auto exercise = [&, model, fit] {
                 if (exercised || fit->running()) return;
@@ -6578,25 +6587,35 @@ private slots:
                 const QString name = redo ? "appBar.button.redo" : "appBar.button.undo";
                 auto* button = namedItem(window.contentItem(), name);
                 QVERIFY(button && button->isVisible());
-                const bool offered = button->isEnabled();
+                QVERIFY2(!button->isEnabled(), "User history controls must be disabled between playback actions");
                 if (entrance == "button")
                     QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*button).center().toPoint());
-                else if (entrance == "shortcut") {
-                    window.contentItem()->forceActiveFocus();
-                    QTest::keySequence(&window, redo ? QKeySequence::Redo : QKeySequence::Undo);
+                else if (keyboard) {
+                    QQuickItem* freeBox = nullptr;
+                    for (int i = 0; i < model->parameters()->count() && !freeBox; ++i) {
+                        auto* item = namedItem(window.contentItem(), QStringLiteral("parameters.free.%1").arg(i));
+                        if (item && item->isVisible() && item->isEnabled()) freeBox = item;
+                    }
+                    QVERIFY2(freeBox, "Focus an enabled project Free control on the current Analysis page");
+                    freeBox->forceActiveFocus();
+                    QCOMPARE(window.activeFocusItem(), freeBox);
+                    const auto previousTakeovers = takeovers->size();
+                    pressesAtInput = presses->size();
+                    if (entrance == "control-shift-z")
+                        QTest::keyClick(&window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+                    else
+                        QTest::keySequence(&window, redo ? QKeySequence::Redo : QKeySequence::Undo);
+                    QCOMPARE(takeovers->size(), previousTakeovers + 1);
                 } else if (redo)
                     model->redo();
                 else
                     model->undo();
-                currentTitle = model->title();
-                QCOMPARE(currentTitle, offered ? (redo ? redoTitle : previousTitle) : userTitle);
-                // A key pressed on the project is the user taking over: the fit ends and takes its own steps back.
-                const QStringList& expected = entrance == "shortcut" ? before : live;
-                if (entrance == "shortcut") QTRY_VERIFY_WITH_TIMEOUT(stagedState(*model->assistantProject()) == before, 5000);
-                const auto now = stagedState(*model->assistantProject());
-                QVERIFY2(now == expected, qPrintable("Ordinary Undo or Redo must leave the playback's scientific edits alone: " +
-                                                 stagedDifference(expected, now)));
-                session.assistant()->cancel();
+                QCOMPARE(model->title(), userTitle);
+                if (!keyboard) {
+                    QVERIFY2(stagedState(*model->assistantProject()) == live,
+                             "A button or call must leave the live playback edits alone");
+                    session.assistant()->cancel();
+                }
             };
             connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, exercise, fit] {
                 if (fit->running()) started = true;
@@ -6617,20 +6636,196 @@ private slots:
             auto* model = session.project();
             QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
             QVERIFY2(exercised, "The manual action must reach a gap with live playback changes");
-            QCOMPARE(model->title(), currentTitle);
-            QVERIFY2(stagedState(*model->assistantProject()) == before, "Stop restores the user's scientific project");
-            if (currentTitle == previousTitle) model->redo();
-            if (currentTitle == redoTitle) model->undo();
+            if (keyboard) {
+                QVERIFY2(pressesAtInput >= 0, "The focused key must be delivered during playback");
+                QCOMPARE(presses->size(), pressesAtInput);
+            }
             QCOMPARE(model->title(), userTitle);
+            QVERIFY2(stagedState(*model->assistantProject()) == before,
+                     "Playback rollback must restore the user's scientific project before traversing history");
             model->redo();
             QCOMPARE(model->title(), redoTitle);
             model->undo();
+            QCOMPARE(model->title(), userTitle);
             model->undo();
             QCOMPARE(model->title(), previousTitle);
+            model->redo();
+            QCOMPARE(model->title(), userTitle);
+            model->redo();
+            QCOMPARE(model->title(), redoTitle);
         };
         QList<QJsonObject> out;
         toolAnswers(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project", storage.filePath("history"),
                     tools, true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(out.size(), 1);
+        QVERIFY2(!out.front().value("adopted").toBool(), "The interrupted playback must not adopt a fit");
+    }
+
+    void shownFitStopPreservesRelationsAndBackground_data() {
+        QTest::addColumn<QString>("action");
+        QTest::newRow("duplicate-disabled-constraint") << "duplicate";
+        QTest::newRow("retarget-linked-phase") << "retarget";
+        QTest::newRow("remove-linked-phase") << "remove";
+        QTest::newRow("rename-linked-structure") << "rename";
+        QTest::newRow("keep-existing-auto-background") << "existing";
+        QTest::newRow("remove-fit-created-auto-background") << "created";
+    }
+
+    void shownFitStopPreservesRelationsAndBackground() {
+        QFETCH(QString, action);
+        const bool background = action == "existing" || action == "created";
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QString dir = storage.filePath("project");
+        const std::string source = background
+            ? EDI_SOURCE_DIR "/tests/fixtures/background_estimate/projects/fitted-auto-fast-line-segment"
+            : EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project";
+        auto fixture = edi::load_project(source);
+        auto& bank = fixture.experiment();
+        bank.linked_structures.front()->scale.value = background ? 0.75 : 4.0;
+        if (background) {
+            if (action == "created") bank.background.clear();
+            // The empty background is the recorded starting state. Only the fit is to estimate it.
+            edi::retain_background_estimate(bank);
+        } else {
+            for (const auto* name : {"second", "replacement"}) {
+                edi::Structure phase = *fixture.structures.front();
+                phase.name = name;
+                fixture.structures.push_back(std::move(phase));
+            }
+            edi::LinkedStructure second;
+            second.structure_id = "second";
+            second.scale.value = 0.02;
+            bank.linked_structures.push_back(std::move(second));
+            for (const auto& entry : edi::parameter_entries(fixture)) {
+                if (entry.category != "linked_structure" || entry.row_label != "lbco" || entry.name != "scale") continue;
+                edi::ParameterAlias alias;
+                alias.id = "original_scale";
+                alias.parameter_unique_name = edi::edi_name_of(entry);
+                fixture.aliases.push_back(std::move(alias));
+            }
+            QCOMPARE(fixture.aliases.size(), std::size_t{1});
+            edi::ParameterConstraint disabled;
+            disabled.id = "disabled_original";
+            disabled.expression = "original_scale = 4";
+            disabled.enabled = false;
+            fixture.constraints.push_back(std::move(disabled));
+        }
+        for (const auto& slot : edi::named_slots(fixture)) slot.parameter->free = false;
+        edi::clear_fit_result(fixture);
+        edi::save_project_as(fixture, dir.toStdString());
+
+        const QString scale = background ? "experiment.linked_structures[cosio].scale" : "experiment.linked_structures[lbco].scale";
+        const QJsonArray subset{scale, "experiment.background[3].intensity"};
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"givens", QJsonObject{{"subset", subset}}}}}}};
+        const auto snapshot = [](edi::Project& project, int precision) {
+            auto rows = stagedState(project, precision);
+            for (const auto& structure : project.structures)
+                rows.append("structure " + QString::fromStdString(structure->name.value()));
+            for (const auto& constraint : project.constraints)
+                rows.append("constraint id " + QString::fromStdString(constraint->id.value()));
+            const auto& experiment = project.experiment();
+            for (const auto& link : experiment.linked_structures)
+                rows.append("link " + QString::fromStdString(link->structure_id.value()));
+            rows.append(QString::fromStdString(edi::background_estimate_mode(experiment)));
+            rows.append(QString::number(qulonglong(experiment.background_estimate_inputs)));
+            rows.append(QString::number(qulonglong(experiment.background_estimate_points)));
+            for (const auto& point : experiment.background)
+                rows.append(QString::number(point->position.get(), 'g', precision));
+            return rows;
+        };
+        QObject observer;
+        std::unique_ptr<QSignalSpy> presses, refusals;
+        QStringList before, savedBefore, beforeAction, afterAction;
+        QString oldTitle, reason;
+        const QString userTitle = QStringLiteral("Saved user title");
+        bool tried = false, started = false, sawEstimate = false, retargeted = false;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            auto* fit = model->fit();
+            oldTitle = model->title();
+            model->setTitle(userTitle);
+            before = snapshot(*model->assistantProject(), 17);
+            savedBefore = snapshot(*model->assistantProject(), 9);
+            auto* fitButton = namedItem(window.contentItem(), "statusBar.fit.button");
+            QVERIFY2(fitButton, "Observe the press count through the between-stage edit");
+            presses = std::make_unique<QSignalSpy>(fitButton, SIGNAL(clicked()));
+            QVERIFY2(presses->isValid(), "Count actual presses on the production Fit button");
+            refusals = std::make_unique<QSignalSpy>(model, &edi_app::ProjectViewModel::refused);
+            const auto exercise = [&, model, fit] {
+                if (tried || !started || fit->running() || model->calculating() || presses->size() != 1) return;
+                tried = true;
+                auto& live = *model->assistantProject();
+                beforeAction = snapshot(live, 17);
+                const auto previousRefusals = refusals->size();
+                const QString previousError = model->lastError();
+                if (background) {
+                    const auto& current = live.experiment();
+                    sawEstimate = edi::background_estimate_mode(current) == "auto" &&
+                                  !current.background.empty() && current.background_estimate_points != 0;
+                } else if (action == "duplicate") {
+                    model->analysis()->constraints()->duplicate(0);
+                } else if (action == "retarget") {
+                    retargeted = model->currentExperiment()->linkedStructures()->setStructureId(0, "replacement");
+                } else if (action == "remove") {
+                    model->currentExperiment()->linkedStructures()->remove(0);
+                } else {
+                    model->structureAt(0)->setName("renamed");
+                }
+                afterAction = snapshot(*model->assistantProject(), 17);
+                if (model->lastError() != previousError) reason = model->lastError();
+                for (auto i = previousRefusals; i < refusals->size(); ++i)
+                    if (refusals->at(i).at(0).toString().contains("Stop")) reason = refusals->at(i).at(0).toString();
+                session.assistant()->cancel();
+            };
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, exercise, fit] {
+                if (fit->running()) started = true;
+                else QTimer::singleShot(0, &observer, exercise);
+            });
+            connect(model, &edi_app::ProjectViewModel::recalculated, &observer, [&, exercise] {
+                QTimer::singleShot(0, &observer, exercise);
+            });
+            if (background) {
+                const auto& current = model->project().experiment();
+                QCOMPARE(edi::background_estimate_mode(current), std::string("auto"));
+                QCOMPARE(current.background.empty(), action == "created");
+            }
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            QVERIFY2(tried && beforeAction != before, "Exercise the gap with a live playback change after the first press");
+            QCOMPARE(presses->size(), 1);
+            if (background) {
+                QVERIFY2(sawEstimate, "An automatic estimate must be present in the shown fit before Stop");
+            } else {
+                QVERIFY2(!retargeted, "Retargeting a linked phase must be refused while the fit plays");
+                QVERIFY2(reason.contains("Stop"), qPrintable("The structural action must give the Stop reason: " + reason));
+                QVERIFY2(afterAction == beforeAction, "The refused structural action must change no live project state");
+            }
+            const auto after = snapshot(*model->assistantProject(), 17);
+            QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
+            model->undo();
+            QCOMPARE(model->title(), oldTitle);
+            QVERIFY2(!model->canUndo(), "Undo reaches the original project without a playback or refused edit step");
+            model->redo();
+            QCOMPARE(model->title(), userTitle);
+            QVERIFY2(!model->canRedo(), "The saved user edit is the only Redo");
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(dir)), qPrintable(session.lastError()));
+            model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating() && model->viewSettled(), 30000);
+            QCOMPARE(model->title(), userTitle);
+            const auto reopened = snapshot(*model->assistantProject(), 9);
+            QVERIFY2(reopened == savedBefore, qPrintable(stagedDifference(savedBefore, reopened)));
+            QVERIFY2(!model->canUndo() && !model->canRedo(), "A stopped fit leaves no saved history entry to reopen");
+        };
+        QList<QJsonObject> out;
+        toolAnswers(dir, storage.filePath("stop"), tools, true, out, watch, settled, 300000);
     }
 
     // A tie the project already has, switched off, is switched on again for a shown sequence: Stop switches it off, and
