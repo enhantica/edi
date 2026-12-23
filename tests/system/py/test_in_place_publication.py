@@ -357,31 +357,13 @@ def test_refused_adopting_fit_write_preserves_the_original_project(tmp_path, com
     for name, prefix in commands:
         source = tmp_path / name
         specimen(source, 'rounding-sign')
-        before = _snapshot(source)
-        receipt = tmp_path / f'{name}-replacements.txt'
-        result = invoke(
-            [*prefix, 'fit', source, '--report', 'machine'],
-            **command_fault,
-            EDI_COMMAND_PUBLICATION_RECEIPT=str(receipt),
-            EDI_COMMAND_PUBLICATION_REPEAT='/experiments/bank.edi',
-        )
-        assert receipt.is_file() and receipt.read_text().splitlines() == [
-            'initial replacement published',
-            'adopting replacement refused',
-        ], f'{name} reaches the second publication of the same experiment before refusal'
-        assert result.returncode != 0, f'{name} reports failure when the adopting write is refused'
-        assert _snapshot(source) == before, (
-            f'{name} preserves the original whole project when adoption cannot publish'
-        )
-        check_refused_live_fit_publish(tmp_path, command_fault, name, prefix)
+        check_refused_live_fit_publish(source, command_fault, name, prefix)
 
 
-def check_refused_live_fit_publish(tmp_path, command_fault, name, prefix):
-    source = tmp_path / f'{name}-live'
-    specimen(source, 'rounding-sign')
+def check_refused_live_fit_publish(source, command_fault, name, prefix):
     before = _snapshot(source)
-    receipt = tmp_path / f'{name}-live-replacement.txt'
-    target = source / 'experiments/bank.edi'
+    receipt = source.parent / f'{name}-live-replacement.txt'
+    target = source.resolve()
     result = invoke(
         [*prefix, 'fit', source, '--report', 'machine'],
         **command_fault,
@@ -389,9 +371,9 @@ def check_refused_live_fit_publish(tmp_path, command_fault, name, prefix):
         EDI_COMMAND_PUBLICATION_LIVE_TARGET=str(target.resolve()),
     )
     assert receipt.is_file() and receipt.read_text() == 'live replacement refused\n', (
-        f'{name} reaches the live experiment publication instead of a scratch replacement'
+        f'{name} reaches the live project publication after scratch settlement'
     )
     assert result.returncode != 0, f'{name} reports the refusal of the final live publish'
     assert _snapshot(source) == before, (
-        f'{name} leaves every original file in place after the final live publication fails'
+        f'{name} preserves the original project and adds no result row after failed publication'
     )

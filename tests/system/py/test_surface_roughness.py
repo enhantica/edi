@@ -32,7 +32,7 @@ from tests.fixtures.surface_roughness.project import (
 
 TAG = '_surface_roughness.pitschke_a'
 RANGE = r'\[0(?:\.0+)?,\s*1(?:\.0+)?\]'
-VALUE = rf'{re.escape(TAG)}\s*=\s*(-[0-9.eE+-]+)'
+REOPENED_TAG = 'bank.surface_roughness.pitschke_a'
 
 
 def at_written_precision(value, written):
@@ -40,8 +40,9 @@ def at_written_precision(value, written):
     return recorded.is_finite() and Decimal(str(value)).quantize(recorded) == recorded
 
 
-def relevant(output):
-    return [line for line in output.splitlines() if TAG in line and 'range' in line]
+def relevant(output, *, reopened=False):
+    tag = REOPENED_TAG if reopened else TAG
+    return [line for line in output.splitlines() if tag in line and 'range' in line]
 
 
 def observed_messages(capfd, caught):
@@ -51,8 +52,10 @@ def observed_messages(capfd, caught):
 
 def check_notice(line, value, *, reopened=False):
     assert re.search(RANGE, line), 'The message gives the physical limits of the coefficient'
-    assert re.search(VALUE, line), 'The message includes the signed outside coefficient value'
-    assert float(re.search(VALUE, line)[1]) == pytest.approx(value, rel=0.03), (
+    tag = REOPENED_TAG if reopened else TAG
+    token = re.search(rf'{re.escape(tag)}\s*=\s*(-[0-9.eE+-]+)', line)
+    assert token, 'The message includes the signed value beside the exact coefficient name'
+    assert float(token[1]) == pytest.approx(value, rel=0.03), (
         'The value in the message agrees with the retained coefficient'
     )
     if reopened:
@@ -680,7 +683,7 @@ def test_python_reports_fit_completion_and_reopen(tmp_path, capfd):
     assert coefficient(reopened).value == pytest.approx(value, rel=0.03), (
         'Reopening keeps the fitted signed value at saved precision'
     )
-    (line,) = relevant(observed_messages(capfd, caught))
+    (line,) = relevant(observed_messages(capfd, caught), reopened=True)
     check_notice(line, coefficient(reopened).value, reopened=True)
     check_signed_python(tmp_path / 'signed', tmp_path / 'signed-saved', capfd)
     check_signed_scan(tmp_path / 'signed-scan')
@@ -877,7 +880,7 @@ def test_cli_reports_fit_completion_and_reopen(tmp_path):
     )
     check_notice(line, value)
     reopened = command('calc', '--dry')
-    (line,) = relevant(reopened.stderr)
+    (line,) = relevant(reopened.stderr, reopened=True)
     check_notice(line, value, reopened=True)
 
     for label, prefix in [('module', module), ('standalone', standalone_command())]:
