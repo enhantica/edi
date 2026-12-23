@@ -506,6 +506,36 @@ std::string background_lines(const BraggPdExperiment& experiment, const program_
     return body;
 }
 
+// The wavelengths, the polarisation, the zero shift and the sample displacement of one pattern.
+std::string instrument_lines(const BraggPdExperiment& experiment, bool xray, const Polarisation& lp,
+                             const std::string& prefix, Values& values) {
+    const auto name = experiment.name.value() + ": ";
+    const auto& instrument = experiment.instrument;
+    std::string body;
+    body += "  lam ymin_on_ymax 1e-06\n";
+    body += "    la 1.0 lo " + number(value(instrument.setup_wavelength)) + " lh 1e-06\n";
+    const double second = value(instrument.setup_wavelength_2);
+    const double ratio = value(instrument.setup_wavelength_2_to_1_ratio);
+    if (second != 0. && ratio != 0.) {
+        if (!xray) unsupported(name + "a neutron pattern has one wavelength");
+        body += "    la " + number(ratio) + " lo " + number(second) + " lh 1e-06\n";
+    }
+    if (!xray) body += "  neutron_data\n";
+    body += "  LP_Factor(" + number(lp.c) + ")\n";
+    if (const auto& zero = instrument.calib_twotheta_offset) {
+        body += "  Zero_Error(" + values.add(*zero, 1., prefix + "_zero", Form::Macro) + ")\n";
+    }
+    if (const auto& displacement = instrument.calib_sample_displacement;
+        values.engaged(displacement)) {
+        // edi's shift is in degrees of cos θ; TOPAS's displacement in mm at Rs: c = −deg π Rs/360.
+        body += "  Specimen_Displacement(" +
+                values.add(*displacement, -std::numbers::pi * kRadius / 360., prefix + "_displacement",
+                           Form::Macro) +
+                ")\n";
+    }
+    return body;
+}
+
 Job build(Project& project, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with measured powder patterns and at least one structure");
@@ -537,7 +567,6 @@ Job build(Project& project, program_export::Notes& notes) {
         const bool xray = experiment->experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
         const auto range = program_export::fitted_range(x, *experiment, "TOPAS");
         const auto lp = polarisation(*experiment, xray, values);
-        const auto& instrument = experiment->instrument;
         const auto& peak = experiment->peak;
 
         body += "\nxdd " + in_quotes(file) + " xye_format\n";
@@ -550,27 +579,7 @@ Job build(Project& project, program_export::Notes& notes) {
 
         body += background_lines(*experiment, range, prefix, values);
 
-        body += "  lam ymin_on_ymax 1e-06\n";
-        body += "    la 1.0 lo " + number(value(instrument.setup_wavelength)) + " lh 1e-06\n";
-        const double second = value(instrument.setup_wavelength_2);
-        const double ratio = value(instrument.setup_wavelength_2_to_1_ratio);
-        if (second != 0. && ratio != 0.) {
-            if (!xray) unsupported(name + "a neutron pattern has one wavelength");
-            body += "    la " + number(ratio) + " lo " + number(second) + " lh 1e-06\n";
-        }
-        if (!xray) body += "  neutron_data\n";
-        body += "  LP_Factor(" + number(lp.c) + ")\n";
-        if (const auto& zero = instrument.calib_twotheta_offset) {
-            body += "  Zero_Error(" + values.add(*zero, 1., prefix + "_zero", Form::Macro) + ")\n";
-        }
-        if (const auto& displacement = instrument.calib_sample_displacement;
-            values.engaged(displacement)) {
-            // edi's shift is in degrees of cos θ; TOPAS's displacement in mm at Rs: c = −deg π Rs/360.
-            body += "  Specimen_Displacement(" +
-                    values.add(*displacement, -std::numbers::pi * kRadius / 360., prefix + "_displacement",
-                               Form::Macro) +
-                    ")\n";
-        }
+        body += instrument_lines(*experiment, xray, lp, prefix, values);
         if (peak.type.value_or("") == "cwl_tch_pseudo_voigt_fcj") {
             // Finger, Cox and Jephcoat's S/L and D/L as TOPAS's full lengths at Rs: 2 Rs × each.
             for (const auto& [field, label] : {std::pair{&peak.asym_fcj_1, "_sample_length"},
