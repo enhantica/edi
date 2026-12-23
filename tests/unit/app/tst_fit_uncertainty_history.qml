@@ -221,7 +221,8 @@ TestCase {
                            "The popup names the unknown state " + when + ": " + name);
             }
             if (expected.uncertainty === null) {
-                compare(String(cell.error), "", "The table has no uncertainty to display " + when + ": " + name);
+                compare(String(cell.error), expected.state === "unknown" ? "undefined" : "",
+                        "The table distinguishes unknown from absent uncertainty " + when + ": " + name);
                 verify(!/\(\s*0+(?:\.0+)?\s*\)/.test(cell.text),
                        "The table value shows no zero in parentheses " + when + ": " + name);
                 if (expected.state !== "unknown")

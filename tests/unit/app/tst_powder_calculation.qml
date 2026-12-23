@@ -272,7 +272,9 @@ TestCase {
         verify(["success", "maxIterations", "noStep"].includes(before.project.fit.outcome),
                "The trial adopts the real width result before establishing the saved record");
         checkGaussianFinding(before);
-        Session.save();
+        tryVerify(() => findChild(app, "appBar.button.save")?.enabled, 15000,
+                  "The app-bar Save becomes enabled when the fit is published");
+        Ui.click(test, Probe, app, "appBar.button.save");
         tryVerify(() => fitRecord(before.folder).includes("_fit_result.result_kind"),
                   15000, "The ordinary Save establishes a canonical held-fit record");
         const initialRecord = fitRecord(before.folder);
