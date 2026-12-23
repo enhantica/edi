@@ -435,6 +435,19 @@ static QJsonObject selected_skill_source(const QUrl& url) {
     return {{"id",id},{"label",label},{"path",path},{"canonical",canonical},{"identity",identity},{"enabled",true},{"builtin",false},{"status",QString()}};
 }
 #endif
+// Puts the declarations in order and sums all files into the fingerprint.
+static void seal_skill_inventory(const std::shared_ptr<AssistantSkillInventory>& result) {
+    {
+
+        QList<QJsonObject> ordered;
+        for(const auto& entry:result->declarations)ordered.append(entry.toObject());
+        std::sort(ordered.begin(),ordered.end(),[](const auto& a,const auto& b){return a.value("id").toString()<b.value("id").toString();});
+        result->declarations={};for(const auto& entry:ordered)result->declarations.append(entry);
+    }
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    for(const auto& file:result->files){hash.addData(file.path.toUtf8());hash.addData(QByteArrayView("\0",1));hash.addData(QCryptographicHash::hash(file.bytes,QCryptographicHash::Sha256));}
+    result->fingerprint=hash.result();
+}
 static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJsonArray& sources) {
     using L=edi::assistant::Limits;
     auto result=std::make_shared<AssistantSkillInventory>();
@@ -626,16 +639,7 @@ static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJso
     for(const auto& file:result->files)if(!names.contains(file.path.section('/',0,0)))throw std::runtime_error("Skill collection contains an undeclared package");
     std::sort(result->files.begin(),result->files.end(),[](const auto& a,const auto& b){return a.path<b.path;});
     validate_catalog();
-    {
-
-        QList<QJsonObject> ordered;
-        for(const auto& entry:result->declarations)ordered.append(entry.toObject());
-        std::sort(ordered.begin(),ordered.end(),[](const auto& a,const auto& b){return a.value("id").toString()<b.value("id").toString();});
-        result->declarations={};for(const auto& entry:ordered)result->declarations.append(entry);
-    }
-    QCryptographicHash hash(QCryptographicHash::Sha256);
-    for(const auto& file:result->files){hash.addData(file.path.toUtf8());hash.addData(QByteArrayView("\0",1));hash.addData(QCryptographicHash::hash(file.bytes,QCryptographicHash::Sha256));}
-    result->fingerprint=hash.result();return result;
+    seal_skill_inventory(result);return result;
 }
 #endif
 
