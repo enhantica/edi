@@ -7402,6 +7402,15 @@ QString tableRowStyleKey(const QString& base, const QQuickItem* holder) {
     for (const auto* cell : holder->childItems()) key += QString::number(quintptr(cell), 16) + QLatin1Char(',');
     return key;
 }
+// Whether a view row needs no styling pass: no item, the header, no cells, or its style key unchanged.
+bool tableViewRowSkipped(QObject* rowObject, const QObject* headerObject, const QString& base) {
+    if (rowObject == nullptr || rowObject == headerObject) return true;
+    const auto rowCells = tableNativeCells(rowObject);
+    if (rowCells.isEmpty()) return true;
+    if (auto* rowHolder = rowCells.constFirst()->parentItem())
+        return rowHolder->property("ediTableStyle").toString() == tableRowStyleKey(base, rowHolder);
+    return false;
+}
 // Styles and measures one fresh row; false stops the pass, and `complete` is false when the table went away meanwhile.
 bool tableMeasureFreshRow(const PanelUsageFrame& f, const QJSValue& life, const QJSValue& parent, const QStringList& freshKinds,
                           const TableFreshInputs& freshInputs, std::vector<double>& freshWidths, bool& complete) {
@@ -7574,16 +7583,8 @@ QJSValue ApplicationInfo::tableFitColumns(const QJSValue& rows, const QJSValue& 
         if (!editorLife(f, life)) { complete = false; return false; }
         // After the first row has set the columns' kinds, a view row whose styling inputs are unchanged is skipped
         // before any script call.
-        if (!fresh && !styleKinds.isEmpty()) {
-            QObject* rowObject = item.toQObject();
-            if (rowObject == nullptr || rowObject == headerObject) return panelUsageReady(f);
-            const auto rowCells = tableNativeCells(rowObject);
-            if (rowCells.isEmpty()) return panelUsageReady(f);
-            if (auto* rowHolder = rowCells.constFirst()->parentItem()) {
-                const QString key = tableRowStyleKey(styleBase + styleKinds, rowHolder);
-                if (rowHolder->property("ediTableStyle").toString() == key) return panelUsageReady(f);
-            }
-        }
+        if (!fresh && !styleKinds.isEmpty() && tableViewRowSkipped(item.toQObject(), headerObject, styleBase + styleKinds))
+            return panelUsageReady(f);
         const auto cells = tableCellsOf(f, item);
         if (!panelUsageTruth(cells) || panelUsageRead(f, cells, "length").strictlyEquals(QJSValue(0)) || assistantSameName(f, item, "headerItem")) return panelUsageReady(f);
         if (!editorLife(f, life)) { complete = false; return false; }
