@@ -15833,6 +15833,21 @@ struct AssistantViewModel::State {
             } else generic_fail(explanation);
         }
     }
+    void connect_optional_usage(const QPointer<AssistantProvider>& originalTransport) {
+        const QPointer<AssistantViewModel> usageReceiver(&owner);
+        QObject::connect(agent.get(), &AssistantProvider::optionalUsageUnavailable, &owner,
+                         [this,usageReceiver,originalTransport](const QString& id,AssistantProvider::UsageDisposition disposition) {
+            if(!usageReceiver || usageReceiver->state_.get()!=this || !originalTransport || agent.get()!=originalTransport.data() || id!=usage_rpc ||
+                usage_pending_epoch!=usage_epoch || usage_pending_output!=originalTransport->outputGeneration())return;
+            if(disposition==AssistantProvider::UsageDisposition::Preempted) {
+                usage_rpc.clear();usage_wait(); // Fresh ID only after a genuine queued drain/account-ready continuation.
+            } else usage_unavailable(); // A real deadline is terminal; later idle hints cannot recreate its intent.
+        });
+        QObject::connect(agent.get(), &AssistantProvider::optionalUsageReady, &owner, [this,usageReceiver,originalTransport] {
+            if(usageReceiver && usageReceiver->state_.get()==this && originalTransport && agent.get()==originalTransport.data() &&
+                usage_refresh_pending && !usage_starting && !originalTransport->optionalUsageBackpressured())usage_attempt();
+        },Qt::QueuedConnection); // Recheck after the original write callback has unwound.
+    }
     void generic_initialize() {
         generic_stop_returned_card_text = false;  // a new connection carries no earlier Stop's notice
         generic_card_text_notice = false;  // nor another account's returned card text
@@ -15853,19 +15868,7 @@ struct AssistantViewModel::State {
             } catch (...) { if (publication.input_current()) generic_fail(QObject::tr("The assistant could not be started.")); }
         });
         const QPointer<AssistantProvider> originalTransport(agent.get());
-        const QPointer<AssistantViewModel> usageReceiver(&owner);
-        QObject::connect(agent.get(), &AssistantProvider::optionalUsageUnavailable, &owner,
-                         [this,usageReceiver,originalTransport](const QString& id,AssistantProvider::UsageDisposition disposition) {
-            if(!usageReceiver || usageReceiver->state_.get()!=this || !originalTransport || agent.get()!=originalTransport.data() || id!=usage_rpc ||
-                usage_pending_epoch!=usage_epoch || usage_pending_output!=originalTransport->outputGeneration())return;
-            if(disposition==AssistantProvider::UsageDisposition::Preempted) {
-                usage_rpc.clear();usage_wait(); // Fresh ID only after a genuine queued drain/account-ready continuation.
-            } else usage_unavailable(); // A real deadline is terminal; later idle hints cannot recreate its intent.
-        });
-        QObject::connect(agent.get(), &AssistantProvider::optionalUsageReady, &owner, [this,usageReceiver,originalTransport] {
-            if(usageReceiver && usageReceiver->state_.get()==this && originalTransport && agent.get()==originalTransport.data() &&
-                usage_refresh_pending && !usage_starting && !originalTransport->optionalUsageBackpressured())usage_attempt();
-        },Qt::QueuedConnection); // Recheck after the original write callback has unwound.
+        connect_optional_usage(originalTransport);
         QObject::connect(agent.get(), &AssistantProvider::outputOwnersReleased, &owner, [this,originalTransport] {
             const QPointer<AssistantViewModel> receiver(&owner);
             const auto resume=qScopeGuard([this,receiver]{if(!receiver || receiver->state_.get()!=this)return;
