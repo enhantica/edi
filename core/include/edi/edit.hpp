@@ -465,25 +465,10 @@ struct BackgroundPointChange {
     }
     bool committed = false, undone = false;
 };
-/// Prepare a bounded, validated line-segment add/update/remove without live writes.
-/// Native callers require a measured bank and finite, distinct in-domain anchors.
-/// Ordinary manual callers retain simulation, extrapolation and stored-row ordering.
-/// Removing an alias target refuses; changing dependent intensity/free flags refuses.
-/// @param project Borrowed live owner; it must outlive execution and Undo.
-/// @param experiment Borrowed bank owned by project; measured data is required for native callers.
-/// @param input Caller-owned exact operation/ID and native-axis scientific values.
-/// @param max_points Inclusive caller admission for the complete result collection.
-/// @param max_text Inclusive caller byte admission for IDs and named relation targets.
-/// @param max_samples Inclusive borrowed-axis traversal admission.
-/// @param max_aliases Inclusive borrowed alias collection admission.
-/// @param native_request Apply native measured/domain policy; false preserves ordinary manual semantics.
-/// @return Owned preparation retaining the original shared rows; no live values change.
-/// Call on the model's owner thread without concurrent model mutation.
-/// @throws std::invalid_argument Invalid source, shape or scientific input.
-/// @throws std::length_error A declared caller capacity was exceeded.
-inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
-    Project& project, ExperimentBase& experiment, const BackgroundPointInput& input, std::size_t max_points, std::size_t max_text, std::size_t max_samples, std::size_t max_aliases, bool native_request) {
-    require_background_edit(experiment);
+namespace detail {
+// Refuses an unknown operation, a bank the edit cannot work on, and more than the caller admits.
+inline void require_background_admission(
+    const Project& project, const ExperimentBase& experiment, const BackgroundPointInput& input, std::size_t max_points, std::size_t max_text, std::size_t max_aliases, bool native_request) {
     if (input.action != BackgroundPointInput::Action::Add && input.action != BackgroundPointInput::Action::Update &&
         input.action != BackgroundPointInput::Action::Remove) throw std::invalid_argument("unknown background operation");
     const auto owned = std::find_if(project.experiments.begin(), project.experiments.end(),
@@ -504,6 +489,28 @@ inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
         throw std::length_error("background relation collection exceeds its admitted capacity");
     for (const auto& alias : project.aliases) if (alias->parameter_unique_name.value().size() > max_text)
         throw std::length_error("background relation identity exceeds its admitted capacity");
+}
+} // namespace detail
+/// Prepare a bounded, validated line-segment add/update/remove without live writes.
+/// Native callers require a measured bank and finite, distinct in-domain anchors.
+/// Ordinary manual callers retain simulation, extrapolation and stored-row ordering.
+/// Removing an alias target refuses; changing dependent intensity/free flags refuses.
+/// @param project Borrowed live owner; it must outlive execution and Undo.
+/// @param experiment Borrowed bank owned by project; measured data is required for native callers.
+/// @param input Caller-owned exact operation/ID and native-axis scientific values.
+/// @param max_points Inclusive caller admission for the complete result collection.
+/// @param max_text Inclusive caller byte admission for IDs and named relation targets.
+/// @param max_samples Inclusive borrowed-axis traversal admission.
+/// @param max_aliases Inclusive borrowed alias collection admission.
+/// @param native_request Apply native measured/domain policy; false preserves ordinary manual semantics.
+/// @return Owned preparation retaining the original shared rows; no live values change.
+/// Call on the model's owner thread without concurrent model mutation.
+/// @throws std::invalid_argument Invalid source, shape or scientific input.
+/// @throws std::length_error A declared caller capacity was exceeded.
+inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
+    Project& project, ExperimentBase& experiment, const BackgroundPointInput& input, std::size_t max_points, std::size_t max_text, std::size_t max_samples, std::size_t max_aliases, bool native_request) {
+    require_background_edit(experiment);
+    detail::require_background_admission(project, experiment, input, max_points, max_text, max_aliases, native_request);
     double low = 0, high = 0;
     if (native_request) {
         const auto& axis = experiment.data->axis();
