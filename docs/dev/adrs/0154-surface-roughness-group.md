@@ -63,8 +63,13 @@ reader. The list is an inventory by line, not a proof that each listed line read
 A single fit of one of a scan's datasets also says which: the saved result's message is the outcome with the dataset's
 name, `done (T005.xye)`. The fit's own writer puts both there together, so a later fit of other data replaces both. The
 dataset list and the Evolution page give a dataset a single fit only by that name. A result without a name is the
-project's own, and no dataset shows it. Linking another data folder takes the name out, as other data can have the same
-file name there. `analysis/scan-run.json` does not decide whose fit it is.
+project's own, and no dataset shows it. `analysis/scan-run.json` does not decide whose fit it is.
+
+A saved fit result belongs to the data it was fitted on. Linking or locating the data folder removes it, at the same
+place too, as other data can have the same file names there: the project is not fitted until the next fit. A change of
+the scan's template file removes a result without a name. A result that names a dataset whose data the project does not
+hold is history. No page, report or export takes it for the fit of the project's own data. Whatever shows it names the
+dataset and says that its numbers are the fit's and were not checked on the saved, rounded values.
 
 A result saved by an older version takes its scope once, when it is opened, and the next save writes it. Without scan
 settings it is the project's own fit. Beside a scan the file does not say whether the scan or its template was fitted,

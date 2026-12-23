@@ -622,9 +622,11 @@ Item {
         anchors.right: plot.right
         anchors.bottom: plot.top
         anchors.bottomMargin: chart.em * 0.5
-        visible: chart.evolution !== null && chart.evolution.outOfDate
+        readonly property string unchecked: chart.evolution !== null ? chart.evolution.uncheckedFit : ""
+        visible: chart.evolution !== null && (chart.evolution.outOfDate || unchecked !== "")
         color: EaStyle.Colors.orange
-        text: qsTr("Out of date: the template changed after this run")
+        text: unchecked !== "" ? qsTr("%1: as fitted, not checked on the saved values").arg(unchecked)
+                               : qsTr("Out of date: the template changed after this run")
     }
     EaElements.Label {
         anchors.centerIn: plot

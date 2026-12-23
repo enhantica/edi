@@ -153,6 +153,8 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
         if (fit.n_free_parameters) row(QString(), tr("Free parameters"), QString::number(*fit.n_free_parameters));
         if (fit.reduced_chi_square)
             row(QStringLiteral("ruler"), tr("Goodness-of-fit (%1)").arg(chi_label()), chi(fit.reduced_chi_square));
+        if (fit.of == edi::FitReading::Of::dataset)
+            row(QString(), tr("Checked"), tr("No: the numbers are the fit's, not those of the saved values"));
         setTableRows(rows);
         agreement_->setRecord(project);
         return;
@@ -613,7 +615,10 @@ void FitViewModel::showRecord() {
     }
     // A reopened project knows its last fit's χ², not the one before it. A scan's numbers are its datasets'.
     setProgress(fit.iterations ? QString::number(*fit.iterations) : QString(), chi(fit.reduced_chi_square),
-                status_text(shown_status(fit)), recorded_outcome(fit));
+                status_text(shown_status(fit)) +
+                    (fit.of == edi::FitReading::Of::dataset ? QStringLiteral(" (%1)").arg(QString::fromStdString(fit.where))
+                                                            : QString()),
+                recorded_outcome(fit));
     setElapsed(fit.fitting_time ? duration(*fit.fitting_time) : QString());
     results_->setRecord(project_);
 }
@@ -1380,8 +1385,10 @@ void FitViewModel::followLinks(const std::function<void(std::shared_ptr<const ed
 
 void FitViewModel::saved() {
     // The save calculates the values it rounded, which can end the recorded fit as not physical.
+    // One of a dataset the project does not hold is history from here on.
     if (const edi::FitReading fit = edi::recorded_fit(project_);
-        fit.of == edi::FitReading::Of::own_values && fit.status == edi::FitStatus::NOT_PHYSICAL)
+        fit.of == edi::FitReading::Of::dataset ||
+        (fit.of == edi::FitReading::Of::own_values && fit.status == edi::FitStatus::NOT_PHYSICAL))
         showRecord();
     if (!accepted_fit_) return;
     owner_.history_.accept_trial();

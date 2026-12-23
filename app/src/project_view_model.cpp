@@ -3157,6 +3157,7 @@ bool ProjectViewModel::useAsTemplate(int dataset) {
     if (stashed && projected_dataset_ == dataset && view_applied_ == view_request_) {
         // The chosen dataset is shown: its values and data become the scan template.
         next = *project_;
+        edi::leave_template_data(next, file);
         next.sequential_fit.template_file = file;
     } else {
         // Otherwise the template takes the chosen file's data, whatever is shown or still being read.
@@ -3234,9 +3235,13 @@ QString ProjectViewModel::declareDataFolder(const QString& folder, bool located)
     }
     edi::Project next(*project_);
     next.sequential_fit.data_dir = declared_folder(project_->path, folder).toStdString();
-    if (next.sequential_fit.data_dir != project_->sequential_fit.data_dir) edi::forget_fitted_dataset(next);
+    edi::clear_fit_result(next);  // a folder linked anew, at the same place too, can hold other data under the same names
     // The same scan at its new place holds its template.
-    return declareScan(std::move(next), located);
+    const QString error = declareScan(std::move(next), located);
+    if (!self || retired_ || !error.isEmpty() || fit_ == nullptr) return error;
+    fit_->sync();
+    if (self && !retired_) fit_->showRestoredRecord();
+    return error;
 }
 
 bool ProjectViewModel::setScanFilePattern(const QString& pattern) {
@@ -3412,6 +3417,7 @@ bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUr
         for (std::size_t i = 0; i < next.experiments.size(); ++i) held.push_back(i == at ? located : next.experiments[i]);
         next.experiments.assign(std::move(held));
         next.adopt_experiments();
+        edi::clear_fit_result(next);  // a file located anew can hold other data, as a folder can
     } catch (const std::exception& problem) {
         return refuse(tr("%1 could not be read: %2").arg(path, QString::fromUtf8(problem.what())));
     }
@@ -3426,6 +3432,8 @@ bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUr
     if (!error.isEmpty()) return refuse(error);
     syncUndo();
     emit missingDataFolderChanged();
+    if (self && !retired_ && fit_ != nullptr) fit_->sync();
+    if (self && !retired_ && fit_ != nullptr) fit_->showRestoredRecord();
     return true;
 }
 
@@ -4733,6 +4741,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     if (replacing) {
         base.sequential_fit = edi::SequentialFitConfig{};
         base.fitting_mode.clear();
+        edi::clear_fit_result(base);  // it described the data replaced here
     }
     const edi::BraggPdExperiment& source = *base.experiments[static_cast<std::size_t>(index)];
     const auto fileName = [](const QUrl& url) { return QFileInfo(url.toLocalFile()).fileName(); };
@@ -9223,6 +9232,7 @@ ExperimentListModel::Dataset ProjectViewModel::datasetRow(int index) const {
             edi::start_dataset_fit(scanTemplateOrModel(), files[static_cast<std::size_t>(index)]);
         single.held()) {
         dataset.outcome = recorded_outcome(single);
+        if (single.of == edi::FitReading::Of::dataset) dataset.reliability = tr("as fitted, not checked on the saved values");
     }
     if (const std::vector<std::string>* values = scan_session_->extracted(index)) {
         std::size_t rule = 0;
@@ -12794,6 +12804,7 @@ QString ProjectViewModel::adoptFit(bool staged, bool accepted) {
             scan_template_ = *project_;
             scan_template_->experiment().data = base.data;
             scan_template_->experiment().calculation_only = base.calculation_only;
+            scan_template_->fitted_dataset.clear();
         } else {
             scan_template_.reset();
         }
@@ -14272,6 +14283,7 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     }
     if (linkedState) pointAtIncluded(staged);
     const bool changed = edi::adopt_values(saved, staged);
+    project_->fitted_dataset.clear();  // the values are the rounded ones now, not the fit's
     // A shown dataset is the template with that dataset's values over it, as a view builds it: built again over the
     // template the save adopted.
     if (scan_template_ && scan.shown && !project_->experiments.empty()) {

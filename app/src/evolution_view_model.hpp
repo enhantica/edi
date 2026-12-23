@@ -71,6 +71,9 @@ class EvolutionViewModel : public QObject {
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     // The template changed after these results were written (FitViewModel::outOfDate).
     Q_PROPERTY(bool outOfDate READ outOfDate NOTIFY outOfDateChanged)
+    // The dataset of the one point a single fit gives, when the project does not hold its data: the values are the
+    // fit's, not checked on the saved ones. Empty for every other chart.
+    Q_PROPERTY(QString uncheckedFit READ uncheckedFit NOTIFY uncheckedFitChanged)
     // Some dataset of the scan has a row in its results: until then the chart has no axes.
     Q_PROPERTY(bool fitted READ fitted NOTIFY fittedChanged)
     // A series of joint fits (edi ADR-0089): its parameters Shared (results.csv, one row per point) or Per experiment
@@ -147,6 +150,7 @@ class EvolutionViewModel : public QObject {
     int count() const { return static_cast<int>(points_.size()); }
     bool outOfDate() const { return out_of_date_; }
     bool fitted() const { return fitted_; }
+    QString uncheckedFit() const;
     void setOutOfDate(bool out_of_date);
     MeasuredLayer* layer() const { return layer_; }
     void setLayer(MeasuredLayer* layer);
@@ -206,6 +210,7 @@ class EvolutionViewModel : public QObject {
     void countChanged();
     void outOfDateChanged();
     void fittedChanged();
+    void uncheckedFitChanged();
     void seriesChanged();
     void experimentsChanged();
     void banksChanged();

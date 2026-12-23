@@ -17,11 +17,12 @@ namespace edi {
 /// zero.
 struct FitReading {
     /// Whose fit it is: no fit or one nobody can name, one of the values the project holds, a scan's (each dataset its
-    /// own fit, its numbers in its results row), or a parametric series' (one fit of every point).
-    enum class Of { nothing, own_values, scan, series };
+    /// own fit, its numbers in its results row), a parametric series' (one fit of every point), or a single fit of a
+    /// dataset the project does not hold: history, whose numbers nothing checked on the saved, rounded values.
+    enum class Of { nothing, own_values, scan, series, dataset };
     Of of = Of::nothing;
-    /// The dataset that decided a scan's or a series' outcome, by name; empty when the record
-    /// names none.
+    /// The dataset that decided a scan's or a series' outcome, or that was fitted (`dataset`), by name;
+    /// empty when the record names none.
     std::string where;
     /// Whether how it ended is known. An experiment with numbers and nothing free has none.
     bool ended = false;
@@ -64,10 +65,11 @@ FitReading experiment_fit(const Project& project, std::size_t index);
 /// fit of the project's own data, and for a record that names none.
 std::string single_fit_dataset(const Project& scan);
 
-/// Takes that name out of the record: another data folder can hold other data under the same name.
-void forget_fitted_dataset(Project& project);
+/// Before the scan's template data are replaced by `file`'s: a fit of the data held until now that names no dataset
+/// goes, as nothing could tell it from a fit of the new ones. A named one stays, as history.
+void leave_template_data(Project& scan, const std::string& file);
 
-/// The recorded fit as the one of the scan's dataset `file`, whose values `scan` holds: nothing unless
+/// The recorded fit as the one of the scan's dataset `file`: nothing unless
 /// the record itself names that dataset (`single_fit_dataset`).
 FitReading start_dataset_fit(const Project& scan, const std::string& file);
 

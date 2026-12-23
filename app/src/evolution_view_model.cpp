@@ -372,6 +372,12 @@ std::optional<EvolutionViewModel::Point> EvolutionViewModel::templatePoint() con
     return std::nullopt;
 }
 
+QString EvolutionViewModel::uncheckedFit() const {
+    if (!template_point_) return {};
+    const edi::FitReading fit = edi::recorded_fit(template_ != nullptr ? *template_ : *project_);
+    return fit.of == edi::FitReading::Of::dataset ? QString::fromStdString(fit.where) : QString();
+}
+
 void EvolutionViewModel::syncFitted() {
     // A running parametric fit's iterate counts as fitted values (ADR-0116).
     const bool fitted = scanRows() || templatePoint().has_value() || live_.has_value();
@@ -1115,6 +1121,8 @@ bool EvolutionViewModel::finish() {
         emit countChanged();
         if (!self) return false;
     }
+    emit uncheckedFitChanged();
+    if (!self) return false;
     draw();
     return static_cast<bool>(self);
 }

@@ -1091,7 +1091,8 @@ std::vector<ReportCategory> analysis_of(const Project& project, const std::optio
     const FitResultRecord& record = project.fit_result;  // the stopping details beside what the reading gives
     const FitReading recorded = recorded_fit(project);
     const bool own_fit = recorded.of == FitReading::Of::own_values;
-    const bool scan_fit = recorded.held() && !own_fit;
+    const bool other_fit = recorded.of == FitReading::Of::dataset;
+    const bool scan_fit = recorded.held() && !own_fit && !other_fit;
     if (scan && scan->row) {
         const ScanResultIndex::Row& row = *scan->row;
         // The chart and the values are the start dataset's. The scan as a whole is judged by its record, which names
@@ -1173,6 +1174,13 @@ std::vector<ReportCategory> analysis_of(const Project& project, const std::optio
             result.rows = {{scan_fit ? "Datasets" : "Overall status",
                             saved ? "Data not found: " + missing : std::string("Not fitted yet"), ""}};
         }
+    }
+    if (other_fit) {
+        std::string text = recorded.where + ": " + status_word(record);
+        if (recorded.reduced_chi_square)
+            text += ", " + label("fit_result.reduced_chi_square") + " " +
+                    formatted("fit_result.reduced_chi_square", *recorded.reduced_chi_square);
+        result.rows.push_back({"Last fit", text + "; as fitted, not checked on the saved values", ""});
     }
     if (scan_fit) {
         std::vector<ReportRow> whole{

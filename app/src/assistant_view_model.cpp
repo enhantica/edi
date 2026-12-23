@@ -73,6 +73,7 @@
 #include <QMap>
 #include <QSet>
 #include "edi/file_families.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
@@ -154,6 +155,12 @@ struct ManualControlGesture {
 };
 Q_LOGGING_CATEGORY(lcAssistantWidgetLookup, "edi.assistant.widget.lookup", QtWarningMsg)
 namespace {
+// Whether the project shows a fit of what it holds, or of its scan; one of a dataset it does not hold is history.
+bool fit_is_current(edi_app::ProjectViewModel& project) {
+    return project.fit()->results()->rowCount() > 0 &&
+           edi::recorded_fit(project.project()).of != edi::FitReading::Of::dataset;
+}
+
 Q_LOGGING_CATEGORY(lcAssistantElapsed, "edi.assistant.elapsed", QtWarningMsg)
 using Object = QJsonObject;
 #if defined(Q_OS_UNIX) && !defined(__EMSCRIPTEN__)
@@ -3945,7 +3952,7 @@ struct AssistantViewModel::State {
         // The Project page's untitled project: its work is unsaved until it is named (save_project, or the user's Create).
         if(target && result_session())native_state["untitled"]=result_session()->untitled();
         // Whether fit results, R-factors and a report exist now (an assistant Undo restores the accepted fit's, ADR-0055).
-        if(target)native_state["fit_result_current"]=target->fit()->results()->rowCount()>0;
+        if(target)native_state["fit_result_current"]=fit_is_current(*target);
         if(!selected_structure_id.isEmpty())native_state["selected_structure_id"]=selected_structure_id;
         if(!selected_experiment_id.isEmpty())native_state["selected_experiment_id"]=selected_experiment_id;
         context["native_state"]=native_state;
@@ -9057,7 +9064,7 @@ struct AssistantViewModel::State {
         return {{"status", complete ? "edited" : applied ? "applied_unconfirmed" : "refused"},
             {"applied", applied}, {"published", published}, {"complete", complete}, {"uncertain", applied && !complete},
             {"steps_completed", applied ? 1 : 0}, {"calculation_pending", run->project && run->project->calculating()},
-            {"fit_result_current", run->project && run->project->fit()->results()->rowCount() > 0}};
+            {"fit_result_current", run->project && fit_is_current(*run->project)}};
     }
     void apply_fit_undo(const std::shared_ptr<NativeWidget>& run) {
         if (!widget_current(run) || !run->project->fitUndoAvailable()) {

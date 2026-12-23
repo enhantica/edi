@@ -124,6 +124,7 @@
 #include "edi/categories.hpp"
 #include "edi/edits.hpp"
 #include "edi/fittability.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/bruker_data.hpp"
 #include "edi/instrument_data.hpp"
 #include "edi/gsas_data.hpp"
@@ -8827,6 +8828,7 @@ void set_scan_template_file(Project& project, const std::string& file) {
     PdDataBase data = read_scan_dataset(directory, file, project.experiment().effective_beam_mode(),
                                         experiment_calibration(project.experiment()));
     refuse_ikeda_carpenter_grid(project.experiment(), data, file);
+    leave_template_data(project, file);
     project.experiment().data = std::move(data);
     project.experiment().calculation_only = false;
     project.sequential_fit.template_file = file;

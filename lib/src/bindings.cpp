@@ -7014,7 +7014,8 @@ NB_MODULE(_edi, m) {
             [](edi::Project& self, const std::string& text) {
                 const std::string data_dir = core_path_text(text);
                 edi::validate_sequential_data_dir(data_dir, " (sequential_fit.data_dir)");
-                if (data_dir != self.sequential_fit.data_dir) edi::forget_fitted_dataset(self);
+                // Another folder, or the same one anew, can hold other data under the same names.
+                if (self.sequential_fit.declared()) edi::clear_fit_result(self);
                 self.sequential_fit.data_dir = data_dir;
             })
         .def_prop_rw(

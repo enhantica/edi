@@ -2771,6 +2771,7 @@ class Edit {
         return Edit(Footprint::none(), [&project, &experiment, values = std::move(values), shown, rows] {
             auto prepared = detail::prepare_scan_view(project, experiment, values.each, *shown);
             prepared.commit();
+            project.fitted_dataset.clear();
             project.shown_dataset = values.fitted;
             project.shown_not_physical = values.not_physical;
             put_scan_intensities(project, *rows);

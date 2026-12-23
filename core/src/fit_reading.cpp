@@ -4,6 +4,9 @@
 #include <algorithm>
 #include <string_view>
 
+#include "edi/io.hpp"
+#include "edi/scan.hpp"
+
 namespace edi {
 
 namespace {
@@ -16,11 +19,24 @@ FitStatus status_of(std::string_view reason, bool success) {
     return success ? FitStatus::DONE : FitStatus::ERROR;
 }
 
-FitReading::Of of_record(const FitResultRecord& record) {
+// The dataset the record names in its message: its outcome, then the name, "not_physical (T005.xye)".
+std::string named_dataset(const FitResultRecord& record) {
+    const std::string start = record.exit_reason + " (";
+    if (!record.message.starts_with(start) || !record.message.ends_with(')')) return {};
+    return record.message.substr(start.size(), record.message.size() - start.size() - 1);
+}
+
+FitReading::Of of_record(const Project& project) {
+    const FitResultRecord& record = project.fit_result;
     if (!record.held()) return FitReading::Of::nothing;
-    if (record.of_own_values()) return FitReading::Of::own_values;
-    if (record.scope == "series") return FitReading::Of::series;
-    return record.scope == "scan" ? FitReading::Of::scan : FitReading::Of::nothing;
+    if (!record.of_own_values()) {
+        if (record.scope == "series") return FitReading::Of::series;
+        return record.scope == "scan" ? FitReading::Of::scan : FitReading::Of::nothing;
+    }
+    const std::string named = single_fit_dataset(project);
+    if (named.empty() || named == project.fitted_dataset || named == effective_scan_template_file(project))
+        return FitReading::Of::own_values;
+    return FitReading::Of::dataset;
 }
 
 // Whether each experiment was fitted alone, with an outcome of its own.
@@ -50,13 +66,6 @@ void take_factors(FitReading& reading, const FitResultRecord& record) {
     reading.prof_cwr_factor = record.prof_cwr_factor;
 }
 
-// The dataset the record names in its message: its outcome, then the name, "not_physical (T005.xye)".
-std::string named_dataset(const FitResultRecord& record) {
-    const std::size_t open = record.message.find(" (");
-    if (open == std::string::npos || !record.message.ends_with(')')) return {};
-    return record.message.substr(open + 2, record.message.size() - open - 3);
-}
-
 FitReading whole(const FitResultRecord& record, FitReading::Of of) {
     FitReading reading;
     reading.of = of;
@@ -69,8 +78,7 @@ FitReading whole(const FitResultRecord& record, FitReading::Of of) {
     reading.n_data_points = record.n_data_points;
     reading.n_free_parameters = record.n_free_parameters;
     reading.reduced_chi_square = record.reduced_chi_square;
-    if (of == FitReading::Of::own_values)
-        take_factors(reading, record);  // a series' are its points'
+    if (of != FitReading::Of::series) take_factors(reading, record);  // a series' are its points'
     return reading;
 }
 
@@ -82,7 +90,7 @@ int outcome_rank(FitStatus status) {
 }
 
 FitReading recorded_fit(const Project& project) {
-    return whole(project.fit_result, of_record(project.fit_result));
+    return whole(project.fit_result, of_record(project));
 }
 
 FitReading experiment_fit(const Project& project, std::size_t index) {
@@ -91,7 +99,7 @@ FitReading experiment_fit(const Project& project, std::size_t index) {
 
 FitReading recorded_share(const Project& project, std::size_t index) {
     const FitResultRecord& record = project.fit_result;
-    if (index >= project.experiments.size() || of_record(record) != FitReading::Of::own_values)
+    if (index >= project.experiments.size() || of_record(project) != FitReading::Of::own_values)
         return {};
     const ExperimentBase& experiment = *project.experiments[index];
     const std::size_t held = shares_held(project);
@@ -136,13 +144,15 @@ std::string single_fit_dataset(const Project& scan) {
     return named_dataset(scan.fit_result);
 }
 
-void forget_fitted_dataset(Project& project) {
-    if (!single_fit_dataset(project).empty()) project.fit_result.message = project.fit_result.exit_reason;
+void leave_template_data(Project& scan, const std::string& file) {
+    if (recorded_fit(scan).of == FitReading::Of::own_values && single_fit_dataset(scan).empty() &&
+        file != effective_scan_template_file(scan))
+        clear_fit_result(scan);
 }
 
 FitReading start_dataset_fit(const Project& scan, const std::string& file) {
     if (file.empty() || file != single_fit_dataset(scan)) return {};
-    return whole(scan.fit_result, FitReading::Of::own_values);
+    return recorded_fit(scan);
 }
 
 bool fit_not_physical(const Project& project, const ExperimentBase& experiment) {
