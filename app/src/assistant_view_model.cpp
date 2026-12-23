@@ -9095,15 +9095,11 @@ struct AssistantViewModel::State {
         if(complete)run->completed_steps=1;
         native_finish(complete,widget_relation_edit_result(run,complete));
     }
-    void widget_relation_edit_step(const std::shared_ptr<NativeWidget>& run) {
-        if(widget_owned(run) && run->relation_input && !run->step_counted)return; // An entered control is still publishing.
-        if(!widget_relation_row_current(run) || !widget_input){if(widget_owned(run))widget_refuse(run,widget_outcome_error);return;}
+    // The control that makes this kind of edit on row `index`; empty if there is none.
+    static QString relation_control_name(ProjectEditor::RelationAction::Kind kind,qsizetype index) {
         using K=ProjectEditor::RelationAction::Kind;
-        const auto row=run->relation_row,field=run->relation_field,base=run->relation_base;
-        const auto key=run->relation_key;const bool constraint=run->relation_constraint;
-        const auto index=base+(run->tool=="edit_relation"?0:row);QString name;
-        const bool append=run->relation_action.kind==K::AliasAppend || run->relation_action.kind==K::ConstraintAppend;
-        switch(run->relation_action.kind) {
+        QString name;
+        switch(kind) {
         case K::AliasAppend:name=QStringLiteral("aliases.append");break;
         case K::ConstraintAppend:name=QStringLiteral("constraints.append");break;
         case K::AliasId:name=QStringLiteral("alias.id.%1").arg(index);break;
@@ -9113,8 +9109,20 @@ struct AssistantViewModel::State {
         case K::ConstraintExpression:name=QStringLiteral("constraint.expression.%1").arg(index);break;
         case K::ConstraintEnabled:name=QStringLiteral("constraint.enabled.%1").arg(index);break;
         case K::ConstraintRemove:name=QStringLiteral("constraint.remove.%1").arg(index);break;
-        default:widget_refuse(run,widget_outcome_error);return;
+        default:break;
         }
+        return name;
+    }
+    void widget_relation_edit_step(const std::shared_ptr<NativeWidget>& run) {
+        if(widget_owned(run) && run->relation_input && !run->step_counted)return; // An entered control is still publishing.
+        if(!widget_relation_row_current(run) || !widget_input){if(widget_owned(run))widget_refuse(run,widget_outcome_error);return;}
+        using K=ProjectEditor::RelationAction::Kind;
+        const auto row=run->relation_row,field=run->relation_field,base=run->relation_base;
+        const auto key=run->relation_key;const bool constraint=run->relation_constraint;
+        const auto index=base+(run->tool=="edit_relation"?0:row);QString name;
+        const bool append=run->relation_action.kind==K::AliasAppend || run->relation_action.kind==K::ConstraintAppend;
+        name=relation_control_name(run->relation_action.kind,index);
+        if(name.isEmpty()){widget_refuse(run,widget_outcome_error);return;}
         const auto receiver=run->receiver;
         const QPointer<QQuickItem> target(widget_relation_named(run,name));
         if(!target){if(append)widget_await(run,name);else widget_relation_scroll(run);return;}
