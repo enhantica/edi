@@ -2928,6 +2928,19 @@ void add_mode_entries(const FullProfMode& mode,
     }
 }
 
+void write_mode_deltas(std::ostream& text, const std::vector<std::string>& deltas,
+                       const std::map<std::string, std::array<double, 3>>& shifts, bool moments) {
+    const std::string delta_kind = moments ? "deltamoment" : "deltacoordinate";
+    text << "loop_\n_iso_" << delta_kind << "_ID\n_iso_" << delta_kind << "_label\n_iso_" << delta_kind
+         << "_value\n";
+    for (std::size_t row = 0; row < deltas.size(); ++row) {
+        const auto& delta = deltas[row];
+        const auto axis = static_cast<std::size_t>(delta.back() - 'x');
+        const std::string id = delta.substr(0, delta.rfind('_'));
+        text << row + 1 << " " << delta << " " << number_text(shifts.at(id)[axis]) << "\n";
+    }
+}
+
 ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::size_t start, std::size_t end,
                                     const std::array<double, 3>& reference_cell,
                                     const std::map<std::string, std::array<int, 9>>& site_rotations) {
@@ -3014,15 +3027,7 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
         }
         text << "loop_\n_iso_" << kind << "modenorm_ID\n_iso_" << kind << "modenorm_value\n";
         for (std::size_t i = 0; i < modes.size(); ++i) text << i + 1 << " " << number_text(columns[i].norm) << "\n";
-        const std::string delta_kind = moments ? "deltamoment" : "deltacoordinate";
-        text << "loop_\n_iso_" << delta_kind << "_ID\n_iso_" << delta_kind << "_label\n_iso_" << delta_kind
-             << "_value\n";
-        for (std::size_t row = 0; row < deltas.size(); ++row) {
-            const auto& delta = deltas[row];
-            const auto axis = static_cast<std::size_t>(delta.back() - 'x');
-            const std::string id = delta.substr(0, delta.rfind('_'));
-            text << row + 1 << " " << delta << " " << number_text(shifts.at(id)[axis]) << "\n";
-        }
+        write_mode_deltas(text, deltas, shifts, moments);
         text << "loop_\n_iso_" << (moments ? "moment" : "coordinate") << "_label\n_iso_"
              << (moments ? "moment" : "coordinate") << "_formula\n";
         for (const auto& site : structure.atom_sites) {
