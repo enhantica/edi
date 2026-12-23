@@ -962,6 +962,40 @@ struct BankReader {
             }
         }
     }
+
+    void fcj_items(const MaudBlock& block, const MaudAsymmetry& asymmetry, const Row& caglioti, double eta_0, double eta_1,
+                   bool tan_law, Bank& bank) const {
+        const auto term = [&](std::size_t k) { return k < caglioti.size() ? caglioti[k] : 0.; };
+        const Span span = data_span(file, block, instrument);
+        const auto width = [&](double two_theta) {
+            const double t = tan_law ? std::tan(two_theta * std::numbers::pi / 360.) : two_theta;
+            // MAUD keeps the mixing within [0, 1] at every angle.
+            return std::pair{std::sqrt(term(0) + term(1) * t + term(2) * t * t),
+                             std::clamp(eta_0 + eta_1 * two_theta, 0., 1.)};
+        };
+        FcjConversion fcj;
+        try {
+            fcj = convert_to_fcj(asymmetry, width, span.low, span.high, span.step, span.increasing);
+        } catch (const std::invalid_argument& error) {
+            file.fail(error.what(), line_of("_riet_par_asymmetry_value"));
+        }
+        const double s_l = fcj.s_l, d_l = fcj.d_l;
+        bank.item("_instrument_profile.asym_fcj_sl", s_l);
+        bank.item("_instrument_profile.asym_fcj_dl", d_l);
+        std::string note = "MAUD asymmetry (coefficients " + listed(asymmetry.value);
+        if (!asymmetry.exponent.empty()) note += ", exponent " + listed(asymmetry.exponent);
+        note += std::string(asymmetry.tan_dep ? ", times tan θ" : "") + (asymmetry.reciprocal ? ", reciprocal" : "") +
+                ", truncation " + number(asymmetry.truncation) + "°) converted to FCJ S/L " + fixed(s_l, 4) + ", D/L " +
+                fixed(d_l, 4) + " over 2θ " + fixed(span.low, 1) + "–" + fixed(span.high, 1) + "°" +
+                " in steps of " + number(span.step) + "°" +
+                (span.from_file ? "" : " (no pattern in the file: edi's default)") + "; residual " +
+                fixed(100. * fcj.residual, 1) + " %";
+        if (fcj.high_residual) {
+            note += ", " + fixed(100. * *fcj.high_residual, 1) +
+                    " % above 90°, where MAUD's tail stays on the low-angle side and FCJ's turns to the high-angle side";
+        }
+        bank.note = note + ". Refine S/L and D/L on a standard.";
+    }
 };
 
 Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& instrument) {
@@ -1058,37 +1092,7 @@ Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& ins
     bank.item("_instrument_profile.broad_gauss_w", term(0));
     bank.item("_peak_profile.mixing_eta_0", eta_0, !mixing.empty());
     bank.item("_peak_profile.mixing_eta_1", eta_1, mixing.size() > 1);
-    if (asymmetry.on()) {
-        const Span span = data_span(file, block, instrument);
-        const auto width = [&](double two_theta) {
-            const double t = tan_law ? std::tan(two_theta * std::numbers::pi / 360.) : two_theta;
-            // MAUD keeps the mixing within [0, 1] at every angle.
-            return std::pair{std::sqrt(term(0) + term(1) * t + term(2) * t * t),
-                             std::clamp(eta_0 + eta_1 * two_theta, 0., 1.)};
-        };
-        FcjConversion fcj;
-        try {
-            fcj = convert_to_fcj(asymmetry, width, span.low, span.high, span.step, span.increasing);
-        } catch (const std::invalid_argument& error) {
-            file.fail(error.what(), line_of("_riet_par_asymmetry_value"));
-        }
-        const double s_l = fcj.s_l, d_l = fcj.d_l;
-        bank.item("_instrument_profile.asym_fcj_sl", s_l);
-        bank.item("_instrument_profile.asym_fcj_dl", d_l);
-        std::string note = "MAUD asymmetry (coefficients " + listed(asymmetry.value);
-        if (!asymmetry.exponent.empty()) note += ", exponent " + listed(asymmetry.exponent);
-        note += std::string(asymmetry.tan_dep ? ", times tan θ" : "") + (asymmetry.reciprocal ? ", reciprocal" : "") +
-                ", truncation " + number(asymmetry.truncation) + "°) converted to FCJ S/L " + fixed(s_l, 4) + ", D/L " +
-                fixed(d_l, 4) + " over 2θ " + fixed(span.low, 1) + "–" + fixed(span.high, 1) + "°" +
-                " in steps of " + number(span.step) + "°" +
-                (span.from_file ? "" : " (no pattern in the file: edi's default)") + "; residual " +
-                fixed(100. * fcj.residual, 1) + " %";
-        if (fcj.high_residual) {
-            note += ", " + fixed(100. * *fcj.high_residual, 1) +
-                    " % above 90°, where MAUD's tail stays on the low-angle side and FCJ's turns to the high-angle side";
-        }
-        bank.note = note + ". Refine S/L and D/L on a standard.";
-    }
+    if (asymmetry.on()) reader.fcj_items(block, asymmetry, caglioti, eta_0, eta_1, tan_law, bank);
     // An unpolarised tube with an analyser crystal: MAUD's (1 + Pm cos²2θ)/2 with Pm = cos²2θm is edi's K = 1/2
     // (GeometryDiffractometer.polarization at η = 0).
     if (tube) {
