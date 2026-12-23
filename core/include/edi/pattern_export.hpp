@@ -50,11 +50,15 @@ std::string experiment_csv(const Project& project, std::size_t index);
 /// and the nuclear and magnetic parts, which belong to the model's own calculation, are left out. Owner thread.
 std::string shown_reflections_csv(const Project& project, std::size_t index, const std::vector<double>& frame);
 
-/// `name` as a file or folder name: a character a name cannot hold on some system becomes `_`, and a long name is cut.
+/// `name` as a file or folder name by the rule pattern_file_names applies: a character a name cannot hold on some
+/// system becomes `_`, and a long name is cut.
 std::string export_file_stem(const std::string& name);
-/// The names of the files that hold the patterns of the dataset at `place`, one per experiment, without a folder: each
-/// data file's whole name, then `.csv` (crysta's scan_pattern_file), so a name is one data file's for good.
-std::vector<std::string> dataset_pattern_names(const ScanDatasets& listing, std::size_t place);
+/// File names, without a folder, for the patterns of `datasets` (file names, or a series' point keys): each dataset's
+/// name without its file extension, then `_<experiment>` when `experiments` lists more than one. A character a file
+/// name cannot hold on some system becomes `_`, and a name already taken, letter case aside, gets `_2`, `_3`, ….
+/// One list per dataset, one name per experiment.
+std::vector<std::vector<std::string>> pattern_file_names(const std::vector<std::string>& datasets,
+                                                         const std::vector<std::string>& experiments);
 
 /// Where a fit with "Save patterns" on writes, inside the project.
 inline constexpr const char* kPatternsFolder = "analysis/patterns";
@@ -96,7 +100,7 @@ class ScanPatterns {
     std::size_t datasets() const { return listing_.files.size(); }
     const std::string& dataset(std::size_t place) const { return listing_.files.at(place); }
     /// One file name per experiment.
-    std::vector<std::string> names(std::size_t place) const { return dataset_pattern_names(listing_, place); }
+    const std::vector<std::string>& names(std::size_t place) const { return names_.at(place); }
     /// Whether the dataset's fit stored values: not one never fitted, skipped or refused.
     bool fitted(std::size_t place) const;
     /// One CSV text per experiment; throws when the dataset cannot be read or calculated.
@@ -108,6 +112,7 @@ class ScanPatterns {
     ScanDatasets listing_;
     ScanResultIndex index_;
     SeriesBankRule rule_;
+    std::vector<std::vector<std::string>> names_;
 };
 
 /// What an export of a scan's patterns did.
@@ -130,25 +135,28 @@ void write_pattern_file(const std::string& root, const std::string& folder, cons
 
 /// Saves the patterns of a running sequential scan fit into `analysis/patterns` of the project at `root`, each file's
 /// pattern as its fit left it, each file replaced whole. The patterns of a fitted dataset are handed over with
-/// `fitted` and saved once its row says that its fit ended well (`ended`). Only the scan itself, in crysta, removes
-/// such a file, with the row it belongs to. A file that cannot be made or written never stops the fit: the first reason
-/// is kept in `problem`. So is each pattern that is not physical, with its dataset and experiment; that dataset then
-/// has no file, and the others are saved.
+/// `fitted` and saved once its row says how its fit ended (`ended`). A dataset that could not be fitted has none, and
+/// what an earlier fit saved for it is removed. A file that cannot be made or written never stops
+/// the fit: the first reason is kept in `problem`. So is each pattern that is refused, with its dataset and experiment;
+/// that dataset then has no file, an older one included, and the others are saved.
 class FittedPatternFiles {
    public:
     FittedPatternFiles(const Project& scan, std::string root);
     void fitted(std::vector<PatternSource> patterns);
-    void ended(const std::string& dataset, bool good, bool not_physical);
+    void ended(const std::string& dataset, bool not_physical);
     std::size_t files() const { return written_.size(); }
     std::string problem() const;
 
    private:
     void write(const std::string& name, const std::string& text);
+    void remove(const std::string& name);
+    std::vector<std::string> names_of_unlisted(const std::string& dataset) const;
     std::string root_;
     std::vector<PatternSource> patterns_;  // the dataset's being saved, until its row is written
     std::vector<std::string> axes_;
     std::vector<std::string> experiments_;
-    ScanDatasets listing_;
+    std::vector<std::string> experiment_names_;  // those the file names carry: none for a scan of one experiment
+    std::vector<std::vector<std::string>> names_;
     std::unordered_map<std::string, std::size_t> places_;
     std::set<std::string> written_;
     std::string problem_;  // a file could not be written

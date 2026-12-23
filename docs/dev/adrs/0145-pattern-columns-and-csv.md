@@ -54,26 +54,17 @@ join three places to know what a number is.
    not there, as the calculated intensity of an excluded point, is an empty cell. A single crystal's CSV lists its
    reflections instead. A curve with a negative surface roughness factor is refused
    ([0154](0154-surface-roughness-group.md)).
-4. A dataset's file has the whole name of its data file, then `.csv`: `T005.xye` gives `T005.xye.csv`. A joint series
-   has one file per experiment, each named after that experiment's data file. A character some systems refuse in a name
-   is written as `%` and two hexadecimal digits, `%` itself too. So a name belongs to one data file for good, whatever
-   else the folder holds. Files under the earlier names, without the extension, are not used, not removed and not
-   reported.
+4. A file is named as the app names the dataset, without its extension. Characters a file name cannot hold become `_`,
+   and a repeated name gets `_2`, `_3`. A joint series adds the experiment's name.
 5. `_sequential_fit.save_patterns`, off by default, saves each pattern as its fit ends, in `analysis/patterns`, from
    the app, Python and the command line. The pattern is the one the fit left, from that fit's own result, not read back
    or calculated again. A fit writes files only for the datasets it fits: those fitted before, by an earlier run, get
    theirs from Save data. Each file is written whole under a temporary name and then put in place, so a stopped write
-   never leaves part of one.
-
-   Only a fit that ended well and is physical is saved. The scan removes the files, in crysta, for edi's commands and
-   crysta's own alike, and whether the setting is on or off. A file goes with the row or note that gives it its meaning.
-   A pass from the start removes the files of all its datasets first, all of them or none. If one cannot be removed, it
-   changes nothing and says why. A pass that continues removes a dataset's files just before it fits the dataset or
-   notes why it cannot. If one cannot be removed, the fit ends there and says why, and the next one continues with that
-   dataset. A dataset the run did not reach keeps both its row and its files. A fit that is stopped can leave a file
-   missing, never one of another fit. A new file that cannot be made or written does not stop the fit; the fit says why.
-
-   Only a sequential fit writes them. A parametric fit (Joint over a scan) writes none: its points are solved
+   never leaves part of one. Files are replaced. A dataset's files are written once its row says how its fit ended. They
+   are deleted when the run is done with the dataset and its fit ended not physical or it could not be fitted, one with
+   only a note or with a file missing included, as the older files would pass for the new fit's. A dataset the run did
+   not reach, or whose row it kept, keeps its files. A file that cannot be made or written does not stop the fit; the fit
+   says why. Only a sequential fit writes them. A parametric fit (Joint over a scan) writes none: its points are solved
    together and published as one set at its end, so there is no per-file result to save as it goes, and after it the
    user saves the patterns with Save data as CSV, All datasets; the setting's tooltip says so (decision of 2026-12-18).
    The setting is an output choice: changing it does not make the fitted rows out of date.

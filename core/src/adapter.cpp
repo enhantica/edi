@@ -16498,11 +16498,11 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                     on_file_complete(*record);
                 }
             };
-        // A dataset's patterns are saved once its fit has ended well.
+        // Each dataset this run finished, one that has only a note included: its files follow how it ended.
         crysta::PointEndCallback engine_point_end;
         if (pattern_files) {
             engine_point_end = [&pattern_files](const std::string& point, const crysta::FitResultBase* ended) {
-                pattern_files->ended(scan_file_name(point), ended != nullptr && ended->converged,
+                pattern_files->ended(scan_file_name(point),
                                      ended != nullptr && ended->reason == crysta::TerminationReason::NOT_PHYSICAL);
             };
         }

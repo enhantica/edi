@@ -590,8 +590,7 @@ class SequentialFit:
     def save_patterns(self) -> bool:
         """Whether a fit saves each file's measured and calculated pattern as CSV.
 
-        The files go to ``analysis/patterns`` in the project folder, one per scan file, each named
-        after the whole data file (``T005.xye.csv``). Only a fit that ended well is saved. Off by
+        The files go to ``analysis/patterns`` in the project folder, one per scan file. Off by
         default.
         """
         return self._project._sequential_save_patterns

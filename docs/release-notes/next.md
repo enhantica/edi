@@ -8,7 +8,6 @@
 
 ## 🔄 Changed
 
-- A saved pattern of a scan is named after its whole data file, so `T005.xye` gives `T005.xye.csv`; a new fit removes the saved pattern of each dataset it fits again. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The web app downloads faster: its files are built for size. `web` <!-- interfaces: web -->
 - Lessons 5.7, 5.8 and 5.10, which repeat another program's results, moved from the tutorials to the verification cases. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - In Chrome and Edge, Create project and Save project as… choose the folder on your disk with the browser's folder picker, and the project folder is created inside it; a cloud folder still syncing gives a clear message. `web` <!-- interfaces: web -->
