@@ -1,0 +1,81 @@
+"""The Text tab refuses an item given twice and a changed block name, and keeps the project."""
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from tests.fixtures import structure_cif_refusal as case
+
+ROOT = Path(__file__).resolve().parents[3]
+QML = """import QtQuick
+import QtTest
+import edi.app
+import EdiAcceptance 1.0
+TestCase {
+    name: "ProjectTextRefusals"
+    when: true
+    function test_refusal() {
+        verify(Session.openProject(Probe.referenceUrl("project")), Session.lastError);
+        const project = Session.project;
+        tryVerify(() => project.readyForEdit(), 10000, "The opened project settles before the edit");
+        const block = project.currentExperiment.text;
+        const held = block.text;
+        const edited = held.replace(PATTERN, REPLACEMENT);
+        verify(edited !== held, "The edit changes the experiment's text");
+        compare(project.applyText(block.file, edited), REFUSAL);
+        compare(project.currentExperiment.text.text, held, "The refused text changes nothing");
+        compare(project.canUndo, false, "The refused text makes no Undo step");
+        Session.closeProject();
+    }
+}
+"""
+
+
+# The project has one experiment, bank, with one wavelength line. Writing that line again gives one item
+# twice, and another name after data_ renames the block. The words are a pin of today's text.
+@pytest.mark.parametrize(
+    ('pattern', 'replacement', 'refusal'),
+    [
+        pytest.param(
+            r'/^(_instrument\.setup_wavelength\s.*)$/m',
+            '$1\n$1',
+            'An item given more than once: _instrument.setup_wavelength',
+            id='item-given-twice',
+        ),
+        pytest.param(
+            '/^data_bank$/m',
+            'data_renamed',
+            "A block's name is changed on its page, not in the text",
+            id='block-renamed',
+        ),
+    ],
+)
+def test_text_edit_is_refused_and_changes_nothing(tmp_path, pattern, replacement, refusal):
+    case.project(tmp_path)
+    script = tmp_path / 'tst_text_refusal.qml'
+    script.write_text(
+        QML
+        .replace('PATTERN', pattern)
+        .replace('REPLACEMENT', json.dumps(replacement))
+        .replace('REFUSAL', json.dumps(refusal))
+    )
+    binary = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
+    assert binary.is_file(), 'The refusal is checked in the real application test host'
+    result = subprocess.run(
+        [str(binary), '-input', str(script), '-o', '-,txt'],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+        env={
+            **os.environ,
+            'EDI_ACCEPTANCE_REFERENCE': str(tmp_path),
+            'QT_QPA_PLATFORM': 'offscreen',
+            'QT_QUICK_BACKEND': 'software',
+            'OMP_NUM_THREADS': '1',
+        },
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
