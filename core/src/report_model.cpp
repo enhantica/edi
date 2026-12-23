@@ -1115,6 +1115,17 @@ void add_scan_result(ReportCategory& result, const ScanTemplate& scan, const Sca
                    {"Failed", std::to_string(scan.fitted - scan.converged), ""}};
 }
 
+// The status of a project without a fit result to show.
+void add_missing_result(ReportCategory& result, const Project& project) {
+    // A scan's saved run cannot be shown without its files, but it was fitted.
+    const std::string missing = missing_scan_folder(project);
+    std::error_code error;
+    const bool saved = !missing.empty() && std::filesystem::exists(
+                           std::filesystem::path(project.scan_data_root.empty() ? project.path : project.scan_data_root) /
+                               "analysis" / "results.csv", error);
+    result.rows = {{"Overall status", saved ? "Data not found: " + missing : std::string("Not fitted yet"), ""}};
+}
+
 // The analysis categories: the software, the minimizer, the fitting mode and the fit result (the reference report's
 // subsections). A scan's fit result is its dataset's, with the scan's counts.
 std::vector<ReportCategory> analysis_of(const Project& project, const std::optional<ScanTemplate>& scan, bool fitted) {
@@ -1179,13 +1190,7 @@ std::vector<ReportCategory> analysis_of(const Project& project, const std::optio
             }
         }
     } else {
-        // A scan's saved run cannot be shown without its files, but it was fitted.
-        const std::string missing = missing_scan_folder(project);
-        std::error_code error;
-        const bool saved = !missing.empty() && std::filesystem::exists(
-                               std::filesystem::path(project.scan_data_root.empty() ? project.path : project.scan_data_root) /
-                                   "analysis" / "results.csv", error);
-        result.rows = {{"Overall status", saved ? "Data not found: " + missing : std::string("Not fitted yet"), ""}};
+        add_missing_result(result, project);
     }
     // Every key starts with a capital, as every label does: the minimizer's type read "minimizer".
     for (ReportCategory* each : {&software, &minimizer, &mode, &result})
