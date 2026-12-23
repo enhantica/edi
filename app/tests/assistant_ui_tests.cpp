@@ -1969,6 +1969,7 @@ private slots:
         row("load-data-no-file", "load_data", {{"experiment", "hrpt"}}, "input_required/file_id");
         row("load-data-no-experiment", "load_data", {{"file_id", "f1"}}, "target_unavailable/experiment");
         row("type-no-experiment", "set_experiment_type", {{"axis", "beamMode"}, {"token", "neutron"}}, "target_unavailable/experiment");
+        row("relation-remove", "edit_relation", {{"id", "a1"}, {"operation", "alias_remove"}}, "ok");
         row("relation-operation", "edit_relation", {{"id", "a1"}, {"operation", "alias_swap"}, {"value", "x"}}, "invalid");
         row("relation-flag-text", "edit_relation", {{"id", "c1"}, {"operation", "constraint_enabled"}, {"value", "yes"}}, "invalid");
         row("experiment-select", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "select"}}, "ok");
