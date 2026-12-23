@@ -1136,6 +1136,24 @@ std::pair<std::vector<crysta::MagneticOperation>, std::vector<crysta::MagneticOp
     return {std::move(operations), std::move(centrings)};
 }
 
+// The time reversal of the magnetic operation with this rotation and shift, up to a centring, or nothing.
+std::optional<int> time_reversal(const std::vector<crysta::MagneticOperation>& operations,
+                                 const std::vector<crysta::MagneticOperation>& centrings,
+                                 const std::array<int, 9>& rotation, const std::array<double, 3>& shift) {
+    std::optional<int> theta;
+    for (const auto& operation : operations) {
+        if (operation.rotation != rotation) continue;
+        for (const auto& centring : centrings) {
+            std::array<double, 3> rest{};
+            for (std::size_t i = 0; i < 3; ++i) {
+                rest[i] = shift[i] - operation.translation[i] - centring.translation[i];
+            }
+            if (whole(rest)) theta = operation.theta;
+        }
+    }
+    return theta;
+}
+
 std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseTables& tables, Ids& ids,
                                               Relations& relations) {
     if (!structure_magnetic(structure)) return std::nullopt;
@@ -1165,17 +1183,7 @@ std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseT
                     shift[i] = sign * parts[1].array("SGOps shift").at(i).number("SGOps shift") +
                                centre.array("SGCen row").at(i).number("SGCen value");
                 }
-                std::optional<int> theta;
-                for (const auto& operation : operations) {
-                    if (operation.rotation != rotation) continue;
-                    for (const auto& centring : centrings) {
-                        std::array<double, 3> rest{};
-                        for (std::size_t i = 0; i < 3; ++i) {
-                            rest[i] = shift[i] - operation.translation[i] - centring.translation[i];
-                        }
-                        if (whole(rest)) theta = operation.theta;
-                    }
-                }
+                const auto theta = time_reversal(operations, centrings, rotation, shift);
                 if (!theta) {
                     unsupported(name + "the magnetic operations are not those of " +
                                 structure.space_group.name_h_m.value() + " as GSAS-II sets it");
