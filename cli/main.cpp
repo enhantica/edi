@@ -238,6 +238,27 @@ edi::FitResultBase run_fit(edi::Project& project, const std::string& kind, const
     return project.fit(on_iteration, on_start);
 }
 
+// Prints what follows a scan's progress rows: its last row where one is due, and what became of the patterns.
+void print_scan_end(const edi::FitResultBase& result, const ScanTally& tally, const std::optional<int>& total,
+                    double elapsed, double last_chi2, const std::string& last_file, bool in_place) {
+    // The last row is the scan's summary at the count it reached, every column filled and no time left: a
+    // run that fitted no new file prints it once from what the earlier runs left; on a terminal it replaces
+    // the in-place row whatever the throttle kept back (a partial or cancelled scan included). Its time is the
+    // one read at the last completed file, so the count and the time describe the same moment.
+    const bool fitted_none = tally.completed == tally.prior;
+    if (fitted_none || in_place) {
+        std::cout << edi::detail::scan_progress_row(tally.completed, total, elapsed, tally.completed - tally.prior,
+                                                    tally.ok, tally.completed - tally.ok, last_chi2,
+                                                    tally.chi2_min, tally.chi2_max, last_file,
+                                                    in_place ? terminal_columns() : 0, true)
+                  << '\n';
+    }
+    if (result.patterns_saved > 0)
+        std::cout << "Patterns saved in analysis/patterns: " << result.patterns_saved << '\n';
+    if (!result.patterns_problem.empty())
+        std::cout << "The patterns were not all saved: " << result.patterns_problem << '\n';
+}
+
 void fit(const std::string& source, const std::string& output, bool dry,
          edi::VerbosityEnum verbosity, bool machine) {
     auto project = edi::load_project(source, [](const std::string& warning) {
@@ -382,22 +403,7 @@ void fit(const std::string& source, const std::string& output, bool dry,
     if (machine) {
         std::cout << edi::machine_report(project, result, verbosity);
     } else if (human && scan) {
-        // The last row is the scan's summary at the count it reached, every column filled and no time left: a
-        // run that fitted no new file prints it once from what the earlier runs left; on a terminal it replaces
-        // the in-place row whatever the throttle kept back (a partial or cancelled scan included). Its time is the
-        // one read at the last completed file, so the count and the time describe the same moment.
-        const bool fitted_none = tally.completed == tally.prior;
-        if (fitted_none || in_place) {
-            std::cout << edi::detail::scan_progress_row(tally.completed, total, elapsed, tally.completed - tally.prior,
-                                                        tally.ok, tally.completed - tally.ok, last_chi2,
-                                                        tally.chi2_min, tally.chi2_max, last_file,
-                                                        in_place ? terminal_columns() : 0, true)
-                      << '\n';
-        }
-        if (result.patterns_saved > 0)
-            std::cout << "Patterns saved in analysis/patterns: " << result.patterns_saved << '\n';
-        if (!result.patterns_problem.empty())
-            std::cout << "The patterns were not all saved: " << result.patterns_problem << '\n';
+        print_scan_end(result, tally, total, elapsed, last_chi2, last_file, in_place);
     } else if (human) {
         std::cout << edi::summary_line(result, variant) << edi::sample_broadening_summary(project);
         if (verbosity == edi::VerbosityEnum::FULL) {
