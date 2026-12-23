@@ -345,7 +345,7 @@ TestCase {
         return [
             {tag: "earlier-bank", remove: "high_angle", again: false},
             {tag: "second-edit", remove: "high_angle", again: true},
-            {tag: "visible-bank", remove: "sxrd", again: false}
+            {tag: "visible-bank", remove: "low_angle", again: false, viewed: "low_angle"}
         ];
     }
 
@@ -358,11 +358,18 @@ TestCase {
                   preview.model.experiments?.length === 4, 30000,
                   "The Report starts with the completed four-bank preview");
         checkDataExcluded(preview);
-        showTypeTable(preview, "sxrd", /^x[- ]ray$/, /^constant wavelength$/);
+        const viewed = data.viewed ?? "sxrd";
+        if (data.viewed)
+            showTypeTable(preview, viewed, "neutron", /^time[- ]of[- ]flight$/);
+        else
+            showTypeTable(preview, viewed, /^x[- ]ray$/, /^constant wavelength$/);
+        verify(preview.contentY > 1, "The retained Report was read away from the title");
         Ui.click(test, Probe, app, "appBar.tab.experiment");
         tryCompare(report, "active", false, 5000, "Leaving Report makes the retained preview inactive");
 
-        const remove = name => {
+        const hasExperiment = name => Probe.rows(project.experiments).some(row =>
+            row.name === name || row.blockName === name);
+        const confirmRemoval = name => {
             const index = Probe.rows(project.experiments).findIndex(row =>
                 row.name === name || row.blockName === name);
             verify(index >= 0, "The ordinary experiment list has the bank to remove: " + name);
@@ -372,17 +379,50 @@ TestCase {
             tryVerify(() => !Ui.itemsWithProperty(Ui.windowRoot(app), "owner").some(item =>
                 item.owner?.objectName === "experiments.removeData" && item.owner.visible), 5000,
                       "The confirmed removal dialog leaves the pointer path before returning to Report");
-            tryVerify(() => !Probe.rows(project.experiments).some(row =>
-                row.name === name || row.blockName === name), 5000,
-                      "Confirming removal leaves the named measured bank out of the model");
         };
+        const remove = name => {
+            confirmRemoval(name);
+            tryVerify(() => !hasExperiment(name), 5000,
+                      "Confirming removal takes the named measured bank out of the model");
+        };
+        const prior = ["high_angle", "low_angle", "ninety_degree", "sxrd"];
+        const experimentPageShows = names => {
+            const table = Ui.control(Probe, app, "experiments.list");
+            return table && table.count === names.length && names.every((name, index) => {
+                const row = table.itemAtIndex(index);
+                const cell = row && findChild(row, "experiments.name." + index);
+                return cell && Ui.rendered(cell) && cell.value === name;
+            });
+        };
+        if (data.viewed) {
+            confirmRemoval("sxrd");
+            const refusal = findChild(app, "refusal.dialog");
+            verify(refusal, "The app has a visible change diagnostic surface");
+            tryCompare(refusal, "opened", true, 15000,
+                       "The rejected synchrotron removal opens the actual change diagnostic");
+            tryVerify(() => !project.calculating && project.readyForEdit() && hasExperiment("sxrd"), 15000,
+                      "The refused synchrotron removal is rolled back before judging the final diagnostic");
+            const message = findChild(refusal.contentItem, "refusal.dialog.message");
+            tryVerify(() => message && Ui.rendered(message) && /change was undone/i.test(message.text) &&
+                      /alias ['‘]sx_width_u['’]/i.test(message.text) && /sxrd\.[\w.]*broad_gauss_u/i.test(message.text),
+                      5000, "The final visible rollback diagnostic explains the referenced sx_width_u alias: " + (message?.text ?? ""));
+            refusal.close();
+            tryCompare(refusal, "visible", false, 5000, "The rollback diagnostic closes before the next removal");
+            tryVerify(() => !project.calculating && project.readyForEdit() &&
+                      hasExperiment("sxrd") && experimentPageShows(prior), 15000,
+                      "After rollback the synchrotron bank remains in the project and on the Experiment page");
+        }
         remove(data.remove);
         tryVerify(() => !project.calculating && project.readyForEdit(), 15000,
                   "The first ordinary edit settles while Report is away");
+        if (data.viewed) {
+            const remaining = prior.filter(name => name !== data.remove);
+            tryVerify(() => !hasExperiment(data.remove) && experimentPageShows(remaining), 5000,
+                      "The accepted removal is settled in the project and the viewed bank is gone from the Experiment page");
+        }
         report.setIncluded("data", true);
         tryVerify(() => !report.hidden.includes("data"), 5000,
                   "The next generation's Data categories distinguish it from the old preview");
-        const prior = ["high_angle", "low_angle", "ninety_degree", "sxrd"];
         const retained = prior.filter(name => name !== data.remove && (!data.again || name !== "low_angle"));
         let second = false;
         const publications = [];
@@ -417,7 +457,15 @@ TestCase {
                 tryVerify(() => second, 5000, "A second ordinary edit supersedes the refresh already requested on return");
             tryVerify(() => publications.some(row => !data.again || row.second), 30000,
                       "The returning Report publishes Data from its current layout");
-            if (data.remove === "sxrd") {
+            if (data.viewed) {
+                tryVerify(() => {
+                    preview = Ui.control(Probe, app, "report.preview");
+                    const records = preview?.model.experiments ?? [];
+                    return !hasExperiment(viewed) && records.length === retained.length &&
+                        records.every(record => retained.includes(record.id)) &&
+                        !Render.texts(preview).some(item =>
+                            /^\d+\.\d+\./.test(item.text) && item.text.trim().endsWith(" " + viewed));
+                }, 10000, "The current project and Report page no longer contain the removed viewed bank");
                 tryVerify(() => preview.contentY <= 1 && Ui.rendered(findChild(preview, "report.preview.title")),
                           10000, "Removing the viewed bank falls back to the start of the actual preview");
             } else {
