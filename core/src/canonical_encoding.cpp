@@ -366,6 +366,22 @@ void put_width_laws(Output& out, const ExperimentBase& experiment) {
     }
 }
 
+// The extracted intensities a Le Bail or Pawley structure is calculated with (edi ADR-0114); none adds nothing.
+template<class Output>
+void put_extracted_intensities(Output& out, const ExperimentBase& experiment, Scope scope) {
+    if (!experiment.extracted_intensities.empty()) {
+        out += 'I';
+        put_u64(out, experiment.extracted_intensities.size());
+        for (const auto& row : experiment.extracted_intensities) {
+            put_text(out, row->structure_id.value());
+            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_h.get())));
+            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_k.get())));
+            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_l.get())));
+            put_parameter(out, row->f_squared, scope);
+        }
+    }
+}
+
 template<class Output>
 void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) {
     for (const auto& slot : detail::kPeakSlots) {
@@ -408,18 +424,7 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_excluded_regions(out, experiment);
     put_resolution_items(out, experiment, scope);
     put_width_laws(out, experiment);
-    // The extracted intensities a Le Bail or Pawley structure is calculated with (edi ADR-0114); none adds nothing.
-    if (!experiment.extracted_intensities.empty()) {
-        out += 'I';
-        put_u64(out, experiment.extracted_intensities.size());
-        for (const auto& row : experiment.extracted_intensities) {
-            put_text(out, row->structure_id.value());
-            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_h.get())));
-            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_k.get())));
-            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_l.get())));
-            put_parameter(out, row->f_squared, scope);
-        }
-    }
+    put_extracted_intensities(out, experiment, scope);
     // FullProf's special reflections; none adds nothing.
     if (!experiment.special_reflections.empty()) {
         out += 'S';
