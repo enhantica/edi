@@ -576,14 +576,15 @@ Rectangle {
                 try {
                     tryVerify(() => (capture() === before) === same, 1000, message);
                 } catch (error) {
-                    if (mapZ) {
+                    const folder = mapZ ? Probe.referenceUrl("") : null;
+                    // A direct runner defaults to the checked-in reference fixtures.
+                    if (folder && folder.toString() !== Probe.repoUrl("tests/fixtures/e04_t1/reference").toString()) {
                         const pointer = named("pointer"), tip = named("hover");
                         const state = {
                             phase, inside: pointer.containsMouse, dataset: tip.dataset,
                             visible: tip.visible, intensity: named("hover.intensity").text,
                             name: named("hover.name").segments.map(segment => segment.text || "").join("")
                         };
-                        const folder = Probe.referenceUrl("");
                         const path = file => SettingsProof.localPath(Probe.referenceUrl(file));
                         beforeMap.save(path("map-z-before.png"));
                         grabImage(named("layer")).save(path("map-z-" + phase + ".png"));
