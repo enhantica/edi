@@ -97,7 +97,7 @@ class _FakeAnalysis:
                     )
                 )
             on_file_complete(completion)
-        return SimpleNamespace()
+        return SimpleNamespace(patterns_saved=0, patterns_problem='')
 
 
 class _FakeProject:
@@ -515,7 +515,7 @@ def test_single_fit_stream_contract_remains_byte_unchanged(
             on_start(preamble)
             on_iteration(SimpleNamespace(iteration=1, reduced_chi_square=16.8435))
             self.events.append('fit')
-            return SimpleNamespace()
+            return SimpleNamespace(patterns_saved=0, patterns_problem='')
 
     analysis = SingleAnalysis()
     project = SimpleNamespace(analysis=analysis)
@@ -523,6 +523,7 @@ def test_single_fit_stream_contract_remains_byte_unchanged(
     monkeypatch.setattr(cli.edi, 'stream_header', lambda _p, _name, _variant: 'HEADER\n')
     monkeypatch.setattr(cli.edi, 'iteration_line', lambda _row, _previous, _variant: 'ROW')
     monkeypatch.setattr(cli.edi, 'summary_line', lambda _outcome, _variant: 'SUMMARY\n')
+    monkeypatch.setattr(cli.edi, 'sample_broadening_summary', lambda _project: '')
     output = _Capture(tty=False)
     monkeypatch.setattr(cli.sys, 'stdout', output)
     assert (

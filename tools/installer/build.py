@@ -259,11 +259,16 @@ def check_microphone_use() -> None:
 # Qt Multimedia's media plugins play and record media files through FFmpeg and its codecs. The app
 # only records from the microphone, which Qt Multimedia does without a plugin (ADR-0107). Linux and
 # Windows never deploy them (EXCLUDE_PLUGIN_TYPES in app/CMakeLists.txt); macdeployqt cannot skip a
-# plugin type, so on macOS the plugins and the libraries only they load are removed here.
+# plugin type, so on macOS the plugins and the libraries only they load are removed here. So is the
+# macOS style plugin: it only draws Qt Widgets, which nothing else in the app loads.
 def drop_media_plugins(bundle: Path) -> list[str]:
-    """Remove the bundle's media plugins and every library only they load; return what went."""
-    plugins = bundle / 'Contents/PlugIns/multimedia'
-    if not plugins.is_dir():
+    """Remove media and widget style plugins and the libraries only they load; return what went."""
+    unused = [
+        folder.resolve()
+        for folder in (bundle / 'Contents/PlugIns/multimedia', bundle / 'Contents/PlugIns/styles')
+        if folder.is_dir()
+    ]
+    if not unused:
         return []
     native = {
         path.resolve()
@@ -293,12 +298,15 @@ def drop_media_plugins(bundle: Path) -> list[str]:
                     todo.append(library)
         return found
 
-    from_plugins = reached({path for path in native if path.is_relative_to(plugins.resolve())})
+    from_plugins = reached({
+        path for path in native if any(path.is_relative_to(folder) for folder in unused)
+    })
     dropped = from_plugins - reached(native - from_plugins)
     for path in sorted(dropped):
         if path.exists():
             path.unlink()
-    shutil.rmtree(plugins)
+    for folder in unused:
+        shutil.rmtree(folder)
     for path in sorted(bundle.rglob('*')):
         if path.is_symlink() and not path.exists():
             path.unlink()
@@ -553,7 +561,7 @@ def released_notes() -> str | None:
     shown = subprocess.run(
         ['git', '-C', str(ROOT), 'show', f'{release}:{NEXT_NOTES}'],
         capture_output=True,
-        text=True,
+        encoding='utf-8',
         check=False,
     )
     return shown.stdout if shown.returncode == 0 else None
@@ -736,7 +744,7 @@ def build(  # noqa: PLR0915 - the build's steps in order, each one call
     if SYSTEM == 'macos':
         check_microphone_use()
         for name in drop_media_plugins(stage / 'EasyDiffraction.app'):
-            print('left out with the media plugins:', name, flush=True)
+            print('left out with the unused plugins:', name, flush=True)
         drop_macos_build_rpaths(stage / 'EasyDiffraction.app')
         check_macos_load_paths(stage / 'EasyDiffraction.app')
         sign_macos_app(stage / 'EasyDiffraction.app')

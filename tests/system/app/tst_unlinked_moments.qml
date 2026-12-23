@@ -4,6 +4,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import "../../unit/app/SaveOutcome.js" as SaveOutcome
 
 TestCase {
     id: test
@@ -152,7 +153,8 @@ TestCase {
         for (const name of unlinked)
             project.removeStructure(project.structureIndex(name));
         console.log("MOMENTS_DELETE", JSON.stringify({structures: structureRows(), links: linkRows()}));
-        verify(Session.save(), "The actually deleted structures come out of the saved project: " + Session.lastError);
+        SaveOutcome.verifySave(this, Session, () => Session.save(),
+                               "The actually deleted structures come out of the saved project");
         console.log("MOMENTS_DISK_DELETE", JSON.stringify(exportedMoments(location, names)));
         Session.closeProject();
         verify(Session.openProject(location), "The project reopens after deleting the alternate structures: " + Session.lastError);
