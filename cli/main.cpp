@@ -429,6 +429,75 @@ int run_export(int argc, char** argv) {
     return 0;
 }
 
+// Runs a bonds command and returns the exit code.
+int run_bonds(int argc, char** argv) {
+    constexpr std::string_view bonds_usage =
+        "Usage: edi bonds list PROJECT STRUCTURE\n"
+        "       edi bonds set PROJECT STRUCTURE ELEMENT ELEMENT MIN MAX [--off]\n"
+        "       edi bonds reset PROJECT STRUCTURE ELEMENT ELEMENT\n"
+        "       edi bonds margin PROJECT STRUCTURE MARGIN\n"
+        "  A pair's rule (set) replaces the automatic bond rule for that pair; reset returns the pair to the\n"
+        "  automatic rule, which adds the margin to the two covalent radii. Distances are in angstrom.\n";
+    if (argc == 3 && std::string_view(argv[2]) == "--help") {
+        std::cout << bonds_usage;
+        return 0;
+    }
+    const std::string_view action = argc >= 3 ? std::string_view(argv[2]) : std::string_view();
+    const bool off = argc == 10 && std::string_view(argv[9]) == "--off";
+    const bool valid = (action == "list" && argc == 5) || (action == "set" && (argc == 9 || off)) ||
+                       (action == "reset" && argc == 7) || (action == "margin" && argc == 6);
+    if (!valid) {
+        std::cerr << bonds_usage;
+        return 2;
+    }
+    try {
+        // A change is saved in place, so it needs a project folder.
+        if (action != "list" && edi::is_project_archive(argv[3])) {
+            throw std::invalid_argument("bonds " + std::string(action) + " needs a project folder, not an archive");
+        }
+        auto project = edi::load_project(argv[3]);
+        edi::Structure* structure = nullptr;
+        for (const auto& candidate : project.structures) {
+            if (candidate->name.value() == argv[4]) structure = candidate.get();
+        }
+        if (structure == nullptr) {
+            throw std::invalid_argument(std::string("the project has no structure '") + argv[4] + "'");
+        }
+        const auto number = [](std::string_view text, std::string_view what) {
+            // Floating-point std::from_chars needs macOS 26, so this uses the loader's own number rule.
+            try {
+                return edi::parse_edi_double(std::string(text), std::string(what));
+            } catch (const std::exception&) {
+                throw std::invalid_argument(std::string(what) + " is not a number");
+            }
+        };
+        if (action == "list") {
+            std::cout << "pair\tmin\tmax\tbonded\trule\n";
+            for (const edi::BondPairRow& row : edi::bond_pair_rows(*structure)) {
+                std::cout << row.pair.first << '-' << row.pair.second << '\t' << row.rule.min_distance << '\t'
+                          << row.rule.max_distance << '\t' << (row.rule.enabled ? "yes" : "no") << '\t'
+                          << (row.overridden ? "set" : "automatic") << '\n';
+            }
+            return 0;
+        }
+        if (action == "set") {
+            edi::Edit::bond_rule(*structure, edi::element_pair(argv[5], argv[6]),
+                                 edi::BondRule{number(argv[7], "MIN"), number(argv[8], "MAX"), !off})();
+        } else if (action == "reset") {
+            edi::Edit::bond_rule(*structure, edi::element_pair(argv[5], argv[6]), std::nullopt)();
+        } else {
+            const double margin = number(argv[5], "MARGIN");
+            if (!std::isfinite(margin) || margin < 0.0) throw std::invalid_argument("MARGIN must be finite and >= 0");
+            structure->geom.bond_distance_inc = margin;
+        }
+        edi::save_project_as(project, project.path);
+    } catch (const std::exception& error) {
+        std::cerr << "edi bonds " << action << ": " << error.what() << '\n';
+        return 1;
+    }
+    return 0;
+}
+
 }  // namespace
 
 // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
@@ -476,73 +545,7 @@ int main(int argc, char** argv) {
         return run_export(argc, argv);
     }
 
-    if (argc >= 2 && std::string_view(argv[1]) == "bonds") {
-        constexpr std::string_view bonds_usage =
-            "Usage: edi bonds list PROJECT STRUCTURE\n"
-            "       edi bonds set PROJECT STRUCTURE ELEMENT ELEMENT MIN MAX [--off]\n"
-            "       edi bonds reset PROJECT STRUCTURE ELEMENT ELEMENT\n"
-            "       edi bonds margin PROJECT STRUCTURE MARGIN\n"
-            "  A pair's rule (set) replaces the automatic bond rule for that pair; reset returns the pair to the\n"
-            "  automatic rule, which adds the margin to the two covalent radii. Distances are in angstrom.\n";
-        if (argc == 3 && std::string_view(argv[2]) == "--help") {
-            std::cout << bonds_usage;
-            return 0;
-        }
-        const std::string_view action = argc >= 3 ? std::string_view(argv[2]) : std::string_view();
-        const bool off = argc == 10 && std::string_view(argv[9]) == "--off";
-        const bool valid = (action == "list" && argc == 5) || (action == "set" && (argc == 9 || off)) ||
-                           (action == "reset" && argc == 7) || (action == "margin" && argc == 6);
-        if (!valid) {
-            std::cerr << bonds_usage;
-            return 2;
-        }
-        try {
-            // A change is saved in place, so it needs a project folder.
-            if (action != "list" && edi::is_project_archive(argv[3])) {
-                throw std::invalid_argument("bonds " + std::string(action) + " needs a project folder, not an archive");
-            }
-            auto project = edi::load_project(argv[3]);
-            edi::Structure* structure = nullptr;
-            for (const auto& candidate : project.structures) {
-                if (candidate->name.value() == argv[4]) structure = candidate.get();
-            }
-            if (structure == nullptr) {
-                throw std::invalid_argument(std::string("the project has no structure '") + argv[4] + "'");
-            }
-            const auto number = [](std::string_view text, std::string_view what) {
-                // Floating-point std::from_chars needs macOS 26, so this uses the loader's own number rule.
-                try {
-                    return edi::parse_edi_double(std::string(text), std::string(what));
-                } catch (const std::exception&) {
-                    throw std::invalid_argument(std::string(what) + " is not a number");
-                }
-            };
-            if (action == "list") {
-                std::cout << "pair\tmin\tmax\tbonded\trule\n";
-                for (const edi::BondPairRow& row : edi::bond_pair_rows(*structure)) {
-                    std::cout << row.pair.first << '-' << row.pair.second << '\t' << row.rule.min_distance << '\t'
-                              << row.rule.max_distance << '\t' << (row.rule.enabled ? "yes" : "no") << '\t'
-                              << (row.overridden ? "set" : "automatic") << '\n';
-                }
-                return 0;
-            }
-            if (action == "set") {
-                edi::Edit::bond_rule(*structure, edi::element_pair(argv[5], argv[6]),
-                                     edi::BondRule{number(argv[7], "MIN"), number(argv[8], "MAX"), !off})();
-            } else if (action == "reset") {
-                edi::Edit::bond_rule(*structure, edi::element_pair(argv[5], argv[6]), std::nullopt)();
-            } else {
-                const double margin = number(argv[5], "MARGIN");
-                if (!std::isfinite(margin) || margin < 0.0) throw std::invalid_argument("MARGIN must be finite and >= 0");
-                structure->geom.bond_distance_inc = margin;
-            }
-            edi::save_project_as(project, project.path);
-        } catch (const std::exception& error) {
-            std::cerr << "edi bonds " << action << ": " << error.what() << '\n';
-            return 1;
-        }
-        return 0;
-    }
+    if (argc >= 2 && std::string_view(argv[1]) == "bonds") return run_bonds(argc, argv);
 
     if (argc >= 2 && std::string_view(argv[1]) == "instrument") {
         constexpr std::string_view instrument_usage =
