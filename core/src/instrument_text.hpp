@@ -160,6 +160,16 @@ inline bool scan_exponent(std::string_view text, std::size_t& at, Grammar gramma
     return true;
 }
 
+// The exponent as a number, negative when `down`. Its leading zeros say nothing; past fifteen digits it only says
+// "beyond any double".
+inline long long exponent_value(std::string power, bool down) {
+    const std::size_t lead = power.find_first_not_of('0');
+    power = lead == std::string::npos ? std::string() : power.substr(lead);
+    long long exponent = power.empty() ? 0 : power.size() > 15 ? 1'000'000'000'000'000LL : std::stoll(power);
+    if (down) exponent = -exponent;
+    return exponent;
+}
+
 inline std::optional<Written> scan_number(std::string_view raw, Grammar grammar, bool integer = false) {
     std::string ascii;
     if (grammar == Grammar::python) {
@@ -198,11 +208,7 @@ inline std::optional<Written> scan_number(std::string_view raw, Grammar grammar,
         out.value = out.negative ? -0. : 0.;
         return out;
     }
-    // The exponent's leading zeros say nothing; past fifteen digits it only says "beyond any double".
-    const std::size_t lead = power.find_first_not_of('0');
-    power = lead == std::string::npos ? std::string() : power.substr(lead);
-    long long exponent = power.empty() ? 0 : power.size() > 15 ? 1'000'000'000'000'000LL : std::stoll(power);
-    if (down) exponent = -exponent;
+    long long exponent = exponent_value(power, down);
     exponent -= static_cast<long long>(fraction.size());
     mantissa = mantissa.substr(first);
     const std::size_t last = mantissa.find_last_not_of('0');
