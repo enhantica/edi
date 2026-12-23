@@ -53,26 +53,16 @@ struct Kept {
     std::vector<std::size_t> runs;
 };
 
-// `breaks`, when given, marks the rows a run must not continue into from the row before (a segment crossing an
-// excluded region with no sample inside it).
-Kept decimate(std::span<const double> x, std::span<const double> low, std::span<const double> high,
-              double x_min, double x_max, int columns, std::span<const char> breaks = {}) {
-    Kept kept;
-    const std::size_t n = std::min({x.size(), low.size(), high.size()});
-    if (n == 0) {
-        return kept;
-    }
-    const auto valid = [&](std::size_t i) { return !std::isnan(low[i]) && !std::isnan(high[i]); };
+// The visible rows, and on a monotonic axis one row beyond each edge: 0 for a row left out, 1 for a row in the view,
+// 2 for an edge neighbour.
+std::vector<char> visible_rows(std::span<const double> x, double x_min, double x_max) {
+    const std::size_t n = x.size();
     const auto inside = [&](std::size_t i) { return x[i] >= x_min && x[i] <= x_max; };
-    const bool binned = columns > 0 && x_max > x_min && monotonic(x.first(n));
-    const Columns bins{x_min, x_max, binned ? columns : 0};
-
-    // The visible rows, and on a monotonic axis one row beyond each edge.
     std::vector<char> visible(n, 0);
     for (std::size_t i = 0; i < n; ++i) {
         visible[i] = inside(i) ? 1 : 0;
     }
-    if (monotonic(x.first(n))) {
+    if (monotonic(x)) {
         for (std::size_t i = 0; i < n; ++i) {
             if (!inside(i) && ((i > 0 && inside(i - 1)) || (i + 1 < n && inside(i + 1)))) {
                 visible[i] = 2;  // an edge neighbour: always kept, in a column of its own
@@ -87,6 +77,23 @@ Kept decimate(std::span<const double> x, std::span<const double> low, std::span<
             }
         }
     }
+    return visible;
+}
+
+// `breaks`, when given, marks the rows a run must not continue into from the row before (a segment crossing an
+// excluded region with no sample inside it).
+Kept decimate(std::span<const double> x, std::span<const double> low, std::span<const double> high,
+              double x_min, double x_max, int columns, std::span<const char> breaks = {}) {
+    Kept kept;
+    const std::size_t n = std::min({x.size(), low.size(), high.size()});
+    if (n == 0) {
+        return kept;
+    }
+    const auto valid = [&](std::size_t i) { return !std::isnan(low[i]) && !std::isnan(high[i]); };
+    const bool binned = columns > 0 && x_max > x_min && monotonic(x.first(n));
+    const Columns bins{x_min, x_max, binned ? columns : 0};
+
+    const std::vector<char> visible = visible_rows(x.first(n), x_min, x_max);
 
     // One group: the rows of one run in one pixel column.
     struct Group {
