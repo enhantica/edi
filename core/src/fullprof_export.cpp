@@ -290,6 +290,25 @@ bool portable_irf_name(std::string_view name) {
              stem.back() >= '0' && stem.back() <= '9');
 }
 
+void check_export_grid(BraggPdExperiment& experiment, const std::string& prefix) {
+    const auto& data = *experiment.data;
+    const auto& x = data.axis();
+    const bool simulation = experiment.calculation_only;
+    if (x.size() < 2 ||
+        (!simulation && (data.intensity_meas.size() != x.size() || data.intensity_meas_su.size() != x.size())) ||
+        !std::isfinite(experiment.dataset_weight) || experiment.dataset_weight <= 0.) {
+        unsupported(prefix + "invalid observation grid or bank weight");
+    }
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        const double y = simulation ? 0. : data.intensity_meas.get()[i];
+        const double sigma = simulation ? 1. : data.intensity_meas_su.get()[i];
+        if (!std::isfinite(x[i]) || (i > 0 && x[i] <= x[i - 1]) || !std::isfinite(y) ||
+            !std::isfinite(sigma) || sigma <= 0.) {
+            unsupported(prefix + "requires increasing coordinates and finite measurements with positive sigma");
+        }
+    }
+}
+
 Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
     const auto prefix = experiment.name.value() + ": ";
     check_instrument_readable(experiment, experiment.name.value());
@@ -309,19 +328,7 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
     const auto& data = *experiment.data;
     const auto& x = data.axis();
     const bool simulation = experiment.calculation_only;
-    if (x.size() < 2 ||
-        (!simulation && (data.intensity_meas.size() != x.size() || data.intensity_meas_su.size() != x.size())) ||
-        !std::isfinite(experiment.dataset_weight) || experiment.dataset_weight <= 0.) {
-        unsupported(prefix + "invalid observation grid or bank weight");
-    }
-    for (std::size_t i = 0; i < x.size(); ++i) {
-        const double y = simulation ? 0. : data.intensity_meas.get()[i];
-        const double sigma = simulation ? 1. : data.intensity_meas_su.get()[i];
-        if (!std::isfinite(x[i]) || (i > 0 && x[i] <= x[i - 1]) || !std::isfinite(y) ||
-            !std::isfinite(sigma) || sigma <= 0.) {
-            unsupported(prefix + "requires increasing coordinates and finite measurements with positive sigma");
-        }
-    }
+    check_export_grid(experiment, prefix);
 
     const auto peak = experiment.peak.type.value_or(tof ? "tof_jorgensen" : "cwl_tch_pseudo_voigt");
     int npr = 0;
