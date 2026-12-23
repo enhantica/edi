@@ -7,7 +7,6 @@
 #include <cmath>
 #include <map>
 #include <numbers>
-#include <optional>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -3385,15 +3384,16 @@ private slots:
                              at.y() / pointer->height() * (layer->property("yMax").toDouble() - layer->property("yMin").toDouble());
             return layer->datasetNear(x, y);
         };
-        const auto place = [&](int dataset) -> std::optional<QPointF> {
+        // The first point from the top that is nearest to the dataset; null when there is none.
+        const auto place = [&](int dataset) {
             for (int y = 5; y < static_cast<int>(pointer->height()) - 5; y += 2)
                 if (under({pointer->width() / 2, double(y)}) == dataset) return QPointF(pointer->width() / 2, y);
-            return std::nullopt;
+            return QPointF();
         };
-        QTRY_VERIFY_WITH_TIMEOUT(place(0) && place(1), 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(!place(0).isNull() && !place(1).isNull(), 20000);
         const auto at = [&](QPointF point) { return pointer->mapToScene(point).toPoint(); };
         const auto named = [&] { return pointer->property("hovered").toInt(); };
-        const QPointF first = *place(0), second = *place(1);
+        const QPointF first = place(0), second = place(1);
 
         QTest::mouseMove(&window, at(second));
         QTRY_COMPARE(named(), 1);
@@ -3419,13 +3419,13 @@ private slots:
         QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, at(first));
         QVERIFY(QMetaObject::invokeMethod(chart, "resetZoom"));
         QCoreApplication::processEvents();
-        QTRY_VERIFY(place(0) && place(1));
-        QTest::mouseMove(&window, at(*place(0)));
-        QTest::mouseMove(&window, at(*place(1)));
+        QTRY_VERIFY(!place(0).isNull() && !place(1).isNull());
+        QTest::mouseMove(&window, at(place(0)));
+        QTest::mouseMove(&window, at(place(1)));
         QTRY_COMPARE(named(), 1);
 
         // A pointer that stays is named again when the drawing changes under it.
-        const QPointF stays = *place(1);
+        const QPointF stays = place(1);
         chart->setHeight(chart->height() / 2);
         QTRY_COMPARE(named(), under(pointer->mapFromScene(at(stays))));
     }
