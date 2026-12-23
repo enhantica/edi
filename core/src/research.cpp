@@ -538,6 +538,26 @@ void append_utf8(std::string& decoded, unsigned code) {
     }
 }
 
+// The character a reference between & and ; names; empty when it names none.
+std::string decoded_entity(std::string_view entity) {
+    static const std::map<std::string, std::string, std::less<>> named = {
+        {"amp", "&"}, {"lt", "<"}, {"gt", ">"}, {"quot", "\""}, {"apos", "'"}, {"nbsp", " "}};
+    std::string decoded;
+    if (const auto found = named.find(entity); found != named.end()) decoded = found->second;
+    else if (entity.starts_with("#")) {
+        unsigned code = 0;
+        const bool hex = entity.size() > 1 && (entity[1] == 'x' || entity[1] == 'X');
+        const auto digits = entity.substr(hex ? 2 : 1);
+        const auto [ptr, error] =
+            std::from_chars(digits.data(), digits.data() + digits.size(), code, hex ? 16 : 10);
+        if (error == std::errc{} && ptr == digits.data() + digits.size() && code > 0 && code <= 0x10ffff &&
+            (code < 0xd800 || code > 0xdfff)) {
+            append_utf8(decoded, code);
+        }
+    }
+    return decoded;
+}
+
 }  // namespace
 
 std::string text_from_html(std::string_view html) {
@@ -561,21 +581,7 @@ std::string text_from_html(std::string_view html) {
             const auto end = html.find(';', at);
             if (end != std::string_view::npos && end - at <= 10) {
                 const auto entity = html.substr(at + 1, end - at - 1);
-                static const std::map<std::string, std::string, std::less<>> named = {
-                    {"amp", "&"}, {"lt", "<"}, {"gt", ">"}, {"quot", "\""}, {"apos", "'"}, {"nbsp", " "}};
-                std::string decoded;
-                if (const auto found = named.find(entity); found != named.end()) decoded = found->second;
-                else if (entity.starts_with("#")) {
-                    unsigned code = 0;
-                    const bool hex = entity.size() > 1 && (entity[1] == 'x' || entity[1] == 'X');
-                    const auto digits = entity.substr(hex ? 2 : 1);
-                    const auto [ptr, error] =
-                        std::from_chars(digits.data(), digits.data() + digits.size(), code, hex ? 16 : 10);
-                    if (error == std::errc{} && ptr == digits.data() + digits.size() && code > 0 && code <= 0x10ffff &&
-                        (code < 0xd800 || code > 0xdfff)) {
-                        append_utf8(decoded, code);
-                    }
-                }
+                const auto decoded = decoded_entity(entity);
                 if (!decoded.empty()) {
                     out += decoded;
                     at = end + 1;
