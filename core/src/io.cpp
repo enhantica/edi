@@ -2245,6 +2245,18 @@ void refuse_one_row_items_in_loops(const Block& block, const std::string& where)
     }
 }
 
+// Family crossings, both directions: a tag of the OTHER family on this block is a hard error
+// naming both the tag and the selector it contradicts (verified to mirror crysta's b9aee906
+// loader, whose forbidden set is the full other family — size_g/strain_g included).
+void refuse_other_family_tag(const Block& block, const char* tag, const char* other_family,
+                             const std::string& peak_type, const std::string& where) {
+    if (block_has_tag(block, tag)) {
+        fail_domain(where, "tag-of-other-family",
+                    std::string("tag ") + tag + " belongs to the " + other_family +
+                        " family and cannot appear with _peak_profile.function '" + peak_type + "'");
+    }
+}
+
 // Enforce the .edi implementation selectors before decoding an experiment body — the per-family
 // tag registry, generalising the hard-coded JvD/Lorentz check: required / forbidden tag sets are
 // per experiment family, a family crossing is a hard error naming both tags, and one background
@@ -2256,19 +2268,9 @@ void refuse_one_row_items_in_loops(const Block& block, const std::string& where)
 void validate_experiment_selectors(const Block& block, const std::string& peak_type,
                                    BeamModeEnum mode, const std::string& where) {
     refuse_one_row_items_in_loops(block, where);
-    // Family crossings, both directions: a tag of the OTHER family on this block is a hard error
-    // naming both the tag and the selector it contradicts (verified to mirror crysta's b9aee906
-    // loader, whose forbidden set is the full other family — size_g/strain_g included).
-    const auto forbid_family = [&](const char* tag, const char* other_family) {
-        if (block_has_tag(block, tag)) {
-            fail_domain(where, "tag-of-other-family",
-                        std::string("tag ") + tag + " belongs to the " + other_family +
-                            " family and cannot appear with _peak_profile.function '" + peak_type + "'");
-        }
-    };
     if (mode == BeamModeEnum::CONSTANT_WAVELENGTH) {
         for (const char* tag : kTofFamilyTags) {
-            forbid_family(tag, "time-of-flight");
+            refuse_other_family_tag(block, tag, "time-of-flight", peak_type, where);
         }
         // Every CW profile requires U, V, W and the two `_instrument` CW scalars, the TCH pair X
         // and Y too — the same requires-idiom as the JvD Lorentzian block below. A `_peak`
@@ -2316,7 +2318,7 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
         }
     } else {
         for (const char* tag : kCwlFamilyTags) {
-            forbid_family(tag, "constant-wavelength");
+            refuse_other_family_tag(block, tag, "constant-wavelength", peak_type, where);
         }
         // Selector/body consistency for the Lorentzian block: the JvD and Ikeda-Carpenter selectors
         // require every coefficient. A plain-jorgensen block may CARRY the Lorentz tags — the canonical
