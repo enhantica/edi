@@ -421,15 +421,13 @@ def test_saving_fit_does_not_leave_earlier_success_current(
     assert record.find_value('_fit_result.exit_reason') == 'not_physical', (
         'The command committed the physically unsuccessful rounded fit to the project'
     )
-    assert 'saved failure visible without earlier success' in witnessed, (
-        'The synchronous observer actually sees the newly saved physical failure'
-    )
-    assert 'saved failure visible with earlier success' not in witnessed, (
-        'Every observed live publication boundary keeps the earlier success from the saved failure'
-    )
     if phase == 'late':
-        assert 'results replacement refused after saved physical failure' in witnessed, (
-            'The fault blocks publishing the specific new table only after Save succeeded'
+        marker = 'fixture: earlier table removal refused after preflight'
+        assert marker in result.stdout and solve_started(result.stdout.split(marker, 1)[0]), (
+            'The same earlier table becomes blocked only after a reported solve iteration'
+        )
+        assert 'earlier table removal refused after preflight' in witnessed, (
+            'The late refusal targets the earlier results file that passed preflight'
         )
         assert result.returncode != 0 and table.name in output, (
             'A failed post-fit publication returns an error naming the results table'
@@ -441,7 +439,16 @@ def test_saving_fit_does_not_leave_earlier_success_current(
             )
             for line in output.splitlines()
         ), 'The diagnostic names the table and explains that it may be from an earlier fit'
+        assert table.read_bytes() == earlier.read_bytes(), (
+            'The live table really remains the earlier one named by the error'
+        )
     else:
+        assert 'saved failure visible without earlier success' in witnessed, (
+            'The synchronous observer actually sees the newly saved physical failure'
+        )
+        assert 'saved failure visible with earlier success' not in witnessed, (
+            'No observed publication shows the saved failure together with the old success'
+        )
         assert result.returncode == 0, 'Without a filesystem fault the command completes normally'
         with table.open(newline='') as stream:
             (row,) = list(csv.DictReader(stream))

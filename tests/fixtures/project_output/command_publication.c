@@ -75,10 +75,22 @@ static void observe_saved_fit_table(void) {
                  : "saved failure visible without earlier success\n");
 }
 
-static int refuse_early_table_removal(const char* path) {
+static int table_returned_from_preflight;
+
+static int refuse_table_removal(const char* path) {
     const char* phase = getenv("EDI_COMMAND_FIT_FAILURE");
-    if (!phase || strcmp(phase, "early") != 0 || !result_table_path(path)) return 0;
-    record("earlier table removal refused\n");
+    if (!phase || !result_table_path(path)) return 0;
+    if (strcmp(phase, "early") == 0) {
+        record("earlier table removal refused\n");
+    } else if (strcmp(phase, "late") == 0 && table_returned_from_preflight) {
+        const char notice[] = "fixture: earlier table removal refused after preflight\n";
+        // All three commands flush each progress line. Put the marker on their
+        // channel too, so the test can prove the solve reached an iteration first.
+        (void)write(STDOUT_FILENO, notice, sizeof notice - 1);
+        record("earlier table removal refused after preflight\n");
+    } else {
+        return 0;
+    }
     errno = EACCES;
     return 1;
 }
@@ -163,14 +175,7 @@ static void record_move_lock(const char* from, const char* to) {
 int FAULT(rename)(const char* from, const char* to) {
     int (*original)(const char*, const char*) = REAL(rename);
     static int fired = 0, restore_failed = 0;
-    if (refuse_early_table_removal(from)) return -1;
-    const char* fit_phase = getenv("EDI_COMMAND_FIT_FAILURE");
-    if (fit_phase && strcmp(fit_phase, "late") == 0 && result_table_path(to) &&
-        saved_fit_is_not_physical()) {
-        record("results replacement refused after saved physical failure\n");
-        errno = EACCES;
-        return -1;
-    }
+    if (refuse_table_removal(from)) return -1;
     const char* save_parent = getenv("EDI_COMMAND_PUBLICATION_FIRST_SAVE_PARENT");
     const char* archive = getenv("EDI_COMMAND_PUBLICATION_ARCHIVE");
     const char* trace = getenv("EDI_COMMAND_PUBLICATION_TRACE");
@@ -239,7 +244,12 @@ int FAULT(rename)(const char* from, const char* to) {
     record_move_lock(from, to);
     const int result = original(from, to);
     const int saved_errno = errno;
-    if (result == 0) observe_saved_fit_table();
+    if (result == 0) {
+        if (result_table_path(to) && !saved_fit_is_not_physical()) {
+            table_returned_from_preflight = 1;
+        }
+        observe_saved_fit_table();
+    }
     const char* first = getenv("EDI_COMMAND_PUBLICATION_FIRST");
     if (result == 0 && !fired && first && ends_with(to, first))
         record("first experiment replaced\n");
@@ -280,14 +290,14 @@ static void replace_parent(const char* path) {
 
 int FAULT(remove)(const char* path) {
     int (*original)(const char*) = REAL(remove);
-    if (refuse_early_table_removal(path)) return -1;
+    if (refuse_table_removal(path)) return -1;
     replace_parent(path);
     return original(path);
 }
 
 int FAULT(unlink)(const char* path) {
     int (*original)(const char*) = REAL(unlink);
-    if (refuse_early_table_removal(path)) return -1;
+    if (refuse_table_removal(path)) return -1;
     return original(path);
 }
 
