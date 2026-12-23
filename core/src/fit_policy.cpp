@@ -479,23 +479,10 @@ IterationRecord pooled_record(IterationRecord record, const std::vector<FitFigur
     return record;
 }
 
-}  // namespace
-
-// edi ADR-0081: the independent mode without a scan. Each experiment fits alone, as a single fit of a copy holding it
-// and the structures it links, every copy taken before the first fit so all start from the same values. Only when every
-// fit has succeeded is each written back, as fit_measured_experiments writes its copy back, so a refused or cancelled
-// run leaves the project as it was. A structure two experiments link cannot hold two results and is refused by name;
-// joint mode fits such a project.
-//
-// With `only`, the single mode over several experiments: that experiment alone is fitted, the same way. A structure it
-// shares with another experiment takes its result, and the relations of the other experiments are left out.
-FitResultBase fit_experiments_independently(Project& project, const IterationCallback& on_iteration,
-                                            const PreambleCallback& on_start, const CancelCallback& should_cancel,
-                                            std::optional<std::size_t> only, IndependentProgress progress) {
-    const std::string surface = only ? "edi fit" : "edi fit_independent";
-    if (project.experiments.empty()) {
-        throw std::invalid_argument(surface + ": the project has no experiment");
-    }
+// The experiment that links each structure of the fit. A structure two of them link is refused, and so is an
+// experiment that links none.
+std::map<std::string, std::string> structure_owners(const Project& project, const std::string& surface,
+                                                    const std::optional<std::size_t>& only) {
     const auto takes_part = [&only](std::size_t e) { return !only || *only == e; };
     std::map<std::string, std::string> owner;  // structure name -> the experiment linking it
     for (std::size_t e = 0; e < project.experiments.size(); ++e) {
@@ -521,6 +508,28 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
                                         "' links no structure; link one before fitting");
         }
     }
+    return owner;
+}
+
+}  // namespace
+
+// edi ADR-0081: the independent mode without a scan. Each experiment fits alone, as a single fit of a copy holding it
+// and the structures it links, every copy taken before the first fit so all start from the same values. Only when every
+// fit has succeeded is each written back, as fit_measured_experiments writes its copy back, so a refused or cancelled
+// run leaves the project as it was. A structure two experiments link cannot hold two results and is refused by name;
+// joint mode fits such a project.
+//
+// With `only`, the single mode over several experiments: that experiment alone is fitted, the same way. A structure it
+// shares with another experiment takes its result, and the relations of the other experiments are left out.
+FitResultBase fit_experiments_independently(Project& project, const IterationCallback& on_iteration,
+                                            const PreambleCallback& on_start, const CancelCallback& should_cancel,
+                                            std::optional<std::size_t> only, IndependentProgress progress) {
+    const std::string surface = only ? "edi fit" : "edi fit_independent";
+    if (project.experiments.empty()) {
+        throw std::invalid_argument(surface + ": the project has no experiment");
+    }
+    const auto takes_part = [&only](std::size_t e) { return !only || *only == e; };
+    const std::map<std::string, std::string> owner = structure_owners(project, surface, only);
     // Each experiment's own relations: an alias belongs to the experiment whose structures or data its parameter is in,
     // an enabled constraint to the experiment of the aliases the constraint parser finds in it. One naming aliases of
     // two experiments ties their fits, so it is refused before any fit. A disabled constraint adds no relation and is
