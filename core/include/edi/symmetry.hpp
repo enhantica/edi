@@ -200,8 +200,10 @@ const std::vector<std::string>& distortion_mode_types();
 void set_structure_mode_families(Structure& structure, const std::vector<std::string>& families,
                                  std::vector<std::string>* changed_references = nullptr);
 // Makes a Crystal structure Magnetic with the grey group of its space group (every moment zero by symmetry until a
-// magnetic subgroup is chosen), or a Magnetic one Crystal with its family space group, its moments and other
-// magnetic data dropped. A refusal throws its reason and leaves the structure as it was.
+// magnetic subgroup is chosen), or a Magnetic one the Crystal its atoms form, its moments and other magnetic data
+// dropped: in the present cell when a table setting has that space group there, else in the group's standard setting,
+// with the linked experiments' scales, uniaxial size axes, Stephens terms and special reflections following the cell.
+// A refusal throws its reason and leaves the structure as it was.
 void set_structure_magnetic(Structure& structure, bool magnetic);
 // A site's element (the owner, 2026-11-19): a moment the new element has no magnetic ion for goes, and a magnetic
 // form-factor row for an element no site has any more goes, so no ion of the former element stays offered or saved.
@@ -235,8 +237,9 @@ void set_magnetic_setting(Structure& structure, const std::string& transform);
 
 // Why a type IV setting change of `structure` would leave fit state or a linked experiment's indexed input in the old
 // axes, or empty when nothing does. `project` is the structure's own (null for a detached one, whose fit state is still
-// checked). set_magnetic_setting refuses with it for a type IV structure.
-std::string setting_change_refusal(const Project* project, const Structure& structure);
+// checked). set_magnetic_setting refuses with it for a type IV structure, and set_structure_magnetic, with `to_crystal`
+// (the moments' own fit state goes with them), when the crystal needs other axes.
+std::string setting_change_refusal(const Project* project, const Structure& structure, bool to_crystal = false);
 
 // One tensor row for each anisotropic site and none for any other (diffraction-lib's
 // _sync_atom_site_aniso): a missing row holds the tensor of the site's isotropic value, through

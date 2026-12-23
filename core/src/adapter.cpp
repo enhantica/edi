@@ -3574,98 +3574,255 @@ bool structure_mode_based(const Structure& s) {
 
 namespace {
 // The transform from a setting of an IT number to its standard one, when the two differ by a signed permutation of
-// the axes and no origin shift (the orthorhombic and monoclinic settings): the basis of the standard setting in the
-// setting's own, as `_space_group_magn_transforms.Pp_abc` writes it. Empty when no such transform holds.
+// the axes and an origin shift in eighths (the orthorhombic and monoclinic settings, the two origin choices): the basis
+// of the standard setting in the setting's own, as `_space_group_magn_transforms.Pp_abc` writes it. Empty when no such
+// transform holds.
 std::string transform_to_standard(const crysta::SpaceGroup& group) {
-    const std::vector<SpaceGroupSettingName> settings = space_group_settings();
-    const auto standard = std::find_if(settings.begin(), settings.end(), [&group](const SpaceGroupSettingName& setting) {
-        return setting.it_number == group.it_number && setting.setting == 0;
-    });
-    if (standard == settings.end()) {
-        return {};
-    }
     crysta::SpaceGroup reference;
     try {
-        reference = crysta::space_group_from_file(standard->name_h_m, standard->coord_system_code.empty()
-                                                                         ? std::nullopt
-                                                                         : std::optional<std::string>(standard->coord_system_code));
+        reference = crysta::resolve_space_group_by_code(group.it_number, crysta::standard_setting_code(group.it_number));
     } catch (const std::invalid_argument&) {
         return {};
     }
-    using Key = std::pair<std::array<int, 9>, std::array<int, 3>>;
-    const auto keys = [](const std::vector<crysta::SymmetryOperation>& operations) {
-        std::set<Key> out;
-        for (const crysta::SymmetryOperation& operation : operations) {
-            std::array<int, 3> t{};
-            for (std::size_t i = 0; i < 3; ++i) t[i] = ((static_cast<int>(std::lround(operation.translation[i] * 24.0)) % 24) + 24) % 24;
-            out.insert({operation.rotation, t});
-        }
-        return out;
+    // Translations in 24ths of the cell; each rotation of the setting with the translations it has.
+    using Steps = std::array<int, 3>;
+    const auto wrapped = [](int steps) { return ((steps % 24) + 24) % 24; };
+    const auto steps_of = [&wrapped](const crysta::SymmetryOperation& operation) {
+        Steps t{};
+        for (std::size_t i = 0; i < 3; ++i) t[i] = wrapped(static_cast<int>(std::lround(operation.translation[i] * 24.0)));
+        return t;
     };
-    const std::set<Key> wanted = keys(crysta::symmetry_operations(reference));
-    const std::vector<crysta::SymmetryOperation> own = crysta::symmetry_operations(group);
-    std::array<int, 3> order{0, 1, 2};
+    std::map<std::array<int, 9>, std::set<Steps>> own;
+    const std::vector<crysta::SymmetryOperation> own_operations = crysta::symmetry_operations(group);
+    for (const crysta::SymmetryOperation& operation : own_operations) own[operation.rotation].insert(steps_of(operation));
+    const std::vector<crysta::SymmetryOperation> operations = crysta::symmetry_operations(reference);
+    if (operations.size() != own_operations.size()) return {};
+    // One standard operation carried by the signed permutation P: R' = P R P^T, t' = P t, and the setting's
+    // translations for R'. At an origin p the translation is t' + p - R' p.
+    struct Carried {
+        std::array<int, 9> rotation{};
+        Steps translation{};
+        const std::set<Steps>* wanted = nullptr;
+    };
+    struct Axes {
+        std::string basis;
+        std::vector<Carried> operations;
+    };
+    std::vector<Axes> candidates;
+    std::array<std::size_t, 3> order{0, 1, 2};
     do {
         for (int signs = 0; signs < 8; ++signs) {
-            // x_standard = M x_setting, M a signed permutation.
-            std::array<int, 9> m{};
-            for (std::size_t row = 0; row < 3; ++row) m[3 * row + static_cast<std::size_t>(order[row])] = (signs >> row) & 1 ? -1 : 1;
-            std::set<Key> mapped;
-            for (const crysta::SymmetryOperation& operation : own) {
-                // R' = M R M^T, t' = M t (M orthogonal).
-                std::array<int, 9> r{};
-                std::array<int, 3> t{};
-                for (std::size_t i = 0; i < 3; ++i) {
-                    for (std::size_t j = 0; j < 3; ++j) {
-                        int sum = 0;
-                        for (std::size_t k = 0; k < 3; ++k)
-                            for (std::size_t l = 0; l < 3; ++l) sum += m[3 * i + k] * operation.rotation[3 * k + l] * m[3 * j + l];
-                        r[3 * i + j] = sum;
-                    }
-                    double shift = 0;
-                    for (std::size_t k = 0; k < 3; ++k) shift += m[3 * i + k] * operation.translation[k];
-                    t[i] = ((static_cast<int>(std::lround(shift * 24.0)) % 24) + 24) % 24;
-                }
-                mapped.insert({r, t});
-            }
-            if (mapped != wanted) continue;
-            // The standard basis in the setting's: a_standard_j = sum_i M[j][i] a_i.
-            std::string basis;
+            // Row i of P holds sign[i] in column place[i]: standard axis j lies along the setting's axis order[j].
+            Axes axes;
+            Steps sign{}, place{};
             for (std::size_t j = 0; j < 3; ++j) {
-                for (std::size_t i = 0; i < 3; ++i) {
-                    if (m[3 * j + i] != 0) basis += std::string(j ? "," : "") + (m[3 * j + i] < 0 ? "-" : "") + "abc"[i];
-                }
+                sign[order[j]] = (signs >> j) & 1 ? -1 : 1;
+                place[order[j]] = static_cast<int>(j);
+                axes.basis += std::string(j ? "," : "") + (sign[order[j]] < 0 ? "-" : "") + "abc"[order[j]];
             }
-            return basis + ";0,0,0";
+            bool turned = true;
+            for (const crysta::SymmetryOperation& operation : operations) {
+                Carried carried;
+                const Steps t = steps_of(operation);
+                for (std::size_t i = 0; i < 3; ++i) {
+                    const auto from = static_cast<std::size_t>(place[i]);
+                    for (std::size_t j = 0; j < 3; ++j) {
+                        carried.rotation[3 * i + j] =
+                            sign[i] * sign[j] * operation.rotation[3 * from + static_cast<std::size_t>(place[j])];
+                    }
+                    carried.translation[i] = sign[i] * t[from];
+                }
+                const auto wanted = own.find(carried.rotation);
+                if (wanted == own.end()) {
+                    turned = false;
+                    break;
+                }
+                carried.wanted = &wanted->second;
+                axes.operations.push_back(carried);
+            }
+            if (turned) candidates.push_back(std::move(axes));
         }
     } while (std::next_permutation(order.begin(), order.end()));
-    // A setting that also moves the origin: the standard mapped through each signed permutation and origin in
-    // quarters (crysta's space_group_in_setting) must give the setting's own operations.
-    const auto quarter = [](int steps) { return steps == 0 ? std::string("0") : steps == 2 ? std::string("1/2") : std::to_string(steps) + "/4"; };
-    std::array<int, 3> axes{0, 1, 2};
-    do {
-        for (int signs = 0; signs < 8; ++signs) {
-            for (int shift = 1; shift < 64; ++shift) {
-                crysta::MagneticSettingTransform candidate;
-                candidate.basis = {};
-                std::string basis;
-                for (std::size_t j = 0; j < 3; ++j) {
-                    const int sign = (signs >> j) & 1 ? -1 : 1;
-                    candidate.basis[3 * static_cast<std::size_t>(axes[j]) + j] = sign;  // column j: new vector j
-                    basis += std::string(j ? "," : "") + (sign < 0 ? "-" : "") + "abc"[axes[j]];
-                }
-                const std::array<int, 3> steps{shift & 3, (shift >> 2) & 3, (shift >> 4) & 3};
-                for (std::size_t axis = 0; axis < 3; ++axis) candidate.origin[axis] = steps[axis] / 4.0;
-                try {
-                    if (keys(crysta::symmetry_operations(crysta::space_group_in_setting(reference, candidate))) == keys(own)) {
-                        return basis + ";" + quarter(steps[0]) + "," + quarter(steps[1]) + "," + quarter(steps[2]);
+    const auto holds_at = [&wrapped](const Axes& axes, const Steps& origin) {
+        return std::ranges::all_of(axes.operations, [&](const Carried& carried) {
+            Steps t{};
+            for (std::size_t i = 0; i < 3; ++i) {
+                int moved = carried.translation[i] + origin[i];
+                for (std::size_t j = 0; j < 3; ++j) moved -= carried.rotation[3 * i + j] * origin[j];
+                t[i] = wrapped(moved);
+            }
+            return carried.wanted->contains(t);
+        });
+    };
+    // The plainest transform first: no origin shift, then one in quarters, then one in eighths.
+    for (const int step : {24, 6, 3}) {
+        for (const Axes& axes : candidates) {
+            for (int x = 0; x < 24; x += step) {
+                for (int y = 0; y < 24; y += step) {
+                    for (int z = 0; z < 24; z += step) {
+                        if (!holds_at(axes, {x, y, z})) continue;
+                        std::string text = axes.basis;
+                        for (const int shift : {x, y, z}) {
+                            const int common = std::gcd(shift, 24);
+                            text += text.size() == axes.basis.size() ? ";" : ",";
+                            text += shift == 0 ? "0" : std::to_string(shift / common) + "/" + std::to_string(24 / common);
+                        }
+                        return text;
                     }
-                } catch (const std::invalid_argument&) {
                 }
             }
         }
-    } while (std::next_permutation(axes.begin(), axes.end()));
+    }
     return {};
+}
+}  // namespace
+
+namespace {
+// Fit state is present when a fit freed the parameter or saved a start Undo Fit restores (its value or its s.u.),
+// whatever the current value is.
+bool holds_fit_state(const Parameter& parameter) {
+    return parameter.free.get() || parameter.start_value.get() || parameter.start_uncertainty.get();
+}
+
+std::pair<std::vector<std::string>, std::vector<std::string>> broadening_labels_of(const Structure& structure,
+                                                                                   const SampleBroadening& row);
+
+// What an experiment holds for a structure along its axes or per its cell, in new axes: the link's scale, the uniaxial
+// size axis, the Stephens strain coefficients and the indices of a special reflection.
+struct PhaseRows {
+    LinkedStructure* link = nullptr;
+    double scale = 1.0;  // the factor on the link's scale
+    SampleBroadening* broadening = nullptr;
+    std::array<int, 3> axis{};
+    ExperimentBase* strained = nullptr;  // the experiment whose Stephens rows become `strain`
+    crysta::NativeForm strain;
+    SpecialReflection* special = nullptr;
+    std::array<int, 3> hkl{};
+};
+
+template <typename Row>
+void conform_coefficients(ItemVec<Row>& rows, const std::string& structure_id, const std::vector<std::string>& labels);
+
+// Those rows for `structure`, whose crysta structure `held` becomes `carried` in the axes `basis` gives. A scale goes with
+// the square of the cell volume, as a magnetic child's does. Throws, naming the experiment, for a model that is not
+// carried; writes nothing.
+std::vector<PhaseRows> phase_rows_in_axes(Project* project, const Structure& structure, const crysta::Structure& held,
+                                          const crysta::Structure& carried, const std::array<double, 9>& basis,
+                                          double volume_ratio) {
+    std::vector<PhaseRows> out;
+    if (project == nullptr) return out;
+    const std::string key = datablock_key(structure.name.value(), "structure");
+    const auto mine = [&](const std::string& id) {
+        return datablock_key(id, "structure") == key || (id.empty() && project->structures.size() == 1);
+    };
+    const bool rescaled = std::abs(volume_ratio - 1.0) > 1e-9;
+    const ActiveView view(*project);
+    for (const auto& experiment : project->experiments) {
+        for (const auto& link : experiment->linked_structures) {
+            if (!rescaled || !mine(link->structure_id.value())) continue;
+            for (const auto& alias : project->aliases) {
+                if (view.resolve(alias->parameter_unique_name.value()) == &link->scale) {
+                    throw std::invalid_argument("the alias '" + alias->id.value() + "' names this structure's scale in the "
+                                                "experiment '" + experiment->name.value() +
+                                                "', which changes with the cell; remove the alias first");
+                }
+            }
+            PhaseRows row;
+            row.link = link.get();
+            row.scale = 1.0 / (volume_ratio * volume_ratio);
+            out.push_back(std::move(row));
+        }
+        for (const auto& special : experiment->special_reflections) {
+            if (!mine(special->structure_id.value())) continue;
+            const std::array<int, 3> hkl{special->index_h.get(), special->index_k.get(), special->index_l.get()};
+            PhaseRows row;
+            row.special = special.get();
+            for (std::size_t j = 0; j < 3; ++j) {  // h' = h P, as the size axis
+                const double turned = hkl[0] * basis[j] + hkl[1] * basis[3 + j] + hkl[2] * basis[6 + j];
+                row.hkl[j] = static_cast<int>(std::lround(turned));
+                if (std::abs(turned - row.hkl[j]) > 1e-6) {
+                    throw std::invalid_argument("the special reflection " + std::to_string(hkl[0]) + " " + std::to_string(hkl[1]) +
+                                                " " + std::to_string(hkl[2]) + " of the experiment '" + experiment->name.value() +
+                                                "' has no whole indices in the new cell; remove it first");
+                }
+            }
+            out.push_back(std::move(row));
+        }
+        for (const auto& broadening : experiment->sample_broadening) {
+            if (!mine(broadening->structure_id.value())) continue;
+            const auto refuse = [&](const std::string& what) {
+                throw std::invalid_argument("the experiment '" + experiment->name.value() + "' gives this structure " + what +
+                                            " in its present axes, which is not carried into others; choose another "
+                                            "model first");
+            };
+            PhaseRows row;
+            row.broadening = broadening.get();
+            row.axis = {broadening->axis_h.get(), broadening->axis_k.get(), broadening->axis_l.get()};
+            const std::string& size = broadening->size_model.value();
+            if (size == "uniaxial") {
+                row.axis = crysta::axis_in_basis(basis, row.axis);
+            } else if (size == "ellipsoid" || size == "harmonic" || size == "shape") {
+                refuse("a direction-dependent size (" + size + ")");
+            }
+            if (broadening->strain_model.value() == "stephens") {
+                const std::vector<std::string> labels = broadening_labels_of(structure, *broadening).second;
+                std::vector<double> native(labels.size(), 0.0);  // a term without a row is zero
+                for (const auto& coefficient : experiment->strain_coefficients) {
+                    if (datablock_key(coefficient->structure_id.value(), "structure") != key) continue;
+                    if (holds_fit_state(coefficient->value)) refuse("Stephens strain coefficients that a fit varies or started from");
+                    for (const auto& alias : project->aliases) {
+                        if (view.resolve(alias->parameter_unique_name.value()) == &coefficient->value) {
+                            throw std::invalid_argument("the alias '" + alias->id.value() + "' names a strain coefficient in "
+                                                        "the experiment '" + experiment->name.value() +
+                                                        "', which changes with the axes; remove the alias first");
+                        }
+                    }
+                    const auto label = std::ranges::find(labels, coefficient->label.value());
+                    if (label != labels.end()) native[static_cast<std::size_t>(label - labels.begin())] = coefficient->value.value.get();
+                }
+                row.strain = crysta::strain_in_basis(held, carried, basis, native);
+                row.strained = experiment.get();
+            }
+            out.push_back(std::move(row));
+        }
+    }
+    return out;
+}
+
+void write_phase_rows(const std::vector<PhaseRows>& rows) {
+    const auto scaled = [](detail::Written<std::optional<double>>& value, double factor) {
+        if (value.get()) value = *value.get() * factor;
+    };
+    for (const PhaseRows& row : rows) {
+        if (row.link != nullptr) {
+            Parameter& scale = row.link->scale;
+            scale.value = scale.value.get() * row.scale;
+            scaled(scale.uncertainty, row.scale);
+            scaled(scale.start_value, row.scale);
+            scaled(scale.start_uncertainty, row.scale);
+        }
+        if (row.special != nullptr) {
+            row.special->index_h = row.hkl[0];
+            row.special->index_k = row.hkl[1];
+            row.special->index_l = row.hkl[2];
+        }
+        if (row.broadening != nullptr) {
+            row.broadening->axis_h = row.axis[0];
+            row.broadening->axis_k = row.axis[1];
+            row.broadening->axis_l = row.axis[2];
+        }
+        if (row.strained != nullptr) {
+            const std::string id = row.broadening->structure_id.value();
+            auto& coefficients = row.strained->strain_coefficients;
+            conform_coefficients(coefficients, id, row.strain.labels);
+            for (const auto& coefficient : coefficients) {
+                if (datablock_key(coefficient->structure_id.value(), "structure") != datablock_key(id, "structure")) continue;
+                const auto label = std::ranges::find(row.strain.labels, coefficient->label.value());
+                coefficient->value.value = row.strain.coefficients[static_cast<std::size_t>(label - row.strain.labels.begin())];
+                coefficient->value.uncertainty = std::nullopt;
+            }
+        }
+    }
 }
 }  // namespace
 
@@ -3726,25 +3883,28 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
         rekey_extracted_intensities(s);
         return;
     }
-    // Back to Crystal: the magnetic group's own space group (time reversal ignored), declared, and no magnetic data.
-    Structure trial = s;
-    auto setting = family_setting(trial.magnetic, false);
-    if (!setting) setting = family_setting(trial.magnetic, true);
-    if (setting) {
-        trial.space_group.name_h_m = setting->name_h_m;
-        trial.space_group.coord_system_code = setting->coord_system_code;
-    } else if (!trial.magnetic->space_group_declared) {
-        // Operators-only (type IV, or a setting no table holds): its family number's first setting.
-        const std::vector<int> numbers = family_numbers(trial.magnetic);
-        const std::vector<SpaceGroupSettingName> settings = space_group_settings();
-        const auto found = std::find_if(settings.begin(), settings.end(), [&](const SpaceGroupSettingName& candidate) {
-            return !numbers.empty() && candidate.it_number == numbers.front() && candidate.setting == 0;
-        });
-        if (found == settings.end()) {
-            throw std::invalid_argument("the magnetic group names no space group to return to");
+    // Back to Crystal: the crystal the atoms form, in the present cell when a table setting has its group there, else in
+    // the group's standard setting; no magnetic data. A new cell carries what the experiments hold for this structure.
+    const crysta::Structure engine = to_crysta_structure(s);
+    const crysta::CrystalOfMagnetic crystal = crysta::crystal_of_magnetic(engine);
+    Project* const project = project_holding(s);
+    if (!crystal.same_axes) {
+        if (const std::string refusal = setting_change_refusal(project, s, true); !refusal.empty()) {
+            throw std::invalid_argument("Crystal needs the axes of " + crystal.structure.space_group->name_h_m + ", but " + refusal);
         }
-        trial.space_group.name_h_m = found->name_h_m;
-        trial.space_group.coord_system_code = found->coord_system_code;
+    }
+    const std::vector<PhaseRows> carried =
+        crystal.same_axes ? std::vector<PhaseRows>{}
+                          : phase_rows_in_axes(project, s, engine, crystal.structure, crystal.basis, crystal.volume_ratio);
+    Structure trial = s;
+    trial.space_group.name_h_m = crystal.structure.space_group->name_h_m;
+    trial.space_group.coord_system_code = crystal.structure.space_group->coord_system_code;
+    bool same_positions = crystal.same_axes;
+    for (std::size_t i = 0; same_positions && i < engine.atom_sites.size(); ++i) {
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            same_positions = same_positions && std::abs(engine.atom_sites[i].fract[axis].value() -
+                                                        crystal.structure.atom_sites[i].fract[axis].value()) <= 1e-8;
+        }
     }
     trial.magnetic = std::move(nuclear);
     trial.atom_site_moment.clear();
@@ -3768,7 +3928,7 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
             }
             return true;
         };
-        if (!std::ranges::is_permutation(before, after, same)) {
+        if (!same_positions || !std::ranges::is_permutation(before, after, same)) {
             for (const auto& family : distortion_mode_types()) {
                 if (!old.distortion_modes.get().contains(family)) continue;
                 const auto type = mode_type_of(family);
@@ -3787,9 +3947,19 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
             });
         }
     }
+    // After the modes: dropping a family writes the coordinates it gave, in the magnetic structure's axes.
+    if (!same_positions) {
+        Parameter* const cell[6] = {&trial.cell.length_a,    &trial.cell.length_b,   &trial.cell.length_c,
+                                    &trial.cell.angle_alpha, &trial.cell.angle_beta, &trial.cell.angle_gamma};
+        for (std::size_t i = 0; !crystal.same_axes && i < 6; ++i) {
+            cell[i]->value = crystal.structure.cell.parameters[i].value();
+            cell[i]->uncertainty = crystal.structure.cell.parameters[i].uncertainty();
+        }
+        adopt_sites(trial, crystal.structure, [](const std::string&) { return true; });
+    }
     sync_mode_family_selection(trial);
-    for (const auto& site : trial.atom_sites) {
-        site->wyckoff_letter = native_wyckoff_match(trial, *site, crystal_group).letter;
+    for (std::size_t i = 0; i < trial.atom_sites.size(); ++i) {
+        trial.atom_sites[i]->wyckoff_letter = crystal.structure.atom_sites[i].wyckoff_letter.get();
     }
     const auto discard_removed = [&cleared](Structure& item) {
         detail::discard_mode_relations(item, "magnetic", true);
@@ -3798,6 +3968,7 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
     check_structure_mode_candidate(s, trial, discard_removed);
     discard_removed(s);
     s = trial;  // Structure assigns by copy
+    write_phase_rows(carried);
     rekey_extracted_intensities(s);
 }
 
@@ -3899,8 +4070,24 @@ static void set_magnetic_setting_checked(Structure& s, const std::string& transf
         // A type IV structure is carried into the requested axes whole (cell, sites, tensors, moments, the parent's
         // child transform) with the group's signed operations there, and admitted against the current one in one
         // frame; crysta refuses, naming why, a setting that changes the lattice.
-        const crysta::Structure carried = crysta::admit_magnetic_setting_edit(to_crysta_structure(s), transform);
-        Structure trial = s;
+        // A mode family is written in the present axes, so the atoms and moments are carried and the same families are
+        // derived again in the new ones.
+        const std::vector<std::string> families = s.mode_families;
+        Structure atoms = s;
+        set_structure_mode_families(atoms, {});
+        save_mode_references(atoms, {});
+        atoms.magnetic.modify([](MagneticDescription& magnetic) {
+            std::erase_if(magnetic.kept_iso, [](const crysta::KeptDeclaration& declaration) {
+                return std::ranges::any_of(kModeFamilies, [&](const ModeFamily& family) {
+                    return declares_family(declaration, family);
+                });
+            });
+        });
+        const crysta::Structure held = to_crysta_structure(atoms);
+        const crysta::Structure carried = crysta::admit_magnetic_setting_edit(held, transform);
+        const std::vector<PhaseRows> rows = phase_rows_in_axes(project_holding(s), s, held, carried,
+                                                               crysta::magnetic_setting_basis(held, carried), 1.0);
+        Structure trial = atoms;
         trial.magnetic.modify([&carried](MagneticDescription& magnetic) {
             magnetic.operations = carried.magnetic_operations.get();
             magnetic.centerings = carried.magnetic_centerings.get();
@@ -3945,8 +4132,17 @@ static void set_magnetic_setting_checked(Structure& s, const std::string& transf
                 for (std::size_t k = 0; k < 6; ++k) state(*components[k], done.adp[k]);
             }
         }
+        if (!families.empty()) {
+            try {
+                set_structure_mode_families(trial, families);
+            } catch (const std::invalid_argument& error) {
+                throw std::invalid_argument(std::string("the symmetry modes cannot be written in that setting (") +
+                                            error.what() + "); choose the atom-based description first");
+            }
+        }
         detail::check_structure_mode_edit(s, trial);
         s = trial;  // Structure assigns by copy
+        write_phase_rows(rows);
         return;
     }
     // A type IV transform is read by crysta's exact parser above; a table setting's here.
@@ -3988,12 +4184,6 @@ void set_magnetic_space_group(Structure& s, const std::string& number_bns) {
 }
 
 namespace {
-// Fit state is present when a fit freed the parameter or saved a start Undo Fit restores (its value or its s.u.),
-// whatever the current value is.
-bool holds_fit_state(const Parameter& parameter) {
-    return parameter.free.get() || parameter.start_value.get() || parameter.start_uncertainty.get();
-}
-
 // Every parameter a fit can free, save a start for and Undo Fit restore (the fit-state slot walk's structure slots).
 std::set<const Parameter*> structure_parameters(const Structure& structure) {
     std::set<const Parameter*> out = {&structure.cell.length_a,   &structure.cell.length_b,
@@ -4011,14 +4201,24 @@ std::set<const Parameter*> structure_parameters(const Structure& structure) {
     for (const auto& row : structure.magnetic_form_factors) {
         out.insert({&row->j2_coefficient, &row->j4_coefficient, &row->j6_coefficient});
     }
+    for (const auto& amplitude : structure.mode_amplitudes) out.insert(&amplitude->value);
     return out;
 }
 }  // namespace
 
-std::string setting_change_refusal(const Project* project, const Structure& structure) {
+std::string setting_change_refusal(const Project* project, const Structure& structure, bool to_crystal) {
     // A type IV setting edit carries the model, not fit state or a linked experiment's axis-specific input
     // (decision-records 2026-11-30): each is refused, naming it, rather than left in the old axes.
-    const std::set<const Parameter*> parameters = structure_parameters(structure);
+    std::set<const Parameter*> parameters = structure_parameters(structure);
+    if (to_crystal) {  // the moments, their form factors and the modes go with the choice
+        for (const auto& amplitude : structure.mode_amplitudes) parameters.erase(&amplitude->value);
+        for (const auto& moment : structure.atom_site_moment) {
+            for (const Parameter* component : const_cast<AtomSiteMoment&>(*moment).parameters()) parameters.erase(component);
+        }
+        for (const auto& row : structure.magnetic_form_factors) {
+            for (const Parameter* term : {&row->j2_coefficient, &row->j4_coefficient, &row->j6_coefficient}) parameters.erase(term);
+        }
+    }
     for (const Parameter* parameter : parameters) {
         if (holds_fit_state(*parameter)) {
             return "the structure holds a fit's state (free parameters or the start values Undo Fit restores), which "
@@ -4029,8 +4229,14 @@ std::string setting_change_refusal(const Project* project, const Structure& stru
     // Aliases resolve as crysta resolves them (the slot id or the unique name; a spelling two parameters share names
     // neither), and fit results name parameters by either spelling.
     const ActiveView view(*project);
+    // An isotropic displacement and an occupancy are the same in any axes, so an alias may keep its hold on them.
+    std::set<const Parameter*> turned = parameters;
+    for (const auto& site : structure.atom_sites) {
+        turned.erase(&site->adp_iso);
+        turned.erase(&site->occupancy);
+    }
     for (const auto& alias : project->aliases) {
-        if (parameters.contains(view.resolve(alias->parameter_unique_name.value()))) {
+        if (turned.contains(view.resolve(alias->parameter_unique_name.value()))) {
             return "the alias '" + alias->id.value() + "' names a parameter of this structure in its present axes; "
                    "remove it before changing the setting";
         }
