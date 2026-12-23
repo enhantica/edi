@@ -1080,6 +1080,21 @@ struct AssistantViewModel::State {
                 {"source","original_tool_arguments"},{"claim_status","unverified"},{"submission_status",row.value("status")},
                 {"cited_rows",QJsonArray{id}},{"cited_skill_capture_ids",QJsonArray{}}});
     }
+    // Gives the current turn its first cause, and adds that turn when no row has it yet.
+    void work_add_current_turn(QJsonArray& turns) const {
+        bool currentAttempt=false;
+        for(qsizetype i=0;i<turns.size();++i) {
+            auto turn=turns[i].toObject();if(turn.value("attempt_id")!=work_reports.attempt())continue;
+            currentAttempt=true;
+            if(!turn.value("first_cause").toObject().contains("value") && !work_first_cause.isEmpty()) {
+                turn["first_cause"]=work_report_observed(work_first_cause);turns[i]=turn;
+            }
+        }
+        if(!currentAttempt && !work_reports.attempt().isEmpty())turns.append(Object{{"attempt_id",work_reports.attempt()},
+            {"thread_id",work_report_missing()},{"turn_id",work_report_missing()},
+            {"terminal",work_terminal.isEmpty()?work_report_missing():work_report_observed(work_terminal)},
+            {"native_settlement","unknown"},{"first_cause",work_first_cause.isEmpty()?work_report_missing():work_report_observed(work_first_cause)}});
+    }
     AssistantWorkReportSnapshot work_snapshot(quint64) {
         AssistantWorkReportSnapshot snapshot;snapshot.scope=work_reports.scope();snapshot.revision=work_reports.revision();
         const auto counts=work_counts();
@@ -1160,18 +1175,7 @@ struct AssistantViewModel::State {
                 gapRow["count"]=work_report_observed(QString::number(work_reports.missedAutomaticCaptures()));gaps[i]=gapRow;break;}}
         }
         if(work_reports.coverageUnknown())gap("row_supplement","not_observed");
-        bool currentAttempt=false;
-        for(qsizetype i=0;i<turns.size();++i) {
-            auto turn=turns[i].toObject();if(turn.value("attempt_id")!=work_reports.attempt())continue;
-            currentAttempt=true;
-            if(!turn.value("first_cause").toObject().contains("value") && !work_first_cause.isEmpty()) {
-                turn["first_cause"]=work_report_observed(work_first_cause);turns[i]=turn;
-            }
-        }
-        if(!currentAttempt && !work_reports.attempt().isEmpty())turns.append(Object{{"attempt_id",work_reports.attempt()},
-            {"thread_id",work_report_missing()},{"turn_id",work_report_missing()},
-            {"terminal",work_terminal.isEmpty()?work_report_missing():work_report_observed(work_terminal)},
-            {"native_settlement","unknown"},{"first_cause",work_first_cause.isEmpty()?work_report_missing():work_report_observed(work_first_cause)}});
+        work_add_current_turn(turns);
         if(work_first_cause.isEmpty() && turns.isEmpty())gap("first_cause","not_observed");
         scope["turns"]=turns;scope["history_persistence"]=history_persistence();
 #ifndef __EMSCRIPTEN__
