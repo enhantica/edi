@@ -9021,6 +9021,29 @@ struct AssistantViewModel::State {
         default:throw std::logic_error("The original relation operation is unavailable");
         }
     }
+    // Whether the project now holds what the edit asked for.
+    bool relation_edit_landed(const std::shared_ptr<NativeWidget>& run,const QPointer<ProjectViewModel>& target,
+                              const ProjectEditor::RelationAction& expected) const {
+        bool actual=false;
+        const auto& projectModel=*target->assistantProject();
+        using K=ProjectEditor::RelationAction::Kind;
+        if(expected.kind==K::AliasRemove || expected.kind==K::ConstraintRemove) {
+            actual=true;
+            if(run->relation_constraint){for(const auto& constraintRow:projectModel.constraints)if(constraintRow.get()==run->relation_key)actual=false;}
+            else {for(const auto& alias:projectModel.aliases)if(alias.get()==run->relation_key)actual=false;}
+        } else if(widget_relation_edit_member(run,false)) {
+            const auto index=run->relation_base;
+            switch(expected.kind) {
+            case K::AliasId:actual=edi::ActiveView(projectModel).aliases()[static_cast<std::size_t>(index)]->id.value()==expected.text.toStdString();break;
+            case K::AliasParameter:actual=edi::ActiveView(projectModel).aliases()[static_cast<std::size_t>(index)]->parameter_unique_name.value()==expected.text.toStdString();break;
+            case K::ConstraintId:actual=edi::ActiveView(projectModel).constraints()[static_cast<std::size_t>(index)]->id.value()==expected.text.toStdString();break;
+            case K::ConstraintExpression:actual=edi::ActiveView(projectModel).constraints()[static_cast<std::size_t>(index)]->expression.value()==expected.text.toStdString();break;
+            case K::ConstraintEnabled:actual=edi::ActiveView(projectModel).constraints()[static_cast<std::size_t>(index)]->enabled.get()==expected.enabled;break;
+            default:break;
+            }
+        }
+        return actual;
+    }
     void widget_relation_edit_apply(const std::shared_ptr<NativeWidget>& run) {
         const bool single=run->tool=="edit_relation";
         if(!widget_current(run) || !(single?widget_relation_edit_member(run):widget_relation_row_current(run))) {
@@ -9063,24 +9086,7 @@ struct AssistantViewModel::State {
             return;
         }
         if (native_call) native_call->may_have_written=input->outcome.applied;
-        bool actual=false;
-        const auto& projectModel=*target->assistantProject();
-        using K=ProjectEditor::RelationAction::Kind;
-        if(expected.kind==K::AliasRemove || expected.kind==K::ConstraintRemove) {
-            actual=true;
-            if(run->relation_constraint){for(const auto& constraintRow:projectModel.constraints)if(constraintRow.get()==run->relation_key)actual=false;}
-            else {for(const auto& alias:projectModel.aliases)if(alias.get()==run->relation_key)actual=false;}
-        } else if(widget_relation_edit_member(run,false)) {
-            const auto index=run->relation_base;
-            switch(expected.kind) {
-            case K::AliasId:actual=edi::ActiveView(projectModel).aliases()[static_cast<std::size_t>(index)]->id.value()==expected.text.toStdString();break;
-            case K::AliasParameter:actual=edi::ActiveView(projectModel).aliases()[static_cast<std::size_t>(index)]->parameter_unique_name.value()==expected.text.toStdString();break;
-            case K::ConstraintId:actual=edi::ActiveView(projectModel).constraints()[static_cast<std::size_t>(index)]->id.value()==expected.text.toStdString();break;
-            case K::ConstraintExpression:actual=edi::ActiveView(projectModel).constraints()[static_cast<std::size_t>(index)]->expression.value()==expected.text.toStdString();break;
-            case K::ConstraintEnabled:actual=edi::ActiveView(projectModel).constraints()[static_cast<std::size_t>(index)]->enabled.get()==expected.enabled;break;
-            default:break;
-            }
-        }
+        const bool actual=relation_edit_landed(run,target,expected);
         const bool complete=input->consumed && input->outcome.applied && input->outcome.published && actual && native_owner(run->call.receipt);
         // Release only this original prearm/own-edit before settlement/refresh.
         target->finishWidgetRelations(input);
