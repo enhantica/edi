@@ -3825,6 +3825,78 @@ struct ProjectViewModel::LinkedReaders {
             return out;
         };
     }
+
+    // The scan's files arrive together: listed once, then each member taken from that answer. Read on demand, the
+    // listing carries no files and each member is fetched when it is needed, on whichever thread needs it.
+    static void scanMembers(edi::online::CollectionReader& reader, const QPointer<ProjectViewModel>& self,
+                            const RangeFetcher::Await& await) {
+        const bool on_demand = edi::linked_scans_on_demand();
+        auto scan = std::make_shared<std::shared_ptr<const FetchedScan>>();
+        auto scan_lock = std::make_shared<std::mutex>();
+        const auto scan_of = [self, await, scan, scan_lock, on_demand](const std::string& id) -> std::shared_ptr<const FetchedScan> {
+            const std::lock_guard held(*scan_lock);
+            if (*scan == nullptr) {
+                *scan = std::static_pointer_cast<const FetchedScan>(await(
+                    (on_demand ? "list\x1f" : "scan\x1f") + id, [self, id, on_demand](const RangeFetcher::Answered& answered) {
+                        const ScanFilesFetcher* fetcher =
+                            !self || self->retired_ ? nullptr : on_demand && self->scan_list_fetcher_ ? &self->scan_list_fetcher_ : &self->scan_files_fetcher_;
+                        if (fetcher == nullptr || !*fetcher) {
+                            answered(std::make_shared<const FetchedScan>(FetchedScan{nullptr, ProjectViewModel::tr("The data collections are not available")}));
+                            return;
+                        }
+                        (*fetcher)(QString::fromStdString(id), [answered](std::shared_ptr<const ScanFiles> files, const QString& error) {
+                            answered(std::make_shared<const FetchedScan>(FetchedScan{std::move(files), error}));
+                        });
+                    }, kWholeWait));
+                if (*scan == nullptr) *scan = std::make_shared<const FetchedScan>(FetchedScan{nullptr, ProjectViewModel::tr("no answer in time")});
+            }
+            return *scan;
+        };
+        reader.members = [scan_of](const std::string& id) {
+            const FetchedScan& fetched = *scan_of(id);
+            if (fetched.files == nullptr || !fetched.error.isEmpty())
+                throw edi::online::Unreachable(id + ": " + (fetched.error.isEmpty() ? std::string("not available") : fetched.error.toStdString()));
+            return fetched.files->members;
+        };
+        reader.member = [self, await, scan_of, on_demand](const std::string& id, const edi::online::ListedFile& member) {
+            edi::online::MemberReply reply;
+            const std::shared_ptr<const FetchedScan> held = scan_of(id);
+            const FetchedScan& fetched = *held;
+            if (on_demand && fetched.files != nullptr && !fetched.files->bytes.contains(member.name)) {
+                const auto answer = std::static_pointer_cast<const FetchedBytes>(await(
+                    "member\x1f" + id + "\x1f" + member.name,
+                    [self, id, name = member.name, sha256 = member.sha256](const RangeFetcher::Answered& answered) {
+                        if (!self || self->retired_ || !self->scan_member_fetcher_) {
+                            answered(std::make_shared<const FetchedBytes>(FetchedBytes{{}, ProjectViewModel::tr("The data collections are not available")}));
+                            return;
+                        }
+                        self->scan_member_fetcher_(QString::fromStdString(id), QString::fromStdString(name),
+                                                   QString::fromStdString(sha256),
+                                                   [answered](const QByteArray& bytes, const QString& error, bool offline) {
+                                                       answered(std::make_shared<const FetchedBytes>(FetchedBytes{bytes, error, offline}));
+                                                   });
+                    }, kWholeWait));
+                if (answer == nullptr || !answer->error.isEmpty()) {
+                    reply.error = answer ? answer->error.toStdString() : "no answer in time";
+                    reply.outage = answer == nullptr || answer->offline;
+                    return reply;
+                }
+                reply.ok = true;
+                reply.bytes.assign(answer->bytes.constData(), static_cast<std::size_t>(answer->bytes.size()));
+                return reply;
+            }
+            if (fetched.files == nullptr) {
+                reply.error = fetched.error.toStdString();
+                reply.outage = true;
+            } else if (const auto found = fetched.files->bytes.find(member.name); found != fetched.files->bytes.end()) {
+                reply.ok = true;
+                reply.bytes = found->second;
+            } else {
+                reply.error = "it was not downloaded";
+            }
+            return reply;
+        };
+    }
 };
 
 void ProjectViewModel::prepareLinkedData(const std::function<void(const QString& error, bool filled)>& done,
@@ -3844,74 +3916,7 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
     // The bytes come from the app's own readers, started on the GUI thread; everything after is the core's.
     edi::online::CollectionReader reader;
     LinkedReaders::collectionFiles(reader, self, await);
-    // The scan's files arrive together: listed once, then each member taken from that answer. Read on demand, the
-    // listing carries no files and each member is fetched when it is needed, on whichever thread needs it.
-    const bool on_demand = edi::linked_scans_on_demand();
-    auto scan = std::make_shared<std::shared_ptr<const FetchedScan>>();
-    auto scan_lock = std::make_shared<std::mutex>();
-    const auto scan_of = [self, await, scan, scan_lock, on_demand](const std::string& id) -> std::shared_ptr<const FetchedScan> {
-        const std::lock_guard held(*scan_lock);
-        if (*scan == nullptr) {
-            *scan = std::static_pointer_cast<const FetchedScan>(await(
-                (on_demand ? "list\x1f" : "scan\x1f") + id, [self, id, on_demand](const RangeFetcher::Answered& answered) {
-                    const ScanFilesFetcher* fetcher =
-                        !self || self->retired_ ? nullptr : on_demand && self->scan_list_fetcher_ ? &self->scan_list_fetcher_ : &self->scan_files_fetcher_;
-                    if (fetcher == nullptr || !*fetcher) {
-                        answered(std::make_shared<const FetchedScan>(FetchedScan{nullptr, tr("The data collections are not available")}));
-                        return;
-                    }
-                    (*fetcher)(QString::fromStdString(id), [answered](std::shared_ptr<const ScanFiles> files, const QString& error) {
-                        answered(std::make_shared<const FetchedScan>(FetchedScan{std::move(files), error}));
-                    });
-                }, kWholeWait));
-            if (*scan == nullptr) *scan = std::make_shared<const FetchedScan>(FetchedScan{nullptr, tr("no answer in time")});
-        }
-        return *scan;
-    };
-    reader.members = [scan_of](const std::string& id) {
-        const FetchedScan& fetched = *scan_of(id);
-        if (fetched.files == nullptr || !fetched.error.isEmpty())
-            throw edi::online::Unreachable(id + ": " + (fetched.error.isEmpty() ? std::string("not available") : fetched.error.toStdString()));
-        return fetched.files->members;
-    };
-    reader.member = [self, await, scan_of, on_demand](const std::string& id, const edi::online::ListedFile& member) {
-        edi::online::MemberReply reply;
-        const std::shared_ptr<const FetchedScan> held = scan_of(id);
-        const FetchedScan& fetched = *held;
-        if (on_demand && fetched.files != nullptr && !fetched.files->bytes.contains(member.name)) {
-            const auto answer = std::static_pointer_cast<const FetchedBytes>(await(
-                "member\x1f" + id + "\x1f" + member.name,
-                [self, id, name = member.name, sha256 = member.sha256](const RangeFetcher::Answered& answered) {
-                    if (!self || self->retired_ || !self->scan_member_fetcher_) {
-                        answered(std::make_shared<const FetchedBytes>(FetchedBytes{{}, tr("The data collections are not available")}));
-                        return;
-                    }
-                    self->scan_member_fetcher_(QString::fromStdString(id), QString::fromStdString(name),
-                                               QString::fromStdString(sha256),
-                                               [answered](const QByteArray& bytes, const QString& error, bool offline) {
-                                                   answered(std::make_shared<const FetchedBytes>(FetchedBytes{bytes, error, offline}));
-                                               });
-                }, kWholeWait));
-            if (answer == nullptr || !answer->error.isEmpty()) {
-                reply.error = answer ? answer->error.toStdString() : "no answer in time";
-                reply.outage = answer == nullptr || answer->offline;
-                return reply;
-            }
-            reply.ok = true;
-            reply.bytes.assign(answer->bytes.constData(), static_cast<std::size_t>(answer->bytes.size()));
-            return reply;
-        }
-        if (fetched.files == nullptr) {
-            reply.error = fetched.error.toStdString();
-            reply.outage = true;
-        } else if (const auto found = fetched.files->bytes.find(member.name); found != fetched.files->bytes.end()) {
-            reply.ok = true;
-            reply.bytes = found->second;
-        } else {
-            reply.error = "it was not downloaded";
-        }
-        return reply;
-    };
+    LinkedReaders::scanMembers(reader, self, await);
     // A collection file's web address, so a series with a block table is read by range there as a web link is.
     reader.address = [self, await](const std::string& id, const std::string& name) -> std::vector<std::string> {
         const auto answer = std::static_pointer_cast<const FetchedBytes>(await(
