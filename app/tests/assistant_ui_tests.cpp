@@ -407,6 +407,7 @@ void clickWindowAt(QQuickWindow& window, const QPointF& point, quint64& stamp) {
 // Owner's limits for a stuck control and all controls of one shown item.
 constexpr int shownControlLimit = 10000;
 constexpr int shownItemLimit = 45000;
+constexpr int shownWatchdogLook = 500;
 constexpr int shownObservationMargin = 750;
 
 // The speech detector `pixi run voice-models --test` stages; voice input needs it beside the model.
@@ -532,10 +533,9 @@ public:
     QPointer<QQuickWindow> window;
     QPointer<QQuickItem> target;
     std::set<quint64> stamps;
-    std::function<bool()> observing;
 
     bool eventFilter(QObject* watched, QEvent* event) override {
-        if (event->type() != QEvent::MouseButtonPress || !target || (observing && !observing())) return false;
+        if (event->type() != QEvent::MouseButtonPress || !target) return false;
         const auto* item = qobject_cast<QQuickItem*>(watched);
         const auto* mouse = static_cast<QMouseEvent*>(event);
         if (item && item->window() == window && (item == target || target->isAncestorOf(item)) &&
@@ -2400,13 +2400,12 @@ private slots:
         const int loggedWaitLimit = shownControlLimit + shownObservationMargin;
         // These effects are timed from reveal through ordinary fallback. Allow one watchdog
         // sampling interval on that wall clock, with the logged wait checked separately.
-        constexpr int shownLookPeriod = 500;
         const bool observesWatchdogFallback = fault == "late" || fault == "unrelated-motion";
         const bool waitForOwnControl = fault == "absent" || fault == "mute";
         const int firstEffectLimit =
             fault == "working" || waitForOwnControl
                 ? shownItemLimit + shownObservationMargin
-                : loggedWaitLimit + (observesWatchdogFallback ? shownLookPeriod : 0);
+                : loggedWaitLimit + (observesWatchdogFallback ? shownWatchdogLook : 0);
         constexpr int nextLimit = shownItemLimit + shownObservationMargin;
         QTRY_VERIFY2_WITH_TIMEOUT(firstRevealAt >= 0, "The local peer's first item reaches the app's shown-control route", 10000);
         QTRY_VERIFY2_WITH_TIMEOUT(!effectTimes.isEmpty(), "The initial effect must arrive within the shown step's limit", firstEffectLimit);
@@ -6954,6 +6953,7 @@ private slots:
         QTest::addColumn<bool>("outsideMeasuredRange");
         QTest::newRow("assistant-ordinary") << "assistant" << false;
         QTest::newRow("assistant-shown") << "shown" << false;
+        QTest::newRow("assistant-shown-add-without-control") << "shown-add" << false;
         QTest::newRow("user-table") << "user" << false;
         QTest::newRow("assistant-ordinary-outside-measured-range") << "assistant" << true;
         QTest::newRow("assistant-shown-outside-measured-range") << "shown" << true;
@@ -6963,6 +6963,7 @@ private slots:
         QFETCH(QString, actor);
         QFETCH(bool, outsideMeasuredRange);
         const bool assistantEdit = actor != "user";
+        const bool fallbackAdd = actor == "shown-add";
         QTemporaryDir storage;
         QVERIFY2(storage.isValid(), "The edited project needs its own writable save directory");
         const QString path = storage.filePath("project");
@@ -6994,14 +6995,19 @@ private slots:
                      "The in-range move crosses exactly one neighbour");
         }
         auto expected = original;
-        if (!outsideMeasuredRange) {
+        const QString anchorId = fallbackAdd ? QStringLiteral("requested-anchor") : QStringLiteral("2");
+        constexpr double addedIntensity = 160.0;
+        if (fallbackAdd) {
+            expected.insert(3, {anchorId, moved});
+        } else if (!outsideMeasuredRange) {
             expected[1].second = moved;
             if (assistantEdit) expected.swapItemsAt(1, 2);
         }
         edi::save_project_as(fixture, path.toStdString());
-        const QJsonObject arguments{{"experiment", QString::fromStdString(bank.name)}, {"operation", "update"},
-                                    {"id", "2"}, {"position", moved}, {"intensity", bank.background[1]->intensity.value.get()},
-                                    {"free", bank.background[1]->intensity.free.get()}};
+        const QJsonObject arguments{{"experiment", QString::fromStdString(bank.name)}, {"operation", fallbackAdd ? "add" : "update"},
+                                    {"id", anchorId}, {"position", moved},
+                                    {"intensity", fallbackAdd ? addedIntensity : bank.background[1]->intensity.value.get()},
+                                    {"free", !fallbackAdd && bank.background[1]->intensity.free.get()}};
         const QJsonArray tools{QJsonObject{{"tool", assistantEdit ? "edit_background" : "inspect_project"},
                                            {"arguments", assistantEdit ? arguments : QJsonObject{}}}};
         const auto oldRecord = qgetenv("EDI_UI_RECORD_RESULTS");
@@ -7010,6 +7016,40 @@ private slots:
             if (oldRecord.isNull()) qunsetenv("EDI_UI_RECORD_RESULTS");
             else qputenv("EDI_UI_RECORD_RESULTS", oldRecord);
         });
+        bool exposedFallback = false, publishedAnchor = false, tableAnchor = false, partialAnchor = false;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            if (!fallbackAdd) return;
+            QVERIFY2(openWorkflowTab(window, "experiment", true), "Expose the original Background sidebar for the shown Add");
+            auto* content = window.contentItem();
+            auto* group = namedItem(content, "group.background");
+            QVERIFY2(group && group->setProperty("collapsed", false), "Materialize the real Add control before removing it from the route");
+            QQuickItem* add = nullptr;
+            QTRY_VERIFY2(take(add, namedItem(content, "background.append")) && add->isVisible(),
+                         "The ordinary Add control must exist before the test makes it unavailable");
+            add->setObjectName("acceptance.unreachableBackgroundAdd");
+            exposedFallback = !namedItem(content, "background.append");
+            auto* model = session.project();
+            auto* points = model->currentExperiment()->background();
+            const auto observeRows = [&, points](int first, int last) {
+                for (int row = first; row <= last; ++row) {
+                    const auto id = points->text(row, "id");
+                    if (std::ranges::any_of(original, [&](const Point& point) { return point.first == id; })) continue;
+                    tableAnchor = true;
+                    partialAnchor |= id != anchorId || points->get(row, "position").toDouble() != moved;
+                }
+            };
+            connect(points, &QAbstractItemModel::rowsInserted, &window,
+                    [observeRows](const QModelIndex&, int first, int last) { observeRows(first, last); });
+            connect(points, &QAbstractItemModel::modelReset, &window,
+                    [observeRows, points] { observeRows(0, points->count() - 1); });
+            connect(model, &edi_app::ProjectViewModel::edited, &window, [&, model] {
+                const auto& live = model->project().experiment();
+                if (rows(live) == original) return;
+                publishedAnchor = true;
+                partialAnchor |= rows(live) != expected || live.background[3]->intensity.value.get() != addedIntensity ||
+                                 live.background[3]->intensity.free.get();
+            });
+        };
         const ToolRunHook settled = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* model = session.project();
             if (!assistantEdit) {
@@ -7066,6 +7106,10 @@ private slots:
             };
             verify(expected);
             if (QTest::currentTestFailed()) return;
+            if (fallbackAdd) {
+                QVERIFY2(exposedFallback && publishedAnchor && tableAnchor && !partialAnchor,
+                         "Fallback must publish the requested point without ever publishing a temporary row");
+            }
             if (outsideMeasuredRange) {
                 QVERIFY2(!model->canUndo() && !model->modified(), "The refusal leaves no edit or Undo");
                 QCOMPARE(rows(edi::load_project(path.toStdString()).experiment()), original);
@@ -7076,14 +7120,20 @@ private slots:
                 QVERIFY2(session.saveGoesOn() || !deferred.isEmpty(), qPrintable(session.lastError()));
             }
             QTRY_VERIFY2_WITH_TIMEOUT(!model->modified(), "The reordered point must be saved", 30000);
-            QCOMPARE(rows(edi::load_project(path.toStdString()).experiment()), expected);
+            const auto saved = edi::load_project(path.toStdString());
+            QCOMPARE(rows(saved.experiment()), expected);
+            if (fallbackAdd) {
+                QCOMPARE(saved.experiment().background[3]->intensity.value.get(), addedIntensity);
+                QVERIFY2(!saved.experiment().background[3]->intensity.free.get(), "The saved anchor retains the requested fixed intensity");
+            }
             QVERIFY2(model->canUndo(), "The position edit has an Undo after saving");
             model->undo();
             QTRY_VERIFY2_WITH_TIMEOUT(!model->calculating() && model->viewSettled(), "Undo must recalculate", 30000);
             verify(original);
+            if (fallbackAdd) QVERIFY2(!model->canUndo(), "Add fallback is one Undo with no temporary-row history");
         };
         QList<QJsonObject> answers;
-        toolAnswers(path, storage.filePath("background-position"), tools, actor == "shown", answers, {}, settled);
+        toolAnswers(path, storage.filePath("background-position"), tools, actor.startsWith("shown"), answers, watch, settled);
         if (QTest::currentTestFailed()) return;
         QCOMPARE(answers.size(), 1);
         if (outsideMeasuredRange) {
@@ -7095,7 +7145,7 @@ private slots:
             QVERIFY2(rangeViolation.match(reason).hasMatch(),
                      qPrintable("The refusal must identify the measured-range violation: " + reason));
         } else if (assistantEdit) {
-            QCOMPARE(answers.front().value("background_id").toString(), QString("2"));
+            QCOMPARE(answers.front().value("background_id").toString(), anchorId);
         }
     }
 
@@ -7109,7 +7159,11 @@ private slots:
         QTest::newRow("choice-late-list") << "choice" << "late";
         QTest::newRow("search-late-list") << "search" << "late";
         QTest::newRow("choice-in-owned-dialog") << "choice" << "owned-dialog";
+        QTest::newRow("choice-with-own-separate-dialog") << "choice" << "own-separate-dialog";
+        QTest::newRow("Undo-dialog-between-press-and-release") << "Undo" << "after-press";
+        QTest::newRow("choice-dialog-between-press-and-release") << "choice" << "after-press";
         QTest::newRow("Fit-cover-then-dialog") << "Fit" << "dialog";
+        QTest::newRow("Fit-cover-near-five-second-limit") << "Fit" << "cover-budget";
     }
     void shownPointerCuesMatchDeliveredPresses() {
         QFETCH(QString, control);
@@ -7117,8 +7171,11 @@ private slots:
         const bool search = control == "search";
         const bool picker = search || control == "choice";
         const bool lasting = fault == "lasting-cover";
-        const bool withDialog = fault == "dialog";
-        const bool ownedDialog = fault == "owned-dialog";
+        const bool nearLimit = fault == "cover-budget";
+        const bool withDialog = fault == "dialog" || nearLimit;
+        const bool afterPress = fault == "after-press";
+        const bool separateDialog = fault == "own-separate-dialog";
+        const bool ownedDialog = fault == "owned-dialog" || separateDialog;
         const bool late = fault == "late";
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
@@ -7128,8 +7185,11 @@ private slots:
             // A genuine opener press must be able to continue into the dialog opened by that same request.
             shell.setData("import QtQuick\nimport QtQuick.Controls\n"
                           "ApplicationWindow { width: 800; height: 600; visible: true\n"
+                          "Dialog { id: other; objectName: 'own.separate.dialog'; x: 440; y: 300;"
+                          " width: 300; height: 100; focus: false; closePolicy: Popup.NoAutoClose }\n"
                           "ComboBox { id: box; objectName: 'picker'; x: 60; y: 60; width: 300;"
-                          " model: ['one', 'two', 'three']; currentIndex: 0;"
+                          " model: ['one', 'two', 'three']; currentIndex: 0;" +
+                          QByteArray(separateDialog ? " onPressedChanged: if (pressed) other.open();" : "") +
                           " popup: Dialog { id: choices; modal: true; y: box.height; width: box.width; height: 180;"
                           " contentItem: ListView { model: box.model; interactive: false;"
                           " delegate: ItemDelegate { required property int index; required property string modelData;"
@@ -7209,12 +7269,41 @@ private slots:
         cover->setVisible(false);
         cover->setSize(QSizeF(56, 32));
         cover->setZ(100000);
-        bool done = false, delivered = false, covered = false, paused = false;
+        QQmlComponent interruptComponent(&engine);
+        QScopedPointer<QObject> interrupt;
+        if (afterPress) {
+            interruptComponent.setData("import QtQuick.Controls\n"
+                                       "Dialog { x: 440; y: 300; width: 300; height: 100;"
+                                       " focus: false; closePolicy: Popup.NoAutoClose }", QUrl());
+            interrupt.reset(interruptComponent.create());
+            QVERIFY2(interrupt && interrupt->setProperty("parent", QVariant::fromValue(window->contentItem())),
+                     qPrintable(interruptComponent.errorString()));
+        }
+        bool done = false, delivered = false, covered = false, paused = false, interrupted = false;
         QString diagnostic;
-        int shifted = 0;
+        int shifted = 0, preparations = 0, rowPresses = 0;
+        qsizetype pressesAtInterrupt = 0;
+        const auto openInterrupt = [&] {
+            if (!afterPress || interrupted || (picker && received.target == target)) return;
+            interrupted = true;
+            pressesAtInterrupt = static_cast<qsizetype>(received.stamps.size());
+            if (!QMetaObject::invokeMethod(interrupt.data(), "open") || !interrupt->property("visible").toBool()) return;
+            QTimer::singleShot(1100, Qt::PreciseTimer, window, [&] {
+                paused = !done && interrupt->property("visible").toBool() && activation.isEmpty() &&
+                         (!picker || preparations == 0) &&
+                         received.stamps.size() == static_cast<std::size_t>(pressesAtInterrupt) &&
+                         (!picker || target->property("currentIndex").toInt() == 0);
+                QMetaObject::invokeMethod(interrupt.data(), "close");
+            });
+        };
+        connect(&input, &edi_app::AssistantWidgetInput::pointerPressed, window, [&] {
+            if (afterPress && picker && received.target != target) ++rowPresses;
+            openInterrupt();
+        });
         connect(&input, &edi_app::AssistantWidgetInput::pointerMoved, window, [&](const QPointF& point) {
             QQuickItem* layer = window->contentItem();
             if (picker) {
+                if (sceneBox(*target).contains(point)) received.target = target;
                 auto* popup = target->property("popup").value<QObject*>();
                 auto* list = popup ? popup->property("contentItem").value<QQuickItem*>() : nullptr;
                 if (!popup || !list || !popup->property("opened").toBool()) return;
@@ -7225,7 +7314,7 @@ private slots:
                     QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, option), Q_ARG(int, 2));
                 if (!onSearch && (!option || !sceneBox(*option).contains(point))) return;
                 received.target = onSearch ? editor : option;
-                if (ownedDialog) return;
+                if (ownedDialog || afterPress) return;
                 if (onSearch) root->setProperty("searchCueReached", true);
                 if (late) {
                     if (onSearch) return;  // Let typing finish before moving the list's offered row.
@@ -7236,24 +7325,28 @@ private slots:
                 if (search && !onSearch) return;  // For covered search, obstruct the editor's own press.
                 layer = list->parentItem();
             }
-            if (covered) return;
+            if (afterPress || covered) return;
             covered = true;
             cover->setParentItem(layer);
             cover->setPosition(layer->mapFromScene(point) - QPointF(28, 16));
             cover->setVisible(true);
             if (withDialog) {
                 // The cover has already consumed part of the ordinary wait when the modal message opens.
-                QTimer::singleShot(1400, Qt::PreciseTimer, window, [&] {
+                // The pointer moves 500 ms before the covered press starts its five-second wait.
+                const int untilHold = nearLimit ? 4875 + qRound(500.0 * edi_app::assistant_action_pace()) : 1400;
+                QTimer::singleShot(untilHold, Qt::PreciseTimer, window, [&] {
                     if (done) return;
                     QTest::keyClick(window, Qt::Key_F12);
                     const QPointer<QObject> dialog = window->findChild<QObject*>("pause.pointer");
                     if (!dialog || !dialog->property("visible").toBool()) return;
                     const auto before = cues.size();
-                    QTimer::singleShot(6500, Qt::PreciseTimer, window, [&, dialog, before] {
+                    QTimer::singleShot(nearLimit ? 6575 : 6500, Qt::PreciseTimer, window, [&, dialog, before] {
                         paused = !done && dialog && dialog->property("visible").toBool() && cues.size() == before &&
                                  received.stamps.empty();
                         QTest::keyClick(window, Qt::Key_Escape);
-                        QTimer::singleShot(500, cover, [cover] { cover->setVisible(false); });
+                        // Keep the cover over the first lookup after dismissal. The target becomes
+                        // reachable on the retry the user is owed even at the edge of the budget.
+                        QTimer::singleShot(nearLimit ? 275 : 500, Qt::PreciseTimer, cover, [cover] { cover->setVisible(false); });
                     });
                 });
             } else if (!lasting) {
@@ -7268,7 +7361,7 @@ private slots:
         if (search) request.value = QStringLiteral("three");
         request.current = [target, window] { return target->window() == window; };
         request.restoreCurrent = request.current;
-        request.prepareCommit = [] { return true; };
+        request.prepareCommit = [&] { ++preparations; return true; };
         request.finishCommit = [] {};
         request.completed = [&](bool ok, const QString& reason, edi_app::ControlCause) {
             delivered = ok;
@@ -7279,13 +7372,23 @@ private slots:
         QTRY_VERIFY2_WITH_TIMEOUT(done, "The original shown step must settle", 25000);
         if (ownedDialog) {
             QCOMPARE(ownedOpened->size(), 1);
+            if (separateDialog) {
+                auto* other = root->findChild<QObject*>("own.separate.dialog");
+                QVERIFY2(other && other != target->property("popup").value<QObject*>() &&
+                             other->property("visible").toBool(), "The successful choice must leave its own separate dialog open");
+            }
+        } else if (afterPress) {
+            QCOMPARE(pressesAtInterrupt, picker ? 2 : 1);
+            QVERIFY2(paused, "Opening a dialog after delivery but before release must suppress the original action");
+            if (picker) QCOMPARE(rowPresses, 2);
         } else {
             QVERIFY2(late ? shifted >= 3 : covered, "The specified obstruction must be exercised");
         }
         QVERIFY2(!withDialog || paused, "The open message must suspend the partially used cover timeout");
         QCOMPARE(cues.size(), static_cast<qsizetype>(received.stamps.size()));
         const qsizetype expectedPresses = lasting ? (picker ? 1 : 0) : search ? 3 : picker ? 2 : 1;
-        QCOMPARE(cues.size(), expectedPresses);
+        if (!afterPress || !picker) QCOMPARE(cues.size(), expectedPresses + (afterPress ? 1 : 0));
+        if (afterPress && picker) QVERIFY(cues.size() >= expectedPresses + 1);
         QVERIFY2(delivered == !lasting, qPrintable(diagnostic));
         QCOMPARE(activation.size(), lasting ? 0 : 1);
         if (picker) QCOMPARE(target->property("currentIndex").toInt(), lasting ? 0 : 2);
@@ -7330,8 +7433,10 @@ private slots:
         qApp->installEventFilter(&received);
         const auto unwatch = qScopeGuard([&] { qApp->removeEventFilter(&received); });
         bool reached = false;
-        bool onFoldedTitle = false;
+        bool onTitle = false;
+        bool stayedFolded = false;
         qsizetype cues = 0;
+        std::unique_ptr<QSignalSpy> folds;
         QPointer<QQuickItem> foldedGroup;
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             QVERIFY2(openWorkflowTab(window, "analysis"), "Open Analysis before folding its group");
@@ -7367,9 +7472,10 @@ private slots:
                              !section->property("folding").toBool(),
                          "The folded group exposes a settled title");
             foldedGroup = section;
+            folds = std::make_unique<QSignalSpy>(section, SIGNAL(collapsedChanged()));
+            QVERIFY2(folds->isValid(), "Observe each transition of the real group's collapsed state");
             received.window = &window;
             received.target = title;
-            received.observing = [section = QPointer(section)] { return section && section->property("collapsed").toBool(); };
             QQmlComponent blocker(qmlEngine(&window));
             blocker.setData("import QtQuick\nMouseArea { acceptedButtons: Qt.AllButtons }", QUrl());
             auto* cover = qobject_cast<QQuickItem*>(blocker.create());
@@ -7381,8 +7487,8 @@ private slots:
             auto* assistant = session.assistant();
             connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &window,
                     [&, title, section, content, cover](const QPointF& point) {
-                onFoldedTitle = section->property("collapsed").toBool() && sceneBox(*title).contains(point);
-                if (!onFoldedTitle) return;
+                onTitle = sceneBox(*title).contains(point);
+                if (!onTitle || !section->property("collapsed").toBool()) return;
                 reached = true;
                 if (!covered) return;
                 const auto box = sceneBox(*title);
@@ -7391,11 +7497,14 @@ private slots:
                 cover->setVisible(true);
             });
             connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &window, [&] {
-                if (onFoldedTitle) ++cues;
+                if (onTitle) ++cues;
             });
         };
         const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
-            if (covered) return;
+            if (covered) {
+                stayedFolded = foldedGroup && foldedGroup->property("collapsed").toBool() && folds->isEmpty();
+                return;
+            }
             QVERIFY2(foldedGroup && !foldedGroup->property("collapsed").toBool(),
                      "Uncovered playback opens the actual group");
             const auto& live = *session.project()->assistantProject();
@@ -7413,8 +7522,10 @@ private slots:
         toolAnswers(project.absolutePath(), storage.filePath("folded-group"), tools, true, answers, watch, settled);
         if (QTest::currentTestFailed()) return;
         QVERIFY2(reached, "Playback must reach the real folded title");
-        QCOMPARE(cues, static_cast<qsizetype>(received.stamps.size()));
-        QVERIFY2(!covered || received.stamps.empty(), "The cover must intercept every press on the folded title");
+        const qsizetype expectedPresses = covered ? 0 : 1;
+        QCOMPARE(static_cast<qsizetype>(received.stamps.size()), expectedPresses);
+        QCOMPARE(cues, expectedPresses);
+        QVERIFY2(!covered || stayedFolded, "The covered group must stay folded through the blocked step");
     }
 
     void shownFitArbitratesDeliveredUserInput_data() {
@@ -7439,6 +7550,16 @@ private slots:
         QTest::newRow("preferences-past-still-limit") << "preferences" << false << 12000;
         QTest::newRow("independent-modal-past-still-limit") << "independent-window-modal" << false << 12000;
         QTest::newRow("refusal-holds-final-adoption") << "last-refusal" << false << 12000;
+        QTest::newRow("submitted-final-job-resumes-after-dialog") << "final-resume" << true << 12000;
+        QTest::newRow("submitted-final-job-stops-under-dialog") << "final-stop" << true << 12000;
+        QTest::newRow("submitted-final-job-closes-under-dialog") << "final-close" << true << 12000;
+        QTest::newRow("fit-dialog-between-press-and-release") << "after-fit-press" << false << 1500;
+        QTest::newRow("adjacent-dialogs-each-explain-the-hold") << "successive-dialogs" << false << 12000;
+        QTest::newRow("dialog-near-ten-second-limit") << "still-budget" << false << 0;
+        QTest::newRow("dialog-near-forty-five-second-limit") << "total-budget" << false << 0;
+        for (const auto* action : {"load-instrument", "load-add-datasets", "load-empty-bank", "load-folder",
+                                   "load-nexus", "load-old-answer"})
+            QTest::newRow(action) << QString::fromLatin1(action) << false << 0;
         QTest::newRow("stop-under-modal") << "modal-stop" << false << 0;
         QTest::newRow("close-project-under-modal") << "modal-close-project" << false << 0;
         QTest::newRow("close-window-under-modal") << "modal-close-window" << false << 0;
@@ -7453,11 +7574,18 @@ private slots:
         const bool estimate = action.startsWith("estimate-");
         const bool terms = action == "estimate-terms";
         const bool lastRefusal = action == "last-refusal";
-        const bool stops = action == "modal-stop";
-        const bool closes = action.startsWith("modal-close-");
+        const bool finalJob = action.startsWith("final-");
+        const bool successive = action == "successive-dialogs";
+        const bool fitPressHeld = action == "after-fit-press";
+        const bool budget = action.endsWith("-budget");
+        const bool totalBudget = action == "total-budget";
+        const bool loading = action.startsWith("load-");
+        const bool oldAnswer = action == "load-old-answer";
+        const bool stops = action == "modal-stop" || action == "final-stop";
+        const bool closes = action.startsWith("modal-close-") || action == "final-close";
         const bool independentModal = action == "independent-window-modal";
-        const QString dialogName = stops || closes ? QStringLiteral("saveAs.choice") : action;
-        const bool opensDialog = stops || closes || independentModal || action == "preferences" ||
+        const QString dialogName = stops || closes || finalJob || successive || fitPressHeld ? QStringLiteral("saveAs.choice") : action;
+        const bool opensDialog = stops || closes || finalJob || successive || fitPressHeld || independentModal || action == "preferences" ||
                                  action == "save.error" || action == "saveAs.choice" || action == "unsavedChanges";
         const bool focuses = action == "focus" || draft || commits;
         const bool outside = action == "outside";
@@ -7482,6 +7610,40 @@ private slots:
         constexpr double newPosition = 31.0;  // Fixture's point 2 is at 30, between points at 10 and 50.
         QTemporaryDir storage;
         QVERIFY(storage.isValid());
+        QString intake;
+        if (action == "load-instrument") {
+            intake = storage.filePath("banks.instprm");
+            QVERIFY2(QFile::copy(EDI_SOURCE_DIR "/tests/fixtures/instrument_resolution/gsas2_written/two-sections.instprm", intake),
+                     "Use a real instrument file that could otherwise reach bank selection");
+        } else if (action == "load-nexus") {
+            intake = storage.filePath("patterns.nxs");
+            QVERIFY2(QFile::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_nexus/project/data/hrpt.nxs", intake),
+                     "Use the bundled NeXus data without observing reads from unrelated tests");
+        } else if (action == "load-folder") {
+            intake = storage.filePath("incoming-data");
+            QVERIFY2(QDir().mkpath(intake), "Provide an isolated directory to the real dataset-folder reader");
+            QFile measurement(intake + "/pattern.xye");
+            QVERIFY2(measurement.open(QIODevice::WriteOnly) && measurement.write("10 100 10\n11 120 11\n12 90 9\n") > 0,
+                     "The offered folder holds a recognizable measurement file");
+        }
+#if defined(Q_OS_LINUX)
+        const int fileWatcher = intake.isEmpty() ? -1 : ::inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
+        const auto closeWatcher = qScopeGuard([&] { if (fileWatcher >= 0) ::close(fileWatcher); });
+        if (!intake.isEmpty()) {
+            QVERIFY2(fileWatcher >= 0 && ::inotify_add_watch(fileWatcher, QFile::encodeName(intake).constData(),
+                                                           IN_OPEN | IN_ACCESS) >= 0,
+                     "Observe file opens and directory reads at the operating-system boundary");
+            QFile check(intake);
+            if (action == "load-folder") {
+                QCOMPARE(QDir(intake).entryList(QDir::Files), QStringList{"pattern.xye"});
+            } else {
+                QVERIFY2(check.open(QIODevice::ReadOnly), "The observer's file is readable before fitting");
+                QVERIFY2(!check.read(1).isEmpty(), "Exercise the observer with a real read before fitting");
+            }
+            char event[1024];
+            QVERIFY2(::read(fileWatcher, event, sizeof(event)) > 0, "A real preparatory read must reach the observer");
+        }
+#endif
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QString project = storage.filePath("project");
@@ -7514,6 +7676,9 @@ private slots:
         rule.enabled = false;
         fixture.constraints.push_back(std::move(rule));
         edi::clear_fit_result(fixture);
+        if (action == "load-empty-bank")
+            fixture.experiments.push_back(std::make_shared<edi::BraggPdExperiment>(
+                edi::simulation_experiment("unmeasured", {}, std::string("lbco"))));
         edi::save_project_as(fixture, project.toStdString());
         const QJsonArray subset{"experiment.linked_structures[lbco].scale",
                                 terms ? "experiment.background[constant].coef" : "experiment.background[3].intensity"};
@@ -7531,12 +7696,30 @@ private slots:
         };
         edi::Project expected;
         QStringList before, after, problems;
+        QVariantList patternBefore;
+        const auto pattern = [](const edi_app::ProjectViewModel& model) {
+            const auto* chart = model.currentExperiment()->pattern();
+            QVariantList calculated;
+            if (chart->calculatedPointCount() == 0) return calculated;
+            calculated.reserve(chart->rowCount());
+            for (int row = 0; row < chart->rowCount(); ++row)
+                calculated << chart->data(chart->index(row, 0), edi_app::PatternModel::IntensityCalcRole);
+            return calculated;
+        };
         bool tried = false, started = false, stayedPaused = false;
         bool saidHowToContinue = false;
         bool closed = false;
+        bool onFitButton = false;
+        int outstandingQuestion = 0;
+        QJSValue chooser;
         qsizetype fitPressesAtEdit = -1;
         std::unique_ptr<QSignalSpy> fitPresses;
         std::unique_ptr<QSignalSpy> pointerPresses;
+        std::unique_ptr<QSignalSpy> budgetFreeClicks;
+        AssistantPressDeliveries nativeFitPresses;
+        if (fitPressHeld) qApp->installEventFilter(&nativeFitPresses);
+        const auto unwatchFit = qScopeGuard([&] { if (fitPressHeld) qApp->removeEventFilter(&nativeFitPresses); });
+        std::size_t fitDeliveriesAtHold = 0;
         struct DialogAnswer {
             explicit DialogAnswer(QObject* dialog)
                 : hiding(dialog, SIGNAL(aboutToHide())), accepted(dialog, SIGNAL(accepted())),
@@ -7552,6 +7735,7 @@ private slots:
             auto* fit = model->fit();
             auto* chat = session.assistant()->messages();
             const auto waitingMessage = [chat] {
+                int count = 0;
                 for (int row = chat->rowCount() - 1; row >= 0; --row) {
                     if (chat->text(row, "kind") == "user") break;
                     const auto payload = chat->get(row, "payload").toJsonObject();
@@ -7559,7 +7743,14 @@ private slots:
                     if (line.contains("fit") && line.contains("dialog") &&
                         (line.contains("clos") || line.contains("dismiss")) &&
                         (line.contains("go on") || line.contains("goes on") ||
-                         line.contains("continu") || line.contains("resum"))) return true;
+                         line.contains("continu") || line.contains("resum"))) ++count;
+                }
+                return count;
+            };
+            const auto newFitReport = [chat] {
+                for (int row = chat->rowCount() - 1; row >= 0; --row) {
+                    if (chat->text(row, "kind") == "user") break;
+                    if (chat->get(row, "payload").toJsonObject().value("type") == "fitSequenceReport") return true;
                 }
                 return false;
             };
@@ -7575,6 +7766,29 @@ private slots:
                          "The independent modal must belong to the same window as the shown fit");
             }
             before = snapshot(*model->assistantProject());
+            if (finalJob) patternBefore = pattern(*model);
+            QQuickItem* experiments = nullptr;
+            auto* js = qmlEngine(&window);
+            if (loading) {
+                QVERIFY2(openWorkflowTab(window, "experiment", true), "Open the production Experiments group for file preparation");
+                QTRY_VERIFY2(take(experiments, namedItem(window.contentItem(), "group.experiments")) && experiments->isVisible(),
+                             "The production group must receive the load routes");
+                chooser = js->evaluate("(() => { const state = { calls: 0 }; state.open = () => ++state.calls; return state; })()");
+                QVERIFY2(chooser.property("open").isCallable(), "Track any attempt to open the chooser after consent");
+            }
+            if (oldAnswer) {
+                QSignalSpy asked(model, &edi_app::ProjectViewModel::oneWayAsked);
+                model->askReplacing(model->currentExperiment(), chooser.property("open"));
+                QCOMPARE(asked.size(), 1);
+                outstandingQuestion = asked.front().at(0).toInt();
+                const auto questionName = asked.front().at(1).toString();
+                auto* question = window.findChild<QObject*>(questionName);
+                QVERIFY2(question && question->property("visible").toBool(), "Present the real irreversible replacement question before fitting");
+                DialogAnswer unanswered(question);
+                QVERIFY2(QMetaObject::invokeMethod(question, "close"), "Remove the dialog without sending its answer yet");
+                QTRY_VERIFY(unanswered.hiding.size() == 1);
+                QVERIFY2(unanswered.accepted.isEmpty() && unanswered.rejected.isEmpty(), "The original answer is still in flight");
+            }
             // Use an oracle based on the actual opened inputs, with only the authored user change applied to a copy.
             expected = *model->assistantProject();
             if (position) expected.experiment().background[1]->position = newPosition;
@@ -7587,7 +7801,7 @@ private slots:
                         if (item->isVisible() && item->isEnabled()) return item;
                     return nullptr;
                 };
-                if (lastRefusal || opensDialog) return control.isEmpty() ? content : target(control);
+                if (lastRefusal || opensDialog || loading) return control.isEmpty() ? content : target(control);
                 const auto click = [&](QQuickItem* item) { clickWindowAt(window, sceneBox(*item).center(), mouseStamp); };
                 auto* tab = target("appBar.tab." + page);
                 if (!tab) return nullptr;
@@ -7599,7 +7813,9 @@ private slots:
                         if (auto* heading = section->property("titleArea").value<QQuickItem*>()) click(heading);
                 return outside ? content : target(control);
             };
-            if (action == "save.error") {
+            if (budget) {
+                QVERIFY2(openWorkflowTab(window, "analysis", true), "Open the visible Analysis Main sidebar for the first Free step");
+            } else if (action == "save.error") {
                 QTRY_VERIFY2_WITH_TIMEOUT(namedItem(window.contentItem(), control),
                                           "The Save control must exist before playback modifies the project", 10000);
             } else {
@@ -7611,13 +7827,109 @@ private slots:
             QVERIFY2(fitPresses->isValid(), "Count Fit button presses");
             pointerPresses = std::make_unique<QSignalSpy>(session.assistant(), &edi_app::AssistantViewModel::actionPointerPressed);
             QVERIFY2(pointerPresses->isValid(), "Count all shown pointer presses while a dialog is open");
-            if (duringFit)
+            if (fitPressHeld) {
+                nativeFitPresses.window = &window;
+                nativeFitPresses.target = fitButton;
+                connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerMoved, &window,
+                        [&, fitButton](const QPointF& point) { onFitButton = sceneBox(*fitButton).contains(point); });
+            }
+            if (budget) {
+                QQuickItem* table = nullptr;
+                QTRY_VERIFY2(take(table, namedItem(window.contentItem(), "parameters.list")) && table->isVisible(),
+                             "The original parameters table must exist before simulating a late list");
+                auto* filter = qobject_cast<edi_app::ParameterFilterModel*>(table->property("sourceModel").value<QObject*>());
+                QVERIFY2(filter, "The original table uses the live Analysis filter");
+                auto* parameterRows = model->parameters();
+                edi_app::ParameterItem* firstScale = nullptr;
+                for (int row = 0; row < parameterRows->count(); ++row) {
+                    if (parameterRows->text(row, "path") != subset.first().toString()) continue;
+                    firstScale = parameterRows->get(row, "parameter").value<edi_app::ParameterItem*>();
+                    break;
+                }
+                QVERIFY2(firstScale, "The first stage's fixed scale is offered in the Analysis table");
+                filter->setCategoryFilter(filter->categoryFor(firstScale));
+                QQuickItem* box = nullptr;
+                QTRY_VERIFY2(filter->rowOf(firstScale) >= 0 &&
+                             take(box, namedItem(table, QStringLiteral("parameters.free.%1").arg(filter->rowOf(firstScale)))) &&
+                             box->isVisible() && !box->property("checked").toBool(),
+                             "The first real Free checkbox is already visible when its table is withheld");
+                budgetFreeClicks = std::make_unique<QSignalSpy>(box, SIGNAL(clicked()));
+                QVERIFY2(budgetFreeClicks->isValid(), "Observe a genuine attempt at the original Free step");
+                const QPointer<QQuickItem> withheld(table);
+                table->setObjectName("acceptance.lateParametersList");
+                // This item can be seen as the late list moving, but cannot supply a parameter
+                // or take input. Only the original table in the Parameters group can do that.
+                auto* movingList = new QQuickItem(window.contentItem());
+                movingList->setObjectName("parameters.list");
+                auto* motion = new QTimer(movingList);
+                motion->setInterval(1600);
+                connect(motion, &QTimer::timeout, movingList, [movingList] {
+                    movingList->setX(movingList->x() ? 0.0 : 24.0);
+                });
+                const QPointer<QObject> pause = window.findChild<QObject*>("saveAs.choice");
+                QVERIFY2(pause && !pause->property("visible").toBool(), "The unrelated question starts closed");
+                auto* assistant = session.assistant();
+                connect(assistant, &edi_app::AssistantViewModel::actionControlsRequested, &window,
+                        [&, assistant, model, withheld, pause, movingList, motion] {
+                    if (tried || !model->fitHoldsProject()) return;
+                    tried = true;
+                    if (totalBudget) motion->start();
+                    const int limit = totalBudget ? shownItemLimit : shownControlLimit;
+                    constexpr int remaining = 325;
+                    QElapsedTimer activeWait;
+                    activeWait.start();
+                    QTimer::singleShot(limit - remaining, Qt::PreciseTimer, &window,
+                        [&, assistant, model, withheld, pause, movingList, motion, activeWait, limit] {
+                            motion->stop();
+                            if (!withheld || !pause || !model->fitHoldsProject() || !fitPresses->isEmpty() ||
+                                activeWait.elapsed() < limit - shownWatchdogLook || activeWait.elapsed() >= limit ||
+                                !QMetaObject::invokeMethod(pause, "open") || !pause->property("visible").toBool()) {
+                                problems << "Opening the dialog must interrupt the original Free step near its limit";
+                                return;
+                            }
+                            const auto held = snapshot(*model->assistantProject());
+                            const auto pressCount = pointerPresses->size();
+                            const auto answer = std::make_shared<DialogAnswer>(pause);
+                            // Hold well past the remainder. Use the pending watchdog look to place
+                            // dismissal, keeping the oracle on the actual Free press and fit result.
+                            auto* align = new QTimer(&window);
+                            align->setTimerType(Qt::PreciseTimer);
+                            align->setInterval(10);
+                            QElapsedTimer opened;
+                            opened.start();
+                            connect(align, &QTimer::timeout, &window,
+                                [&, assistant, model, withheld, pause, movingList, held, pressCount, answer, align, opened] {
+                                    if (opened.elapsed() < 2400) return;
+                                    const auto timers = assistant->findChildren<QTimer*>(QString(), Qt::FindDirectChildrenOnly);
+                                    const bool beforeLook = std::ranges::any_of(timers, [](const QTimer* timer) {
+                                        const int left = timer->remainingTime();
+                                        return timer->timerType() == Qt::PreciseTimer && timer->interval() == shownWatchdogLook &&
+                                               left > 0 && left <= 35;
+                                    });
+                                    if (!beforeLook && opened.elapsed() < 2400 + 2 * shownWatchdogLook) return;
+                                    align->stop();
+                                    stayedPaused = beforeLook && withheld && pause && pause->property("opened").toBool() &&
+                                        answer->unanswered() && model->fitHoldsProject() && fitPresses->isEmpty() &&
+                                        fileText(receipt + ".results").isEmpty() && pressCount == pointerPresses->size() &&
+                                        snapshot(*model->assistantProject()) == held;
+                                    movingList->setObjectName("acceptance.retiredListPlaceholder");
+                                    if (withheld) withheld->setObjectName("parameters.list");
+                                    if (pause) QMetaObject::invokeMethod(pause, "close");
+                                    fitPressesAtEdit = fitPresses->size();
+                                });
+                            align->start();
+                        });
+                });
+                return;
+            }
+            if (duringFit && !finalJob)
                 connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerMoved, &window,
                         [&, fitButton, openControl](const QPointF& point) {
                     if (!tried && sceneBox(*fitButton).contains(point)) openControl();
                 });
-            const auto exercise = [&, model, fit, openControl, waitingMessage] {
+            const auto exercise = [&, model, fit, openControl, waitingMessage, newFitReport, experiments, js] {
                 if (tried || !started || fit->running() != duringFit || (lastRefusal && !fit->stagedSequenceFinished()) ||
+                    (finalJob && fit->stagedSequenceOpen()) ||
                     (!duringFit && model->calculating()) || !model->fitHoldsProject() || fitPresses->isEmpty()) return;
                 auto* stop = namedItem(window.contentItem(), "assistant.stopVisibleAction");
                 if (!stop || !stop->isVisible()) return;
@@ -7627,15 +7939,60 @@ private slots:
                 if (!QRectF(window.contentItem()->boundingRect()).contains(hit)) return;
                 tried = true;
                 fitPressesAtEdit = fitPresses->size();
+                fitDeliveriesAtHold = nativeFitPresses.stamps.size();
                 const auto held = snapshot(*model->assistantProject());
+                const auto heldPattern = finalJob ? pattern(*model) : QVariantList{};
                 QSignalSpy notices(model, &edi_app::ProjectViewModel::refused);
                 QSignalSpy pageNotices(&session, &edi_app::Session::refused);
                 const QPointer<QQuickItem> field(item);
                 const auto popupName = opensDialog ? dialogName : QStringLiteral("refusal.dialog");
                 const QPointer<QObject> popup = window.findChild<QObject*>(popupName);
-                const bool noticeAlreadyPresent = waitingMessage();
+                const int noticesBeforeDialog = waitingMessage();
                 const auto answer = popup ? std::make_shared<DialogAnswer>(popup.data()) : nullptr;
-                if (lastRefusal) {
+                if (loading) {
+                    if (!experiments) {
+                        problems << "The production Experiments group disappeared";
+                        return;
+                    }
+                    auto fileControls = js->newQObject(experiments);
+                    auto* bank = model->currentExperiment();
+                    const QSignalSpy asked(model, &edi_app::ProjectViewModel::oneWayAsked);
+                    const QSignalSpy listing(model, &edi_app::ProjectViewModel::listingDatasetFolderChanged);
+                    const QSignalSpy counted(model, &edi_app::ProjectViewModel::filePatternsCounted);
+                    QJSValue reply;
+                    if (action == "load-instrument") {
+                        auto blocks = js->newArray(1);
+                        blocks.setProperty(0, model->currentExperimentIndex());
+                        reply = fileControls.property("openInstrumentFile").callWithInstance(
+                            fileControls, {js->newQObject(bank), blocks, intake});
+                    } else if (action == "load-folder") {
+                        model->listDatasetFolder(bank, QUrl::fromLocalFile(intake), true);
+                    } else if (action == "load-nexus") {
+                        reply = fileControls.property("loadDataFile").callWithInstance(
+                            fileControls, {js->newQObject(bank), js->toScriptValue(QUrl::fromLocalFile(intake)), true});
+                    } else if (oldAnswer) {
+                        model->answerOneWay(outstandingQuestion, true);
+                    } else {
+                        if (action == "load-empty-bank") {
+                            const auto banks = model->experimentModels();
+                            const auto empty = std::ranges::find_if(banks, [](const auto* candidate) {
+                                return candidate->name() == "unmeasured";
+                            });
+                            if (empty == banks.end()) {
+                                problems << "The empty bank was not opened with the measured experiment";
+                                return;
+                            }
+                            bank = *empty;
+                        }
+                        reply = fileControls.property("confirmDataReplacement").callWithInstance(
+                            fileControls, {js->newQObject(bank), action == "load-add-datasets", chooser.property("open")});
+                    }
+                    if (reply.isError()) problems << reply.toString();
+                    if (!asked.isEmpty() || !listing.isEmpty() || !counted.isEmpty() ||
+                        (action == "load-nexus" && !fileControls.property("countedFile").isNull()) ||
+                        chooser.property("calls").toInt() != 0)
+                        problems << "The action opened a chooser or question, listed a folder, or submitted a file count before refusing";
+                } else if (lastRefusal) {
                     model->analysis()->constraints()->append();
                 } else if (opensDialog && control.isEmpty()) {
                     // Present the production dialog only. Its accept path would launch a separate operation.
@@ -7663,6 +8020,17 @@ private slots:
                     return model->fitHoldsProject() && fitPresses->size() == fitPressesAtEdit &&
                            fileText(receipt + ".results").isEmpty();
                 };
+                const auto earlyPublication = std::make_shared<bool>(false);
+                if (finalJob) {
+                    const auto observe = [&, model, held, heldPattern, popup, earlyPublication, newFitReport] {
+                        if (popup && popup->property("visible").toBool() &&
+                            (snapshot(*model->assistantProject()) != held || pattern(*model) != heldPattern || newFitReport()))
+                            *earlyPublication = true;
+                    };
+                    connect(model, &edi_app::ProjectViewModel::edited, popup, observe);
+                    connect(model, &edi_app::ProjectViewModel::recalculated, popup, observe);
+                    connect(model->currentExperiment()->pattern(), &QAbstractItemModel::dataChanged, popup, observe);
+                }
                 if (draft) {
                     const auto draftHeld = [field] {
                         return field && field->hasActiveFocus() && field->property("assistantManualDraft").toBool() &&
@@ -7693,17 +8061,47 @@ private slots:
                     return;
                 }
                 const auto clicksBeforePause = pointerPresses->size();
+                if (successive) {
+                    const QPointer<QObject> next = window.findChild<QObject*>("preferences");
+                    if (!next) {
+                        problems << "The second dialog must be the production Preferences";
+                        return;
+                    }
+                    const auto nextAnswer = std::make_shared<DialogAnswer>(next);
+                    QTimer::singleShot(pauseMs / 2, Qt::PreciseTimer, &window,
+                        [&, popup, answer, model, pending, held, clicksBeforePause, waitingMessage, noticesBeforeDialog, next, nextAnswer] {
+                            const bool firstHeld = popup && popup->property("opened").toBool() && answer->unanswered() &&
+                                                   pending() && waitingMessage() == noticesBeforeDialog + 1;
+                            if (!next || !QMetaObject::invokeMethod(next, "open") || !next->property("visible").toBool()) {
+                                problems << "Open the second dialog before dismissing the first";
+                                return;
+                            }
+                            QMetaObject::invokeMethod(popup, "close");
+                            QTimer::singleShot(pauseMs / 2, Qt::PreciseTimer, &window,
+                                [&, next, nextAnswer, model, pending, held, clicksBeforePause, waitingMessage, noticesBeforeDialog, firstHeld] {
+                                    stayedPaused = firstHeld && next && next->property("opened").toBool() && nextAnswer->unanswered() &&
+                                                   pending() && pointerPresses->size() == clicksBeforePause &&
+                                                   snapshot(*model->assistantProject()) == held;
+                                    saidHowToContinue = stayedPaused && waitingMessage() == noticesBeforeDialog + 2;
+                                    if (next) QMetaObject::invokeMethod(next, "close");
+                                });
+                        });
+                    return;
+                }
                 QTimer::singleShot(pauseMs ? pauseMs : 1500, Qt::PreciseTimer, &window,
-                                   [&, popup, answer, model, pending, held, clicksBeforePause, waitingMessage, noticeAlreadyPresent] {
+                                   [&, popup, answer, model, pending, held, heldPattern, clicksBeforePause,
+                                    waitingMessage, noticesBeforeDialog, earlyPublication, newFitReport] {
                     stayedPaused = popup && popup->property("visible").toBool() && popup->property("opened").toBool() &&
                                    answer->unanswered() && pending() &&
                                    pointerPresses->size() == clicksBeforePause &&
                                    (!lastRefusal || model->fit()->stagedSequenceFinished()) &&
-                                   (!pauseMs || snapshot(*model->assistantProject()) == held);
-                    saidHowToContinue = stayedPaused && !noticeAlreadyPresent && waitingMessage();
+                                   (!pauseMs || snapshot(*model->assistantProject()) == held) &&
+                                   (!finalJob || (!*earlyPublication && !newFitReport() && !heldPattern.empty() &&
+                                                  pattern(*model) == heldPattern));
+                    saidHowToContinue = stayedPaused && waitingMessage() == noticesBeforeDialog + 1;
                     if (stops) {
                         session.assistant()->cancel();  // the same action as the status bar's Stop
-                    } else if (action == "modal-close-project") {
+                    } else if (action == "modal-close-project" || action == "final-close") {
                         session.closeProject();
                         closed = !session.hasProject();
                     } else if (action == "modal-close-window") {
@@ -7722,9 +8120,16 @@ private slots:
             };
             connect(fit, &edi_app::FitViewModel::runningChanged, &window, [&, fit, exercise] {
                 if (fit->running()) started = true;
-                if (!pauseMs || draft || lastRefusal) QTimer::singleShot(0, &window, exercise);
+                // finish_sequence has already submitted its job before runningChanged, and its result is
+                // delivered back to this thread. Open the dialog before that delivery can run.
+                if (finalJob && fit->running() && !fit->stagedSequenceOpen()) exercise();
+                else if (!pauseMs || draft || lastRefusal) QTimer::singleShot(0, &window, exercise);
             });
-            if (pauseMs && !draft && !lastRefusal) {
+            if (fitPressHeld) {
+                connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerPressed, &window, [&, exercise] {
+                    if (onFitButton && nativeFitPresses.stamps.size() > static_cast<std::size_t>(fitPresses->size())) exercise();
+                });
+            } else if (pauseMs && !draft && !lastRefusal && !finalJob) {
                 // Pause after the next Fit control has a pending step, before its press can be delivered.
                 connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerMoved, &window,
                         [&, fitButton, exercise](const QPointF& point) {
@@ -7736,11 +8141,38 @@ private slots:
                 });
             }
         };
-        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
-            if (closes) return;
+        const ToolRunHook settled = [&](QQuickWindow& window, edi_app::Session& session) {
+            if (closes) {
+                if (finalJob) {
+                    if (auto* dialog = window.findChild<QObject*>(dialogName)) QMetaObject::invokeMethod(dialog, "close");
+                    QTest::qWait(shownObservationMargin);
+                    QVERIFY2(!session.hasProject() && fileText(receipt + ".results").isEmpty(),
+                             "Releasing the dialog after project close must not deliver the retired result");
+                }
+                return;
+            }
             auto* model = session.project();
             QTRY_VERIFY_WITH_TIMEOUT(!model->fitHoldsProject() && !model->calculating(), 30000);
             after = snapshot(*model->assistantProject());
+            if (finalJob && stops) QCOMPARE(pattern(*model), patternBefore);
+            if (action == "final-resume") {
+                QVERIFY2(model->canUndo(), "The deferred final result contributes one adoption to history");
+                model->undo();
+                QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+                QCOMPARE(snapshot(*model->assistantProject()), before);
+                QVERIFY2(!model->canUndo(), "One Undo takes back the one deferred adoption");
+            }
+            if (oldAnswer) {
+                const QSignalSpy asked(model, &edi_app::ProjectViewModel::oneWayAsked);
+                model->askReplacing(model->currentExperiment(), chooser.property("open"));
+                QCOMPARE(asked.size(), 1);
+                const int newQuestion = asked.front().at(0).toInt();
+                QVERIFY2(newQuestion != outstandingQuestion && chooser.property("calls").toInt() == 0,
+                         "The old answer is discarded and a fresh replacement must ask again");
+                auto* question = window.findChild<QObject*>(asked.front().at(1).toString());
+                if (question) QMetaObject::invokeMethod(question, "reject");
+                else model->answerOneWay(newQuestion, false);
+            }
         };
         QList<QJsonObject> answers;
         const auto quitOnClose = QGuiApplication::quitOnLastWindowClosed();
@@ -7751,6 +8183,14 @@ private slots:
         if (QTest::currentTestFailed()) return;
         QVERIFY2(tried, "Deliver the named ordinary input in the specified fit phase");
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+#if defined(Q_OS_LINUX)
+        if (fileWatcher >= 0) {
+            char event[1024];
+            const auto reads = ::read(fileWatcher, event, sizeof(event));
+            const int error = errno;
+            QVERIFY2(reads == -1 && error == EAGAIN, "The refusal must precede any file open or directory listing");
+        }
+#endif
         if (closes) {
             QVERIFY2(stayedPaused && closed && fileText(receipt + ".results").isEmpty(),
                      "Closing while the dialog holds the fit must retire playback before it can answer or adopt");
@@ -7772,8 +8212,13 @@ private slots:
                 QVERIFY2(saidHowToContinue, "While the dialog is still open, the chat tells the user closing it resumes the fit");
             QVERIFY2(answers.front().value("status").toString() == "done" && answers.front().value("adopted").toBool(),
                      QJsonDocument(answers.front()).toJson(QJsonDocument::Compact).constData());
-            QVERIFY2((lastRefusal ? fitPresses->size() == fitPressesAtEdit : fitPresses->size() > fitPressesAtEdit) &&
+            QVERIFY2(((lastRefusal || finalJob) ? fitPresses->size() == fitPressesAtEdit : fitPresses->size() > fitPressesAtEdit) &&
                          after != before, "Playback continues to one adoption, with further Fit presses only if stages remain");
+            if (fitPressHeld) {
+                QCOMPARE(fitDeliveriesAtHold, static_cast<std::size_t>(fitPressesAtEdit + 1));
+                QCOMPARE(nativeFitPresses.stamps.size(), static_cast<std::size_t>(fitPresses->size() + 1));
+            }
+            if (budget) QVERIFY2(!budgetFreeClicks->isEmpty(), "The first Free step gets its real press after the held interval");
         }
     }
 
