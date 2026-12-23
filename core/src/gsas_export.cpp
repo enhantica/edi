@@ -200,6 +200,18 @@ std::vector<std::pair<Matrix, std::array<double, 3>>> operator_list(const json::
     return ops;
 }
 
+// GSAS-II snaps x, y near 1/3, 2/3 or 2/3, 1/3 onto them in the trigonal and hexagonal groups.
+void snap_to_thirds(const std::string& laue, std::array<double, 3>& x) {
+    if (laue[0] == '3' || laue[0] == '6') {
+        const double ix = std::nearbyint(x[0] * 3.), iy = std::nearbyint(x[1] * 3.);
+        const auto close = [](double a, double b) { return std::abs(a - b) <= 2.e-4 + 1.e-5 * std::abs(b); };
+        if (((ix == 1. && iy == 2.) || (ix == 2. && iy == 1.)) && close(ix / 3., x[0]) && close(iy / 3., x[1])) {
+            x[0] = ix / 3.;
+            x[1] = iy / 3.;
+        }
+    }
+}
+
 Site site_symmetry(const json::Value& data, std::array<double, 3> xyz, const json::Value& tables) {
     const auto& operators = data.at("SGOps").array("SGOps");
     const auto& centres = data.at("SGCen").array("SGCen");
@@ -221,15 +233,7 @@ Site site_symmetry(const json::Value& data, std::array<double, 3> xyz, const jso
     std::size_t used_centres = centres.size();
     if (gray && used_centres > 1) used_centres /= 2;
     std::array<double, 3> x{python_mod(xyz[0]), python_mod(xyz[1]), python_mod(xyz[2])};
-    if (laue[0] == '3' || laue[0] == '6') {
-        // GSAS-II snaps x, y near 1/3, 2/3 or 2/3, 1/3 onto them.
-        const double ix = std::nearbyint(x[0] * 3.), iy = std::nearbyint(x[1] * 3.);
-        const auto close = [](double a, double b) { return std::abs(a - b) <= 2.e-4 + 1.e-5 * std::abs(b); };
-        if (((ix == 1. && iy == 2.) || (ix == 2. && iy == 1.)) && close(ix / 3., x[0]) && close(iy / 3., x[1])) {
-            x[0] = ix / 3.;
-            x[1] = iy / 3.;
-        }
-    }
+    snap_to_thirds(laue, x);
     const auto& names = tables.at("operator_names");
     int duplicates = 0;
     for (std::size_t c = 0; c < used_centres; ++c) {
