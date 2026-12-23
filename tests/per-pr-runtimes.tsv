@@ -268,12 +268,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352421
+# inventory_python = 352423
 # inventory_cpp = 261
 # inventory_measured = 223639
-# inventory_unmeasured = 129043
+# inventory_unmeasured = 129045
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40404
+# inventory_pr_python = 40406
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -349351,6 +349351,8 @@ UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_paired_fixed_spectrum_keeps_its_values[0.35-2]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_paired_fixed_spectrum_keeps_its_values[0.35-3]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_paired_fixed_spectrum_keeps_its_values[0.35-4]
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_paired_irf_keeps_a_portable_name_or_takes_a_numbered_one[bank.irf-bank.irf]
+UNMEASURED:awaiting-candidate-run	tests/test_fullprof_calibration_interchange.py::test_paired_irf_keeps_a_portable_name_or_takes_a_numbered_one[my bank.irf-pattern_1.irf]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_paired_law_refuses_partial_file_ownership_of_an_active_doublet
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_paired_neutron_wavelength_refinement_stays_pcr_owned[False-1]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_paired_neutron_wavelength_refinement_stays_pcr_owned[False-2]
