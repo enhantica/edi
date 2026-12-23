@@ -653,10 +653,7 @@ void ScanViewModel::stop() {
     }
 }
 
-void ScanViewModel::readNext() {
-    if (reading_ || !started_ || (stop_ && stop_->load()) || shown_.empty()) {
-        return;
-    }
+std::vector<ScanViewModel::Unit> ScanViewModel::nextUnits() {
     std::vector<Unit> chosen_units;
     bool took_at_admission = false;
     while (chosen_units.size() < kBatch && !queue_.empty()) {
@@ -692,6 +689,14 @@ void ScanViewModel::readNext() {
             }
         }
     }
+    return chosen_units;
+}
+
+void ScanViewModel::readNext() {
+    if (reading_ || !started_ || (stop_ && stop_->load()) || shown_.empty()) {
+        return;
+    }
+    const std::vector<Unit> chosen_units = nextUnits();
     if (chosen_units.empty()) {
         return;
     }

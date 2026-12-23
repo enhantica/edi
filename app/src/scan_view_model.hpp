@@ -295,6 +295,8 @@ class ScanViewModel : public QObject {
         bool value_only = false;
         bool with_value = false;  // its scan value is read too: the rows are placed by value and it has none yet
     };
+    // The next batch: up to kBatch patterns the views ask for or, with none left, as many files' scan values.
+    std::vector<Unit> nextUnits();
     void deliver(const std::vector<Unit>& units, std::vector<Read>& done);
     // What is read next: the views' requests, or before any the even sample; then, for an extract rule, the other
     // datasets' values alone.
