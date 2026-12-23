@@ -149,6 +149,60 @@ QByteArray fileHash(int fd,quint64 expected) {
 QString identityToken(const Identity& id) {
     return QString::number(static_cast<qulonglong>(id.value.st_dev))+u':'+QString::number(static_cast<qulonglong>(id.value.st_ino));
 }
+// Opens the report that is already in the folder; false when there is none.
+bool openPriorReport(int folder,Fd& oldFile,std::optional<Identity>& oldId) {
+    struct stat existing{};
+    if(!::fstatat(folder,"work-report.json",&existing,AT_SYMLINK_NOFOLLOW)) {
+        oldFile=Fd(::openat(folder,"work-report.json",O_RDONLY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC));privateFile(oldFile.n);oldId.emplace(oldFile.n);return true;
+    } else if(errno!=ENOENT)throw std::runtime_error("Work report destination unavailable");
+    return false;
+}
+// Writes the report into the new file, then reads it back from the disk.
+void writeCandidate(int candidate,const QByteArray& bytes,const QByteArray& digest) {
+    if(work_report_test_fault(WorkReportFaultPoint::StageWrite))throw std::runtime_error("Work report test write fault");
+    std::size_t off=0;
+    while(off<static_cast<std::size_t>(bytes.size())) {
+        auto n=::write(candidate,bytes.constData()+off,static_cast<std::size_t>(bytes.size())-off);
+        if(n<0){if(errno==EINTR)continue;throw std::runtime_error("Work report write");}
+        if(!n){throw std::runtime_error("Work report short write");}off+=static_cast<std::size_t>(n);
+    }
+    if(::fsync(candidate) || fileHash(candidate,static_cast<quint64>(bytes.size()))!=digest)throw std::runtime_error("Work report candidate verification");
+}
+// The new file and the earlier report must still be the ones that were opened.
+void checkStagedFiles(int stageParent,const QByteArray& candidateName,const Identity& candidateId,
+        int folder,const std::optional<Identity>& oldId) {
+    auto named=below(stageParent,QString::fromLatin1(candidateName));
+    if(!candidateId.object(named.n))throw std::runtime_error("Work report candidate changed");
+    if(oldId){auto prior=below(folder,"work-report.json");if(!oldId->unchanged(prior.n))throw std::runtime_error("Work report prior changed");}
+}
+// True when a refused publication left both files as they were before it.
+bool beforePublicationStands(int stageParent,const QByteArray& candidateName,const Identity& candidateId,
+        int folder,const std::optional<Identity>& oldId) {
+    // Preserve uncertainty if the platform cannot prove the namespace
+    // is still exactly the precommit state after a failed syscall.
+    bool original=false;
+    try {auto staged=below(stageParent,QString::fromLatin1(candidateName));original=candidateId.object(staged.n);
+        if(oldId){auto previous=below(folder,"work-report.json");original=original && oldId->unchanged(previous.n);}
+        else {struct stat absent{};original=original && ::fstatat(folder,"work-report.json",&absent,AT_SYMLINK_NOFOLLOW)<0 && errno==ENOENT;}
+    }catch(...){original=false;}
+    return original;
+}
+// After the exchange the earlier report has the name of the new file; it is removed there.
+void removeOldReport(int stageParent,const QByteArray& candidateName,const std::optional<Identity>& oldId) {
+    if(oldId){auto prior=below(stageParent,QString::fromLatin1(candidateName));if(!oldId->object(prior.n))throw std::runtime_error("Work report old exchange unverified");}
+    if(work_report_test_fault(WorkReportFaultPoint::OldCandidateCleanup))throw std::runtime_error("Work report test cleanup fault");
+    if(oldId && ::unlinkat(stageParent,candidateName.constData(),0))throw std::runtime_error("Work report old cleanup refused");
+}
+// Removes the new file and the lock of an attempt that published nothing; false when either is in doubt.
+bool removeStagedFiles(int lockFolder,const QByteArray& lockName,const std::optional<Identity>& lockId,
+        int stageParent,const QByteArray& candidateName,bool created,const std::optional<Identity>& candidateId) {
+    try {
+        if(created){auto named=below(stageParent,QString::fromLatin1(candidateName));if(!candidateId || !candidateId->object(named.n) || ::unlinkat(stageParent,candidateName.constData(),0))throw std::runtime_error("Unverified candidate");}
+        auto same=below(lockFolder,QString::fromLatin1(lockName),true);
+        if(!lockId || !lockId->object(same.n) || ::unlinkat(lockFolder,lockName.constData(),AT_REMOVEDIR))throw std::runtime_error("Unverified lock");
+    }catch(...){return false;}
+    return true;
+}
 FileResult publishFile(const QString& projectRoot,const QByteArray& bytes,const QByteArray& digest,const QString& serializationRoot={},const ReportMirror* expected=nullptr) {
     FileResult result;
     bool locked=false,created=false,changed=false,indeterminate=false,verified=false,oldPresent=false;
@@ -175,23 +229,11 @@ FileResult publishFile(const QString& projectRoot,const QByteArray& bytes,const 
         locked=true;lock=Fd(::openat(lockFolder.n,lockName.constData(),O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC));checkDirectory(lock.n);lockId.emplace(lock.n);
         stageParent=serializationRoot.isEmpty()?lock.n:folder.n;
         candidate=Fd(::openat(stageParent,candidateName.constData(),O_RDWR|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600));created=true;candidateId.emplace(candidate.n);
-        struct stat existing{};
-        if(!::fstatat(folder.n,"work-report.json",&existing,AT_SYMLINK_NOFOLLOW)) {
-            oldFile=Fd(::openat(folder.n,"work-report.json",O_RDONLY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC));privateFile(oldFile.n);oldId.emplace(oldFile.n);oldPresent=true;
-        } else if(errno!=ENOENT)throw std::runtime_error("Work report destination unavailable");
-        if(work_report_test_fault(WorkReportFaultPoint::StageWrite))throw std::runtime_error("Work report test write fault");
-        std::size_t off=0;
-        while(off<static_cast<std::size_t>(bytes.size())) {
-            auto n=::write(candidate.n,bytes.constData()+off,static_cast<std::size_t>(bytes.size())-off);
-            if(n<0){if(errno==EINTR)continue;throw std::runtime_error("Work report write");}
-            if(!n){throw std::runtime_error("Work report short write");}off+=static_cast<std::size_t>(n);
-        }
-        if(::fsync(candidate.n) || fileHash(candidate.n,static_cast<quint64>(bytes.size()))!=digest)throw std::runtime_error("Work report candidate verification");
+        oldPresent=openPriorReport(folder.n,oldFile,oldId);
+        writeCandidate(candidate.n,bytes,digest);
         auto current=below(lockFolder.n,QString::fromLatin1(lockName),true);
         if(!folderId->object(folder.n) || !lockFolderId->object(lockFolder.n) || !lockId->object(current.n))throw std::runtime_error("Work report lock changed");
-        auto named=below(stageParent,QString::fromLatin1(candidateName));
-        if(!candidateId->object(named.n))throw std::runtime_error("Work report candidate changed");
-        if(oldPresent){auto prior=below(folder.n,"work-report.json");if(!oldId->unchanged(prior.n))throw std::runtime_error("Work report prior changed");}
+        checkStagedFiles(stageParent,candidateName,*candidateId,folder.n,oldId);
         const auto currentNamespace=[&] {
             if(expected && (!expected->current || !expected->current->load(std::memory_order_acquire)))throw std::runtime_error("The original report mirror binding retired");
             auto currentRoot=directory(projectRoot);auto currentFolder=below(currentRoot.n,"reports",true);
@@ -205,22 +247,14 @@ FileResult publishFile(const QString& projectRoot,const QByteArray& bytes,const 
         currentNamespace();
         if(work_report_test_fault(WorkReportFaultPoint::BeforeAtomicPublish))throw std::runtime_error("Work report test publish fault");
         if(atomic_publish(stageParent,candidateName.constData(),folder.n,"work-report.json",oldPresent)) {
-            // Preserve uncertainty if the platform cannot prove the namespace
-            // is still exactly the precommit state after a failed syscall.
-            bool original=false;
-            try {auto staged=below(stageParent,QString::fromLatin1(candidateName));original=candidateId->object(staged.n);
-                if(oldPresent){auto previous=below(folder.n,"work-report.json");original=original && oldId->unchanged(previous.n);}
-                else {struct stat absent{};original=original && ::fstatat(folder.n,"work-report.json",&absent,AT_SYMLINK_NOFOLLOW)<0 && errno==ENOENT;}
-            }catch(...){original=false;}
-            indeterminate=!original;throw std::runtime_error("Work report atomic publication refused");
+            indeterminate=!beforePublicationStands(stageParent,candidateName,*candidateId,folder.n,oldId);
+            throw std::runtime_error("Work report atomic publication refused");
         }
         changed=true; // Namespace changed before any readback/callback can fail.
         if(work_report_test_fault(WorkReportFaultPoint::AfterAtomicPublishReadback))throw std::runtime_error("Work report test readback fault");
         auto installed=below(folder.n,"work-report.json");
         if(!candidateId->object(installed.n) || fileHash(installed.n,static_cast<quint64>(bytes.size()))!=digest)throw std::runtime_error("Work report installed changed");
-        if(oldPresent){auto prior=below(stageParent,QString::fromLatin1(candidateName));if(!oldId->object(prior.n))throw std::runtime_error("Work report old exchange unverified");}
-        if(work_report_test_fault(WorkReportFaultPoint::OldCandidateCleanup))throw std::runtime_error("Work report test cleanup fault");
-        if(oldPresent && ::unlinkat(stageParent,candidateName.constData(),0))throw std::runtime_error("Work report old cleanup refused");
+        removeOldReport(stageParent,candidateName,oldId);
         auto sameLock=below(lockFolder.n,QString::fromLatin1(lockName),true);
         if(!lockId->object(sameLock.n) || ::unlinkat(lockFolder.n,lockName.constData(),AT_REMOVEDIR))throw std::runtime_error("Work report lock cleanup refused");
         currentNamespace();
@@ -231,11 +265,7 @@ FileResult publishFile(const QString& projectRoot,const QByteArray& bytes,const 
         if(indeterminate){result.disposition="publication_indeterminate";result.recovery=true;}
         else if(changed){result.disposition="committed_unverified";result.recovery=true;}
         else if(locked) {
-            try {
-                if(created){auto named=below(stageParent,QString::fromLatin1(candidateName));if(!candidateId || !candidateId->object(named.n) || ::unlinkat(stageParent,candidateName.constData(),0))throw std::runtime_error("Unverified candidate");}
-                auto same=below(lockFolder.n,QString::fromLatin1(lockName),true);
-                if(!lockId || !lockId->object(same.n) || ::unlinkat(lockFolder.n,lockName.constData(),AT_REMOVEDIR))throw std::runtime_error("Unverified lock");
-            }catch(...){result.recovery=true;}
+            if(!removeStagedFiles(lockFolder.n,lockName,lockId,stageParent,candidateName,created,candidateId))result.recovery=true;
         }
     }
     Q_UNUSED(verified);return result;
@@ -427,27 +457,197 @@ bool AssistantWorkReports::artifactCurrent(const Object& artifact,QStringView st
 #endif
 }
 
+#if defined(Q_OS_UNIX) && !defined(__EMSCRIPTEN__)
+namespace {
+ReportMirror openMirror(const QString& projectRoot,const std::shared_ptr<std::atomic<bool>>& current) {
+    ReportMirror mirror;mirror.root=projectRoot;mirror.current=current;
+    if(!projectRoot.isEmpty())try {
+        auto fd=std::make_shared<assistant_files::Fd>(assistant_files::directory(projectRoot));checkDirectory(fd->n,0);
+        mirror.identity=identityToken(assistant_files::Identity(fd->n));mirror.lease=std::move(fd);
+    }catch(...) {} // An unavailable mirror cannot veto the stable primary.
+    return mirror;
+}
+Object noWorkCoverage(const AssistantWorkReportCoverage& counts,bool unknown,quint64 missed) {
+    auto zero=work_report_receipt_coverage("no_work");
+    if(!counts.known)throw std::length_error("Unknown ownership is not no work");
+    zero["retained_rows"]=observed("0");zero["included_rows"]=observed("0");zero["omitted_rows"]=observed("0");
+    zero["excluded_rows"]=observed(decimal(counts.excluded));zero["omitted_automatic_captures"]=observed(decimal(missed));
+    zero["extent_unknown"]=unknown;return zero;
+}
+// The receipt repeats the row counts that the report itself states.
+void fillCoverage(Object& coverage,const Object& full,bool unknown,quint64 missed) {
+    QString coverageReason="none";
+    const auto gaps=full.value("gaps").toArray();
+    if(!gaps.isEmpty()) {
+        const auto reason=gaps.first().toObject().value("reason").toString();
+        coverageReason=(reason=="capacity" || reason=="unbound_owner" || reason=="busy" || reason=="settlement_unknown")?reason:QStringLiteral("not_observed");
+    }
+    coverage=work_report_receipt_coverage(coverageReason);
+    coverage["retained_rows"]=observed(full.value("retained_rows"));coverage["included_rows"]=observed(full.value("included_rows"));
+    coverage["excluded_rows"]=observed(full.value("excluded_unbound_rows"));coverage["omitted_rows"]=observed(full.value("known_omitted_rows"));
+    coverage["omitted_automatic_captures"]=unknown?missing("capacity"):observed(decimal(missed));
+    coverage["extent_unknown"]=full.value("missing_extent_unknown").toBool() || unknown;
+}
+// Writes the outcome of the app-local report into the final receipt.
+void recordPublication(Object& terminal,const FileResult& result,const WriterCompletion& completion) {
+    terminal["disposition"]=QLatin1StringView(result.disposition);terminal["recovery_required"]=result.recovery;
+    if(!result.artifact.isEmpty()) {
+        terminal["artifact"]=observed(result.artifact);
+        if(!terminal.value("complete_evidence").toBool())terminal["disposition"]="saved_incomplete";
+    }else {
+        terminal["artifact"]=missing(completion.outcome.load(std::memory_order_acquire)>=3?"not_observed":"not_present");
+        terminal["error_code"]=observed(QLatin1StringView(result.disposition));
+        auto covered=terminal.value("coverage").toObject();covered["reason"]="storage";terminal["coverage"]=covered;
+    }
+}
+// Copies the report into the project folder; the answer names the outcome of the copy.
+Object copyToProject(const ReportMirror& mirror,const QString& serializationRoot,const QString& rootIdentity,
+        const FileResult& result,const QByteArray& encoded,const QByteArray& hash) {
+    Object copyMirror{{"binding",observed(rootIdentity)},{"disposition","not_present"},{"artifact",missing("not_present")}};
+    if(!mirror.root.isEmpty()) {
+        if(result.artifact.isEmpty())copyMirror["disposition"]="primary_unverified";
+        else if(!mirror.lease)copyMirror["disposition"]="destination_unavailable";
+        else {
+            const std::lock_guard writing(project_folder_mutex()); // Not while a save reads or replaces the folder.
+            const auto copied=publishFile(mirror.root,encoded,hash,serializationRoot,&mirror);
+            copyMirror["disposition"]=QLatin1StringView(copied.disposition);copyMirror["recovery_required"]=copied.recovery;
+            if(!copied.artifact.isEmpty())copyMirror["artifact"]=observed(copied.artifact);
+        }
+    }
+    return copyMirror;
+}
+} // namespace
+struct AssistantWorkReports::FinishCapture {
+    std::shared_ptr<Control> state;
+    std::shared_ptr<WriterCompletion> completion;
+    Object terminal;
+    QByteArray encoded;
+    QString scope;
+    QPointer<AssistantViewModel> receiver;
+    bool fallbackOnly{};
+};
+// Runs on the application thread after the writer has ended.
+void AssistantWorkReports::deliverCapture(const std::shared_ptr<FinishCapture>& output) {
+    const auto& doneState=output->state;const auto& doneCompletion=output->completion;
+    auto& doneTerminal=output->terminal;const auto& doneScope=output->scope;const auto& doneReceiver=output->receiver;
+    bool doneFallbackOnly=output->fallbackOnly;
+    if(!doneCompletion->beginDelivery())return; // A late old callback cannot settle another writer.
+    doneCompletion->consumed.store(true,std::memory_order_release);
+    const auto finished=qScopeGuard([doneCompletion]{doneCompletion->delivery.store(WriterCompletion::Settled,std::memory_order_release);});
+    // Settled means original callback execution, never receiver
+    // delivery/consumption acknowledgement after death/throw.
+    const auto fallbackIndex=doneCompletion->outcome.load(std::memory_order_acquire)+
+        (doneState->scope!=doneScope || doneState->closing?WriterCompletion::publicationCases:0);
+    const auto& fallback=doneCompletion->fallback[fallbackIndex];
+    QVariantMap terminalVariant;
+    if(!doneFallbackOnly)try {doneTerminal["scope_retired"]=doneState->scope!=doneScope || doneState->closing;
+            if(doneState->rootIdentity!=doneCompletion->rootIdentity) {auto retiredMirror=doneTerminal.value("project_mirror").toObject();retiredMirror["binding_retired"]=true;doneTerminal["project_mirror"]=retiredMirror;}terminalVariant=doneTerminal.toVariantMap();}
+        catch(...) {doneFallbackOnly=true;}
+    if(doneFallbackOnly){doneTerminal=fallback.first;terminalVariant=fallback.second;}
+    // An unavailable old scope is never presented on a successor.
+    // A normal original delivery still settles its actual waiter.
+    if(doneState->completion==doneCompletion) {
+        if(!output->encoded.isEmpty())doneState->lastDocument=std::move(output->encoded);
+        doneState->busy=false;doneState->activeRoot.clear();doneState->activeReceipt={};doneState->completion.reset();
+    }
+    if(doneReceiver) {
+        if(doneState->scope==doneScope && !doneState->closing) {
+
+            doneState->last=doneTerminal;doneState->lastVariant=terminalVariant;
+            try {emit doneReceiver->workReportReceiptChanged();}catch(...){}
+        }
+        if(doneReceiver && !doneState->closing)try {emit doneReceiver->workReportFinished(terminalVariant);}catch(...){}
+    }
+    doneTerminal={};
+}
+struct AssistantWorkReports::WorkCapture {
+    std::shared_ptr<WriterWorkerLease> lease;
+    std::shared_ptr<Control> state;
+    std::shared_ptr<WriterCompletion> completion;
+    Object document,receipt;
+    QString primaryRoot,serializationRoot,scope;
+    ReportMirror mirror;
+    QPointer<AssistantViewModel> receiver;
+};
+// Runs on the background thread: encodes and writes the report, then queues the delivery.
+void AssistantWorkReports::writeCapture(const std::shared_ptr<WorkCapture>& input) {
+    const auto& workState=input->state;const auto& workCompletion=input->completion;
+    auto& workDocument=input->document;const auto& workReceipt=input->receipt;const auto& workRoot=input->primaryRoot;
+    const auto& workScope=input->scope;const auto& workReceiver=input->receiver;
+    // Worker mutates only its local Qt owners and this original cell's
+    // fixed atomics. Never State/Project/QObject/owner-thread Qt data.
+    try {
+        auto terminal=workReceipt;QByteArray encoded;bool fallbackOnly=false;
+        try {
+            terminal["phase"]="terminal";
+            encoded=QJsonDocument(workDocument).toJson(QJsonDocument::Compact);
+            if(encoded.isEmpty())throw std::runtime_error("Report encoding failed");
+            const auto hash=QCryptographicHash::hash(encoded,QCryptographicHash::Sha256).toHex();
+            if(!QDir().mkpath(workRoot))throw std::runtime_error("The app-local report destination is unavailable");
+            const auto result=publishFile(workRoot,encoded,hash);
+            workCompletion->publication(result); // Primary outcome is latched before optional mirror work.
+            recordPublication(terminal,result,*workCompletion);
+            try {
+                const auto copyMirror=copyToProject(input->mirror,input->serializationRoot,workCompletion->rootIdentity,result,encoded,hash);
+                terminal["project_mirror"]=copyMirror;
+            }catch(...) {} // Optional mirror observation cannot discard the already assembled primary receipt.
+        }catch(...) {fallbackOnly=true;terminal={};} // Immutable fallback already owns every field/Variant.
+        workDocument={};
+        const auto output=std::make_shared<FinishCapture>(FinishCapture{workState,workCompletion,std::move(terminal),std::move(encoded),workScope,workReceiver,fallbackOnly});
+        auto deliver=[output] {deliverCapture(output);};
+        auto* app=QCoreApplication::instance();
+        if(!app || !QMetaObject::invokeMethod(app,std::move(deliver),Qt::QueuedConnection))workCompletion->unavailable();
+        else {auto expected=WriterCompletion::Pending;(void)workCompletion->delivery.compare_exchange_strong(expected,WriterCompletion::Queued,std::memory_order_acq_rel);}
+    }catch(...) {workCompletion->unavailable();} // No second enqueue/capture; original file outcome survives.
+}
+#endif
+
+// The conversation was replaced after the request.
+QVariantMap AssistantWorkReports::refuseReplacedScope(const std::shared_ptr<Control>& state,const QString& expectedScope,quint64 expectedRevision) {
+    if(newEvent().isEmpty())return work_report_serial_variant();
+    auto retired=receiptBase("wr/"+state->instance+u'/'+decimal(state->serial),expectedScope,expectedRevision,"superseded");
+    retired["scope_retired"]=true;retired["coverage"]=work_report_receipt_coverage("superseded");
+    return retired.toVariantMap(); // Do not present an old request on a replacement binding.
+}
+// The current turn has not settled yet.
+QVariantMap AssistantWorkReports::refuseUnsettled(const std::shared_ptr<Control>& state,bool automaticTrigger) {
+    // A zero byte budget is not a fence: no active/saved reuse is lawful
+    // until the native terminal facts are ready, even at one revision.
+    if(automaticTrigger)missedAutomaticCapture();
+    if(newEvent().isEmpty())return work_report_serial_variant();
+    auto limited=receiptBase("wr/"+state->instance+u'/'+decimal(state->serial),state->scope,state->revision,"report_capacity");
+    if(state->exhausted)limited["snapshot_revision"]=missing("capacity");
+    limited["error_code"]=observed("settlement_pending");
+    limited["coverage"]=work_report_receipt_coverage("settlement_unknown");
+    if(state->capturing)return limited.toVariantMap(); // No recursive presentation.
+    state->capturing=true;const auto leave=qScopeGuard([state]{state->capturing=false;});
+    return immediate(limited);
+}
+// A request that arrives while another capture is still on the stack.
+QVariantMap AssistantWorkReports::replyDuringCapture(const std::shared_ptr<Control>& state,bool automaticTrigger,QStringView storageRoot) {
+    if(!state->serialExhausted && !state->exhausted && state->busy &&
+       state->activeScope==state->scope && state->activeRevision==state->revision && QStringView(state->activeRoot)==storageRoot) {
+        auto shared=state->activeReceipt;shared["disposition"]="coalesced";
+        return shared.toVariantMap(); // No recursive signal; exact active identity only.
+    }
+    // Never reuse a prior scope/revision or the no-Control exception. The
+    // preowned reentry frame has a real ID and emits no recursive signal.
+    if(automaticTrigger)missedAutomaticCapture();
+    if(newEvent().isEmpty())return work_report_serial_variant();
+    auto limited=receiptBase("wr/"+state->instance+u'/'+decimal(state->serial),state->scope,state->revision,"report_capacity");
+    if(state->exhausted)limited["snapshot_revision"]=missing("capacity");
+    limited["error_code"]=observed("report_capacity");limited["coverage"]=work_report_receipt_coverage("capacity");
+    return limited.toVariantMap();
+}
+// The revision counter has reached its end.
+QVariantMap AssistantWorkReports::refuseExhausted(const std::shared_ptr<Control>& state) {
+    const auto event=newEvent();if(event.isEmpty()){return work_report_serial_variant();}
+    auto receipt=receiptBase("wr/"+state->instance+u'/'+decimal(state->serial),state->scope,state->revision,"report_capacity");
+    receipt["snapshot_revision"]=missing("capacity");receipt["error_code"]=observed("snapshot_revision_exhausted");
+    receipt["coverage"]=work_report_receipt_coverage("capacity");return immediate(receipt);
+}
 QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantWorkReportCoverage& counts,QStringView storageRoot,
         [[maybe_unused]] const std::function<AssistantWorkReportSnapshot(quint64)>& build,const QString& expectedScope,quint64 expectedRevision,bool projectionBlocked) {
-    // The original worker and owner-thread completion retain their own snapshots.
-    struct WorkCapture {
-        std::shared_ptr<WriterWorkerLease> lease;
-        std::shared_ptr<Control> state;
-        std::shared_ptr<WriterCompletion> completion;
-        Object document,receipt;
-        QString primaryRoot,serializationRoot,scope;
-        ReportMirror mirror;
-        QPointer<AssistantViewModel> receiver;
-    };
-    struct FinishCapture {
-        std::shared_ptr<Control> state;
-        std::shared_ptr<WriterCompletion> completion;
-        Object terminal;
-        QByteArray encoded;
-        QString scope;
-        QPointer<AssistantViewModel> receiver;
-        bool fallbackOnly{};
-    };
     const QPointer<AssistantViewModel> receiver(owner_);
     if(QThread::currentThread()!=receiver->thread())throw std::logic_error("Work report capture requires its native owner thread");
     enableManualCollection();
@@ -455,47 +655,19 @@ QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantW
     settleCompletion(state);
     if(!state){if(automaticTrigger)missedAutomaticCapture();return work_report_capacity_variant();}
     if(state->scope!=expectedScope) {
-        if(newEvent().isEmpty())return work_report_serial_variant();
-        auto retired=receiptBase("wr/"+state->instance+u'/'+decimal(state->serial),expectedScope,expectedRevision,"superseded");
-        retired["scope_retired"]=true;retired["coverage"]=work_report_receipt_coverage("superseded");
-        return retired.toVariantMap(); // Do not present an old request on a replacement binding.
+        return refuseReplacedScope(state,expectedScope,expectedRevision);
     }
     if(!projectionBlocked)bindStorageRoot(storageRoot);
     if(projectionBlocked) {
-        // A zero byte budget is not a fence: no active/saved reuse is lawful
-        // until the native terminal facts are ready, even at one revision.
-        if(automaticTrigger)missedAutomaticCapture();
-        if(newEvent().isEmpty())return work_report_serial_variant();
-        auto limited=receiptBase("wr/"+state->instance+u'/'+decimal(state->serial),state->scope,state->revision,"report_capacity");
-        if(state->exhausted)limited["snapshot_revision"]=missing("capacity");
-        limited["error_code"]=observed("settlement_pending");
-        limited["coverage"]=work_report_receipt_coverage("settlement_unknown");
-        if(state->capturing)return limited.toVariantMap(); // No recursive presentation.
-        state->capturing=true;const auto leave=qScopeGuard([state]{state->capturing=false;});
-        return immediate(limited);
+        return refuseUnsettled(state,automaticTrigger);
     }
     if(state->capturing) {
-        if(!state->serialExhausted && !state->exhausted && state->busy &&
-           state->activeScope==state->scope && state->activeRevision==state->revision && QStringView(state->activeRoot)==storageRoot) {
-            auto shared=state->activeReceipt;shared["disposition"]="coalesced";
-            return shared.toVariantMap(); // No recursive signal; exact active identity only.
-        }
-        // Never reuse a prior scope/revision or the no-Control exception. The
-        // preowned reentry frame has a real ID and emits no recursive signal.
-        if(automaticTrigger)missedAutomaticCapture();
-        if(newEvent().isEmpty())return work_report_serial_variant();
-        auto limited=receiptBase("wr/"+state->instance+u'/'+decimal(state->serial),state->scope,state->revision,"report_capacity");
-        if(state->exhausted)limited["snapshot_revision"]=missing("capacity");
-        limited["error_code"]=observed("report_capacity");limited["coverage"]=work_report_receipt_coverage("capacity");
-        return limited.toVariantMap();
+        return replyDuringCapture(state,automaticTrigger,storageRoot);
     }
     state->capturing=true;const auto leave=qScopeGuard([state]{state->capturing=false;});
     if(state->serialExhausted){return work_report_serial_variant();}
     if(state->exhausted) {
-        const auto event=newEvent();if(event.isEmpty()){return work_report_serial_variant();}
-        auto receipt=receiptBase("wr/"+state->instance+u'/'+decimal(state->serial),state->scope,state->revision,"report_capacity");
-        receipt["snapshot_revision"]=missing("capacity");receipt["error_code"]=observed("snapshot_revision_exhausted");
-        receipt["coverage"]=work_report_receipt_coverage("capacity");return immediate(receipt);
+        return refuseExhausted(state);
     }
     if(state->busy && state->activeScope==state->scope && state->activeRevision==state->revision && QStringView(state->activeRoot)==storageRoot) {
         auto r=state->activeReceipt;r["disposition"]="coalesced";return immediate(r);
@@ -530,11 +702,7 @@ QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantW
         const auto projectRoot=storageRoot.toString();
         const auto serializationRoot=edi_app::app_local_data_location()+"/assistant/work-reports";
         const auto primaryRoot=serializationRoot+"/"+state->instance;
-        ReportMirror mirror;mirror.root=projectRoot;mirror.current=state->mirrorCurrent;
-        if(!projectRoot.isEmpty())try {
-            auto fd=std::make_shared<assistant_files::Fd>(assistant_files::directory(projectRoot));checkDirectory(fd->n,0);
-            mirror.identity=identityToken(assistant_files::Identity(fd->n));mirror.lease=std::move(fd);
-        }catch(...) {} // An unavailable mirror cannot veto the stable primary.
+        auto mirror=openMirror(projectRoot,state->mirrorCurrent);
 
         const auto snapshot=build(static_cast<quint64>(QByteArray::maxSize()));
         if(snapshot.scope!=scope || snapshot.revision!=revision || state->scope!=scope || state->revision!=revision) {
@@ -542,28 +710,15 @@ QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantW
             return immediate(receipt);
         }
         if(snapshot.document.isEmpty()) {
-            receipt["disposition"]="no_work";auto zero=work_report_receipt_coverage("no_work");
-            if(!counts.known)throw std::length_error("Unknown ownership is not no work");
-            zero["retained_rows"]=observed("0");zero["included_rows"]=observed("0");zero["omitted_rows"]=observed("0");
-            zero["excluded_rows"]=observed(decimal(counts.excluded));zero["omitted_automatic_captures"]=observed(decimal(state->missed));
-            zero["extent_unknown"]=state->unknown;receipt["coverage"]=zero;return immediate(receipt);
+            receipt["disposition"]="no_work";const auto zero=noWorkCoverage(counts,state->unknown,state->missed);
+            receipt["coverage"]=zero;return immediate(receipt);
         }
         preparationCode="artifact_capacity";
         auto document=snapshot.document;
         document["artifact"]=Object{{"receipt_id",id},{"state","prepublication_snapshot"}};
         auto scopeData=document.value("scope_coverage").toObject();scopeData["trigger"]=automaticTrigger?"automatic":"manual";document["scope_coverage"]=scopeData;
         const auto full=document.value("coverage").toObject();
-        QString coverageReason="none";
-        const auto gaps=full.value("gaps").toArray();
-        if(!gaps.isEmpty()) {
-            const auto reason=gaps.first().toObject().value("reason").toString();
-            coverageReason=(reason=="capacity" || reason=="unbound_owner" || reason=="busy" || reason=="settlement_unknown")?reason:QStringLiteral("not_observed");
-        }
-        coverage=work_report_receipt_coverage(coverageReason);
-        coverage["retained_rows"]=observed(full.value("retained_rows"));coverage["included_rows"]=observed(full.value("included_rows"));
-        coverage["excluded_rows"]=observed(full.value("excluded_unbound_rows"));coverage["omitted_rows"]=observed(full.value("known_omitted_rows"));
-        coverage["omitted_automatic_captures"]=state->unknown?missing("capacity"):observed(decimal(state->missed));
-        coverage["extent_unknown"]=full.value("missing_extent_unknown").toBool() || state->unknown;
+        fillCoverage(coverage,full,state->unknown,state->missed);
         receipt["coverage"]=coverage;receipt["complete_evidence"]=full.value("complete_evidence").toBool();
         receipt["phase"]="accepted";receipt["disposition"]="accepted";
         completion=std::make_shared<WriterCompletion>(scope,state->rootIdentity,completionFallbacks(receipt));
@@ -572,86 +727,7 @@ QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantW
         const auto acceptedVariant=receipt.toVariantMap();acceptedReply=acceptedVariant;accepted=true;
         present(receipt,acceptedVariant);
         const auto input=std::make_shared<WorkCapture>(WorkCapture{workerLease,state,completion,std::move(document),receipt,primaryRoot,serializationRoot,scope,std::move(mirror),receiver});
-        auto work=[input]() mutable {
-            const auto& workState=input->state;const auto& workCompletion=input->completion;
-            auto& workDocument=input->document;const auto& workReceipt=input->receipt;const auto& workRoot=input->primaryRoot;
-            const auto& workScope=input->scope;const auto& workReceiver=input->receiver;
-            // Worker mutates only its local Qt owners and this original cell's
-            // fixed atomics. Never State/Project/QObject/owner-thread Qt data.
-            try {
-                auto terminal=workReceipt;QByteArray encoded;bool fallbackOnly=false;
-                try {
-                    terminal["phase"]="terminal";
-                    encoded=QJsonDocument(workDocument).toJson(QJsonDocument::Compact);
-                    if(encoded.isEmpty())throw std::runtime_error("Report encoding failed");
-                    const auto hash=QCryptographicHash::hash(encoded,QCryptographicHash::Sha256).toHex();
-                    if(!QDir().mkpath(workRoot))throw std::runtime_error("The app-local report destination is unavailable");
-                    const auto result=publishFile(workRoot,encoded,hash);
-                    workCompletion->publication(result); // Primary outcome is latched before optional mirror work.
-                    terminal["disposition"]=QLatin1StringView(result.disposition);terminal["recovery_required"]=result.recovery;
-                    if(!result.artifact.isEmpty()) {
-                        terminal["artifact"]=observed(result.artifact);
-                        if(!terminal.value("complete_evidence").toBool())terminal["disposition"]="saved_incomplete";
-                    }else {
-                        terminal["artifact"]=missing(workCompletion->outcome.load(std::memory_order_acquire)>=3?"not_observed":"not_present");
-                        terminal["error_code"]=observed(QLatin1StringView(result.disposition));
-                        auto covered=terminal.value("coverage").toObject();covered["reason"]="storage";terminal["coverage"]=covered;
-                    }
-                    try {
-                    Object copyMirror{{"binding",observed(workCompletion->rootIdentity)},{"disposition","not_present"},{"artifact",missing("not_present")}};
-                    if(!input->mirror.root.isEmpty()) {
-                        if(result.artifact.isEmpty())copyMirror["disposition"]="primary_unverified";
-                        else if(!input->mirror.lease)copyMirror["disposition"]="destination_unavailable";
-                        else {
-                            const std::lock_guard writing(project_folder_mutex()); // Not while a save reads or replaces the folder.
-                            const auto copied=publishFile(input->mirror.root,encoded,hash,input->serializationRoot,&input->mirror);
-                            copyMirror["disposition"]=QLatin1StringView(copied.disposition);copyMirror["recovery_required"]=copied.recovery;
-                            if(!copied.artifact.isEmpty())copyMirror["artifact"]=observed(copied.artifact);
-                        }
-                    }
-                    terminal["project_mirror"]=copyMirror;
-                    }catch(...) {} // Optional mirror observation cannot discard the already assembled primary receipt.
-                }catch(...) {fallbackOnly=true;terminal={};} // Immutable fallback already owns every field/Variant.
-                workDocument={};
-                const auto output=std::make_shared<FinishCapture>(FinishCapture{workState,workCompletion,std::move(terminal),std::move(encoded),workScope,workReceiver,fallbackOnly});
-                auto deliver=[output]() mutable {
-                    const auto& doneState=output->state;const auto& doneCompletion=output->completion;
-                    auto& doneTerminal=output->terminal;const auto& doneScope=output->scope;const auto& doneReceiver=output->receiver;
-                    bool doneFallbackOnly=output->fallbackOnly;
-                    if(!doneCompletion->beginDelivery())return; // A late old callback cannot settle another writer.
-                    doneCompletion->consumed.store(true,std::memory_order_release);
-                    const auto finished=qScopeGuard([doneCompletion]{doneCompletion->delivery.store(WriterCompletion::Settled,std::memory_order_release);});
-                    // Settled means original callback execution, never receiver
-                    // delivery/consumption acknowledgement after death/throw.
-                    const auto fallbackIndex=doneCompletion->outcome.load(std::memory_order_acquire)+
-                        (doneState->scope!=doneScope || doneState->closing?WriterCompletion::publicationCases:0);
-                    const auto& fallback=doneCompletion->fallback[fallbackIndex];
-                    QVariantMap terminalVariant;
-                    if(!doneFallbackOnly)try {doneTerminal["scope_retired"]=doneState->scope!=doneScope || doneState->closing;
-                            if(doneState->rootIdentity!=doneCompletion->rootIdentity) {auto retiredMirror=doneTerminal.value("project_mirror").toObject();retiredMirror["binding_retired"]=true;doneTerminal["project_mirror"]=retiredMirror;}terminalVariant=doneTerminal.toVariantMap();}
-                        catch(...) {doneFallbackOnly=true;}
-                    if(doneFallbackOnly){doneTerminal=fallback.first;terminalVariant=fallback.second;}
-                    // An unavailable old scope is never presented on a successor.
-                    // A normal original delivery still settles its actual waiter.
-                    if(doneState->completion==doneCompletion) {
-                        if(!output->encoded.isEmpty())doneState->lastDocument=std::move(output->encoded);
-                        doneState->busy=false;doneState->activeRoot.clear();doneState->activeReceipt={};doneState->completion.reset();
-                    }
-                    if(doneReceiver) {
-                        if(doneState->scope==doneScope && !doneState->closing) {
-
-                            doneState->last=doneTerminal;doneState->lastVariant=terminalVariant;
-                            try {emit doneReceiver->workReportReceiptChanged();}catch(...){}
-                        }
-                        if(doneReceiver && !doneState->closing)try {emit doneReceiver->workReportFinished(terminalVariant);}catch(...){}
-                    }
-                    doneTerminal={};
-                };
-                auto* app=QCoreApplication::instance();
-                if(!app || !QMetaObject::invokeMethod(app,std::move(deliver),Qt::QueuedConnection))workCompletion->unavailable();
-                else {auto expected=WriterCompletion::Pending;(void)workCompletion->delivery.compare_exchange_strong(expected,WriterCompletion::Queued,std::memory_order_acq_rel);}
-            }catch(...) {workCompletion->unavailable();} // No second enqueue/capture; original file outcome survives.
-        };
+        auto work=[input] {writeCapture(input);};
         run_in_background(std::move(work));return acceptedVariant;
     } catch(...) {
         if(accepted && completion) {
