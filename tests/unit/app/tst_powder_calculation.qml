@@ -23,6 +23,9 @@ TestCase {
 
     function initTestCase() {
         RunLog.dismissCrash();
+    }
+
+    function init() {
         AppState.reset();
         app = application.createObject(null, {
             width: 1400,
@@ -35,12 +38,11 @@ TestCase {
     function cleanup() {
         Session.closeProject();
         Probe.releaseScratchProjects();
-        app.width = 1400;
-    }
-
-    function cleanupTestCase() {
-        if (app)
+        if (app) {
+            app.close();
             app.destroy();
+            app = null;
+        }
     }
 
     function page(name) {
@@ -123,14 +125,14 @@ TestCase {
 
     function test_plain_fit_reports_a_nonphysical_total_width() {
         // d=2 at wavelength 1.54 gives 2θ≈45.3°; the next shell is above 56°.
-        // For U=-0.6, W=0.15, the first shell is calculable, but U tan²(28°)+W is negative.
+        // For U=-0.6, W=0.15, the observed tail at 56° has U tan²(28°)+W < 0.
+        // The native width-check gate separately supplies this endpoint to the finished-result checker.
         const badTail = widthWitness(-0.6);
         verify(!badTail.u.item.domainWarning.includes("Gaussian"),
                "Opening the bank has not yet judged any finished fit");
         waitForWidthFit(badTail.project);
-        verify(["success", "maxIterations", "noStep"].includes(badTail.project.fit.outcome),
-               "The first shell yields a finished fit even though the measured range has an invalid tail");
-        compare(badTail.u.item.value, -0.6, "The width check reads the finished fit's fixed U");
+        compare(badTail.project.fit.outcome, "failed", "The fitter refuses an invalid width in the measured tail");
+        compare(badTail.u.item.value, -0.6, "The width diagnosis reads the fixed U that caused the refusal");
         checkGaussianFinding(badTail);
         Session.closeProject();
 

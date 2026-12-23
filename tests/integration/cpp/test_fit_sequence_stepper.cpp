@@ -222,8 +222,8 @@ TEST_CASE("Cancelling a stepped fit sequence restores the project the way the si
 
 TEST_CASE("Plain and staged fits distinguish pure Gaussian from a fitted zero Lorentzian width") {
     // At 1990..2010 us this cubic P m -3 m phase has only its d=2 first shell.
-    // The bank's Gaussian variance is 25. For the cancellation control, gamma0=2
-    // and gamma1=-1 give H_L=2-d=0 exactly at every fitted reflection.
+    // The bank's Gaussian variance is 25. For cancellation, gamma0=4, gamma1=-4
+    // and gamma2=1 give H_L=(d-2)^2, exactly zero at the reflection and never negative.
     const std::string structure = R"EDI(data_phase
 _edi.schema_version 3
 _cell.length_a 2
@@ -260,6 +260,13 @@ _instrument.calib_d_to_tof_offset 0
 _instrument.calib_d_to_tof_linear 1000
 _instrument.calib_d_to_tof_quadratic 0
 _instrument.setup_twotheta_bank 90
+_background.type polynomial
+_background.origin 2000
+loop_
+_background.id
+_background.order
+_background.coef
+c0 0 0
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
@@ -270,15 +277,16 @@ phase 1
     for (int time = 1990; time <= 2010; ++time) data << time << " 0 1\n";
 
     const std::string gammaPath = "experiment.instrument_profile.broad_lorentz_gamma_0";
+    const std::string sigmaPath = "experiment.instrument_profile.broad_gauss_sigma_0";
     for (const std::string scenario : {"pure", "cancellation", "free-zero"}) {
         CAPTURE(scenario);
         const bool cancellation = scenario == "cancellation";
         const bool freeZero = scenario == "free-zero";
-        const std::string gamma0 = cancellation ? "2" : freeZero ? "0()" : "0";
+        const std::string gamma0 = cancellation ? "4" : freeZero ? "0()" : "0";
         auto input = edi::experiment_from_edi_text(
             experiment + "_instrument_profile.broad_lorentz_gamma_0 " + gamma0 +
-            "\n_instrument_profile.broad_lorentz_gamma_1 " + (cancellation ? "-1" : "0") +
-            "\n_instrument_profile.broad_lorentz_gamma_2 0\n" + data.str());
+            "\n_instrument_profile.broad_lorentz_gamma_1 " + (cancellation ? "-4" : "0") +
+            "\n_instrument_profile.broad_lorentz_gamma_2 " + (cancellation ? "1" : "0") + data.str());
         edi::Project project;
         project.structures.assign(
             {std::make_shared<edi::Structure>(edi::structure_from_edi_text(structure))});
@@ -306,13 +314,27 @@ phase 1
             }
         }
 
-        // Make an exact synthetic observation at the authored end state so an optimizer
-        // does not approximate the boundary from either side. The oracle above is analytic.
+        // The calculated intensities are solver inputs only. The exact zero oracle is
+        // the authored width formula. A fixed, explicitly declared background prevents
+        // the sequence from replacing it with an estimated background before fitting.
         measured.intensity_meas = bank.data->intensity_calc.values();
         bank.data = measured;
+        const auto find_parameter = [](auto& entries, const std::string& path) {
+            return std::find_if(entries.begin(), entries.end(), [&](const auto& entry) {
+                return entry.path == path && entry.parameter;
+            });
+        };
+        if (cancellation) {
+            auto parameters = edi::parameter_entries(project);
+            const auto gaussian = find_parameter(parameters, sigmaPath);
+            REQUIRE_MESSAGE(gaussian != parameters.end(), "The cancellation fit can vary its Gaussian variance");
+            gaussian->parameter->value = 36.0;
+        }
+        // Exercise profile admission for both zero-width cases. The pure Gaussian
+        // control also fits a Gaussian profile term, leaving all Lorentzian terms fixed.
+        const std::string& varied = freeZero ? gammaPath : sigmaPath;
         edi::FitSequenceOptions options;
-        options.subset = {"experiment.linked_structures[phase].scale"};
-        if (freeZero) options.subset.push_back(gammaPath);
+        options.subset = {varied};
         edi::FitSequenceRun run(project, options);
         run.begin();
         bool reached = false;
@@ -322,18 +344,17 @@ phase 1
             REQUIRE_MESSAGE(planned.has_value(),
                             "The staged run reaches a real fit at the authored profile");
             const auto ends = run.run_fit(project);
-            if (const auto trial = run.trial();
-                trial && (!freeZero || planned->free.contains(gammaPath))) {
+            if (const auto trial = run.trial(); trial && planned->free.contains(varied)) {
                 auto returned = *trial;
-                const auto parameters = edi::parameter_entries(returned);
-                const auto gamma = std::find_if(
-                    parameters.begin(), parameters.end(),
-                    [&](const auto& entry) { return entry.path == gammaPath && entry.parameter; });
+                auto parameters = edi::parameter_entries(returned);
+                const auto gamma = find_parameter(parameters, gammaPath);
                 REQUIRE_MESSAGE(gamma != parameters.end(),
                                 "The real staged result has the authored Lorentzian term");
-                CHECK_MESSAGE(gamma->parameter->value.get() == (cancellation ? 2.0 : 0.0),
+                CHECK_MESSAGE(gamma->parameter->value.get() == (cancellation ? 4.0 : 0.0),
                               "The staged result reaches the exact authored boundary, without a "
                               "negative overshoot");
+                CHECK_MESSAGE(gamma->parameter->free == freeZero,
+                              "Only the free-zero trial varies its Lorentzian term");
                 reached = true;
             }
             const auto diagnosed = [](const std::string& reason) {
@@ -351,6 +372,59 @@ phase 1
         CHECK_MESSAGE(
             marked == (scenario != "pure"),
             "ADR-0152 judges the stage at the same Gaussian and exact-zero boundary as plain Fit");
+    }
+
+    // The solver can refuse to return this endpoint. Exercise the checker used on
+    // finished plain results directly, with an authored candidate and a valid control.
+    const std::string cwl = R"EDI(data_bank
+_edi.schema_version 3
+_experiment_type.sample_form powder
+_experiment_type.radiation_probe neutron
+_experiment_type.scattering_type bragg
+_experiment_type.beam_mode "constant wavelength"
+_peak_profile.function cwl_tch_pseudo_voigt
+_peak_profile.cutoff_widths 5
+_instrument.setup_wavelength 1.54
+_instrument.calib_twotheta_offset 0
+_instrument_profile.broad_gauss_v 0
+_instrument_profile.broad_gauss_w 0.15
+_instrument_profile.broad_lorentz_x 0
+_instrument_profile.broad_lorentz_y 0
+loop_
+_linked_structure.structure_id
+_linked_structure.scale
+phase 0.7
+loop_
+_data.two_theta
+_data.intensity_meas
+_data.intensity_meas_su
+40 1 1
+44 9 1
+45 100 1
+45.3 130 1
+45.6 90 1
+46 5 1
+48 1 1
+52 1 1
+56 1 1
+)EDI";
+    for (const std::string u : {"-0.01", "-0.6"}) {
+        CAPTURE(u);
+        edi::Project endpoint;
+        endpoint.structures.assign(
+            {std::make_shared<edi::Structure>(edi::structure_from_edi_text(structure))});
+        endpoint.experiments.assign({std::make_shared<edi::BraggPdExperiment>(
+            edi::experiment_from_edi_text(cwl + "_instrument_profile.broad_gauss_u " + u + "\n"))});
+        const auto findings = edi::fit_width_check(endpoint);
+        // d=2 puts the first reflection near 45.3°. U tan²(28°)+0.15 is still
+        // positive for -0.01 and negative for -0.6 at the measured endpoint.
+        if (u == "-0.01") {
+            CHECK_MESSAGE(findings.empty(), "The finished-result checker accepts a negative U with a positive total width");
+        } else {
+            REQUIRE_MESSAGE(findings.size() == 1, "The finished-result checker reports the nonphysical measured tail once");
+            CHECK_MESSAGE(findings.front() == "width_gauss:experiment.instrument_profile.broad_gauss_u bank:bank phase:phase",
+                          "The candidate alone identifies its Gaussian U, bank and phase, leaving the positive W unmarked");
+        }
     }
 }
 

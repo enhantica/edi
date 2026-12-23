@@ -127,10 +127,13 @@ TestCase {
         verify(isotope.mapToItem(area, 0, 0).x > lithium.mapToItem(area, 0, 0).x
                && lithium.mapToItem(area, 0, 0).y > field.mapToItem(area, 0, 0).y,
                "The isotope table is to the right of the periodic table beneath the search");
-        const cells = Render.texts(isotope).filter(item => item.visible && item.text !== "")
-            .sort((left, right) => left.mapToItem(isotope, 0, 0).x - right.mapToItem(isotope, 0, 0).x);
-        verify(cells.length > 1 && /^[1-9][0-9]*$/.test(cells[0].text),
-               "The first visible column of the lithium-7 row is a positive row number");
+        const cells = Render.cells(isotope);
+        verify(cells.length > 1 && Ui.rendered(cells[0]) && Ui.rendered(cells[1]),
+               "The isotope table renders the row number and isotope in separate columns");
+        compare(String(cells[0].text), "3", "Lithium-7 occupies the third row after natural lithium and lithium-6");
+        compare(cells[1].text, "7Li", "The cell next to the row number names the requested isotope");
+        verify(cells[0].mapToItem(isotope, 0, 0).x < cells[1].mapToItem(isotope, 0, 0).x,
+               "The row number is to the left of the isotope");
         field.forceActiveFocus();
         keyClick(Qt.Key_Return);
         tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === "7Li",

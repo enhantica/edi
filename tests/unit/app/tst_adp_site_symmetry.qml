@@ -207,7 +207,7 @@ Item {
                       2000, "The wider beta column has room for all three significant digits");
             tryCompare(cell, "text", expected, 2000, "The wider field restores the complete three-digit token");
             compare(cell.font.pixelSize, fontSize, "The complete token uses the same fixed font size");
-            close(tensorText(cell), value, "Widening restores the independently authored beta value");
+            close(cell.item.value, value, "Narrowing and widening preserve the independently authored beta value");
             binding.when = false;
             tryCompare(cell, "width", naturalWidth, 2000, "The beta column returns to its normal layout");
             if (cell.width - cell.leftPadding - cell.rightPadding >= cell.fullMetrics.advanceWidth(expected))

@@ -12,6 +12,7 @@ TestCase {
     name: "EmptyProjectSidebar"
     when: windowShown
     property var app: null
+    property bool oldAssistantShown
     Component {
         id: application
         Main {}
@@ -25,6 +26,8 @@ TestCase {
         // Same exact offscreen prerequisite/diagnostics as the existing production actors.
         failOnWarning(Probe.softwareOffscreenWithoutGl() ? /\A(?!(?:QRhiGles2: Failed to create (?:temporary context|context)|window doesn\x27t exist\.)\z)[\s\S]*\z/ : /.*/);
         Session.closeProject();
+        oldAssistantShown = Preferences.assistantShown;
+        Preferences.assistantShown = false;
         app = application.createObject(null, {
             width: 1280,
             height: 800,
@@ -43,6 +46,7 @@ TestCase {
             app.destroy();
         }
         app = null;
+        Preferences.assistantShown = oldAssistantShown;
     }
 
     function unique(root, name) {

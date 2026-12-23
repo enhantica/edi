@@ -370,18 +370,16 @@ TestCase {
         mouseMove(appWindow.contentItem, screen.x, screen.y);
         tryVerify(() => SettingsProof.tooltipObjects(cell).some(tip => tip.visible && numericToken(tip.text) === expected),
                   2000, "Hover shows the full authored value even though its rounded token fits");
-        const openedOverlays = () => Ui.itemsWithProperty(Ui.windowRoot(appWindow), "owner")
-            .map(item => item.owner).filter(owner => owner && owner.opened);
-        const before = openedOverlays();
+        verify(!cell.popupOpen, "The measured value's menu starts closed");
         mouseClick(appWindow.contentItem, screen.x, screen.y);
-        let popup;
+        tryCompare(cell, "popupOpen", true, 2000, "The pointer click opens this measured cell's menu");
+        const popup = cell.contextMenu;
+        tryCompare(popup, "opened", true, 3000, "The measured value popup finishes opening");
+        const editorName = cell.objectName + ".popup.value";
         tryVerify(() => {
-            const tips = SettingsProof.tooltipObjects(cell);
-            popup = openedOverlays().find(owner => !before.includes(owner) && !tips.includes(owner) &&
-                owner.contentItem && Render.texts(owner.contentItem).some(item =>
-                    numericToken(item.text) === expected && Ui.rendered(item)));
-            return !!popup;
-        }, 2000, "A pointer click opens the real popup showing the full authored value");
+            const editor = findChild(popup.contentItem, editorName);
+            return editor && Ui.rendered(editor) && numericToken(editor.text) === expected;
+        }, 2000, "The rendered popup field shows the full authored value");
         popup.close();
         tryCompare(popup, "visible", false, 2000, "Dismiss the value popup before inspecting the next point");
     }
@@ -628,12 +626,16 @@ TestCase {
         compare(Session.project.modified, false, "final saving feedback: opening starts with no unsaved edits");
         Session.project.description = "independent  save witness";
         compare(Session.project.modified, true, "final saving feedback: an edit marks the project modified");
-        const target = Qt.resolvedUrl("../../../build/-acceptance/saved");
-        verify(Session.saveAs(target), "final saving feedback: Save as writes the project through core");
-        compare(Session.project.modified, false, "final saving feedback: successful Save clears modified state");
+        const target = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved");
+        verify(Session.saveAs(target), "final saving feedback: Save as requests the real project write");
+        tryVerify(() => (SettingsProof.fileObservation(target, "project.edi").text ?? "").includes("independent  save witness"),
+                  10000, "final saving feedback: Save as writes the first description to the private project");
+        tryCompare(Session.project, "modified", false, 3000, "final saving feedback: successful Save clears modified state");
         compare(Session.needsSaveAs, false, "final saving feedback: subsequent Save uses the chosen directory");
         Session.project.description = "independent  second save";
-        verify(Session.save(), "final saving feedback: later Save writes to the chosen directory");
+        verify(Session.save(), "final saving feedback: later Save requests another write in the chosen directory");
+        tryVerify(() => (SettingsProof.fileObservation(target, "project.edi").text ?? "").includes("independent  second save"),
+                  10000, "final saving feedback: the second description reaches disk before reopening");
         const before = [Session.project.name, Session.project.description, Session.project.currentStructure.cell.lengthA.value];
         Session.closeProject();
         verify(Session.openProject(target), "final saving feedback: the saved project reopens");

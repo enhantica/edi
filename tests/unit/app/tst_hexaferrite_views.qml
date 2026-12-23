@@ -69,7 +69,7 @@ TestCase {
         const patternName = /^report\.pattern\.\d+$/;
         const patterns = () => Render.descendants(top).filter(item => patternName.test(item.objectName));
         compare(patterns().length, 0, "Opening at the title leaves offscreen pattern charts unbuilt");
-        let heading, rangeSlot;
+        let heading, typeSlot;
         tryVerify(() => {
             heading = Render.texts(top).find(item => /\bhigh_angle\b/.test(item.text)
                 && /^\d+\.\d+\./.test(item.text));
@@ -77,17 +77,17 @@ TestCase {
         }, 15000, "The first bank has a Report heading the user can navigate to");
         top.contentY = heading.mapToItem(top.contentItem, 0, 0).y;
         tryVerify(() => {
-            rangeSlot = Render.descendants(heading.parent).find(item =>
-                /^report\.experiments\./.test(item.objectName) && item.modelData?.id === "data_range");
-            return !!rangeSlot;
-        }, 15000, "The first bank publishes its actual Data range table slot");
-        // Scrolling into the bank's heading need not build the tables further below its figure.
-        top.contentY = rangeSlot.mapToItem(top.contentItem, 0, 0).y;
+            typeSlot = Render.descendants(heading.parent).find(item =>
+                /^report\.experiments\./.test(item.objectName) && item.modelData?.id === "experiment_type");
+            return !!typeSlot;
+        }, 15000, "The first bank publishes the Experiment type table included in the default Report");
+        top.contentY = typeSlot.mapToItem(top.contentItem, 0, 0).y;
         tryVerify(() => {
-            const names = Render.texts(rangeSlot).filter(item => Ui.rendered(item))
-                .map(item => item.text.replace(/[\s,]/g, ""));
-            return names.includes("Points") && names.includes("9952");
-        }, 5000, "Scrolling to the first bank's Data range shows its authored Points row");
+            const names = Render.texts(typeSlot).filter(item => Ui.rendered(item))
+                .map(item => item.text.replace(/[\s\u2060]+/g, " ").trim().toLowerCase());
+            return names.includes("powder") && names.includes("neutron") &&
+                names.some(text => /^time[- ]of[- ]flight$/.test(text));
+        }, 5000, "The first bank's visible table describes its authored powder neutron TOF data");
         const records = top.model.experiments ?? [];
         verify(["low_angle", "ninety_degree", "sxrd"].some(name => !records.some(record =>
             record.id === name && tablesReady(record))),
@@ -110,6 +110,8 @@ TestCase {
                   "Reopening an unchanged Report reuses the already rendered pattern chart");
 
         const report = Session.project.report;
+        report.setIncluded("data", true);
+        verify(!report.hidden.includes("data"), "Opt into measured Data for the saved report's point counts");
         report.writesHtml = true;
         report.writesPdf = false;
         report.writesCif = false;
@@ -133,11 +135,16 @@ TestCase {
                 match[0].replace(/<[^>]+>/g, "").trim().endsWith(bank));
             verify(headingMatch, "The exported report has a real heading for bank " + bank);
             const section = html.slice(headingMatch.index + headingMatch[0].length).split(/<h[23][ >]/i)[0];
-            const rows = Array.from(section.matchAll(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi), match =>
-                match[0].replace(/<[^>]+>|&nbsp;|&#160;|[\s,]/g, ""));
-            verify(rows.some(row => row === "Points" + points),
-                   "Full export retains the authored measurement count for " + bank + " even without scrolling there");
-            verify(rows.length > 1, "The published section carries more than a heading and one count");
+            let foundPoints = false;
+            let rows = 0;
+            for (const match of section.matchAll(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi)) {
+                if (match[0].replace(/<[^>]+>|&nbsp;|&#160;|[\s,]/g, "") === "Points" + points)
+                    foundPoints = true;
+                if (++rows > 1 && foundPoints)
+                    break;
+            }
+            verify(foundPoints, "Full export retains the authored measurement count for " + bank + " even without scrolling there");
+            verify(rows > 1, "The published section carries more than a heading and one count");
         }
     }
 

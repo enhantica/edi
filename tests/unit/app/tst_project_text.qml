@@ -46,7 +46,11 @@ Item {
             target: AppState
             signalName: "saveAsRequested"
         }
+        property string oldTextShow
+
         function init() {
+            oldTextShow = Preferences.textShow;
+            Preferences.textShow = "editable";
             oldTheme = Style.Colors.theme;
             oldToolTips = TooltipSettings.level(Preferences);
             TooltipSettings.setLevel(Preferences, "All");
@@ -59,6 +63,7 @@ Item {
             tab = null;
             reportSaved.target = null;
             Session.closeProject();
+            Preferences.textShow = oldTextShow;
             Style.Colors.theme = oldTheme;
             TooltipSettings.setLevel(Preferences, oldToolTips);
         }

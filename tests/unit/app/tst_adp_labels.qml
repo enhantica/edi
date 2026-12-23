@@ -6,6 +6,7 @@ import EdiAcceptance 1.0
 import PatternPolishAcceptance 1.0
 import ReportAcceptance 1.0
 import "RenderedTable.js" as Render
+import "UiInteraction.js" as Ui
 
 Item {
     id: surface
@@ -30,6 +31,10 @@ Item {
         property var field: null
         property var analysis: null
         when: windowShown
+        Component {
+            id: widthOverride
+            Binding {}
+        }
         function init() {
             failOnWarning(/.*/);
             verify(Session.openProject(Qt.resolvedUrl("../../fixtures/e04_t1/editable-project")), "The independent ADP fixture opens");
@@ -85,19 +90,34 @@ Item {
                 } else if (expected.tensor !== "") {
                     const before = row.adpIso.value;
                     const path = row.adpIso.path;
+                    // The fixture starts at Biso = 0.5 Å².
+                    const authored = expected.type === "Uani" ? 0.5 / (8 * Math.PI ** 2) : 0.5;
+                    const tolerance = 5e-8;
+                    verify(Math.abs(before - authored) <= tolerance, "The equivalent matches the fixture's independently converted value");
+                    const wide = Math.ceil(cell.fullMetrics.advanceWidth("0.00633257") +
+                                           cell.leftPadding + cell.rightPadding + cell.markWidth);
+                    const binding = createTemporaryObject(widthOverride, cell, {
+                        target: cell, property: "width", value: Math.max(cell.width, wide)
+                    });
+                    verify(binding, "The equivalent cell has room for the authored value and its mark");
+                    tryCompare(cell, "text", expected.equivalent, 2000,
+                               "With enough room the cell displays the complete five-significant-digit equivalent");
                     const shown = String(cell.text);
-                    // The fixture starts at Biso = 0.5 Å². Ueq is 0.5 / (8π²), rounded to five significant digits.
-                    compare(shown, expected.equivalent + "\uE001", "The equivalent cell displays the complete rounded value followed by the constraint badge");
-                    const displayed = Number(shown.slice(0, -1));
-                    const quantum = before === 0 ? 0 : Math.pow(10, Math.floor(Math.log10(Math.abs(before))) - 4);
-                    const tolerance = quantum / 2 + Math.abs(before) * Number.EPSILON * 8;
-                    verify(Number.isFinite(displayed) && Math.abs(displayed - before) <= tolerance, "The equivalent value is accurate to the approved five significant digits");
+                    const mark = findChild(cell, "valueBadge.computed.glyph");
+                    verify(mark && Ui.rendered(mark) && mark.x >= cell.leftPadding + cell.contentWidth - 1,
+                           "A separate computed mark is drawn after the plain equivalent value");
                     surface.forceActiveFocus();
-                    mouseClick(cell);
+                    const popup = Ui.parameterPopup(test, cell, Qt.LeftButton);
+                    const editor = Ui.parameterPopupItem(test, cell, popup, "value");
+                    verify(editor && editor.readOnly, "The computed equivalent's real popup editor is read-only");
+                    tryVerify(() => Math.abs(Number(editor.text) - authored) <= tolerance, 2000,
+                              "The popup displays the complete independently converted equivalent");
+                    mouseClick(editor);
                     keyClick(Qt.Key_A, Qt.ControlModifier);
                     for (let key = 0; key < 3; ++key) keyClick(Qt.Key_9);
                     keyClick(Qt.Key_Return);
-                    wait(0);
+                    popup.close();
+                    tryCompare(popup, "visible", false, 2000, "The equivalent popup closes after the refused input");
                     row = Probe.rows(Session.project.currentStructure.atomSiteAdps)[0];
                     compare(row.adpIso.path, path, "The same equivalent parameter survives the attempted edit");
                     compare(row.adpIso.value, before, "Typing cannot change an anisotropic equivalent");
