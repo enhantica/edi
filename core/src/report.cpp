@@ -1143,6 +1143,45 @@ std::vector<std::string> result_paths(const ParameterEntry& entry,
     return keys;
 }
 
+// With the project, each row is its parameter's, found by the result path (parameter_entries walks the paths a fit
+// result carries): its item, an ADP labelled and rounded by its site's type, and a value and its s.u. by the
+// project's rule. Without it, the item is read off the path, with the default rule and the items' base entries.
+struct ParameterLookup {
+    std::map<std::string, std::string> variants;
+    std::map<std::string, std::string> uids;
+    // Each result path's parameter, for its correlation mark (su_marks).
+    std::map<std::string, const Parameter*> parameters;
+    std::unordered_map<const Parameter*, SuMarks> marks;
+    std::string rule = kDefaultSuRule;
+};
+
+ParameterLookup parameter_lookup(const Project* project) {
+    ParameterLookup lookup;
+    if (project != nullptr) {
+        lookup.rule = project->su_rule;
+        const std::unordered_map<const Parameter*, std::string> by_parameter = parameter_variants(*project);
+        // The walk only reads; it hands out writable parameters for the app's editors.
+        const std::vector<ParameterEntry> entries = parameter_entries(const_cast<Project&>(*project));
+        std::map<std::string, std::string> first_block;  // block kind -> its first block's name
+        for (const ParameterEntry& entry : entries) {
+            first_block.emplace(entry.block_kind, entry.block_name);
+        }
+        lookup.marks = su_marks(*project);
+        for (const ParameterEntry& entry : entries) {
+            for (const std::string& key : result_paths(entry, first_block)) {
+                lookup.parameters.emplace(key, entry.parameter);
+                if (const auto found = by_parameter.find(entry.parameter); found != by_parameter.end()) {
+                    lookup.variants.emplace(key, found->second);
+                }
+                if (const std::string uid = entry.category + "." + entry.name; has_item(uid)) {
+                    lookup.uids.emplace(key, uid);
+                }
+            }
+        }
+    }
+    return lookup;
+}
+
 }  // namespace
 
 std::string parameter_table(const FitResultBase& outcome, const Project* project) {
@@ -1157,37 +1196,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         out << ", " << intensities << " of them Pawley intensities, not listed";
     }
     out << "):\n";
-    // With the project, each row is its parameter's, found by the result path (parameter_entries walks the paths a fit
-    // result carries): its item, an ADP labelled and rounded by its site's type, and a value and its s.u. by the
-    // project's rule. Without it, the item is read off the path, with the default rule and the items' base entries.
-    std::map<std::string, std::string> variants;
-    std::map<std::string, std::string> uids;
-    // Each result path's parameter, for its correlation mark (su_marks).
-    std::map<std::string, const Parameter*> parameters;
-    std::unordered_map<const Parameter*, SuMarks> marks;
-    std::string rule = kDefaultSuRule;
-    if (project != nullptr) {
-        rule = project->su_rule;
-        const std::unordered_map<const Parameter*, std::string> by_parameter = parameter_variants(*project);
-        // The walk only reads; it hands out writable parameters for the app's editors.
-        const std::vector<ParameterEntry> entries = parameter_entries(const_cast<Project&>(*project));
-        std::map<std::string, std::string> first_block;  // block kind -> its first block's name
-        for (const ParameterEntry& entry : entries) {
-            first_block.emplace(entry.block_kind, entry.block_name);
-        }
-        marks = su_marks(*project);
-        for (const ParameterEntry& entry : entries) {
-            for (const std::string& key : result_paths(entry, first_block)) {
-                parameters.emplace(key, entry.parameter);
-                if (const auto found = by_parameter.find(entry.parameter); found != by_parameter.end()) {
-                    variants.emplace(key, found->second);
-                }
-                if (const std::string uid = entry.category + "." + entry.name; has_item(uid)) {
-                    uids.emplace(key, uid);
-                }
-            }
-        }
-    }
+    const ParameterLookup lookup = parameter_lookup(project);
     // The rows are made first so that a name or path as long as its column widens it.
     struct Row {
         std::string name, path, rest;
@@ -1205,10 +1214,10 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         const auto esd_it = outcome.uncertainty.find(path);
         const double su = esd_it == outcome.uncertainty.end() ? 0.0 : esd_it->second;
         // The dictionary's label and units name the row; the identity path stays its identity.
-        const auto uid_it = uids.find(path);
-        const std::string uid = uid_it != uids.end() ? uid_it->second : item_of(path);
-        const auto variant_it = variants.find(path);
-        const std::string variant = variant_it == variants.end() ? std::string() : variant_it->second;
+        const auto uid_it = lookup.uids.find(path);
+        const std::string uid = uid_it != lookup.uids.end() ? uid_it->second : item_of(path);
+        const auto variant_it = lookup.variants.find(path);
+        const std::string variant = variant_it == lookup.variants.end() ? std::string() : variant_it->second;
         std::string name = uid.empty() ? std::string() : label(uid, variant);
         if (const std::string units = uid.empty() ? std::string() : units_label(uid, variant); !units.empty()) {
             name += ", " + units;
@@ -1218,7 +1227,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         std::string value_cell = number_of(uid, value, 13, variant);
         std::string su_cell = number_of(uid, su, 10, variant);
         if (!uid.empty() && std::isfinite(su) && su > 0.0 && std::isfinite(value)) {
-            const FileText fitted = fitted_text(uid, value, su, rule);
+            const FileText fitted = fitted_text(uid, value, su, lookup.rule);
             const auto [value_text, su_text] = table_value_su(value, fitted.value, fitted.su, false);
             value_cell = padded_left(value_text, 13);
             su_cell = padded_left(su_text, 10);
@@ -1236,8 +1245,8 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         if (item != nullptr && !item->near_zero && std::isfinite(su) && su > 0.0 && std::fabs(su) > std::fabs(value)) {
             reasons = su_poor_text();
         }
-        if (const auto parameter = parameters.find(path); parameter != parameters.end()) {
-            if (const auto mark = marks.find(parameter->second); mark != marks.end() && !mark->second.partner.empty()) {
+        if (const auto parameter = lookup.parameters.find(path); parameter != lookup.parameters.end()) {
+            if (const auto mark = lookup.marks.find(parameter->second); mark != lookup.marks.end() && !mark->second.partner.empty()) {
                 reasons += (reasons.empty() ? "" : "; ") + su_correlated_text(mark->second);
             }
         }
