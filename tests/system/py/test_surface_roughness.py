@@ -275,7 +275,7 @@ def check_previous_pass_pattern(root, signed_source):
     good_pass = project.fit()
     assert good_pass.patterns_saved == 1, 'The earlier pass wrote its physical second point'
     (earlier,) = (root / 'analysis/patterns').glob('*negative-02*.csv')
-    original = earlier.read_bytes()
+    assert earlier.stat().st_size > 0, 'The earlier pattern is a real calculated export'
     relative = 'experiments/scan/negative-02.xye'
     (root / relative).write_bytes((signed_source / relative).read_bytes())
     with (root / 'analysis/results.csv').open() as stream:
@@ -292,8 +292,8 @@ def check_previous_pass_pattern(root, signed_source):
     assert PHYSICAL_REASON.search(result.patterns_problem), (
         'The refused curve gives its physical cause'
     )
-    assert not earlier.exists() or earlier.read_bytes() != original, (
-        'The current dataset filename does not still deliver the unqualified previous-pass curve'
+    assert not earlier.exists(), (
+        'The canonical current-pass filename cannot deliver an earlier pass after refusal'
     )
 
 
@@ -399,7 +399,7 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
     root = tmp_path / 'scan'
     specimen(root, 'mixed-outcome', route=route, alternate=signed_point)
     project = edi.Project.load(root)
-    result = project.fit()
+    result, histories = observe_point_histories(project)
     ledger = root / 'analysis/results.csv'
     with ledger.open(newline='') as stream:
         points = {next(iter(row.values())): row for row in csv.DictReader(stream)}
@@ -410,7 +410,17 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
         'The independently inverted point really owns the physical failure'
     )
     remove_result_point(root, early)
-    command = [sys.executable, '-m', 'edi', 'fit', str(root), '--report', 'machine']
+    command = [
+        sys.executable,
+        '-m',
+        'edi',
+        'fit',
+        str(root),
+        '--report',
+        'machine',
+        '--verbosity',
+        'full',
+    ]
     resumed = subprocess.run(command, capture_output=True, text=True, timeout=30, check=False)
     assert resumed.returncode == 0, 'Edi fits the actual gap before reporting: ' + resumed.stderr
     with ledger.open(newline='') as stream:
@@ -425,11 +435,51 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
     deciding_row = retained[deciding]
     assert machine['status'] == 'not_physical', 'The deciding fit is physically unsuccessful'
     check_machine_scan_metrics(machine, deciding_row)
+    if deciding == terminal:
+        check_retained_history(machine, histories, terminal)
     check_returned_scope(result, points[terminal], points[deciding], deciding, signed_point)
 
     check_python_resume_and_exports(
         root, tmp_path / 'save-as', early, terminal, points, deciding, signed_point
     )
+
+
+def observe_point_histories(project):
+    pending = []
+    histories = {}
+
+    def on_iteration(record):
+        pending.append((record.iteration, record.rwp, record.reduced_chi_square))
+
+    def on_file(record):
+        histories[record.file_name] = tuple(pending)
+        pending.clear()
+
+    result = project.fit(on_iteration=on_iteration, on_file_complete=on_file)
+    return result, histories
+
+
+def check_retained_history(machine, histories, terminal):
+    shown = {
+        key: value
+        for key, value in machine.items()
+        if re.fullmatch(r'iter\.[0-9]+\.(rwp|reduced_chi_square)', key)
+    }
+    if shown:
+        expected = {
+            f'iter.{iteration}.{metric}': value
+            for name, records in histories.items()
+            if name == terminal or name.endswith(terminal)
+            for iteration, rwp, chi in records
+            for metric, value in (('rwp', rwp), ('reduced_chi_square', chi))
+        }
+        assert shown.keys() == expected.keys(), (
+            'History published beside a retained fit has the iteration indices of that point'
+        )
+        for key, value in shown.items():
+            assert at_written_precision(expected[key], value), (
+                f'The published {key} comes from its own original callback'
+            )
 
 
 def check_python_resume_and_exports(
