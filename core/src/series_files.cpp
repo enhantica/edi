@@ -290,8 +290,9 @@ bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& befo
         Points points;
         const std::vector<double> x = data.time_of_flight.get().value_or(std::vector<double>{});
         const std::vector<PointExclusion> rows = point_exclusions(x, data.intensity_meas_su.get());
-        for (std::size_t i = 0; i < x.size(); ++i) {
-            const double y = data.intensity_meas.get()[i];
+        const std::vector<double>& counts = data.intensity_meas.get();  // none in an experiment that waits for its data
+        for (std::size_t i = 0; i < std::min(x.size(), counts.size()); ++i) {
+            const double y = counts[i];
             if (!kept(y, !rows[i].unmeasured)) continue;
             points.first.push_back(x[i]);
             points.second.push_back(y);
