@@ -997,10 +997,9 @@ def test_standalone_fullprof_refuses_the_thermal_offset_that_cif_keeps(tmp_path)
     assert float(_native_calibration(receiver, tmp_path / 'reopened')[tag]) == fields[tag]
 
 
-# FullProf's Cthm stands for a monochromator on characteristic radiation, K = 0.5, so K = 0.53 has no
-# place. With K = 0.5 it is cos^2 of the monochromator angle: 0 at 90 degrees, which FullProf reads as
-# no polarization.
-# The message texts are pins of today's output.
+# FullProf's Cthm stands for a monochromator on characteristic radiation, K = 0.5, so K = 0.53 has
+# no place. With K = 0.5 it is cos^2 of the monochromator angle: 0 at 90 degrees, which FullProf
+# reads as no polarization. The message texts are pins of today's output.
 @pytest.mark.parametrize(
     ('coefficient', 'monochromator', 'message'),
     [
