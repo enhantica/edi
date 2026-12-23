@@ -1754,14 +1754,14 @@ std::pair<crysta::SymmetryOperation, std::array<double, 3>> wyckoff_image(
 // special position moves with one free value at most.
 std::array<std::optional<detail::CarriedAxis>, 3> carried_axes(
     const crysta::SpecialPosition& position, const std::array<int, 9>& rotation) {
-    const auto minor = [&rotation](std::size_t row, std::size_t col) {
+    const auto cofactor = [&rotation](std::size_t row, std::size_t col) {
         const std::size_t r1 = (row + 1) % 3, r2 = (row + 2) % 3, c1 = (col + 1) % 3,
                           c2 = (col + 2) % 3;
         return rotation[r1 * 3 + c1] * rotation[r2 * 3 + c2] -
                rotation[r1 * 3 + c2] * rotation[r2 * 3 + c1];
     };
     const int determinant =
-        rotation[0] * minor(0, 0) + rotation[1] * minor(0, 1) + rotation[2] * minor(0, 2);
+        rotation[0] * cofactor(0, 0) + rotation[1] * cofactor(0, 1) + rotation[2] * cofactor(0, 2);
     std::array<std::optional<detail::CarriedAxis>, 3> carried;
     std::array<bool, 3> used{};
     for (std::size_t axis = 0; axis < 3; ++axis) {
@@ -1769,7 +1769,7 @@ std::array<std::optional<detail::CarriedAxis>, 3> carried_axes(
         for (std::size_t to = 0; to < 3; ++to) {
             if (!position.axis_is_basic(to)) continue;
             slopes[position.axis_basic_index(to)] +=
-                determinant * minor(to, axis) * position.axis_sign(to);
+                determinant * cofactor(to, axis) * position.axis_sign(to);
         }
         const auto moves = [](double slope) { return std::abs(slope) > 1e-9; };
         const auto first = std::find_if(slopes.begin(), slopes.end(), moves);
