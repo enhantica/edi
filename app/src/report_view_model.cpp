@@ -721,6 +721,27 @@ bool ReportViewModel::storeReportFile(const edi::Project& project, const QDir& r
     return stored;
 }
 
+namespace {
+
+// The row of a report file written now.
+edi::ReportFile reportFileRow(const edi::Project& project, const QString& name, const char* format,
+                              const std::string& digest) {
+    edi::ReportFile row;
+    row.name = name.toStdString();
+    row.format = std::string(format);
+    // Both times as ISO 8601 UTC, machine-readable as the files' other times; the project's from its STAR stamp.
+    row.saved = QDateTime::currentDateTimeUtc().toString(Qt::ISODate).toStdString();
+    QDateTime modified = QLocale::c().toDateTime(QString::fromStdString(project.metadata.last_modified),
+                                                 QStringLiteral("dd MMM yyyy HH:mm:ss"));
+    modified.setTimeZone(QTimeZone::UTC);
+    row.project_last_modified = modified.isValid() ? modified.toString(Qt::ISODate).toStdString()
+                                                   : project.metadata.last_modified;
+    row.digest = digest;
+    return row;
+}
+
+}  // namespace
+
 void ReportViewModel::saveReport(const QString& fontFamily) {
     const ProjectViewModel::PublicationScope publication(project_);
     if (const auto refusal = project_.criticalEditRefusal(); !refusal.isEmpty()) { emit saveFailed(refusal); return; }
@@ -761,18 +782,7 @@ void ReportViewModel::saveReport(const QString& fontFamily) {
         }
         if (project_.fit() != nullptr) project_.fit()->noteTrialReport(reports.filePath(name), bytes);
         downloads.append({name, bytes});
-        edi::ReportFile row;
-        row.name = name.toStdString();
-        row.format = std::string(format);
-        // Both times as ISO 8601 UTC, machine-readable as the files' other times; the project's from its STAR stamp.
-        row.saved = QDateTime::currentDateTimeUtc().toString(Qt::ISODate).toStdString();
-        QDateTime modified = QLocale::c().toDateTime(QString::fromStdString(project.metadata.last_modified),
-                                                     QStringLiteral("dd MMM yyyy HH:mm:ss"));
-        modified.setTimeZone(QTimeZone::UTC);
-        row.project_last_modified = modified.isValid() ? modified.toString(Qt::ISODate).toStdString()
-                                                       : project.metadata.last_modified;
-        row.digest = digest;
-        rows.push_back(std::move(row));
+        rows.push_back(reportFileRow(project, name, format, digest));
         written.append(reports.filePath(name));
         return true;
     };
