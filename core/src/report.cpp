@@ -1115,6 +1115,34 @@ void append_calculation_methods(std::ostringstream& out, const Project* project)
     }
 }
 
+// The paths a fit result may name `entry` by; `first_block` is each block kind's first block. A result names a block's
+// parameter under either root, by the fit that made it: `experiment.` for the one block a single-bank fit builds (the
+// first), `experiments[<name>].` for a joint fit even with one bank. Each entry answers to the walk's own path first,
+// then to both roots. The root is cut off as the string the walk spelled it, since a block's name may hold brackets and
+// dots.
+std::vector<std::string> result_paths(const ParameterEntry& entry,
+                                      const std::map<std::string, std::string>& first_block) {
+    std::vector<std::string> keys{entry.path};
+    // A structure's named root is its datablock key, as structure_root spells it; an experiment's its name.
+    const std::string named =
+        entry.block_kind + "s[" +
+        (entry.block_kind == "structure" ? datablock_key(entry.block_name, "structure") : entry.block_name) +
+        "]";
+    std::optional<std::string> rest;
+    if (entry.path.starts_with(named + ".")) {
+        rest = entry.path.substr(named.size());
+    } else if (entry.path.starts_with(entry.block_kind + ".")) {
+        rest = entry.path.substr(entry.block_kind.size());
+    }
+    if (rest.has_value()) {
+        keys.push_back(named + *rest);
+        if (first_block.at(entry.block_kind) == entry.block_name) {
+            keys.push_back(entry.block_kind + *rest);
+        }
+    }
+    return keys;
+}
+
 }  // namespace
 
 std::string parameter_table(const FitResultBase& outcome, const Project* project) {
@@ -1141,40 +1169,15 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     if (project != nullptr) {
         rule = project->su_rule;
         const std::unordered_map<const Parameter*, std::string> by_parameter = parameter_variants(*project);
-        // The walk only reads; it hands out writable parameters for the app's editors. A result names a block's
-        // parameter under either root, by the fit that made it: `experiment.` for the one block a single-bank fit
-        // builds (the first), `experiments[<name>].` for a joint fit even with one bank. Each entry answers to the
-        // walk's own path first, then to both roots. The root is cut off as the string the walk spelled it, since a
-        // block's name may hold brackets and dots.
+        // The walk only reads; it hands out writable parameters for the app's editors.
         const std::vector<ParameterEntry> entries = parameter_entries(const_cast<Project&>(*project));
         std::map<std::string, std::string> first_block;  // block kind -> its first block's name
         for (const ParameterEntry& entry : entries) {
             first_block.emplace(entry.block_kind, entry.block_name);
         }
-        const auto keys_of = [&first_block](const ParameterEntry& entry) {
-            std::vector<std::string> keys{entry.path};
-            // A structure's named root is its datablock key, as structure_root spells it; an experiment's its name.
-            const std::string named =
-                entry.block_kind + "s[" +
-                (entry.block_kind == "structure" ? datablock_key(entry.block_name, "structure") : entry.block_name) +
-                "]";
-            std::optional<std::string> rest;
-            if (entry.path.starts_with(named + ".")) {
-                rest = entry.path.substr(named.size());
-            } else if (entry.path.starts_with(entry.block_kind + ".")) {
-                rest = entry.path.substr(entry.block_kind.size());
-            }
-            if (rest.has_value()) {
-                keys.push_back(named + *rest);
-                if (first_block.at(entry.block_kind) == entry.block_name) {
-                    keys.push_back(entry.block_kind + *rest);
-                }
-            }
-            return keys;
-        };
         marks = su_marks(*project);
         for (const ParameterEntry& entry : entries) {
-            for (const std::string& key : keys_of(entry)) {
+            for (const std::string& key : result_paths(entry, first_block)) {
                 parameters.emplace(key, entry.parameter);
                 if (const auto found = by_parameter.find(entry.parameter); found != by_parameter.end()) {
                     variants.emplace(key, found->second);
