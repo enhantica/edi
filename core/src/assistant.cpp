@@ -1206,6 +1206,34 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         else apply(change);
         return admitted();
     }
+    Reply tool_evaluate_trial(const Plan& active_plan) {
+        if (!trial->report) refuse("busy", "Fit the trial before evaluating it");
+        const auto candidate = trial;
+        const auto& report = *candidate->report;
+        bool accepted = report.status == FitStatus::DONE && report.result && report.result->converged;
+        if (!unchanged_since(*live, candidate->accepted_stamps) || edi::detail::inputs_of(*live) != candidate->accepted_inputs ||
+            !unchanged_since(*candidate->project, candidate->fitted_stamps) || edi::detail::inputs_of(*candidate->project) != candidate->fitted_inputs)
+            refuse("stale_revision", "The fit evidence no longer describes the accepted and candidate states");
+        const auto& record = candidate->project->fit_result;
+        const double objective = record.objective_value.value_or(std::numeric_limits<double>::quiet_NaN());
+        accepted = accepted && record.held() && record.objective_name == "chi_square" && std::isfinite(objective);
+        if (std::isfinite(candidate->baseline))
+            accepted = accepted && objective < candidate->baseline - std::max(active_plan.absolute, std::abs(candidate->baseline) * active_plan.relative);
+        else accepted = false;
+        for (const auto& row : parameter_entries(*candidate->project)) {
+            const Parameter& p = *row.parameter;
+            accepted = accepted && std::isfinite(p.value.get()) && (!p.spec || (p.value.get() >= p.spec->range.min && p.value.get() <= p.spec->range.max));
+        }
+        const std::string reason = accepted ? "Converged comparable improvement" :
+            (std::isfinite(candidate->baseline) ? "The trial did not meet the approved acceptance criteria" : "The accepted project needs a baseline objective before automatic adoption");
+        O result{{"accepted", accepted}, {"reason", reason}, {"trial_id", candidate->id},
+                 {"revision", std::to_string(version.revision + (accepted ? 1 : 0))}, {"diagnostics", diagnostics(candidate->project.get())}};
+        preflight(success(result));
+        if (accepted) apply(Edit::assistant_result(*live, candidate->project));
+        if (!safe_emit("trial_finished", [&] { return O{{"result", result}}; })) return admitted();
+        trial.reset();
+        return admitted();
+    }
     Reply tool(const J& event) {
         const auto name = string(event, "name");
         const J& args = event.at("arguments"); args.object("arguments");
@@ -1394,32 +1422,7 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
             status("executing");
             return admitted();
         }
-        if (!trial->report) refuse("busy", "Fit the trial before evaluating it");
-        const auto candidate = trial;
-        const auto& report = *candidate->report;
-        bool accepted = report.status == FitStatus::DONE && report.result && report.result->converged;
-        if (!unchanged_since(*live, candidate->accepted_stamps) || edi::detail::inputs_of(*live) != candidate->accepted_inputs ||
-            !unchanged_since(*candidate->project, candidate->fitted_stamps) || edi::detail::inputs_of(*candidate->project) != candidate->fitted_inputs)
-            refuse("stale_revision", "The fit evidence no longer describes the accepted and candidate states");
-        const auto& record = candidate->project->fit_result;
-        const double objective = record.objective_value.value_or(std::numeric_limits<double>::quiet_NaN());
-        accepted = accepted && record.held() && record.objective_name == "chi_square" && std::isfinite(objective);
-        if (std::isfinite(candidate->baseline))
-            accepted = accepted && objective < candidate->baseline - std::max(active_plan.absolute, std::abs(candidate->baseline) * active_plan.relative);
-        else accepted = false;
-        for (const auto& row : parameter_entries(*candidate->project)) {
-            const Parameter& p = *row.parameter;
-            accepted = accepted && std::isfinite(p.value.get()) && (!p.spec || (p.value.get() >= p.spec->range.min && p.value.get() <= p.spec->range.max));
-        }
-        const std::string reason = accepted ? "Converged comparable improvement" :
-            (std::isfinite(candidate->baseline) ? "The trial did not meet the approved acceptance criteria" : "The accepted project needs a baseline objective before automatic adoption");
-        O result{{"accepted", accepted}, {"reason", reason}, {"trial_id", candidate->id},
-                 {"revision", std::to_string(version.revision + (accepted ? 1 : 0))}, {"diagnostics", diagnostics(candidate->project.get())}};
-        preflight(success(result));
-        if (accepted) apply(Edit::assistant_result(*live, candidate->project));
-        if (!safe_emit("trial_finished", [&] { return O{{"result", result}}; })) return admitted();
-        trial.reset();
-        return admitted();
+        return tool_evaluate_trial(active_plan);
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks) — std::function's own storage, freed by its destructor
     }
     Reply user(const J& command) {
