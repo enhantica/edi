@@ -717,55 +717,8 @@ void AssistantWidgetInput::advance() noexcept {
             return;
         }
         switch (step_) {
-        case Step::Move:
-            shown_ = center_;
-            emit pointerMoved(center_);
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            if (!self) return;
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            { const bool stillValid = self->current(id); if (!self) return;
-              if (!stillValid) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return; } }
-            step_ = Step::Press; pace(move_ms); return;
-        case Step::Press:
-            // The target moved after the pointer was shown on it (a table above it filled, edi #143): the pointer moves
-            // to where the target is now before the press, so what the user sees is what is pressed.
-            if (request->kind != Kind::Scroll && request->kind != Kind::DismissMenu &&
-                QLineF(shown_, center_).length() > 1.0) {
-                // Still moving after ten tries: nothing is pressed rather than a point the pointer is not on.
-                if (shown_moves_ >= 10) { if(self)self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("The target kept moving, so nothing was pressed"), false); return; }
-                ++shown_moves_;
-                shown_ = center_;
-                emit pointerMoved(center_);
-                // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-                if (!self || serial_ != id || request_ != request) return;
-                pace(move_ms); return;
-            }
-            if (request->kind == Kind::FileLoadCue) { advancePressFileCue(request, id); return; }
-            if (request->kind == Kind::DismissMenu) { advancePressDismissMenu(request, id); return; }
-            if (request->kind == Kind::Scroll) { advancePressScroll(request, id); return; }
-            if (!mouse(QEvent::MouseMove, Qt::NoButton)) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The target did not receive pointer movement"), false); return; }
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            if (!self) return;
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            { const bool stillValid = self->current(id); if (!self) return;
-              if (!stillValid) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return; } }
-            // A tooltip left by the previous step (shown below the control it belongs to, and still fading out) can lie
-            // over the target and would take the press. A person's press comes later; this one waits for it to go.
-            if (tooltip_waits_ < 20 && coveredByToolTip()) { ++tooltip_waits_; timer_.start(50); return; }
-            emit pointerPressed();
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            if (!self) return;
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            { const bool stillValid = self->current(id); if (!self) return;
-              if (!stillValid) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return; } }
-            // The cue and hover above can move the layout: press only where the named control still takes the hit.
-            if (!ownsHit(*geometryTarget, request->kind == Kind::ContextMenu ? Qt::RightButton : Qt::LeftButton)) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("The target moved or is covered, so nothing was pressed"), false); return; }
-            press_point_ = center_;
-            pressed_ = true; // Own a balancing release even if the press reenters retirement.
-            if (!mouse(QEvent::MouseButtonPress, request->kind == Kind::ContextMenu ? Qt::RightButton : Qt::LeftButton, geometryTarget.data())) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The real control did not receive its press"), true); return; }
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            if (!self || serial_ != id || request_ != request) return;
-            step_ = Step::Release; pace(press_ms); return;
+        case Step::Move: advanceMove(request, id); return;
+        case Step::Press: advancePress(request, id, geometryTarget); return;
         case Step::Release: advanceRelease(request, id); return;
         case Step::ChoiceOpenWait: advanceChoiceOpenWait(request, id); return;
         case Step::SearchReveal: advanceSearchReveal(request, id); return;
@@ -781,6 +734,59 @@ void AssistantWidgetInput::advance() noexcept {
         case Step::Commit: advanceCommit(request, id); return;
         }
     } catch (...) { if (self && serial_ == id && request_ == request) self->stop(request,id,false, failed_, true); }
+}
+void AssistantWidgetInput::advanceMove(const std::shared_ptr<Request>& request, std::uint64_t id) {
+    const QPointer<AssistantWidgetInput> self(this);
+    shown_ = center_;
+    emit pointerMoved(center_);
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+    if (!self) return;
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+    { const bool stillValid = self->current(id); if (!self) return;
+      if (!stillValid) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return; } }
+    step_ = Step::Press; pace(move_ms); return;
+}
+void AssistantWidgetInput::advancePress(const std::shared_ptr<Request>& request, std::uint64_t id, const QPointer<QQuickItem>& geometryTarget) {
+    const QPointer<AssistantWidgetInput> self(this);
+    // The target moved after the pointer was shown on it (a table above it filled, edi #143): the pointer moves
+    // to where the target is now before the press, so what the user sees is what is pressed.
+    if (request->kind != Kind::Scroll && request->kind != Kind::DismissMenu &&
+        QLineF(shown_, center_).length() > 1.0) {
+        // Still moving after ten tries: nothing is pressed rather than a point the pointer is not on.
+        if (shown_moves_ >= 10) { if(self)self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("The target kept moving, so nothing was pressed"), false); return; }
+        ++shown_moves_;
+        shown_ = center_;
+        emit pointerMoved(center_);
+        // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+        if (!self || serial_ != id || request_ != request) return;
+        pace(move_ms); return;
+    }
+    if (request->kind == Kind::FileLoadCue) { advancePressFileCue(request, id); return; }
+    if (request->kind == Kind::DismissMenu) { advancePressDismissMenu(request, id); return; }
+    if (request->kind == Kind::Scroll) { advancePressScroll(request, id); return; }
+    if (!mouse(QEvent::MouseMove, Qt::NoButton)) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The target did not receive pointer movement"), false); return; }
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+    if (!self) return;
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+    { const bool stillValid = self->current(id); if (!self) return;
+      if (!stillValid) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return; } }
+    // A tooltip left by the previous step (shown below the control it belongs to, and still fading out) can lie
+    // over the target and would take the press. A person's press comes later; this one waits for it to go.
+    if (tooltip_waits_ < 20 && coveredByToolTip()) { ++tooltip_waits_; timer_.start(50); return; }
+    emit pointerPressed();
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+    if (!self) return;
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+    { const bool stillValid = self->current(id); if (!self) return;
+      if (!stillValid) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return; } }
+    // The cue and hover above can move the layout: press only where the named control still takes the hit.
+    if (!ownsHit(*geometryTarget, request->kind == Kind::ContextMenu ? Qt::RightButton : Qt::LeftButton)) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("The target moved or is covered, so nothing was pressed"), false); return; }
+    press_point_ = center_;
+    pressed_ = true; // Own a balancing release even if the press reenters retirement.
+    if (!mouse(QEvent::MouseButtonPress, request->kind == Kind::ContextMenu ? Qt::RightButton : Qt::LeftButton, geometryTarget.data())) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The real control did not receive its press"), true); return; }
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+    if (!self || serial_ != id || request_ != request) return;
+    step_ = Step::Release; pace(press_ms); return;
 }
 void AssistantWidgetInput::advancePressFileCue(const std::shared_ptr<Request>& request, std::uint64_t id) {
     const QPointer<AssistantWidgetInput> self(this);
