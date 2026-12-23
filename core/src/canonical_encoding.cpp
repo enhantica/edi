@@ -317,6 +317,20 @@ void put_phase_names(Output& out, const ExperimentBase& experiment) {
 }
 
 template<class Output>
+void put_excluded_regions(Output& out, const ExperimentBase& experiment) {
+    put_u64(out, experiment.excluded_regions.size());
+    for (const auto& region : experiment.excluded_regions) {
+        put_text(out, region->id.value());
+        put_double(out, region->first);
+        put_double(out, region->second);
+        // A single crystal's axis; a powder's is empty and leaves its encoding as it was.
+        if (!region->axis.value().empty()) {
+            put_text(out, region->axis.value());
+        }
+    }
+}
+
+template<class Output>
 void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) {
     for (const auto& slot : detail::kPeakSlots) {
         put_text(out, slot.first);
@@ -355,16 +369,7 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     if (scope == Scope::Everything) {
         put_double(out, experiment.dataset_weight);  // joint-fit weighting, never a calculation input
     }
-    put_u64(out, experiment.excluded_regions.size());
-    for (const auto& region : experiment.excluded_regions) {
-        put_text(out, region->id.value());
-        put_double(out, region->first);
-        put_double(out, region->second);
-        // A single crystal's axis; a powder's is empty and leaves its encoding as it was.
-        if (!region->axis.value().empty()) {
-            put_text(out, region->axis.value());
-        }
-    }
+    put_excluded_regions(out, experiment);
     // ADR-0129: the TCH Z, the crossover items and the corrections, each by its tag; none adds nothing.
     const auto put_resolution_slots = [&](const auto& slots, const auto& owner) {
         for (const auto& slot : slots) {
