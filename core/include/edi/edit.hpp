@@ -2329,6 +2329,49 @@ class Edit {
         }
         return experiments;
     }
+    // Each experiment's rows of its structures, made anew from an undo, in the undo's order of experiments.
+    struct RestoredPhaseRows {
+        std::vector<ItemVec<LinkedStructure>> links;
+        std::vector<ItemVec<PrefOrient>> textures;
+        std::vector<ItemVec<ExtractedIntensity>> extracted;
+        std::vector<ItemVec<SampleBroadening>> broadenings;
+        std::vector<ItemVec<MicrostructureShape>> shapes;
+        std::vector<ItemVec<SizeCoefficient>> sizes;
+        std::vector<ItemVec<StrainCoefficient>> strains;
+    };
+    static RestoredPhaseRows restored_phase_rows(const StructuresUndo& before) {
+        RestoredPhaseRows restored;
+        auto& [links, textures, extracted, broadenings, shapes, sizes, strains] = restored;
+        const std::size_t count = before.experiments.size();
+        links.reserve(count); textures.reserve(count); extracted.reserve(count);
+        broadenings.reserve(count); sizes.reserve(count); strains.reserve(count);
+        for (const auto& rows : before.experiments) {
+            std::vector<ItemVec<LinkedStructure>::Ptr> linked;
+            linked.reserve(rows.links.size());
+            for (const auto& row : rows.links) linked.push_back(std::make_shared<LinkedStructure>(row));
+            links.emplace_back(std::move(linked));
+            std::vector<ItemVec<PrefOrient>::Ptr> texture;
+            texture.reserve(rows.texture.size());
+            for (const auto& row : rows.texture) texture.push_back(std::make_shared<PrefOrient>(row));
+            textures.emplace_back(std::move(texture));
+            std::vector<ItemVec<ExtractedIntensity>::Ptr> intensities;
+            intensities.reserve(rows.extracted.size());
+            for (const auto& row : rows.extracted) intensities.push_back(std::make_shared<ExtractedIntensity>(row));
+            extracted.emplace_back(std::move(intensities));
+            const auto copied = [](const auto& held, auto& into) {
+                using Row = typename std::decay_t<decltype(held)>::value_type;
+                std::vector<std::shared_ptr<Row>> out;
+                out.reserve(held.size());
+                for (const auto& row : held) out.push_back(std::make_shared<Row>(row));
+                into.emplace_back(std::move(out));
+            };
+            copied(rows.broadening, broadenings);
+            copied(rows.shape, shapes);
+            copied(rows.size, sizes);
+            copied(rows.strain, strains);
+        }
+        return restored;
+    }
     // The structures, links and texture rows put back as `before` holds them (an undo of Create or Remove
     // structure): each experiment is found by identity first, so one removed since refuses with nothing written.
     static Edit restore_structures(Project& project, StructuresUndo before) {
@@ -2338,40 +2381,7 @@ class Edit {
             std::vector<ItemVec<Structure>::Ptr> structures;
             for (const auto& structure : before->structures) structures.push_back(std::make_shared<Structure>(structure));
             ItemVec<Structure> prepared_structures(std::move(structures));
-            std::vector<ItemVec<LinkedStructure>> links;
-            std::vector<ItemVec<PrefOrient>> textures;
-            std::vector<ItemVec<ExtractedIntensity>> extracted;
-            std::vector<ItemVec<SampleBroadening>> broadenings;
-            std::vector<ItemVec<MicrostructureShape>> shapes;
-            std::vector<ItemVec<SizeCoefficient>> sizes;
-            std::vector<ItemVec<StrainCoefficient>> strains;
-            links.reserve(experiments.size()); textures.reserve(experiments.size()); extracted.reserve(experiments.size());
-            broadenings.reserve(experiments.size()); sizes.reserve(experiments.size()); strains.reserve(experiments.size());
-            for (const auto& rows : before->experiments) {
-                std::vector<ItemVec<LinkedStructure>::Ptr> linked;
-                linked.reserve(rows.links.size());
-                for (const auto& row : rows.links) linked.push_back(std::make_shared<LinkedStructure>(row));
-                links.emplace_back(std::move(linked));
-                std::vector<ItemVec<PrefOrient>::Ptr> texture;
-                texture.reserve(rows.texture.size());
-                for (const auto& row : rows.texture) texture.push_back(std::make_shared<PrefOrient>(row));
-                textures.emplace_back(std::move(texture));
-                std::vector<ItemVec<ExtractedIntensity>::Ptr> intensities;
-                intensities.reserve(rows.extracted.size());
-                for (const auto& row : rows.extracted) intensities.push_back(std::make_shared<ExtractedIntensity>(row));
-                extracted.emplace_back(std::move(intensities));
-                const auto copied = [](const auto& held, auto& into) {
-                    using Row = typename std::decay_t<decltype(held)>::value_type;
-                    std::vector<std::shared_ptr<Row>> out;
-                    out.reserve(held.size());
-                    for (const auto& row : held) out.push_back(std::make_shared<Row>(row));
-                    into.emplace_back(std::move(out));
-                };
-                copied(rows.broadening, broadenings);
-                copied(rows.shape, shapes);
-                copied(rows.size, sizes);
-                copied(rows.strain, strains);
-            }
+            RestoredPhaseRows rows = restored_phase_rows(*before);
             std::vector<std::pair<Parameter*,const RelationsUndo::ParameterState*>> targets;
             ItemVec<ParameterAlias> aliases;
             ItemVec<ParameterConstraint> constraints;
@@ -2437,13 +2447,13 @@ class Edit {
                     const auto found = std::ranges::find_if(candidate.experiments, [&](const auto& row) {
                         return row->name.value() == experiments[i]->name.value();
                     });
-                    (*found)->linked_structures = links[i];
-                    (*found)->preferred_orientation = textures[i];
-                    (*found)->extracted_intensities = extracted[i];
-                    (*found)->sample_broadening = broadenings[i];
-                    (*found)->microstructure_shape = shapes[i];
-                    (*found)->size_coefficients = sizes[i];
-                    (*found)->strain_coefficients = strains[i];
+                    (*found)->linked_structures = rows.links[i];
+                    (*found)->preferred_orientation = rows.textures[i];
+                    (*found)->extracted_intensities = rows.extracted[i];
+                    (*found)->sample_broadening = rows.broadenings[i];
+                    (*found)->microstructure_shape = rows.shapes[i];
+                    (*found)->size_coefficients = rows.sizes[i];
+                    (*found)->strain_coefficients = rows.strains[i];
                 }
                 candidate.aliases = aliases;
                 candidate.sequential_fit.shared = shared;
@@ -2472,13 +2482,13 @@ class Edit {
             project.aliases = std::move(aliases);
             project.sequential_fit.shared=std::move(shared);
             for (std::size_t i=0;i<experiments.size();++i) {
-                experiments[i]->linked_structures=std::move(links[i]);
-                experiments[i]->preferred_orientation=std::move(textures[i]);
-                experiments[i]->extracted_intensities=std::move(extracted[i]);
-                experiments[i]->sample_broadening=std::move(broadenings[i]);
-                experiments[i]->microstructure_shape=std::move(shapes[i]);
-                experiments[i]->size_coefficients=std::move(sizes[i]);
-                experiments[i]->strain_coefficients=std::move(strains[i]);
+                experiments[i]->linked_structures=std::move(rows.links[i]);
+                experiments[i]->preferred_orientation=std::move(rows.textures[i]);
+                experiments[i]->extracted_intensities=std::move(rows.extracted[i]);
+                experiments[i]->sample_broadening=std::move(rows.broadenings[i]);
+                experiments[i]->microstructure_shape=std::move(rows.shapes[i]);
+                experiments[i]->size_coefficients=std::move(rows.sizes[i]);
+                experiments[i]->strain_coefficients=std::move(rows.strains[i]);
             }
             if (before->related) {
                 project.constraints=std::move(constraints);
