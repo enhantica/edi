@@ -105,9 +105,7 @@ Item {
             return project;
         }
 
-        function test_type_iv_setting_carries_directional_broadening() {
-            const example = Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project");
-            const copy = SettingsProof.copyProject(example);
+        function writeAlternateTypeIVStructure(copy) {
             const structure = `
 data_nio
 _edi.schema_version 3
@@ -157,6 +155,12 @@ _magnetic_form_factor.j2_coefficient
 Co Co2+ 0
 `.trim();
             verify(SettingsProof.write(copy, "structures/nio.edi", structure), "The alternate type IV basis is written to the project copy");
+        }
+
+        function test_type_iv_setting_carries_directional_broadening() {
+            const example = Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project");
+            const copy = SettingsProof.copyProject(example);
+            writeAlternateTypeIVStructure(copy);
             const directional = `
 loop_
 _microstructure.structure_id
@@ -212,6 +216,204 @@ nio S004 7
             compare(terms.S400, 7, "The c-axis quartic follows the basis permutation into a");
             assertPatternEquals(pattern, original, 1e-6, "The transformed in-memory pattern agrees point by point");
             reopenSavedPattern(copy, original);
+        }
+
+        function indexedReflection(project) {
+            const reflection = dataLoop(project.currentExperiment.text.text, "_special_reflection");
+            compare(reflection.rows.length, 1, "The active bank retains the single authored special reflection");
+            const row = reflection.rows[0];
+            return ["index_h", "index_k", "index_l", "broad_lorentz_gamma_0"].map(key => Number(row[reflection.keys.indexOf(key)]));
+        }
+
+        function test_indexed_reflection_survives_history_data() {
+            return [
+                {
+                    tag: "Crystal",
+                    changeSetting: false,
+                    before: [2, 2, 6, 27],
+                    after: [1, 1, 3, 27]
+                },
+                {
+                    tag: "TypeIVSetting",
+                    changeSetting: true,
+                    before: [2, 1, 3, 27],
+                    after: [3, -1, 2, 27]
+                }
+            ];
+        }
+
+        function test_indexed_reflection_survives_history(data) {
+            const example = Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project");
+            const copy = SettingsProof.copyProject(example);
+            if (data.changeSetting)
+                writeAlternateTypeIVStructure(copy);
+            else {
+                const file = "structures/nio.edi";
+                verify(SettingsProof.write(copy, file, zeroMomentRows(SettingsProof.text(copy, file))), "The Crystal route begins with a zero-moment NiO supercell");
+            }
+            // h transforms by the dual basis: (h,k,l)/2 for NiO, and (l,-k,h) for c,-b,a.
+            const bank = `data_d20
+_edi.schema_version 6
+_experiment_type.sample_form powder
+_experiment_type.beam_mode "time-of-flight"
+_experiment_type.radiation_probe neutron
+_experiment_type.scattering_type bragg
+_experiment_type.dimensionality 1d
+_experiment_type.polarisation unpolarised
+_peak_profile.function tof_jorgensen_von_dreele
+_peak_profile.cutoff_widths 18
+_instrument.setup_twotheta_bank 90
+_instrument.calib_d_to_tof_offset 0
+_instrument.calib_d_to_tof_linear 5000
+_instrument.calib_d_to_tof_quadratic 0
+_instrument.calib_d_to_tof_reciprocal 0
+_instrument_profile.rise_alpha_0 0.02
+_instrument_profile.rise_alpha_1 0.1
+_instrument_profile.decay_beta_0 0.004
+_instrument_profile.broad_gauss_sigma_0 0
+_instrument_profile.broad_gauss_sigma_1 0
+_instrument_profile.broad_gauss_sigma_2 50
+_instrument_profile.broad_lorentz_gamma_0 0
+_instrument_profile.broad_lorentz_gamma_1 0
+_instrument_profile.broad_lorentz_gamma_2 0
+_instrument_profile.decay_beta_1 0.05
+_calculator.type crysta
+loop_
+_linked_structure.structure_id
+_linked_structure.scale
+nio 1
+loop_
+_special_reflection.structure_id
+_special_reflection.index_h
+_special_reflection.index_k
+_special_reflection.index_l
+_special_reflection.broad_lorentz_gamma_0
+nio ${data.before.join(" ")}
+loop_
+_data.time_of_flight
+_data.intensity_meas
+_data.intensity_meas_su
+3000 0 1
+4000 0 1
+5000 0 1
+6000 0 1
+7000 0 1
+8000 0 1
+9000 0 1
+10000 0 1
+`;
+
+            verify(SettingsProof.write(copy, "experiments/d20.edi", bank), "The authored TOF bank carries one indexed special width");
+            verify(Session.openProject(copy), "The indexed magnetic project opens: " + Session.lastError);
+            const project = Session.project;
+            tryVerify(() => !project.calculating, 15000, "The authored magnetic bank finishes loading");
+            compare(indexedReflection(project), data.before, "The original indices and coefficient match the written row");
+            const structure = project.structureAt(0);
+            if (data.changeSetting) {
+                const standard = structure.magneticSettings.indexOf("a,b,c;0,0,0");
+                verify(standard >= 0, "The type IV selector offers the standard basis");
+                verify(structure.chooseMagneticSetting(standard), structure.magneticGroupRefusal);
+            } else {
+                verify(structure.setMagnetic(false), structure.magneticGroupRefusal);
+            }
+            compare(indexedReflection(project), data.after, "The edit keeps the reflection and coefficient in the transformed indices");
+            project.undo();
+            compare(indexedReflection(project), data.before, "Undo restores the original indices and coefficient");
+            project.redo();
+            compare(indexedReflection(project), data.after, "Redo restores the transformed indices and coefficient");
+            verify(Session.save(), "The project saves after redoing the reflection transform");
+            Session.closeProject();
+            verify(Session.openProject(copy), "The edited magnetic project reopens: " + Session.lastError);
+            compare(indexedReflection(Session.project), data.after, "The reopened file retains the transformed indices and coefficient");
+        }
+
+        function test_same_axes_crystal_keeps_written_relation() {
+            const example = Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project");
+            const copy = SettingsProof.copyProject(example);
+            // The signed 4c orbit is in the standard Pnma axes. The chosen site is
+            // (-x, y + 1/2, -z) from the table's other representative.
+            const structure = `data_nio
+_edi.schema_version 3
+_space_group.name_h_m 'P 1'
+_parent_space_group.name_H-M_alt 'P n m a'
+_parent_space_group.IT_number 62
+_parent_space_group.child_transform_Pp_abc a,b,c;0,0,0
+_cell.length_a 5.42
+_cell.length_b 6.12
+_cell.length_c 7.18
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+loop_
+_space_group_symop_magn_operation.id
+_space_group_symop_magn_operation.xyz
+1 x,y,z,+1
+2 -x+1/2,-y,z+1/2,+1
+3 x+1/2,-y+1/2,-z+1/2,+1
+4 -x,y+1/2,-z,+1
+5 -x,-y,-z,+1
+6 x+1/2,y,-z+1/2,+1
+7 -x+1/2,y+1/2,z+1/2,+1
+8 x,-y+1/2,z,+1
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.wyckoff_letter
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+A Ni a 0.279 0.75 0.985 1 0.3 Biso
+B O a 0.16 0.34 0.3395 1 0.4 Biso
+loop_
+_atom_site_moment.label
+_atom_site_moment.crystalaxis_x
+_atom_site_moment.crystalaxis_y
+_atom_site_moment.crystalaxis_z
+A 0 0 0
+`;
+
+            const analysis = `_edi.schema_version 3
+_fitting_mode.type single
+loop_
+_alias.id
+_alias.parameter_unique_name
+moved nio.atom_site.A.fract_x
+held nio.atom_site.B.fract_z
+loop_
+_constraint.expression
+"held = 0.2 + 0.5*moved"
+`;
+
+            verify(SettingsProof.write(copy, "structures/nio.edi", structure), "The magnetic file gives the physical orbit in the original axes");
+            verify(SettingsProof.write(copy, "analysis/analysis.edi", analysis), "The old analysis relates B's z to A's written x");
+            verify(Session.openProject(copy), "The operator-defined same-axes witness opens: " + Session.lastError);
+            const project = Session.project;
+            const source = project.structureAt(0);
+            tryVerify(() => !project.calculating, 15000, "The relation is evaluated in the magnetic project before the edit");
+            verify(source.magnetic, "The starting project uses the signed operations");
+            const site = (model, label) => Probe.rows(model.atomSites).find(row => row.label === label);
+            fuzzyCompare(site(source, "A").fractX.value, 0.279, 1e-8, "Before the conversion the alias sees the authored image");
+            fuzzyCompare(site(source, "B").fractZ.value, 0.3395, 1e-8, "Before the conversion the relation gives 0.2 + 0.5*0.279");
+            const edges = [source.cell.lengthA.value, source.cell.lengthB.value, source.cell.lengthC.value];
+            if (!source.setMagnetic(false)) {
+                verify(/moved|fract_x|site A/i.test(source.magneticGroupRefusal) && /image|move|position|place|transform/i.test(source.magneticGroupRefusal), "A refusal identifies the affected positional relation and the image change");
+                verify(source.magnetic, "A refusal keeps the magnetic model published");
+                fuzzyCompare(site(source, "A").fractX.value, 0.279, 1e-8, "A refusal retains the original parameter value");
+                return;
+            }
+            compare(source.magnetic, false, "The accepted edit changes the kind to Crystal");
+            compare([source.cell.lengthA.value, source.cell.lengthB.value, source.cell.lengthC.value], edges, "The conventional Pnma setting keeps all three written axes");
+            tryVerify(() => !project.calculating, 15000, "The carried relation is evaluated after the edit");
+            fuzzyCompare(site(source, "B").fractZ.value, 0.3395, 1e-8, "In the same axes, changing A's representative preserves the physical B coordinate");
+            verify(Session.save(), "The accepted same-axes conversion can be saved");
+            Session.closeProject();
+            verify(Session.openProject(copy), "The same-axes Crystal project reopens: " + Session.lastError);
+            const reopened = Session.project;
+            tryVerify(() => !reopened.calculating, 15000, "The rewritten relation evaluates after reopening");
+            fuzzyCompare(site(reopened.structureAt(0), "B").fractZ.value, 0.3395, 1e-6, "The written relation still describes B's original physical coordinate");
         }
 
         function test_crystal_preserves_zero_moment_structure_data() {
