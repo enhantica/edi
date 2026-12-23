@@ -587,6 +587,33 @@ RelationOwners relation_owners(const Project& project, const std::string& surfac
     return out;
 }
 
+// One experiment's fit in the independent mode.
+struct One {
+    One(const Project& project, std::size_t index) : index(index), copy(experiment_alone(project, index)) {}
+    std::size_t index;  // its place in the project
+    Project copy;
+    std::optional<BackgroundState> estimated;  // the project's only once the fits are
+    std::map<std::string, std::string> paths;  // the copy's path -> the project's
+    FitResultBase result;
+    bool fitted = false;  // an experiment with nothing free is left as it is
+    std::optional<PresentAgreement> held;  // and, in a staged fit, still counts in the pooled figures
+};
+
+FitFigures held_figures(const PresentAgreement& held) {
+    return FitFigures{held.chi_square, static_cast<double>(held.n_points), held.observation_weight};
+}
+
+BankMetric held_bank(const One& one) {
+    return BankMetric{one.copy.experiment().name.value(), one.held->n_points,
+                      rwp_of(one.held->chi_square.value_or(0.0), one.held->observation_weight),
+                      one.held->chi_square.value_or(0.0)};
+}
+
+std::size_t loaded_points(const One& one) {
+    const BraggPdExperiment& experiment = one.copy.experiment();
+    return experiment.reflections ? experiment.reflections->size() : experiment.data ? experiment.data->axis().size() : 0;
+}
+
 }  // namespace
 
 // edi ADR-0081: the independent mode without a scan. Each experiment fits alone, as a single fit of a copy holding it
@@ -617,16 +644,6 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         }
     };
     read_targets(project);
-    struct One {
-        One(const Project& project, std::size_t index) : index(index), copy(experiment_alone(project, index)) {}
-        std::size_t index;  // its place in the project
-        Project copy;
-        std::optional<BackgroundState> estimated;  // the project's only once the fits are
-        std::map<std::string, std::string> paths;  // the copy's path -> the project's
-        FitResultBase result;
-        bool fitted = false;  // an experiment with nothing free is left as it is
-        std::optional<PresentAgreement> held;  // and, in a staged fit, still counts in the pooled figures
-    };
     std::deque<One> fits;  // each copy built in place, never moved
     for (std::size_t e = 0; e < project.experiments.size(); ++e) {
         if (!takes_part(e)) continue;
@@ -704,18 +721,6 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             }
         }
     }
-    const auto held_figures = [](const PresentAgreement& held) {
-        return FitFigures{held.chi_square, static_cast<double>(held.n_points), held.observation_weight};
-    };
-    const auto held_bank = [](const One& one) {
-        return BankMetric{one.copy.experiment().name.value(), one.held->n_points,
-                          rwp_of(one.held->chi_square.value_or(0.0), one.held->observation_weight),
-                          one.held->chi_square.value_or(0.0)};
-    };
-    const auto loaded_points = [](const One& one) {
-        const BraggPdExperiment& experiment = one.copy.experiment();
-        return experiment.reflections ? experiment.reflections->size() : experiment.data ? experiment.data->axis().size() : 0;
-    };
     std::vector<FitFigures> figures;  // pooled progress: each experiment's latest, its start at first
     FitPreamble start;
     std::vector<BankMetric> start_banks;
