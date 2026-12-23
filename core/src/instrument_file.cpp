@@ -654,6 +654,25 @@ void check_row_keys(const CifLoop& loop, std::size_t c, const std::string& name,
     }
 }
 
+// The calibration loop's rows, their diffractogram ids in column c, belong to one diffractogram the file declares.
+void check_diffractogram_link(const CifDocument& doc, const CifBlock& block, const CifLoop& loop, std::size_t c,
+                              const std::string& name, const std::set<std::string>& ids, const CifToken* local_key,
+                              const std::map<std::string, int>& code_count, const std::string& where) {
+    const auto fail = [&](const std::string& what) { throw IoError(where + ": " + what); };
+    std::set<std::string> owners;
+    for (std::size_t v = c; v < loop.values.size(); v += loop.columns.size()) owners.insert(loop.values[v].text);
+    if (owners.size() > 1) {
+        fail("_pd_calib_d_to_tof holds the calibrations of " + std::to_string(owners.size()) +
+             " diffractograms; a bank reads one");
+    }
+    for (const std::string& owner : owners) {
+        if (!resolves_diffractogram(doc, block, ids, local_key, code_count, owner, where)) {
+            fail(std::string(name).append(" ").append(owner).append(
+                " links to a diffractogram the file does not declare (_pd_diffractogram.id)"));
+        }
+    }
+}
+
 // The term's id is the rest of the row's key, typed Code (pdCIF; DDLm: a case-insensitive sequence with no
 // ASCII white space, two equal under canonical caseless matching): under one diffractogram it names one
 // term. The diffractogram's id is Text, compared as written (check_diffractogram_link).
@@ -732,18 +751,7 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
             if (!su && !term_id && !diffractogram_id) fail(name + " is no column of the _pd_calib_d_to_tof loop");
             if (!su) check_row_keys(loop, c, name, where);
             if (diffractogram_id) {
-                std::set<std::string> owners;
-                for (std::size_t v = c; v < loop.values.size(); v += columns.size()) owners.insert(loop.values[v].text);
-                if (owners.size() > 1) {
-                    fail("_pd_calib_d_to_tof holds the calibrations of " + std::to_string(owners.size()) +
-                         " diffractograms; a bank reads one");
-                }
-                for (const std::string& owner : owners) {
-                    if (!resolves_diffractogram(doc, block, membership.ids, local_key, code_count, owner, where)) {
-                        fail(std::string(name).append(" ").append(owner).append(
-                            " links to a diffractogram the file does not declare (_pd_diffractogram.id)"));
-                    }
-                }
+                check_diffractogram_link(doc, block, loop, c, name, membership.ids, local_key, code_count, where);
             }
             if (term_id) check_term_ids(loop, c, where);
             if (!su) continue;
