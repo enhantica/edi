@@ -1184,6 +1184,28 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         trial = std::move(next); request_trial = std::move(next_trial); ++active_plan.trials;
         return admitted();
     }
+    Reply tool_set_parameters(const std::string& name, const J& args, Plan& active_plan) {
+        if (!active_job.empty()) refuse("busy", "A fit is running");
+        if (trial && trial->report) refuse("invalid_argument", "Discard the fitted trial before changing its setup");
+        Project& target = trial ? *trial->project : *live;
+        const auto& allowed = trial ? active_plan.groups.at(trial->group) : active_plan.allowed;
+        const bool values = name == "set_parameters";
+        shape(args, {values ? "values" : "flags"});
+        std::vector<std::pair<std::string, double>> edits;
+        std::vector<std::pair<std::string, bool>> flags;
+        for (const J& row : args.at(values ? "values" : "flags").array("parameter batch")) {
+            shape(row, {"path", values ? "value" : "free"});
+            if (values) edits.emplace_back(string(row, "path"), number(row, "value"));
+            else flags.emplace_back(string(row, "path"), row.at("free").boolean("free"));
+        }
+        const Edit change = values ? prepare_parameter_edit(target, edits, &allowed) : prepare_parameter_edit(target, flags, &allowed);
+        O predicted{{"revision", std::to_string(version.revision + (trial ? 0 : 1))}};
+        if (trial) { predicted.emplace_back("trial_id", trial->id); predicted.emplace_back("candidate_revision", std::to_string(trial->revision + 1)); }
+        preflight(success(predicted));
+        if (trial) { change(); ++trial->revision; }
+        else apply(change);
+        return admitted();
+    }
     Reply tool(const J& event) {
         const auto name = string(event, "name");
         const J& args = event.at("arguments"); args.object("arguments");
@@ -1274,28 +1296,7 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         if (!plan) refuse("approval_required", "Approve this plan in the assistant before execution");
         Plan& active_plan = *plan;
         if (request_trial != (trial ? trial->id : "")) refuse("stale_revision", "This request belongs to another candidate generation");
-        if (name == "set_parameters" || name == "set_free") {
-            if (!active_job.empty()) refuse("busy", "A fit is running");
-            if (trial && trial->report) refuse("invalid_argument", "Discard the fitted trial before changing its setup");
-            Project& target = trial ? *trial->project : *live;
-            const auto& allowed = trial ? active_plan.groups.at(trial->group) : active_plan.allowed;
-            const bool values = name == "set_parameters";
-            shape(args, {values ? "values" : "flags"});
-            std::vector<std::pair<std::string, double>> edits;
-            std::vector<std::pair<std::string, bool>> flags;
-            for (const J& row : args.at(values ? "values" : "flags").array("parameter batch")) {
-                shape(row, {"path", values ? "value" : "free"});
-                if (values) edits.emplace_back(string(row, "path"), number(row, "value"));
-                else flags.emplace_back(string(row, "path"), row.at("free").boolean("free"));
-            }
-            const Edit change = values ? prepare_parameter_edit(target, edits, &allowed) : prepare_parameter_edit(target, flags, &allowed);
-            O predicted{{"revision", std::to_string(version.revision + (trial ? 0 : 1))}};
-            if (trial) { predicted.emplace_back("trial_id", trial->id); predicted.emplace_back("candidate_revision", std::to_string(trial->revision + 1)); }
-            preflight(success(predicted));
-            if (trial) { change(); ++trial->revision; }
-            else apply(change);
-            return admitted();
-        }
+        if (name == "set_parameters" || name == "set_free") return tool_set_parameters(name, args, active_plan);
         if (name == "begin_trial") return tool_begin_trial(args, active_plan);
         shape(args, {"trial_id"});
         if (!trial || string(args, "trial_id") != trial->id) refuse("unknown_trial", "Unknown trial");
