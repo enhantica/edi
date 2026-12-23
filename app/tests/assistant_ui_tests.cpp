@@ -136,7 +136,7 @@ static int assistantToolPeer() {
         }
         write({{"id", rpc}, {"method", "item/tool/call"},
             {"params", Object{{"threadId", threadId}, {"turnId", turnId}, {"callId", identity},
-                {"tool", tool}, {"arguments", arguments}}}});
+                {"tool", tool}, {"arguments", specification.contains("called") ? specification.value("called") : QJsonValue(arguments)}}}});
     };
     for (std::string line; std::getline(std::cin, line);) {
         const auto request = QJsonDocument::fromJson(QByteArray::fromStdString(line)).object();
@@ -257,6 +257,12 @@ static int assistantToolPeer() {
             result = {{"data", QJsonArray{}}, {"nextCursor", QJsonValue::Null}};
             QFile asked(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".history");
             if (!asked.open(QIODevice::WriteOnly)) qWarning("The history marker could not be written");
+        }
+        // With EDI_UI_RECORD_RESULTS, the names edi gives its conversation, one a line.
+        else if (method == "thread/name/set" && qEnvironmentVariableIsSet("EDI_UI_RECORD_RESULTS")) {
+            QFile names(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".names");
+            if (!names.open(QIODevice::Append)) return 1;
+            names.write(params.value("name").toString().toUtf8() + '\n');
         }
         else if (method == "account/rateLimits/read") {
             result = {{"rateLimits", QJsonValue::Null}};
@@ -2197,12 +2203,15 @@ private slots:
 
     void saveAndReportSurviveLostCue() {
         QFETCH(QString, lostTool);
+        QTemporaryDir storage;
+        QVERIFY2(storage.isValid(), "Save and Report require their own project and run log directory");
+        const QString receipt = storage.filePath("receipt");
         const auto restore = offlinePeer({
             QJsonObject{{"tool", "save_project"}, {"arguments", QJsonObject{{"destination", "current"}}}},
             QJsonObject{{"tool", "show_report"}, {"arguments", QJsonObject{}}},
-        });
-        QTemporaryDir storage;
-        QVERIFY2(storage.isValid(), "Save and Report require their own project and run log directory");
+        }, receipt);
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unrecorded = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QDir copy(storage.filePath("editable-project"));
         QVERIFY2(copyEditableProject(copy), "Save operates on an independent, writable copy of a saved project");
         edi_app::RunLog log({storage.path(), {}, 3, 5'000'000, false});
@@ -2285,6 +2294,11 @@ private slots:
         QVERIFY2(errors.front().contains("tool " + lostTool) &&
                      errors.front().contains("control " + (loseSave ? saveName : reportName)),
                  qPrintable(errors.front()));
+        // The answer of the call whose click was lost says so, and only that one.
+        const auto answers = fileText(receipt + ".results").split('\n', Qt::SkipEmptyParts);
+        QCOMPARE(answers.size(), 2);
+        for (int i = 0; i < 2; ++i)
+            QCOMPARE(QJsonDocument::fromJson(answers.at(i).toUtf8()).object().contains("cue_skipped"), (i == 0) == loseSave);
     }
 
     // Save project as through the window, as the assistant's save and a report's first save use it (ADR-0052).
@@ -3590,10 +3604,12 @@ private slots:
                 else qputenv(name, value);
             }
             qunsetenv("EDI_UI_RECORD_RESULTS");
+            qunsetenv("EDI_UI_OWNED_THREADS");
         });
         qputenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
         qputenv("EDI_UI_TOOL", "create_project");
         qputenv("EDI_UI_RECORD_RESULTS", "1");
+        qputenv("EDI_UI_OWNED_THREADS", "1");
         // A new project goes to Documents, beside no remembered project here; a fresh name, removed afterwards.
         const QString second = QStringLiteral("assistant-create-%1").arg(QUuid::createUuid().toString(QUuid::Id128).left(8));
         const QString created = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + '/' + second;
@@ -3665,6 +3681,157 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!result().isEmpty(), 10000);
         QVERIFY2(result().contains("The open project " + firstName + " was saved in its own folder and closed"),
                  qPrintable(result()));
+        // The conversation takes the title the call gave the new project.
+        const auto names = [&] { return fileText(receipt + ".names").split('\n', Qt::SkipEmptyParts); };
+        QTRY_VERIFY2_WITH_TIMEOUT(names().contains("Second project"), qPrintable(names().join(", ")), 10000);
+        assistant->clearHistory();
+    }
+    // One turn of several calls, each answered for its own target. The expected values are the ones the calls ask
+    // for, and the words the assistant is told to act on: the reason of a refusal and the argument it is about.
+    void appActionsAnswerForTheirTarget_data() {
+        QTest::addColumn<bool>("measured");
+        QTest::addColumn<bool>("show");
+        QTest::newRow("refused") << true << false;
+        QTest::newRow("ordinary") << false << false;
+        QTest::newRow("shown") << false << true;
+    }
+    void appActionsAnswerForTheirTarget() {
+        QFETCH(bool, measured);
+        QFETCH(bool, show);
+        QTemporaryDir home;
+        QVERIFY(home.isValid());
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        if (!session->hasProject()) QVERIFY(session->startUntitledProject());
+        auto* project = session->project();
+        const auto settled = [&] { return !project->calculating() && project->viewSettled(); };
+        QVERIFY(project->loadStructure(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/assistant_save_replay/lbco.cif")));
+        const auto create = [&] {
+            const auto before = project->assistantProject()->experiments.size();
+            project->createExperiment();
+            if (project->assistantProject()->experiments.size() != before + 1) return false;
+            auto& wavelength = project->assistantProject()->experiments.back()->instrument.setup_wavelength;
+            return wavelength && project->assign_parameter_value(*wavelength, 1.494).isEmpty();
+        };
+        QVERIFY2(create(), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 10000);
+        if (measured) {
+            QVERIFY2(create(), qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 10000);
+            QVERIFY(wait_for_load_answered(*project, project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/plain_data/cwl/three_columns/pattern.xye")), false));
+            auto* background = project->currentExperiment()->background();
+            background->append();
+            QVERIFY(background->count() > 0);
+            QVERIFY(background->setId(0, "manual-anchor"));
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 10000);
+            QVERIFY(project->currentExperiment()->experiment() == project->assistantProject()->experiments.at(1).get());
+        }
+        const QString first = project->experiments()->text(0, "name");
+        const QString last = project->experiments()->text(project->experiments()->count() - 1, "name");
+        const QString probe = QString::fromLatin1(edi::token(
+            project->assistantProject()->experiments.front()->experiment_type.effective_radiation_probe()));
+        const QString other = probe == "neutron" ? QStringLiteral("xray") : QStringLiteral("neutron");
+
+        struct Call {
+            QString tool;
+            QJsonObject arguments;
+            QJsonObject expected;  // what the answer holds, among other things
+        };
+        const auto refusal = [](const char* error, const char* field) {
+            return QJsonObject{{"status", "refused"}, {"applied", false}, {"action_error", error}, {"action_field", field}};
+        };
+        const QJsonObject done{{"status", "completed"}, {"applied", true}};
+        const QJsonObject unchanged{{"status", "no_change"}, {"applied", false}};
+        const QString type = QStringLiteral("set_experiment_type");
+        const QString naming = QStringLiteral("name_from_positions");
+        QList<Call> calls;
+        if (measured) {
+            calls = {
+                {"load_data", {{"experiment", "absent"}, {"file_id", "absent"}}, refusal("target_unavailable", "experiment")},
+                {"load_data", {{"experiment", last}, {"file_id", "absent"}}, refusal("data_already_present", "experiment")},
+                {type, {{"experiment", last}, {"axis", "beamMode"}, {"token", "time-of-flight"}}, refusal("type_locked", "experiment")},
+                {type, {{"experiment", first}, {"axis", "colour"}, {"token", "red"}}, refusal("unsupported_type", "axis")},
+                {type, {{"experiment", first}, {"axis", "beamMode"}, {"token", "neutron"}}, refusal("unsupported_type", "token")},
+                {type, {{"experiment", first}, {"axis", "radiationProbe"}, {"token", probe}}, unchanged},
+                {"load_structure", {{"file_id", "absent"}}, refusal("input_unavailable", "file_id")},
+                {"edit_structure", {{"structure", "lbco"}, {"operation", "rename"}, {"value", "lbco"}}, unchanged},
+                // Only the experiment on the page takes an estimate.
+                {"estimate_background", {{"experiment", first}}, {{"status", "refused"}}},
+                {"edit_background", {{"experiment", last}, {"operation", naming}}, {{"status", "edited"}}},
+                {"edit_background", {{"experiment", last}, {"operation", naming}}, {{"status", "unchanged"}, {"steps_completed", 0}}},
+            };
+        } else {
+            calls = {
+                {"edit_structure", {{"structure", "lbco"}, {"operation", "rename"}, {"value", "perovskite"}}, done},
+                {"edit_atom", {{"structure", "perovskite"}, {"operation", "text"}, {"atom", "La"}, {"field", "label"}, {"value", "La1"}}, done},
+                {"edit_atom", {{"structure", "perovskite"}, {"operation", "remove"}, {"atom", "O"}}, done},
+                {"edit_experiment", {{"experiment", first}, {"operation", "cutoff_widths"}, {"value", 12.5}}, done},
+                {type, {{"experiment", first}, {"axis", "radiationProbe"}, {"token", other}}, done},
+            };
+        }
+        QJsonArray sequence;
+        for (const auto& call : calls) sequence.append(QJsonObject{{"tool", call.tool}, {"arguments", call.arguments}});
+        if (measured) {
+            // Two reads, each with its own part of the project, and a call that is not the one its item announced.
+            sequence.append(QJsonObject{{"tool", "list_parameters"}, {"arguments", QJsonObject{}}});
+            sequence.append(QJsonObject{{"tool", "diagnostics"}, {"arguments", QJsonObject{}}});
+            sequence.append(QJsonObject{{"tool", "inspect_project"}, {"arguments", QJsonObject{}},
+                                        {"called", QJsonObject{{"purpose", "Another call"}}}});
+        }
+        const QString receipt = home.filePath("receipt");
+        const auto restore = offlinePeer(sequence, receipt);
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unrecorded = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        auto* assistant = session->assistant();
+        assistant->setActionWindow(window);
+        assistant->setShowActions(show);
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        assistant->send("Edit this project.");
+        const auto lines = [&] { return fileText(receipt + ".results").split('\n', Qt::SkipEmptyParts); };
+        QTRY_COMPARE_WITH_TIMEOUT(lines().size(), sequence.size(), 90000);
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        const auto answers = lines();
+        const auto answer = [&](qsizetype i) { return QJsonDocument::fromJson(answers.at(i).toUtf8()).object(); };
+        for (qsizetype i = 0; i < calls.size(); ++i) {
+            const QString said = calls.at(i).tool + " " + QString::number(i) + ": " + answers.at(i);
+            const auto& expected = calls.at(i).expected;
+            for (const auto& field : expected.keys()) QVERIFY2(answer(i).value(field) == expected.value(field), qPrintable(said));
+            QVERIFY2(!answer(i).contains("cue_skipped"), qPrintable(said));  // with Show actions on, every click was shown
+        }
+        const auto& held = *project->assistantProject();
+        QStringList atoms;
+        for (const auto& site : held.structures.front()->atom_sites) atoms.append(QString::fromStdString(site->id.value()));
+        if (measured) {
+            const auto parameters = answer(calls.size()), diagnostics = answer(calls.size() + 1), mismatch = answer(calls.size() + 2);
+            QVERIFY2(parameters.contains("parameters") && !parameters.contains("diagnostics"), qPrintable(answers.at(calls.size())));
+            QVERIFY2(diagnostics.contains("diagnostics") && diagnostics.contains("native_state") && !diagnostics.contains("parameters"),
+                     qPrintable(answers.at(calls.size() + 1)));
+            QCOMPARE(mismatch.value("code").toString(), QString("item_mismatch"));
+            // Of all these calls only the naming of the background points changed the project.
+            QCOMPARE(atoms, (QStringList{"La", "Ba", "Co", "O"}));
+            QCOMPARE(held.experiments.size(), std::size_t{2});
+            QVERIFY(held.experiments.front()->calculation_only && !held.experiments.back()->calculation_only);
+            const auto expected = edi::position_point_ids(*held.experiments.back());
+            QCOMPARE(held.experiments.back()->background.size(), expected.size());
+            for (std::size_t i = 0; i < expected.size(); ++i) QCOMPARE(held.experiments.back()->background[i]->id.value(), expected[i]);
+        } else {
+            QCOMPARE(QString::fromStdString(held.structures.front()->name.value()), QString("perovskite"));
+            QCOMPARE(atoms, (QStringList{"La1", "Ba", "Co"}));
+            QCOMPARE(held.experiments.front()->peak.cutoff_fwhm, 12.5);
+            QCOMPARE(QString::fromLatin1(edi::token(held.experiments.front()->experiment_type.effective_radiation_probe())), other);
+        }
         assistant->clearHistory();
     }
     // Reset project resets the project only (the owner, 2026-12-14): the conversation keeps its history, the next
