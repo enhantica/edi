@@ -171,6 +171,18 @@ QString item_kind(const std::string& uid, const std::string& dtype, bool output)
                                                             : QStringLiteral("text");
 }
 
+QList<QStringList> shown_rows(const edi::TextCategory& category) {
+    QList<QStringList> rows;
+    for (const std::vector<std::string>& row : category.rows) {
+        QStringList values;
+        for (const std::string& value : row) {
+            values.append(QString::fromStdString(value));
+        }
+        rows.append(values);
+    }
+    return rows;
+}
+
 }  // namespace
 
 void GeneratedCategory::read() {
@@ -279,15 +291,7 @@ void GeneratedCategory::read() {
             set_by_program_.append(QString::fromStdString(name));
         }
     }
-    QList<QStringList> rows;
-    for (const std::vector<std::string>& row : category.rows) {
-        QStringList values;
-        for (const std::string& value : row) {
-            values.append(QString::fromStdString(value));
-        }
-        rows.append(values);
-    }
-    rows_->setRows(std::move(rows));
+    rows_->setRows(shown_rows(category));
 }
 
 QString GeneratedCategory::editedText(int row, const QString& name, const QString& value) const {
