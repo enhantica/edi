@@ -182,8 +182,8 @@ def workflow_routes(event, repository, fork, *, full=True):
     ]
     assert len(tokens) == 1, 'The protected Motif job must mint one repository-scoped token'
     (token,) = tokens
-    assert token['with'].get('private-key') == '${{ secrets.EDI_APP_KEY }}', (
-        'Motif reads use the edi app key'
+    assert token['with'].get('private-key') == '${{ secrets.CRYSTA_READ_KEY }}', (
+        'Motif reads use the existing CRYSTA_READ_KEY secret'
     )
     (compare,) = [
         step for step in online['steps'] if step.get('run') == 'pixi run --skip-deps motif-check'

@@ -295,10 +295,10 @@ jobs:
       - uses: ./.github/actions/setup-pixi
       - name: Mint a motif read token
         id: motif
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349  # v2.2.2
         with:
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.EDI_APP_KEY }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
           owner: enhantica
           repositories: motif
           permission-contents: read
@@ -398,7 +398,7 @@ jobs:
         with:
           sha: ${{ env.CRYSTA_SOURCE_SHA }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
       - &app-inputs
         name: Decide whether this run builds and tests the app
         if: ${{ !cancelled() }}
@@ -2060,7 +2060,7 @@ jobs:
         with:
           sha: ${{ env.CRYSTA_SOURCE_SHA }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
       - name: Build the native code
         if: ${{ env.NIGHTLY == 'true' && (github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))) }}
         run: pixi run core-build
@@ -2143,7 +2143,7 @@ jobs:
         with:
           sha: ${{ env.CRYSTA_SOURCE_SHA }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
       - name: Prepare notebooks
         if: env.NIGHTLY == 'true'
         run: pixi run notebook-prepare

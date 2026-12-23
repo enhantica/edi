@@ -181,7 +181,7 @@ def test_policy_refuses_a_source_job_with_an_unchecked_output_path(
     steps = content['jobs']['build']['steps']
     replacements = {
         'publisher': {
-            'uses': 'actions/upload-artifact@v4',
+            'uses': 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02',
             'if': '${{ failure() }}',
             'with': {'name': 'unchecked', 'path': '${{ runner.temp }}/crysta/src'},
         },
@@ -190,7 +190,7 @@ def test_policy_refuses_a_source_job_with_an_unchecked_output_path(
             'with': {'key': 'unchecked-objects', 'path': '${{ runner.temp }}/crysta/src'},
         },
         'implicit-pixi-cache': {
-            'uses': 'prefix-dev/setup-pixi@v0.9.3',
+            'uses': 'prefix-dev/setup-pixi@5185adfbffb4bd703da3010310260805d89ebb11',
             'with': {'manifest-path': '${{ runner.temp }}/crysta/pixi.toml'},
         },
         'shell-override': {'run': 'cat "$CRYSTA_SRC/src/probe.cpp"', 'shell': 'bash'},
