@@ -279,11 +279,8 @@ inline void refuse_contradicted_fit_reason(const QJsonObject& source) {
     if(source.value("status")!="error" || !adopted.isBool() || adopted.toBool() || !converged.isBool() || converged.toBool())
         throw std::invalid_argument("Outgoing fit reason contradicts the actual outcome");
 }
-inline QJsonValue walk(const QJsonValue& value,Role role,quint64& size,bool materialize) {
-    if(!value.isObject())throw std::invalid_argument("Outgoing native object is unavailable");
-    const auto source=value.toObject();
-    if(role==Role::SelectedText)validate_selected_text(source);
-    QJsonObject result;add(size,2);bool comma=false;
+// The members of a result that must agree with each other, checked before any is counted.
+inline void refuse_inconsistent_result(const QJsonObject& source,Role role) {
     if(role==Role::Result && source.contains("refusal_field")!=source.contains("refusal_reason"))
         throw std::invalid_argument("Outgoing recipe refusal is incomplete");
     if(role==Role::Result && source.contains("action_error")!=source.contains("action_field"))
@@ -297,6 +294,13 @@ inline QJsonValue walk(const QJsonValue& value,Role role,quint64& size,bool mate
     if(role==Role::Result && source.contains("fit_reason")) {
         refuse_contradicted_fit_reason(source);
     }
+}
+inline QJsonValue walk(const QJsonValue& value,Role role,quint64& size,bool materialize) {
+    if(!value.isObject())throw std::invalid_argument("Outgoing native object is unavailable");
+    const auto source=value.toObject();
+    if(role==Role::SelectedText)validate_selected_text(source);
+    QJsonObject result;add(size,2);bool comma=false;
+    refuse_inconsistent_result(source,role);
     const bool top=role==Role::Context || role==Role::Result;
     if(top) {
         add(size,sizeof("\"schema\":")-1+wire_schema.size()+2);
