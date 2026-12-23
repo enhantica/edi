@@ -442,6 +442,54 @@ void check_radiation(const Source& file, const Records& records, const std::stri
     }
 }
 
+// A time-of-flight bank, from its ICONS and BNKPAR records and the terms of its profile.
+Bank prm_tof_bank(const Source& file, const Records& records, int index, const std::pair<std::string, std::size_t>& icons,
+                  int type, const Row& terms) {
+    const std::size_t at = icons.second;
+    Bank bank;
+    // GSAS-II reads DETAZM in either beam mode; a TOF profile has no use for it, yet it must read.
+    detector_azimuth(file, records, index);
+    // ICONS: DIFC DIFA ZERO [DIFB].
+    const Row calibration = file.numbers(python_split(icons.first), 0, at);
+    if (calibration.size() < 3) file.fail("a TOF ICONS record is DIFC, DIFA and ZERO", at);
+    if (calibration.size() > 3 && calibration[3] != 0.) file.fail("a non-zero DIFB is not read", at);
+    const auto* bnkpar = records.find(index, "BNKPAR");
+    if (bnkpar == nullptr) file.fail("bank " + std::to_string(index) + " has no BNKPAR record", at);
+    const Row geometry = file.numbers(python_split(bnkpar->first), 0, bnkpar->second);
+    if (geometry.size() < 2) file.fail("a BNKPAR record starts with the flight path and the bank's 2θ", bnkpar->second);
+    // The GSAS manual's coefficient order: type 1 α₀ α₁ β₀ β₁ σ₀ σ₁ σ₂ (Gaussian), type 3 α β₀ β₁ σ₀ σ₁ σ₂ γ₀ γ₁ γ₂.
+    if (type != 1 && type != 3) {
+        file.fail("TOF profile function " + std::to_string(type) + " is not read (1 and 3 are)", at);
+    }
+    const std::size_t used = type == 1 ? 7 : 9;
+    if (terms.size() < used) file.fail("profile " + std::to_string(type) + " needs " + std::to_string(used) + " terms", at);
+    zero_terms(file, terms, used,
+               type == 1 ? std::vector<std::string>{}
+                         : std::vector<std::string>{"g1ec", "g2ec", "gsf", "rstr", "rsta", "rsfc", "L11", "L22",
+                                                    "L33", "L12", "L13", "L23"},
+               at);
+    tof_lines(bank, type == 1 ? "tof_jorgensen" : "tof_jorgensen_von_dreele");
+    bank.item("_instrument.setup_twotheta_bank", std::abs(geometry[1]));
+    bank.item("_instrument.calib_d_to_tof_linear", calibration[0]);
+    bank.item("_instrument.calib_d_to_tof_quadratic", calibration[1]);
+    bank.item("_instrument.calib_d_to_tof_reciprocal", 0., false);
+    bank.item("_instrument.calib_d_to_tof_offset", calibration[2]);
+    const std::size_t s = type == 1 ? 4 : 3;
+    bank.item("_instrument_profile.rise_alpha_0", type == 1 ? terms[0] : 0., type == 1);
+    bank.item("_instrument_profile.rise_alpha_1", type == 1 ? terms[1] : terms[0]);
+    bank.item("_instrument_profile.decay_beta_0", terms[s - 2]);
+    bank.item("_instrument_profile.decay_beta_1", terms[s - 1]);
+    bank.item("_instrument_profile.broad_gauss_sigma_0", terms[s]);
+    bank.item("_instrument_profile.broad_gauss_sigma_1", terms[s + 1]);
+    bank.item("_instrument_profile.broad_gauss_sigma_2", terms[s + 2]);
+    if (type == 3) {
+        bank.item("_instrument_profile.broad_lorentz_gamma_0", terms[6]);
+        bank.item("_instrument_profile.broad_lorentz_gamma_1", terms[7]);
+        bank.item("_instrument_profile.broad_lorentz_gamma_2", terms[8]);
+    }
+    return bank;
+}
+
 // `sample_shifts` reads a CW profile's trns and shft as the sample's own line shifts, as a project (.EXP) holds them;
 // an instrument file has no place for them, so there each must be zero.
 Bank prm_bank(const Source& file, const Records& records, const std::string& htype, int index, bool sample_shifts = false) {
@@ -474,47 +522,7 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
         return value.known() ? value.number : 0.;
     };
     if (htype[2] == 'T') {
-        // GSAS-II reads DETAZM in either beam mode; a TOF profile has no use for it, yet it must read.
-        detector_azimuth(file, records, index);
-        // ICONS: DIFC DIFA ZERO [DIFB].
-        const Row calibration = file.numbers(python_split(icons->first), 0, at);
-        if (calibration.size() < 3) file.fail("a TOF ICONS record is DIFC, DIFA and ZERO", at);
-        if (calibration.size() > 3 && calibration[3] != 0.) file.fail("a non-zero DIFB is not read", at);
-        const auto* bnkpar = records.find(index, "BNKPAR");
-        if (bnkpar == nullptr) file.fail("bank " + std::to_string(index) + " has no BNKPAR record", at);
-        const Row geometry = file.numbers(python_split(bnkpar->first), 0, bnkpar->second);
-        if (geometry.size() < 2) file.fail("a BNKPAR record starts with the flight path and the bank's 2θ", bnkpar->second);
-        // The GSAS manual's coefficient order: type 1 α₀ α₁ β₀ β₁ σ₀ σ₁ σ₂ (Gaussian), type 3 α β₀ β₁ σ₀ σ₁ σ₂ γ₀ γ₁ γ₂.
-        if (type != 1 && type != 3) {
-            file.fail("TOF profile function " + std::to_string(type) + " is not read (1 and 3 are)", at);
-        }
-        const std::size_t used = type == 1 ? 7 : 9;
-        if (terms.size() < used) file.fail("profile " + std::to_string(type) + " needs " + std::to_string(used) + " terms", at);
-        zero_terms(file, terms, used,
-                   type == 1 ? std::vector<std::string>{}
-                             : std::vector<std::string>{"g1ec", "g2ec", "gsf", "rstr", "rsta", "rsfc", "L11", "L22",
-                                                        "L33", "L12", "L13", "L23"},
-                   at);
-        tof_lines(bank, type == 1 ? "tof_jorgensen" : "tof_jorgensen_von_dreele");
-        bank.item("_instrument.setup_twotheta_bank", std::abs(geometry[1]));
-        bank.item("_instrument.calib_d_to_tof_linear", calibration[0]);
-        bank.item("_instrument.calib_d_to_tof_quadratic", calibration[1]);
-        bank.item("_instrument.calib_d_to_tof_reciprocal", 0., false);
-        bank.item("_instrument.calib_d_to_tof_offset", calibration[2]);
-        const std::size_t s = type == 1 ? 4 : 3;
-        bank.item("_instrument_profile.rise_alpha_0", type == 1 ? terms[0] : 0., type == 1);
-        bank.item("_instrument_profile.rise_alpha_1", type == 1 ? terms[1] : terms[0]);
-        bank.item("_instrument_profile.decay_beta_0", terms[s - 2]);
-        bank.item("_instrument_profile.decay_beta_1", terms[s - 1]);
-        bank.item("_instrument_profile.broad_gauss_sigma_0", terms[s]);
-        bank.item("_instrument_profile.broad_gauss_sigma_1", terms[s + 1]);
-        bank.item("_instrument_profile.broad_gauss_sigma_2", terms[s + 2]);
-        if (type == 3) {
-            bank.item("_instrument_profile.broad_lorentz_gamma_0", terms[6]);
-            bank.item("_instrument_profile.broad_lorentz_gamma_1", terms[7]);
-            bank.item("_instrument_profile.broad_lorentz_gamma_2", terms[8]);
-        }
-        return bank;
+        return prm_tof_bank(file, records, index, *icons, type, terms);
     }
     // ICONS by column, as the GSAS manual and GSAS-II read it: LAM1 LAM2 ZERO (centidegrees), POLA IPOLA KRATIO.
     const std::string& text = icons->first;
