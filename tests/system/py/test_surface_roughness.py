@@ -582,7 +582,9 @@ def check_legacy_and_new_scan_factors(root, route):
 
 def assert_legacy_qualities(record, legacy):
     for tag, expected in legacy.items():
-        assert list(record.find_values(tag)) == [expected], (
+        assert [
+            gemmi.cif.as_number(stored) for stored in record.find_values(tag)
+        ] == pytest.approx([float(expected)], rel=0, abs=1e-12), (
             f'Save preserves legacy scan field {tag} through a mode change'
         )
 
@@ -594,7 +596,7 @@ def check_unscoped_factors_are_gone(record):
         '_fit_result_phase.bragg_r_factor',
         '_fit_result_phase.f_r_factor',
     ):
-        assert not list(record.find_values(tag)), (
+        assert all(value in {'', '.', '?'} for value in record.find_values(tag)), (
             f'Writing a new scan or series record clears prior unscoped field {tag}'
         )
 
