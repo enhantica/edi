@@ -20329,6 +20329,16 @@ struct AssistantViewModel::State {
         resetInputs->stage->fresh.clear();selected_reply.swap(resetInputs->reply);selected_rows_dirty=true;
         restored_consumed_inputs.unite(resetInputs->consumed);reset_restored_inputs=resetInputs->consumed;
     }
+    // Takes over the files of the conversation that opened this project. False: another selection took its place.
+    bool install_prepared_session(const std::shared_ptr<SessionPreparation>& preparedSession) {
+        if(session_preparation!=preparedSession)return false;
+        auto& prepared=*preparedSession;auto& inputs=*prepared.inputs;*inputs.active=true;
+        generic_input_paths.swap(inputs.stage->paths);generic_input_hashes.swap(inputs.stage->hashes);
+        generic_input_physical.swap(inputs.stage->physical);generic_input_origins.swap(inputs.stage->origins);generic_input_cache.swap(inputs.cache);
+        inputs.stage->fresh.clear();selected_reply=inputs.reply;selected_rows_dirty=true;restored_consumed_inputs=inputs.consumed;
+        prepared.installed=true;prepared.installed_controller=controller.get();prepared.proof=file_projection();prepared.revision=controller->revision();
+        return true;
+    }
 #endif
     bool bind(ProjectViewModel* next, bool managedResult = false, bool preserveNativeSettlement = false, bool ordinaryEmptyCreate = false
 #ifndef __EMSCRIPTEN__
@@ -20501,14 +20511,7 @@ struct AssistantViewModel::State {
 #endif
             setupActive);
 #ifndef __EMSCRIPTEN__
-        if(preparedSession) {
-            if(session_preparation!=preparedSession)return false;
-            auto& prepared=*preparedSession;auto& inputs=*prepared.inputs;*inputs.active=true;
-            generic_input_paths.swap(inputs.stage->paths);generic_input_hashes.swap(inputs.stage->hashes);
-            generic_input_physical.swap(inputs.stage->physical);generic_input_origins.swap(inputs.stage->origins);generic_input_cache.swap(inputs.cache);
-            inputs.stage->fresh.clear();selected_reply=inputs.reply;selected_rows_dirty=true;restored_consumed_inputs=inputs.consumed;
-            prepared.installed=true;prepared.installed_controller=controller.get();prepared.proof=file_projection();prepared.revision=controller->revision();
-        }
+        if(preparedSession && !install_prepared_session(preparedSession))return false;
 
         const auto state = generic_mode ? generic_native : object(connection->state());
         if (!current()) return false;
