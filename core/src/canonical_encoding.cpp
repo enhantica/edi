@@ -400,6 +400,29 @@ void put_special_reflections(Output& out, const ExperimentBase& experiment, Scop
     }
 }
 
+// ADR-0040: in auto mode the estimate settings decide the points a calculation uses, so they are its
+// inputs; what the points came from (the two digests) is not.
+template<class Output>
+void put_background_estimate(Output& out, const ExperimentBase& experiment) {
+    put_text(out, experiment.background_estimate_mode.value_or(""));
+    put_text(out, experiment.background_estimate_method.value_or(""));
+    for (const std::optional<double>* value :
+         {&experiment.background_estimate_width, &experiment.background_estimate_smoothness}) {
+        out += value->has_value() ? 'G' : '-';
+        if (value->has_value()) {
+            put_double(out, **value);
+        }
+    }
+    put_u64(out, static_cast<std::uint64_t>(experiment.background_estimate_n_points.value_or(0)));
+    out += experiment.background_estimate_tolerance.has_value() ? 'G' : '-';
+    if (experiment.background_estimate_tolerance.has_value()) {
+        put_double(out, *experiment.background_estimate_tolerance);
+    }
+    put_text(out, experiment.background_estimate_in_peaks.value_or(""));
+    put_text(out, experiment.background_estimate_use_model.value_or(""));
+    put_u64(out, static_cast<std::uint64_t>(experiment.background_estimate_max_terms.value_or(0)));
+}
+
 template<class Output>
 void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) {
     for (const auto& slot : detail::kPeakSlots) {
@@ -444,25 +467,7 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_width_laws(out, experiment);
     put_extracted_intensities(out, experiment, scope);
     put_special_reflections(out, experiment, scope);
-    // ADR-0040: in auto mode the estimate settings decide the points a calculation uses, so they are its
-    // inputs; what the points came from (the two digests) is not.
-    put_text(out, experiment.background_estimate_mode.value_or(""));
-    put_text(out, experiment.background_estimate_method.value_or(""));
-    for (const std::optional<double>* value :
-         {&experiment.background_estimate_width, &experiment.background_estimate_smoothness}) {
-        out += value->has_value() ? 'G' : '-';
-        if (value->has_value()) {
-            put_double(out, **value);
-        }
-    }
-    put_u64(out, static_cast<std::uint64_t>(experiment.background_estimate_n_points.value_or(0)));
-    out += experiment.background_estimate_tolerance.has_value() ? 'G' : '-';
-    if (experiment.background_estimate_tolerance.has_value()) {
-        put_double(out, *experiment.background_estimate_tolerance);
-    }
-    put_text(out, experiment.background_estimate_in_peaks.value_or(""));
-    put_text(out, experiment.background_estimate_use_model.value_or(""));
-    put_u64(out, static_cast<std::uint64_t>(experiment.background_estimate_max_terms.value_or(0)));
+    put_background_estimate(out, experiment);
     // A simulated single crystal's resolution limit decides which reflections it calculates.
     // Written only when declared, so every other experiment's encoding stays as it was.
     if (experiment.sin_theta_over_lambda_max.has_value()) {
