@@ -3826,6 +3826,13 @@ struct AssistantViewModel::State {
         if(!selected_experiment_id.isEmpty())native_state["selected_experiment_id"]=selected_experiment_id;
         return native_state;
     }
+    bool native_group_on_tier(const QString& category_id, const QString& category_tier, const QString& tier, const QVariant& extras, bool structure, bool single_crystal, bool phase_ratios) {
+        const bool kept_on_extras=!structure && single_crystal && category_id==QStringLiteral("refln");
+        const auto shown_tier=kept_on_extras?QStringLiteral("Extras"):category_tier;
+        if(!structure && !phase_ratios && category_id==QStringLiteral("linked_structure") && tier==QStringLiteral("Extras") && shown_tier!=tier)return false;
+        if(shown_tier!=tier && !(tier==QStringLiteral("Extras") && extras.toBool()))return false;
+        return true;
+    }
     void append_native_context(Object& context,ProjectViewModel* target) {
         const auto publication=file_projection();
         const QPointer<ProjectViewModel> original(target);
@@ -3888,10 +3895,7 @@ struct AssistantViewModel::State {
                 const auto category_id=category.toString();const auto category_tier=original_tier.toString(); // Borrow implicit-shared model text.
                 if(category_id.isEmpty() || (category_tier!=QStringLiteral("Basic") && category_tier!=QStringLiteral("Extras") && category_tier!=QStringLiteral("Info")))
                     throw std::runtime_error("The original interface category roles are invalid");
-                const bool kept_on_extras=!structure && single_crystal && category_id==QStringLiteral("refln");
-                const auto shown_tier=kept_on_extras?QStringLiteral("Extras"):category_tier;
-                if(!structure && !phase_ratios && category_id==QStringLiteral("linked_structure") && tier==QStringLiteral("Extras") && shown_tier!=tier)continue;
-                if(shown_tier!=tier && !(tier==QStringLiteral("Extras") && extras.toBool()))continue;
+                if(!native_group_on_tier(category_id,category_tier,tier,extras,structure,single_crystal,phase_ratios))continue;
                 quint64 wire=sizeof("{\"page\":,\"member_id\":,\"category_id\":,\"tier\":,\"admitted\":false}")-1;
                 for(const auto text:{QStringView(page),QStringView(member),QStringView(category_id),QStringView(tier)}) {
                     const auto bytes=skill_json_string_bytes(text);
