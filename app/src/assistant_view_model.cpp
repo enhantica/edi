@@ -15887,6 +15887,29 @@ struct AssistantViewModel::State {
                 } }
             });
     }
+    void connect_events(const QPointer<AssistantProvider>& originalTransport) {
+        QObject::connect(agent.get(), qOverload<const QString&, const QJsonObject&>(&AssistantProvider::event), &owner, [this,originalTransport](const QString& method, const Object& params) {
+            const auto publication = file_projection();
+            EventFailure diagnostic;
+            try {
+                diagnostic.method = event_method_family(method);
+                const auto settingsObservation=method=="thread/settings/updated" && originalTransport &&
+                    agent.get()==originalTransport.data()?settings_observation_current():0;
+                generic_event(method, params, diagnostic, settingsObservation);
+                if (!publication.input_current() || !originalTransport || agent.get() != originalTransport.data() ||
+                    (method != "item/completed" && method != "turn/completed")) return;
+                // All generic_item local copies have unwound. The original
+                // transport still charges its parsed/current input owners.
+                diagnostic.stage = "SETTLED_RELEASE";
+                generic_release_settled();
+                diagnostic.stage = "RELEASE_CHARGE";
+
+            }
+            catch (...) {
+                generic_event_failed(diagnostic, publication);
+            }
+        });
+    }
     void generic_initialize() {
         generic_stop_returned_card_text = false;  // a new connection carries no earlier Stop's notice
         generic_card_text_notice = false;  // nor another account's returned card text
@@ -15910,27 +15933,7 @@ struct AssistantViewModel::State {
         connect_optional_usage(originalTransport);
         connect_transport_end(originalTransport);
         connect_responses(originalTransport);
-        QObject::connect(agent.get(), qOverload<const QString&, const QJsonObject&>(&AssistantProvider::event), &owner, [this,originalTransport](const QString& method, const Object& params) {
-            const auto publication = file_projection();
-            EventFailure diagnostic;
-            try {
-                diagnostic.method = event_method_family(method);
-                const auto settingsObservation=method=="thread/settings/updated" && originalTransport &&
-                    agent.get()==originalTransport.data()?settings_observation_current():0;
-                generic_event(method, params, diagnostic, settingsObservation);
-                if (!publication.input_current() || !originalTransport || agent.get() != originalTransport.data() ||
-                    (method != "item/completed" && method != "turn/completed")) return;
-                // All generic_item local copies have unwound. The original
-                // transport still charges its parsed/current input owners.
-                diagnostic.stage = "SETTLED_RELEASE";
-                generic_release_settled();
-                diagnostic.stage = "RELEASE_CHARGE";
-
-            }
-            catch (...) {
-                generic_event_failed(diagnostic, publication);
-            }
-        });
+        connect_events(originalTransport);
         QObject::connect(agent.get(), &AssistantProvider::serverRequest, &owner,
             [this,originalTransport](const QJsonValue& id, const QString& method, const Object& params) {
                 const auto publication = file_projection();
