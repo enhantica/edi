@@ -1181,7 +1181,7 @@ class Edit {
     }
     // Crystal or Magnetic (set_structure_magnetic).
     static Edit structure_magnetic(Structure& structure, bool magnetic) {
-        return Edit(structure_footprint(structure), [&structure, magnetic] { set_structure_magnetic(structure, magnetic); });
+        return Edit(axes_footprint(structure), [&structure, magnetic] { set_structure_magnetic(structure, magnetic); });
     }
     // A Mode-based structure's amplitude: the values follow it (follow_mode_amplitudes).
     static Edit mode_amplitude(Structure& structure, ModeAmplitude& row, double value) {
@@ -1211,7 +1211,7 @@ class Edit {
     }
     // The transform to the BNS standard (set_magnetic_setting).
     static Edit magnetic_setting(Structure& structure, std::string transform) {
-        return Edit(structure_footprint(structure), [&structure, transform = std::move(transform)] { set_magnetic_setting(structure, transform); });
+        return Edit(axes_footprint(structure), [&structure, transform = std::move(transform)] { set_magnetic_setting(structure, transform); });
     }
     // The propagation vectors, checked as a whole (set_propagation_vectors).
     static Edit propagation_vectors(Structure& structure, std::vector<std::pair<std::string, std::string>> rows) {
@@ -3090,6 +3090,10 @@ class Edit {
     // A structure's own parts, and the rows its experiments keep for it, which follow its space group and method.
     static Footprint structure_footprint(const Structure& structure) {
         return Footprint::structure(structure) | Footprint::every({Section::Links, Section::FitShare});
+    }
+    // The same for an edit that may change the axes, which carries the special reflections' indices with them.
+    static Footprint axes_footprint(const Structure& structure) {
+        return structure_footprint(structure) | Footprint::every({Section::Reflections});
     }
     // A row does not know whose it is. Only an experiment brings data.
     template <typename Row>
