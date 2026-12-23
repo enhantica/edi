@@ -1369,6 +1369,13 @@ std::vector<int> cell_tie_terms(const std::string& laue, const std::string& uniq
     return terms;
 }
 
+bool cell_is_moving(const Cell& cell, const Relations& relations) {
+    return std::ranges::any_of(
+        std::array{&cell.length_a, &cell.length_b, &cell.length_c, &cell.angle_alpha, &cell.angle_beta,
+                   &cell.angle_gamma},
+        [&](const Parameter* value) { return relations.moves(*value); });
+}
+
 std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_limits, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with measured powder patterns and at least one structure");
@@ -1516,10 +1523,7 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
             // GSAS-II's scale carries the cell volume. A free scale of its own takes up the cell's change; a fixed
             // or tied one would change with the cell differently from EasyDiffraction's.
             const auto& cell = structure.cell;
-            const bool cell_moves = std::ranges::any_of(
-                std::array{&cell.length_a, &cell.length_b, &cell.length_c, &cell.angle_alpha, &cell.angle_beta,
-                           &cell.angle_gamma},
-                [&](const Parameter* value) { return relations.moves(*value); });
+            const bool cell_moves = cell_is_moving(cell, relations);
             const bool scale_own = link->scale.free.get() && relations.tie(link->scale) == nullptr;
             if (cell_moves && !scale_own) {
                 unsupported(name + structure.name.value() +
@@ -1657,10 +1661,7 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
                                                       relations, &*magnetic, magnetic_d_min[p].value_or(0.)));
             // The two cells are one: GSAS-II's independent A terms of the Laue class tie (cellVary).
             const auto& cell = structure.cell;
-            const bool cell_moves = std::ranges::any_of(
-                std::array{&cell.length_a, &cell.length_b, &cell.length_c, &cell.angle_alpha, &cell.angle_beta,
-                           &cell.angle_gamma},
-                [&](const Parameter* value) { return relations.moves(*value); });
+            const bool cell_moves = cell_is_moving(cell, relations);
             if (cell_moves) {
                 const auto& data = tables[p].entry->at("sgdata");
                 const auto laue = data.at("SGLaue").string("SGLaue");
