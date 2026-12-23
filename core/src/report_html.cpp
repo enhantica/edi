@@ -363,6 +363,29 @@ std::size_t skip_superscript_digits(std::string_view text, std::size_t& at) {
     return count;
 }
 
+// Moves `at` past an exponent, when one is there, and sets `any` for it; false for an exponent without digits.
+bool read_exponent(std::string_view text, std::size_t& at, bool& any) {
+    // A table's scientific notation, "1.87×10⁻¹⁰" (table_number): the exponent's superscript digits follow the digits.
+    if (text.substr(at).starts_with("\xC3\x97" "10")) {
+        at += 4;
+        if (text.substr(at).starts_with("\xE2\x81\xBB")) at += 3;  // superscript minus
+        if (skip_superscript_digits(text, at) == 0) {
+            return false;
+        }
+        any = true;
+    } else if (at < text.size() && (text[at] == 'e' || text[at] == 'E')) {
+        ++at;
+        if (at < text.size() && (text[at] == '-' || text[at] == '+')) {
+            ++at;
+        }
+        if (skip_digits(text, at) == 0) {
+            return false;
+        }
+        any = true;
+    }
+    return true;
+}
+
 std::optional<NumberParts> number_parts(std::string_view text) {
     std::size_t at = 0;
     if (text.starts_with("\xE2\x88\x92")) {  // U+2212, the minus sign
@@ -387,23 +410,8 @@ std::optional<NumberParts> number_parts(std::string_view text) {
         ++at;
         any = true;
     }
-    // A table's scientific notation, "1.87×10⁻¹⁰" (table_number): the exponent's superscript digits follow the digits.
-    if (text.substr(at).starts_with("\xC3\x97" "10")) {
-        at += 4;
-        if (text.substr(at).starts_with("\xE2\x81\xBB")) at += 3;  // superscript minus
-        if (skip_superscript_digits(text, at) == 0) {
-            return std::nullopt;
-        }
-        any = true;
-    } else if (at < text.size() && (text[at] == 'e' || text[at] == 'E')) {
-        ++at;
-        if (at < text.size() && (text[at] == '-' || text[at] == '+')) {
-            ++at;
-        }
-        if (skip_digits(text, at) == 0) {
-            return std::nullopt;
-        }
-        any = true;
+    if (!read_exponent(text, at, any)) {
+        return std::nullopt;
     }
     const std::string_view rest = text.substr(at);
     const bool units =
