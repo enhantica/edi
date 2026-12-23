@@ -53,15 +53,21 @@ struct Values {
     std::string error;
 };
 
+bool list_blank(char c) { return c == ' ' || c == '\t'; }
+
+// Moves `at` past the blanks that stand there.
+void skip_blanks(const std::string& text, std::size_t& at) {
+    while (at < text.size() && list_blank(text[at])) ++at;
+}
+
 Values list_directed(const std::string& text) {
     Values out;
-    const auto blank = [](char c) { return c == ' ' || c == '\t'; };
     std::size_t at = 0;
-    while (at < text.size() && blank(text[at])) ++at;
+    skip_blanks(text, at);
     bool expect = true;  // a value may begin here
     while (at < text.size() && expect) {
         std::size_t end = at;
-        while (end < text.size() && !blank(text[end]) && text[end] != ',' && text[end] != '/') ++end;
+        while (end < text.size() && !list_blank(text[end]) && text[end] != ',' && text[end] != '/') ++end;
         const std::string token = text.substr(at, end - at);
         if (token.empty()) {
             out.error = "a null value (an empty field between commas) is no number";
@@ -92,11 +98,11 @@ Values list_directed(const std::string& text) {
             out.spelled.push_back(constant);
         }
         at = end;
-        while (at < text.size() && blank(text[at])) ++at;
+        skip_blanks(text, at);
         if (at < text.size() && text[at] == '/') break;
         if (at < text.size() && text[at] == ',') {
             ++at;
-            while (at < text.size() && blank(text[at])) ++at;
+            skip_blanks(text, at);
             // A comma at the record's end separates nothing.
             expect = at < text.size();
             if (expect && text[at] == ',') {
