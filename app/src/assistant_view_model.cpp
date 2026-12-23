@@ -20276,6 +20276,23 @@ struct AssistantViewModel::State {
             !generic_context_pending && !generic_busy && !native_call && !native_creation && !native_save && !generic_thread.isEmpty() &&
             generic_thread_has_input && disclosure_approved();
     }
+#ifndef __EMSCRIPTEN__
+    // A conversation being selected goes on if this project is the one it opens, and ends otherwise. False: this object
+    // was replaced meanwhile.
+    bool settle_session_opening(const QPointer<AssistantViewModel>& receiver,const QPointer<ProjectViewModel>& target) {
+        if(!session_restore_target.isEmpty() && target!=project) {
+            const bool opening=session_opening_target==session_restore_target && session_opening_operation==session_operation &&
+                (!session_opening_bound || session_opened_project==target);
+            if(opening){session_opened_project=target;session_opening_bound=true;}
+            else {const auto operation=session_operation;const auto id=session_restore_target;
+                if(restore_last_target==id)retire_startup_restore();
+                fail_session_operation(operation,id,QObject::tr("Conversation selection ended because the current project changed."));
+                if(!receiver || receiver->state_.get()!=this)return false;
+            }
+        }
+        return true;
+    }
+#endif
     bool bind(ProjectViewModel* next, bool managedResult = false, bool preserveNativeSettlement = false, bool ordinaryEmptyCreate = false
 #ifndef __EMSCRIPTEN__
         , SessionInputs* resetInputs = nullptr, bool projectReset = false
@@ -20328,16 +20345,7 @@ struct AssistantViewModel::State {
             session_preparation->target==target && session_preparation_current(*session_preparation) &&
             session_preparation->inputs->generation==generation+1?session_preparation:std::shared_ptr<SessionPreparation>{};
 
-        if(!session_restore_target.isEmpty() && target!=project) {
-            const bool opening=session_opening_target==session_restore_target && session_opening_operation==session_operation &&
-                (!session_opening_bound || session_opened_project==target);
-            if(opening){session_opened_project=target;session_opening_bound=true;}
-            else {const auto operation=session_operation;const auto id=session_restore_target;
-                if(restore_last_target==id)retire_startup_restore();
-                fail_session_operation(operation,id,QObject::tr("Conversation selection ended because the current project changed."));
-                if(!receiver || receiver->state_.get()!=this)return false;
-            }
-        }
+        if(!settle_session_opening(receiver,target))return false;
         if(!keepThread)retire_session_history();
         // A project created after a Reset is a new context: only a conversation that began with no project goes on.
         if(!keepConversation){reset_notice_thread.clear();reset_carried_thread.clear();reset_restored_inputs.clear();reset_files_thread.clear();reset_dropped_files.clear();}
