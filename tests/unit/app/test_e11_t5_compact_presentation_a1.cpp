@@ -4,6 +4,7 @@
 #include <QQmlError>
 #include <algorithm>
 #include <QColor>
+#include <QFont>
 #include <QJsonArray>
 #include <QScopeGuard>
 #include <QSignalSpy>
@@ -65,6 +66,25 @@ class CompactPresentationA1Proof final : public QObject {
         if(value.hasError())throw std::runtime_error(value.error().toString().toStdString());
         return result.toString();
     }
+    static QList<QObject*> statusMarks(QObject* header, QQuickItem* content, const QString& reference) {
+        const auto quoted = QJsonDocument(QJsonArray{reference}).toJson(QJsonDocument::Compact).mid(1).chopped(1);
+        const auto query = QByteArray("JSON.stringify(EaStyle.Fonts.icon(") + quoted + "))";
+        const auto glyph = QJsonDocument::fromJson(expression(header, query.constData()).toUtf8()).object();
+        const auto text = glyph.value("text").toString();
+        const auto family = glyph.value("family").toString();
+        const auto style = glyph.value("style").toString();
+        if (text.isEmpty() || family.isEmpty() || style.isEmpty())
+            throw std::runtime_error("The expected status icon does not resolve to a glyph and a font face");
+
+        QList<QObject*> matches;
+        if (content == nullptr) return matches;
+        for (auto* child : content->findChildren<QObject*>()) {
+            const auto font = child->property("font").value<QFont>();
+            if (child->property("text").toString() == text && font.family() == family && font.styleName() == style)
+                matches.push_back(child);
+        }
+        return matches;
+    }
     void checkRow(Checks& check,const Expected& expected,
                   const std::function<void(QObject*,QObject*)>& inspect={}) const {
         QSignalSpy warnings(engine_,&QQmlEngine::warnings);
@@ -92,7 +112,7 @@ class CompactPresentationA1Proof final : public QObject {
         check.require(content,prefix+"the original control's rendered status content exists");
         QStringList texts;
         if(content)for(auto* child:content->findChildren<QObject*>())if(child->metaObject()->indexOfProperty("text")>=0)texts.push_back(child->property("text").toString());
-        check.require(texts.count(expected.icon)==1,prefix+"one rendered status mark preserves the truthful outcome");
+        check.require(statusMarks(header, content, expected.icon).size()==1,prefix+"one rendered status mark preserves the truthful outcome");
         check.require(texts.count(expected.caption)==1 && texts.count(QStringLiteral("7."))==1,prefix+"one caption and one numbered step remain separate from status");
         check.require(!tooltip.contains("RAW_ONLY_") && !header->property("text").toString().contains("private-id"),prefix+"technical row text never enters compact human presentation");
         check.require(row->property("text").toString()==raw,prefix+"literal Unicode/whitespace/raw row text is not rewritten by presentation");
@@ -113,9 +133,7 @@ class CompactPresentationA1Proof final : public QObject {
                       "A1 current tooltip and accessibility retain the independent truthful explanation");
         auto* content=qobject_cast<QQuickItem*>(header->property("contentItem").value<QObject*>());
         check.require(content,"A1 original compact status content remains present");
-        QList<QObject*> marks;
-        if(content)for(auto* child:content->findChildren<QObject*>())
-            if(child->property("text").toString()==icon)marks.push_back(child);
+        const auto marks = statusMarks(header, content, icon);
         check.require(marks.size()==1,"A1 has one truthful current rendered status mark");
         if(marks.size()==1) {
             const auto source=key=="running"?QByteArray("EaStyle.Colors.themeAccent"):
@@ -299,7 +317,7 @@ class CompactPresentationA1Proof final : public QObject {
             if(throwingField.isEmpty()) {
                 // Same actual stable rendered caption/tooltip/status seam as
                 // baseline A1; no retired procedure or test-only wrapper call.
-                checkOutcome(check,row.get(),header,item.caption,"Completed","check-circle","success");
+                checkOutcome(check,row.get(),header,item.caption,"Completed","ed:fit-converged","success");
                 check.require(warnings.isValid() && warnings.isEmpty(),
                               prefix+"unused throwing fields cause no original QML binding exception");
             } else {
@@ -350,50 +368,50 @@ class CompactPresentationA1Proof final : public QObject {
     void malformedFieldsAndColdBoundary(Checks& check) const {
         const QString unknown=QStringLiteral("The result could not be confirmed. Inspect the project before continuing.");
         const std::vector<Expected> rows{
-            {"running-mark-colour","activity","in_progress","Read files","In progress","hourglass-half",
+            {"running-mark-colour","activity","in_progress","Read files","In progress","ed:time-remaining",
                 {{"type","commandExecution"},{"commandCategory","read"},{"status","inProgress"}}},
-            {"stopped-neutral-colour","activity","interrupted","Perform assistant action","Stopped","stop-circle",{}},
-            {"refused-mark-colour","activity","refused","Perform assistant action","Refused","times-circle",{}},
-            {"native-uncertain-before-running","activity","in_progress","Perform assistant action",unknown,"exclamation-circle",
+            {"stopped-neutral-colour","activity","interrupted","Perform assistant action","Stopped","ed:fit-stopped",{}},
+            {"refused-mark-colour","activity","refused","Perform assistant action","Refused","ed:fit-failed-or-was-refused",{}},
+            {"native-uncertain-before-running","activity","in_progress","Perform assistant action",unknown,"ed:fit-reached-a-limit-or-did-not-converge",
                 {{"nativeOutcome",QJsonObject{{"status","unconfirmed"}}}}},
-            {"native-applied-before-failure","activity","failed","Perform assistant action","Changes were made, but completion could not be confirmed.","exclamation-circle",
+            {"native-applied-before-failure","activity","failed","Perform assistant action","Changes were made, but completion could not be confirmed.","ed:fit-reached-a-limit-or-did-not-converge",
                 {{"nativeOutcome",QJsonObject{{"status","applied_unconfirmed"}}}}},
-            {"typed-native-status-ignored","activity","failed","Perform assistant action","Failed","times-circle",
+            {"typed-native-status-ignored","activity","failed","Perform assistant action","Failed","ed:fit-failed-or-was-refused",
                 {{"nativeOutcome",QJsonObject{{"status",true},{"message","RAW_ONLY_native"}}}}},
-            {"typed-native-array-ignored","activity","failed","Perform assistant action","Failed","times-circle",
+            {"typed-native-array-ignored","activity","failed","Perform assistant action","Failed","ed:fit-failed-or-was-refused",
                 {{"nativeOutcome",QJsonArray{QStringLiteral("unconfirmed")}}}},
-            {"unknown-public-state","activity","inProgress","Perform assistant action",unknown,"exclamation-circle",{}},
-            {"empty-public-state","activity","","Perform assistant action",unknown,"exclamation-circle",{}},
-            {"public-state-not-trimmed","activity",QString::fromUtf8("completed\u00a0"),"Perform assistant action",unknown,"exclamation-circle",{}},
-            {"old-command-with-exit-zero","activity","failed","Read files",unknown,"exclamation-circle",
+            {"unknown-public-state","activity","inProgress","Perform assistant action",unknown,"ed:fit-reached-a-limit-or-did-not-converge",{}},
+            {"empty-public-state","activity","","Perform assistant action",unknown,"ed:fit-reached-a-limit-or-did-not-converge",{}},
+            {"public-state-not-trimmed","activity",QString::fromUtf8("completed\u00a0"),"Perform assistant action",unknown,"ed:fit-reached-a-limit-or-did-not-converge",{}},
+            {"old-command-with-exit-zero","activity","failed","Read files",unknown,"ed:fit-reached-a-limit-or-did-not-converge",
                 {{"type","commandExecution"},{"commandCategory","read"},{"status","inProgress"},{"exitCode",0}}},
-            {"terminal-command-not-success-from-exit","activity","failed","Searched files","Failed","times-circle",
+            {"terminal-command-not-success-from-exit","activity","failed","Searched files","Failed","ed:fit-failed-or-was-refused",
                 {{"type","commandExecution"},{"commandCategory","search"},{"status","failed"},{"exitCode",0}}},
-            {"terminal-refusal-not-renamed","activity","refused","Listed files",unknown,"exclamation-circle",
+            {"terminal-refusal-not-renamed","activity","refused","Listed files",unknown,"ed:fit-reached-a-limit-or-did-not-converge",
                 {{"type","commandExecution"},{"commandCategory","listFiles"},{"status","declined"}}},
-            {"typed-command-status","activity","completed","Ran command",unknown,"exclamation-circle",
+            {"typed-command-status","activity","completed","Ran command",unknown,"ed:fit-reached-a-limit-or-did-not-converge",
                 {{"type","commandExecution"},{"status",0},{"exitCode",0}}},
-            {"typed-command-category","activity","completed","Ran command","Completed","check-circle",
+            {"typed-command-category","activity","completed","Ran command","Completed","ed:fit-converged",
                 {{"type","commandExecution"},{"commandCategory",QJsonArray{QStringLiteral("read")}},{"status","completed"}}},
-            {"decision-really-precedes-command-caption","activity","completed","Review requested action","Completed","check-circle",
+            {"decision-really-precedes-command-caption","activity","completed","Review requested action","Completed","ed:fit-converged",
                 {{"type","commandExecution"},{"status","completed"},{"commandCategory","read"},{"decision","deny"},{"item_id","original-compact-id"}}},
-            {"typed-decision-does-not-shadow-native","activity","completed","Create a project","Completed","check-circle",
+            {"typed-decision-does-not-shadow-native","activity","completed","Create a project","Completed","ed:fit-converged",
                 {{"type","dynamicToolCall"},{"tool","create_project"},{"decision",false},{"item_id","original-compact-id"}}},
-            {"typed-item-id-does-not-shadow-native","activity","completed","Create a project","Completed","check-circle",
+            {"typed-item-id-does-not-shadow-native","activity","completed","Create a project","Completed","ed:fit-converged",
                 {{"type","dynamicToolCall"},{"tool","create_project"},{"decision","deny"},{"item_id",7}}},
-            {"prototype-name-is-not-human-label","activity","completed","Perform assistant action","Completed","check-circle",{{"type","constructor"}}},
-            {"typed-native-tool-fallback","activity","completed","Work on the current project","Completed","check-circle",
+            {"prototype-name-is-not-human-label","activity","completed","Perform assistant action","Completed","ed:fit-converged",{{"type","constructor"}}},
+            {"typed-native-tool-fallback","activity","completed","Work on the current project","Completed","ed:fit-converged",
                 {{"type","dynamicToolCall"},{"tool",QJsonArray{QStringLiteral("create_project")}}}},
-            {"native-name-is-literal","activity","completed","Work on the current project","Completed","check-circle",
+            {"native-name-is-literal","activity","completed","Work on the current project","Completed","ed:fit-converged",
                 {{"type","dynamicToolCall"},{"tool",QString::fromUtf8("create_project\u00a0β🧪")}}},
-            {"unconfirmed-error-kind-before-label","error","failed","Assistant error",unknown,"exclamation-circle",
+            {"unconfirmed-error-kind-before-label","error","failed","Assistant error",unknown,"ed:fit-reached-a-limit-or-did-not-converge",
                 {{"type","dynamicToolCall"},{"tool","create_project"},{"nativeOutcome",QJsonObject{{"status","unconfirmed"},{"action_error","project_required"},{"message","RAW_ONLY_native_error"}}}}}
         };
         for(const auto& expected:rows)try {
             checkRow(check,expected,[&](QObject* row,QObject* header){
-                const QString key=expected.icon=="times-circle"?(expected.status=="refused"?"refused":"failed"):
-                    expected.icon=="check-circle"?"success":expected.icon=="stop-circle"?"stopped":
-                    expected.icon=="hourglass-half"?"running":"notConverged";
+                const QString key=expected.icon=="ed:fit-failed-or-was-refused"?(expected.status=="refused"?"refused":"failed"):
+                    expected.icon=="ed:fit-converged"?"success":expected.icon=="ed:fit-stopped"?"stopped":
+                    expected.icon=="ed:time-remaining"?"running":"notConverged";
                 checkOutcome(check,row,header,expected.caption,expected.explanation,expected.icon,key);
             });
         }catch(const std::exception& error){check.require(false,expected.name+": "+QString::fromUtf8(error.what()));}
@@ -402,11 +420,11 @@ class CompactPresentationA1Proof final : public QObject {
         const std::vector<QJsonValue> malformed{QJsonValue(QJsonValue::Null),false,17.5,
             QStringLiteral("RAW_ONLY_scalar"),QJsonArray{QStringLiteral("RAW_ONLY_array")}};
         for(const auto& value:malformed)try {
-            checkRow(check,{"typed-root-payload","activity","mystery","Perform assistant action",unknown,"exclamation-circle",{}},
+            checkRow(check,{"typed-root-payload","activity","mystery","Perform assistant action",unknown,"ed:fit-reached-a-limit-or-did-not-converge",{}},
                 [&](QObject* row,QObject* header){
                     check.require(row->setProperty("payload",value.toVariant()),
                                   "The original public var payload accepts the explicit typed input");
-                    checkOutcome(check,row,header,"Perform assistant action",unknown,"exclamation-circle","notConverged");
+                    checkOutcome(check,row,header,"Perform assistant action",unknown,"ed:fit-reached-a-limit-or-did-not-converge","notConverged");
                     const auto retained=QJsonDocument::fromJson(expression(row,"JSON.stringify([payload])").toUtf8()).array();
                     check.require(retained==QJsonArray{value},"A1 never rewrites malformed/Unicode literal payload input to manufacture a label");
                 });
@@ -414,7 +432,7 @@ class CompactPresentationA1Proof final : public QObject {
     }
     void liveOwnerAndLanguage(Checks& check) const {
         try {
-            checkRow(check,{"live-owner-language","activity","completed","Create a project","Completed","check-circle",
+            checkRow(check,{"live-owner-language","activity","completed","Create a project","Completed","ed:fit-converged",
                 {{"type","dynamicToolCall"},{"tool","create_project"}}},[&](QObject* row,QObject* header){
                 const auto original=row->property("assistant");
                 QPointer<QObject> originalOwner(original.value<QObject*>());
@@ -442,7 +460,7 @@ class CompactPresentationA1Proof final : public QObject {
                 check.require(nullAssigned,
                               "A1 null owner is the original public component property, not a replacement controller; null/language suffix UNREACHED without exact typed-null readback");
                 if(!nullAssigned)return;
-                checkOutcome(check,row,header,"Work on the current project","Completed","check-circle","success");
+                checkOutcome(check,row,header,"Work on the current project","Completed","ed:fit-converged","success");
                 ContextTranslator translator;
                 bool installed=QCoreApplication::installTranslator(&translator);
                 const auto cleanup=qScopeGuard([&]{if(installed){QCoreApplication::removeTranslator(&translator);engine_->retranslate();}});
@@ -452,23 +470,23 @@ class CompactPresentationA1Proof final : public QObject {
                 const bool stillNull=originalOwner && ownerIs(nullptr);
                 check.require(stillNull,"A1 translation preserves the actual null owner; fallback suffix UNREACHED otherwise");
                 if(!stillNull)return;
-                checkOutcome(check,row,header,QString::fromUtf8("Projet sans propriétaire β🧪"),"Completed","check-circle","success");
+                checkOutcome(check,row,header,QString::fromUtf8("Projet sans propriétaire β🧪"),"Completed","ed:fit-converged","success");
                 restored=originalOwner && row->setProperty("assistant",original) && ownerIs(originalOwner.data());
                 check.require(restored,"A1 original owner can be rebound through its normal public property with exact pointer readback; native suffix UNREACHED otherwise");
                 if(!restored)return;
-                checkOutcome(check,row,header,QString::fromUtf8("Créer Å\u00a0β 🧪"),"Completed","check-circle","success");
+                checkOutcome(check,row,header,QString::fromUtf8("Créer Å\u00a0β 🧪"),"Completed","ed:fit-converged","success");
                 check.require(row->setProperty("payload",QJsonObject{{"type","dynamicToolCall"},{"tool","unknown-native-action"}}.toVariantMap()),
                               "A1 unknown native action uses ordinary compact input");
-                checkOutcome(check,row,header,QString::fromUtf8("Projet natif inconnu β🧪"),"Completed","check-circle","success");
+                checkOutcome(check,row,header,QString::fromUtf8("Projet natif inconnu β🧪"),"Completed","ed:fit-converged","success");
                 QCoreApplication::removeTranslator(&translator);installed=false;engine_->retranslate();
-                checkOutcome(check,row,header,"Work on the current project","Completed","check-circle","success");
+                checkOutcome(check,row,header,"Work on the current project","Completed","ed:fit-converged","success");
                 check.require(row->setProperty("kind",QStringLiteral("error")) && row->setProperty("status",QStringLiteral("failed")),
                               "A1 current row kind/status invalidation uses original presentation properties");
-                checkOutcome(check,row,header,"Assistant error","Failed","times-circle","failed");
+                checkOutcome(check,row,header,"Assistant error","Failed","ed:fit-failed-or-was-refused","failed");
                 installed=QCoreApplication::installTranslator(&translator);engine_->retranslate();
-                checkOutcome(check,row,header,QString::fromUtf8("Erreur Å\u00a0β 🧪"),QString::fromUtf8("Échec β"),"times-circle","failed");
+                checkOutcome(check,row,header,QString::fromUtf8("Erreur Å\u00a0β 🧪"),QString::fromUtf8("Échec β"),"ed:fit-failed-or-was-refused","failed");
                 QCoreApplication::removeTranslator(&translator);installed=false;engine_->retranslate();
-                checkOutcome(check,row,header,"Assistant error","Failed","times-circle","failed");
+                checkOutcome(check,row,header,"Assistant error","Failed","ed:fit-failed-or-was-refused","failed");
             });
         }catch(const std::exception& error){check.require(false,"live-owner-language: "+QString::fromUtf8(error.what()));}
     }
@@ -479,19 +497,19 @@ public:
         const QJsonObject technical{{"type","unknownType"},{"message","RAW_ONLY_message"},{"error",QJsonObject{{"message","RAW_ONLY_error"}}},
             {"purpose",QString::fromUtf8("\uFEFF\u00a0目的 β\n private-id ")},{"arguments",QJsonObject{{"shell","private-id"}}}};
         std::vector<Expected> rows{
-            {"error-kind-wins-native-label","error","failed","Assistant error","Failed","times-circle",QJsonObject{{"type","dynamicToolCall"},{"tool","create_project"}}},
-            {"plan-kind","plan","completed","Review work plan","Completed","check-circle",technical},
-            {"question-kind","question","in_progress","Assistant question","In progress","hourglass-half",technical},
-            {"tool-kind","tool","completed","Project action","Completed","check-circle",technical},
-            {"trial-kind","trial","interrupted","Review fit trial","Stopped","stop-circle",technical},
-            {"decision-before-command","activity","refused","Review requested action","Refused","times-circle",QJsonObject{{"decision","deny"},{"item_id","actual-presentation-id"}}},
-            {"unknown-payload","activity","completed","Perform assistant action","Completed","check-circle",technical},
-            {"file-change","activity","completed","Update files","Completed","check-circle",QJsonObject{{"type","fileChange"}}},
-            {"web-search","activity","completed","Search the web","Completed","check-circle",QJsonObject{{"type","webSearch"},{"action",QJsonObject{{"type","search"},{"query","RAW_ONLY_search"}}}}},
-            {"mcp","activity","completed","Use external tool","Completed","check-circle",QJsonObject{{"type","mcpToolCall"}}},
-            {"collaboration","activity","completed","Coordinate assistant task","Completed","check-circle",QJsonObject{{"type","collabAgentToolCall"}}},
-            {"payload-plan","activity","completed","Update work plan","Completed","check-circle",QJsonObject{{"type","plan"}}},
-            {"native-result","activity","completed","Report project action","Completed","check-circle",QJsonObject{{"type","ediOutcome"}}}
+            {"error-kind-wins-native-label","error","failed","Assistant error","Failed","ed:fit-failed-or-was-refused",QJsonObject{{"type","dynamicToolCall"},{"tool","create_project"}}},
+            {"plan-kind","plan","completed","Review work plan","Completed","ed:fit-converged",technical},
+            {"question-kind","question","in_progress","Assistant question","In progress","ed:time-remaining",technical},
+            {"tool-kind","tool","completed","Project action","Completed","ed:fit-converged",technical},
+            {"trial-kind","trial","interrupted","Review fit trial","Stopped","ed:fit-stopped",technical},
+            {"decision-before-command","activity","refused","Review requested action","Refused","ed:fit-failed-or-was-refused",QJsonObject{{"decision","deny"},{"item_id","actual-presentation-id"}}},
+            {"unknown-payload","activity","completed","Perform assistant action","Completed","ed:fit-converged",technical},
+            {"file-change","activity","completed","Update files","Completed","ed:fit-converged",QJsonObject{{"type","fileChange"}}},
+            {"web-search","activity","completed","Search the web","Completed","ed:fit-converged",QJsonObject{{"type","webSearch"},{"action",QJsonObject{{"type","search"},{"query","RAW_ONLY_search"}}}}},
+            {"mcp","activity","completed","Use external tool","Completed","ed:fit-converged",QJsonObject{{"type","mcpToolCall"}}},
+            {"collaboration","activity","completed","Coordinate assistant task","Completed","ed:fit-converged",QJsonObject{{"type","collabAgentToolCall"}}},
+            {"payload-plan","activity","completed","Update work plan","Completed","ed:fit-converged",QJsonObject{{"type","plan"}}},
+            {"native-result","activity","completed","Report project action","Completed","ed:fit-converged",QJsonObject{{"type","ediOutcome"}}}
         };
         for(const auto& row:rows)try {checkRow(check,row);}catch(const std::exception& e){check.require(false,row.name+": "+QString::fromUtf8(e.what()));}
         return check.result();
@@ -501,21 +519,21 @@ public:
         guardedOriginalReads(check);
         malformedFieldsAndColdBoundary(check);
         const std::vector<Expected> rows{
-            {"complete","activity","completed","Perform assistant action","Completed","check-circle",{}},
-            {"failed","activity","failed","Perform assistant action","Failed","times-circle",{}},
-            {"refused","activity","refused","Perform assistant action","Refused","times-circle",{}},
-            {"declined","activity","declined","Perform assistant action","Declined","times-circle",{}},
-            {"stopped","activity","interrupted","Perform assistant action","Stopped","stop-circle",{}},
-            {"running","activity","in_progress","Perform assistant action","In progress","hourglass-half",{}},
-            {"unknown","activity","mystery","Perform assistant action","The result could not be confirmed. Inspect the project before continuing.","exclamation-circle",{}},
-            {"native-applied-unconfirmed-before-completed","activity","completed","Perform assistant action","Changes were made, but completion could not be confirmed.","exclamation-circle",QJsonObject{{"nativeOutcome",QJsonObject{{"status","applied_unconfirmed"},{"message","RAW_ONLY_message"}}}}},
-            {"native-unconfirmed-before-failed","activity","failed","Perform assistant action","The result could not be confirmed. Inspect the project before continuing.","exclamation-circle",QJsonObject{{"nativeOutcome",QJsonObject{{"status","unconfirmed"},{"action_error","project_required"}}}}},
-            {"old-inProgress-plus-completed-exit-is-not-confirmed","activity","completed","Read files","The result could not be confirmed. Inspect the project before continuing.","exclamation-circle",QJsonObject{{"type","commandExecution"},{"commandCategory","read"},{"status","inProgress"},{"exitCode",0}}},
-            {"settled-command-read","activity","completed","Read files","Completed","check-circle",QJsonObject{{"type","commandExecution"},{"commandCategory","read"},{"status","completed"}}},
-            {"running-command-caption-is-not-dead-commandCaption","activity","in_progress","Searched files","In progress","hourglass-half",QJsonObject{{"type","commandExecution"},{"commandCategory","search"},{"status","inProgress"}}},
-            {"list-command-declined","activity","declined","Listed files","Declined","times-circle",QJsonObject{{"type","commandExecution"},{"commandCategory","listFiles"},{"status","declined"}}},
-            {"unknown-command-failed","activity","failed","Ran command","Failed","times-circle",QJsonObject{{"type","commandExecution"},{"commandCategory","unrecognized"},{"status","failed"}}},
-            {"mismatched-terminal-command","activity","interrupted","Ran command","The result could not be confirmed. Inspect the project before continuing.","exclamation-circle",QJsonObject{{"type","commandExecution"},{"status","completed"},{"exitCode",0}}}
+            {"complete","activity","completed","Perform assistant action","Completed","ed:fit-converged",{}},
+            {"failed","activity","failed","Perform assistant action","Failed","ed:fit-failed-or-was-refused",{}},
+            {"refused","activity","refused","Perform assistant action","Refused","ed:fit-failed-or-was-refused",{}},
+            {"declined","activity","declined","Perform assistant action","Declined","ed:fit-failed-or-was-refused",{}},
+            {"stopped","activity","interrupted","Perform assistant action","Stopped","ed:fit-stopped",{}},
+            {"running","activity","in_progress","Perform assistant action","In progress","ed:time-remaining",{}},
+            {"unknown","activity","mystery","Perform assistant action","The result could not be confirmed. Inspect the project before continuing.","ed:fit-reached-a-limit-or-did-not-converge",{}},
+            {"native-applied-unconfirmed-before-completed","activity","completed","Perform assistant action","Changes were made, but completion could not be confirmed.","ed:fit-reached-a-limit-or-did-not-converge",QJsonObject{{"nativeOutcome",QJsonObject{{"status","applied_unconfirmed"},{"message","RAW_ONLY_message"}}}}},
+            {"native-unconfirmed-before-failed","activity","failed","Perform assistant action","The result could not be confirmed. Inspect the project before continuing.","ed:fit-reached-a-limit-or-did-not-converge",QJsonObject{{"nativeOutcome",QJsonObject{{"status","unconfirmed"},{"action_error","project_required"}}}}},
+            {"old-inProgress-plus-completed-exit-is-not-confirmed","activity","completed","Read files","The result could not be confirmed. Inspect the project before continuing.","ed:fit-reached-a-limit-or-did-not-converge",QJsonObject{{"type","commandExecution"},{"commandCategory","read"},{"status","inProgress"},{"exitCode",0}}},
+            {"settled-command-read","activity","completed","Read files","Completed","ed:fit-converged",QJsonObject{{"type","commandExecution"},{"commandCategory","read"},{"status","completed"}}},
+            {"running-command-caption-is-not-dead-commandCaption","activity","in_progress","Searched files","In progress","ed:time-remaining",QJsonObject{{"type","commandExecution"},{"commandCategory","search"},{"status","inProgress"}}},
+            {"list-command-declined","activity","declined","Listed files","Declined","ed:fit-failed-or-was-refused",QJsonObject{{"type","commandExecution"},{"commandCategory","listFiles"},{"status","declined"}}},
+            {"unknown-command-failed","activity","failed","Ran command","Failed","ed:fit-failed-or-was-refused",QJsonObject{{"type","commandExecution"},{"commandCategory","unrecognized"},{"status","failed"}}},
+            {"mismatched-terminal-command","activity","interrupted","Ran command","The result could not be confirmed. Inspect the project before continuing.","ed:fit-reached-a-limit-or-did-not-converge",QJsonObject{{"type","commandExecution"},{"status","completed"},{"exitCode",0}}}
         };
         for(const auto& row:rows)try {checkRow(check,row);}catch(const std::exception& e){check.require(false,row.name+": "+QString::fromUtf8(e.what()));}
         return check.result();
@@ -535,15 +553,15 @@ public:
             {"estimate_background","Estimate the background"},{"create_cwl_project","Prepare a diffraction project"},{"not_a_registered_action","Work on the current project"}
         };
         for(const auto& [tool,label]:labels)try {
-            checkRow(check,{"native-"+tool,"activity","completed",label,"Completed","check-circle",
+            checkRow(check,{"native-"+tool,"activity","completed",label,"Completed","ed:fit-converged",
                 QJsonObject{{"type","dynamicToolCall"},{"tool",tool},{"purpose","RAW_ONLY_supplied-purpose"}}});
         }catch(const std::exception& e){check.require(false,tool+": "+QString::fromUtf8(e.what()));}
         liveOwnerAndLanguage(check);
         ContextTranslator translator;
         QCoreApplication::installTranslator(&translator);
         try {
-            checkRow(check,{"original-AssistantMessage-context","error","failed",QString::fromUtf8("Erreur Å\u00a0β 🧪"),QString::fromUtf8("Échec β"),"times-circle",{}});
-            checkRow(check,{"original-AssistantActions-context","activity","completed",QString::fromUtf8("Créer Å\u00a0β 🧪"),"Completed","check-circle",QJsonObject{{"type","dynamicToolCall"},{"tool","create_project"}}});
+            checkRow(check,{"original-AssistantMessage-context","error","failed",QString::fromUtf8("Erreur Å\u00a0β 🧪"),QString::fromUtf8("Échec β"),"ed:fit-failed-or-was-refused",{}});
+            checkRow(check,{"original-AssistantActions-context","activity","completed",QString::fromUtf8("Créer Å\u00a0β 🧪"),"Completed","ed:fit-converged",QJsonObject{{"type","dynamicToolCall"},{"tool","create_project"}}});
         }catch(const std::exception& e){check.require(false,"original-translation-context: "+QString::fromUtf8(e.what()));}
         QCoreApplication::removeTranslator(&translator);
         return check.result();
