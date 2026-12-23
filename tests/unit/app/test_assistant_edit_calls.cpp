@@ -17,7 +17,7 @@
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
 
-class AssistantEditCaller final : public QObject {
+class AssistantEditCaller : public QObject {
     Q_OBJECT
 
    public:
