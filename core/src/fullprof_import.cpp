@@ -2968,6 +2968,28 @@ void write_mode_matrix(std::ostream& text, const std::vector<ModeColumn>& column
     }
 }
 
+// The structure shows what the amplitudes give: the reference coordinates shifted, the moments set.
+void apply_mode_shifts(const PCR& pcr, Structure& structure, const std::map<std::string, std::array<double, 3>>& shifts,
+                       bool moments, const std::array<double, 3>& cell, std::size_t start) {
+    for (const auto& [id, shift] : shifts) {
+        AtomSite& site = mode_atom_site(pcr, structure, id, start);
+        if (moments) {
+            const auto moment = std::find_if(structure.atom_site_moment.begin(), structure.atom_site_moment.end(),
+                                             [&](const auto& row) { return row->id.value() == id; });
+            if (moment == structure.atom_site_moment.end()) {
+                pcr.fail("FullProf magnetic mode moves atom " + id + ", which carries no moment", start);
+            }
+            const auto components = (*moment)->parameters();
+            for (std::size_t axis = 0; axis < 3; ++axis) components[axis]->value = shift[axis] * cell[axis];
+        } else {
+            const auto coordinates = site.parameters();
+            for (std::size_t axis = 0; axis < 3; ++axis) {
+                coordinates[axis]->value = coordinates[axis]->value.get() + shift[axis];
+            }
+        }
+    }
+}
+
 ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::size_t start, std::size_t end,
                                     const std::array<double, 3>& reference_cell,
                                     const std::map<std::string, std::array<int, 9>>& site_rotations) {
@@ -3057,24 +3079,7 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
         write_mode_deltas(text, deltas, shifts, moments);
         write_mode_references(text, structure, deltas, moments);
         write_mode_matrix(text, columns, kind);
-        // The structure shows what the amplitudes give: the reference coordinates shifted, the moments set.
-        for (const auto& [id, shift] : shifts) {
-            AtomSite& site = mode_atom_site(pcr, structure, id, start);
-            if (moments) {
-                const auto moment = std::find_if(structure.atom_site_moment.begin(), structure.atom_site_moment.end(),
-                                                 [&](const auto& row) { return row->id.value() == id; });
-                if (moment == structure.atom_site_moment.end()) {
-                    pcr.fail("FullProf magnetic mode moves atom " + id + ", which carries no moment", start);
-                }
-                const auto components = (*moment)->parameters();
-                for (std::size_t axis = 0; axis < 3; ++axis) components[axis]->value = shift[axis] * cell[axis];
-            } else {
-                const auto coordinates = site.parameters();
-                for (std::size_t axis = 0; axis < 3; ++axis) {
-                    coordinates[axis]->value = coordinates[axis]->value.get() + shift[axis];
-                }
-            }
-        }
+        apply_mode_shifts(pcr, structure, shifts, moments, cell, start);
     };
     write(magnetic, true);
     write(displacive, false);
