@@ -10128,6 +10128,12 @@ struct AssistantViewModel::State {
             }
         }
     }
+    bool native_fit_settles() const {
+        const bool fits=native_call && native_call->record &&
+                        (native_call->record->tool==QLatin1StringView("run_fit") ||
+                         native_call->record->tool==QLatin1StringView("run_fit_sequence"));
+        return fits && project && project->fit() && project->fit()->nativeFitSettles(native_call->fit_attempt);
+    }
     // `settles` is false for a fit refused before it started (declined, refused, not started): the trial it found
     // stays open, with its values and steps, as no result file has changed.
     void native_finish(bool success, const Object& proposed_outcome) noexcept {
@@ -10142,10 +10148,7 @@ struct AssistantViewModel::State {
         // took, ends it; a refusal before either leaves an earlier trial as it was.
         bool settles=false;
         try {
-            const bool fits=native_call && native_call->record &&
-                            (native_call->record->tool==QLatin1StringView("run_fit") ||
-                             native_call->record->tool==QLatin1StringView("run_fit_sequence"));
-            settles=fits && project && project->fit() && project->fit()->nativeFitSettles(native_call->fit_attempt);
+            settles=native_fit_settles();
         }
         catch(...) {}
         if(settles && !success && settle_trial(project,generation,false))settled["accepted_restored"]=true;
