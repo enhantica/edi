@@ -1585,10 +1585,7 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         if (type != "message") refuse("invalid_argument", "Unknown user command");
         return user_message(command);
     }
-    Reply provider_connection(const J& event) {
-        shape(event, {"schema", "type", "connection_id", "status", "capabilities"});
-        const auto state = string(event, "status");
-        if (state != "ready" && state != "disconnected" && state != "expired") refuse("invalid_argument", "Invalid connection status");
+    static void check_capabilities(const J& event) {
         bounded(event.at("capabilities"), Limits::http_json_bytes, Limits::models);
         std::set<std::string> model_ids;
         for (const auto& item : event.at("capabilities").array("capabilities")) {
@@ -1606,6 +1603,12 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
             }
             for (const J& attachment : item.at("attachment_types").array("attachment_types")) attachment.string("attachment type");
         }
+    }
+    Reply provider_connection(const J& event) {
+        shape(event, {"schema", "type", "connection_id", "status", "capabilities"});
+        const auto state = string(event, "status");
+        if (state != "ready" && state != "disconnected" && state != "expired") refuse("invalid_argument", "Invalid connection status");
+        check_capabilities(event);
         // Validate by reference: copying a valid new identity is itself
         // fallible and must not precede mandatory old-scope retirement.
         const auto& next = event.at("connection_id").string("connection_id");
