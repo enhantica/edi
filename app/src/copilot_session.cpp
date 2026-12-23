@@ -1367,6 +1367,20 @@ void CopilotSession::flushThought(Thread& thread) {
     emit itemCompleted(thread.id, thread.turn, item);
 }
 
+void CopilotSession::commandsUpdate(const QString& session, const QJsonObject& update) {
+    // The update may come before the session/new reply that names the probe session.
+    if (ready_ ? session != probe_ : (!probe_.isEmpty() && session != probe_)) return;
+    commands_.clear();
+    for (const auto& value : update.value(QStringLiteral("availableCommands")).toArray()) {
+        auto name = value.toObject().value(QStringLiteral("name")).toString();
+        if (name.startsWith(QLatin1Char('/'))) name.remove(0, 1);
+        commands_.append(name);
+    }
+    if (!probe_listed_) qInfo().noquote() << "copilot: commands" << commands_.join(QStringLiteral(", "));
+    probe_listed_ = true;
+    checkSkills();
+}
+
 void CopilotSession::sessionUpdate(const QJsonObject& params) {
     const auto session = params.value(QStringLiteral("sessionId")).toString();
     const auto update = params.value(QStringLiteral("update")).toObject();
@@ -1383,17 +1397,7 @@ void CopilotSession::sessionUpdate(const QJsonObject& params) {
         return;
     }
     if (kind == QStringLiteral("available_commands_update")) {
-        // The update may come before the session/new reply that names the probe session.
-        if (ready_ ? session != probe_ : (!probe_.isEmpty() && session != probe_)) return;
-        commands_.clear();
-        for (const auto& value : update.value(QStringLiteral("availableCommands")).toArray()) {
-            auto name = value.toObject().value(QStringLiteral("name")).toString();
-            if (name.startsWith(QLatin1Char('/'))) name.remove(0, 1);
-            commands_.append(name);
-        }
-        if (!probe_listed_) qInfo().noquote() << "copilot: commands" << commands_.join(QStringLiteral(", "));
-        probe_listed_ = true;
-        checkSkills();
+        commandsUpdate(session, update);
         return;
     }
     if (kind == QStringLiteral("config_option_update")) {

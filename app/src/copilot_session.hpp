@@ -91,6 +91,7 @@ private:
     void answer(const QJsonValue& id, const QJsonObject& result);
     void receive(const QJsonObject& record);
     void serverRequest(const QJsonValue& id, const QString& method, const QJsonObject& params);
+    void commandsUpdate(const QString& session, const QJsonObject& update);
     void sessionUpdate(const QJsonObject& params);
     void fail(const QString& explanation, AssistantProvider::FailureKind kind);
     void refuse(const QJsonObject& error, const QString& fallback);
