@@ -113,7 +113,7 @@ struct Restriction {
     std::size_t line = 0;
 };
 
-struct Job {
+struct Job {  // NOLINT(bugprone-exception-escape): a structure's move may throw, by the model's rule.
     Structure structure;
     std::vector<std::string> types;
     std::vector<Restriction> restrictions;

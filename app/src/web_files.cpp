@@ -636,8 +636,10 @@ bool WebFiles::downloadProject(const QString& /*directory*/) {
     return false;
 }
 
+// NOLINTBEGIN(performance-unnecessary-value-param): the browser build moves both functions into its save
 bool WebFiles::download(const QByteArray& /*data*/, const QString& /*name*/, std::function<void(bool)> /*handed*/,
                         std::function<bool()> /*wanted*/) {
+    // NOLINTEND(performance-unnecessary-value-param)
     return false;
 }
 
