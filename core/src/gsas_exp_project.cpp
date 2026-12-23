@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -591,7 +592,9 @@ std::vector<detail::SharedShiftGroup> atom_constraints(const Exp& exp, Project& 
                 if (Exp::cut(term, 0, 16).empty()) break;
                 const std::string phase = Exp::cut(term, 0, 1), atom = Exp::cut(term, 1, 4), name = Exp::cut(term, 4, 8);
                 const auto factor = parse_number(Exp::cut(term, 8, 16), Grammar::fortran);
-                const auto structure = structures.find(std::atoi(phase.c_str()));
+                int phase_number = 0;  // no phase has number 0, so a term that names none is refused below
+                std::from_chars(phase.data(), phase.data() + phase.size(), phase_number);
+                const auto structure = structures.find(phase_number);
                 char* rest = nullptr;
                 const auto index = static_cast<std::size_t>(std::strtoull(atom.c_str(), &rest, 16));
                 if (rest == atom.c_str() || structure == structures.end() || !factor || *factor == 0.) {
