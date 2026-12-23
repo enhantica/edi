@@ -274,10 +274,11 @@ def check_signed_scan(root):
     check_previous_pass_pattern(root.parent / 'empty-directory', root, obstruction='empty')
     check_previous_pass_pattern(root.parent / 'refused-fit-row', root, refused_fit=True)
     check_notes_only_point_retires_its_patterns(root.parent / 'notes-only')
+    check_notes_only_point_retires_its_patterns(root.parent / 'missing-companion', missing=True)
     check_unavailable_patterns_directory(root.parent / 'inaccessible-patterns')
 
 
-def notes_only_scan(root):
+def notes_only_scan(root, *, missing=False):
     specimen(root, 'mixed-outcome', route='joint-series', alternate=1)
     scan = root / 'experiments/scan'
     (scan / 'negative-01.xye').write_bytes((scan / 'negative-02.xye').read_bytes())
@@ -289,15 +290,18 @@ def notes_only_scan(root):
     with (root / 'analysis/results.csv').open() as stream:
         (_, second) = [row['point'] for row in csv.DictReader(stream)]
     companion = scan / 'positive-02.xye'
-    rows = np.loadtxt(companion)
-    rows[:, 1] = 0
-    np.savetxt(companion, rows, fmt='%.12g')
+    if missing:
+        companion.unlink()
+    else:
+        rows = np.loadtxt(companion)
+        rows[:, 1] = 0
+        np.savetxt(companion, rows, fmt='%.12g')
     remove_result_point(root, second)
     return second
 
 
-def check_notes_only_point_retires_its_patterns(root):
-    second = notes_only_scan(root)
+def check_notes_only_point_retires_its_patterns(root, *, missing=False):
+    second = notes_only_scan(root, missing=missing)
     folder = root / 'analysis/patterns'
     earlier = list(folder.glob(f'{second}_*.csv'))
     assert len(earlier) == 2, 'The failing point owns two real earlier CSVs'
@@ -305,14 +309,14 @@ def check_notes_only_point_retires_its_patterns(root):
     project = edi.Project.load(root)
     project.analysis.sequential_fit.save_patterns = True
     project.fit()
-    check_notes_only_scan_point(root, second)
+    check_notes_only_scan_point(root, second, missing=missing)
     for artifact in earlier:
         assert not artifact.exists(), 'A finalized notes-only point retires its own previous CSV'
     for artifact, contents in retained.items():
         assert artifact.read_bytes() == contents, 'The other point keeps each of its original CSVs'
 
 
-def check_notes_only_scan_point(root, second):
+def check_notes_only_scan_point(root, second, *, missing=False):
     with (root / 'analysis/results.csv').open() as stream:
         points = {row['point'] for row in csv.DictReader(stream)}
     assert second not in points, 'The pre-step refusal has no fitted result row'
@@ -320,9 +324,18 @@ def check_notes_only_scan_point(root, second):
         refusal = [
             row['refusal']
             for row in csv.DictReader(stream)
-            if 'positive-02' in row['file_path'] and row['refusal']
+            if row['refusal']
+            and (
+                'positive-02' in row['file_path']
+                or (missing and 'negative-02' in row['file_path'])
+            )
         ]
-    assert refusal, 'The bad companion is finalized with a named diagnostic note'
+    assert refusal, 'The incomplete point is finalized with a named diagnostic note'
+    if missing:
+        assert any(
+            re.search(r'missing|no file|incomplete|not found', item, re.IGNORECASE)
+            for item in refusal
+        ), 'The finalized note explains the missing companion file'
 
 
 def check_unavailable_patterns_directory(root):
