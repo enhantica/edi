@@ -6597,6 +6597,35 @@ bool ProjectViewModel::refusedMixedFolder(const QList<QUrl>& files) {
     return false;
 }
 
+std::optional<ProjectViewModel::PreparedScan> ProjectViewModel::makeScanFolder(const edi::Project& project,
+                                                                               const QList<QUrl>& files) {
+    QStringList names;
+    for (const QUrl& file : files) {
+        const QString name = QFileInfo(file.toLocalFile()).fileName();
+        if (names.contains(name)) return std::nullopt;
+        names.append(name);
+    }
+    PreparedScan scan;
+    scan.directory = QString::fromStdString(project.path.empty() ? project.scan_data_root : project.path);
+    if (scan.directory.isEmpty()) {
+        try {
+            scan.fresh_root = QString::fromStdString(edi::fresh_archive_directory("scan-data"));
+        } catch (const std::exception&) {
+            return std::nullopt;
+        }
+        scan.directory = scan.fresh_root;
+    }
+    const QDir root(scan.directory);
+    const QString name = QString::fromStdString(project.experiments.front()->name.value());
+    scan.folder = QStringLiteral("scans/") + name;
+    for (int n = 2; root.exists(scan.folder); ++n) scan.folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
+    if (!QFileInfo(scan.directory).isDir() || !root.mkpath(scan.folder)) {
+        if (!scan.fresh_root.isEmpty()) edi::remove_archive_directory(scan.fresh_root.toStdString());
+        return std::nullopt;
+    }
+    return scan;
+}
+
 bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
                                      const QList<CollectionOrigin>& origins, bool joining, bool firstPattern,
                                      std::optional<bool> stored) {
@@ -6661,30 +6690,8 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
         read(QDir(QFileInfo(files.front().toLocalFile()).absolutePath()).filePath(names.front()), false);
     } else {
         // A copied scan: its folder is made here, the job copies every file into it, then reads the first.
-        QStringList names;
-        for (const QUrl& file : files) {
-            const QString name = QFileInfo(file.toLocalFile()).fileName();
-            if (names.contains(name)) return now();
-            names.append(name);
-        }
-        PreparedScan scan;
-        scan.directory = QString::fromStdString(project.path.empty() ? project.scan_data_root : project.path);
-        if (scan.directory.isEmpty()) {
-            try {
-                scan.fresh_root = QString::fromStdString(edi::fresh_archive_directory("scan-data"));
-            } catch (const std::exception&) {
-                return now();
-            }
-            scan.directory = scan.fresh_root;
-        }
-        const QDir root(scan.directory);
-        const QString name = QString::fromStdString(project.experiments.front()->name.value());
-        scan.folder = QStringLiteral("scans/") + name;
-        for (int n = 2; root.exists(scan.folder); ++n) scan.folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
-        if (!QFileInfo(scan.directory).isDir() || !root.mkpath(scan.folder)) {
-            if (!scan.fresh_root.isEmpty()) edi::remove_archive_directory(scan.fresh_root.toStdString());
-            return now();
-        }
+        const std::optional<PreparedScan> scan = makeScanFolder(project, files);
+        if (!scan) return now();
         read(files.front().toLocalFile(), false);
         order.scan = scan;
     }

@@ -2670,6 +2670,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
                                       const QString& radiationProbe);
     // Whether a scan of a whole folder's files is refused, because they are not one kind of file.
     bool refusedMixedFolder(const QList<QUrl>& files);
+    // A copied scan's new folder in the project; none when two files share a name or it cannot be made.
+    static std::optional<PreparedScan> makeScanFolder(const edi::Project& project, const QList<QUrl>& files);
     // `joining`: the files are added to `experiment` as datasets of it (ADR-0134), decided when the request arrived;
     // `firstPattern` takes a series file's first pattern as one dataset instead of the series; `stored` is the
     // user's answer to copy or link, if given already.
