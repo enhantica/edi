@@ -155,6 +155,123 @@ std::filesystem::path private_folder(const std::filesystem::path& output, std::v
     throw std::runtime_error("cannot make a private folder beside " + output.string());
 }
 
+// A temporary folder of the run, removed at its end; an empty path names none.
+struct ScanScratch {
+    std::string path;
+    ~ScanScratch() {
+        if (path.empty()) return;
+        try {
+            edi::remove_archive_directory(path);
+        } catch (const std::exception& error) {
+            std::cerr << "edi fit: temporary directory cleanup failed: " << error.what() << '\n';
+        }
+    }
+};
+
+// The folder --output names, refused when something has that name or when it overlaps the input project.
+std::filesystem::path output_target(const std::string& output, const std::string& source) {
+    auto target = std::filesystem::absolute(output).lexically_normal();
+    if (!target.has_filename()) target = target.parent_path();
+    if (std::filesystem::exists(std::filesystem::symlink_status(target))) {
+        throw std::invalid_argument("--output must name a new project directory");
+    }
+    // A stopped save leaves its path empty with the earlier project beside it: not a free name (ADR-0137).
+    if (edi::stopped_save_beside(target.string())) {
+        throw std::invalid_argument("--output " + output + ": a save was stopped there; open that project to get "
+                                    "it back, or give a new folder");
+    }
+    // Never inside the input project, nor around it: the run would write into the tree it reads.
+    auto input = std::filesystem::absolute(source).lexically_normal();
+    if (std::filesystem::is_regular_file(input)) input = input.parent_path();
+    std::error_code ignored;
+    const auto inside = [](const std::filesystem::path& inner, const std::filesystem::path& outer) {
+        const auto relative = inner.lexically_relative(outer);
+        return !relative.empty() && *relative.begin() != "..";
+    };
+    const auto found = std::filesystem::weakly_canonical(target, ignored);
+    const auto read = std::filesystem::weakly_canonical(input, ignored);
+    if (inside(found, read) || inside(read, found)) {
+        throw std::invalid_argument("--output " + output +
+                                    " is the input project or overlaps it: give a new folder");
+    }
+    return target;
+}
+
+// Saves the project into a private folder beside `target` and returns that folder; a refused save leaves nothing new.
+std::filesystem::path save_beside(edi::Project& project, const std::filesystem::path& target) {
+    std::vector<std::filesystem::path> made;
+    auto stage = private_folder(target, made);
+    try {
+        edi::save_project_as(project, stage.string());
+    } catch (...) {
+        std::error_code cleanup;
+        std::filesystem::remove_all(stage, cleanup);
+        remove_made(made);
+        throw;
+    }
+    return stage;
+}
+
+// The saved copy holds the project before the fit and whatever the fit saved since, a scan's finished files
+// included: it becomes the output, or stays where it is, and is never removed after its first save.
+void publish(const std::filesystem::path& stage, const std::filesystem::path& target, const std::string& output) {
+    try {
+        // Held from the last look to the rename, so no save of a project there can start in between.
+        const std::shared_ptr<void> held = edi::lock_project(target.string());
+        if (edi::stopped_save_beside(target.string())) {
+            throw std::runtime_error("a save was stopped there, its project kept beside that name");
+        }
+        edi::detail::rename_directory_no_replace(stage.string(), target.string());
+    } catch (const std::exception& error) {
+        std::error_code ignored;
+        const std::string cause = std::filesystem::exists(std::filesystem::symlink_status(target, ignored))
+                                      ? "--output " + output + " was made by another run meanwhile"
+                                      : "--output " + output + " could not be made: " + error.what();
+        throw std::runtime_error(cause + "; this run is kept in " + stage.string());
+    }
+}
+
+// Runs the fit of the project's fitting mode; `kind` is its edi::fit_kind.
+edi::FitResultBase run_fit(edi::Project& project, const std::string& kind, const edi::IterationCallback& on_iteration,
+                           const edi::PreambleCallback& on_start, const edi::ScanStartCallback& on_scan_start,
+                           const edi::FileCompleteCallback& on_file_complete) {
+    if (project.fitting_mode == "sequential") {
+        return project.fit_sequential(on_iteration, {}, on_scan_start, on_file_complete);
+    }
+    if (project.fitting_mode == "independent" && !project.sequential_fit.declared()) {
+        return project.fit_independent(on_iteration, on_start);  // each experiment alone (ADR-0081)
+    }
+    if (kind == "parametric") {
+        return project.fit_parametric(on_iteration, {}, on_scan_start, on_file_complete);
+    }
+    if (project.fitting_mode == "independent") {
+        return project.fit_independent(on_iteration, {}, on_scan_start, on_file_complete);
+    }
+    if (kind == "joint") return project.fit_joint(on_iteration, on_start);
+    return project.fit(on_iteration, on_start);
+}
+
+// Prints what follows a scan's progress rows: its last row where one is due, and what became of the patterns.
+void print_scan_end(const edi::FitResultBase& result, const ScanTally& tally, const std::optional<int>& total,
+                    double elapsed, double last_chi2, const std::string& last_file, bool in_place) {
+    // The last row is the scan's summary at the count it reached, every column filled and no time left: a
+    // run that fitted no new file prints it once from what the earlier runs left; on a terminal it replaces
+    // the in-place row whatever the throttle kept back (a partial or cancelled scan included). Its time is the
+    // one read at the last completed file, so the count and the time describe the same moment.
+    const bool fitted_none = tally.completed == tally.prior;
+    if (fitted_none || in_place) {
+        std::cout << edi::detail::scan_progress_row(tally.completed, total, elapsed, tally.completed - tally.prior,
+                                                    tally.ok, tally.completed - tally.ok, last_chi2,
+                                                    tally.chi2_min, tally.chi2_max, last_file,
+                                                    in_place ? terminal_columns() : 0, true)
+                  << '\n';
+    }
+    if (result.patterns_saved > 0)
+        std::cout << "Patterns saved in analysis/patterns: " << result.patterns_saved << '\n';
+    if (!result.patterns_problem.empty())
+        std::cout << "The patterns were not all saved: " << result.patterns_problem << '\n';
+}
+
 void fit(const std::string& source, const std::string& output, bool dry,
          edi::VerbosityEnum verbosity, bool machine) {
     auto project = edi::load_project(source, [](const std::string& warning) {
@@ -172,17 +289,7 @@ void fit(const std::string& source, const std::string& output, bool dry,
         dry = true;
     }
 
-    struct ScanScratch {
-        std::string path;
-        ~ScanScratch() {
-            if (path.empty()) return;
-            try {
-                edi::remove_archive_directory(path);
-            } catch (const std::exception& error) {
-                std::cerr << "edi fit: temporary directory cleanup failed: " << error.what() << '\n';
-            }
-        }
-    } scratch, unpacked{from_archive ? project.scan_data_root : std::string{}};
+    ScanScratch scratch, unpacked{from_archive ? project.scan_data_root : std::string{}};
     // Independent without a declared scan fits each experiment alone, never a scan (ADR-0081).
     const bool scan = edi::fits_a_scan(project);
     // A dry run writes into a scratch folder whatever its fit writes.
@@ -197,61 +304,11 @@ void fit(const std::string& source, const std::string& output, bool dry,
     // the fit's last save, by a rename that never replaces what another run put there meanwhile.
     std::filesystem::path target;
     std::filesystem::path stage;
-    std::vector<std::filesystem::path> made;
     if (!output.empty()) {
-        target = std::filesystem::absolute(output).lexically_normal();
-        if (!target.has_filename()) target = target.parent_path();
-        if (std::filesystem::exists(std::filesystem::symlink_status(target))) {
-            throw std::invalid_argument("--output must name a new project directory");
-        }
-        // A stopped save leaves its path empty with the earlier project beside it: not a free name (ADR-0137).
-        if (edi::stopped_save_beside(target.string())) {
-            throw std::invalid_argument("--output " + output + ": a save was stopped there; open that project to get "
-                                        "it back, or give a new folder");
-        }
-        // Never inside the input project, nor around it: the run would write into the tree it reads.
-        auto input = std::filesystem::absolute(source).lexically_normal();
-        if (std::filesystem::is_regular_file(input)) input = input.parent_path();
-        std::error_code ignored;
-        const auto inside = [](const std::filesystem::path& inner, const std::filesystem::path& outer) {
-            const auto relative = inner.lexically_relative(outer);
-            return !relative.empty() && *relative.begin() != "..";
-        };
-        const auto found = std::filesystem::weakly_canonical(target, ignored);
-        const auto read = std::filesystem::weakly_canonical(input, ignored);
-        if (inside(found, read) || inside(read, found)) {
-            throw std::invalid_argument("--output " + output +
-                                        " is the input project or overlaps it: give a new folder");
-        }
-        stage = private_folder(target, made);
-        try {
-            edi::save_project_as(project, stage.string());
-        } catch (...) {
-            std::error_code cleanup;
-            std::filesystem::remove_all(stage, cleanup);
-            remove_made(made);
-            throw;
-        }
+        target = output_target(output, source);
+        stage = save_beside(project, target);
         project.archive.clear();
     }
-    // The saved copy holds the project before the fit and whatever the fit saved since, a scan's finished files
-    // included: it becomes the output, or stays where it is, and is never removed after its first save.
-    const auto publish = [&] {
-        try {
-            // Held from the last look to the rename, so no save of a project there can start in between.
-            const std::shared_ptr<void> held = edi::lock_project(target.string());
-            if (edi::stopped_save_beside(target.string())) {
-                throw std::runtime_error("a save was stopped there, its project kept beside that name");
-            }
-            edi::detail::rename_directory_no_replace(stage.string(), target.string());
-        } catch (const std::exception& error) {
-            std::error_code ignored;
-            const std::string cause = std::filesystem::exists(std::filesystem::symlink_status(target, ignored))
-                                          ? "--output " + output + " was made by another run meanwhile"
-                                          : "--output " + output + " could not be made: " + error.what();
-            throw std::runtime_error(cause + "; this run is kept in " + stage.string());
-        }
-    };
 
     const bool human = !machine && verbosity != edi::VerbosityEnum::OFF;
     const std::string variant = edi::metric_variant(project);
@@ -327,31 +384,15 @@ void fit(const std::string& source, const std::string& output, bool dry,
 
     const std::string kind = edi::fit_kind(project);
     edi::apply_cores_for_mode(kind);  // only when --cores was given
-    const auto run = [&] {
-        if (project.fitting_mode == "sequential") {
-            return project.fit_sequential(on_iteration, {}, on_scan_start, on_file_complete);
-        }
-        if (project.fitting_mode == "independent" && !project.sequential_fit.declared()) {
-            return project.fit_independent(on_iteration, on_start);  // each experiment alone (ADR-0081)
-        }
-        if (kind == "parametric") {
-            return project.fit_parametric(on_iteration, {}, on_scan_start, on_file_complete);
-        }
-        if (project.fitting_mode == "independent") {
-            return project.fit_independent(on_iteration, {}, on_scan_start, on_file_complete);
-        }
-        if (kind == "joint") return project.fit_joint(on_iteration, on_start);
-        return project.fit(on_iteration, on_start);
-    };
     const auto result = [&] {
         try {
-            auto fitted = run();
+            auto fitted = run_fit(project, kind, on_iteration, on_start, on_scan_start, on_file_complete);
             if (!dry) edi::save_project_as(project, project.path);
             return fitted;
         } catch (...) {
             if (!stage.empty()) {
                 try {
-                    publish();
+                    publish(stage, target, output);
                 } catch (const std::exception& error) {
                     std::cerr << "edi fit: " << error.what() << '\n';
                 }
@@ -360,27 +401,12 @@ void fit(const std::string& source, const std::string& output, bool dry,
         }
     }();
     // The result is reported once it is where the command says it is.
-    if (!stage.empty()) publish();
+    if (!stage.empty()) publish(stage, target, output);
 
     if (machine) {
         std::cout << edi::machine_report(project, result, verbosity);
     } else if (human && scan) {
-        // The last row is the scan's summary at the count it reached, every column filled and no time left: a
-        // run that fitted no new file prints it once from what the earlier runs left; on a terminal it replaces
-        // the in-place row whatever the throttle kept back (a partial or cancelled scan included). Its time is the
-        // one read at the last completed file, so the count and the time describe the same moment.
-        const bool fitted_none = tally.completed == tally.prior;
-        if (fitted_none || in_place) {
-            std::cout << edi::detail::scan_progress_row(tally.completed, total, elapsed, tally.completed - tally.prior,
-                                                        tally.ok, tally.completed - tally.ok, last_chi2,
-                                                        tally.chi2_min, tally.chi2_max, last_file,
-                                                        in_place ? terminal_columns() : 0, true)
-                      << '\n';
-        }
-        if (result.patterns_saved > 0)
-            std::cout << "Patterns saved in analysis/patterns: " << result.patterns_saved << '\n';
-        if (!result.patterns_problem.empty())
-            std::cout << "The patterns were not all saved: " << result.patterns_problem << '\n';
+        print_scan_end(result, tally, total, elapsed, last_chi2, last_file, in_place);
     } else if (human) {
         std::cout << edi::summary_line(result, variant) << edi::sample_broadening_summary(project);
         if (verbosity == edi::VerbosityEnum::FULL) {
