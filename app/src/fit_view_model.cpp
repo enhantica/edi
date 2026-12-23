@@ -1076,7 +1076,7 @@ QString staged_reason(QString rule) {
     const auto head = rule.section(QLatin1Char(':'), 0, 0), rest = rule.section(QLatin1Char(':'), 1).trimmed();
     // not_converged:max_iterations, calibration:no_anchor
     if (const auto inner = text(rest); !inner.isEmpty()) return inner;
-    if (const auto said = text(head); !said.isEmpty() && !rest.isEmpty()) {
+    if (auto said = text(head); !said.isEmpty() && !rest.isEmpty()) {
         if (head == QLatin1String("not_converged")) return said;
         if (head == QLatin1String("engine_refusal")) return said + QStringLiteral(": ") + rest;
         // An atom by its label, a dataset or a structure by its name.
@@ -2982,6 +2982,8 @@ void FitViewModel::scanEnded(const ScanEnding& ending, const QString& projection
     catch (...) { summary_failure = std::current_exception(); }
     setRunning(false);
     if (owner_.retired_) return;
+    owner_.syncFitMarks(ProjectViewModel::FitMarks::Renewed);  // the shown point's result is this run's now
+    if (owner_.retired_) return;
     setScanning(false);
     if (owner_.retired_) return;
     if (summary_failure) std::rethrow_exception(summary_failure);
@@ -3162,7 +3164,7 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
     setRunning(false);
     if (owner_.retired_) return;
     // A fit the calculation refused for its widths: the values that give them are named as after a finished one.
-    if (report.status == edi::FitStatus::ERROR && !report.adopted()) owner_.judgeRefusedFit();
+    if (report.status == edi::FitStatus::ERROR && !report.adopted()) owner_.syncFitMarks(ProjectViewModel::FitMarks::Refused);
     if (owner_.retired_) return;
     if (report.adopted()) {
         // The table, the χ², the chart and the texts all come from this one result, in this one step.

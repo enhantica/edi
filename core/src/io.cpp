@@ -5162,8 +5162,8 @@ std::string with_cif2_heading_line(const std::string& text) {
 }
 
 // The file's CIF version applies to every block read on its own.
-static std::string with_cif2_heading(const std::string& file, std::string block) {
-    return has_cif2_heading(file) ? with_cif2_heading_line(std::move(block)) : block;
+static std::string with_cif2_heading(const std::string& file, const std::string& block) {
+    return has_cif2_heading(file) ? with_cif2_heading_line(block) : block;
 }
 
 static std::vector<std::string> data_block_texts(const std::string& text, bool preserve_cif2 = false) {
@@ -5174,8 +5174,8 @@ static std::vector<std::string> data_block_texts(const std::string& text, bool p
         // Whatever comes before the first header (comments) stays with the first block.
         const std::size_t from = i == 0 ? 0 : starts[i];
         const std::size_t to = i + 1 < starts.size() ? starts[i + 1] : text.size();
-        std::string block = text.substr(from, to - from);
-        blocks.push_back(preserve_cif2 ? with_cif2_heading(text, std::move(block)) : std::move(block));
+        const std::string block = text.substr(from, to - from);
+        blocks.push_back(preserve_cif2 ? with_cif2_heading(text, block) : block);
     }
     return blocks;
 }
@@ -7493,11 +7493,6 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                  refusal.what());
         }
     }
-    // A held fit's dependents take their s.u. from their relations and the seeds (crysta's rule); relations that do
-    // not hold give none, so the saved values and s.u. stay as written until they are fixed.
-    if (relations_hold) {
-        restore_dependent_uncertainties(project);
-    }
     // A structure whose magnetic operators form no table setting takes no Wyckoff letter; each one a
     // file supplies is said, as crysta says it (edi ADR-0078).
     for (const auto& structure : project.structures) {
@@ -7523,6 +7518,12 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     source.clear();
     for (const std::string& note : settle_parametric_shared(project)) {
         warn("crysta.domain.shared_ignored: " + note);
+    }
+    // A held fit's shared copies, their groups settled above, and its dependents take their s.u. from their relations
+    // and the seeds (crysta's rule); relations that do not hold give none, so the saved values and s.u. stay as written
+    // until they are fixed.
+    if (relations_hold) {
+        restore_dependent_uncertainties(project);
     }
     for (const std::string& note : clear_unfittable_free(project)) {
         warn("crysta.domain.unfittable_free_ignored: " + note);
