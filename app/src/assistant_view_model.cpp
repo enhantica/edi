@@ -456,37 +456,11 @@ static void check_skill_name(const QString& name,const QString& description,cons
         if(name!=path.section('/',0,0))throw std::runtime_error("Skill folder and name must agree");
         if(names.size()>=static_cast<qsizetype>(L::models))throw std::length_error("Skill catalog exceeds capacity");
 }
-static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJsonArray& sources) {
+static void read_skill_front_matter(const QByteArray& bytes,QString& name,QString& description,bool& versionMentioned) {
     using L=edi::assistant::Limits;
-    auto result=std::make_shared<AssistantSkillInventory>();
-    quint64 payload=0;
-    QSet<QString> names;
-    const auto validate_catalog=[&] {
-        quint64 encoded=0;
-        const Object catalog{{"declarations",result->declarations},{"versions",result->versions}};
-        if(!codex_encoded_size(catalog,L::context_bytes,encoded))throw std::length_error("Skill catalog exceeds capacity");
-    };
-
-    const auto addFile=[&](const QString& relative,QByteArray bytes) {
-        if(result->files.size()>=static_cast<qsizetype>(edi::assistant::SelectedFileLimits::files) || relative.isEmpty() || relative.size()>static_cast<qsizetype>(L::id_bytes) || bytes.size()<0 || static_cast<quint64>(bytes.size())>L::context_bytes-payload)
-            throw std::length_error("Skill file collection exceeds capacity");
-        payload+=static_cast<quint64>(bytes.size());
-        result->files.append({relative,std::move(bytes)});
-    };
-    const auto declaration=[&](const QString& path,const QByteArray& bytes) {
-        if(!path.endsWith("/SKILL.md"))return;
-        // Front matter and decoded UTF-16 have explicit temporary roles;
-        // only immutable original bytes enter the staged inventory.
-        if(!bytes.startsWith("---\n") && !bytes.startsWith("---\r\n"))throw std::runtime_error("SKILL.md requires standard front matter");
-        const auto first=bytes.indexOf('\n');auto end=bytes.indexOf("\n---",first);
-        if(end<0 || (end+4<bytes.size() && bytes[end+4]!='\n' && bytes[end+4]!='\r') || bytes.contains('\0'))throw std::runtime_error("Skill front matter is incomplete or malformed");
-        if(!edi::assistant::detail::utf8(std::string_view(bytes.constData(),static_cast<std::size_t>(bytes.size()))))throw std::runtime_error("Skill text is not canonical UTF-8");
-
         const auto decoded=QString::fromUtf8(bytes);
         const auto headerEnd=decoded.indexOf("\n---",decoded.indexOf('\n'));
-        QString name,description;
-        bool block=false,seenName=false,seenDescription=false,versionMentioned=false;
-
+        bool block=false,seenName=false,seenDescription=false;
         auto offset=decoded.indexOf('\n')+1;
         while(offset<headerEnd) {
             auto next=decoded.indexOf('\n',offset);if(next<0 || next>headerEnd)next=headerEnd;
@@ -524,6 +498,36 @@ static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJso
             else if(value==">" || value=="|" || value==">-" || value=="|-")block=true;
             else description=std::move(value);
         }
+}
+static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJsonArray& sources) {
+    using L=edi::assistant::Limits;
+    auto result=std::make_shared<AssistantSkillInventory>();
+    quint64 payload=0;
+    QSet<QString> names;
+    const auto validate_catalog=[&] {
+        quint64 encoded=0;
+        const Object catalog{{"declarations",result->declarations},{"versions",result->versions}};
+        if(!codex_encoded_size(catalog,L::context_bytes,encoded))throw std::length_error("Skill catalog exceeds capacity");
+    };
+
+    const auto addFile=[&](const QString& relative,QByteArray bytes) {
+        if(result->files.size()>=static_cast<qsizetype>(edi::assistant::SelectedFileLimits::files) || relative.isEmpty() || relative.size()>static_cast<qsizetype>(L::id_bytes) || bytes.size()<0 || static_cast<quint64>(bytes.size())>L::context_bytes-payload)
+            throw std::length_error("Skill file collection exceeds capacity");
+        payload+=static_cast<quint64>(bytes.size());
+        result->files.append({relative,std::move(bytes)});
+    };
+    const auto declaration=[&](const QString& path,const QByteArray& bytes) {
+        if(!path.endsWith("/SKILL.md"))return;
+        // Front matter and decoded UTF-16 have explicit temporary roles;
+        // only immutable original bytes enter the staged inventory.
+        if(!bytes.startsWith("---\n") && !bytes.startsWith("---\r\n"))throw std::runtime_error("SKILL.md requires standard front matter");
+        const auto first=bytes.indexOf('\n');auto end=bytes.indexOf("\n---",first);
+        if(end<0 || (end+4<bytes.size() && bytes[end+4]!='\n' && bytes[end+4]!='\r') || bytes.contains('\0'))throw std::runtime_error("Skill front matter is incomplete or malformed");
+        if(!edi::assistant::detail::utf8(std::string_view(bytes.constData(),static_cast<std::size_t>(bytes.size()))))throw std::runtime_error("Skill text is not canonical UTF-8");
+
+        QString name,description;
+        bool versionMentioned=false;
+        read_skill_front_matter(bytes,name,description,versionMentioned);
         check_skill_name(name,description,path,names);
 
         names.insert(name);
