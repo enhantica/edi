@@ -1228,6 +1228,9 @@ SymmetryState symmetry_state(const json::Array& phases) {
     return out;
 }
 
+// The GSAS-II name of the value a term names.
+const std::string& name_of(const Term& t) { return t.variable[0].second.string("name"); }
+
 // GSAS-II's equivalences and holds, decided as GSASIImapvars.CheckEquivalences decides them, on the bundle's
 // phases and histograms before anything is converted. First GSAS-II's whole fit is built: its own symmetry
 // equivalences and fixed terms, and from them and every refine flag the set of values it varies, once. Then, in
@@ -1238,7 +1241,6 @@ SymmetryState symmetry_state(const json::Array& phases) {
 Object settle_constraints(const ReadConstraints& read, json::Array& phases, json::Array& histograms,
                           bool magnetic) {
     const auto symmetry = symmetry_state(phases);
-    const auto name_of = [](const Term& t) -> const std::string& { return t.variable[0].second.string("name"); };
     // Saved equivalences that share a value GSAS-II recasts as linear constraints solved with the holds
     // (GSASIImapvars.CheckEquivalences); edi has no exact form for that, so such a set is refused by that value.
     {
