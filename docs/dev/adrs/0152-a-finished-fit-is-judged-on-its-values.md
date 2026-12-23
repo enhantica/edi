@@ -38,6 +38,7 @@ a negative width looked like a good one (the owner, 2026-12-18).
    very case this check is for: they are then placed by a copy of the project with plain widths, and the fitted widths
    are judged at them. After a fit the widths are judged at every measured point of the fitted range too, as a term can
    take them below 0 where the phase has no reflection; a stage is judged at its reflections alone.
+   A fit the calculation refuses for such a width marks its values the same way.
 3. **Nothing is refused.** The result stands as the fit left it; the user decides. The staged fit keeps refusing.
 
 ## Consequences

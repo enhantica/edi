@@ -3161,6 +3161,9 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
     if (owner_.retired_) return;
     setRunning(false);
     if (owner_.retired_) return;
+    // A fit the calculation refused for its widths: the values that give them are named as after a finished one.
+    if (report.status == edi::FitStatus::ERROR && !report.adopted()) owner_.judgeRefusedFit();
+    if (owner_.retired_) return;
     if (report.adopted()) {
         // The table, the χ², the chart and the texts all come from this one result, in this one step.
         owner_.publishFit(submitted_single_joint_ && attempt != 0);

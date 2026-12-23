@@ -15322,6 +15322,18 @@ void ProjectViewModel::judgeFit() {
     emit fitChecked();
 }
 
+void ProjectViewModel::judgeRefusedFit() {
+    try {
+        const std::vector<std::string> widths = edi::fit_width_check(*project_);
+        if (std::ranges::any_of(widths, [](const std::string& width) { return width.starts_with("width"); })) {
+            judgeFit();
+            registry_->refreshDefiniteness(*project_);
+        }
+    } catch (const std::exception&) {
+        return;  // a project the check cannot read: the refusal itself says what is wrong
+    }
+}
+
 // Undo and Redo put a fit's record back or take it away: Messages says what is true of the fit that stands now.
 void ProjectViewModel::judgeRestoredFit() {
     if (project_->fit_result.held()) return judgeFit();

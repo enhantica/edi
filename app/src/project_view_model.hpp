@@ -1715,6 +1715,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QStringList fit_messages_;
     void judgeFit();
     void judgeRestoredFit();
+    void judgeRefusedFit();
     QMap<QString, QString> text_refusals_;
     void keepTextRefusal(const QString& file, const QString& refusal);
     QString applyTextRefusal(const QString& file, const QString& text, const QString& shown);
