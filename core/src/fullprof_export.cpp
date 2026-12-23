@@ -820,31 +820,12 @@ void turn_harmonic_pairs(std::map<std::string, Field>& values, const Structure& 
     }
 }
 
-// A phase's size and strain models in FullProf's terms (ADR-0129): the harmonics as
-// Size-Model 15-22 with their coefficients as read, the axial model as Size-Model 1 or -1 with
-// LorSiz its width. Every other model is refused, naming it.
-SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, const SampleBroadening* broadening,
-                                Codes& codes) {
+// The harmonic size as the Size-Model 15-22 of the phase's Laue class, its coefficients on LINE 36.
+SizeModelLines harmonic_size_lines(const Bank& bank, const Structure& structure, const std::string& where,
+                                   Codes& codes) {
     SizeModelLines out;
-    if (broadening == nullptr) return out;
-    const std::string where = "structure '" + structure.name.value() + "'";
-    const std::string& model = broadening->size_model.value();
-    if (!crysta::microstructure::has_own_model(model)) return out;  // the isotropic terms go with the profile
-    // FullProf has a Uniaxial's platelet and needle; a spheroid is GSAS-II's. An Ellipsoid on FullProf's law is its
-    // quadratic size, as the import reads it.
-    const bool axial = model == "uniaxial" && broadening->axial_form.value() != "spheroid";
-    const bool quadratic = model == "ellipsoid" && broadening->ellipsoid_basis.value() == "quadratic_hkl";
-    if (model != "harmonic" && !axial && !quadratic) {
-        unsupported("FullProf has no " + model + " size model (" + where + ")");
-    }
-    const auto& mixing = broadening->size_mixing;
-    if (mixing.value.get() != 1. || mixing.free.get()) {
-        unsupported("FullProf's anisotropic size is wholly Lorentzian; " + where + " has a size mixing");
-    }
     const auto key = datablock_key(structure.name.value(), "structure");
     std::ostringstream lines;
-    if (quadratic) return quadratic_size_lines(bank, structure, *broadening, where, codes);
-    if (axial) return axial_size_lines(bank, structure, *broadening, codes);
     const std::string laue = detail::laue_class_name_of(structure);
     out.number = fullprof_broadening::harmonic_size_model(laue);
     if (out.number == 0) unsupported("FullProf has no size harmonics for the Laue class " + laue + " (" + where + ")");
@@ -880,6 +861,32 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
     }
     out.lines = lines.str();
     return out;
+}
+
+// A phase's size and strain models in FullProf's terms (ADR-0129): the harmonics as
+// Size-Model 15-22 with their coefficients as read, the axial model as Size-Model 1 or -1 with
+// LorSiz its width. Every other model is refused, naming it.
+SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, const SampleBroadening* broadening,
+                                Codes& codes) {
+    SizeModelLines out;
+    if (broadening == nullptr) return out;
+    const std::string where = "structure '" + structure.name.value() + "'";
+    const std::string& model = broadening->size_model.value();
+    if (!crysta::microstructure::has_own_model(model)) return out;  // the isotropic terms go with the profile
+    // FullProf has a Uniaxial's platelet and needle; a spheroid is GSAS-II's. An Ellipsoid on FullProf's law is its
+    // quadratic size, as the import reads it.
+    const bool axial = model == "uniaxial" && broadening->axial_form.value() != "spheroid";
+    const bool quadratic = model == "ellipsoid" && broadening->ellipsoid_basis.value() == "quadratic_hkl";
+    if (model != "harmonic" && !axial && !quadratic) {
+        unsupported("FullProf has no " + model + " size model (" + where + ")");
+    }
+    const auto& mixing = broadening->size_mixing;
+    if (mixing.value.get() != 1. || mixing.free.get()) {
+        unsupported("FullProf's anisotropic size is wholly Lorentzian; " + where + " has a size mixing");
+    }
+    if (quadratic) return quadratic_size_lines(bank, structure, *broadening, where, codes);
+    if (axial) return axial_size_lines(bank, structure, *broadening, codes);
+    return harmonic_size_lines(bank, structure, where, codes);
 }
 
 const SampleBroadening* broadening_of(const Bank& bank, const Structure& structure) {
