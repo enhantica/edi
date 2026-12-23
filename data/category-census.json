@@ -6225,7 +6225,7 @@
     {
       "member": "PdDataBase::negative_roughness",
       "type": "bool",
-      "not_storage": "whether its calculated curve is no pattern of a real surface"
+      "not_storage": "whether its curve is no pattern of a real surface"
     },
     {
       "member": "PdDataBase::epoch",
