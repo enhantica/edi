@@ -373,59 +373,6 @@ phase 1
             marked == (scenario != "pure"),
             "ADR-0152 judges the stage at the same Gaussian and exact-zero boundary as plain Fit");
     }
-
-    // The solver can refuse to return this endpoint. Exercise the checker used on
-    // finished plain results directly, with an authored candidate and a valid control.
-    const std::string cwl = R"EDI(data_bank
-_edi.schema_version 3
-_experiment_type.sample_form powder
-_experiment_type.radiation_probe neutron
-_experiment_type.scattering_type bragg
-_experiment_type.beam_mode "constant wavelength"
-_peak_profile.function cwl_tch_pseudo_voigt
-_peak_profile.cutoff_widths 5
-_instrument.setup_wavelength 1.54
-_instrument.calib_twotheta_offset 0
-_instrument_profile.broad_gauss_v 0
-_instrument_profile.broad_gauss_w 0.15
-_instrument_profile.broad_lorentz_x 0
-_instrument_profile.broad_lorentz_y 0
-loop_
-_linked_structure.structure_id
-_linked_structure.scale
-phase 0.7
-loop_
-_data.two_theta
-_data.intensity_meas
-_data.intensity_meas_su
-40 1 1
-44 9 1
-45 100 1
-45.3 130 1
-45.6 90 1
-46 5 1
-48 1 1
-52 1 1
-56 1 1
-)EDI";
-    for (const std::string u : {"-0.01", "-0.6"}) {
-        CAPTURE(u);
-        edi::Project endpoint;
-        endpoint.structures.assign(
-            {std::make_shared<edi::Structure>(edi::structure_from_edi_text(structure))});
-        endpoint.experiments.assign({std::make_shared<edi::BraggPdExperiment>(
-            edi::experiment_from_edi_text(cwl + "_instrument_profile.broad_gauss_u " + u + "\n"))});
-        const auto findings = edi::fit_width_check(endpoint);
-        // d=2 puts the first reflection near 45.3°. U tan²(28°)+0.15 is still
-        // positive for -0.01 and negative for -0.6 at the measured endpoint.
-        if (u == "-0.01") {
-            CHECK_MESSAGE(findings.empty(), "The finished-result checker accepts a negative U with a positive total width");
-        } else {
-            REQUIRE_MESSAGE(findings.size() == 1, "The finished-result checker reports the nonphysical measured tail once");
-            CHECK_MESSAGE(findings.front() == "width_gauss:experiment.instrument_profile.broad_gauss_u bank:bank phase:phase",
-                          "The candidate alone identifies its Gaussian U, bank and phase, leaving the positive W unmarked");
-        }
-    }
 }
 
 TEST_CASE("Shipped example models give no parameter a false finished-fit mark") {

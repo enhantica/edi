@@ -73,19 +73,25 @@ TestCase {
         const structure = "structures/phase.edi";
         const cell = SettingsProof.text(folder, structure);
         verify(SettingsProof.write(folder, structure, cell.replace(
-            /(_cell\.length_[abc] )4\.1/g, (_, tag) => tag + "2")),
-               "The disposable cubic structure has two-angstrom edges");
+            /(_cell\.length_[abc] )4\.1/g, (_, tag) => tag + "1")),
+               "The disposable cubic structure has one-angstrom edges");
         const filename = "experiments/bank.edi";
         const original = SettingsProof.text(folder, filename);
         const start = original.indexOf("\nloop_\n_preferred_orientation.structure_id");
         verify(start > 0 && original.includes("_peak.broad_gauss_u 0") && original.includes("phase 0.7"),
                "The authored bank has an independent scale and width");
+        const firstShell = 2 * Math.asin(1.54 / 2) * 180 / Math.PI;
+        const measurements = [];
+        for (let angle = 97; angle <= 113; ++angle) {
+            const counts = 1 + 150 * Math.exp(-2 * (angle - firstShell) ** 2);
+            measurements.push(angle + " " + counts.toFixed(7) + " 1");
+        }
         const experiment = original.slice(0, start)
             .replace("_peak.broad_gauss_u 0", "_peak.broad_gauss_u " + u)
             .replace("phase 0.7", "phase 0.7()") +
-            "\n_background.type polynomial\n_background.origin 45\nloop_\n_background.id\n_background.order\n_background.coef\nc0 0 0\n" +
+            "\n_background.type polynomial\n_background.origin 100\nloop_\n_background.id\n_background.order\n_background.coef\nc0 0 0\n" +
             "\nloop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n" +
-            "40 1 1\n44 9 1\n45 100 1\n45.3 130 1\n45.6 90 1\n46 5 1\n48 1 1\n52 1 1\n56 1 1\n";
+            measurements.join("\n") + "\n";
         verify(SettingsProof.write(folder, filename, experiment), "The observed range includes the first shell and its tail");
         verify(Session.openProject(folder), "The normal reader opens the width witness: " + Session.lastError);
         const project = Session.project;
@@ -124,15 +130,15 @@ TestCase {
     }
 
     function test_plain_fit_reports_a_nonphysical_total_width() {
-        // d=2 at wavelength 1.54 gives 2θ≈45.3°; the next shell is above 56°.
-        // For U=-0.6, W=0.15, the observed tail at 56° has U tan²(28°)+W < 0.
-        // The native width-check gate separately supplies this endpoint to the finished-result checker.
-        const badTail = widthWitness(-0.6);
+        // For d=1 Å and wavelength 1.54 Å the only accessible shell is near 100.7°.
+        // U=-0.07 and W=0.15 give a positive variance there and a negative one at 113°.
+        const badTail = widthWitness(-0.07);
         verify(!badTail.u.item.domainWarning.includes("Gaussian"),
                "Opening the bank has not yet judged any finished fit");
         waitForWidthFit(badTail.project);
-        compare(badTail.project.fit.outcome, "failed", "The fitter refuses an invalid width in the measured tail");
-        compare(badTail.u.item.value, -0.6, "The width diagnosis reads the fixed U that caused the refusal");
+        verify(["success", "maxIterations", "noStep"].includes(badTail.project.fit.outcome),
+               "Fit finishes with a valid width at the only Bragg shell and an invalid measured tail");
+        compare(badTail.u.item.value, -0.07, "The width diagnosis reads the finished fit's fixed U");
         checkGaussianFinding(badTail);
         Session.closeProject();
 
