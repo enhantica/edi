@@ -1340,8 +1340,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"atom-type-4-small", {"resize:1024x768", "wait-settled"}});
         // The narrowest window the app supports: the isotopes under the periodic table.
         steps_.push_back({"atom-type-5-narrow", {"choose:Cancel", "resize:360x640", "atomSite.typeSymbol.0", "wait:atomType.search", "wait-settled"}});
-        steps_.push_back({"atom-type-5-narrow-chosen", {"atomType.search", "type:120sn", "wait-settled",
-                                                        "reveal:atomType.isotopes", "wait-settled", "atomType.isotope.112Sn", "wait-settled"}});
+        steps_.push_back({"atom-type-5-narrow-chosen", {"atomType.search", "type:120sn", "key:Return", "wait-settled",
+                                                        "reveal:atomType.isotopes", "wait-settled"}});
+        steps_.push_back({"atom-type-5-narrow-last", {"list-end:atomType.isotopes", "wait-settled", "atomType.isotope.124Sn", "wait-settled"}});
         steps_.push_back({"atom-type-6-closed", {"choose:Cancel", "resize:1280x768"}});
     }
     // Create experiment with its files (edi ADR-0149): the empty dialog, each load menu under its button, the
@@ -1416,7 +1417,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     if (only.startsWith(QLatin1String("report-open-"))) {
         const QString project = qEnvironmentVariable("EDI_DEMO_REPORT_PROJECT");
         steps_.push_back({"report-open-1-first", {"resize:1280x960", "open-project:" + project, "wait-settled",
-                                                  "appBar.tab.report", "wait-report", "wait-settled"}});
+                                                  "appBar.tab.report", "wait-report-header", "capture-now"}});
+        steps_.push_back({"report-open-1-full", {"wait-report", "wait-settled"}});
         steps_.push_back({"report-open-2-again", {analysis, "wait-settled", "appBar.tab.report", "wait-report", "wait-settled"}});
     }
     // The empty states and the account table with no project, a displacement tensor that is not physical in red, and the
@@ -1452,7 +1454,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                 open_example("pd-neut-cwl_cosio-d20") + QStringList{experiment, basic}});
         const QStringList entries{"experiments.load.dataFiles", "experiments.load.dataFolder", "experiments.load.dataWeb", "experiments.load.dataAddress"};
         for (const auto& [name, setup] : {std::pair<QString, QStringList>{"light", {"theme:light"}}, {"dark", {"theme:dark"}},
-                                          {"narrow", {"theme:light", "resize:360x640"}}}) {
+                                          {"narrow", {"theme:light", "resize:360x640"}},
+                                          {"narrowdark", {"theme:dark", "resize:360x640"}}}) {
             const QString image = QStringLiteral("popups-%1-").arg(name);
             // An entry opens a chooser or a dialog of its own: Create experiment is cancelled and opened anew for the next.
             const QStringList create{"experiments.create", "wait-settled"}, cancel{"experiments.createDialog.cancel", "wait-settled"};
@@ -1466,6 +1469,11 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                 steps_.push_back({entry + "-menu", over + cancel + create + QStringList{"reveal:" + data, "wait-settled", data}});
                 steps_.push_back({entry + "-pressed", {"press-entry:" + entries[i], "wait-settled"}});
             }
+            // A selector's own menus: its name card by the right button, its list by the left.
+            const QString selector = "experiments.createDialog.type.beamMode";
+            steps_.push_back({image + "6-selector-card", QStringList{"key:Escape", "wait-settled"} + cancel + create +
+                                                             QStringList{"reveal:" + selector, "wait-settled", "right-click:" + selector, "wait-settled"}});
+            steps_.push_back({image + "6-selector-list", {"key:Escape", "wait-settled", selector, "wait-settled"}});
             steps_.push_back({image + "7-closed", QStringList{"key:Escape", "wait-settled"} + cancel + QStringList{"resize:1280x800"}});
             steps_.push_back({image + "9-tooltip", {"appBar.button.preferences", "preferences.tab.interface", "hover:preferences.toolTipLevel"}});
             steps_.push_back({image + "9-tooltip-check", {"hover:preferences.showFitResults"}});
@@ -3069,6 +3077,18 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"tables-7-data-dark", {"theme:dark"}});
         steps_.push_back({"tables-8-background-dark", {basic, "expand:group.background"}});
         steps_.push_back({"tables-9-background-light", {"theme:light"}});
+    }
+    // The measured data's digits at the ordinary and the narrowest width, time of flight and constant wavelength. Run only
+    // when asked (`--demo-only digits-`).
+    if (only.startsWith(QLatin1String("digits-"))) {
+        for (const QString& id : {QStringLiteral("pd-neut-tof_ferrite-austenite-beer"), QStringLiteral("pd-neut-cwl_y2o3-spodi")}) {
+            const QString sample = id.section(QLatin1Char('_'), 1, 1);
+            steps_.push_back({"digits-" + sample + "-1280-light", QStringList{"resize:1280x960", "theme:light"} + start + open_example(id) +
+                                                                      QStringList{experiment, info, "expand:group.data", "wait-settled"}});
+            steps_.push_back({"digits-" + sample + "-1280-dark", {"theme:dark"}});
+            steps_.push_back({"digits-" + sample + "-360-dark", {"resize:360x640", info, "wait-settled", "reveal:data.list", "wait-settled"}});
+            steps_.push_back({"digits-" + sample + "-360-light", {"theme:light"}});
+        }
     }
     // The tables of two constant-wavelength examples, in both themes: measured data and background points on the
     // Experiment page, the experiments, the Analysis parameters and the atom sites. Run only when asked
@@ -5946,6 +5966,23 @@ void DemoDriver::next_action() {
             return;
         }
         // The Report page's preview filled from its report and drawn once.
+        // The page's title and summary, before its tables and figures.
+        if (action == QLatin1String("wait-report-header")) {
+            const QQuickItem* title = locate(QStringLiteral("report.preview.title"), false);
+            if (title == nullptr || !title->isVisible() || title->property("text").toString().isEmpty()) {
+                QTimer::singleShot(20, this, [this] { --action_; next_action(); });
+                return;
+            }
+            connect(
+                &window_, &QQuickWindow::frameSwapped, this,
+                [this] {
+                    EDI_UI_TRACE("report-header-drawn", {});
+                    next_action();
+                },
+                static_cast<Qt::ConnectionType>(Qt::QueuedConnection | Qt::SingleShotConnection));
+            window_.update();
+            return;
+        }
         if (action == QLatin1String("wait-report")) {
             wait_report_then([this] { next_action(); });
             return;
