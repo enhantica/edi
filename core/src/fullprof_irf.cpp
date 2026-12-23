@@ -659,10 +659,49 @@ void check_tof_table(const Source& file, const LookupTable& table, bool listed, 
     }
 }
 
+// One labelled record of numbers: its values, or the refusal of a record no TOF bank reads.
+void tof_directive(const Source& file, const Record& record, int res, Bank& bank, TofFields& fields) {
+    const std::size_t i = record.line;
+    auto& [d2tof, d2tot, sigma, gamma, alfbe, alfbt, twoth] = fields;
+    const Row& values = numbers(file, record);
+    const std::string& label = record.label;
+    if (label == "nprof") {
+        const long long want = res == 6 ? 10 : 9;
+        const auto nprof = values.empty() ? std::nullopt : integer_word(record.values.spelled[0], Grammar::fortran);
+        if (!nprof || (*nprof != want && !(res == 5 && *nprof == 13))) {
+            file.fail("NPROF " + (values.empty() ? std::string("?") : record.values.spelled[0]) +
+                          " is not read with Res=" + std::to_string(res),
+                      i);
+        }
+    } else if (label == "tofrg" && values.size() == 3) {
+        if (!(values[0] < values[2] && values[1] > 0.)) file.fail("TOFRG is not a minimum, a positive step and a maximum", i);
+        bank.range = std::array{values[0], values[1], values[2]};
+    } else if (label == "d2tof" && values.size() >= 1 && values.size() <= 4) {
+        d2tof = values;
+    } else if (label == "zd2tof" && values.size() == 3) {
+        d2tof = Row{values[1], values[2], 0., values[0]};
+    } else if (label == "d2tot" && values.size() == 4 && res == 6) {
+        d2tot = values;
+    } else if (label == "twoth" && values.size() == 1) {
+        twoth = values[0];
+    } else if (label == "sigma" && (values.size() == 3 || values.size() == 4)) {
+        if (values.size() == 4 && values[3] != 0.) file.fail("a non-zero Sigma-Q is not read", i);
+        sigma = values;
+    } else if (label == "gamma" && values.size() == 3) {
+        gamma = values;
+    } else if (label == "alfbe" && (values.size() == 4 || values.size() == 6)) {
+        if (values.size() == 6 && (values[4] != 0. || values[5] != 0.)) file.fail("non-zero alph-Q, beta-Q are not read", i);
+        alfbe = values;
+    } else if (label == "alfbt" && values.size() == 4 && res == 6) {
+        alfbt = values;
+    } else {
+        file.fail("unsupported directive " + record.word, i);
+    }
+}
+
 Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_t from, std::size_t to, int res) {
     Bank bank;
     TofFields fields;
-    auto& [d2tof, d2tot, sigma, gamma, alfbe, alfbt, twoth] = fields;
     LookupTable table = lookup_axis(file, records, from, to);
     bool listing = false, listed = false, interrupted = false;
     std::optional<double> points;
@@ -736,47 +775,14 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
         // adds, it does not read at all.
         if (record.is("title") || record.is("irftype") || record.is("geom")) continue;
         if (!record.known || text_labels().contains(record.label)) file.fail("unsupported directive " + record.word, i);
-        const Row& values = numbers(file, record);
-        const std::string& label = record.label;
-        if (label == "nprof") {
-            const long long want = res == 6 ? 10 : 9;
-            const auto nprof = values.empty() ? std::nullopt : integer_word(record.values.spelled[0], Grammar::fortran);
-            if (!nprof || (*nprof != want && !(res == 5 && *nprof == 13))) {
-                file.fail("NPROF " + (values.empty() ? std::string("?") : record.values.spelled[0]) +
-                              " is not read with Res=" + std::to_string(res),
-                          i);
-            }
-        } else if (label == "tofrg" && values.size() == 3) {
-            if (!(values[0] < values[2] && values[1] > 0.)) file.fail("TOFRG is not a minimum, a positive step and a maximum", i);
-            bank.range = std::array{values[0], values[1], values[2]};
-        } else if (label == "d2tof" && values.size() >= 1 && values.size() <= 4) {
-            d2tof = values;
-        } else if (label == "zd2tof" && values.size() == 3) {
-            d2tof = Row{values[1], values[2], 0., values[0]};
-        } else if (label == "d2tot" && values.size() == 4 && res == 6) {
-            d2tot = values;
-        } else if (label == "twoth" && values.size() == 1) {
-            twoth = values[0];
-        } else if (label == "sigma" && (values.size() == 3 || values.size() == 4)) {
-            if (values.size() == 4 && values[3] != 0.) file.fail("a non-zero Sigma-Q is not read", i);
-            sigma = values;
-        } else if (label == "gamma" && values.size() == 3) {
-            gamma = values;
-        } else if (label == "alfbe" && (values.size() == 4 || values.size() == 6)) {
-            if (values.size() == 6 && (values[4] != 0. || values[5] != 0.)) file.fail("non-zero alph-Q, beta-Q are not read", i);
-            alfbe = values;
-        } else if (label == "alfbt" && values.size() == 4 && res == 6) {
-            alfbt = values;
-        } else {
-            file.fail("unsupported directive " + record.word, i);
-        }
+        tof_directive(file, record, res, bank, fields);
     }
     check_tof_table(file, table, listed, interrupted, points, list_line, first_line);
     check_tof_complete(file, fields, table, res, first_line);
     write_tof_law(file, bank, fields, res, first_line);
     if (!table.empty()) {
         const std::optional<TableAxis> heading = tof_table_heading(file, list_line);
-        tof_table_axis(file, bank, d2tof, heading, list_line, table);
+        tof_table_axis(file, bank, fields.d2tof, heading, list_line, table);
         write_tof_table(bank, table);
     }
     return bank;
