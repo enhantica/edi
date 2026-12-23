@@ -916,61 +916,63 @@ void AssistantWidgetInput::advance() noexcept {
             if (!owned || !key(request->kind == Kind::DismissMenu ? Qt::Key_Escape : Qt::Key_Return)) { if (self && serial_ == id && request_ == request) self->fail(request,id,owned ? ControlCause::Delivery : ControlCause::Superseded, QT_TR_NOOP("The actual menu key could not be delivered"), false); return; } }
             if (self && serial_ == id && request_ == request)settleChoice(request,id);
             return;
-        case Step::Select: {
-            if (request->kind == Kind::StagedText) {
-                if (!QMetaObject::invokeMethod(request->target, "beginAssistantEdit", Qt::DirectConnection)) { if(self)self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The original staged draft has no safe owner"), false); return; }
-                // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-                if (!self || serial_ != id || request_ != request) return;
-                if (!request->target || !request->target->property("assistantEditing").toBool()) { if(self)self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The original staged draft was not admitted"), false); return; }
-                draft_ = true;
-            }
-            // Only genuine form/filter/staged drafts are edited here. Scientific
-            // declarations use the adapter's original ordinary model methods.
-            // Search stays on the actual popup editor; the offered result is
-            // revealed and clicked below without a second acceptance handler.
-            const QPointer<QQuickItem> editor(request->kind == Kind::SearchChoice ? search_editor_.data() : request->target.data());
-            if (!editor || (!editor->inherits("QQuickTextInput") && !editor->inherits("QQuickTextEdit")) ||
-                !choiceKeyboardOwned() || (request->kind==Kind::SearchChoice && window_->activeFocusItem()!=editor) || editor->property("inputMethodComposing").toBool()) { if(self)self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The original draft lost keyboard ownership"), true); return; }
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            if (!self || serial_ != id || request_ != request || !editor) return;
-            const auto old = injecting_; injecting_ = true;
-            {
-                const auto release = qScopeGuard([self,old] { if (self) self->injecting_ = old; });
-                // A form field is typed into as a user types (owner record 2026-10-16): its text selected,
-                // then each character a real key event.
-                if (request->kind == Kind::FormText && editor->property("text").toString() != request->value) {
-                    bool typed = key(Qt::Key_A, Qt::ControlModifier);
-                    if (typed && request->value.isEmpty()) typed = key(Qt::Key_Backspace);
-                    for (const QChar character : request->value) {
-                        if (!typed) break;
-                        typed = key(0, Qt::NoModifier, QString(character));
-                    }
-                    if (!typed) {
-                        if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The original form field did not receive its typing"), true);
-                        return;
-                    }
-                }
-                if (editor->property("text").toString() != request->value && !editor->setProperty("text", request->value)) {
-                    if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The original draft refused its text"), true);
-                    return;
-                }
-            }
-            if (!self || serial_ != id || request_ != request) return;
-            const bool stillValid = current(id);
-            if (!self || serial_ != id || request_ != request) return;
-            if (!stillValid || !editor || !choiceKeyboardOwned() ||
-                (request->kind == Kind::SearchChoice && window_->activeFocusItem() != editor) ||
-                editor->property("text").toString() != request->value) {
-                if(self)self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("The original draft owner or text changed"), true);
-                return;
-            }
-            emit inputProgress();
-            if (!self || serial_ != id || request_ != request) return;
-            step_ = request->kind==Kind::SearchChoice?Step::ChoiceReveal:Step::Commit; timer_.start(0); return;
-        }
+        case Step::Select: advanceSelect(request, id); return;
         case Step::Commit: advanceCommit(request, id); return;
         }
     } catch (...) { if (self && serial_ == id && request_ == request) self->stop(request,id,false, failed_, true); }
+}
+void AssistantWidgetInput::advanceSelect(const std::shared_ptr<Request>& request, std::uint64_t id) {
+    const QPointer<AssistantWidgetInput> self(this);
+    if (request->kind == Kind::StagedText) {
+        if (!QMetaObject::invokeMethod(request->target, "beginAssistantEdit", Qt::DirectConnection)) { if(self)self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The original staged draft has no safe owner"), false); return; }
+        // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+        if (!self || serial_ != id || request_ != request) return;
+        if (!request->target || !request->target->property("assistantEditing").toBool()) { if(self)self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The original staged draft was not admitted"), false); return; }
+        draft_ = true;
+    }
+    // Only genuine form/filter/staged drafts are edited here. Scientific
+    // declarations use the adapter's original ordinary model methods.
+    // Search stays on the actual popup editor; the offered result is
+    // revealed and clicked below without a second acceptance handler.
+    const QPointer<QQuickItem> editor(request->kind == Kind::SearchChoice ? search_editor_.data() : request->target.data());
+    if (!editor || (!editor->inherits("QQuickTextInput") && !editor->inherits("QQuickTextEdit")) ||
+        !choiceKeyboardOwned() || (request->kind==Kind::SearchChoice && window_->activeFocusItem()!=editor) || editor->property("inputMethodComposing").toBool()) { if(self)self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The original draft lost keyboard ownership"), true); return; }
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+    if (!self || serial_ != id || request_ != request || !editor) return;
+    const auto old = injecting_; injecting_ = true;
+    {
+        const auto release = qScopeGuard([self,old] { if (self) self->injecting_ = old; });
+        // A form field is typed into as a user types (owner record 2026-10-16): its text selected,
+        // then each character a real key event.
+        if (request->kind == Kind::FormText && editor->property("text").toString() != request->value) {
+            bool typed = key(Qt::Key_A, Qt::ControlModifier);
+            if (typed && request->value.isEmpty()) typed = key(Qt::Key_Backspace);
+            for (const QChar character : request->value) {
+                if (!typed) break;
+                typed = key(0, Qt::NoModifier, QString(character));
+            }
+            if (!typed) {
+                if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The original form field did not receive its typing"), true);
+                return;
+            }
+        }
+        if (editor->property("text").toString() != request->value && !editor->setProperty("text", request->value)) {
+            if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The original draft refused its text"), true);
+            return;
+        }
+    }
+    if (!self || serial_ != id || request_ != request) return;
+    const bool stillValid = current(id);
+    if (!self || serial_ != id || request_ != request) return;
+    if (!stillValid || !editor || !choiceKeyboardOwned() ||
+        (request->kind == Kind::SearchChoice && window_->activeFocusItem() != editor) ||
+        editor->property("text").toString() != request->value) {
+        if(self)self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("The original draft owner or text changed"), true);
+        return;
+    }
+    emit inputProgress();
+    if (!self || serial_ != id || request_ != request) return;
+    step_ = request->kind==Kind::SearchChoice?Step::ChoiceReveal:Step::Commit; timer_.start(0); return;
 }
 void AssistantWidgetInput::advanceCommit(const std::shared_ptr<Request>& request, std::uint64_t id) {
     const QPointer<AssistantWidgetInput> self(this);
