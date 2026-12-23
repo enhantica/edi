@@ -1065,7 +1065,6 @@ PatternChartController::Fills PatternChartController::fillsOf(const edi::Pattern
     // series replaces an earlier); an area a drag holds empty is left out. refresh() draws with it, and the
     // demo's trace compares what the series hold with it for the data it expects (traceMatches).
     Fills out;
-    const auto put = [&out](const QPointer<QXYSeries>& series, const QList<QPointF>& points) { out.series.append({series, points}); };
     const edi::PatternSeries *measured = nullptr, *calculated = nullptr, *background = nullptr, *residual = nullptr;
     std::vector<const edi::PatternSeries*> structure_curves;
     std::vector<std::string> bragg_ids;
@@ -1087,7 +1086,7 @@ PatternChartController::Fills PatternChartController::fillsOf(const edi::Pattern
     const bool line = report_ || measured_drawing_ == QLatin1String("line") || measured_drawing_ == QLatin1String("linePoints");
     const bool marks = report_ || measured_drawing_ == QLatin1String("points") ||
                        measured_drawing_ == QLatin1String("linePoints") || measured_drawing_ == QLatin1String("bars");
-    put(measured_series_, measured != nullptr && line ? points_of(*measured) : QList<QPointF>());
+    out.put(measured_series_, measured != nullptr && line ? points_of(*measured) : QList<QPointF>());
     if (measured_layer_) {
         out.marks_set = true;
         if (measured != nullptr && marks) {
@@ -1100,23 +1099,23 @@ PatternChartController::Fills PatternChartController::fillsOf(const edi::Pattern
             }
         }
     }
-    put(calculated_series_, calculated != nullptr && !bars ? points_of(*calculated) : QList<QPointF>());
-    put(background_series_, background != nullptr ? points_of(*background) : QList<QPointF>());
-    put(residual_series_, residual != nullptr && !band && !bars ? points_of(*residual) : QList<QPointF>());
+    out.put(calculated_series_, calculated != nullptr && !bars ? points_of(*calculated) : QList<QPointF>());
+    out.put(background_series_, background != nullptr ? points_of(*background) : QList<QPointF>());
+    out.put(residual_series_, residual != nullptr && !band && !bars ? points_of(*residual) : QList<QPointF>());
     const auto fill_band = [&](const edi::PatternSeries* series, std::size_t pane, double floor, double lift) {
         const BandSeries& target = band_series_[pane];
         // While a value is dragged the residual's area waits for the release; the measured one is drawn as ever.
         const bool with_area = !held || pane == 0;
         const Band drawn = band && series != nullptr ? band_of(*series, floor, lift, with_area) : Band{};
         if (clear_fills && pane != 0) {
-            put(target.upper, {});
-            put(target.lower, {});
+            out.put(target.upper, {});
+            out.put(target.lower, {});
         } else if (with_area) {
-            put(target.upper, drawn.area.upper);
-            put(target.lower, drawn.area.lower);
+            out.put(target.upper, drawn.area.upper);
+            out.put(target.lower, drawn.area.lower);
         }
-        put(target.top, drawn.top);
-        put(target.bottom, drawn.bottom);
+        out.put(target.top, drawn.top);
+        out.put(target.bottom, drawn.bottom);
     };
     fill_band(measured, 0, shown_y_min_, plot_height_ > 0.0 ? 0.05 * (shown_y_max_ - shown_y_min_) / plot_height_ : 0.0);
     fill_band(residual, 1, residual_min_, 0.0);
@@ -1160,11 +1159,11 @@ PatternChartController::Fills PatternChartController::fillsOf(const edi::Pattern
             }
         }
         if (clear_fills || !held) {
-            put(target.upper, {});
-            put(target.lower, {});
+            out.put(target.upper, {});
+            out.put(target.lower, {});
         }
-        put(target.top, outline);
-        put(target.bottom, fill);
+        out.put(target.top, outline);
+        out.put(target.bottom, fill);
     };
     // Measured values stay points with their error bars (the marks above); the residual is drawn as bars.
     if (bars) {
@@ -1194,25 +1193,25 @@ PatternChartController::Fills PatternChartController::fillsOf(const edi::Pattern
                 segments.append(QPointF(x, y));
                 segments.append(QPointF(nan, nan));
             }
-            put(target.upper, {});
-            put(target.lower, {});
-            put(target.outline, segments);
+            out.put(target.upper, {});
+            out.put(target.lower, {});
+            out.put(target.outline, segments);
             continue;
         }
         if (clear_fills) {
-            put(target.upper, {});
-            put(target.lower, {});
+            out.put(target.upper, {});
+            out.put(target.lower, {});
         } else if (!held) {
             const AreaEdges area = area_edges(curve, series.bar_low, shown_y_min_, lift);
-            put(target.upper, area.upper);
-            put(target.lower, area.lower);
+            out.put(target.upper, area.upper);
+            out.put(target.lower, area.lower);
         }
-        put(target.outline, curve);
+        out.put(target.outline, curve);
     }
     for (qsizetype index = static_cast<qsizetype>(structure_curves.size()); index < structure_series_.size(); ++index) {
-        put(structure_series_[index].upper, {});
-        put(structure_series_[index].lower, {});
-        put(structure_series_[index].outline, {});
+        out.put(structure_series_[index].upper, {});
+        out.put(structure_series_[index].lower, {});
+        out.put(structure_series_[index].outline, {});
     }
     return out;
 }

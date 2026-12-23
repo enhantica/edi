@@ -534,6 +534,7 @@ class PatternChartController : public QObject {
     // What one drawing of a presentation puts in each series (fillsOf).
     struct Fills {
         QList<QPair<QPointer<QXYSeries>, QList<QPointF>>> series;
+        void put(const QPointer<QXYSeries>& target, const QList<QPointF>& points) { series.append({target, points}); }
         bool marks_set = false;
         QList<QPointF> marks;
         QList<double> marks_low, marks_high;
