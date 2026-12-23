@@ -335,6 +335,36 @@ int fullprof_npr(BraggPdExperiment& experiment, const std::string& prefix, bool 
     return npr;
 }
 
+void set_background(BraggPdExperiment& experiment, const std::string& prefix, Bank& bank) {
+    const auto& data = *experiment.data;
+    const auto& x = data.axis();
+    if (experiment.background_type == "line-segment") {
+        if (experiment.background.size() >= 2) {
+            bank.nba = static_cast<int>(experiment.background.size());
+        }
+    } else if (experiment.background_type == "polynomial" && experiment.background_origin) {
+        bank.origin = *experiment.background_origin;
+        if (std::any_of(experiment.background_terms.begin(), experiment.background_terms.end(),
+                        [](const auto& term) { return term->order.get() >= 6; })) {
+            bank.nba = -3;
+        }
+    } else if (experiment.background_type == "chebyshev" &&
+               experiment.background_x_min && experiment.background_x_max &&
+               *experiment.background_x_min <= x.front() + detail::fullprof_range_tolerance(x.front()) &&
+               *experiment.background_x_max >= x.back() - detail::fullprof_range_tolerance(x.back())) {
+        bank.nba = -5;
+        bank.range_min = *experiment.background_x_min;
+        bank.range_max = *experiment.background_x_max;
+    } else {
+        unsupported(prefix + "background basis or Chebyshev interval");
+    }
+    if (bank.nba == 0 && bank.origin == 0.) {
+        // A line-segment background of fewer than two points is written as a constant: any origin gives it, and
+        // a Bkpos of 0 does not read back (a polynomial needs a non-zero origin).
+        bank.origin = 0.5 * (x.front() + x.back());
+    }
+}
+
 Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
     const auto prefix = experiment.name.value() + ": ";
     check_instrument_readable(experiment, experiment.name.value());
@@ -371,31 +401,7 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
             }
         }
     }
-    if (experiment.background_type == "line-segment") {
-        if (experiment.background.size() >= 2) {
-            bank.nba = static_cast<int>(experiment.background.size());
-        }
-    } else if (experiment.background_type == "polynomial" && experiment.background_origin) {
-        bank.origin = *experiment.background_origin;
-        if (std::any_of(experiment.background_terms.begin(), experiment.background_terms.end(),
-                        [](const auto& term) { return term->order.get() >= 6; })) {
-            bank.nba = -3;
-        }
-    } else if (experiment.background_type == "chebyshev" &&
-               experiment.background_x_min && experiment.background_x_max &&
-               *experiment.background_x_min <= x.front() + detail::fullprof_range_tolerance(x.front()) &&
-               *experiment.background_x_max >= x.back() - detail::fullprof_range_tolerance(x.back())) {
-        bank.nba = -5;
-        bank.range_min = *experiment.background_x_min;
-        bank.range_max = *experiment.background_x_max;
-    } else {
-        unsupported(prefix + "background basis or Chebyshev interval");
-    }
-    if (bank.nba == 0 && bank.origin == 0.) {
-        // A line-segment background of fewer than two points is written as a constant: any origin gives it, and
-        // a Bkpos of 0 does not read back (a polynomial needs a non-zero origin).
-        bank.origin = 0.5 * (x.front() + x.back());
-    }
+    set_background(experiment, prefix, bank);
 
     const auto& instrument = experiment.instrument;
     if (xray && value(instrument.setup_polarization_coefficient) != 0.) {
