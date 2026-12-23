@@ -45,6 +45,12 @@ sites:
     analysis_variants:
       pd-xray-cwl_ceo2-round-robin_sample: surface_roughness/ceo2-fast-analysis.edi
     why: The disposable measured Le Mans example compares the roughness fit with alternate starts and the same observations with roughness held.
+  - file: tests/system/py/test_project_transactions.py
+    generated_projects: surface_roughness/project.py
+    why: A fit of an independent signed specimen gives the recovery scope check its initial result.
+  - file: tests/system/app/test_surface_roughness_messages.py
+    generated_projects: surface_roughness/project.py
+    why: The desktop opens the fitted project and independently named scan datasets staged by the gate.
   - file: tests/system/py/test_surface_roughness.py
     generated_projects: surface_roughness/project.py
     why: Exact independently generated specimens check overlapping peaks, dormant fit flags, and terminal and reopened warnings.

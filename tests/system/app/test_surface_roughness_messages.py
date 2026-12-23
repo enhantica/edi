@@ -13,9 +13,12 @@ import gemmi
 from tests.fixtures.surface_roughness.project import (
     PHYSICAL_REASON,
     check_refused_handoff,
+    coefficient,
     file_coefficient,
+    register_dataset_handoff,
     remove_result_point,
     specimen,
+    stage_scan_gap,
 )
 from tests.system.app.test_edit_history import run_qt
 
@@ -109,10 +112,12 @@ def check_rounded_fit(rounded_saved):
 
 
 def test_desktop_reads_the_reopened_physical_scan_result(tmp_path):
+    check_scan_templates_do_not_claim_project_fit(tmp_path / 'project-fit-then-scan')
+    check_dataset_fit_then_project_fit(tmp_path / 'fit-owner-handoff')
     scans = []
     for route in ('sequential', 'joint-series'):
         for signed_point in (1, 2):
-            root = tmp_path / f'{route}-{signed_point}'
+            root = tmp_path / f'scan-{route}-{signed_point}'
             specimen(root, 'mixed-outcome', route=route, alternate=signed_point)
             scans.append(resumed_scan_receipt(root, signed_point))
     (tmp_path / 'input.json').write_text(json.dumps({'scans': scans}), encoding='utf-8')
@@ -124,8 +129,45 @@ def test_desktop_reads_the_reopened_physical_scan_result(tmp_path):
         encoding='utf-8',
     )
     run_qt(driver, 'RoughnessNotice::test_read_opposite_scan_outcomes', tmp_path)
-    check_scan_templates_do_not_claim_project_fit(tmp_path / 'project-fit-then-scan')
     check_selector_and_saved_series(tmp_path / 'recorded-fit-readers')
+
+
+def check_dataset_fit_then_project_fit(folder):
+    folder.mkdir()
+    source = folder / 'dataset-then-project'
+    specimen(source, 'mixed-outcome', route='sequential', alternate=0)
+    (folder / 'input.json').write_text(
+        json.dumps({'fitOwnerHandoff': source.as_uri()}), encoding='utf-8'
+    )
+    (folder / 'earlier.jsonl').touch()
+    run_notice_case(folder, 'test_save_single_dataset_fit')
+    (earlier,) = map(json.loads, (folder / 'earlier.jsonl').read_text().splitlines())
+    register_dataset_handoff(source)
+    project = edi.Project.load(source)
+    project.analysis.fitting_mode = 'single'
+    coefficient(project).value = 0.8
+    fit = project.analysis.fit()
+    assert fit.status == edi.FitStatus.NOT_PHYSICAL, (
+        'The direct Python fit produces a clearly different physical outcome from the dataset fit'
+    )
+    project.save()
+    record = gemmi.cif.read_string(
+        'data_analysis\n' + (source / 'analysis/analysis.edi').read_text()
+    ).sole_block()
+    assert record.find_value('_fit_result.scope') == 'single', (
+        'The subsequent successful save records an ordinary project fit'
+    )
+    assert record.find_value('_fit_result.exit_reason') == 'not_physical', (
+        'The saved project carries the later failed outcome for the reopen check'
+    )
+    message = gemmi.cif.as_string(record.find_value('_fit_result.message'))
+    assert 'negative-02.xye' not in message, (
+        'The subsequent project fit does not save the earlier dataset as its owner'
+    )
+    (folder / 'input.json').write_text(
+        json.dumps({'fitOwnerHandoff': source.as_uri(), 'earlier': earlier}), encoding='utf-8'
+    )
+    run_notice_case(folder, 'test_reopen_after_ordinary_fit')
 
 
 def check_scan_templates_do_not_claim_project_fit(folder):
@@ -193,8 +235,8 @@ def check_selector_and_saved_series(folder):
     record = gemmi.cif.read_string(
         'data_analysis\n' + (legacy_saved / 'analysis/analysis.edi').read_text()
     ).sole_block()
-    assert record.find_value('_fit_result.scope') == 'scan', (
-        'Saving the older fit makes its inferred scan scope explicit'
+    assert record.find_value('_fit_result.scope') == 'unknown', (
+        'Saving the older fit keeps its ambiguous scope explicit'
     )
     assert gemmi.cif.as_number(record.find_value('_fit_result.prof_wr_factor')) == 0.654, (
         'The legacy scan still carries the authored historical factor after Save'
@@ -306,14 +348,16 @@ def resumed_scan_receipt(root, signed_point):
             for row in csv.DictReader(stream)
             if (identity := next(iter(row.values()))).endswith(('01', '01.xye'))
         ]
-    remove_result_point(root, early)
-    edi.Project.load(root).fit()
+    continued = root.with_name(root.name + '-python-resume')
+    stage_scan_gap(root, continued, early)
+    edi.Project.load(continued).fit()
+    ledger = continued / 'analysis/results.csv'
     with ledger.open(newline='') as stream:
         rows = list(csv.DictReader(stream))
     assert len(rows) == 2, 'The fixture refits the gap before the app opens its saved results'
     quality = [float(row['fit_result.reduced_chi_square']) for row in rows]
     return {
-        'location': root.as_uri(),
+        'location': continued.as_uri(),
         'signedPoint': f'{signed_point:02}',
         'quality': [min(quality), max(quality)],
     }

@@ -20,12 +20,11 @@ namespace {
 namespace fs = std::filesystem;
 
 struct ScratchProjects {
-    const fs::path directory = fs::temp_directory_path() /
-                               ("edi-caller-series-" + std::to_string(std::random_device{}()));
+    const fs::path directory =
+        fs::temp_directory_path() / ("edi-caller-series-" + std::to_string(std::random_device{}()));
 
     ScratchProjects() {
-        if (!fs::create_directory(directory))
-            throw std::runtime_error("series fixture already exists");
+        if (!fs::create_directory(directory)) throw std::runtime_error("series fixture already exists");
     }
 
     ~ScratchProjects() {
@@ -36,17 +35,13 @@ struct ScratchProjects {
 
 std::string read_text(const fs::path& path) {
     std::ifstream input(path);
-    REQUIRE_MESSAGE(input.good(),
-                    "The series fixture or its fit output can be read: " << path.string());
+    REQUIRE_MESSAGE(input.good(), "The series fixture or its fit output can be read: " << path.string());
     return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
 }
 
 template <typename Source>
 void check_caller_series() {
-    if constexpr (requires(Source& input) {
-                      input.series;
-                      input.ready;
-                  }) {
+    if constexpr (requires(Source& input) { input.series; input.ready; }) {
         const ScratchProjects scratch;
         const auto fixture = fs::path(__FILE__).parent_path().parent_path().parent_path() /
                              "fixtures" / "analysis_filters" / "project";
@@ -85,10 +80,8 @@ void check_caller_series() {
         }
         auto reference = crysta::load_project(folder.string());
         const auto listed = crysta::sequential_scan_points(reference);
-        REQUIRE_MESSAGE(listed.points.size() == points.size(),
-                        "The folder oracle contains all authored complete points");
-        REQUIRE_MESSAGE(listed.experiments == banks,
-                        "The folder oracle contains the five authored banks in project order");
+        REQUIRE_MESSAGE(listed.points.size() == points.size(), "The folder oracle contains all authored complete points");
+        REQUIRE_MESSAGE(listed.experiments == banks, "The folder oracle contains the five authored banks in project order");
         (void)crysta::fit_project(reference);
 
         auto deferred = crysta::load_project(caller.string());
@@ -116,22 +109,17 @@ void check_caller_series() {
         };
         deferred.scan_points = source;
         (void)crysta::fit_project(deferred);
-        CHECK_MESSAGE(read_points == points,
-                      "Each point is requested exactly once in fit order: " << requested);
-        CHECK_MESSAGE(read_banks == expected_reads,
-                      "The caller serves each of the five banks once for each fit point");
+        CHECK_MESSAGE(read_points == points, "Each point is requested exactly once in fit order: " << requested);
+        CHECK_MESSAGE(read_banks == expected_reads, "The caller serves each of the five banks once for each fit point");
         for (const auto* csv : {"results.csv", "results_experiments.csv"}) {
             const auto expected = read_text(folder / "analysis" / csv);
             for (const auto& key : points)
-                REQUIRE_MESSAGE(expected.find(key) != std::string::npos,
-                                "The folder fit records every point in its output");
+                REQUIRE_MESSAGE(expected.find(key) != std::string::npos, "The folder fit records every point in its output");
             CHECK_MESSAGE(read_text(caller / "analysis" / csv) == expected,
-                          "Caller-supplied banks give the same fitted parameters and outcomes as "
-                          "the folder");
+                          "Caller-supplied banks give the same fitted parameters and outcomes as the folder");
         }
     } else {
-        FAIL_CHECK(
-            "The pinned Crysta SDK must ask a caller to supply each joint-fit point on demand");
+        FAIL_CHECK("The pinned Crysta SDK must ask a caller to supply each joint-fit point on demand");
     }
 }
 }  // namespace
@@ -144,8 +132,7 @@ TEST_CASE("Automatic scan publication uses the recorded physical outcome of its 
     const ScratchProjects scratch;
     const auto input = scratch.directory / "data";
     fs::create_directory(input);
-    for (const auto* name :
-         {"first.xy", "first.xye", "percent%point.xye", "signed.xye", "limited.xye"}) {
+    for (const auto* name : {"first.xye", "second.xye"}) {
         std::ofstream(input / name) << "41 5 1\n42 9 1\n";
     }
 
@@ -153,49 +140,44 @@ TEST_CASE("Automatic scan publication uses the recorded physical outcome of its 
     scan.path = scratch.directory.string();
     scan.fitting_mode = "sequential";
     scan.sequential_fit.data_dir = "data";
-    scan.sequential_fit.file_pattern = "*.xy*";
+    scan.sequential_fit.file_pattern = "*.xye";
     auto experiment = std::make_shared<edi::BraggPdExperiment>();
     experiment->name = "bank";
     scan.experiments.push_back(experiment);
 
     const auto folder = scratch.directory / "analysis" / "patterns";
-    const auto first = folder / "first.xy.csv";
-    const auto second = folder / "first.xye.csv";
+    const auto first = folder / "first.csv";
+    const auto second = folder / "second.csv";
     edi::PatternSource curve;
     curve.x = std::make_shared<const std::vector<double>>(std::initializer_list<double>{41, 42});
     curve.calc = {std::make_shared<const std::vector<double>>(std::initializer_list<double>{5, 9}),
                   false};
-    edi::FittedPatternFiles writer(scan, scan.path);
-    writer.fitted({curve});
-    CHECK_FALSE_MESSAGE(fs::exists(first),
-                        "A captured curve waits for the outcome of its own row");
-    writer.ended("first.xy", true, false);
-    writer.fitted({curve});
-    writer.ended("first.xye", true, false);
-    REQUIRE_MESSAGE(fs::exists(first), "The first physical result retains its .xy source name");
-    REQUIRE_MESSAGE(fs::exists(second), "The second physical result retains its .xye source name");
+    edi::FittedPatternFiles earlier(scan, scan.path);
+    earlier.fitted({curve});
+    CHECK_FALSE_MESSAGE(fs::exists(first), "A captured curve waits for the outcome of its own row");
+    earlier.ended("first.xye", false);
+    earlier.fitted({curve});
+    earlier.ended("second.xye", false);
+    REQUIRE_MESSAGE(fs::exists(first), "The physical control publishes the first positive curve");
+    REQUIRE_MESSAGE(fs::exists(second), "The physical control publishes the second positive curve");
     const auto unchanged = read_text(second);
     REQUIRE_MESSAGE(unchanged.find("intensity_calc") != std::string::npos,
                     "The earlier output really contains calculated intensities");
+    const auto unrelated = scratch.directory / "first.csv";
+    std::ofstream(unrelated) << "Other output\n";
 
-    writer.fitted({curve});
-    writer.ended("percent%point.xye", true, false);
-    CHECK_MESSAGE(fs::exists(folder / "percent%25point.xye.csv"),
-                  "An original percent sign has a reversible file spelling");
-    writer.fitted({curve});
-    writer.ended("signed.xye", false, true);
-    CHECK_FALSE_MESSAGE(fs::exists(folder / "signed.xye.csv"),
-                        "A nonphysical outcome leaves no CSV even for a positive captured curve");
-    const std::string problem = writer.problem();
-    CHECK_MESSAGE(problem.find("signed.xye") != std::string::npos,
+    edi::FittedPatternFiles refit(scan, scan.path);
+    refit.fitted({curve});
+    refit.ended("first.xye", true);
+    CHECK_FALSE_MESSAGE(fs::exists(first),
+                        "A nonphysical outcome removes its earlier CSV even for a positive captured curve");
+    const std::string problem = refit.problem();
+    CHECK_MESSAGE(problem.find("first.xye") != std::string::npos,
                   "The automatic writer identifies the refused point");
     CHECK_MESSAGE(problem.find("not physical") != std::string::npos,
                   "The automatic writer gives the physical reason for refusal");
-
-    writer.fitted({curve});
-    writer.ended("limited.xye", false, false);
-    CHECK_FALSE_MESSAGE(fs::exists(folder / "limited.xye.csv"),
-                        "A physical curve from an unsuccessful fit is also withheld");
     CHECK_MESSAGE(read_text(second) == unchanged,
-                  "Withheld points preserve an already committed curve of another dataset");
+                  "The nonphysical outcome preserves the preceding result for the other point");
+    CHECK_MESSAGE(read_text(unrelated) == "Other output\n",
+                  "A same-name output outside the managed patterns folder stays intact");
 }
