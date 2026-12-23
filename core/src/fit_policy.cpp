@@ -640,6 +640,34 @@ void build_copies(std::deque<One>& fits, const Project& project, const std::opti
     }
 }
 
+// Which experiments the fit varies, each with its background estimated when one is due.
+void decide_fitted(std::deque<One>& fits, const std::string& surface, const std::optional<std::size_t>& only) {
+    // ADR-0040: an auto background is estimated first, for the fitted experiments alone; one left as it is keeps its
+    // points, and its estimate stays due. A fit refused or stopped leaves the project's own rows.
+    const auto estimate = [](One& one) {
+        if (refresh_background_estimates(one.copy)) one.estimated = capture_background(one.copy.experiment());
+    };
+    // An experiment takes part when its own fit has something to vary, by crysta's rule: Pawley intensities, always
+    // fitted (edi ADR-0114 §5), count; idle flags do not. One the rule cannot read takes part, so its own
+    // fit says why.
+    for (One& one : fits) {
+        if (only) estimate(one);
+        try {
+            one.fitted = one.copy.anything_to_fit();
+        } catch (const std::exception&) {
+            one.fitted = true;
+        }
+        if (!only && one.fitted) {
+            try {
+                estimate(one);
+            } catch (const std::invalid_argument& error) {
+                throw std::invalid_argument(surface + ", experiment '" + one.copy.experiment().name.value() +
+                                            "': " + error.what());
+            }
+        }
+    }
+}
+
 }  // namespace
 
 // edi ADR-0081: the independent mode without a scan. Each experiment fits alone, as a single fit of a copy holding it
@@ -671,30 +699,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     read_targets(project);
     std::deque<One> fits;  // each copy built in place, never moved
     build_copies(fits, project, only, relations);
-    // ADR-0040: an auto background is estimated first, for the fitted experiments alone; one left as it is keeps its
-    // points, and its estimate stays due. A fit refused or stopped leaves the project's own rows.
-    const auto estimate = [](One& one) {
-        if (refresh_background_estimates(one.copy)) one.estimated = capture_background(one.copy.experiment());
-    };
-    // An experiment takes part when its own fit has something to vary, by crysta's rule: Pawley intensities, always
-    // fitted (edi ADR-0114 §5), count; idle flags do not. One the rule cannot read takes part, so its own
-    // fit says why.
-    for (One& one : fits) {
-        if (only) estimate(one);
-        try {
-            one.fitted = one.copy.anything_to_fit();
-        } catch (const std::exception&) {
-            one.fitted = true;
-        }
-        if (!only && one.fitted) {
-            try {
-                estimate(one);
-            } catch (const std::invalid_argument& error) {
-                throw std::invalid_argument(surface + ", experiment '" + one.copy.experiment().name.value() +
-                                            "': " + error.what());
-            }
-        }
-    }
+    decide_fitted(fits, surface, only);
     if (std::none_of(fits.begin(), fits.end(), [](const One& one) { return one.fitted; })) {
         throw std::invalid_argument(surface + ": no free parameters (mark parameters refinable via their free flags)");
     }
