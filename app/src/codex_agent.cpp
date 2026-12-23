@@ -747,12 +747,9 @@ void CodexAgent::read(QProcess* process, quint64 scope, bool finished) {
     process_=nullptr;
     original->deleteLater();
 }
-void CodexAgent::receive(const QByteArray& record) {
-    const QPointer<CodexAgent> receiver(this);
-    const QPointer<QProcess> original(process_);
-    const auto scope = generation_;
-    const auto current = [&] { return receiver && original && process_ == original.data() && generation_ == scope; };
-    if (!current() || failed_) return;
+namespace {
+// Whether the objects and lists of a line lie deeper inside each other than the limit; brackets in a text do not count.
+bool nestedTooDeep(const QByteArray& record) {
     quint64 depth = 0; bool quoted = false, escaped = false;
     for (const char c : record) {
         if (quoted) {
@@ -761,9 +758,19 @@ void CodexAgent::receive(const QByteArray& record) {
             else if (c == '"') quoted = false;
         } else if (c == '"') quoted = true;
         else if (c == '{' || c == '[') {
-            if (++depth > Limits::json_depth) { fail("The official agent response has unsupported JSON nesting."); return; }
+            if (++depth > edi::assistant::Limits::json_depth) return true;
         } else if ((c == '}' || c == ']') && depth) --depth;
     }
+    return false;
+}
+} // namespace
+void CodexAgent::receive(const QByteArray& record) {
+    const QPointer<CodexAgent> receiver(this);
+    const QPointer<QProcess> original(process_);
+    const auto scope = generation_;
+    const auto current = [&] { return receiver && original && process_ == original.data() && generation_ == scope; };
+    if (!current() || failed_) return;
+    if (nestedTooDeep(record)) { fail("The official agent response has unsupported JSON nesting."); return; }
     QJsonParseError error;
     const auto document = QJsonDocument::fromJson(record, &error);
     if (error.error != QJsonParseError::NoError || !document.isObject()) {
