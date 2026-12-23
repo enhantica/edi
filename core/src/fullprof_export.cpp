@@ -715,6 +715,17 @@ struct SizeModelLines {
     std::string lines;  // LINE 36
 };
 
+// A phase's size coefficient of one label in a pattern, or null where the pattern has none.
+const SizeCoefficient* size_coefficient(const Bank& bank, const Structure& structure, const std::string& label) {
+    const auto key = datablock_key(structure.name.value(), "structure");
+    for (const auto& row : bank.model->size_coefficients) {
+        if (datablock_key(row->structure_id.value(), "structure") == key && row->label.value() == label) {
+            return row.get();
+        }
+    }
+    return nullptr;
+}
+
 // A phase's size and strain models in FullProf's terms (ADR-0129): the harmonics as
 // Size-Model 15-22 with their coefficients as read, the axial model as Size-Model 1 or -1 with
 // LorSiz its width. Every other model is refused, naming it.
@@ -737,14 +748,6 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
         unsupported("FullProf's anisotropic size is wholly Lorentzian; " + where + " has a size mixing");
     }
     const auto key = datablock_key(structure.name.value(), "structure");
-    const auto coefficient = [&](const std::string& label) -> const SizeCoefficient* {
-        for (const auto& row : bank.model->size_coefficients) {
-            if (datablock_key(row->structure_id.value(), "structure") == key && row->label.value() == label) {
-                return row.get();
-            }
-        }
-        return nullptr;
-    };
     std::ostringstream lines;
     if (quadratic) {
         // SZ1-SZ6 are the h², k², l², kl, hl, hk terms of the form the native coefficients make, the cross terms
@@ -759,7 +762,7 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
         std::array<Field, 6> fields{};
         std::array<const Parameter*, 6> moved_by{};
         for (std::size_t t = 0; t < native.size(); ++t) {
-            const SizeCoefficient* row = coefficient(native[t]);
+            const SizeCoefficient* row = size_coefficient(bank, structure, native[t]);
             if (row == nullptr) continue;
             std::vector<double> one(native.size(), 0.);
             one[t] = 1.;
@@ -793,7 +796,7 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
     if (axial) {
         out.number = broadening->axial_form.value() == "needle" ? -1 : 1;
         // FullProf scales SZ by ks like the harmonic coefficients, so p is SZ as written.
-        const SizeCoefficient* p = coefficient("p");
+        const SizeCoefficient* p = size_coefficient(bank, structure, "p");
         if (p != nullptr) {
             out.lorentz = codes.field(p->value, 1.);
         }
@@ -813,7 +816,7 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
     std::vector<std::string> written;
     for (const auto& names : applied) {
         for (const auto& name : names) {
-            const SizeCoefficient* row = coefficient(name);
+            const SizeCoefficient* row = size_coefficient(bank, structure, name);
             values[name] = row != nullptr ? codes.field(row->value) : Field{0.};
             written.push_back(name);
         }
