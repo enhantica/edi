@@ -126,6 +126,25 @@ TestCase {
         compare(Number(savedLength[1].replace(/\([^()]+\)$/, "")), newValue, "The edited cell length is written to the structure document");
 
         const accepted = editor.text;
+        const atomLines = accepted.split("\n");
+        const firstAtom = atomLines.findIndex(line => /^A\s+La\s/.test(line));
+        const secondAtom = atomLines.findIndex(line => /^B\s+La\s/.test(line));
+        verify(firstAtom >= 0 && secondAtom > firstAtom, "The Structure Text tab has both authored atom rows");
+        const loop = atomLines.lastIndexOf("loop_", firstAtom);
+        const headers = atomLines.slice(loop + 1, firstAtom).map(line => line.trim()).filter(line => /^_atom_site\./.test(line));
+        const coordinate = headers.indexOf("_atom_site.fract_x");
+        verify(loop >= 0 && coordinate > 0, "The authored numeric cell has its own atom-loop column");
+        const corruptCoordinate = line => line.trim().split(/\s+/).map((token, column) =>
+            column === coordinate ? "invalid_coordinate" : token).join(" ");
+        const equalErrors = [...atomLines];
+        equalErrors[firstAtom] = corruptCoordinate(atomLines[firstAtom]);
+        equalErrors[secondAtom] = corruptCoordinate(atomLines[secondAtom]);
+        const secondError = [...equalErrors];
+        secondError[firstAtom] = atomLines[firstAtom];
+        const addedRow = [...atomLines];
+        const addedCells = corruptCoordinate(atomLines[secondAtom]).split(" ");
+        addedCells[0] = "C";
+        addedRow.splice(secondAtom + 1, 0, addedCells.slice(0, coordinate).join(" "), addedCells.slice(coordinate).join(" "));
         const refusals = [
             {
                 draft: accepted + "\n_cel1.length_a 'unclosed_structure_value\n",
@@ -136,15 +155,34 @@ TestCase {
                 draft: accepted.replace(lengthItem, "$1not_a_number"),
                 marker: "not_a_number",
                 reason: /invalid number.*not_a_number/i
+            },
+            {
+                draft: equalErrors.join("\n"),
+                marker: "invalid_coordinate",
+                reason: /invalid number.*invalid_coordinate/i,
+                exactLine: firstAtom + 1
+            },
+            {
+                draft: secondError.join("\n"),
+                marker: "invalid_coordinate",
+                reason: /invalid number.*invalid_coordinate/i,
+                exactLine: secondAtom + 1
+            },
+            {
+                draft: addedRow.join("\n"),
+                marker: "invalid_coordinate",
+                reason: /invalid number.*invalid_coordinate/i,
+                exactLine: secondAtom + 3
             }
         ];
         for (const {
             draft,
             marker,
-            reason
+            reason,
+            exactLine
         } of refusals) {
-            const line = 1 + draft.split("\n").findIndex(value => value.includes(marker));
-            verify(line > 0, "The expected diagnostic line comes from the authored edit: " + marker);
+            const line = exactLine ?? (1 + draft.split("\n").findIndex(value => value.includes(marker)));
+            verify(line > 0 && draft.split("\n")[line - 1].includes(marker), "The expected line contains the authored bad value: " + marker);
             editor.text = draft;
             Ui.click(test, Probe, appWindow, "appBar.button.save");
             let refusal;

@@ -75,6 +75,8 @@ namespace {
 QStringList archiveSources, archiveTargets, stageKinds;
 void captureSavePolicy(const QString& folder);
 bool browser = false;
+constexpr int heldDraftChooser = 73;
+bool holdDraftBrowser = false;
 using Image = QMap<QString, QByteArray>;
 QMap<QString, Image> durable;
 bool aliasPlaces = false;
@@ -2008,6 +2010,10 @@ extern "C" void transaction_native_write_migrated(const crysta::Project& p, cons
     observedNativeWrite(path, [&] { crysta::save_project(p, path, migrated); });
 }
 bool boundary_available() { return browser; }
+extern "C" int transaction_real_openFiles(WebFiles*, const QString&, bool);
+int boundary_open_files(WebFiles* files, const QString& filter, bool multiple) {
+    return holdDraftBrowser ? heldDraftChooser : transaction_real_openFiles(files, filter, multiple);
+}
 void boundary_open(WebStorage*, const QString&, const QString& root,
                               WebStorage::Answer answer) {
     jobs.push_back({"Open", "picked", "folder", root, false, std::move(answer)});
@@ -2123,8 +2129,14 @@ int main(int argc, char** argv) {
             rows.append(shownFitRecovery(source, group.endsWith("/browser")));
         else if (group.startsWith("draft-recovery/"))
             rows.append(draftRecovery(source, group.endsWith("/browser")));
+        else if (group.startsWith("draft-pending-recovery/"))
+            rows.append(draftRecovery(source, group.endsWith("/browser"), group.section('/', 1, 1)));
         else if (group == "save-experiment-order")
             rows.append(saveExperimentOrder(source));
+        else if (group.startsWith("draft-exit/"))
+            rows.append(draftExit(source, group.section('/', 1)));
+        else if (group.startsWith("draft-refused-link/"))
+            rows.append(refusedLinkedDraft(source, group.section('/', 1)));
         else if (group.startsWith("tutorial/"))
             rows.append(tutorialOwnership(source, group.split('/')));
         else if (group.startsWith("operation-files/"))

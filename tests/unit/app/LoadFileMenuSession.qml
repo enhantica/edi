@@ -5,6 +5,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import EasyApplication.Gui.Style as Style
 import "MeasuredLoad.js" as MeasuredLoad
 import "RenderedTable.js" as Render
 import "UiInteraction.js" as Ui
@@ -468,6 +469,72 @@ OnlineLoadSession {
         compare(project.experiments.count, count, "Neither interrupted load publishes an experiment");
         compare(project.currentExperiment, original, "The original experiment remains selected");
         verify(!project.draftExperiment && !project.draftDataFile && !project.draftInstrumentFile, "Interrupted loads leave no draft or pending paths");
+    }
+
+    function check_draft_pointer_menus_data() {
+        return [
+            {tag: "light-ordinary", width: 1280, dark: false},
+            {tag: "dark-ordinary", width: 1280, dark: true},
+            {tag: "light-narrow", width: 360, dark: false},
+            {tag: "dark-narrow", width: 360, dark: true}
+        ];
+    }
+
+    function check_draft_pointer_menus(data) {
+        const theme = Style.Colors.theme;
+        const size = [app.width, app.height];
+        try {
+            Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
+            app.width = 1280;
+            app.height = 760;
+            prepare("powder");
+            app.width = data.width;
+            app.height = data.width === 360 ? 640 : 760;
+            tryCompare(app, "width", data.width, 5000, "The pointer check uses the requested window width");
+            verify(waitForPolish(app), "The application completes layout at the requested width");
+            for (const [kind, destinations] of [
+                ["instrument", ["file"]],
+                ["data", ["file", "folder", "onlineLoad", "webAddress"]]
+            ]) {
+                for (const [index, destination] of destinations.entries()) {
+                    const dialog = createDialog();
+                    const menu = openMenu("create-" + kind);
+                    const entry = sourceRows(menu, kind, true)[index];
+                    verify(waitForPolish(entry), "The actual menu entry completes layout before pointer input");
+                    const point = Ui.clickPoint(entry);
+                    verify(point, "The menu entry has an exposed pointer target");
+                    const screen = entry.mapToItem(app.contentItem, point.x, point.y);
+                    verify(screen.x >= 0 && screen.x < app.width && screen.y >= 0 && screen.y < app.height,
+                           "The menu entry is on screen at the selected width");
+                    // Send the click to the window at the entry's position so the modal stack arbitrates it.
+                    mouseClick(app.contentItem, screen.x, screen.y);
+                    if (destination === "file" || destination === "folder") {
+                        const folder = destination === "folder";
+                        let chooser;
+                        tryVerify(() => {
+                            chooser = SettingsProof.projectFileDialogs(app, folder)[0];
+                            return !!chooser;
+                        }, 3000, "Clicking the visible menu item opens the matching native picker: " + kind + " " + destination);
+                        chooser.reject();
+                    } else {
+                        let popup;
+                        tryVerify(() => {
+                            popup = Probe.objectsNamed(app, destination).find(item => item.opened);
+                            return !!popup;
+                        }, 3000, "Clicking the visible menu item opens the matching popup: " + destination);
+                        popup.close();
+                        tryCompare(popup, "visible", false, 3000, "The chosen source closes before the next pointer trial");
+                    }
+                    verify(dialog.opened, "Clicking a source leaves Create experiment open underneath");
+                    dialog.reject();
+                    tryCompare(dialog, "visible", false, 3000, "Each source is tried from a fresh Create dialog");
+                }
+            }
+        } finally {
+            Style.Colors.theme = theme;
+            app.width = size[0];
+            app.height = size[1];
+        }
     }
 
     function itemList(menu) {

@@ -219,6 +219,47 @@ TestCase {
             compare(table.count, 4, "idea 15: measured data group includes the .edi points table");
         });
     }
+
+    function test_measured_cwl_points_keep_the_authored_digits() {
+        check_measured_point_digits({
+            source: "tests/fixtures/loop_parameter_ids/line-segment", file: "bank.edi",
+            first: "40 5.0484848484848488 1", coordinate: "40.1234", intensity: "1234.56789"
+        });
+    }
+
+    function test_measured_tof_points_keep_the_authored_digits() {
+        check_measured_point_digits({
+            source: "docs/user/cli/pd-neut-tof_si-sepd/project", file: "sepd.edi",
+            first: "2000. 213.8 3.3", coordinate: "2000.123456", intensity: "98765.4321"
+        });
+    }
+
+    function check_measured_point_digits(data) {
+        const directory = SettingsProof.copyProject(Probe.repoUrl(data.source));
+        const file = "experiments/" + data.file;
+        const saved = SettingsProof.fileObservation(directory, file);
+        const point = "\n" + data.first + "\n";
+        verify(saved.exists && saved.text.includes(point), "The private fixture contains the authored first point's source row");
+        const edited = saved.text.replace(point, "\n" + data.coordinate + " " + data.intensity + " 1\n");
+        verify(SettingsProof.write(directory, file, edited), "The fixture stores the independently chosen coordinate and intensity");
+        verify(Session.openProject(directory), "The edited measured project opens");
+        tryCompare(Session.project, "calculating", false, 5000, "The real pattern settles before reading the table");
+        pane("experiment", "info");
+        const table = named(group("data"), "data.list");
+        table.positionViewAtBeginning();
+        table.forceLayout();
+        let cells;
+        tryVerify(() => {
+            cells = Render.cells(table.itemAtIndex(0));
+            return cells.length >= 3;
+        }, 5000, "The actual Measured data table lays out the first observation");
+        for (const [cell, expected] of [[cells[1], data.coordinate], [cells[2], data.intensity]]) {
+            const displayed = cell.text.replace(/[\s\u202f]/g, "").replace(/−/g, "-");
+            compare(Number(displayed), Number(expected), "The visible cell retains every authored digit: " + expected);
+            verify(Ui.rendered(cell) && !cell.truncated && cell.paintedWidth <= cell.width + 1,
+                   "The table paints the complete measured value at its normal font size");
+        }
+    }
     function test_experiment_sidebar_columns() {
         open();
         pane("experiment", "basic");

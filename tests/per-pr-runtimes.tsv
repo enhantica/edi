@@ -270,6 +270,8 @@
 #
 # New Create experiment and ordered Save cases await CI.
 #
+# New recovery, picker, and measured-value cases await CI.
+#
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
 # the contract it is actually governed by, not a number that governs nothing.
@@ -283,12 +285,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352448
+# inventory_python = 352466
 # inventory_cpp = 259
 # inventory_measured = 223611
-# inventory_unmeasured = 129096
+# inventory_unmeasured = 129114
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40432
+# inventory_pr_python = 40443
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -867,6 +869,10 @@ UNMEASURED:awaiting-ci	tests/integration/app/test_load_file_families.py::test_cr
 UNMEASURED:awaiting-ci	tests/integration/app/test_load_file_families.py::test_create_draft_files_are_one_transaction[cwl-create]
 UNMEASURED:awaiting-ci	tests/integration/app/test_load_file_families.py::test_create_draft_files_are_one_transaction[tof-cancel]
 UNMEASURED:awaiting-ci	tests/integration/app/test_load_file_families.py::test_create_draft_refused_instrument_preserves_data
+UNMEASURED:awaiting-ci	tests/integration/app/test_load_file_families.py::test_create_load_menu_entries_accept_real_pointer_input[dark-narrow]
+UNMEASURED:awaiting-ci	tests/integration/app/test_load_file_families.py::test_create_load_menu_entries_accept_real_pointer_input[dark-ordinary]
+UNMEASURED:awaiting-ci	tests/integration/app/test_load_file_families.py::test_create_load_menu_entries_accept_real_pointer_input[light-narrow]
+UNMEASURED:awaiting-ci	tests/integration/app/test_load_file_families.py::test_create_load_menu_entries_accept_real_pointer_input[light-ordinary]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_datasets_add_opens_the_shared_measured_menu
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[cif]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[foreign-instrument-suffix]
@@ -245510,11 +245516,14 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_replaced_data_drawn.py::test
 UNMEASURED:baseline-native-replay-pending	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[d_linking_first_structure_refreshes_the_visible_curve]
 UNMEASURED:baseline-native-replay-pending	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[e_first_measured_file_rescales_the_visible_chart]
 2.380	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_account_removal_actions_use_the_motif_font]
-UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_app_bar_save_applies_text_and_refuses_a_bad_edit]
+UNMEASURED:awaiting-ci	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_app_bar_save_applies_text_and_refuses_a_bad_edit]
 4.220	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_assistant_account_connect_is_rightmost]
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_atom_type_dialog_searches_isotopes]
 2.640	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_group_edits_and_undo]
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_keyboard_selects_isotope_of_another_element]
+UNMEASURED:awaiting-ci	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_measured_cwl_points_keep_the_authored_digits]
+UNMEASURED:awaiting-ci	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_measured_tof_points_keep_the_authored_digits]
+UNMEASURED:awaiting-ci	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_picker_displays_only_published_neutron_lengths]
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_plain_fit_reports_a_nonphysical_total_width]
 4.850	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_project_and_assistant_share_empty_colour_and_use_the_robot_title]
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_read_only_tensor_marks_explain_their_different_origins]
@@ -342236,6 +342245,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_failed_publication_restores_the_complete_high_precision_live_snapshot[zip-as-missing-folder-dirty]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_failed_publication_restores_the_complete_high_precision_live_snapshot[zip-save-zip-clean]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_failed_publication_restores_the_complete_high_precision_live_snapshot[zip-save-zip-dirty]
+UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_late_browser_file_reply_after_an_abandoned_close_is_ignored
 0.180	tests/system/py/test_project_transactions.py::test_late_folder_refusal_keeps_published_place_explicitly_unsaved_and_retryable[clean-readback-move]
 0.151	tests/system/py/test_project_transactions.py::test_late_folder_refusal_keeps_published_place_explicitly_unsaved_and_retryable[clean-readback-save]
 0.160	tests/system/py/test_project_transactions.py::test_late_folder_refusal_keeps_published_place_explicitly_unsaved_and_retryable[clean-second-write-move]
@@ -342307,6 +342317,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_pending_moving_save_refuses_every_competing_save_intent[True-True-True-save-folder]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_pending_moving_save_refuses_every_competing_save_intent[True-True-True-save-zip]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_pending_reads_recheck_new_edits_and_refuse_a_different_replacement
+UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_project_exit_waits_when_create_cannot_be_rolled_back[close]
+UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_project_exit_waits_when_create_cannot_be_rolled_back[quit]
+UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_project_exit_waits_when_create_cannot_be_rolled_back[replace]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[web-move-folder-clean]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[web-move-folder-dirty]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[web-move-zip-clean]
@@ -342321,6 +342334,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-as-folder-dirty]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-save-zip-clean]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-save-zip-dirty]
+UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_refused_link_in_create_preserves_other_saved_data[default]
+UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_refused_link_in_create_preserves_other_saved_data[earlier-link]
+UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_refused_link_in_create_preserves_other_saved_data[explicit]
 UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_repeated_save_keeps_the_order_declared_in_the_project_record
 0.970	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-experiments-NotAllowedError]
 0.820	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-experiments-UnknownError]
@@ -348665,6 +348681,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::t
 UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_desktop_offer_requires_the_lock_and_recovers_after_a_kill[discard]
 UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_desktop_offer_requires_the_lock_and_recovers_after_a_kill[open]
 UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_desktop_offer_requires_the_lock_and_recovers_after_a_kill[save]
+UNMEASURED:awaiting-ci	tests/system/py/test_untitled_recovery.py::test_recovery_keeps_an_edit_made_immediately_before_create[first-browser]
+UNMEASURED:awaiting-ci	tests/system/py/test_untitled_recovery.py::test_recovery_keeps_an_edit_made_immediately_before_create[first-desktop]
+UNMEASURED:awaiting-ci	tests/system/py/test_untitled_recovery.py::test_recovery_keeps_an_edit_made_immediately_before_create[older-browser]
+UNMEASURED:awaiting-ci	tests/system/py/test_untitled_recovery.py::test_recovery_keeps_an_edit_made_immediately_before_create[older-desktop]
 UNMEASURED:awaiting-ci	tests/system/py/test_untitled_recovery.py::test_recovery_omits_the_cancelled_create_experiment[browser]
 UNMEASURED:awaiting-ci	tests/system/py/test_untitled_recovery.py::test_recovery_omits_the_cancelled_create_experiment[desktop]
 UNMEASURED:awaiting-source-qualified-build	tests/system/py/test_untitled_recovery.py::test_recovery_waits_through_the_pause_in_a_shown_fit[browser]

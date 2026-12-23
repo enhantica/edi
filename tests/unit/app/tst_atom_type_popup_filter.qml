@@ -55,6 +55,50 @@ TestCase {
         return selected;
     }
 
+    function chooseElement(symbol) {
+        search(symbol);
+        const item = tile(symbol);
+        const point = Ui.clickPoint(item);
+        verify(point, "The selected element's tile accepts a pointer click");
+        mouseClick(item, point.x, point.y);
+    }
+
+    function publishedLength(key, real, imaginary) {
+        let row;
+        tryVerify(() => {
+            row = findChild(dialog.contentItem, "atomType.isotope." + key);
+            return row && Ui.rendered(row);
+        }, 3000, "The chooser renders the isotope with a published length: " + key);
+        const cells = Render.texts(row).filter(item => item.visible);
+        verify(cells.some(item => item.text === row.length), "The isotope row paints its length on screen");
+        const normalized = row.length.replace(/[\s\u202f]/g, "").replace(/−/g, "-");
+        const parts = normalized.match(/^([+-]?\d+(?:\.\d+)?)(?:([+-]\d+(?:\.\d+)?)i)?$/);
+        verify(parts, "The measured scattering length is displayed as a finite number");
+        fuzzyCompare(Number(parts[1]), real, 1e-8, "The displayed real scattering length agrees with the publication");
+        if (parts[2] !== undefined) {
+            verify(imaginary !== undefined, "The picker displays an imaginary part only when a source publishes one");
+            fuzzyCompare(Number(parts[2]), imaginary, 1e-8, "The displayed imaginary part equals the published value");
+        }
+    }
+
+    function test_picker_displays_only_published_neutron_lengths() {
+        // Gehlhaar et al. (2025), doi:10.1088/1361-648X/add3a6, gives the real Li values in fm.
+        // Sears (1992), NIST's table of neutron scattering lengths, supplies the imaginary components.
+        chooseElement("Li");
+        publishedLength("6Li", 2.27, -0.261);
+        publishedLength("7Li", -2.28);
+        // Real part: ILL Neutron Data Booklet (2003), section 1.1, Table 2.
+        chooseElement("Gd");
+        publishedLength("155Gd", 13.8, -17.0);
+        // Gehlhaar et al. (2026), doi:10.1088/1361-648X/ae1ec0, Table 9.
+        // The study measures 148Sm. Its 144Sm input is a resonance-derived estimate.
+        chooseElement("Sm");
+        publishedLength("148Sm", 6.67);
+        const unsupported = Array.from(dialog.structure.isotopes("Sm")).find(row => row.key === "144Sm");
+        verify(!unsupported || !/[0-9]/.test(unsupported.length),
+               "Samarium-144 shows no numeric scattering length from an estimate");
+    }
+
     function test_atom_type_dialog_searches_isotopes() {
         compare(dialog.title, "Atom type", "The centered chooser has the approved title");
         verify(dialog.modal, "The atom type picker is modal");

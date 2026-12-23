@@ -9,6 +9,14 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 CASES = (
     (
+        'tst_e04_t4.qml',
+        'E04T4FinalIdeas::test_measured_cwl_points_keep_the_authored_digits',
+    ),
+    (
+        'tst_e04_t4.qml',
+        'E04T4FinalIdeas::test_measured_tof_points_keep_the_authored_digits',
+    ),
+    (
         'tst_adp_site_symmetry.qml',
         'AdpSiteSymmetry::test_read_only_tensor_marks_explain_their_different_origins',
     ),
@@ -19,6 +27,10 @@ CASES = (
     (
         'tst_atom_type_popup_filter.qml',
         'AtomTypePopupFilter::test_keyboard_selects_isotope_of_another_element',
+    ),
+    (
+        'tst_atom_type_popup_filter.qml',
+        'AtomTypePopupFilter::test_picker_displays_only_published_neutron_lengths',
     ),
     (
         'tst_empty_project_sidebar.qml',

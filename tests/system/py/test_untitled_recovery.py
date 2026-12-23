@@ -184,3 +184,22 @@ def test_recovery_omits_the_cancelled_create_experiment(
     assert result['cancelled'] == {'names': ['bank'], 'title': 'Work after Cancel'}, (
         'After Cancel, recovery reopens the original experiment with the later edit'
     )
+
+
+@pytest.mark.parametrize('storage', ['desktop', 'browser'])
+@pytest.mark.parametrize('checkpoint', ['first', 'older'])
+def test_recovery_keeps_an_edit_made_immediately_before_create(
+    source_qualified_observer, tmp_path, monkeypatch, checkpoint, storage
+):
+    monkeypatch.setenv('XDG_CONFIG_HOME', str(tmp_path / 'config'))
+    monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path / 'data'))
+    monkeypatch.setenv('XDG_CACHE_HOME', str(tmp_path / 'cache'))
+    (result,) = transactions.observe(
+        source_qualified_observer, f'draft-pending-recovery/{checkpoint}/{storage}', tmp_path
+    )
+    names = ['bank'] if storage == 'browser' else []
+    older = {'names': names, 'title': 'Older accepted title'} if checkpoint == 'older' else {}
+    assert result['older'] == older, 'The fixture starts with the intended recovery history'
+    assert result['during'] == {'names': names, 'title': 'Last edit before Create'}, (
+        f'{storage} recovery must include the last accepted edit before Create excludes the draft'
+    )

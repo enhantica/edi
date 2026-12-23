@@ -139,6 +139,60 @@ def test_repeated_save_keeps_the_order_declared_in_the_project_record(observer, 
     )
 
 
+@pytest.mark.parametrize('route', ['close', 'quit', 'replace'])
+def test_project_exit_waits_when_create_cannot_be_rolled_back(observer, tmp_path, route):
+    (result,) = observe(observer, f'draft-exit/{route}', tmp_path)
+    assert result['sameProject'] and result['keptDraft'], (
+        f'{route} must keep the current project and draft when Cancel cannot restore it'
+    )
+    assert result['visible'] and not result['quitting'] and not result['replaced'], (
+        f'{route} must stop before closing the window or replacing the project'
+    )
+    assert result['explained'], f'{route} must surface the reason the draft could not be restored'
+
+
+def test_late_browser_file_reply_after_an_abandoned_close_is_ignored(observer, tmp_path):
+    (result,) = observe(observer, 'draft-exit/late-browser', tmp_path)
+    assert result['sameProject'] and result['title'] == 'Accepted work before the draft', (
+        'Abandoning Close keeps the original project and its accepted work'
+    )
+    assert result['requestCleared'] and result['draftCleared'] and result['names'] == ['bank'], (
+        'A late file answer belongs to the retired Create draft and cannot import an experiment'
+    )
+
+
+@pytest.mark.parametrize('mode', ['default', 'explicit', 'earlier-link'])
+def test_refused_link_in_create_preserves_other_saved_data(observer, tmp_path, mode):
+    source = tmp_path / 'project'
+    shutil.copytree(ROOT / 'tests/fixtures/loop_parameter_ids/line-segment', source)
+    bank = source / 'experiments/bank.edi'
+    text = bank.read_text(encoding='utf-8')
+    bank.write_text(
+        text[: text.index('\nloop_\n_data.two_theta')]
+        + '\n_data_source.file_name original.xye\n_data_source.path ../original.xye\n',
+        encoding='utf-8',
+    )
+    (tmp_path / 'original.xye').write_text('40 501 1\n44 502 1\n48 503 1\n52 504 1\n')
+    (result,) = observe(observer, f'draft-refused-link/{mode}', tmp_path, source=source)
+    expected_mode = 'linked' if mode == 'earlier-link' else 'all'
+    modes = [result['before'], result['afterRefusal'], result['savedMode']]
+    assert modes == [expected_mode] * 3, (
+        'A refused new link leaves the default, explicit choice or earlier successful link intact'
+    )
+    assert result['otherLinkRetained'] and not result['hasRefusedLink'], (
+        'The live unrelated bank keeps its own source and the archive excludes the refused link'
+    )
+    assert result['archiveLink'] == (mode == 'earlier-link'), (
+        'The actual archive follows the selected policy for the unrelated bank'
+    )
+    contains_earlier_data = (
+        result['hasAcceptedLink'] if mode == 'earlier-link' else result['hasOriginalCounts']
+    )
+    assert contains_earlier_data, (
+        'A linked archive preserves the earlier source and an embedded archive retains its counts'
+    )
+
+
 def test_newest_open_recent_or_recovery_intent_wins_in_both_completion_orders(observer, tmp_path):
     rows = observe(observer, 'overlap', tmp_path)
     assert len(rows) == 18, (

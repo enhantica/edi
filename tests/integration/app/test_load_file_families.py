@@ -224,3 +224,10 @@ def test_create_draft_calculation_refuses_only_the_second_file(load_file_host, f
 
 def test_closing_create_draft_cancels_an_outstanding_file_choice(load_file_host):
     load_file_host.check('draft_interrupted')
+
+
+@pytest.mark.parametrize(
+    'appearance', ['light-ordinary', 'dark-ordinary', 'light-narrow', 'dark-narrow']
+)
+def test_create_load_menu_entries_accept_real_pointer_input(workflow_host, appearance):
+    workflow_host.check('draft_pointer_menus', appearance)
