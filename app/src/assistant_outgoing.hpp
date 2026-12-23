@@ -164,6 +164,7 @@ inline quint64 scalar_size(const QJsonValue& value) {
 // Size/validation borrow the immutable JSON string views. Materializing a
 // projected JSON object has its own admitted payload storage.
 inline QJsonValue walk(const QJsonValue& value, Role role, quint64& size, bool materialize);
+inline QJsonValue field_value(const QJsonValue& value,const Field& field,quint64& size,bool materialize);
 // A null selected text and a null refusal word are never sent; any other member may be null.
 inline void refuse_required_null(const Field& field) {
     if(field.type==Type::Object && field.child==Role::SelectedText)throw std::invalid_argument("Selected text is unavailable");
@@ -199,6 +200,19 @@ inline QJsonValue recipe_refusal_value(const QJsonValue& value,const Field& fiel
     if(!known)throw std::invalid_argument("Outgoing recipe refusal is not app-owned");
     add(size,scalar_size(value));return materialize?value:QJsonValue();
 }
+// A list of objects, texts or numbers, each item by the rule of its kind.
+inline QJsonValue rows_value(const QJsonValue& value,const Field& field,quint64& size,bool materialize) {
+    if(!value.isArray())throw std::invalid_argument("Outgoing rows have an invalid native type");
+    QJsonArray result;add(size,2);bool comma=false;
+    for(const auto& item:value.toArray()) {
+        if(comma)add(size,1);
+        comma=true;
+        const auto projected=field.type==Type::TextArray?field_value(item,Field{"",Type::Text},size,materialize):
+            field.type==Type::NumberArray?field_value(item,Field{"",Type::Number},size,materialize):walk(item,field.child,size,materialize);
+        if(materialize)result.append(projected);
+    }
+    return materialize?QJsonValue(result):QJsonValue();
+}
 inline QJsonValue field_value(const QJsonValue& value,const Field& field,quint64& size,bool materialize) {
     if(value.isNull()) {
         refuse_required_null(field);
@@ -219,18 +233,8 @@ inline QJsonValue field_value(const QJsonValue& value,const Field& field,quint64
         if(!value.isBool())throw std::invalid_argument("Outgoing fact has an invalid native type");
         add(size,value.toBool()?4:5);return materialize?value:QJsonValue();
     case Type::Object:return walk(value,field.child,size,materialize);
-    case Type::Array:case Type::TextArray:case Type::NumberArray: {
-        if(!value.isArray())throw std::invalid_argument("Outgoing rows have an invalid native type");
-        QJsonArray result;add(size,2);bool comma=false;
-        for(const auto& item:value.toArray()) {
-            if(comma)add(size,1);
-            comma=true;
-            const auto projected=field.type==Type::TextArray?field_value(item,Field{"",Type::Text},size,materialize):
-                field.type==Type::NumberArray?field_value(item,Field{"",Type::Number},size,materialize):walk(item,field.child,size,materialize);
-            if(materialize)result.append(projected);
-        }
-        return materialize?QJsonValue(result):QJsonValue();
-    }}
+    case Type::Array:case Type::TextArray:case Type::NumberArray:return rows_value(value,field,size,materialize);
+    }
     throw std::invalid_argument("Outgoing type is unavailable");
 }
 inline QJsonValue walk(const QJsonValue& value,Role role,quint64& size,bool materialize) {
