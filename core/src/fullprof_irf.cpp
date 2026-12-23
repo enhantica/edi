@@ -292,6 +292,17 @@ void write_cw_bank(Bank& bank, int res, const std::optional<std::string>& probe,
     }
 }
 
+void settle_cw_probe(const Source& file, const std::optional<Row>& wave, std::optional<std::string>& probe,
+                     std::optional<double>& polarization) {
+    const bool doublet = wave && detail::fullprof_doublet((*wave)[0], (*wave)[1], (*wave)[2]);
+    if (probe == "neutron") {
+        if (doublet) file.fail("a neutron file has one wavelength", file.lines.size() - 1);
+        // FullProf applies CTHM to X-rays only; a neutron file may carry it as 0 (Studsvik.irf in CrysFML's examples).
+        polarization.reset();
+    }
+    if (doublet || polarization) probe = "xray";
+}
+
 Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
     Bank bank;
     // The first wavelength's widths and the second's: CrysFML's UVWXYZ (or UVWXYZ1) sets both, UVWXYZ2 the second
@@ -444,13 +455,7 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
     }
     if (res != 4 && !widths) file.fail("no U V W X Y Z row", file.lines.empty() ? 0 : file.lines.size() - 1);
 
-    const bool doublet = wave && detail::fullprof_doublet((*wave)[0], (*wave)[1], (*wave)[2]);
-    if (probe == "neutron") {
-        if (doublet) file.fail("a neutron file has one wavelength", file.lines.size() - 1);
-        // FullProf applies CTHM to X-rays only; a neutron file may carry it as 0 (Studsvik.irf in CrysFML's examples).
-        polarization.reset();
-    }
-    if (doublet || polarization) probe = "xray";
+    settle_cw_probe(file, wave, probe, polarization);
     write_cw_bank(bank, res, probe, wave, asym, widths, polarization, table);
     return bank;
 }
