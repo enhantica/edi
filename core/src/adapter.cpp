@@ -11467,7 +11467,18 @@ namespace {
 void settle_relations(Project& project, const SetAside& aside = {});
 }  // namespace
 
+std::uint64_t next_message_scope() {
+    static std::atomic<std::uint64_t> last{0};
+    return ++last;
+}
+
+namespace {
+// The project whose calculation or fit crysta's messages are of now (Project::message_scope).
+std::atomic<std::uint64_t> messages_of{0};
+}  // namespace
+
 void Project::calculate(DueEstimates due) {
+    messages_of = message_scope;
     // A single crystal's reflection table is admitted before anything is touched: a refused one leaves every
     // computed column and the geometry as they were.
     if (const std::string why = detail::reflection_refusal(*this); !why.empty()) {
@@ -12658,7 +12669,7 @@ int level_rank(const std::string& word) {
     return -1;
 }
 
-// A scan repeats the same diagnostic for every frame, so each one is printed once per fit.
+// A scan repeats the same diagnostic for every frame, so each one is printed once per fit and project.
 std::mutex printed_mutex;
 std::set<std::string> printed;
 
@@ -12668,7 +12679,8 @@ std::vector<std::string> start_adjustments;
 // The free parameters whose s.u. the fit could not compute (crysta's su_undefined), by crysta's names (`Co1.crystalaxis_x`).
 std::vector<std::string> undefined_su;
 
-void begin_fit_messages() {
+void begin_fit_messages(std::uint64_t scope) {
+    messages_of = scope;
     const std::lock_guard<std::mutex> lock(printed_mutex);
     printed.clear();
     start_adjustments.clear();
@@ -12712,7 +12724,7 @@ void print_engine_diagnostics() {
             note_start_adjustment(code, message);
             if (!log_shows(severity)) return;
             const std::lock_guard<std::mutex> lock(printed_mutex);
-            if (printed.insert(code + '\n' + message).second) {
+            if (printed.insert(std::to_string(messages_of) + '\n' + code + '\n' + message).second) {
                 std::cerr << severity << ' ' << code << ": " << message << '\n';
             }
         });
@@ -15621,7 +15633,7 @@ void tell_fit_work_ended() {
 FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<double>& observed,
                            const std::vector<double>& sigma, const IterationCallback& on_iteration,
                            const PreambleCallback& on_start, const CancelCallback& should_cancel) {
-    begin_fit_messages();
+    begin_fit_messages(message_scope);
     // Boundary checks (clean fail-closed messages before any engine contact — ADR-0003 pt 5): a
     // structured ValueError, never a partial/silent result. The model is written only on success.
     // The checks themselves are edi-side policy (fit_policy.cpp).
@@ -15930,7 +15942,7 @@ FitResultBase Project::fit_independent(const IterationCallback& on_iteration,
                                           const FileCompleteCallback& on_file_complete,
                                           const CancelCallback& should_cancel,
                                           const FileFittedCallback& on_file_fitted) {
-    begin_fit_messages();
+    begin_fit_messages(message_scope);
     if (fitting_mode == "independent" && !sequential_fit.declared()) {
         // edi ADR-0081: without a scan, each experiment fits alone.
         require_fittable_free(*this);
@@ -15957,7 +15969,7 @@ FitResultBase Project::fit_parametric(const IterationCallback& on_iteration,
                                      const CancelCallback& should_cancel,
                                      const FileFittedCallback& on_file_fitted,
                                      const ParametricIterateCallback& on_iterate) {
-    begin_fit_messages();
+    begin_fit_messages(message_scope);
     refresh_background_estimates(*this);
     if (fit_kind(*this) != "parametric") {
         throw std::invalid_argument("edi fit_parametric: _fitting_mode.type is '" + fitting_mode +
@@ -15991,7 +16003,7 @@ FitResultBase Project::fit_sequential(const IterationCallback& on_iteration,
                                          const FileCompleteCallback& on_file_complete,
                                          const CancelCallback& should_cancel,
                                          const FileFittedCallback& on_file_fitted) {
-    begin_fit_messages();
+    begin_fit_messages(message_scope);
     refresh_background_estimates(*this);  // ADR-0040: auto background mode re-estimates first
     // Serves EXACTLY `sequential` — the scan family is no longer accepted here.
     if (fitting_mode != "sequential") {
@@ -16298,7 +16310,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                                    const FileCompleteCallback& on_file_complete,
                                    const CancelCallback& should_cancel,
                                    const FileFittedCallback& on_file_fitted) {
-    begin_fit_messages();
+    begin_fit_messages(message_scope);
     refresh_background_estimates(*this);  // ADR-0040: auto background mode re-estimates first
     // The ONE native entry point the `sequential` fitting mode delegates to. The whole loop, the
     // carry-forward/resume state (the CSV) and the results.csv writer are crysta's — one
@@ -16863,7 +16875,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                                  const IterationCallback& on_iteration,
                                  const PreambleCallback& on_start,
                                  const CancelCallback& should_cancel) {
-    begin_fit_messages();
+    begin_fit_messages(message_scope);
     // Boundary checks first — every one of these is a clean, structured ValueError raised BEFORE any
     // engine contact, so a malformed request can never partially mutate the model (ADR-0003 pt 5).
     // The checks themselves are edi-side policy (fit_policy.cpp).

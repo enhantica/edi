@@ -5757,6 +5757,8 @@ std::vector<std::string> take_engine_warnings();
 // at that level to stderr unless collect_engine_warnings has taken them for the app.
 void set_log_level(const std::string& level);
 std::string log_level();
+// A number no project of this process has had yet (Project::message_scope).
+std::uint64_t next_message_scope();
 bool log_shows(const std::string& severity);
 // A single crystal's extinction types and mosaic distributions, crysta's tables in their order.
 std::vector<std::string> extinction_type_tokens();
@@ -6588,6 +6590,9 @@ class Project : public detail::ProjectAnchor {
     // asks them. A fit of the project's own values takes them back. Never persisted.
     bool shown_dataset = false;
     bool shown_not_physical = false;
+    // Which project crysta's messages are of: each opened project has a number of its own and its copies share it, so
+    // a message is printed once for each project. Never persisted.
+    std::uint64_t message_scope = next_message_scope();
     // ADR-0130: the verified cache folder of a linked scan's files, set by prepare_scan; the scan's crysta
     // configuration reads its data there (scan_runtime_config) while `_sequential_fit.data_dir` keeps the saved
     // folder. Empty until the scan's data has been prepared. Never persisted.
