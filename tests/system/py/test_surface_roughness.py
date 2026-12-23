@@ -429,8 +429,17 @@ def check_new_scan_settings_keep_the_failed_fit(root):
     )
     reopened.analysis.sequential_fit.data_dir = str(source / 'experiments/scan')
     assert reopened.analysis.sequential_fit.data_dir, 'The edit actually declares a real scan'
-    reopened.analysis.calculate()
-    for handoff in (reopened._experiment_csv, reopened._structure_cif_text):
+    check_ordinary_fit_export_refusal(reopened)
+    reopened.save()
+    check_saved_signed_fit(root)
+    saved = edi.Project.load(root)
+    assert saved.analysis.sequential_fit.data_dir, 'The newly declared scan survives another open'
+    check_ordinary_fit_export_refusal(saved)
+
+
+def check_ordinary_fit_export_refusal(project):
+    project.analysis.calculate()
+    for handoff in (project._experiment_csv, project._structure_cif_text):
         with pytest.raises((RuntimeError, ValueError), match=PHYSICAL_REASON):
             handoff(0)
 
@@ -567,7 +576,7 @@ def check_module_save_reports_rounded_status(crossing, mode, command):
     assert terminal.get('status') == 'not_physical', (
         'The Python command reports the physical status of the saved project'
     )
-    assert terminal.get('x-crysta.status_before_save') == original['status'], (
+    assert terminal.get('x-edi.status_before_save') == original['status'], (
         'The Python command identifies its successful solve before rounding'
     )
     check_saved_signed_fit(crossing)
@@ -652,6 +661,13 @@ def check_legacy_and_new_scan_factors(root, route):
         cleared.analysis.sequential_fit.data_dir = ''
         cleared.analysis.calculate()
         cleared.save()
+        assert_legacy_qualities(scan_record(moved), legacy)
+        saved = edi.Project.load(moved)
+        assert not saved.analysis.sequential_fit.data_dir, (
+            'The scan stays cleared after opening again'
+        )
+        saved.analysis.calculate()
+        saved.save()
         assert_legacy_qualities(scan_record(moved), legacy)
     new = edi.Project.load(root)
     new.fit()
