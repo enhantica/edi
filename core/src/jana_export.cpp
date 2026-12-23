@@ -596,6 +596,19 @@ Structure& only_phase(Project& project, const BraggPdExperiment& experiment, con
     return *phase;
 }
 
+void check_structure(const Structure& structure) {
+    const auto where = structure.name.value() + ": ";
+    if (!structure.atom_site_moment.empty()) unsupported(where + "magnetic scattering is not written to Jana2020");
+    if (extracts_intensities(structure)) {
+        unsupported(where + "a " + calc_method_token(structure) +
+                    " phase extracts its intensities, which is not written to Jana2020");
+    }
+    if (!structure.scattering_lengths_fm.empty()) {
+        unsupported(where + "Jana2020 uses its own neutron scattering lengths; remove the structure's own lengths to "
+                            "export it");
+    }
+}
+
 Job build(Project& project, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with one measured powder pattern and one structure");
@@ -607,16 +620,7 @@ Job build(Project& project, program_export::Notes& notes) {
     const auto name = experiment.name.value() + ": ";
 
     Structure& structure = only_phase(project, experiment, name);
-    const auto where = structure.name.value() + ": ";
-    if (!structure.atom_site_moment.empty()) unsupported(where + "magnetic scattering is not written to Jana2020");
-    if (extracts_intensities(structure)) {
-        unsupported(where + "a " + calc_method_token(structure) +
-                    " phase extracts its intensities, which is not written to Jana2020");
-    }
-    if (!structure.scattering_lengths_fm.empty()) {
-        unsupported(where + "Jana2020 uses its own neutron scattering lengths; remove the structure's own lengths to "
-                            "export it");
-    }
+    check_structure(structure);
     const auto& link = *program_export::link_for(experiment, structure);
     if (link.has_extinction()) unsupported(name + structure.name.value() + ": extinction is not written to Jana2020");
     program_export::refuse_own_profile(experiment, link, "Jana2020", "the job has one profile");
