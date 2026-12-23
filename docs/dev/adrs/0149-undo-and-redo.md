@@ -63,9 +63,11 @@ parameters records 30 628 correlations, which take 26 MB as rows.
    the relations are always the fit's own and it takes them back by their names. An edit waits unless its kind says it
    works in place (`Edit::in_place`), so a new kind waits until somebody admits it, and a harmless one may wait too.
    The project decides this where it takes an edit and shows why there, naming Stop. A control passes nothing on, and
-   nothing shows it again. The fit waits while that message is open, for as long as the user leaves it, and goes on
-   once it is closed; for any other control its pointer waits five seconds at most, not counting that time, and shows a
-   click only when the control has taken it. What the fit itself writes is
+   nothing shows it again. An action that adds, removes or replaces something asks before any work of its own, so the
+   answer is the same between two stages and while one calculates; a value that cannot change while one calculates is
+   refused with that reason. The fit waits while any dialog or file chooser is open, for as long as the user leaves
+   it, and goes on once it is closed (ADR-0057); for any other control its pointer waits five seconds at most, not
+   counting that time. What the fit itself writes is
    told by who writes it, not by the kind of edit.
    The Undo and Redo keys on a control of the project are the user taking over (ADR-0057, "Real manual input between
    tools"): they undo and redo nothing but end the fit, which takes back what it wrote and leaves the user's steps as

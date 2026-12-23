@@ -446,7 +446,6 @@ struct BackgroundPointChange {
     std::uint64_t stamp = 0, data_stamp = 0, alias_stamp = 0, constraint_stamp = 0;
     std::uint64_t theta_stamp = 0, tof_stamp = 0, intensity_stamp = 0, sigma_stamp = 0;
     BeamModeEnum mode = BeamModeEnum::CONSTANT_WAVELENGTH;
-    double low = 0, high = 0;
     std::optional<LineSegment> original, replacement;
     static bool same_point(const LineSegment& a, const LineSegment& b) noexcept {
         const auto& x = a.intensity; const auto& y = b.intensity;
@@ -466,7 +465,7 @@ struct BackgroundPointChange {
     bool committed = false, undone = false;
 };
 /// Prepare a bounded, validated line-segment add/update/remove without live writes.
-/// Native callers require a measured bank and finite, distinct in-domain anchors.
+/// Native callers require a measured bank, finite and distinct anchors, and a written point inside the measured range.
 /// Ordinary manual callers retain simulation, extrapolation and stored-row ordering.
 /// Removing an alias target refuses; changing dependent intensity/free flags refuses.
 /// @param project Borrowed live owner; it must outlive execution and Undo.
@@ -525,7 +524,7 @@ inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
     if (input.action != BackgroundPointInput::Action::Remove &&
         (!std::isfinite(input.position) || !std::isfinite(input.intensity) ||
          (native_request && (input.position < low || input.position > high))))
-        throw std::invalid_argument("the background point is nonfinite or outside its native measured domain");
+        throw std::invalid_argument("the background point is not finite or lies outside the measured range");
     if (input.action == BackgroundPointInput::Action::Remove) {
         const auto name = detail::background_parameter_name(experiment, input.id);
         for (const auto& alias : project.aliases) if (alias->parameter_unique_name.value() == name)
@@ -541,7 +540,7 @@ inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
         prepared->theta_stamp = experiment.data->two_theta.written(); prepared->tof_stamp = experiment.data->time_of_flight.written();
         prepared->intensity_stamp = experiment.data->intensity_meas.written(); prepared->sigma_stamp = experiment.data->intensity_meas_su.written();
     }
-    prepared->mode = experiment.effective_beam_mode(); prepared->low = low; prepared->high = high;
+    prepared->mode = experiment.effective_beam_mode();
     if (found != experiment.background.end()) prepared->original.emplace(**found);
     prepared->alias_stamp = project.aliases.category_stamp(); prepared->constraint_stamp = project.constraints.category_stamp();
     prepared->before.assign(experiment.background.begin(), experiment.background.end());
@@ -565,8 +564,9 @@ inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
         std::optional<double> previous;
         for (const auto& point : prepared->after) {
             const double x = point->position.get();
-            if (x < low || x > high || (previous && x <= *previous))
-                throw std::invalid_argument("background points need distinct finite ordered measured positions");
+            // Only the point written must lie in the measured range: the others may stand beyond its ends.
+            if (previous && x <= *previous)
+                throw std::invalid_argument("background points need distinct finite ordered positions");
             previous = x;
         }
     }
@@ -857,8 +857,8 @@ class Edit {
                 std::optional<double> previous;
                 for (const auto& point : candidate) {
                     const auto x = point->position.get();
-                    if (x < prepared->low || x > prepared->high || (previous && x <= *previous))
-                        throw std::invalid_argument("background positions must remain distinct and in the measured domain");
+                    if (previous && x <= *previous)
+                        throw std::invalid_argument("background positions must remain distinct");
                     previous = x;
                 }
             }

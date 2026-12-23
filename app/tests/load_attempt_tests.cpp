@@ -10270,6 +10270,95 @@ private slots:
         QCOMPARE(ended, 1);
     }
 
+    // The assistant's request keeps the points sorted, a move in the table keeps the rows in their order (ADR-0059).
+    void movedBackgroundPointKeepsItsWritersOrder_data() {
+        QTest::addColumn<bool>("table");
+        QTest::newRow("assistant") << false;
+        QTest::newRow("table") << true;
+    }
+    void movedBackgroundPointKeepsItsWritersOrder() {
+        QFETCH(const bool, table);
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        auto& experiment = project->assistantProject()->experiment();
+        const auto& points = experiment.background;
+        QVERIFY(points.size() > 3);
+        const auto ids = [&] {
+            QStringList out;
+            for (const auto& point : points) out.append(QString::fromStdString(point->id.value()));
+            return out;
+        };
+        const QStringList before = ids();
+        const double from = points[1]->position.get();
+        // Past its neighbour, short of the one after.
+        const double to = (points[2]->position.get() + points[3]->position.get()) / 2;
+        QStringList after = before;
+        if (table) {
+            QVERIFY(project->experimentModels().constFirst()->background()->setPosition(1, to));
+        } else {
+            edi::BackgroundPointInput request;
+            request.action = edi::BackgroundPointInput::Action::Update;
+            request.id = before[1].toStdString();
+            request.position = to;
+            request.intensity = points[1]->intensity.value.get();
+            request.free = points[1]->intensity.free.get();
+            const auto outcome = project->changeBackgroundPoint(experiment, request, true);
+            QVERIFY2(outcome.applied, qPrintable(outcome.message));
+            after.swapItemsAt(1, 2);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(ids(), after);
+        QCOMPARE(points[static_cast<std::size_t>(after.indexOf(before[1]))]->position.get(), to);
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(ids(), before);
+        QCOMPARE(points[1]->position.get(), from);
+    }
+
+    // What adds, removes or replaces something is refused at once during a shown fit, before a file is read, and says so.
+    void shownFitRefusesBeforeAnyWork() {
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->readyForEdit(), 60000);
+        auto* experiment = project->experimentModels().constFirst();
+        int ended = 0;
+        project->openShownFit([&] { ++ended; });
+        QSignalSpy shown(project, &ProjectViewModel::refused);
+        QSignalSpy asked(project, &ProjectViewModel::oneWayAsked);
+        const QUrl nowhere = QUrl::fromLocalFile(QStringLiteral("/no/such/file"));
+        const std::vector<std::function<bool()>> actions{
+            [&] { return project->estimateBackground(); },
+            [&] { return project->createStructure(); },
+            [&] { return project->duplicateStructure(); },
+            [&] { return project->loadStructure(nowhere); },
+            [&] { return project->createExperiment(); },
+            [&] { return project->duplicateExperiment(); },
+            [&] { return project->loadExperiments({nowhere}); },
+            [&] { return project->loadDataInto(experiment, nowhere, {}); },
+            [&] { return project->loadDatasets(experiment, {nowhere}, false, false, {}); },
+            [&] { return project->addMagneticCandidates(1, {0}, false, false); },
+            [&] { return project->startMagneticAdd(1, {0}, false, false, {}, false, false) != 0; },
+            [&] { return project->downloadCollectionData(), false; },
+            [&] { return project->removeExperiment(0), project->experimentModels().size() != 1; },
+        };
+        for (std::size_t i = 0; i < actions.size(); ++i) {
+            QVERIFY(!actions[i]());
+            QCOMPARE(shown.size(), static_cast<qsizetype>(i + 1));  // once each
+            QVERIFY(shown.back().front().toString().startsWith(QStringLiteral("The standard fit is still running")));
+        }
+        QCOMPARE(asked.size(), 0);
+        QCOMPARE(ended, 0);
+        project->endShownFit(true, 0);
+    }
+
     // A Free box is the user's while a fit is shown, also on a point of an estimated background: the points stay the ones
     // the fit's relations name.
     void shownFitKeepsEstimatedPointsAFreeBoxNames() {
@@ -10308,18 +10397,20 @@ private slots:
         QTest::newRow("under a tooltip") << 0;
         QTest::newRow("under a dialog to close") << -2;
         QTest::newRow("covered before and after a dialog") << -3;
+        QTest::newRow("under a file chooser") << -4;
     }
     void shownChoiceFollowsAListLaidOutLate() {
         QFETCH(const int, moves);
         QQmlApplicationEngine engine;
         configure_engine(engine);
         QQmlComponent component(&engine);
-        component.setData("import QtQuick.Controls\nimport edi.app\n"
+        component.setData("import QtQuick.Controls\nimport QtQuick.Dialogs\nimport edi.app\n"
                           "ApplicationWindow { width: 800; height: 600; visible: true\n"
+                          "FileDialog { objectName: 'chooser' }\n"
                           "SearchableComboBox { objectName: 'choice'; x: 40; y: 40; width: 300\n"
                           "model: ['one', 'two', 'three']; currentIndex: 0\n"
                           "ToolTip { id: tip; objectName: 'tip'; y: 35; width: 300; height: 300; text: 'tip' } }\n"
-                          "Dialog { objectName: 'said'; modal: true; property bool pointerWaits: visible; width: 700; height: 500 } }", QUrl());
+                          "Dialog { objectName: 'said'; modal: true; width: 700; height: 500 } }", QUrl());
         QScopedPointer<QObject> root(component.create());
         QVERIFY2(root, qPrintable(component.errorString()));
         auto* window = qobject_cast<QQuickWindow*>(root.data());
@@ -10350,9 +10441,9 @@ private slots:
         });
         bool done = false, delivered = false;
         QString said;
-        if (moves == -2) {
+        if (moves == -2 || moves == -4) {
             // Longer than the pointer waits for anything else.
-            auto* dialog = window->findChild<QObject*>(QStringLiteral("said"));
+            auto* dialog = window->findChild<QObject*>(moves == -2 ? QStringLiteral("said") : QStringLiteral("chooser"));
             QVERIFY(dialog && QMetaObject::invokeMethod(dialog, "open"));
             QTimer::singleShot(6500, dialog, [&, dialog] {
                 QVERIFY(!done && activated.isEmpty());

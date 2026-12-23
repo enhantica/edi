@@ -1833,6 +1833,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // While a shown fit plays the user changes only what the project holds, in place (edi ADR-0149). Every way into the
     // project asks this one: it says why any other edit waits, and has then shown it. Empty when the edit can go on.
     QString holdForShownFit(const edi::Edit& change);
+    // The same for an action that adds, removes or replaces something, asked before it does any work of its own.
+    bool heldForShownFit();
+    static QString shownStageRefusal();
+    // Why a value cannot change while a fit calculates; during a shown fit the user is told here.
+    QString runningFitRefusal();
     // Why the project does not take this edit now: a shown fit first, then what editReadinessRefusal says.
     QString userEditRefusal(const edi::Edit& change);
     // Whether an edit made now is the user's, while a shown fit plays.
@@ -2740,7 +2745,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The Undo step a slider drag is making, trimmed to what the drag changed when it is let go (edi ADR-0070).
     std::unique_ptr<StepRecorder> drag_undo_;
     void closeDragUndo() noexcept;
-    EditOutcome estimateBackgroundFor(const edi::ExperimentBase* expected,EditOutcome* receipt);
+    EditOutcome estimateBackgroundFor(const edi::ExperimentBase* expected,EditOutcome* receipt,bool announce=false);
     EditOutcome* estimate_receipt_ = nullptr;
     // Every edit goes through here, and one that changes the project is a step of its own, or part of the open one.
     EditOutcome applyEdit(const edi::Edit& change, bool structural, bool restoring = false);
