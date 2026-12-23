@@ -1027,8 +1027,8 @@ def test_fullprof_export_refuses_a_polarization_it_cannot_write(
     assert not output.exists()
 
 
-# A .pcr names its resolution file as one unquoted word, so a name with a blank becomes a numbered one.
-# Both names are pins of today's output.
+# A .pcr names its resolution file as one unquoted word, so a name with a blank becomes a numbered
+# one. Both names are pins of today's output.
 @pytest.mark.parametrize(
     ('name', 'written'), [('bank.irf', 'bank.irf'), ('my bank.irf', 'pattern_1.irf')]
 )
