@@ -19,7 +19,8 @@ CONTEXT_HEADER = (
 
 
 def written(receipt, suffix):
-    return [json.loads(line) for line in Path(str(receipt) + suffix).read_text('utf-8').splitlines()]
+    lines = Path(str(receipt) + suffix).read_text('utf-8').splitlines()
+    return [json.loads(line) for line in lines]
 
 
 @pytest.fixture(scope='module')
