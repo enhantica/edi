@@ -747,6 +747,26 @@ void CodexAgent::read(QProcess* process, quint64 scope, bool finished) {
     process_=nullptr;
     original->deleteLater();
 }
+void CodexAgent::receiveMethod(const QJsonObject& envelope) {
+    if (!envelope.value(QStringLiteral("method")).isString() || (envelope.contains(QStringLiteral("params")) && !envelope.value(QStringLiteral("params")).isObject())) {
+        fail("The official agent event has an invalid shape."); return;
+    }
+    const auto method = envelope.value(QStringLiteral("method")).toString();
+    const auto params = envelope.value(QStringLiteral("params")).toObject();
+    if (envelope.contains(QStringLiteral("id"))) {
+        const auto id = envelope.value(QStringLiteral("id")); const auto key = idKey(id);
+        if (key.isEmpty() || server_requests_.contains(key)) {
+            fail("The official agent request identity is invalid or duplicated."); return;
+        }
+        quint64 bytes = 0;
+        if (!encodedSize(envelope, std::nullopt, bytes)) {
+            fail("The official agent request has invalid Unicode, number or nesting."); return;
+        }
+        if(server_sequence_==std::numeric_limits<quint64>::max())throw std::length_error("Server request identity is exhausted");
+        server_requests_.insert(key,ServerRequest{id,method,params,++server_sequence_,false});server_sizes_.insert(key,bytes);pending_bytes_+=bytes;
+        emit serverRequest(id, method, params);
+    } else emit event(method, params);
+}
 namespace {
 // Whether the objects and lists of a line lie deeper inside each other than the limit; brackets in a text do not count.
 bool nestedTooDeep(const QByteArray& record) {
@@ -777,27 +797,7 @@ void CodexAgent::receive(const QByteArray& record) {
         fail("The official agent response is not a valid protocol object."); return;
     }
     const auto envelope = document.object();
-    if (envelope.contains(QStringLiteral("method"))) {
-        if (!envelope.value(QStringLiteral("method")).isString() || (envelope.contains(QStringLiteral("params")) && !envelope.value(QStringLiteral("params")).isObject())) {
-            fail("The official agent event has an invalid shape."); return;
-        }
-        const auto method = envelope.value(QStringLiteral("method")).toString();
-        const auto params = envelope.value(QStringLiteral("params")).toObject();
-        if (envelope.contains(QStringLiteral("id"))) {
-            const auto id = envelope.value(QStringLiteral("id")); const auto key = idKey(id);
-            if (key.isEmpty() || server_requests_.contains(key)) {
-                fail("The official agent request identity is invalid or duplicated."); return;
-            }
-            quint64 bytes = 0;
-            if (!encodedSize(envelope, std::nullopt, bytes)) {
-                fail("The official agent request has invalid Unicode, number or nesting."); return;
-            }
-            if(server_sequence_==std::numeric_limits<quint64>::max())throw std::length_error("Server request identity is exhausted");
-            server_requests_.insert(key,ServerRequest{id,method,params,++server_sequence_,false});server_sizes_.insert(key,bytes);pending_bytes_+=bytes;
-            emit serverRequest(id, method, params);
-        } else emit event(method, params);
-        return;
-    }
+    if (envelope.contains(QStringLiteral("method"))) { receiveMethod(envelope); return; }
     const auto idValue = envelope.value(QStringLiteral("id"));
     if (idValue.isString() && optional_usage_ids_.contains(idValue.toString()) && !pending_.contains(idValue.toString())) {
         if (envelope.contains("result") == envelope.contains("error")) { fail("The official agent late optional reply is malformed."); return; }
