@@ -4209,17 +4209,8 @@ void resolve_pattern_profiles(const PCR& pcr, const std::vector<std::size_t>& ph
     }
 }
 
-std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std::size_t>& phases,
-                                         bool multi, bool integrated,
-                                         Project& project, Refinement& refine) {
-    const auto end = phases.front();
-    const auto job_header = pcr.require("job ", 0, end);
-    const auto output_header = pcr.require("ipr ", job_header, end);
-    const auto ncy = pcr.require("ncy ", output_header, end);
-    const auto cycles = integer(pcr.after(ncy, end, 1)[0], pcr.path.string());
-    if (cycles > 0) {
-        project.minimizer_max_iterations = cycles;
-    }
+// The patterns a control file declares, on or off (NPATT), with their weights (W_PAT).
+std::vector<Pattern> declared_patterns(const PCR& pcr, std::size_t job_header, bool multi) {
     std::size_t count = 1;
     Words npatt;
     Row weights;
@@ -4263,6 +4254,21 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
             }
         }
     }
+    return patterns;
+}
+
+std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std::size_t>& phases,
+                                         bool multi, bool integrated,
+                                         Project& project, Refinement& refine) {
+    const auto end = phases.front();
+    const auto job_header = pcr.require("job ", 0, end);
+    const auto output_header = pcr.require("ipr ", job_header, end);
+    const auto ncy = pcr.require("ncy ", output_header, end);
+    const auto cycles = integer(pcr.after(ncy, end, 1)[0], pcr.path.string());
+    if (cycles > 0) {
+        project.minimizer_max_iterations = cycles;
+    }
+    auto patterns = declared_patterns(pcr, job_header, multi);
     if (std::ranges::count(patterns, true, &Pattern::enabled) > 1) {
         project.fitting_mode = "joint";
     }
