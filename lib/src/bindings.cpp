@@ -5180,7 +5180,8 @@ NB_MODULE(_edi, m) {
     nb::class_<edi::views::SuorttiSurfaceRoughness, edi::views::SurfaceRoughnessNode> suortti_roughness(
         m, "SuorttiSurfaceRoughness",
         "Suortti's loss of intensity at low angles from a rough flat specimen in symmetric reflection, "
-        "S = [a + (1 - a) exp(-b/s)] / [a + (1 - a) exp(-b)] with s = sin(theta).");
+        "S = [a + (1 - a) exp(-b/s)] / [a + (1 - a) exp(-b)] with s = sin(theta). There is no loss at b = 0, where a "
+        "is not measured, or at a = 1, where b is not measured. At a = 0 there is a loss and b is still measured.");
     suortti_roughness.def(nb::init<edi::ExperimentBase*>(), "experiment"_a, nb::keep_alive<1, 2>());
     def_view_optional_parameter_field(suortti_roughness, "suortti_a", &edi::SurfaceRoughnessBase::suortti_a,
                                       edi::spec::surface_roughness_suortti_a);
@@ -5189,7 +5190,8 @@ NB_MODULE(_edi, m) {
     nb::class_<edi::views::PitschkeSurfaceRoughness, edi::views::SurfaceRoughnessNode> pitschke_roughness(
         m, "PitschkeSurfaceRoughness",
         "The loss of intensity at low angles by Pitschke, Hermann and Mattern, for a rough flat specimen in "
-        "symmetric reflection, S = [1 - (a/s)(1 - b/s)] / [1 - a(1 - b)] with s = sin(theta).");
+        "symmetric reflection, S = [1 - (a/s)(1 - b/s)] / [1 - a(1 - b)] with s = sin(theta). There is no loss at a = 0: "
+        "where a cannot be told from 0, b describes nothing, however small its uncertainty.");
     pitschke_roughness.def(nb::init<edi::ExperimentBase*>(), "experiment"_a, nb::keep_alive<1, 2>());
     def_view_optional_parameter_field(pitschke_roughness, "pitschke_a", &edi::SurfaceRoughnessBase::pitschke_a,
                                       edi::spec::surface_roughness_pitschke_a);

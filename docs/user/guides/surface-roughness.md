@@ -28,8 +28,11 @@ falls at low angles.
 
 - Roughness and B iso change the intensities in a similar way. Fit them together only when the pattern reaches low
   angles, and look at their correlation and uncertainties.
+- Read a and b together. With **Pitschke**, a near 0 within its uncertainty means no measurable loss, and b then
+  describes nothing, however small its uncertainty. With **Suortti**, it is b near 0, or a near 1, that means no loss;
+  a near 0 is an ordinary result, and b is still measured there.
 - A good fit does not prove that the loss is roughness. Another effect with the same trend gives the same numbers.
-- A value outside a model's usual range is kept, and a message names it.
+- A value outside a model's usual range is kept, and a message names it when the fit ends and when the project opens.
 - Pitschke's loss is largest at s = 2b and shrinks again below that angle. A message says so when the pattern has peaks
   there.
 

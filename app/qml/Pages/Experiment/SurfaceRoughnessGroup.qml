@@ -55,6 +55,13 @@ Column {
         text: qsTr("A model states that the sample is flat and was measured in symmetric reflection (Bragg-Brentano).")
     }
     Note {
+        objectName: "surface_roughness.reading"
+        visible: group.experiment !== null && group.experiment.surfaceRoughnessType !== "none"
+        readonly property string pitschke: qsTr("At a = 0 there is no loss. Where a cannot be told from 0, b describes nothing.")
+        readonly property string suortti: qsTr("At b = 0 or a = 1 there is no loss. At a = 0 there is a loss, and b is still measured.")
+        text: group.experiment && group.experiment.surfaceRoughnessType === "pitschke" ? pitschke : suortti
+    }
+    Note {
         objectName: "surface_roughness.neutron"
         visible: group.admitted && group.neutron
         text: qsTr("The models were made for X-rays. For neutrons, a and b only describe how the intensity falls at low angles.")
