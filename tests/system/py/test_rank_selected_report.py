@@ -11,11 +11,13 @@ import pytest
 from bs4 import BeautifulSoup
 
 from tests.fixtures.rank_deficiency.selected_points import (
+    authored_single_rank_record,
     fitted_point_project,
     refused_export_scan,
     rowless_other_file,
     scan_history,
     select_scan_point,
+    terminal_history,
 )
 from tests.integration.py.test_parameter_table_notation import HEADERS
 from tests.system.py.test_tutorial_display_tables import document, named_table
@@ -257,6 +259,41 @@ def test_report_projects_the_same_selected_scan_point(tmp_path, kind, surface):
             'The other bank keeps finite positive standard uncertainties'
         )
 
+        if surface == 'notebook':
+            root = terminal_history(tmp_path / 'rank-readback', 'no_step', 'linked')
+            banks = root / 'analysis/results_experiments.csv'
+            with banks.open(newline='') as stream:
+                stored = list(csv.DictReader(stream))
+            for row in stored:
+                if row['point'] == 'p0' and row['experiment'] == 'experiment':
+                    row['background.2.coef.uncertainty'] = 'nan'
+            with banks.open('w', newline='') as stream:
+                writer = csv.DictWriter(stream, fieldnames=stored[0])
+                writer.writeheader()
+                writer.writerows(stored)
+            check_held_slope_keeps_earlier_fit(select_scan_point(root, 'p0_a.xy'), joint=True)
+
+
+def check_held_slope_keeps_earlier_fit(project, *, joint):
+    coefficient = project.experiments['experiment'].background_terms[1].coef
+    coefficient.free = False
+    assert not coefficient.free, 'The template now holds the slope without rerunning the scan'
+    notebook = document(project.display.fit.results())
+    text = notebook.get_text(' ', strip=True)
+    file = 'p0' if joint else 'first.xy'
+    assert file in text, 'The result still identifies the earlier measured point'
+    rows = table_rows(named_table(notebook, FIT_HEADERS))
+    fitted = {row[3]: row for row in rows if row[1:3] == ['experiment', 'background']}
+    assert fitted.keys() >= {'1', '2'}, (
+        'Both earlier fitted coefficients remain in the fitted table'
+    )
+    assert fitted['2'][8].casefold() == 'undetermined', (
+        'The earlier fitted slope still has undefined uncertainty after it is held'
+    )
+    assert sum(float(fitted[key][7]) for key in ('1', '2')) == pytest.approx(7, abs=2e-4), (
+        'The earlier coefficients retain their analytically identifiable sum'
+    )
+
 
 def fit_other_file(root):
     source = rowless_other_file(root)
@@ -287,6 +324,14 @@ def test_rowless_report_does_not_assign_the_other_files_rank_warning(tmp_path):
         'No scan row establishes any fitted uncertainty for the selected start file'
     )
     check_report_omits_foreign_rank(fitted)
+
+    root = authored_single_rank_record(tmp_path / 'historical-rank', historical=True)
+    reopened = edi.Project.load(root)
+    report = document(reopened.report.as_html(offline=False, excluded=['data', 'reflections']))
+    text = report.get_text(' ', strip=True)
+    assert 'p0.xy' in text, 'The historical fit report names the other dataset'
+    assert 'not checked' in text, 'The historical fit values are explicitly qualified'
+    check_report_omits_foreign_rank(reopened)
 
 
 @pytest.mark.parametrize('refusal', ['measured-file', 'results-table'])

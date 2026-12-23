@@ -10,6 +10,7 @@ import pytest
 from tests.fixtures.loop_parameter_ids.historical_bytes import historical_fit_membership
 from tests.fixtures.rank_deficiency import fit_participation
 from tests.fixtures.rank_deficiency.lifecycles import materialize
+from tests.system.py.test_rank_selected_report import check_held_slope_keeps_earlier_fit
 from tests.system.py.test_tutorial_display_tables import document, named_table
 
 COEF = 'experiment.background[1].coef'
@@ -120,6 +121,9 @@ def test_selected_scan_row_retains_its_uncertainty_warning(tmp_path, case):
     assert all(r.get('su_cell', '').casefold() == 'undetermined' for r in rows.values()), (
         'The selected real scan fit labels each coefficient with undetermined uncertainty'
     )
+
+    if not zero:
+        check_held_slope_keeps_earlier_fit(project, joint=False)
 
 
 @pytest.mark.parametrize('case', ['perfect', 'near', 'joint', 'pooled'])
