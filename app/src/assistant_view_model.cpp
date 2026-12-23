@@ -6767,13 +6767,9 @@ struct AssistantViewModel::State {
         // No target is used after a logging callback. Even if it died, the original owned refusal settles once.
         widget_refuse(run,message,caller);
     }
-    bool widget_settle_control_layout(const std::shared_ptr<NativeWidget>& run,QQuickItem* field) {
-        const auto* entry=widget_parameter_entry(run);
-        const QPointer<AssistantViewModel> receiver(&owner);
-        const QPointer<QQuickItem> target(field);
-        const bool sidebarTab=field && field->objectName().startsWith("sideBar.tab.");
-        const QString sidebar=sidebarTab?QStringLiteral("workflow.")+run->tab.mid(11)+QStringLiteral(".manualSidebar"):QString{};
-        QList<QPointer<QQuickItem>> ancestors;
+    // The group or page that holds a control, and every item between the control and the top of its sidebar.
+    static QPointer<QQuickItem> widget_layout_group(const QQuickItem* field, bool sidebarTab, const QString& sidebar,
+                                                    QList<QPointer<QQuickItem>>& ancestors) {
         QPointer<QQuickItem> group;
         for(auto* item=field?field->parentItem():nullptr;item;item=item->parentItem()) {
             ancestors.append(item);
@@ -6785,6 +6781,16 @@ struct AssistantViewModel::State {
                 if(item->objectName().endsWith(".manualSidebar"))break;
             }
         }
+        return group;
+    }
+    bool widget_settle_control_layout(const std::shared_ptr<NativeWidget>& run,QQuickItem* field) {
+        const auto* entry=widget_parameter_entry(run);
+        const QPointer<AssistantViewModel> receiver(&owner);
+        const QPointer<QQuickItem> target(field);
+        const bool sidebarTab=field && field->objectName().startsWith("sideBar.tab.");
+        const QString sidebar=sidebarTab?QStringLiteral("workflow.")+run->tab.mid(11)+QStringLiteral(".manualSidebar"):QString{};
+        QList<QPointer<QQuickItem>> ancestors;
+        const QPointer<QQuickItem> group=widget_layout_group(field,sidebarTab,sidebar,ancestors);
         if(!group)return !sidebarTab; // Other controls keep their original reveal path.
         struct TableLayout {QPointer<QQuickItem> item;QPointer<QObject> model;};
         QList<TableLayout> tables;
