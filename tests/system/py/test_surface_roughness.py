@@ -25,6 +25,7 @@ from tests.fixtures.surface_roughness.project import (
     check_refused_handoff,
     coefficient,
     file_coefficient,
+    register_pattern_checkpoint,
     remove_result_point,
     specimen,
     stage_scan_gap,
@@ -527,6 +528,7 @@ def check_retirement_retries_after_access_returns(root):
     original, retained = earlier.read_bytes(), unreached.read_bytes()
     unrelated = folder / 'hand-written.csv'
     unrelated.write_bytes(b'owner supplied this file\n')
+    register_pattern_checkpoint(root, (earlier, unreached), unrelated)
 
     point = 'experiments/scan/negative-01.xye'
     before = scan_point_record(root, point)
@@ -536,6 +538,7 @@ def check_retirement_retries_after_access_returns(root):
         blocked.analysis.sequential_fit.save_patterns = False
         problem = pattern_pass_problem(blocked, on_file_complete=finalized.append)
         require_deletion_problem(problem)
+        assert 'negative-01' in problem, 'The diagnostic names the denied point or its CSV'
         assert not finalized, 'The first blocked point did not reach fit completion'
         assert scan_point_record(root, point) == before, (
             'A refused deletion preserves the already committed row of that point'
