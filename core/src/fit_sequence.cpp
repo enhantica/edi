@@ -387,6 +387,17 @@ bool anchored_axis(const BraggPdExperiment& bank, const std::vector<Entry>& entr
            });
 }
 
+// A linear term the project holds fixes the d axis, so the quadratic and reciprocal terms are identifiable
+// against it without another anchor (the linear term itself still needs one when it is free).
+bool linear_term_held(const BraggPdExperiment& bank, const std::vector<Entry>& entries, const EntryRule& fixed_as_anchor,
+                      const EntryRule& requested) {
+    return std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
+        return entry.walk.block_name == bank.name.value() && entry.walk.category == "instrument" &&
+               entry.walk.name == "calib_d_to_tof_linear" && std::isfinite(entry.walk.parameter->value.get()) &&
+               entry.walk.parameter->value.get() > 0 && fixed_as_anchor(entry.walk) && !requested(entry.walk);
+    });
+}
+
 FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& options,
                               const std::set<std::string>& generated_backgrounds) {
     refresh_fittability(project);
@@ -402,7 +413,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
         return fittable(entry.walk) && entry.walk.parameter->free && in_scope(project, entry.walk, experiments) &&
                !generated_backgrounds.contains(entry.walk.path);
     });
-    const auto requested = [&](const ParameterEntry& walk) {
+    const EntryRule requested = [&](const ParameterEntry& walk) {
         if (!fittable(walk) || contains(options.fixed, walk.path)) return false;
         if (walk.category == "magnetic_form_factor" && !walk.parameter->free) return false;
         if (!options.subset.empty()) return contains(options.subset, walk.path);
@@ -413,15 +424,6 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
         if (walk.parameter->dependence == Dependence::Constrained) return false;
         return !fittable(walk) || contains(options.fixed, walk.path) ||
                (declared && !walk.parameter->free && !contains(options.subset, walk.path));
-    };
-    // A linear term the project holds fixes the d axis, so the quadratic and reciprocal terms are identifiable
-    // against it without another anchor (the linear term itself still needs one when it is free).
-    const auto linear_term_held = [&](const BraggPdExperiment& bank) {
-        return std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
-            return entry.walk.block_name == bank.name.value() && entry.walk.category == "instrument" &&
-                   entry.walk.name == "calib_d_to_tof_linear" && std::isfinite(entry.walk.parameter->value.get()) &&
-                   entry.walk.parameter->value.get() > 0 && fixed_as_anchor(entry.walk) && !requested(entry.walk);
-        });
     };
     const auto calibration_anchor = [&](const BraggPdExperiment& bank) {
         for (const auto& phase : project.structures) {
@@ -472,7 +474,8 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
             const bool given_anchor = bank && (contains(options.anchors, std::string(bank->name.value()) + "." + stage) ||
                                                (!joint && contains(options.anchors, stage)));
             if (needs_anchor(stage) && !planned.paths.empty() && !given_anchor &&
-                !(stage == "calibration" && bank && (calibration_anchor(*bank) || linear_term_held(*bank)))) {
+                !(stage == "calibration" && bank &&
+                  (calibration_anchor(*bank) || linear_term_held(*bank, entries, fixed_as_anchor, requested)))) {
                 planned.paths.clear();
                 planned.skipped = "no_anchor";
             }
