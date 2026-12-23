@@ -163,6 +163,28 @@ void add_mapped_atom_site(edi::Structure& result,const QJsonValue& value) {
     if(!row.contains("wyckoff_letter"))site->wyckoff_letter=edi::detail::inferred_wyckoff_letter(result,*site);
     result.atom_sites.push_back(std::move(site)); // original ItemVec rejects duplicate keys
 }
+// The row at `index` belongs to the atom it names, whatever order the two lists are in.
+void set_mapped_displacement(edi::Structure& result,const Array& adps,qsizetype index) {
+    const auto value=adps.at(index);
+    if(!value.isObject())throw RecipeRefusal(mapped_field,RecipeReason::ObjectRequired);
+    const auto row=value.toObject();const auto id=mapped_text(row,"id"),type=mapped_text(row,"adp_type");
+    if(!edi::is_adp_type(type))throw RecipeRefusal(mapped_field,RecipeReason::Fields);
+    for(qsizetype before=0;before<index;++before)if(adps.at(before).toObject().value("id")==row.value("id"))
+        throw RecipeRefusal(mapped_field,RecipeReason::Fields);
+    edi::AtomSite* site=nullptr;for(const auto& candidate:result.atom_sites)if(candidate->id.value()==id)site=candidate.get();
+    if(!site)throw RecipeRefusal(mapped_field,RecipeReason::Fields);
+    if(!edi::is_anisotropic_adp_type(type)) {
+        exact(row,{"id","adp_type","adp_iso"},mapped_field);
+        edi::Edit::adp_type(result,*site,type)();edi::assign_value(site->adp_iso,mapped_number(row,"adp_iso"));
+    } else {
+        exact(row,{"id","adp_type","adp_11","adp_22","adp_33","adp_12","adp_13","adp_23"},mapped_field);
+        edi::Edit::adp_type(result,*site,type)();
+        edi::AtomSiteAniso* tensor=nullptr;for(const auto& candidate:result.atom_site_aniso)if(candidate->id.value()==id)tensor=candidate.get();
+        if(!tensor)throw RecipeRefusal(mapped_field,RecipeReason::Fields);
+        const char* keys[]={"adp_11","adp_22","adp_33","adp_12","adp_13","adp_23"};auto parameters=tensor->parameters();
+        for(std::size_t i=0;i<parameters.size();++i)edi::assign_value(*parameters[i],mapped_number(row,keys[i]));
+    }
+}
 // The complete typed input adapter owns no live app object or copied default
 // factory. Original constructors attach every Parameter spec and ItemVec owns
 // the actual memberships. Expected dependent values are checked after final
@@ -176,27 +198,7 @@ edi::Structure mapped_structure(const Object& source) {
     const auto sites=mapped_rows(source,"atom_sites"), adps=mapped_rows(source,"atom_site_adps");
     if(sites.size()!=adps.size())throw RecipeRefusal(mapped_field,RecipeReason::Fields);
     for(const auto& value:sites)add_mapped_atom_site(result,value);
-    for(qsizetype index=0;index<adps.size();++index) {
-        const auto value=adps.at(index);
-        if(!value.isObject())throw RecipeRefusal(mapped_field,RecipeReason::ObjectRequired);
-        const auto row=value.toObject();const auto id=mapped_text(row,"id"),type=mapped_text(row,"adp_type");
-        if(!edi::is_adp_type(type))throw RecipeRefusal(mapped_field,RecipeReason::Fields);
-        for(qsizetype before=0;before<index;++before)if(adps.at(before).toObject().value("id")==row.value("id"))
-            throw RecipeRefusal(mapped_field,RecipeReason::Fields);
-        edi::AtomSite* site=nullptr;for(const auto& candidate:result.atom_sites)if(candidate->id.value()==id)site=candidate.get();
-        if(!site)throw RecipeRefusal(mapped_field,RecipeReason::Fields);
-        if(!edi::is_anisotropic_adp_type(type)) {
-            exact(row,{"id","adp_type","adp_iso"},mapped_field);
-            edi::Edit::adp_type(result,*site,type)();edi::assign_value(site->adp_iso,mapped_number(row,"adp_iso"));
-        } else {
-            exact(row,{"id","adp_type","adp_11","adp_22","adp_33","adp_12","adp_13","adp_23"},mapped_field);
-            edi::Edit::adp_type(result,*site,type)();
-            edi::AtomSiteAniso* tensor=nullptr;for(const auto& candidate:result.atom_site_aniso)if(candidate->id.value()==id)tensor=candidate.get();
-            if(!tensor)throw RecipeRefusal(mapped_field,RecipeReason::Fields);
-            const char* keys[]={"adp_11","adp_22","adp_33","adp_12","adp_13","adp_23"};auto parameters=tensor->parameters();
-            for(std::size_t i=0;i<parameters.size();++i)edi::assign_value(*parameters[i],mapped_number(row,keys[i]));
-        }
-    }
+    for(qsizetype index=0;index<adps.size();++index)set_mapped_displacement(result,adps,index);
     return result;
 }
 }
