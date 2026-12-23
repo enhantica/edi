@@ -3109,6 +3109,45 @@ std::map<std::size_t, double> phase_d_limits(const PCR& pcr, std::size_t start, 
     return limits;
 }
 
+// The whole number a phase's occupancies are given in multiples of; 1 when they are given as they are.
+double occupancy_scale(const PCR& pcr, std::size_t phase,
+                       const std::map<std::array<long, 3>, double>& orbit_occupancies, double largest_site,
+                       bool mass_known, double nominal_mass, double atz, double brindley) {
+    double occupancy_factor = 1.;
+    const auto largest =
+        orbit_occupancies.empty()
+            ? 0.
+            : std::max_element(orbit_occupancies.begin(), orbit_occupancies.end(),
+                               [](const auto& a, const auto& b) { return a.second < b.second; })
+                  ->second;
+    if (largest_site > 1.00015) {
+        const auto matches = [](double candidate, double observed) {
+            return std::abs(candidate - observed) <= 0.005 * std::max(candidate, observed);
+        };
+        const double integral_plateau = std::round(largest);
+        const auto filled_orbits = std::count_if(orbit_occupancies.begin(), orbit_occupancies.end(),
+                                                [integral_plateau, &matches](const auto& orbit) {
+                                                    return matches(integral_plateau, orbit.second);
+                                                });
+        const bool has_mass = mass_known && nominal_mass > 0. && atz > 0. && brindley > 0.;
+        const double atz_mass_ratio = has_mass ? atz * brindley / nominal_mass : 0.;
+        const bool mass_matches = has_mass &&
+            (matches(integral_plateau, atz_mass_ratio) || matches(integral_plateau, nominal_mass / atz));
+        const bool plateau_matches = filled_orbits >= 2 &&
+            (static_cast<std::size_t>(filled_orbits) == orbit_occupancies.size() || matches(1., atz_mass_ratio));
+        if (integral_plateau >= 2. && matches(integral_plateau, largest) &&
+            (mass_matches || plateau_matches)) {
+            // An integer plateau across all orbits is independent of stale ATZ.
+            // Some files store the mass of their raw atom table in ATZ. In
+            // that convention two filled orbits establish the same plateau.
+            occupancy_factor = integral_plateau;
+        } else if (!(matches(1., atz_mass_ratio) && largest <= 1.05)) {
+            pcr.fail("FullProf occupancy normalization conflicts with the phase mass", phase);
+        }
+    }
+    return occupancy_factor;
+}
+
 void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& patterns,
                      Refinement& refine, std::size_t start, std::size_t end, bool multi,
                      std::size_t ordinal, std::vector<ReflectionList>& lists) {
@@ -3510,39 +3549,8 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             factor.ion = "";
         }
     }
-    double occupancy_factor = 1.;
-    const auto largest =
-        orbit_occupancies.empty()
-            ? 0.
-            : std::max_element(orbit_occupancies.begin(), orbit_occupancies.end(),
-                               [](const auto& a, const auto& b) { return a.second < b.second; })
-                  ->second;
-    if (largest_site > 1.00015) {
-        const auto matches = [](double candidate, double observed) {
-            return std::abs(candidate - observed) <= 0.005 * std::max(candidate, observed);
-        };
-        const double integral_plateau = std::round(largest);
-        const auto filled_orbits = std::count_if(orbit_occupancies.begin(), orbit_occupancies.end(),
-                                                [integral_plateau, &matches](const auto& orbit) {
-                                                    return matches(integral_plateau, orbit.second);
-                                                });
-        const double atz = options[multi ? 7 : 11];
-        const bool has_mass = mass_known && nominal_mass > 0. && atz > 0. && brindley > 0.;
-        const double atz_mass_ratio = has_mass ? atz * brindley / nominal_mass : 0.;
-        const bool mass_matches = has_mass &&
-            (matches(integral_plateau, atz_mass_ratio) || matches(integral_plateau, nominal_mass / atz));
-        const bool plateau_matches = filled_orbits >= 2 &&
-            (static_cast<std::size_t>(filled_orbits) == orbit_occupancies.size() || matches(1., atz_mass_ratio));
-        if (integral_plateau >= 2. && matches(integral_plateau, largest) &&
-            (mass_matches || plateau_matches)) {
-            // An integer plateau across all orbits is independent of stale ATZ.
-            // Some files store the mass of their raw atom table in ATZ. In
-            // that convention two filled orbits establish the same plateau.
-            occupancy_factor = integral_plateau;
-        } else if (!(matches(1., atz_mass_ratio) && largest <= 1.05)) {
-            pcr.fail("FullProf occupancy normalization conflicts with the phase mass", phase);
-        }
-    }
+    const double occupancy_factor = occupancy_scale(pcr, phase, orbit_occupancies, largest_site, mass_known,
+                                                    nominal_mass, options[multi ? 7 : 11], brindley);
     for (const auto& [site, occupancy] : occupancies) {
         refine.set(site->occupancy,
                    {occupancy.value / occupancy_factor, occupancy.code, occupancy.multiplier / occupancy_factor});
