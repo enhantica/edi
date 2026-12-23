@@ -585,7 +585,7 @@ def test_topas_refuses_one_name_for_a_size_and_a_strain(tmp_path):
         '        TCHZ_Peak_Type(!u_Si1'
     )
     source = _edited_source(tmp_path, 'topas', 'two', [(record, shared)])
-    with pytest.raises(edi.IoError, match=r'\bmix\b'):
+    with pytest.raises(edi.IoError, match=r'mix is shared by values edi converts differently'):
         edi.Project.load(source)
 
 
@@ -593,7 +593,7 @@ def test_topas_refuses_limits_that_leave_no_point(tmp_path):
     # OBSERVATIONS end at 20.00; TOPAS fits from start_X on, so nothing is left.
     record = 'xdd "observed.xye"'
     source = _edited_source(tmp_path, 'topas', 'one', [(record, f'{record}\n    start_X 25')])
-    with pytest.raises(edi.IoError, match=r'(?i)start_X|no point'):
+    with pytest.raises(edi.IoError, match=r'leave no point to fit'):
         edi.Project.load(source)
 
 
@@ -601,7 +601,7 @@ def test_topas_refuses_a_refined_monochromator_angle(tmp_path):
     # A name without ! refines the value (TOPAS Technical Reference); edi keeps the angle fixed.
     edits = [('LP_Factor(!mono, 26.6)', 'LP_Factor(mono, 26.6)')]
     source = _edited_source(tmp_path, 'topas', 'one', edits)
-    with pytest.raises(edi.IoError, match=r'LP_Factor'):
+    with pytest.raises(edi.IoError, match=r'refined LP_Factor angle'):
         edi.Project.load(source)
 
 
