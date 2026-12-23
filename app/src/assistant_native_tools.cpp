@@ -444,30 +444,7 @@ void check_research(const Object& args) {
             edi::assistant::detail::refuse("invalid_argument","group is edi-docs, physics or papers");
         return;
 }
-} // namespace
-void assistant_native_arguments(const QString& name, const Object& args) {
-    (void)assistant_native_purpose(args);
-    if(name=="show_report"){shape(args,{"purpose"});return;}
-    if(name=="run_fit_sequence") {
-        QSet<QString> keys{"purpose"};
-        for(const char* key:{"scope","givens"})if(args.contains(key))keys.insert(key);
-        shape(args,keys);
-        for(const char* key:{"scope","givens"})
-            if(args.contains(key) && !args.value(key).isObject())edi::assistant::detail::refuse("invalid_argument",std::string(key)+" must be an object");
-        (void)assistant_fit_sequence_options(args);
-        return;
-    }
-    if(name=="research"){check_research(args);return;}
-    if(name=="diagnostics") {
-        QSet<QString> fields{"purpose"};if(args.contains("developer_feedback"))fields.insert("developer_feedback");shape(args,fields);
-        if(args.contains("developer_feedback")) {
-            const auto feedback=args.value("developer_feedback");quint64 encoded=0;
-            if(!feedback.isString() || feedback.toString().trimmed().isEmpty() || !codex_measured_size(feedback,encoded))
-                throw std::invalid_argument("Diagnostic developer feedback must be nonempty valid text");
-        }
-        return;
-    }
-    if(name=="inspect_data") {
+void check_inspect_data(const Object& args) {
         QSet<QString> keys{"purpose","dataset_id","start","count"};
         for(const char* key:{"source","view","partitions"})if(args.contains(key))keys.insert(key);
         shape(args,keys);
@@ -497,7 +474,31 @@ void assistant_native_arguments(const QString& name, const Object& args) {
                 edi::assistant::detail::refuse("invalid_argument","Summary partitions must be a positive exactly representable native integer");
         }
         return;
+}
+} // namespace
+void assistant_native_arguments(const QString& name, const Object& args) {
+    (void)assistant_native_purpose(args);
+    if(name=="show_report"){shape(args,{"purpose"});return;}
+    if(name=="run_fit_sequence") {
+        QSet<QString> keys{"purpose"};
+        for(const char* key:{"scope","givens"})if(args.contains(key))keys.insert(key);
+        shape(args,keys);
+        for(const char* key:{"scope","givens"})
+            if(args.contains(key) && !args.value(key).isObject())edi::assistant::detail::refuse("invalid_argument",std::string(key)+" must be an object");
+        (void)assistant_fit_sequence_options(args);
+        return;
     }
+    if(name=="research"){check_research(args);return;}
+    if(name=="diagnostics") {
+        QSet<QString> fields{"purpose"};if(args.contains("developer_feedback"))fields.insert("developer_feedback");shape(args,fields);
+        if(args.contains("developer_feedback")) {
+            const auto feedback=args.value("developer_feedback");quint64 encoded=0;
+            if(!feedback.isString() || feedback.toString().trimmed().isEmpty() || !codex_measured_size(feedback,encoded))
+                throw std::invalid_argument("Diagnostic developer feedback must be nonempty valid text");
+        }
+        return;
+    }
+    if(name=="inspect_data"){check_inspect_data(args);return;}
     if(name=="create_project") {
         QSet<QString> fields{"purpose"};if(args.contains("name"))fields.insert("name");if(args.contains("description"))fields.insert("description");if(args.contains("title"))fields.insert("title");shape(args,fields);
         if((args.contains("name") && (!args.value("name").isString() || args.value("name").toString().isEmpty())) ||
