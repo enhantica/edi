@@ -19797,6 +19797,27 @@ struct AssistantViewModel::State {
             sync();
         }
     }
+    void project_fit_finished(const QPointer<AssistantViewModel>& receiver, const QPointer<ProjectViewModel>& bound_project,
+                              std::uint64_t binding, const std::shared_ptr<bool>& active) {
+#ifndef __EMSCRIPTEN__
+        if (generic_mode && native_fit) return;
+#endif
+        auto publication = file_projection();
+#ifndef __EMSCRIPTEN__
+        if (generic_mode) retire_result();
+#endif
+        if (!publication.input_current()) return;
+        retire_file_selection(&publication);
+        if (!publication.input_current()) return;
+        if (!receiver || receiver->state_.get() != this || generation != binding || (active && !*active) || !bound_project || project != bound_project) return;
+        if (controller) controller->notify_changed();
+        if (!publication.input_current()) return;
+#ifndef __EMSCRIPTEN__
+        if (generic_mode) (void)generic_context_changed(true, &publication);
+#endif
+        if (!publication.input_current()) return;
+        sync();
+    }
     void connect_project(ProjectViewModel* target, std::uint64_t binding, const std::shared_ptr<bool>& active = {}) {
         const QPointer<AssistantViewModel> receiver(&owner);
         const QPointer<ProjectViewModel> bound_project(target);
@@ -19824,24 +19845,7 @@ struct AssistantViewModel::State {
 #endif
             QObject::connect(target->fit(), &FitViewModel::finished, &owner, [this, receiver, binding, bound_project, active] {
                 if (!receiver || receiver->state_.get() != this || generation != binding || (active && !*active) || !bound_project || project != bound_project) return;
-#ifndef __EMSCRIPTEN__
-                if (generic_mode && native_fit) return;
-#endif
-                auto publication = file_projection();
-#ifndef __EMSCRIPTEN__
-                if (generic_mode) retire_result();
-#endif
-                if (!publication.input_current()) return;
-                retire_file_selection(&publication);
-                if (!publication.input_current()) return;
-                if (!receiver || receiver->state_.get() != this || generation != binding || (active && !*active) || !bound_project || project != bound_project) return;
-                if (controller) controller->notify_changed();
-                if (!publication.input_current()) return;
-#ifndef __EMSCRIPTEN__
-                if (generic_mode) (void)generic_context_changed(true, &publication);
-#endif
-                if (!publication.input_current()) return;
-                sync();
+                project_fit_finished(receiver, bound_project, binding, active);
             });
         }
     }
