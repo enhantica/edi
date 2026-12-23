@@ -98,6 +98,34 @@ void conclude(edi::online::FileReply& answer, const std::string& url, const std:
         answer.ok = true;
     }
 }
+
+// Keeps one piece of a download; false once nothing more is wanted.
+using TakePiece = std::function<bool(const QByteArray& piece)>;
+
+// Hands a local file to `take` a piece at a time, `total` set to its size. False when it could not be read, with the
+// reason in `answer`.
+bool copy_local_file(const QUrl& address, const std::string& url, std::uint64_t limit, const TakePiece& take, qint64& total,
+                     edi::online::FileReply& answer) {
+    QFile source(address.isLocalFile() ? address.toLocalFile() : QString::fromStdString(url));
+    if (!source.open(QIODevice::ReadOnly)) {
+        answer.error = url + ": " + source.errorString().toStdString();
+        answer.outage = !source.exists();
+        return false;
+    }
+    total = source.size();
+    // At most one byte past what is left, so a file that grew since is refused without reading on.
+    for (;;) {
+        const std::uint64_t left = limit - answer.bytes;
+        const qint64 next = left >= static_cast<std::uint64_t>(kChunkBytes) ? kChunkBytes : static_cast<qint64>(left) + 1;
+        QByteArray piece;
+        if (!read_some(source, next, piece)) {
+            answer.error = url + ": " + source.errorString().toStdString();
+            return false;
+        }
+        if (piece.isEmpty() || !take(piece)) break;
+    }
+    return true;
+}
 }  // namespace
 
 edi::online::FileReply download_watched(const std::string& url, const std::string& path, std::uint64_t limit,
@@ -118,7 +146,7 @@ edi::online::FileReply download_watched(const std::string& url, const std::strin
     bool too_long = false;
     bool unwritten = false;
     // Appends what arrived, as long as it stays within the limit.
-    const auto take = [&](const QByteArray& piece) {
+    const TakePiece take = [&](const QByteArray& piece) {
         if (static_cast<std::uint64_t>(piece.size()) > limit - answer.bytes) {
             too_long = true;
             return false;
@@ -135,24 +163,7 @@ edi::online::FileReply download_watched(const std::string& url, const std::strin
         return !stopped;
     };
     if (!address.isValid() || !address.scheme().startsWith(QLatin1String("http"))) {
-        QFile source(address.isLocalFile() ? address.toLocalFile() : QString::fromStdString(url));
-        if (!source.open(QIODevice::ReadOnly)) {
-            answer.error = url + ": " + source.errorString().toStdString();
-            answer.outage = !source.exists();
-            return answer;
-        }
-        total = source.size();
-        // At most one byte past what is left, so a file that grew since is refused without reading on.
-        for (;;) {
-            const std::uint64_t left = limit - answer.bytes;
-            const qint64 next = left >= static_cast<std::uint64_t>(kChunkBytes) ? kChunkBytes : static_cast<qint64>(left) + 1;
-            QByteArray piece;
-            if (!read_some(source, next, piece)) {
-                answer.error = url + ": " + source.errorString().toStdString();
-                return answer;
-            }
-            if (piece.isEmpty() || !take(piece)) break;
-        }
+        if (!copy_local_file(address, url, limit, take, total, answer)) return answer;
     } else {
         // This worker thread's own manager and loop: the GUI thread is never involved, and nothing is held in memory.
         QNetworkProxyFactory::setUseSystemConfiguration(true);
