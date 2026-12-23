@@ -417,6 +417,17 @@ void check_loaded_grid(const BraggPdExperiment& powder, const std::vector<std::p
     }
 }
 
+// Writes the checked answers and returns them as the experiment then holds them.
+std::vector<EssentialValue> write_essentials(ExperimentBase& experiment,
+                                             const std::vector<std::pair<std::string, double>>& writes) {
+    for (const auto& [item, value] : writes) assign_value(*essential_parameter(experiment, item), value);
+    std::vector<EssentialValue> written_values;
+    for (const EssentialValue& value : essential_values(experiment))
+        for (const auto& [item, written] : writes)
+            if (value.item == item) written_values.push_back(value);
+    return written_values;
+}
+
 }  // namespace
 
 DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options) {
@@ -426,10 +437,7 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
     check_regions(options);
     const std::vector<std::pair<std::string, double>> writes = checked_essentials(project, experiment, options);
     check_loaded_grid(*project.experiments[index], writes);
-    for (const auto& [item, value] : writes) assign_value(*essential_parameter(experiment, item), value);
-    for (const EssentialValue& value : essential_values(experiment))
-        for (const auto& [item, written] : writes)
-            if (value.item == item) outcome.essentials.push_back(value);
+    outcome.essentials = write_essentials(experiment, writes);
     // What the data needs must be known once the load is in, whoever answered: an experiment still holding a
     // placeholder refuses the load, explicit and silent publication alike.
     for (const EssentialValue& value : missing_essential_values(experiment))
