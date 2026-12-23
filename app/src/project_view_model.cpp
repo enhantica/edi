@@ -2901,43 +2901,52 @@ void ProjectViewModel::setIncludeDataOnSave(const QString& mode) {
 }
 
 
+namespace {
+// A linked experiment whose data a save includes, with the link it had.
+// Every _data_source field is kept, so a save that fails puts the link back whole.
+struct Embedded {
+    std::size_t index = 0;
+    std::string path, collection_id, digest, url, blocks_digest, blocks, member;
+    std::optional<std::uint64_t> bytes;
+    std::optional<std::uint64_t> file_count;
+};
+
+// The SHA-256 of the file at `path`, empty when it cannot be read.
+std::string hash_or_empty(const std::string& path) {
+    try {
+        return edi::online::file_sha256(path);
+    } catch (const std::exception&) {
+        return std::string();
+    }
+}
+
+// Undoes what a save included so far: the series files copied in go, and each experiment has its link again.
+void restore_links(edi::Project& written, const std::vector<Embedded>& embedded, const QStringList& series_copies) {
+    for (const QString& copy : series_copies) QFile::remove(copy);
+    for (const Embedded& each : embedded) {
+        edi::BraggPdExperiment& experiment = *written.experiments[each.index];
+        experiment.data_path = each.path;
+        experiment.collection_id = each.collection_id;
+        experiment.data_digest = each.digest;
+        experiment.data_url = each.url;
+        experiment.data_blocks_digest = each.blocks_digest;
+        experiment.data_blocks = each.blocks;
+        experiment.data_member = each.member;
+        experiment.data_bytes = each.bytes;
+        experiment.data_file_count = each.file_count;
+    }
+}
+}  // namespace
+
 QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& directory, QString* linked,
                                           bool* changed, const QJsonObject* frames) const {
     if (changed != nullptr) *changed = false;
     const std::string where = directory.toStdString();
     // Linked experiment files: the copy holds their data, read when the project opened, so it is
     // written into the experiment instead of the path.
-    // Every _data_source field is kept, so a save that fails puts the link back whole.
-    struct Embedded {
-        std::size_t index = 0;
-        std::string path, collection_id, digest, url, blocks_digest, blocks, member;
-        std::optional<std::uint64_t> bytes;
-        std::optional<std::uint64_t> file_count;
-    };
     std::vector<Embedded> embedded;
-    const auto hash_or_empty = [](const std::string& path) {
-        try {
-            return edi::online::file_sha256(path);
-        } catch (const std::exception&) {
-            return std::string();
-        }
-    };
     QStringList series_copies;  // a series file copied in, removed again if the save fails
-    const auto restore = [&] {
-        for (const QString& copy : series_copies) QFile::remove(copy);
-        for (const Embedded& each : embedded) {
-            edi::BraggPdExperiment& experiment = *written.experiments[each.index];
-            experiment.data_path = each.path;
-            experiment.collection_id = each.collection_id;
-            experiment.data_digest = each.digest;
-            experiment.data_url = each.url;
-            experiment.data_blocks_digest = each.blocks_digest;
-            experiment.data_blocks = each.blocks;
-            experiment.data_member = each.member;
-            experiment.data_bytes = each.bytes;
-            experiment.data_file_count = each.file_count;
-        }
-    };
+    const auto restore = [&] { restore_links(written, embedded, series_copies); };
     for (std::size_t i = 0; i < written.experiments.size(); ++i) {
         edi::BraggPdExperiment& experiment = *written.experiments[i];
         const bool online = !experiment.collection_id.empty() || !experiment.data_url.empty();
