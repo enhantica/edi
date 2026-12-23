@@ -5322,11 +5322,11 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         next.experiments.assign(std::move(loaded));
         next.adopt_experiments();
         next.sequential_fit.data_dir = folder.toStdString();
-        if (next.path.empty()) next.scan_data_root = directory.toStdString();
         next.fitting_mode = "single";  // a single fit until the user switches (the owner, 2026-11-04)
         next.sequential_fit.file_pattern = "*";
         next.sequential_fit.reverse = false;
         next.sequential_fit.template_file = names.front().toStdString();
+        if (next.path.empty()) next.scan_data_root = directory.toStdString();
     } catch (const std::exception& problem) {
         return refuse(tr("%1 could not be loaded: %2").arg(names.front(), QString::fromUtf8(problem.what())));
     }
