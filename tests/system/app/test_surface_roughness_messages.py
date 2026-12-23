@@ -124,7 +124,55 @@ def test_desktop_reads_the_reopened_physical_scan_result(tmp_path):
         encoding='utf-8',
     )
     run_qt(driver, 'RoughnessNotice::test_read_opposite_scan_outcomes', tmp_path)
+    check_scan_templates_do_not_claim_project_fit(tmp_path / 'project-fit-then-scan')
     check_selector_and_saved_series(tmp_path / 'recorded-fit-readers')
+
+
+def check_scan_templates_do_not_claim_project_fit(folder):
+    folder.mkdir()
+    ordinary = folder / 'smooth'
+    specimen(ordinary, 'smooth')
+    project = edi.Project.load(ordinary)
+    result = project.fit()
+    assert result.success, 'The fixture first finishes a genuine successful ordinary fit'
+    project.save()
+    source = folder / 'scan-settings'
+    specimen(source, 'mixed-outcome', route='sequential', alternate=0)
+    shutil.copytree(source / 'experiments/scan', ordinary / 'experiments/scan')
+    first = start_scan_on_project_fit(ordinary, 'negative-01.xye')
+    changed = folder / 'changed-template'
+    shutil.copytree(first, changed)
+    second = start_scan_on_project_fit(changed, 'negative-02.xye')
+    (folder / 'input.json').write_text(
+        json.dumps({
+            'projectFitTemplates': [
+                {'location': path.as_uri(), 'template': template}
+                for path, template in [(first, 'negative-01'), (second, 'negative-02')]
+            ]
+        }),
+        encoding='utf-8',
+    )
+    run_notice_case(folder, 'test_scan_templates_ignore_project_fit')
+
+
+def start_scan_on_project_fit(root, template):
+    project = edi.Project.load(root)
+    project.analysis.sequential_fit.data_dir = 'experiments/scan'
+    project.analysis.sequential_fit.file_pattern = '*.xye'
+    project.analysis.template_file = template
+    project.save()
+    analysis = (root / 'analysis/analysis.edi').read_text()
+    record = gemmi.cif.read_string('data_analysis\n' + analysis).sole_block()
+    assert record.find_value('_fit_result.scope') == 'single', (
+        'Adding scan settings keeps the saved result owned by the ordinary fit'
+    )
+    assert record.find_value('_fit_result.success') == 'true', (
+        'The successful ordinary fit remains available as its own record'
+    )
+    assert record.find_value('_sequential_fit.template_file').endswith(template), (
+        'The saved editor action names the intended scan template'
+    )
+    return root
 
 
 def check_selector_and_saved_series(folder):

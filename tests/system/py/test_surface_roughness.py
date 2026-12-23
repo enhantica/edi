@@ -18,10 +18,12 @@ import gemmi
 import numpy as np
 import pytest
 
+from tests.conftest import crysta_reference_prefix
 from tests.fixtures.online_links.hdf5 import h5dump
 from tests.fixtures.read_access import deny_windows_replacement
 from tests.fixtures.surface_roughness.project import (
     PHYSICAL_REASON,
+    SCAN_LEDGER_FILES,
     check_refused_handoff,
     coefficient,
     file_coefficient,
@@ -303,6 +305,73 @@ def check_signed_scan(root):
     check_nonround_joint_scan_keeps_patterns(root.parent / 'nonround-joint')
     check_colliding_pattern_ownership(root.parent / 'colliding-pattern-names')
     check_retirement_retries_after_access_returns(root.parent / 'retry-retirement')
+    check_iteration_limit_leaves_no_pattern(root.parent / 'iteration-limit')
+    check_crysta_retires_edi_patterns(root.parent / 'engine-pattern-handoff')
+
+
+def check_iteration_limit_leaves_no_pattern(root):
+    specimen(root, 'mixed-outcome', route='sequential', alternate=0)
+    project = edi.Project.load(root)
+    project.analysis.sequential_fit.save_patterns = True
+    roughness = coefficient(project)
+    roughness.value = 0.4
+    roughness.free = True
+    project._minimizer_max_iterations = 1
+    outcome = project.fit_sequential()
+    assert outcome.status == edi.FitStatus.MAX_ITER, (
+        'The one-iteration limit, rather than a physical refusal, ended the scan'
+    )
+    with (root / 'analysis/results.csv').open(newline='') as stream:
+        rows = list(csv.DictReader(stream))
+    assert {row['fit_result.termination'] for row in rows} == {'max_iter_exhausted'}, (
+        'Both physical points committed an iteration-limit result'
+    )
+    assert len(rows) == 2 and all(row['fit_result.iterations'] == '1' for row in rows), (
+        'Each point reached exactly the independently set limit'
+    )
+    assert outcome.patterns_saved == 0, 'Unsuccessful physical fits publish no pattern files'
+    assert not list((root / 'analysis/patterns').glob('*.csv')), (
+        'The user finds no automatic CSV for either iteration-limited point'
+    )
+
+
+def check_crysta_retires_edi_patterns(root):
+    specimen(root, 'mixed-outcome', route='sequential', alternate=0)
+    project = edi.Project.load(root)
+    project.analysis.sequential_fit.save_patterns = True
+    assert project.fit_sequential().patterns_saved == 2, 'Edi really wrote two earlier curves'
+    folder = root / 'analysis/patterns'
+    expected = {f'negative-{index:02}.xye.csv' for index in (1, 2)}
+    assert {path.name for path in folder.glob('*.csv')} == expected, (
+        'The handoff starts with both active source-named Edi patterns'
+    )
+    unrelated = folder / 'hand-written.csv'
+    unrelated.write_bytes(b'owner supplied this file\n')
+    scan_file = root / 'experiments/scan/negative-01.xye'
+    samples = np.loadtxt(scan_file)
+    samples[:, 1] += 2
+    np.savetxt(scan_file, samples, fmt='%.12g')
+    cli = crysta_reference_prefix() / 'bin' / ('crysta.exe' if os.name == 'nt' else 'crysta')
+    process = subprocess.run(
+        [str(cli), str(root), 'fit', '--report', 'machine'],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert process.returncode == 0 and 'status=done' in process.stdout, (
+        'The installed matching Crysta command completes a real fresh scan: ' + process.stderr
+    )
+    first = scan_point_record(root, 'experiments/scan/negative-01.xye')
+    assert first and float(first['bank.background.constant.intensity']) == pytest.approx(11), (
+        'Crysta replaced the earlier row with the fit to the newly increased background'
+    )
+    assert {path.name for path in folder.glob('*.csv')} == {unrelated.name}, (
+        'Crysta retires the earlier Edi curves and leaves only the user-owned file'
+    )
+    assert unrelated.read_bytes() == b'owner supplied this file\n', (
+        'The cross-product handoff leaves the unrelated file byte-identical'
+    )
 
 
 def notes_only_scan(root, *, missing=False, keep_rows=False, adapted=False, upper=False):
@@ -344,7 +413,7 @@ def check_notes_only_point_retires_its_patterns(
 ):
     second = notes_only_scan(root, missing=missing, keep_rows=keep_rows, adapted=adapted)
     folder = root / 'analysis/patterns'
-    earlier = list(folder.glob(f'{second}_*.csv'))
+    earlier = list(folder.glob(f'*-{second[-2:]}.*.csv'))
     assert len(earlier) == 2, 'The failing point owns two real earlier CSVs'
     retained = {file: file.read_bytes() for file in folder.glob('*.csv') if file not in earlier}
     project = edi.Project.load(root)
@@ -435,8 +504,10 @@ def check_nonround_joint_scan_keeps_patterns(root):
     folder = root / 'analysis/patterns'
     for row in rows:
         key = row['point']
-        owned = list(folder.glob(f'{key}_*.csv'))
-        assert len(owned) == 2, 'Both bank patterns survive for the physical committed point'
+        owned = [folder / f'{bank}-{key}.xye.csv' for bank in ('negative', 'positive')]
+        assert all(path.is_file() for path in owned), (
+            'Both bank files keep their full data names for the physical committed point'
+        )
         for artifact in owned:
             assert len(artifact.read_text().splitlines()) > 1, (
                 'Each retained pattern contains actual calculated samples'
@@ -466,11 +537,15 @@ def check_colliding_pattern_ownership(root):
     )
     folder = root / 'analysis/patterns'
     before = {path.name: path.read_bytes() for path in folder.glob('*.csv')}
-    assert len(before) == 4
+    assert set(before) == {
+        f'{bank}-point.{extension}.csv'
+        for bank in ('negative', 'positive')
+        for extension in ('xy', 'xye')
+    }, 'The two source extensions give distinct names for each bank'
     reference = {
         name: next(iter(csv.DictReader(contents.decode().splitlines())))
         for name, contents in before.items()
-        if 'reference' in name
+        if name.startswith('positive-')
     }
     assert {float(row['intensity_meas']) for row in reference.values()} == {20.0, 21.0}, (
         'The two reference-bank CSVs have different observations authored for their own points'
@@ -480,20 +555,24 @@ def check_colliding_pattern_ownership(root):
     resumed = edi.Project.load(root)
     resumed.analysis.sequential_fit.save_patterns = True
     resumed.fit_sequential()
-    remaining = list(folder.glob('*.csv'))
-    assert len(remaining) == 2, 'Only the surviving point has managed pattern files'
-    (specimen_csv,) = [path for path in remaining if '_bank' in path.name]
+    remaining = {path.name for path in folder.glob('*.csv')}
+    assert remaining == {'negative-point.xye.csv', 'positive-point.xye.csv'}, (
+        'Only the surviving source names are current after the other companion disappears'
+    )
+    specimen_csv = folder / 'negative-point.xye.csv'
     with specimen_csv.open(newline='') as stream:
         measured = [float(row['intensity_meas']) for row in csv.DictReader(stream)]
     expected = np.loadtxt(scan / 'negative-point.xye')[:, 1]
     np.testing.assert_allclose(measured, expected, rtol=5e-6, atol=1e-8)
-    (reference_csv,) = [path for path in remaining if 'reference' in path.name]
+    reference_csv = folder / 'positive-point.xye.csv'
     with reference_csv.open(newline='') as stream:
         assert {float(row['intensity_meas']) for row in csv.DictReader(stream)} == {21.0}, (
             'After the collision the remaining reference CSV still represents the surviving point'
         )
     with (root / 'analysis/results.csv').open(newline='') as stream:
-        assert [row['point'] for row in csv.DictReader(stream)] == ['point.xye']
+        assert [row['point'] for row in csv.DictReader(stream)] == ['point.xye'], (
+            'The surviving source extension also identifies the sole current fitted row'
+        )
 
 
 @contextmanager
@@ -523,48 +602,102 @@ def check_retirement_retries_after_access_returns(root):
         'The first pass wrote both physical curves before the real deletion fault'
     )
     folder = root / 'analysis/patterns'
-    (earlier,) = folder.glob('*negative-01*.csv')
-    (unreached,) = folder.glob('*negative-02*.csv')
-    original, retained = earlier.read_bytes(), unreached.read_bytes()
+    earlier, later = (folder / f'negative-{index:02}.xye.csv' for index in (1, 2))
     unrelated = folder / 'hand-written.csv'
     unrelated.write_bytes(b'owner supplied this file\n')
-    register_pattern_checkpoint(root, (earlier, unreached), unrelated)
-
-    point = 'experiments/scan/negative-01.xye'
-    before = scan_point_record(root, point)
+    legacy = folder / 'negative-02.csv'
+    legacy.write_bytes(b'legacy file under the earlier naming rule\n')
+    notes = root / 'analysis/scan-notes.csv'
+    notes.write_text(
+        'file_path,negative_points,skipped_dataset,refusal\n'
+        'experiments/scan/negative-02.xye,1,False,\n',
+        encoding='utf-8',
+    )
+    register_pattern_checkpoint(root, (earlier, later, unrelated, legacy))
+    before = scan_publication(root)
+    assert scan_point_record(root, 'experiments/scan/negative-02.xye') is not None, (
+        'Both points completed, so the next run really starts a fresh pass'
+    )
     finalized = []
-    with deny_pattern_removal(earlier):
+    with deny_pattern_removal(later):
         blocked = edi.Project.load(root)
         blocked.analysis.sequential_fit.save_patterns = False
         problem = pattern_pass_problem(blocked, on_file_complete=finalized.append)
         require_deletion_problem(problem)
-        assert 'negative-01' in problem, 'The diagnostic names the denied point or its CSV'
-        assert not finalized, 'The first blocked point did not reach fit completion'
-        assert scan_point_record(root, point) == before, (
-            'A refused deletion preserves the already committed row of that point'
+        assert 'negative-02' in problem, 'The diagnostic names the denied point or its CSV'
+        assert not finalized, 'A refused preflight prevents even the earlier point from running'
+        assert scan_publication(root) == before, (
+            'A refused fresh pass preserves every prior row, note and pattern byte'
         )
-        assert earlier.read_bytes() == original, 'A refused deletion leaves the old bytes intact'
-        assert unreached.read_bytes() == retained, 'The later unreached point stays untouched'
 
-    check_stopped_pass_with_patterns_off(root, earlier, unreached, retained, unrelated)
+    continuation = root.with_name('continue-retirement')
+    shutil.copytree(root, continuation)
+    remove_result_point(continuation, 'experiments/scan/negative-01.xye')
+    held = scan_point_record(continuation, 'experiments/scan/negative-02.xye')
+    register_pattern_checkpoint(
+        continuation, (continuation / 'analysis/patterns' / path.name for path in folder.iterdir())
+    )
+    stop_after_first_point(continuation)
+    remaining = scan_publication(continuation)
+    assert scan_point_record(continuation, 'experiments/scan/negative-02.xye') == held, (
+        'Stopping a continuation retains the row of its unreached point'
+    )
+    assert remaining['patterns/negative-02.xye.csv'] == before['patterns/negative-02.xye.csv'], (
+        'Stopping a continuation retains the same unreached point pattern bytes'
+    )
+    assert b'negative-02.xye,1,False,' in remaining.get('scan-notes.csv', b''), (
+        'A continuation keeps the note of the point it never reached'
+    )
+    check_unowned_pattern_files(remaining, before)
+
+    stop_after_first_point(root)
+    remaining = scan_publication(root)
+    assert scan_point_record(root, 'experiments/scan/negative-02.xye') is None, (
+        'A stopped fresh pass has no previously written row for its unreached point'
+    )
+    assert 'patterns/negative-02.xye.csv' not in remaining, (
+        'A stopped fresh pass has no previously written file for its unreached point'
+    )
+    assert b'negative-02.xye' not in remaining.get('scan-notes.csv', b''), (
+        'A fresh pass also retires the earlier note with its row and file'
+    )
+    check_unowned_pattern_files(remaining, before)
 
 
-def check_stopped_pass_with_patterns_off(root, earlier, unreached, retained, unrelated):
-    resumed = edi.Project.load(root)
-    resumed.analysis.sequential_fit.save_patterns = False
+def stop_after_first_point(root):
+    project = edi.Project.load(root)
+    project.analysis.sequential_fit.save_patterns = False
     completed = []
-    result = resumed.fit_sequential(
+    result = project.fit_sequential(
         on_file_complete=completed.append, should_cancel=lambda: bool(completed)
     )
     assert result.cancelled, 'The real pass stops after the first completed point'
     assert len(completed) == 1 and completed[0].file_name.endswith('negative-01.xye'), (
         'The stop leaves the second point genuinely unreached'
     )
-    assert not earlier.exists(), 'Refitting with automatic patterns off removes the older curve'
-    assert unreached.read_bytes() == retained, 'Stopping the pass preserves the unreached curve'
-    assert unrelated.read_bytes() == b'owner supplied this file\n', (
-        'The pattern folder preserves a filename the application did not choose'
+    assert not (root / 'analysis/patterns/negative-01.xye.csv').exists(), (
+        'Refitting with automatic patterns off removes the older curve of the reached point'
     )
+
+
+def scan_publication(root):
+    analysis = root / 'analysis'
+    properties = (
+        *(analysis / name for name in (*SCAN_LEDGER_FILES, 'scan-notes.csv')),
+        *(analysis / 'patterns').glob('*.csv'),
+    )
+    return {
+        path.relative_to(analysis).as_posix(): path.read_bytes()
+        for path in properties
+        if path.is_file()
+    }
+
+
+def check_unowned_pattern_files(remaining, before):
+    for name in ('patterns/hand-written.csv', 'patterns/negative-02.csv'):
+        assert remaining.get(name) == before[name], (
+            'Unowned and legacy names are outside the current managed outputs'
+        )
 
 
 def scan_point_record(root, point):
@@ -598,7 +731,7 @@ def check_unavailable_patterns_directory(root):
     held = folder.with_name('outside-managed-path')
     folder.rename(held)
     folder.write_text('The configured patterns directory is inaccessible.\n')
-    earlier = list(held.glob(f'{second}_*.csv'))
+    earlier = list(held.glob(f'*-{second[-2:]}.*.csv'))
     assert len(earlier) == 2, 'The inaccessible path stands in front of two prior files'
     for file in earlier:
         with pytest.raises((NotADirectoryError, FileNotFoundError)):
@@ -610,7 +743,7 @@ def check_unavailable_patterns_directory(root):
 
 
 def check_denied_patterns_directory(project, root, folder, second):
-    earlier = list(folder.glob(f'{second}_*.csv'))
+    earlier = list(folder.glob(f'*-{second[-2:]}.*.csv'))
     assert len(earlier) == 2, 'The directory starts with both files of the earlier point'
     permissions = folder.stat().st_mode
     contents = {file: file.read_bytes() for file in earlier}
@@ -649,8 +782,8 @@ def check_previous_pass_pattern(root, signed_source, *, obstruction=None, refuse
     project.analysis.sequential_fit.save_patterns = True
     good_pass = project.fit_sequential()
     assert good_pass.patterns_saved == 2, 'The earlier pass wrote both physical points'
-    (earlier,) = (root / 'analysis/patterns').glob('*negative-02*.csv')
-    (other,) = (root / 'analysis/patterns').glob('*negative-01*.csv')
+    earlier = root / 'analysis/patterns/negative-02.xye.csv'
+    other = root / 'analysis/patterns/negative-01.xye.csv'
     other_bytes = other.read_bytes()
     assert earlier.stat().st_size > 0, 'The earlier pattern is a real calculated export'
     unrelated = root / 'reports' / earlier.name
@@ -672,10 +805,11 @@ def check_previous_pass_pattern(root, signed_source, *, obstruction=None, refuse
     replacement = edi.Project.load(root)
     replacement.analysis.sequential_fit.save_patterns = True
     if obstruction:
+        original_pass = scan_publication(root)
         require_deletion_problem(pattern_pass_problem(replacement))
-        assert scan_point_record(root, second) == before, (
-            'Refusing removal preserves the original fitted row'
-        )
+        assert (
+            scan_publication(root) == original_pass and scan_point_record(root, second) == before
+        ), 'Refusing the new pass preserves the earlier rows and files at every point'
     else:
         result = replacement.fit_sequential()
     if refused_fit:
@@ -961,6 +1095,11 @@ def test_cli_reports_fit_completion_and_reopen(tmp_path):
         assert result.returncode == 0, f'The CLI {operation} succeeds with the advisory limit'
         return result
 
+    for mode in ('single', 'joint'):
+        for label, prefix in [('module', module), ('standalone', standalone_command())]:
+            folder = tmp_path / 'rounding' / label / f'rounded-{mode}'
+            check_command_save_reports_rounded_status(folder, mode, command, prefix)
+
     fit = command('fit', '--report', 'machine', '--verbosity', 'full')
     assert 'status=done' in fit.stdout, 'The CLI emits a successful terminal fit record'
     (line,) = relevant(fit.stderr)
@@ -999,8 +1138,6 @@ def test_cli_reports_fit_completion_and_reopen(tmp_path):
         reason = re.search(r'not.physical|negative.surface.roughness', human.stdout, re.IGNORECASE)
         assert reason, f'{label} explains the physical outcome in its human fit summary'
 
-    for mode in ('single', 'joint'):
-        check_module_save_reports_rounded_status(tmp_path / f'rounded-{mode}', mode, command)
     # Edi's calc command is provided by the module. Crysta's native calc
     # exercises the corresponding standalone handoff in its own suite.
     check_calc_experiment_handoff(tmp_path / 'module-writeback', command, module)
@@ -1138,23 +1275,42 @@ def check_program_export_keeps_failed_fit_refusal(folder):
                 )
 
 
-def check_module_save_reports_rounded_status(crossing, mode, command):
-    specimen(crossing, 'rounding-sign', route=mode)
-    dry = command('fit', '--report', 'machine', '--dry', project=crossing)
-    assert 'converged=true' in dry.stdout, 'The unrounded command reports a successful fit'
-    saved = command('fit', '--report', 'machine', project=crossing)
+def check_command_save_reports_rounded_status(crossing, mode, command, prefix):
+    reference = specimen(crossing, 'rounding-sign', route=mode)
+    dry = command('fit', '--report', 'machine', '--dry', project=crossing, prefix=prefix)
+    original = dict(line.split('=', 1) for line in dry.stdout.splitlines() if '=' in line)
+    assert original.get('status') == 'done' and original.get('converged') == 'true', (
+        'The unrounded command reports a successful fit'
+    )
+    assert not (crossing / 'analysis/results.csv').exists(), (
+        'The dry control did not publish the fit row examined after Save'
+    )
+    saved = command('fit', '--report', 'machine', project=crossing, prefix=prefix)
     assert re.search(r'negative.*roughness|roughness.*negative', saved.stderr, re.IGNORECASE), (
         'The saving command reports the newly inverted rounded line'
     )
     terminal = dict(line.split('=', 1) for line in saved.stdout.splitlines() if '=' in line)
-    original = dict(line.split('=', 1) for line in dry.stdout.splitlines() if '=' in line)
-    assert terminal.get('status') == 'not_physical', (
-        'The Python command reports the physical status of the saved project'
+    assert terminal.get('status') == 'not_physical' and terminal.get('converged') == 'false', (
+        'The command reports the unsuccessful physical status of the saved project'
     )
     assert terminal.get('x-edi.status_before_save') == original['status'], (
-        'The Python command identifies its successful solve before rounding'
+        'The command identifies its successful solve before rounding'
     )
-    check_saved_signed_fit(crossing)
+    assert file_coefficient(crossing) == reference['rounded'], (
+        'The saved coefficient crosses the independently placed Bragg sine'
+    )
+    record = check_saved_signed_fit(crossing)
+    assert terminal.get('stopping_rule') == record.find_value('_fit_result.stopping_rule'), (
+        'The saving command and the saved record give the same physical stop reason'
+    )
+    with (crossing / 'analysis/results.csv').open(newline='') as stream:
+        (row,) = list(csv.DictReader(stream))
+    assert row['fit_result.success'].lower() == record.find_value('_fit_result.success'), (
+        'The analysis CSV describes the same unsuccessful saved fit as the project'
+    )
+    assert row['fit_result.termination'] == terminal['status'], (
+        'The analysis CSV gives the physical outcome reported by the command'
+    )
 
 
 @pytest.mark.parametrize('route', ['sequential', 'joint-series'])
