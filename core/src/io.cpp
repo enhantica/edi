@@ -6239,6 +6239,77 @@ static bool strict_bool(const std::string& token, const char* tag, const std::st
     throw IoError(std::string("malformed ") + tag + " '" + token + "' (need true or false): " + where);
 }
 
+// One value of the project record as written: the bare `?` is empty, a double-quoted value is what stands between its
+// quotes, any other value is one word.
+static std::string record_lexical_value(const std::string& line, std::size_t value_start, const std::string& tag,
+                                        const std::string& record_where) {
+    const std::size_t start = line.find_first_not_of(" \t", value_start);
+    if (start == std::string::npos) {
+        throw IoError("project.edi " + tag + " has no value: " + record_where);
+    }
+    std::string value = line.substr(start);
+    while (!value.empty() &&
+           (value.back() == ' ' || value.back() == '\t' || value.back() == '\r')) {
+        value.pop_back();
+    }
+    if (value == "?") {
+        return std::string();  // the BARE missing-value sentinel — empty
+    }
+    if (value.front() == '"') {
+        if (value.size() < 2 || value.back() != '"' ||
+            value.find('"', 1) != value.size() - 1) {
+            throw IoError("project.edi " + tag +
+                          " has a malformed quoted value: " + record_where);
+        }
+        return value.substr(1, value.size() - 2);  // a quoted LITERAL — "?" stays ?
+    }
+    if (value.find_first_of(" \t") != std::string::npos) {
+        throw IoError("project.edi " + tag +
+                      " has an unquoted value carrying whitespace: " + record_where);
+    }
+    return value;
+}
+
+// The accepted domain is the one the public boundary can MATERIALIZE, not merely
+// the lexical shape — `31 Feb 2024 12:34:56` matches the shape, parses through
+// std::get_time (which validates no calendar), and then blows up in the binding's
+// datetime construction at first attribute access, far from the record. So after
+// the shape, the fields are checked as a real calendar datetime: year >= 1 (Python
+// datetime's floor), day within the month (leap Februaries included), clock fields
+// in range.
+static void require_star_timestamp(const char* tag, const std::string& value, const std::string& record_where) {
+    static const std::regex star_timestamp(
+        R"((\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4}) (\d{2}):(\d{2}):(\d{2}))");
+    static const char* const kMonths[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                            "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    if (value.empty()) {
+        return;
+    }
+    std::smatch parts;
+    if (!std::regex_match(value, parts, star_timestamp)) {
+        throw IoError(std::string("project.edi ") + tag + " '" + value +
+                      "' is not a STAR timestamp ('%d %b %Y %H:%M:%S'): " +
+                      record_where);
+    }
+    const int day = std::stoi(parts[1]);
+    int month = 0;
+    while (parts[2] != kMonths[month]) {
+        ++month;
+    }
+    const int year = std::stoi(parts[3]);
+    const int hour = std::stoi(parts[4]);
+    const int minute = std::stoi(parts[5]);
+    const int second = std::stoi(parts[6]);
+    const bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    static const int kDays[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    const int days_in_month = kDays[month] + (month == 1 && leap ? 1 : 0);
+    if (year < 1 || day < 1 || day > days_in_month || hour > 23 || minute > 59 ||
+        second > 59) {
+        throw IoError(std::string("project.edi ") + tag + " '" + value +
+                      "' is not a materializable calendar datetime: " + record_where);
+    }
+}
+
 static Project load_project_folder(const std::string& directory, const WarningSink& on_warning,
                                    ProjectLoadPolicy policy=ProjectLoadPolicy::Complete, bool assistant_result=false,
                                    const std::string& data_root = {}, const PreparedTextEdit* prepared = nullptr) {
@@ -7133,35 +7204,6 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         // grammar, exactly as the writer emits it: bare `?` is the empty sentinel; a
         // double-quoted value is a LITERAL (quotes stripped, no interior quote); any other
         // whitespace-free token is a literal; a value line the writer cannot produce refuses.
-        const auto lexical_value = [&record_where](const std::string& line,
-                                                   std::size_t value_start,
-                                                   const std::string& tag) -> std::string {
-            const std::size_t start = line.find_first_not_of(" \t", value_start);
-            if (start == std::string::npos) {
-                throw IoError("project.edi " + tag + " has no value: " + record_where);
-            }
-            std::string value = line.substr(start);
-            while (!value.empty() &&
-                   (value.back() == ' ' || value.back() == '\t' || value.back() == '\r')) {
-                value.pop_back();
-            }
-            if (value == "?") {
-                return std::string();  // the BARE missing-value sentinel — empty
-            }
-            if (value.front() == '"') {
-                if (value.size() < 2 || value.back() != '"' ||
-                    value.find('"', 1) != value.size() - 1) {
-                    throw IoError("project.edi " + tag +
-                                  " has a malformed quoted value: " + record_where);
-                }
-                return value.substr(1, value.size() - 2);  // a quoted LITERAL — "?" stays ?
-            }
-            if (value.find_first_of(" \t") != std::string::npos) {
-                throw IoError("project.edi " + tag +
-                              " has an unquoted value carrying whitespace: " + record_where);
-            }
-            return value;
-        };
         // A tag compared whole, in any case, as crysta's reader compares it.
         const auto tag_is = [](const ProjectRecordItem& item, const std::string& tag) {
             return item.tag.size() == tag.size() &&
@@ -7188,11 +7230,11 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             for (const ProjectRecordItem& item : project_record_items(record_text)) {
                 if (item.tag.empty()) continue;
                 if (tag_is(item, version_tag) && !declared_version.has_value()) {
-                    declared_version = lexical_value(item.value, 0, version_tag);
+                    declared_version = record_lexical_value(item.value, 0, version_tag, record_where);
                     continue;
                 }
                 if (tag_is(item, renderer_tag) && !declared_plot_renderer.has_value()) {
-                    declared_plot_renderer = lexical_value(item.value, 0, renderer_tag);
+                    declared_plot_renderer = record_lexical_value(item.value, 0, renderer_tag, record_where);
                     continue;
                 }
                 // The project's Structure view settings, each checked as a structure's; another program's item
@@ -7200,7 +7242,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                 if (item.tag.starts_with("_structure_view.") &&
                     detail::is_structure_view_item(item.tag.substr(std::string_view("_structure_view.").size()))) {
                     const std::string name = item.tag.substr(std::string_view("_structure_view.").size());
-                    const std::string value = lexical_value(item.value, 0, item.tag);
+                    const std::string value = record_lexical_value(item.value, 0, item.tag, record_where);
                     if (const std::string why = detail::structure_view_refusal(name, value); !why.empty()) {
                         std::string message = "project.edi: ";
                         message.append(why).append(": ").append(record_where);
@@ -7215,13 +7257,13 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                     if (declared_su_rule.has_value()) {
                         throw IoError(std::string("project.edi declares ").append(su_rule_tag).append(" more than once: ").append(record_where));
                     }
-                    declared_su_rule = lexical_value(item.value, 0, su_rule_tag);
+                    declared_su_rule = record_lexical_value(item.value, 0, su_rule_tag, record_where);
                     continue;
                 }
                 // A retired description tag (ADR-0054) converts below, once, and is never
                 // written back.
                 if (detail::is_retired_metadata_tag(item.tag)) {
-                    retired.emplace_back(item.tag, lexical_value(item.value, 0, item.tag));
+                    retired.emplace_back(item.tag, record_lexical_value(item.value, 0, item.tag, record_where));
                     continue;
                 }
                 for (const char* field : kMetadataFields) {
@@ -7241,7 +7283,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                         restored.emplace(tag, text_field_paragraphs(item.text));
                         break;
                     }
-                    restored.emplace(tag, lexical_value(item.value, 0, tag));
+                    restored.emplace(tag, record_lexical_value(item.value, 0, tag, record_where));
                     break;
                 }
             }
@@ -7328,50 +7370,8 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             throw IoError("project.edi _metadata.name '" + project.metadata.name +
                           "' contains a path separator: " + record_where);
         }
-        {
-            // The accepted domain is the one the public boundary can MATERIALIZE, not merely
-            // the lexical shape — `31 Feb 2024 12:34:56` matches the shape, parses through
-            // std::get_time (which validates no calendar), and then blows up in the binding's
-            // datetime construction at first attribute access, far from the record. So after
-            // the shape, the fields are checked as a real calendar datetime: year >= 1 (Python
-            // datetime's floor), day within the month (leap Februaries included), clock fields
-            // in range.
-            static const std::regex star_timestamp(
-                R"((\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4}) (\d{2}):(\d{2}):(\d{2}))");
-            static const char* const kMonths[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                                                    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-            const auto validate_timestamp = [&record_where](const char* tag,
-                                                            const std::string& value) {
-                if (value.empty()) {
-                    return;
-                }
-                std::smatch parts;
-                if (!std::regex_match(value, parts, star_timestamp)) {
-                    throw IoError(std::string("project.edi ") + tag + " '" + value +
-                                  "' is not a STAR timestamp ('%d %b %Y %H:%M:%S'): " +
-                                  record_where);
-                }
-                const int day = std::stoi(parts[1]);
-                int month = 0;
-                while (parts[2] != kMonths[month]) {
-                    ++month;
-                }
-                const int year = std::stoi(parts[3]);
-                const int hour = std::stoi(parts[4]);
-                const int minute = std::stoi(parts[5]);
-                const int second = std::stoi(parts[6]);
-                const bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-                static const int kDays[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-                const int days_in_month = kDays[month] + (month == 1 && leap ? 1 : 0);
-                if (year < 1 || day < 1 || day > days_in_month || hour > 23 || minute > 59 ||
-                    second > 59) {
-                    throw IoError(std::string("project.edi ") + tag + " '" + value +
-                                  "' is not a materializable calendar datetime: " + record_where);
-                }
-            };
-            validate_timestamp("_metadata.created", project.metadata.created);
-            validate_timestamp("_metadata.last_modified", project.metadata.last_modified);
-        }
+        require_star_timestamp("_metadata.created", project.metadata.created, record_where);
+        require_star_timestamp("_metadata.last_modified", project.metadata.last_modified, record_where);
     } else {
         // , the packet-committed decision (2026-09-20): a record-less directory is VALID —
         // every directory saved before the record writer landed is in this state, and refusing
