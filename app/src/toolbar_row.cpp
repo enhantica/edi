@@ -205,18 +205,9 @@ void dropUnits(std::vector<Unit>& units, double room, const auto& needed, bool& 
     }
 }
 
-}  // namespace
-
-QVariantMap ToolbarRow::layout(const QVariantList& list, double left, double right, double spacing,
-                               double groupSpacing, double moreWidth) const {
-    std::vector<Unit> units = readUnits(list);
-    const double room = right - left;
-    bool more = std::any_of(units.begin(), units.end(), [](const Unit& unit) { return unit.inMore; });
-    // With the ⋯ button the row ends in its own group.
-    const auto needed = [&] { return rowWidth(units, spacing, groupSpacing) + (more ? groupSpacing + moreWidth : 0); };
-    dropUnits(units, room, needed, more);
-    // A control that fits again comes back, the highest rank first: a wide one leaving could leave room for others,
-    // and the row ended in ⋯ with room to spare (the owner, 2026-11-21).
+// A control that fits again comes back, the highest rank first: a wide one leaving could leave room for others,
+// and the row ended in ⋯ with room to spare (the owner, 2026-11-21).
+void returnUnits(std::vector<Unit>& units, double room, const auto& needed) {
     std::vector<Unit*> waiting;
     for (Unit& unit : units)
         if (!unit.shown && unit.movable && !unit.inMore) waiting.push_back(&unit);
@@ -235,6 +226,19 @@ QVariantMap ToolbarRow::layout(const QVariantList& list, double left, double rig
         if (needed() > room || (!unit->axis && lonely(units, unit->group) == unit))
             for (Unit* member : together) member->shown = false;
     }
+}
+
+}  // namespace
+
+QVariantMap ToolbarRow::layout(const QVariantList& list, double left, double right, double spacing,
+                               double groupSpacing, double moreWidth) const {
+    std::vector<Unit> units = readUnits(list);
+    const double room = right - left;
+    bool more = std::any_of(units.begin(), units.end(), [](const Unit& unit) { return unit.inMore; });
+    // With the ⋯ button the row ends in its own group.
+    const auto needed = [&] { return rowWidth(units, spacing, groupSpacing) + (more ? groupSpacing + moreWidth : 0); };
+    dropUnits(units, room, needed, more);
+    returnUnits(units, room, needed);
     more = std::any_of(units.begin(), units.end(), [](const Unit& unit) { return !unit.shown && unit.movable; });
     const double total = needed();
     double x = std::max(left, (left + right - total) / 2);
