@@ -618,6 +618,28 @@ std::vector<const Structure*> linked_structures(const Project& project, const Br
     return linked;
 }
 
+// What the analysis writes in MAUD's own terms and what MAUD calculates differently.
+void add_notes(const Background& bkg, program_export::Notes& notes) {
+    notes.converted.push_back("The pattern's points are inside project.par, each with its weight 1/σ, which MAUD's "
+                              "default weighting uses. Each excluded run of points is a MAUD region whose ends lie "
+                              "halfway to the kept points beside it.");
+    notes.converted.push_back("The scale is MAUD's phase scale, EasyDiffraction's times V²/4 for the cell volume V, "
+                              "with the incident intensity and each phase's quantity 1 and fixed.");
+    notes.converted.push_back("The zero is MAUD's 2θ offset with the opposite sign. Displacements are written as B, "
+                              "B = 8π²U.");
+    notes.converted.push_back(bkg.note.empty() ? "The background is MAUD's polynomial Σ aₖ(2θ)ᵏ, the same curve as "
+                                                 "EasyDiffraction's."
+                                               : bkg.note);
+    notes.converted.push_back("The instrument's U, V and W are MAUD's Caglioti terms. Each phase's Lorentzian 1/cos θ "
+                              "width, with the instrument's Y, is MAUD's Delft crystallite size D = 2λ·180/(π^1.5 L), "
+                              "and its Gaussian strain width the microstrain ε = √G·π/(360 √(8 ln 2)).");
+    notes.converted.push_back("A value that follows another, through symmetry or the project's constraints, is bound "
+                              "to it with #equalTo.");
+    notes.differences.push_back("MAUD combines the instrument's pseudo-Voigt and each phase's Delft size and strain "
+                                "its own way, where EasyDiffraction adds the widths in the TCH pseudo-Voigt.");
+    notes.differences.push_back("MAUD uses its own scattering factors.");
+}
+
 Analysis build(Project& project, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with one measured powder pattern and at least one structure");
@@ -675,24 +697,7 @@ Analysis build(Project& project, program_export::Notes& notes) {
                   "_computing_refinement_algorithm 'Marqardt Least Squares'\n\n_refine_ls_number_iteration 10\n");
     par += "\n" + sample;
 
-    notes.converted.push_back("The pattern's points are inside project.par, each with its weight 1/σ, which MAUD's "
-                              "default weighting uses. Each excluded run of points is a MAUD region whose ends lie "
-                              "halfway to the kept points beside it.");
-    notes.converted.push_back("The scale is MAUD's phase scale, EasyDiffraction's times V²/4 for the cell volume V, "
-                              "with the incident intensity and each phase's quantity 1 and fixed.");
-    notes.converted.push_back("The zero is MAUD's 2θ offset with the opposite sign. Displacements are written as B, "
-                              "B = 8π²U.");
-    notes.converted.push_back(bkg.note.empty() ? "The background is MAUD's polynomial Σ aₖ(2θ)ᵏ, the same curve as "
-                                                 "EasyDiffraction's."
-                                               : bkg.note);
-    notes.converted.push_back("The instrument's U, V and W are MAUD's Caglioti terms. Each phase's Lorentzian 1/cos θ "
-                              "width, with the instrument's Y, is MAUD's Delft crystallite size D = 2λ·180/(π^1.5 L), "
-                              "and its Gaussian strain width the microstrain ε = √G·π/(360 √(8 ln 2)).");
-    notes.converted.push_back("A value that follows another, through symmetry or the project's constraints, is bound "
-                              "to it with #equalTo.");
-    notes.differences.push_back("MAUD combines the instrument's pseudo-Voigt and each phase's Delft size and strain "
-                                "its own way, where EasyDiffraction adds the widths in the TCH pseudo-Voigt.");
-    notes.differences.push_back("MAUD uses its own scattering factors.");
+    add_notes(bkg, notes);
     return {values.text(par)};
 }
 
