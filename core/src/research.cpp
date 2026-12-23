@@ -558,6 +558,31 @@ std::string decoded_entity(std::string_view entity) {
     return decoded;
 }
 
+// Collapses runs of spaces within lines and blank lines between them.
+std::string tidy_text(std::string_view out) {
+    std::string tidy;
+    tidy.reserve(out.size());
+    int newlines = 0;
+    bool space = false;
+    for (const char c : out) {
+        if (c == '\n' || c == '\r') {
+            ++newlines;
+            space = false;
+        } else if (c == ' ' || c == '\t' || c == '\f' || c == '\v') {
+            space = true;
+        } else {
+            if (!tidy.empty()) {
+                if (newlines) tidy.append(newlines > 1 ? "\n\n" : "\n");
+                else if (space) tidy.push_back(' ');
+            }
+            newlines = 0;
+            space = false;
+            tidy.push_back(c);
+        }
+    }
+    return tidy;
+}
+
 }  // namespace
 
 std::string text_from_html(std::string_view html) {
@@ -591,28 +616,7 @@ std::string text_from_html(std::string_view html) {
         }
         out.push_back(html[at++]);
     }
-    // Collapse runs of spaces within lines and blank lines between them.
-    std::string tidy;
-    tidy.reserve(out.size());
-    int newlines = 0;
-    bool space = false;
-    for (const char c : out) {
-        if (c == '\n' || c == '\r') {
-            ++newlines;
-            space = false;
-        } else if (c == ' ' || c == '\t' || c == '\f' || c == '\v') {
-            space = true;
-        } else {
-            if (!tidy.empty()) {
-                if (newlines) tidy.append(newlines > 1 ? "\n\n" : "\n");
-                else if (space) tidy.push_back(' ');
-            }
-            newlines = 0;
-            space = false;
-            tidy.push_back(c);
-        }
-    }
-    return tidy;
+    return tidy_text(out);
 }
 
 namespace {
