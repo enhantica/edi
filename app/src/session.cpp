@@ -1477,6 +1477,20 @@ bool Session::announcePlace(const QString& where, const std::function<bool()>& c
     return true;
 }
 
+bool Session::adoptFresh(ProjectViewModel* target, const Staged& staged, const QString& where, bool zip,
+                         const std::function<bool()>& current) {
+    target->takeStaged(zip?staged.folder:where,*staged.project,staged.scan);
+    if(!current())return false;
+    leaveTemporaryOrigin();if(!current())return false;
+    if(zip) {
+        releaseTemporaryFolder();if(!current())return false;
+        temporary_folder_=staged.root;archive_location_=where;
+    }else {
+        archive_location_.clear();releaseTemporaryFolder();if(!current())return false;
+    }
+    return true;
+}
+
 bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& destination,bool zip,bool copy,
                                      bool notify,const std::shared_ptr<UntitledOperation>& untitled,bool replace) {
     if(!owns(operation))return false;
@@ -1555,15 +1569,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     }catch(const std::exception& refusal) {if(current())setLastError(QString::fromUtf8(refusal.what()));return false;}
     if(!current())return false; // The file commit is real; never decorate a successor.
     if(copy){setLastError({});return current();}
-    target->takeStaged(zip?staged.folder:where,*staged.project,staged.scan);
-    if(!current())return false;
-    leaveTemporaryOrigin();if(!current())return false;
-    if(zip) {
-        releaseTemporaryFolder();if(!current())return false;
-        temporary_folder_=staged.root;archive_location_=where;
-    }else {
-        archive_location_.clear();releaseTemporaryFolder();if(!current())return false;
-    }
+    if(!adoptFresh(target.data(),staged,where,zip,current))return false;
     setLastError({});if(!current())return false;
     // An untitled operation names the project itself once this returns (ADR-0100); untitled work reaches this only
     // through one (saveUntitledAs).

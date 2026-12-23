@@ -841,6 +841,10 @@ class Session : public QObject {
     void moveZipStageToTemporary(Staged& staged);
     // Whether linked data the stage declares would name another file once the stage is at `where`.
     static bool linkedDataMoves(const Staged& staged, const QString& where);
+    // After a fresh save to `where`: the project takes what was written and works there, or for a .zip in its stage.
+    // False as soon as `current` no longer holds.
+    bool adoptFresh(ProjectViewModel* target, const Staged& staged, const QString& where, bool zip,
+                    const std::function<bool()>& current);
     // The stage checked again against the save's receipt right before it is published, by whichever writer publishes
     // it: false (with `lastError`, the stage removed) when a carried file or a link's target changed since.
     bool sealed(const SaveOperation& operation, const Staged& staged);
