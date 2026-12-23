@@ -11894,12 +11894,17 @@ struct AssistantViewModel::State {
             if (!adopted) native_finish(false, {{"status", "refused"}, {"adopted", false}, {"message", "The original empty Session changed; no project was replaced."}});
             else {
                 outcome["presentation_complete"] = presented;
-                const bool complete=!creation->estimate_default || (estimated && estimated->applied && estimated->published);
-                if(estimated)outcome["background_estimate"]=Object{{"applied",estimated->applied},{"published",estimated->published},{"message",bounded_error(estimated->message)}};
-                if(!complete){outcome["status"]="partial";outcome["complete"]=false;outcome["message"]="Setup was applied; the default native Estimate did not complete";}
+                const bool complete=native_creation_estimate_outcome(outcome,creation->estimate_default,estimated);
                 native_finish(complete, outcome);
             }
         }
+    }
+    // Puts the default Estimate's result into the outcome. False when a required Estimate did not complete.
+    static bool native_creation_estimate_outcome(Object& outcome,bool required,const std::optional<ProjectViewModel::EditOutcome>& estimated) {
+        const bool complete=!required || (estimated && estimated->applied && estimated->published);
+        if(estimated)outcome["background_estimate"]=Object{{"applied",estimated->applied},{"published",estimated->published},{"message",bounded_error(estimated->message)}};
+        if(!complete){outcome["status"]="partial";outcome["complete"]=false;outcome["message"]="Setup was applied; the default native Estimate did not complete";}
+        return complete;
     }
     template<class OriginalCall,class ReleaseOriginal,class EffectCurrent>
     void native_creation_complete_existing(const std::shared_ptr<NativeCreation>& creation,const OriginalCall& original_call,
@@ -11945,11 +11950,8 @@ struct AssistantViewModel::State {
         outcome["presentation_complete"] = result.published;
         outcome["calculation_pending"] = creation->completion_project && creation->completion_project->calculating();
         if (!result.message.isEmpty()) outcome["message"] = bounded_error(result.message);
-        if(estimated)outcome["background_estimate"]=Object{{"applied",estimated->applied},{"published",estimated->published},{"message",bounded_error(estimated->message)}};
-        if(creation->estimate_default && (!estimated || !estimated->applied || !estimated->published)) {
-            outcome["status"]="partial";outcome["complete"]=false;outcome["message"]="Setup was applied; the default native Estimate did not complete";
-        }
-        const bool complete=creation->adopted && result.published && (!creation->estimate_default || (estimated && estimated->applied && estimated->published));
+        const bool estimate_complete=native_creation_estimate_outcome(outcome,creation->estimate_default,estimated);
+        const bool complete=creation->adopted && result.published && estimate_complete;
         release_original();
         if (original_call()) native_finish(complete, outcome);
     }
