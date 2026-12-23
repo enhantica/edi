@@ -1513,7 +1513,7 @@ def check_python_resume_and_exports(
                 'The stored objective is consistent with agreement and count for the named point'
             )
     reports = edi.Project.load(destination).report
-    check_scan_reports(reports, destination, deciding, after_python[deciding])
+    check_scan_reports(reports, destination, deciding, after_python)
 
 
 def check_machine_scan_metrics(machine, deciding_row):
@@ -1529,7 +1529,7 @@ def check_machine_scan_metrics(machine, deciding_row):
             )
 
 
-def check_scan_reports(reports, root, deciding, row):
+def check_scan_reports(reports, root, deciding, rows):
     cif = root / 'reports/deciding.cif'
     reports.save_cif(cif)
     (record,) = [
@@ -1540,7 +1540,7 @@ def check_scan_reports(reports, root, deciding, row):
     assert record.find_value('_edi_fit_result.exit_reason') == 'not_physical', (
         'The project CIF qualifies the fit result it reports'
     )
-    check_published_scan_metrics(record, '_edi_fit_result.', deciding, row)
+    check_published_scan_metrics(record, '_edi_fit_result.', deciding, rows[deciding])
     html = root / 'reports/deciding.html'
     reports.save_html(html, offline=False)
     embedded = re.search(
@@ -1562,8 +1562,15 @@ def check_scan_reports(reports, root, deciding, row):
     for item in fit['rows']:
         label = item['label'].lower().replace(' ', '')
         if label == 'reducedχ²' and re.fullmatch(r'[0-9.]+', item['text']):
-            assert at_written_precision(row['fit_result.reduced_chi_square'], item['text']), (
-                'HTML quality next to the named failure describes that same fit'
+            (name,) = [row['text'] for row in fit['rows'] if row['label'] == 'Dataset']
+            label_match = re.fullmatch(r'negative-(\d{2})\.xye', name)
+            (owner,) = [
+                record
+                for point, record in rows.items()
+                if Path(point).name == name or (label_match and point == label_match[1])
+            ]
+            assert at_written_precision(owner['fit_result.reduced_chi_square'], item['text']), (
+                'The HTML quality belongs to the dataset named separately from overall status'
             )
 
 
