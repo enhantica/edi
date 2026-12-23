@@ -96,6 +96,7 @@ FIT_SPECIMENS = {
 
 
 SCAN_GAPS = {}
+PATTERN_CHECKPOINTS = {}
 SCAN_LEDGER_FILES = ('results.csv', 'results_experiments.csv', 'results-provenance.csv')
 for route in ('sequential', 'joint-series'):
     for signed_point in (1, 2):
@@ -125,6 +126,7 @@ def project_files(name):
         }
         if continuation:
             reference.update(SCAN_GAPS[name])
+        reference.update(PATTERN_CHECKPOINTS.get(name, {}))
         return reference
 
 
@@ -144,6 +146,24 @@ def stage_scan_gap(source, destination, missing):
         for name in SCAN_LEDGER_FILES
         if (destination / 'analysis' / name).is_file()
     }
+
+
+def register_pattern_checkpoint(root, patterns, other):
+    # Fit admission still checks the independently authored start in full.
+    # This one resumed folder additionally holds the known result tables and
+    # the exact outputs of its first real pass.
+    assert root.name == 'retry-retirement', (
+        'Only the named stopped-pass recipe has this checkpoint'
+    )
+    registered = generated_project(Path(__file__).resolve())['PATTERN_CHECKPOINTS']
+    held = {
+        f'analysis/{name}': (root / 'analysis' / name).read_bytes()
+        for name in SCAN_LEDGER_FILES
+        if (root / 'analysis' / name).is_file()
+    }
+    held.update({path.relative_to(root).as_posix(): path.read_bytes() for path in patterns})
+    held[other.relative_to(root).as_posix()] = b'owner supplied this file\n'
+    registered[root.name] = held
 
 
 def coefficient(project, name='bank', *, letter='a'):

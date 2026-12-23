@@ -152,10 +152,12 @@ TEST_CASE("Automatic scan publication uses the recorded physical outcome of its 
     curve.x = std::make_shared<const std::vector<double>>(std::initializer_list<double>{41, 42});
     curve.calc = {std::make_shared<const std::vector<double>>(std::initializer_list<double>{5, 9}),
                   false};
-    edi::FittedPatternFiles earlier(scan, scan.path);
+    edi::FittedPatternFiles earlier(scan, scan.path, true);
+    REQUIRE_MESSAGE(earlier.starting("first.xye").empty(), "The first point can begin");
     earlier.fitted({curve});
     CHECK_FALSE_MESSAGE(fs::exists(first), "A captured curve waits for the outcome of its own row");
     earlier.ended("first.xye", false);
+    REQUIRE_MESSAGE(earlier.starting("second.xye").empty(), "The second point can begin");
     earlier.fitted({curve});
     earlier.ended("second.xye", false);
     REQUIRE_MESSAGE(fs::exists(first), "The physical control publishes the first positive curve");
@@ -166,11 +168,15 @@ TEST_CASE("Automatic scan publication uses the recorded physical outcome of its 
     const auto unrelated = scratch.directory / "first.csv";
     std::ofstream(unrelated) << "Other output\n";
 
-    edi::FittedPatternFiles refit(scan, scan.path);
+    const auto hand_written = folder / "hand-written.csv";
+    std::ofstream(hand_written) << "User curve\n";
+    edi::FittedPatternFiles refit(scan, scan.path, true);
+    REQUIRE_MESSAGE(refit.starting("first.xye").empty(), "The writer can retire the earlier first curve");
+    CHECK_FALSE_MESSAGE(fs::exists(first), "Retirement removes the old CSV before the refit starts");
     refit.fitted({curve});
     refit.ended("first.xye", true);
     CHECK_FALSE_MESSAGE(fs::exists(first),
-                        "A nonphysical outcome removes its earlier CSV even for a positive captured curve");
+                        "A nonphysical outcome leaves no CSV even for a positive captured curve");
     const std::string problem = refit.problem();
     CHECK_MESSAGE(problem.find("first.xye") != std::string::npos,
                   "The automatic writer identifies the refused point");
@@ -180,4 +186,12 @@ TEST_CASE("Automatic scan publication uses the recorded physical outcome of its 
                   "The nonphysical outcome preserves the preceding result for the other point");
     CHECK_MESSAGE(read_text(unrelated) == "Other output\n",
                   "A same-name output outside the managed patterns folder stays intact");
+    CHECK_MESSAGE(read_text(hand_written) == "User curve\n",
+                  "Files the app did not name survive inside the pattern folder");
+
+    edi::FittedPatternFiles disabled(scan, scan.path, false);
+    REQUIRE_MESSAGE(disabled.starting("second.xye").empty(), "The second point can refit with saving off");
+    CHECK_FALSE_MESSAGE(fs::exists(second), "A refit removes its old CSV even with saving off");
+    disabled.ended("second.xye", false);
+    CHECK_FALSE_MESSAGE(fs::exists(second), "A physical refit with saving off leaves the CSV absent");
 }
