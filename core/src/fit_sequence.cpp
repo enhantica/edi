@@ -138,6 +138,14 @@ bool contains(const std::vector<std::string>& list, const std::string& value) {
     return std::find(list.begin(), list.end(), value) != list.end();
 }
 
+// The stage of a peak profile parameter, by its name.
+std::string peak_stage_of(const std::string& name) {
+    if (name.starts_with("asym_") && name != "asym_bb_limit") return "asymmetry";
+    if (name.starts_with("rise_") || name.starts_with("decay_")) return "asymmetry";
+    if (name.starts_with("broad_") || name.starts_with("mixing_")) return "profile";
+    return {};
+}
+
 // The stage a parameter belongs to in its family, or empty when the standard sequence never frees it (occupancy,
 // texture, wavelength, sample displacement and the like need an explicit request).
 std::string stage_of(FitSequenceFamily family, bool xray, const ParameterEntry& entry) {
@@ -158,12 +166,7 @@ std::string stage_of(FitSequenceFamily family, bool xray, const ParameterEntry& 
     if (category == "background") return "background";
     if (item == "instrument.calib_twotheta_offset" || item == "instrument.calib_d_to_tof_offset") return "scale";
     if (category == "instrument" && name.starts_with("calib_d_to_tof_")) return "calibration";
-    if (category == "peak_profile" || category == "instrument_profile") {
-        if (name.starts_with("asym_") && name != "asym_bb_limit") return "asymmetry";
-        if (name.starts_with("rise_") || name.starts_with("decay_")) return "asymmetry";
-        if (name.starts_with("broad_") || name.starts_with("mixing_")) return "profile";
-        return {};
-    }
+    if (category == "peak_profile" || category == "instrument_profile") return peak_stage_of(name);
     if (xray && item == "instrument.setup_wavelength_2_to_1_ratio") return "wavelength_ratio";
     if (xray && category == "absorption") return "absorption";
     return {};
