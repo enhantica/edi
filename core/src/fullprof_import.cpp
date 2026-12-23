@@ -2835,6 +2835,16 @@ struct ModeFamilies {
     std::vector<std::pair<std::string, Coded>> amplitudes;  // the row id and its amplitude
 };
 
+// The site a mode vector names.
+AtomSite& mode_atom_site(const PCR& pcr, const Structure& structure, const std::string& id, std::size_t line) {
+    for (const auto& site : structure.atom_sites) {
+        if (site->id.value() == id) {
+            return *site;
+        }
+    }
+    pcr.fail("FullProf mode vector names unknown atom " + id, line);
+}
+
 ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::size_t start, std::size_t end,
                                     const std::array<double, 3>& reference_cell,
                                     const std::map<std::string, std::array<int, 9>>& site_rotations) {
@@ -2851,14 +2861,6 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
         pcr.fail("EDI reads FullProf symmetry modes in an orthogonal cell", start);
     }
     constexpr std::array<int, 9> identity{1, 0, 0, 0, 1, 0, 0, 0, 1};
-    const auto site_of = [&](const std::string& id, std::size_t line) -> AtomSite& {
-        for (const auto& site : structure.atom_sites) {
-            if (site->id.value() == id) {
-                return *site;
-            }
-        }
-        pcr.fail("FullProf mode vector names unknown atom " + id, line);
-    };
     const auto parent = magnetic_parent_setting(structure);
     std::string parent_name = parent ? parent->name_h_m : "P1";
     std::erase(parent_name, ' ');
@@ -2886,12 +2888,12 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
         const std::string site = mode.vectors.front().first;
         const auto cut = site.rfind('_');
         const std::string orbit = cut == std::string::npos ? site : site.substr(0, cut);
-        const AtomSite& first = site_of(site, start);
+        const AtomSite& first = mode_atom_site(pcr, structure, site, start);
         return parent_name + "[" + k + "]" + irrep + "(a)[" + orbit + ":" + first.wyckoff_letter.value() + ":" + kind +
                "]" + (kind == "mag" ? "m" : "d") + std::to_string(number) + "(a)";
     };
     const auto multiplicity = [&](const std::string& id) {
-        const auto geometry = fullprof_site_geometry(structure, site_of(id, start));
+        const auto geometry = fullprof_site_geometry(structure, mode_atom_site(pcr, structure, id, start));
         return static_cast<double>(geometry.site_multiplicity);
     };
     struct Column {
@@ -3014,7 +3016,7 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
         }
         // The structure shows what the amplitudes give: the reference coordinates shifted, the moments set.
         for (const auto& [id, shift] : shifts) {
-            AtomSite& site = site_of(id, start);
+            AtomSite& site = mode_atom_site(pcr, structure, id, start);
             if (moments) {
                 const auto moment = std::find_if(structure.atom_site_moment.begin(), structure.atom_site_moment.end(),
                                                  [&](const auto& row) { return row->id.value() == id; });
