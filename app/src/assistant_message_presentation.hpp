@@ -75,6 +75,12 @@ inline QString activityState(const ActivityInput& in, bool commandActivity) {
         return in.rowStatus;
     else return QStringLiteral("unconfirmed");
 }
+inline QString commandCaption(const QString& category) {
+    if (category == "read") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Read files"));
+    else if (category == "listFiles") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Listed files"));
+    else if (category == "search") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Searched files"));
+    else return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Ran command"));
+}
 inline ActivityPresentation presentActivity(const ActivityInput& in) {
     ActivityPresentation out;
     out.commandActivity = in.kind == "activity" && in.type == "commandExecution";
@@ -91,10 +97,7 @@ inline ActivityPresentation presentActivity(const ActivityInput& in) {
     else if (in.kind == "trial") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Review fit trial"));
     else if (out.decisionActivity) out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Review requested action"));
     else if (out.commandActivity) {
-        if (in.commandCategory == "read") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Read files"));
-        else if (in.commandCategory == "listFiles") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Listed files"));
-        else if (in.commandCategory == "search") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Searched files"));
-        else out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Ran command"));
+        out.caption = commandCaption(in.commandCategory);
     } else if (in.type == "dynamicToolCall") {
         // Repeated reads shown as one step say how many there were.
         out.caption = in.steps > 1 ? QCoreApplication::translate("AssistantMessage", "%1 (%n times)", nullptr, in.steps).arg(out.nativeCaption)
