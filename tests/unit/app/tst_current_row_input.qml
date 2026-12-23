@@ -184,8 +184,11 @@ Item {
             if (data.type === "SingleCrystalTable") {
                 const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project"));
                 verify(Session.openProject(root), "Single-crystal row input uses the actual loaded reflection model");
-            } else
-                verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), "Real input uses a loaded scientific project");
+            } else {
+                const example = "pd-neut-cwl_cosio-d20";
+                verify(Examples.bundled(this, Session, example), "Real input uses a loaded scientific project");
+                Examples.waitForOpen(this, Session, example);
+            }
             const project = Session.project, structure = project.currentStructure, experiment = project.currentExperiment;
             if (data.table === "structures.list" || data.table === "linkedStructure.list")
                 verify(project.duplicateStructure(), "Selection has distinct real structure identities");
