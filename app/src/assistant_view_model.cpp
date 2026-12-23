@@ -8628,6 +8628,44 @@ struct AssistantViewModel::State {
             try { widget_background_next(run); } catch (...) { if (widget_owned(run)) widget_refuse(run, widget_caught()); }
         });
     }
+    // After the shown input on a background row: makes the edit where the input itself did not, and settles the step.
+    void widget_background_answered(const std::shared_ptr<NativeWidget>& run, bool parameter_input, bool row_text, const QPointer<QQuickItem>& original,
+                                    int step, bool delivered, const QString& message, ControlCause cause) {
+        if(!widget_owned(run))return;
+        if(run->receiver && run->receiver->state_.get()==this && run->background_step==step)control_failure(run, delivered ? ControlCause::None : cause);
+        try {
+            if(delivered && parameter_input) {
+                widget_popup_route(run,original,false,[this,run,original,step] {
+                    widget_apply_parameter(run,false);
+                    parameter_popup_close(run);
+                    if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run) || run->background_step!=step)return;
+                    widget_background_done(run,true,{});
+                });
+                return;
+            }
+            if(delivered && row_text) {
+                if(!original || !widget_background_current(run) || run->background_step!=step || !widget_background_member_current(run)) {widget_refuse(run,widget_outcome_error);return;}
+                const auto receiver=run->receiver;
+                const auto cleanup=qScopeGuard([this,run,receiver] {
+                    if(run->project)run->project->finishWidgetBackground(run->background_input);
+                    if(receiver && receiver->state_.get()==this && run->edit_scope){const auto scope=run->edit_scope;run->edit_scope=0;end_own_edit(scope);}
+                });
+                widget_commit_ready(run);
+                if(!receiver || receiver->state_.get()!=this || !widget_owned(run) || !original || !widget_background_current(run) || !widget_background_member_current(run))return;
+                const auto* point=widget_background_point(run);
+                const auto& rows=run->background_experiment->background;
+                const auto at=std::find_if(rows.begin(),rows.end(),[&](const auto& row){return row.get()==point;});
+                const QPointer<ExperimentViewModel> view(run->project->currentExperiment());
+                if(!point || at==rows.end() || !view || view->experiment()!=run->background_experiment)throw std::runtime_error("The original background row retired");
+                const auto index=static_cast<int>(std::distance(rows.begin(),at));
+                if(step==1)view->background()->setId(index,QString::fromStdString(run->background_request.id));
+                else if(step==2)view->background()->setPosition(index,run->background_request.position);
+                else throw std::runtime_error("No original background text action is prepared");
+            }
+            if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run))return;
+            widget_background_done(run,delivered,message);
+        }catch(...){if(widget_owned(run))widget_refuse(run,widget_caught());}
+    }
     void widget_background_request(const std::shared_ptr<NativeWidget>& run, QQuickItem* target,
                                    AssistantWidgetInput::Kind kind, const QString& text) {
         const QPointer<QQuickItem> original(target); const auto step = run->background_step;
@@ -8649,40 +8687,7 @@ struct AssistantViewModel::State {
             if(run->edit_scope && run->receiver){end_own_edit(run->edit_scope);run->edit_scope=0;}
         };
         auto captured_completed=[this,run,parameter_input,row_text,original,step](bool delivered,const QString& message, ControlCause cause) {
-            if(!widget_owned(run))return;
-            if(run->receiver && run->receiver->state_.get()==this && run->background_step==step)control_failure(run, delivered ? ControlCause::None : cause);
-            try {
-                if(delivered && parameter_input) {
-                    widget_popup_route(run,original,false,[this,run,original,step] {
-                        widget_apply_parameter(run,false);
-                        parameter_popup_close(run);
-                        if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run) || run->background_step!=step)return;
-                        widget_background_done(run,true,{});
-                    });
-                    return;
-                }
-                if(delivered && row_text) {
-                    if(!original || !widget_background_current(run) || run->background_step!=step || !widget_background_member_current(run)) {widget_refuse(run,widget_outcome_error);return;}
-                    const auto receiver=run->receiver;
-                    const auto cleanup=qScopeGuard([this,run,receiver] {
-                        if(run->project)run->project->finishWidgetBackground(run->background_input);
-                        if(receiver && receiver->state_.get()==this && run->edit_scope){const auto scope=run->edit_scope;run->edit_scope=0;end_own_edit(scope);}
-                    });
-                    widget_commit_ready(run);
-                    if(!receiver || receiver->state_.get()!=this || !widget_owned(run) || !original || !widget_background_current(run) || !widget_background_member_current(run))return;
-                    const auto* point=widget_background_point(run);
-                    const auto& rows=run->background_experiment->background;
-                    const auto at=std::find_if(rows.begin(),rows.end(),[&](const auto& row){return row.get()==point;});
-                    const QPointer<ExperimentViewModel> view(run->project->currentExperiment());
-                    if(!point || at==rows.end() || !view || view->experiment()!=run->background_experiment)throw std::runtime_error("The original background row retired");
-                    const auto index=static_cast<int>(std::distance(rows.begin(),at));
-                    if(step==1)view->background()->setId(index,QString::fromStdString(run->background_request.id));
-                    else if(step==2)view->background()->setPosition(index,run->background_request.position);
-                    else throw std::runtime_error("No original background text action is prepared");
-                }
-                if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run))return;
-                widget_background_done(run,delivered,message);
-            }catch(...){if(widget_owned(run))widget_refuse(run,widget_caught());}
+            widget_background_answered(run,parameter_input,row_text,original,step,delivered,message,cause);
         };
         run->background_input.reset();run->input.reset();
 
