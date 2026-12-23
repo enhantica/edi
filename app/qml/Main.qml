@@ -781,6 +781,7 @@ EaComponents.ApplicationWindow {
     // Saving (edi ADR-0017 §13): the core writes (Session.save / saveAs -> edi::save_project_as); a refusal
     // shows the core's message.
     function saveProject() {
+        window.finishTyping();
         ApplicationInfo.saveCurrentProject();
     }
     // Save project as asks first, on every surface (edi ADR-0052 §6, §9). A browser that cannot write the disk offers
@@ -862,6 +863,18 @@ EaComponents.ApplicationWindow {
     readonly property string undoBlocked: Session.project !== null ? Session.project.undoBlocked : ""
     // Not while a text field has the focus: it keeps its own undo.
     readonly property bool textFocused: window.activeFocusItem !== null && "cursorPosition" in window.activeFocusItem
+    // A field commits its text on Return or when the focus leaves it. A save and the unsaved-changes question need the
+    // text now, so the focus leaves the field and comes back to it, for the typing to go on. Not during a save, when the
+    // project would refuse the text.
+    property Item typedField: null  // a property, as it turns null if the commit rebuilds the field's row
+    function finishTyping(): void {
+        if (!window.textFocused || Session.project === null || Session.project.saving)
+            return;
+        window.typedField = window.activeFocusItem;
+        window.typedField.focus = false;
+        window.typedField?.forceActiveFocus();
+        window.typedField = null;
+    }
     Shortcut {
         sequences: [StandardKey.Undo]
         enabled: !window.textFocused && window.undoBlocked === "" && Session.project !== null && Session.project.canUndo
@@ -959,9 +972,15 @@ EaComponents.ApplicationWindow {
     // Unsaved changes are saved or discarded before the project is replaced, closed or the app quits (edi ADR-0052): a
     // project's temporary folder goes with it.
     property bool quitting: false
-    onClosing: close => ApplicationInfo.projectWindowClosing(close)
+    onClosing: close => {
+        window.finishTyping();
+        ApplicationInfo.projectWindowClosing(close);
+    }
     Connections {
         target: AppState
+        function onBeforeChanges() {
+            window.finishTyping();
+        }
         function onChangesQuestion(action, abandoned) {
             ApplicationInfo.projectChangesQuestion(action, abandoned);
         }
@@ -1137,6 +1156,7 @@ EaComponents.ApplicationWindow {
         function saveWith(asZip, asCopy, asH5 = false) {
             if (Session.project === null)
                 return;
+            window.finishTyping();
             window.assistantSaveIntent = "";
             linkedData = Session.project.hasLinkedData();
             dataChoice = Session.project.presetSaveData();

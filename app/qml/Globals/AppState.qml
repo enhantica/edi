@@ -103,6 +103,8 @@ QtObject {
     // Run `action` (opening, creating or closing a project, quitting) once the open project's unsaved changes are
     // dealt with: at once when there are none, else after the window asks to save or discard them.
     signal changesQuestion(var action, var abandoned)
+    // Before the unsaved changes are looked for: the window finishes the text being typed, which is a change too.
+    signal beforeChanges
     // The assistant's `action` closes the open project, saved or not: the user answers first. `closing` says why: "create"
     // (its new project) or "conversation" (a chosen conversation's own project).
     signal closeQuestion(var action, var abandoned, string closing)
@@ -115,6 +117,7 @@ QtObject {
     // Opening, closing and quitting still do.
     // `closing`: the assistant's action, which asks even when nothing is unsaved (closeQuestion).
     function afterChanges(action, abandoned, creating, closing) {
+        beforeChanges();
         ApplicationInfo.afterProjectChanges(action, abandoned, creating === true, closing ?? "");
     }
     // The Text tab holding an edit not yet applied, or null. What would replace what it shows (another project,
