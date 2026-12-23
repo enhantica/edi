@@ -1088,3 +1088,42 @@ def test_maud_scale_equality_tracks_bound_factor_or_names_it(tmp_path, factor):
                     atol=3e-6,
                     err_msg=f'MAUD scales must stay tied with the moving {factor} in {name}.',
                 )
+
+
+def test_maud_refuses_radiation_that_is_not_x_ray(tmp_path):
+    # The project reader takes X-ray analyses only: electron data must be named, not converted.
+    source = _edited_source(
+        tmp_path,
+        'maud',
+        'one',
+        [("_diffrn_radiation_type 'X-ray tube'", "_diffrn_radiation_type 'Electron'")],
+    )
+    with pytest.raises(edi.IoError, match=r'(?i)electron'):
+        edi.Project.load(source)
+
+
+def test_maud_names_a_reference_that_no_value_carries(tmp_path):
+    # MAUD Parameter: #equalTo follows the value marked #ref<n>; no value is marked #ref9 here.
+    source = _edited_source(
+        tmp_path,
+        'maud',
+        'two',
+        [('_cell_length_a 5.4(1)', '_cell_length_a 5.4 #equalTo 0.1 + 0.6 * #ref9')],
+    )
+    with pytest.raises(edi.IoError, match=r'#ref9 names no value'):
+        edi.Project.load(source)
+
+
+def test_maud_names_a_relation_it_cannot_read(tmp_path):
+    # edi holds c + r * #ref only: any other equation must be named.
+    source = _edited_source(
+        tmp_path,
+        'maud',
+        'two',
+        [
+            ('_cell_length_a 5.4(1)', '_cell_length_a 5.4 #equalTo sqrt(#ref3)'),
+            ('_atom_site_fract_x 0.19(1)', '_atom_site_fract_x 0.19(1) #ref3'),
+        ],
+    )
+    with pytest.raises(edi.IoError, match=r'#equalTo sqrt\(#ref3\)'):
+        edi.Project.load(source)

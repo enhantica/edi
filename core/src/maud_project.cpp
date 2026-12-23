@@ -355,6 +355,219 @@ struct Phase {  // NOLINT(bugprone-exception-escape): a structure's move may thr
     Structure structure;
 };
 
+struct Follower {
+    Parameter* parameter;
+    std::string reference, path;
+    double offset, ratio;
+    std::size_t line;
+    const Tracked* entry;
+};
+
+using Leaders = std::map<std::string, std::pair<Parameter*, const Tracked*>>;
+
+// Each tracked value as the project holds it.
+Parameter* tracked_parameter(Project& project, const Tracked& entry) {
+    if (!entry.experiment.empty()) {
+        for (auto& experiment : project.experiments) {
+            if (experiment->name.value() != entry.experiment) continue;
+            for (auto& link : experiment->linked_structures) {
+                if (link->structure_id.value() == entry.structure) return &link->scale;
+            }
+        }
+        return nullptr;
+    }
+    for (auto& structure : project.structures) {
+        if (structure->name.value() != entry.structure) continue;
+        if (entry.atom.empty()) {
+            const auto cell = structure->cell.parameters();
+            const char* tags[] = {"_cell_length_a", "_cell_length_b", "_cell_length_c",
+                                  "_cell_angle_alpha", "_cell_angle_beta", "_cell_angle_gamma"};
+            for (std::size_t i = 0; i < 6; ++i) if (entry.field == tags[i]) return cell[i];
+            return nullptr;
+        }
+        for (auto& site : structure->atom_sites) {
+            if (site->id.value() != entry.atom) continue;
+            if (entry.field == "x") return &site->fract_x;
+            if (entry.field == "y") return &site->fract_y;
+            if (entry.field == "z") return &site->fract_z;
+            if (entry.field == "occupancy") return &site->occupancy;
+            if (entry.field == "adp") return &site->adp_iso;
+        }
+    }
+    return nullptr;
+}
+
+void refuse_unread_dataset(const Maud& maud, std::size_t dataset, const std::string& id) {
+    const auto radiation = maud.holding(dataset, "_diffrn_radiation_type");
+    const std::string kind = radiation.empty() ? std::string() : maud.text(radiation.front(), "_diffrn_radiation_type");
+    if (kind.find("x-ray") == std::string::npos && kind.find("synchrotron") == std::string::npos) {
+        maud.file.fail(detail::joined({"the data set ", id, " uses '", kind, "' radiation; X-ray analyses are read"}), maud.objects[dataset].first);
+    }
+    // The scale's conversion holds for one geometry, and another's intensity changes differently with the angle.
+    const auto geometries = maud.holding(dataset, "_pd_instr_geometry");
+    if (geometries.empty()) {
+        maud.file.fail("the data set " + id + " names no instrument geometry; Bragg-Brentano is read",
+                       maud.objects[dataset].first);
+    }
+    for (const std::size_t at : geometries) {
+        if (maud.text(at, "_pd_instr_geometry") != "bragg-brentano") {
+            maud.file.fail("the data set " + id + " uses the geometry '" + maud.at(at, "_pd_instr_geometry").value.text +
+                               "'; Bragg-Brentano is read",
+                           maud.at(at, "_pd_instr_geometry").line);
+        }
+    }
+    const auto calibration = maud.holding(dataset, "_inst_intensity_calibration");
+    if (!calibration.empty() && maud.text(calibration.front(), "_inst_intensity_calibration") != "none cal") {
+        maud.file.fail("an intensity calibration is not read", maud.at(calibration.front(), "_inst_intensity_calibration").line);
+    }
+}
+
+void link_phases(const Maud& maud, const std::vector<Phase>& phases, const std::vector<const MaudItem*>& quantities,
+                 const MaudItem& incident, double intensity, const std::string& name, BraggPdExperiment& experiment,
+                 std::vector<Tracked>& tracked) {
+    for (const auto& phase : phases) {
+        LinkedStructure link;
+        link.structure_id = phase.structure.name.value();
+        const MaudItem& scale = maud.at(phase.node, "_riet_par_phase_scale_factor");
+        const MaudItem* quantity = quantities[phase.index];
+        const double per_scale = maud::scale_factor(detail::cell_volume(phase.structure));
+        const double fraction = quantity ? maud.number(*quantity) : 1.;
+        link.scale.value = intensity * maud.number(scale) * fraction / per_scale;
+        link.scale.free = Maud::free(scale) || (quantity && Maud::free(*quantity)) || Maud::free(incident);
+        if (Maud::free(incident) && (Maud::free(scale) || (quantity && Maud::free(*quantity)))) {
+            maud.file.fail("the incident intensity is refined with a phase quantity; edi has one scale for each phase", incident.line);
+        }
+        experiment.linked_structures.push_back(link);
+        const double factor = intensity * fraction / per_scale;
+        const bool quantity_free = quantity && Maud::free(*quantity);
+        tracked.push_back({&scale, phase.structure.name.value(), {}, "scale", name, factor,
+                           !quantity_free && !Maud::free(incident), Maud::free(scale) || quantity_free});
+        phase_broadening(maud, phase.node, phase.structure, experiment);
+    }
+}
+
+// A refined Delft size or strain is one MAUD value for every data set: each data set's row follows the first's,
+// which holds only when edi converts it the same way there (the size's conversion depends on the wavelength).
+void share_delft_terms(const Maud& maud, const std::vector<Phase>& phases, Project& project,
+                       std::vector<detail::SharedShiftGroup>& groups) {
+    for (const auto& phase : phases) {
+        const std::string id = phase.structure.name.value();
+        const auto shared = [&](Parameter SampleBroadening::*field, const std::string& what) {
+            detail::SharedShiftGroup group{detail::joined({"maud_", what, "_", id}), {}};
+            for (auto& experiment : project.experiments) {
+                for (auto& row : experiment->sample_broadening) {
+                    if (row->structure_id.value() != id || !(row.get()->*field).free.get()) continue;
+                    Parameter& parameter = row.get()->*field;
+                    if (!group.members.empty() && parameter.value.get() != group.members.front().parameter->value.get()) {
+                        maud.file.fail(detail::joined({"the refined Delft ", what, " of ", id,
+                            " converts differently in its data sets (their wavelengths differ)"}), maud.objects[phase.node].first);
+                    }
+                    group.members.push_back({&parameter, 1., experiment->name.value() + "." + id});
+                }
+            }
+            if (group.members.size() > 1) groups.push_back(std::move(group));
+        };
+        shared(&SampleBroadening::broad_lorentz_size, "size");
+        shared(&SampleBroadening::broad_gauss_strain, "strain");
+    }
+}
+
+std::map<std::string, detail::SharedShiftGroup> tied_groups(const Maud& maud, const std::vector<Tracked>& tracked,
+                                                            const std::vector<Follower>& followers,
+                                                            const Leaders& leaders) {
+    // A value moves in a fit when MAUD refines it or when it follows one that moves.
+    std::set<const MaudItem*> moving;
+    for (const auto& entry : tracked) {
+        if (Maud::free(*entry.item)) moving.insert(entry.item);
+    }
+    for (bool grew = true; grew;) {
+        grew = false;
+        for (const auto& follower : followers) {
+            const auto leader = leaders.find(follower.reference);
+            if (leader != leaders.end() && moving.contains(leader->second.second->item) && moving.insert(follower.entry->item).second) grew = true;
+        }
+    }
+    const auto conversion_fixed = [&](const Tracked& entry) {
+        if (!entry.factor_fixed) return false;
+        if (entry.field != "scale") return true;
+        return std::none_of(tracked.begin(), tracked.end(), [&](const Tracked& cell) {
+            return cell.experiment.empty() && cell.atom.empty() && cell.structure == entry.structure && moving.contains(cell.item);
+        });
+    };
+    std::map<std::string, detail::SharedShiftGroup> tied;
+    for (const auto& follower : followers) {
+        const auto leader = leaders.find(follower.reference);
+        if (leader == leaders.end() || leader->second.first == nullptr || follower.parameter == nullptr) {
+            maud.file.fail("#ref" + follower.reference + " names no value the project holds", follower.line);
+        }
+        const Tracked& lead = *leader->second.second;
+        const Tracked& own = *follower.entry;
+        // MAUD ties its own values; the project holds each times its factor, so the tie is converted with them.
+        if (!conversion_fixed(lead) || !conversion_fixed(own)) {
+            maud.file.fail("a tie of a phase scale whose conversion moves with refined values (cell, quantity or incident "
+                           "intensity) is not read",
+                           follower.line);
+        }
+        Parameter* leading = leader->second.first;
+        // MAUD computes the follower from its leader, so the follower starts at c + r × leader in MAUD's units.
+        follower.parameter->value = own.factor * (follower.offset + follower.ratio * leading->value.get() / lead.factor);
+        auto& group = tied[follower.reference];
+        if (group.members.empty()) group = {"maud_ref" + follower.reference, {{leading, 1., "#ref" + follower.reference}}};
+        group.members.push_back({follower.parameter, follower.ratio * own.factor / lead.factor, follower.path});
+    }
+    return tied;
+}
+
+// One refined phase scale or quantity is one value however many data sets MAUD fits: each data set's scale is its
+// incident intensity times it, so the others follow the first in proportion.
+void share_phase_scales(Project& project, const std::vector<Tracked>& tracked, const std::vector<Follower>& followers,
+                        std::vector<detail::SharedShiftGroup>& groups) {
+    std::map<const MaudItem*, detail::SharedShiftGroup> shared;
+    for (const auto& entry : tracked) {
+        if (entry.field != "scale" || entry.experiment.empty() || !entry.free) continue;
+        if (std::any_of(followers.begin(), followers.end(), [&](const Follower& f) { return f.entry->item == entry.item; })) continue;
+        Parameter* parameter = tracked_parameter(project, entry);
+        auto& group = shared[entry.item];
+        if (group.members.empty()) {
+            group = {"maud_scale_" + entry.experiment + "_" + entry.structure, {{parameter, entry.factor, entry.experiment + "." + entry.structure}}};
+        } else {
+            group.members.push_back({parameter, entry.factor, entry.experiment + "." + entry.structure});
+        }
+    }
+    for (auto& [item, group] : shared) {
+        if (group.members.size() > 1) groups.push_back(std::move(group));
+    }
+}
+
+// `#ref<n>` names a value; `#equalTo c + r * #ref<n>` makes another follow it (MAUD Parameter).
+void read_ties(const Maud& maud, Project& project, const std::vector<Tracked>& tracked, Leaders& leaders,
+               std::vector<Follower>& followers) {
+    static const std::regex ref(R"(#ref(\d+))");
+    static const std::regex equal(R"(#equalTo\s+(?:([-+]?[0-9.]+(?:[eE][-+]?\d+)?)\s*([-+])\s*)?(?:([-+]?[0-9.]+(?:[eE][-+]?\d+)?)\s*\*\s*)?#ref(\d+)\s*(?:#|$))");
+    for (const auto& entry : tracked) {
+        const std::string note = maud.comment(*entry.item);
+        const std::string where = entry.structure + (entry.atom.empty() ? "" : "." + entry.atom) + "." + entry.field;
+        if (note.find("#equalTo") != std::string::npos) {
+            std::smatch match;
+            if (!std::regex_search(note, match, equal)) maud.file.fail("the relation '" + note + "' is not read; edi reads c + r * #ref", entry.item->line);
+            const auto term = [&](std::size_t group, double absent) {
+                if (!match[group].matched) return absent;
+                const auto value = parse_number(match[group].str(), Grammar::cif);
+                if (!value) maud.file.fail("the relation '" + note + "' holds '" + match[group].str() + "', not a number", entry.item->line);
+                return *value;
+            };
+            double ratio = term(3, 1.);
+            if (match[2].matched && match[2].str() == "-") ratio = -ratio;
+            followers.push_back({tracked_parameter(project, entry), match[4].str(), where, term(1, 0.), ratio, entry.item->line, &entry});
+        } else if (note.find("#boundEquation") != std::string::npos) {
+            maud.file.fail("the relation '" + note + "' is not read; edi reads c + r * #ref", entry.item->line);
+        } else if (std::smatch match; std::regex_search(note, match, ref)) {
+            // A phase scale is held once per data set; its first is the one the others follow.
+            leaders.emplace(match[1].str(), std::pair{tracked_parameter(project, entry), &entry});
+        }
+    }
+}
+
 Project convert(const std::string& path, const WarningSink& warn) {
     Source file(path);
     file.grammar = Grammar::cif;
@@ -415,28 +628,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
         }
         if (files.size() != 1) file.fail("the data set " + id + " holds " + std::to_string(files.size()) + " computed data files; one is read", maud.objects[dataset].first);
         if (!analysis.objects[dataset].bank) file.fail("the data set " + id + " holds no instrument", maud.objects[dataset].first);
-        const auto radiation = maud.holding(dataset, "_diffrn_radiation_type");
-        const std::string kind = radiation.empty() ? std::string() : maud.text(radiation.front(), "_diffrn_radiation_type");
-        if (kind.find("x-ray") == std::string::npos && kind.find("synchrotron") == std::string::npos) {
-            file.fail(detail::joined({"the data set ", id, " uses '", kind, "' radiation; X-ray analyses are read"}), maud.objects[dataset].first);
-        }
-        // The scale's conversion holds for one geometry, and another's intensity changes differently with the angle.
-        const auto geometries = maud.holding(dataset, "_pd_instr_geometry");
-        if (geometries.empty()) {
-            file.fail("the data set " + id + " names no instrument geometry; Bragg-Brentano is read",
-                      maud.objects[dataset].first);
-        }
-        for (const std::size_t at : geometries) {
-            if (maud.text(at, "_pd_instr_geometry") != "bragg-brentano") {
-                file.fail("the data set " + id + " uses the geometry '" + maud.at(at, "_pd_instr_geometry").value.text +
-                              "'; Bragg-Brentano is read",
-                          maud.at(at, "_pd_instr_geometry").line);
-            }
-        }
-        const auto calibration = maud.holding(dataset, "_inst_intensity_calibration");
-        if (!calibration.empty() && maud.text(calibration.front(), "_inst_intensity_calibration") != "none cal") {
-            file.fail("an intensity calibration is not read", maud.at(calibration.front(), "_inst_intensity_calibration").line);
-        }
+        refuse_unread_dataset(maud, dataset, id);
 
         BraggPdExperiment experiment = detail::imported_cw_powder_experiment(RadiationProbeEnum::XRAY);
         try {
@@ -466,177 +658,20 @@ Project convert(const std::string& path, const WarningSink& warn) {
             "_data"}), "data_");
         experiments.insert(name);
         experiment.name = name;
-        for (const auto& phase : phases) {
-            LinkedStructure link;
-            link.structure_id = phase.structure.name.value();
-            const MaudItem& scale = maud.at(phase.node, "_riet_par_phase_scale_factor");
-            const MaudItem* quantity = quantities[phase.index];
-            const double per_scale = maud::scale_factor(detail::cell_volume(phase.structure));
-            const double fraction = quantity ? maud.number(*quantity) : 1.;
-            link.scale.value = intensity * maud.number(scale) * fraction / per_scale;
-            link.scale.free = Maud::free(scale) || (quantity && Maud::free(*quantity)) || Maud::free(incident);
-            if (Maud::free(incident) && (Maud::free(scale) || (quantity && Maud::free(*quantity)))) {
-                file.fail("the incident intensity is refined with a phase quantity; edi has one scale for each phase", incident.line);
-            }
-            experiment.linked_structures.push_back(link);
-            const double factor = intensity * fraction / per_scale;
-            const bool quantity_free = quantity && Maud::free(*quantity);
-            tracked.push_back({&scale, phase.structure.name.value(), {}, "scale", name, factor,
-                               !quantity_free && !Maud::free(incident), Maud::free(scale) || quantity_free});
-            phase_broadening(maud, phase.node, phase.structure, experiment);
-        }
+        link_phases(maud, phases, quantities, incident, intensity, name, experiment, tracked);
         incident_free.push_back(Maud::free(incident));
         add_loaded_experiment(project, std::move(experiment));
     }
     if (project.experiments.empty()) file.fail("the analysis has no data set that MAUD computes", 0);
     // MAUD refines every computed data set in one fit (Sample).
     project.fitting_mode = project.experiments.size() == 1 ? "single" : "joint";
-    // A refined Delft size or strain is one MAUD value for every data set: each data set's row follows the first's,
-    // which holds only when edi converts it the same way there (the size's conversion depends on the wavelength).
-    for (const auto& phase : phases) {
-        const std::string id = phase.structure.name.value();
-        const auto shared = [&](Parameter SampleBroadening::*field, const std::string& what) {
-            detail::SharedShiftGroup group{detail::joined({"maud_", what, "_", id}), {}};
-            for (auto& experiment : project.experiments) {
-                for (auto& row : experiment->sample_broadening) {
-                    if (row->structure_id.value() != id || !(row.get()->*field).free.get()) continue;
-                    Parameter& parameter = row.get()->*field;
-                    if (!group.members.empty() && parameter.value.get() != group.members.front().parameter->value.get()) {
-                        file.fail(detail::joined({"the refined Delft ", what, " of ", id,
-                            " converts differently in its data sets (their wavelengths differ)"}), maud.objects[phase.node].first);
-                    }
-                    group.members.push_back({&parameter, 1., experiment->name.value() + "." + id});
-                }
-            }
-            if (group.members.size() > 1) groups.push_back(std::move(group));
-        };
-        shared(&SampleBroadening::broad_lorentz_size, "size");
-        shared(&SampleBroadening::broad_gauss_strain, "strain");
-    }
+    share_delft_terms(maud, phases, project, groups);
 
-    // Each tracked value as the project holds it.
-    const auto parameter_of = [&](const Tracked& entry) -> Parameter* {
-        if (!entry.experiment.empty()) {
-            for (auto& experiment : project.experiments) {
-                if (experiment->name.value() != entry.experiment) continue;
-                for (auto& link : experiment->linked_structures) {
-                    if (link->structure_id.value() == entry.structure) return &link->scale;
-                }
-            }
-            return nullptr;
-        }
-        for (auto& structure : project.structures) {
-            if (structure->name.value() != entry.structure) continue;
-            if (entry.atom.empty()) {
-                const auto cell = structure->cell.parameters();
-                const char* tags[] = {"_cell_length_a", "_cell_length_b", "_cell_length_c",
-                                      "_cell_angle_alpha", "_cell_angle_beta", "_cell_angle_gamma"};
-                for (std::size_t i = 0; i < 6; ++i) if (entry.field == tags[i]) return cell[i];
-                return nullptr;
-            }
-            for (auto& site : structure->atom_sites) {
-                if (site->id.value() != entry.atom) continue;
-                if (entry.field == "x") return &site->fract_x;
-                if (entry.field == "y") return &site->fract_y;
-                if (entry.field == "z") return &site->fract_z;
-                if (entry.field == "occupancy") return &site->occupancy;
-                if (entry.field == "adp") return &site->adp_iso;
-            }
-        }
-        return nullptr;
-    };
-
-    // `#ref<n>` names a value; `#equalTo c + r * #ref<n>` makes another follow it (MAUD Parameter).
-    static const std::regex ref(R"(#ref(\d+))");
-    static const std::regex equal(R"(#equalTo\s+(?:([-+]?[0-9.]+(?:[eE][-+]?\d+)?)\s*([-+])\s*)?(?:([-+]?[0-9.]+(?:[eE][-+]?\d+)?)\s*\*\s*)?#ref(\d+)\s*(?:#|$))");
-    std::map<std::string, std::pair<Parameter*, const Tracked*>> leaders;
-    struct Follower {
-        Parameter* parameter;
-        std::string reference, path;
-        double offset, ratio;
-        std::size_t line;
-        const Tracked* entry;
-    };
+    Leaders leaders;
     std::vector<Follower> followers;
-    for (const auto& entry : tracked) {
-        const std::string note = maud.comment(*entry.item);
-        const std::string where = entry.structure + (entry.atom.empty() ? "" : "." + entry.atom) + "." + entry.field;
-        if (note.find("#equalTo") != std::string::npos) {
-            std::smatch match;
-            if (!std::regex_search(note, match, equal)) file.fail("the relation '" + note + "' is not read; edi reads c + r * #ref", entry.item->line);
-            const auto term = [&](std::size_t group, double absent) {
-                if (!match[group].matched) return absent;
-                const auto value = parse_number(match[group].str(), Grammar::cif);
-                if (!value) file.fail("the relation '" + note + "' holds '" + match[group].str() + "', not a number", entry.item->line);
-                return *value;
-            };
-            double ratio = term(3, 1.);
-            if (match[2].matched && match[2].str() == "-") ratio = -ratio;
-            followers.push_back({parameter_of(entry), match[4].str(), where, term(1, 0.), ratio, entry.item->line, &entry});
-        } else if (note.find("#boundEquation") != std::string::npos) {
-            file.fail("the relation '" + note + "' is not read; edi reads c + r * #ref", entry.item->line);
-        } else if (std::smatch match; std::regex_search(note, match, ref)) {
-            // A phase scale is held once per data set; its first is the one the others follow.
-            leaders.emplace(match[1].str(), std::pair{parameter_of(entry), &entry});
-        }
-    }
-    // A value moves in a fit when MAUD refines it or when it follows one that moves.
-    std::set<const MaudItem*> moving;
-    for (const auto& entry : tracked) {
-        if (Maud::free(*entry.item)) moving.insert(entry.item);
-    }
-    for (bool grew = true; grew;) {
-        grew = false;
-        for (const auto& follower : followers) {
-            const auto leader = leaders.find(follower.reference);
-            if (leader != leaders.end() && moving.contains(leader->second.second->item) && moving.insert(follower.entry->item).second) grew = true;
-        }
-    }
-    const auto conversion_fixed = [&](const Tracked& entry) {
-        if (!entry.factor_fixed) return false;
-        if (entry.field != "scale") return true;
-        return std::none_of(tracked.begin(), tracked.end(), [&](const Tracked& cell) {
-            return cell.experiment.empty() && cell.atom.empty() && cell.structure == entry.structure && moving.contains(cell.item);
-        });
-    };
-    std::map<std::string, detail::SharedShiftGroup> tied;
-    for (const auto& follower : followers) {
-        const auto leader = leaders.find(follower.reference);
-        if (leader == leaders.end() || leader->second.first == nullptr || follower.parameter == nullptr) {
-            file.fail("#ref" + follower.reference + " names no value the project holds", follower.line);
-        }
-        const Tracked& lead = *leader->second.second;
-        const Tracked& own = *follower.entry;
-        // MAUD ties its own values; the project holds each times its factor, so the tie is converted with them.
-        if (!conversion_fixed(lead) || !conversion_fixed(own)) {
-            file.fail("a tie of a phase scale whose conversion moves with refined values (cell, quantity or incident "
-                      "intensity) is not read",
-                      follower.line);
-        }
-        Parameter* leading = leader->second.first;
-        // MAUD computes the follower from its leader, so the follower starts at c + r × leader in MAUD's units.
-        follower.parameter->value = own.factor * (follower.offset + follower.ratio * leading->value.get() / lead.factor);
-        auto& group = tied[follower.reference];
-        if (group.members.empty()) group = {"maud_ref" + follower.reference, {{leading, 1., "#ref" + follower.reference}}};
-        group.members.push_back({follower.parameter, follower.ratio * own.factor / lead.factor, follower.path});
-    }
-    // One refined phase scale or quantity is one value however many data sets MAUD fits: each data set's scale is its
-    // incident intensity times it, so the others follow the first in proportion.
-    std::map<const MaudItem*, detail::SharedShiftGroup> shared;
-    for (const auto& entry : tracked) {
-        if (entry.field != "scale" || entry.experiment.empty() || !entry.free) continue;
-        if (std::any_of(followers.begin(), followers.end(), [&](const Follower& f) { return f.entry->item == entry.item; })) continue;
-        Parameter* parameter = parameter_of(entry);
-        auto& group = shared[entry.item];
-        if (group.members.empty()) {
-            group = {"maud_scale_" + entry.experiment + "_" + entry.structure, {{parameter, entry.factor, entry.experiment + "." + entry.structure}}};
-        } else {
-            group.members.push_back({parameter, entry.factor, entry.experiment + "." + entry.structure});
-        }
-    }
-    for (auto& [item, group] : shared) {
-        if (group.members.size() > 1) groups.push_back(std::move(group));
-    }
+    read_ties(maud, project, tracked, leaders, followers);
+    std::map<std::string, detail::SharedShiftGroup> tied = tied_groups(maud, tracked, followers, leaders);
+    share_phase_scales(project, tracked, followers, groups);
     for (auto& [reference, group] : tied) groups.push_back(std::move(group));
     const auto unnamed = [&](const std::string& member) { file.fail("the tied parameter " + member + " has no name", 0); };
     detail::add_shared_shift_relations(project, groups, unnamed);

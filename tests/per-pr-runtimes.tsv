@@ -269,12 +269,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352546
+# inventory_python = 352549
 # inventory_cpp = 261
 # inventory_measured = 223649
-# inventory_unmeasured = 129158
+# inventory_unmeasured = 129161
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40529
+# inventory_pr_python = 40532
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -238187,11 +238187,14 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.p
 0.420	tests/integration/py/test_legacy_powder_projects.py::test_maud_delft_term_is_one_variable_for_one_phase[strain]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_maud_mask_preserves_source_index_boundaries[range-on-lower-row]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_maud_mask_preserves_source_index_boundaries[region-on-rows]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_legacy_powder_projects.py::test_maud_names_a_reference_that_no_value_carries
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_legacy_powder_projects.py::test_maud_names_a_relation_it_cannot_read
 0.600	tests/integration/py/test_legacy_powder_projects.py::test_maud_no_ang_masks_on_instrument_corrected_axis
 0.740	tests/integration/py/test_legacy_powder_projects.py::test_maud_phase_scale_tie_has_one_fit_variable_across_datasets
 0.040	tests/integration/py/test_legacy_powder_projects.py::test_maud_refuses_a_second_dataset_without_bragg_brentano[capillary]
 0.040	tests/integration/py/test_legacy_powder_projects.py::test_maud_refuses_a_second_dataset_without_bragg_brentano[missing]
 0.040	tests/integration/py/test_legacy_powder_projects.py::test_maud_refuses_a_second_dataset_without_bragg_brentano[plate]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_legacy_powder_projects.py::test_maud_refuses_radiation_that_is_not_x_ray
 0.040	tests/integration/py/test_legacy_powder_projects.py::test_maud_scale_equality_tracks_bound_factor_or_names_it[incident]
 0.040	tests/integration/py/test_legacy_powder_projects.py::test_maud_scale_equality_tracks_bound_factor_or_names_it[quantity]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_maud_scale_tie_names_or_preserves_a_moving_cell_factor
