@@ -626,8 +626,8 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         return result;
     }
 
-    Reply update_files(std::string collection_id, std::uint64_t expected_generation,
-                       std::vector<SelectedFile> added, const std::vector<std::string>& removed) {
+    void check_files_request(const std::string& collection_id, std::uint64_t expected_generation,
+                             const std::vector<SelectedFile>& added, const std::vector<std::string>& removed) const {
         selected_id(collection_id);
         if (!turn.empty() || !active_job.empty() || !question_call.empty() ||
             (plan && plan->approved) || !holds.empty() || !retentions.empty() || trial)
@@ -638,6 +638,10 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
             refuse("stale_revision", "Selected collection changed");
         if (added.size() > SelectedFileLimits::files || removed.size() > SelectedFileLimits::files)
             refuse("resource_exhausted", "Selected-file count exceeds limit");
+    }
+    Reply update_files(std::string collection_id, std::uint64_t expected_generation,
+                       std::vector<SelectedFile> added, const std::vector<std::string>& removed) {
+        check_files_request(collection_id, expected_generation, added, removed);
         std::set<std::string> old_ids, remove_ids, final_names, new_ids;
         for (const auto& file : selected.files) old_ids.insert(file.id);
         for (const auto& id : removed) {
