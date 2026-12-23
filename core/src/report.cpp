@@ -1077,11 +1077,11 @@ std::string sample_broadening_summary(const Project& project) {
     return out.str();
 }
 
-std::string parameter_table(const FitResultBase& outcome, const Project* project) {
-    std::ostringstream out;
-    out.imbue(std::locale::classic());
-    // Per-bank metrics exist for a joint refinement only — the engine reports no per-bank block for
-    // a single-bank fit, so there is nothing truthful to print there.
+namespace {
+
+// Per-bank metrics exist for a joint refinement only — the engine reports no per-bank block for
+// a single-bank fit, so there is nothing truthful to print there.
+void append_bank_metrics(std::ostringstream& out, const FitResultBase& outcome, const Project* project) {
     if (!outcome.banks.empty()) {
         const std::string variant = project != nullptr ? metric_variant(*project) : std::string();
         out << "\n  per-bank " << metric_header("fit_result_bank.prof_wr_factor", variant) << ":";
@@ -1090,6 +1090,14 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         }
         out << '\n';
     }
+}
+
+}  // namespace
+
+std::string parameter_table(const FitResultBase& outcome, const Project* project) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    append_bank_metrics(out, outcome, project);
     // The structures whose intensities come from the pattern, by name and method (edi ADR-0114); a project whose
     // structures are all Rietveld prints what it always printed.
     if (project != nullptr) {
