@@ -37,6 +37,7 @@ from tests.fixtures.rank_deficiency.selected_points import (
 )
 from tests.fixtures.scan_app.build_probe import fingerprint
 from tests.fixtures.scan_screen.harness import pinned_browser, prepare_browser_toolchain
+from tests.fixtures.surface_roughness.project import PHYSICAL_REASON, specimen
 from tests.integration.py.test_anisotropic_adps import loop_rows
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -1501,3 +1502,44 @@ def test_live_iterate_replaces_saved_scan_cells_as_a_unit(observer, tmp_path, ro
     assert all(not cell['rankAdvice'] for cell in row['shown']), (
         'Provisional live cells carry no saved fit rank advice'
     )
+
+
+def test_recovery_keeps_original_fit_scope_through_two_opens(observer, tmp_path):
+    ordinary = tmp_path / 'ordinary'
+    specimen(ordinary, 'rounding-hides-line')
+    project = edi.Project.load(ordinary)
+    assert project.fit().status == edi.FitStatus.NOT_PHYSICAL, (
+        'The ordinary project begins with a real failed fit'
+    )
+    project.save()
+    scan = tmp_path / 'scan'
+    factors = specimen(scan, 'legacy-factors', route='sequential')
+    shutil.copytree(scan / 'experiments/scan', ordinary / 'experiments/scan')
+    project.analysis.sequential_fit.data_dir = 'experiments/scan'
+    project.save()
+
+    original = edi.Project.load(scan)
+    original.analysis.fitting_mode = 'single'
+    original.analysis.sequential_fit.data_dir = ''
+    original.save()
+
+    for source in (ordinary, scan):
+        scratch = tmp_path / f'receipts-{source.name}'
+        scratch.mkdir()
+        (result,) = observe(observer, 'recover-fit-scope', scratch, source=source)
+        assert len(result['opened']) == 2, (
+            'The real recovery writer is reopened in both generations'
+        )
+        for record in result['opened']:
+            assert record['scanDeclared'] == (source == ordinary), (
+                'Each recovered project keeps the edited scan declaration'
+            )
+            if source == ordinary:
+                assert record['exit'] == 'not_physical', 'The original ordinary fit still failed'
+                assert PHYSICAL_REASON.search(record['refusal']), (
+                    'The recovered ordinary outcome keeps refusing its calculated export'
+                )
+            else:
+                assert record['rwp'] == pytest.approx(
+                    float(factors['_fit_result.prof_wr_factor']), abs=1e-12
+                ), 'The recovery writer preserves the original legacy scan agreement factor'
