@@ -457,6 +457,19 @@ bool AssistantWorkReports::artifactCurrent(const Object& artifact,QStringView st
 #endif
 }
 
+#if defined(Q_OS_UNIX) && !defined(__EMSCRIPTEN__)
+namespace {
+ReportMirror openMirror(const QString& projectRoot,const std::shared_ptr<std::atomic<bool>>& current) {
+    ReportMirror mirror;mirror.root=projectRoot;mirror.current=current;
+    if(!projectRoot.isEmpty())try {
+        auto fd=std::make_shared<assistant_files::Fd>(assistant_files::directory(projectRoot));checkDirectory(fd->n,0);
+        mirror.identity=identityToken(assistant_files::Identity(fd->n));mirror.lease=std::move(fd);
+    }catch(...) {} // An unavailable mirror cannot veto the stable primary.
+    return mirror;
+}
+} // namespace
+#endif
+
 QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantWorkReportCoverage& counts,QStringView storageRoot,
         [[maybe_unused]] const std::function<AssistantWorkReportSnapshot(quint64)>& build,const QString& expectedScope,quint64 expectedRevision,bool projectionBlocked) {
     // The original worker and owner-thread completion retain their own snapshots.
@@ -560,11 +573,7 @@ QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantW
         const auto projectRoot=storageRoot.toString();
         const auto serializationRoot=edi_app::app_local_data_location()+"/assistant/work-reports";
         const auto primaryRoot=serializationRoot+"/"+state->instance;
-        ReportMirror mirror;mirror.root=projectRoot;mirror.current=state->mirrorCurrent;
-        if(!projectRoot.isEmpty())try {
-            auto fd=std::make_shared<assistant_files::Fd>(assistant_files::directory(projectRoot));checkDirectory(fd->n,0);
-            mirror.identity=identityToken(assistant_files::Identity(fd->n));mirror.lease=std::move(fd);
-        }catch(...) {} // An unavailable mirror cannot veto the stable primary.
+        auto mirror=openMirror(projectRoot,state->mirrorCurrent);
 
         const auto snapshot=build(static_cast<quint64>(QByteArray::maxSize()));
         if(snapshot.scope!=scope || snapshot.revision!=revision || state->scope!=scope || state->revision!=revision) {
