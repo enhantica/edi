@@ -1163,6 +1163,32 @@ private:
         }
     }
 
+    // Row `r` of the web table; `names` tells which columns hold names.
+    void table_row(const ReportTable& data, std::size_t r, const std::vector<ColumnLayout>& columns,
+                   const std::vector<bool>& names) {
+        const std::vector<std::string>& row = data.rows[r];
+        out_ += "<tr>";
+        for (std::size_t i = 0; i < columns.size(); ++i) {
+            const std::string text = i < row.size() ? row[i] : std::string();
+            const std::string link = r < data.links.size() && i < data.links[r].size() ? data.links[r][i] : "";
+            if (i == change_column_) {
+                out_ += "<td class=\"change\">" + change_cell(text) + "</td>";
+                continue;
+            }
+            if ((!link.empty() || (data.wrap_names && names[i])) && !columns[i].numeric) {
+                name_cell(text, link, data.wrap_names, names[i]);
+            } else {
+                const std::size_t at = out_.size();
+                cell(text, columns[i]);
+                // A poorly determined or strongly correlated parameter's s.u., red, its reasons in the title.
+                if (i == su_column_ && r < su_reasons_.size() && !su_reasons_[r].empty()) {
+                    mark_su(at, su_reasons_[r]);
+                }
+            }
+        }
+        out_ += "</tr>\n";
+    }
+
     void table(const ReportTable& data) {
         if (data.rows.empty()) {
             return;
@@ -1184,27 +1210,7 @@ private:
             }
         }
         for (std::size_t r = 0; r < data.rows.size(); ++r) {
-            const std::vector<std::string>& row = data.rows[r];
-            out_ += "<tr>";
-            for (std::size_t i = 0; i < columns.size(); ++i) {
-                const std::string text = i < row.size() ? row[i] : std::string();
-                const std::string link = r < data.links.size() && i < data.links[r].size() ? data.links[r][i] : "";
-                if (i == change_column_) {
-                    out_ += "<td class=\"change\">" + change_cell(text) + "</td>";
-                    continue;
-                }
-                if ((!link.empty() || (data.wrap_names && names[i])) && !columns[i].numeric) {
-                    name_cell(text, link, data.wrap_names, names[i]);
-                } else {
-                    const std::size_t at = out_.size();
-                    cell(text, columns[i]);
-                    // A poorly determined or strongly correlated parameter's s.u., red, its reasons in the title.
-                    if (i == su_column_ && r < su_reasons_.size() && !su_reasons_[r].empty()) {
-                        mark_su(at, su_reasons_[r]);
-                    }
-                }
-            }
-            out_ += "</tr>\n";
+            table_row(data, r, columns, names);
         }
         out_ += "</tbody>\n</table></div>\n";
     }
