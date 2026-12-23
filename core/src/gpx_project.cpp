@@ -1715,6 +1715,31 @@ ReadConstraints read_project_constraints(const Records& record, std::optional<Id
     return read;
 }
 
+// The settings of each nuclear phase in the pattern `name`, which its magnetic phase must repeat.
+json::Array pattern_links(const Records& record, const std::string& name, const std::string& mode,
+                          const std::vector<Id>& phase_ids, const std::vector<MagneticPhase>& magnetics) {
+    json::Array links;
+    for (std::size_t i = 0; i < phase_ids.size(); ++i) {
+        const auto histograms = record.field(phase_ids[i], "Histograms");
+        if (!in_use(record, phase_ids[i], name)) continue;
+        const auto link = record.field(histograms, name);
+        auto model = phase_link(record, link);
+        const auto paired = std::find_if(magnetics.begin(), magnetics.end(),
+                                         [&](const MagneticPhase& m) { return m.nuclear == i; });
+        if (paired != magnetics.end()) {
+            require(mode == "PNC", "expected paired magnetic powder CW data");
+            require(in_use(record, paired->id, name),
+                    "the magnetic phase is not used with its nuclear phase in " + name);
+            const auto other = record.field(record.field(paired->id, "Histograms"), name);
+            require(json::write(model) == json::write(phase_link(record, other, true)),
+                    "magnetic phase has independent scale or peak widths");
+        }
+        model.emplace_back("phase_index", static_cast<double>(i));
+        links.emplace_back(std::move(model));
+    }
+    return links;
+}
+
 }  // namespace
 
 json::Value decode_project(std::string_view bytes, const std::string& filename) {
@@ -1745,26 +1770,7 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
         auto instrument =
             instrument_model(record, entry(record, *members, "Instrument Parameters"), mode);
         auto sample = sample_model(record, entry(record, *members, "Sample Parameters"));
-        json::Array links;
-        for (std::size_t i = 0; i < phase_ids.size(); ++i) {
-            const auto histograms = record.field(phase_ids[i], "Histograms");
-            if (!in_use(record, phase_ids[i], name)) continue;
-            const auto link = record.field(histograms, name);
-            auto model = phase_link(record, link);
-            const auto paired = std::find_if(magnetics.begin(), magnetics.end(),
-                                             [&](const MagneticPhase& m) { return m.nuclear == i; });
-            if (paired != magnetics.end()) {
-                require(mode == "PNC", "expected paired magnetic powder CW data");
-                require(in_use(record, paired->id, name),
-                        "the magnetic phase is not used with its nuclear phase in " + name);
-                const auto other = record.field(record.field(paired->id, "Histograms"), name);
-                require(json::write(model) == json::write(phase_link(record, other, true)),
-                        "magnetic phase has independent scale or peak widths");
-            }
-            model.emplace_back("phase_index", static_cast<double>(i));
-            links.emplace_back(std::move(model));
-        }
-
+        auto links = pattern_links(record, name, mode, phase_ids, magnetics);
         auto background = background_model(record, entry(record, *members, "Background"));
         for (auto& [key, value] : background) {
             if (key != "pattern") continue;
