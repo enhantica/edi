@@ -539,7 +539,7 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
     assert retained[terminal] == points[terminal], 'The retained terminal row is unchanged'
     check_saved_scan_fit(root, deciding, retained[deciding])
     machine = dict(line.split('=', 1) for line in resumed.stdout.splitlines() if '=' in line)
-    assert deciding in machine.get('x-edi.where', ''), (
+    assert deciding in machine.get('x-crysta.where', ''), (
         'The machine record identifies the named fit that decides the scan'
     )
     deciding_row = retained[deciding]
@@ -638,21 +638,35 @@ def check_series_parameter_scope(root):
     )
     assert result.returncode == 0, 'The machine route reports the series outcome'
     fields = dict(line.split('=', 1) for line in result.stdout.splitlines() if '=' in line)
-    deciding = fields.get('x-edi.where', '')
-    assert '01' in deciding, 'The machine record identifies the failed first point'
-    for label, value in fields.items():
-        if label.endswith('background[constant].intensity.value'):
-            show = float(value)
-            if abs(show - 9) > 0.005:
-                assert any(
-                    '02' in text
-                    for key, text in fields.items()
-                    if re.search(r'parameter|coefficient|value', key)
-                    and re.search(r'point|dataset|file', key)
-                ), 'The series separately names the terminal point whose background it shows'
-                assert show == pytest.approx(10, abs=0.005), (
-                    'The explicitly named terminal point has its independently authored background'
-                )
+    check_series_machine_values(fields)
+    wrong = dict(fields)
+    background = series_background_label(fields)
+    wrong[background] = '9'
+    with pytest.raises(AssertionError, match='authored background of the named terminal point'):
+        check_series_machine_values(wrong)
+
+
+def series_background_label(fields):
+    labels = [
+        key for key in fields if re.fullmatch(r'param\.(?:bank\.)?background\[0\]\.value', key)
+    ]
+    assert len(labels) == 1, 'The series reports exactly one indexed background coefficient'
+    return labels[0]
+
+
+def check_series_machine_values(fields):
+    deciding = fields.get('x-crysta.where', '')
+    assert deciding.endswith('negative-01.xye'), (
+        'The series outcome identifies the independently signed first point'
+    )
+    values_of = fields.get('x-edi.values_of', '')
+    assert values_of.endswith('negative-02.xye'), (
+        'The series identifies the terminal point supplying its parameter values'
+    )
+    background = float(fields[series_background_label(fields)])
+    assert background == pytest.approx(10, abs=0.005), (
+        'The coefficient matches the independently authored background of the named terminal point'
+    )
 
 
 def observe_point_histories(project):
