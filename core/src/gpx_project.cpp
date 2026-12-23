@@ -933,40 +933,30 @@ std::optional<Flag> phase_link_flag(json::Value& source, const json::Value& phas
     return std::nullopt;
 }
 
-// The refine flag of the value `term` names in the bundle's phases and histograms, or none when edi has no place
-// for that value.
-std::optional<Flag> flag_of(const Term& term, json::Array& phases, json::Array& histograms) {
-    const auto& name = term.variable[0].second.string("name");
-    const auto& phase = term.variable[1].second;
-    const auto& histogram = term.variable[2].second;
-    const auto& atom = term.variable[3].second;
-    if (!histogram.is_null()) {
-        auto& source = histograms.at(static_cast<std::size_t>(histogram.number("histogram")));
-        if (phase.is_null()) {
-            return pattern_flag(source, name);
-        }
-        return phase_link_flag(source, phase, name);
+// The flag of a cell term of `structure`, which all its cell terms share.
+std::optional<Flag> cell_flag(json::Value& structure, const json::Value& phase, const std::string& name) {
+    static const std::vector<std::string> cell{"A0", "A1", "A2", "A3", "A4", "A5"};
+    if (std::find(cell.begin(), cell.end(), name) == cell.end()) return std::nullopt;
+    auto* flag = &member(structure, "cell_refine");
+    return Flag{[flag] { return flag->boolean("cell refine flag"); }, [flag] { *flag = false; },
+                json::write(phase) + "cell", {}};
+}
+
+// The flag of a moment component of the site `label`.
+std::optional<Flag> moment_flag(json::Value& structure, const std::string& label, const std::string& name) {
+    auto& moments = std::get<json::Array>(member(member(structure, "magnetic"), "moments").data);
+    for (auto& row : moments) {
+        auto& fields = std::get<json::Array>(row.data);
+        if (fields.at(0).string("magnetic site") != label) continue;
+        auto* flag = &std::get<json::Array>(fields.at(5).data).at(static_cast<std::size_t>(name.back() - 'x'));
+        return Flag{[flag] { return flag->boolean("moment refine flag"); }, [flag] { *flag = false; }, {}, {}};
     }
-    const double marked = phase.number("phase");
-    auto& structure = phases.at(static_cast<std::size_t>(marked < 0 ? -marked - 1 : marked));
-    if (atom.is_null()) {
-        static const std::vector<std::string> cell{"A0", "A1", "A2", "A3", "A4", "A5"};
-        if (std::find(cell.begin(), cell.end(), name) == cell.end()) return std::nullopt;
-        auto* flag = &member(structure, "cell_refine");
-        return Flag{[flag] { return flag->boolean("cell refine flag"); }, [flag] { *flag = false; },
-                    json::write(phase) + "cell", {}};
-    }
-    const auto& label = atom.string("constraint site");
-    if (marked < 0) {
-        auto& moments = std::get<json::Array>(member(member(structure, "magnetic"), "moments").data);
-        for (auto& row : moments) {
-            auto& fields = std::get<json::Array>(row.data);
-            if (fields.at(0).string("magnetic site") != label) continue;
-            auto* flag = &std::get<json::Array>(fields.at(5).data).at(static_cast<std::size_t>(name.back() - 'x'));
-            return Flag{[flag] { return flag->boolean("moment refine flag"); }, [flag] { *flag = false; }, {}, {}};
-        }
-        return std::nullopt;
-    }
+    return std::nullopt;
+}
+
+// The flag of a coordinate, the occupancy or a displacement of the site `label`.
+std::optional<Flag> site_flag(json::Value& structure, const json::Value& phase, const std::string& label,
+                              const std::string& name) {
     const json::Array& atoms = std::get<json::Array>(member(structure, "atoms").data);
     auto& flags = std::get<json::Array>(member(structure, "atom_flags").data);
     for (std::size_t k = 0; k < atoms.size(); ++k) {
@@ -990,6 +980,32 @@ std::optional<Flag> flag_of(const Term& term, json::Array& phases, json::Array& 
         return std::nullopt;
     }
     return std::nullopt;
+}
+
+// The refine flag of the value `term` names in the bundle's phases and histograms, or none when edi has no place
+// for that value.
+std::optional<Flag> flag_of(const Term& term, json::Array& phases, json::Array& histograms) {
+    const auto& name = term.variable[0].second.string("name");
+    const auto& phase = term.variable[1].second;
+    const auto& histogram = term.variable[2].second;
+    const auto& atom = term.variable[3].second;
+    if (!histogram.is_null()) {
+        auto& source = histograms.at(static_cast<std::size_t>(histogram.number("histogram")));
+        if (phase.is_null()) {
+            return pattern_flag(source, name);
+        }
+        return phase_link_flag(source, phase, name);
+    }
+    const double marked = phase.number("phase");
+    auto& structure = phases.at(static_cast<std::size_t>(marked < 0 ? -marked - 1 : marked));
+    if (atom.is_null()) {
+        return cell_flag(structure, phase, name);
+    }
+    const auto& label = atom.string("constraint site");
+    if (marked < 0) {
+        return moment_flag(structure, label, name);
+    }
+    return site_flag(structure, phase, label, name);
 }
 
 // The cell terms GSAS-II varies for a Laue class, in the groups its own equivalences join (GSASIIstrIO.cellVary):
