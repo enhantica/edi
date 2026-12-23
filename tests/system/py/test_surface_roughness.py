@@ -164,6 +164,11 @@ def test_background_calculates_without_a_contributing_phase(tmp_path, contributi
     with pytest.raises((ValueError, RuntimeError), match=r'(?is)(?=.*roughness)(?=.*pitschke)'):
         loaded.analysis.calculate()
 
+    data = edi.PdCwlData(two_theta=[35.0, 36.0], intensity_meas=[2.0, 3.0])
+    assert data.calculated_not_physical is None, (
+        'Standalone measurements with no calculation carry no verdict about a curve'
+    )
+
 
 def check_signed_warning(output):
     (line,) = [
@@ -291,22 +296,21 @@ def check_signed_scan(root):
         )
     check_unavailable_patterns_directory(root.parent / 'inaccessible-patterns')
     check_already_noted_missing_companion(root.parent / 'noted-missing-companion')
+    check_already_noted_missing_companion(root.parent / 'capitalised-companion-note', upper=True)
+    check_nonround_joint_scan_keeps_patterns(root.parent / 'nonround-joint')
     check_colliding_pattern_ownership(root.parent / 'colliding-pattern-names')
     check_retirement_retries_after_access_returns(root.parent / 'retry-retirement', root)
 
 
-def notes_only_scan(root, *, missing=False, keep_rows=False, adapted=False):
+def notes_only_scan(root, *, missing=False, keep_rows=False, adapted=False, upper=False):
     specimen(root, 'mixed-outcome', route='joint-series', alternate=1)
     scan = root / 'experiments/scan'
     (scan / 'negative-01.xye').write_bytes((scan / 'negative-02.xye').read_bytes())
     if adapted:
         # A surviving upper-case extension takes Edi's case-aware SDK listing path.
-        old = scan / 'positive-01.xye'
-        capitalised = old.with_suffix('.XYE')
-        case_change = old.with_suffix('.case-change')
-        old.rename(case_change)
-        case_change.rename(capitalised)
-        assert capitalised.name in {path.name for path in scan.iterdir()}
+        capitalise_scan_extension(scan / 'positive-01.xye')
+    if upper:
+        capitalise_scan_extension(scan / 'positive-02.xye')
     project = edi.Project.load(root)
     project.analysis.sequential_fit.save_patterns = True
     assert project.fit().patterns_saved == 4, (
@@ -314,7 +318,7 @@ def notes_only_scan(root, *, missing=False, keep_rows=False, adapted=False):
     )
     with (root / 'analysis/results.csv').open() as stream:
         (_, second) = [row['point'] for row in csv.DictReader(stream)]
-    companion = scan / 'positive-02.xye'
+    companion = scan / ('positive-02.XYE' if upper else 'positive-02.xye')
     if missing:
         companion.unlink()
     else:
@@ -376,19 +380,30 @@ def check_notes_only_scan_point(root, second, *, missing=False):
         ), 'The finalized note explains the missing companion file'
 
 
-def check_already_noted_missing_companion(root):
-    point = notes_only_scan(root)
+def capitalise_scan_extension(old):
+    capitalised = old.with_suffix('.XYE')
+    case_change = old.with_suffix('.case-change')
+    old.rename(case_change)
+    case_change.rename(capitalised)
+    assert capitalised.name in {path.name for path in old.parent.iterdir()}, (
+        'The directory listing preserves the admitted upper-case extension'
+    )
+
+
+def check_already_noted_missing_companion(root, *, upper=False):
+    point = notes_only_scan(root, adapted=upper, upper=upper)
+    name = 'positive-02.XYE' if upper else 'positive-02.xye'
     existing = edi.Project.load(root)
     existing.analysis.sequential_fit.save_patterns = True
     existing.fit()
     check_notes_only_scan_point(root, point)
     notes = root / 'analysis/scan-notes.csv'
     with notes.open(newline='') as stream:
-        assert any(
-            row['file_path'].endswith('positive-02.xye') for row in csv.DictReader(stream)
-        ), 'The companion about to disappear has its own saved note'
+        assert any(row['file_path'].endswith(name) for row in csv.DictReader(stream)), (
+            'The companion about to disappear has its own saved note'
+        )
     retained = (root / 'analysis/results.csv').read_bytes()
-    (root / 'experiments/scan/positive-02.xye').unlink()
+    (root / 'experiments/scan' / name).unlink()
     resumed = edi.Project.load(root)
     resumed.analysis.sequential_fit.save_patterns = True
     resumed.fit()
@@ -399,6 +414,30 @@ def check_already_noted_missing_companion(root):
     assert (root / 'analysis/results.csv').read_bytes() == retained, (
         'Recognizing the disappeared noted companion preserves the other fit'
     )
+
+
+def check_nonround_joint_scan_keeps_patterns(root):
+    specimen(root, 'mixed-outcome', route='joint-series', alternate=0)
+    project = edi.Project.load(root)
+    project.analysis.sequential_fit.save_patterns = True
+    fit = project.fit_sequential()
+    assert fit.status == edi.FitStatus.DONE, 'Both independently physical joint points complete'
+    with (root / 'analysis/results.csv').open(newline='') as stream:
+        rows = list(csv.DictReader(stream))
+    assert len(rows) == 2, 'The joint fit commits both points'
+    last = float(rows[-1]['fit_result.reduced_chi_square'])
+    assert abs(fit.reduced_chi_square - last) > 0.001 * abs(last), (
+        'The saved terminal row has rounded the genuinely non-round joint chi-square'
+    )
+    folder = root / 'analysis/patterns'
+    for row in rows:
+        key = row['point']
+        owned = list(folder.glob(f'{key}_*.csv'))
+        assert len(owned) == 2, 'Both bank patterns survive for the physical committed point'
+        for artifact in owned:
+            assert len(artifact.read_text().splitlines()) > 1, (
+                'Each retained pattern contains actual calculated samples'
+            )
 
 
 def check_colliding_pattern_ownership(root):
@@ -914,6 +953,8 @@ def test_cli_reports_fit_completion_and_reopen(tmp_path):
     # exercises the corresponding standalone handoff in its own suite.
     check_calc_experiment_handoff(tmp_path / 'module-writeback', command, module)
     check_calc_inline_handoff(tmp_path / 'module-inline', command, module)
+    for tag in ('_pd_calc.intensity_total', '_pd_calc_intensity_total'):
+        check_calc_inline_handoff(tmp_path / tag, command, module, cif_tag=tag)
     check_program_export_keeps_failed_fit_refusal(tmp_path / 'other-program')
 
 
@@ -941,7 +982,7 @@ def check_calc_experiment_handoff(folder, command, prefix):
     )
 
 
-def check_calc_inline_handoff(root, command, prefix):
+def check_calc_inline_handoff(root, command, prefix, *, cif_tag=None):
     specimen(root, 'signed')
     bank = root / 'experiments/bank.edi'
     bank.write_text(
@@ -960,9 +1001,23 @@ def check_calc_inline_handoff(root, command, prefix):
         r'(?m)^(_surface_roughness\.pitschke_a[ \t]+)0(?:\.0+)?$', r'\g<1>0.5', old
     )
     assert count == 1, 'The saved file changes only its physical strength before calc'
+    if cif_tag is not None:
+        cif = bank.with_suffix('.cif')
+        bank.rename(cif)
+        bank = cif
+        changed = changed.replace('_data.intensity_calc', cif_tag)
+        fields = gemmi.cif.read_string(changed).sole_block().find_values(cif_tag)
+        assert any(value not in {'.', '?'} for value in fields), (
+            'The standard CIF calculated column contains a previously published curve'
+        )
     bank.write_text(changed)
     check_signed_warning(command('calc', project=root, prefix=prefix).stderr)
     after = bank.read_text()
+    if cif_tag is not None:
+        fields = gemmi.cif.read_string(after).sole_block().find_values(cif_tag)
+        assert all(value in {'.', '?'} for value in fields), (
+            'Calc retires every old standard CIF calculated sample when withholding the curve'
+        )
     assert '_data.intensity_calc' not in after and '_data_calc.intensity_calc' not in after, (
         'A withheld calculation leaves neither the inline curve nor a managed replacement'
     )
