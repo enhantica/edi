@@ -89,8 +89,10 @@ def test_a_dry_run_reports_the_fit_and_changes_no_file(tmp_path):
         ('folder', '--output must name a new project directory'),
         (
             'stopped save',
-            '--output {output}: a save was stopped there; open that project to get it back, '
-            'or give a new folder',
+            (
+                '--output {output}: a save was stopped there; open that project to get it back, '
+                'or give a new folder'
+            ),
         ),
         (
             'inside the input',
