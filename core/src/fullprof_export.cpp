@@ -1549,6 +1549,34 @@ constexpr std::array extinction_fields{&ExtinctionBase::coefficient_11, &Extinct
     &ExtinctionBase::coefficient_33, &ExtinctionBase::coefficient_12, &ExtinctionBase::coefficient_13,
     &ExtinctionBase::coefficient_23};
 
+// One FullProf file holds datasets that agree with the first in all but their reflections and scale.
+void check_single_crystal_dataset(const BraggPdExperiment& exp, const BraggPdExperiment& first,
+                                  const Structure& structure) {
+    const bool tof = first.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+    const bool xray = first.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
+    const auto wavelength = value(first.instrument.setup_wavelength);
+    const auto threshold = first.reflns_threshold_sigma.value_or(0.);
+    const auto extinction_type = first.extinction.type.value_or("none");
+    if (exp.experiment_type.effective_sample_form() != SampleFormEnum::SINGLE_CRYSTAL ||
+        exp.effective_beam_mode() != first.effective_beam_mode() ||
+        exp.experiment_type.effective_radiation_probe() != first.experiment_type.effective_radiation_probe() ||
+        value(exp.instrument.setup_wavelength) != wavelength || exp.extinction.type.value_or("none") != extinction_type ||
+        !exp.reflections || !exp.reflections->rectangular() || exp.reflections->size() == 0 ||
+        exp.reflections->wavelength.empty() == tof ||
+        !exp.excluded_regions.empty() || !exp.excluded_reflections.empty() ||
+        exp.reflns_threshold_sigma.value_or(0.) != threshold || exp.reflns_merge.value_or("none") != "none" ||
+        exp.reflns_absences.value_or("include") != "include" || exp.dataset_weight != first.dataset_weight) {
+        unsupported("single-crystal datasets must share geometry, wavelength, weighting and extinction law");
+    }
+    if ((!xray && exp.neutron_scattering_length.value_or("sears1992") != "sears1992") ||
+        (xray && (exp.xray_form_factor.value_or("") != "it1992" || exp.xray_dispersion.value_or("") != "sasaki1989")) ||
+        exp.linked_structures.size() != 1 || !exp.linked_structure().enabled.get() ||
+        datablock_key(exp.linked_structure().structure_id.value(), "structure") !=
+            datablock_key(structure.name.value(), "structure")) {
+        unsupported("single-crystal export requires one enabled phase with standard scattering factors");
+    }
+}
+
 void write_single_crystal(Project& project, const fs::path& folder, Codes& codes) {
     if (project.experiments.size() > 6 || project.structures.size() != 1) {
         unsupported("one FullProf INT file requires one structure and at most six datasets");
@@ -1574,24 +1602,7 @@ void write_single_crystal(Project& project, const fs::path& folder, Codes& codes
     std::vector<Field> scales;
     for (const auto& held : project.experiments) {
         const auto& exp = *held;
-        if (exp.experiment_type.effective_sample_form() != SampleFormEnum::SINGLE_CRYSTAL ||
-            exp.effective_beam_mode() != first.effective_beam_mode() ||
-            exp.experiment_type.effective_radiation_probe() != first.experiment_type.effective_radiation_probe() ||
-            value(exp.instrument.setup_wavelength) != wavelength || exp.extinction.type.value_or("none") != extinction_type ||
-            !exp.reflections || !exp.reflections->rectangular() || exp.reflections->size() == 0 ||
-            exp.reflections->wavelength.empty() == tof ||
-            !exp.excluded_regions.empty() || !exp.excluded_reflections.empty() ||
-            exp.reflns_threshold_sigma.value_or(0.) != threshold || exp.reflns_merge.value_or("none") != "none" ||
-            exp.reflns_absences.value_or("include") != "include" || exp.dataset_weight != first.dataset_weight) {
-            unsupported("single-crystal datasets must share geometry, wavelength, weighting and extinction law");
-        }
-        if ((!xray && exp.neutron_scattering_length.value_or("sears1992") != "sears1992") ||
-            (xray && (exp.xray_form_factor.value_or("") != "it1992" || exp.xray_dispersion.value_or("") != "sasaki1989")) ||
-            exp.linked_structures.size() != 1 || !exp.linked_structure().enabled.get() ||
-            datablock_key(exp.linked_structure().structure_id.value(), "structure") !=
-                datablock_key(structure.name.value(), "structure")) {
-            unsupported("single-crystal export requires one enabled phase with standard scattering factors");
-        }
+        check_single_crystal_dataset(exp, first, structure);
         scales.push_back(codes.field(exp.linked_structure().scale));
     }
     scales.resize(6, Field{0.});
