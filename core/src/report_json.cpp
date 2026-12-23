@@ -311,66 +311,84 @@ std::string browser_rgba(const std::string& hex, double alpha) {
 std::string bragg_name(const std::string& name, bool magnetic) {
     return magnetic ? name + " (magnetic)" : name;
 }
-Value browser_trace(const ReportPattern& report, const PatternSeries& series, std::size_t index, const std::vector<SeriesStyle>& styles) {
-    const auto* style = browser_style(styles, series.style);
-    const auto marked = [style](std::string_view part) {
-        const std::string marks = style ? style->mark : "line";
-        std::size_t start = 0;
-        for (;;) {
-            const auto end = marks.find('+', start);
-            if (std::string_view(marks).substr(start, end == std::string::npos ? end : end - start) == part) return true;
-            if (end == std::string::npos) return false;
-            start = end + 1;
-        }
-    };
+// Whether a style's marks, joined by '+', hold `part`; a series without a style is a line.
+bool style_marked(const SeriesStyle* style, std::string_view part) {
+    const std::string marks = style ? style->mark : "line";
+    std::size_t start = 0;
+    for (;;) {
+        const auto end = marks.find('+', start);
+        if (std::string_view(marks).substr(start, end == std::string::npos ? end : end - start) == part) return true;
+        if (end == std::string::npos) return false;
+        start = end + 1;
+    }
+}
+// A trace's name in its series' colour; the residual's holds its axis title.
+std::string trace_name(const ReportPattern& report, const PatternSeries& series, const SeriesStyle* style, const std::vector<SeriesStyle>& styles) {
     std::string name = browser_colour(series.label, style);
     if (series.kind == SeriesKind::Residual && !report.presentation.y_residual.segments.empty()) name = browser_colour("Residual (", style) + browser_axis_title(report.presentation.y_residual, styles) + browser_colour(")", style);
-    Array x, y;
-    for (const PresentedPoint& point : series.points) { x.emplace_back(chart_number(point.x)); y.emplace_back(chart_number(point.y)); }
-    // A structure's curve as the app draws it: its outline over a soft fill down to the background (bar_low), one
-    // closed shape, the outline back along the background. The page closes it: `fill_back` is the lower edge, in x
-    // order.
-    const bool filled = marked("fill") && series.bar_low.size() == series.points.size();
-    Array back;
-    if (filled) {
-        for (const double low : series.bar_low) back.emplace_back(chart_number(low));
-    }
-    Object line{{"dash", marked("dash") ? "dash" : "solid"}};
+    return name;
+}
+Object trace_line(const SeriesStyle* style) {
+    Object line{{"dash", style_marked(style, "dash") ? "dash" : "solid"}};
     if (style) { line.emplace_back("color", style->light); line.emplace_back("width", style->width_px); }
-    const char* pane = series.pane == Pane::Bragg ? "y2" : series.pane == Pane::Residual ? "y3" : "y";
-    Object trace{{"type", "scatter"}, {"name", name}, {"x", std::move(x)}, {"y", std::move(y)}, {"xaxis", "x"}, {"yaxis", pane},
-        {"mode", marked("markers") ? "lines+markers" : "lines"}, {"connectgaps", false}, {"opacity", style && std::isfinite(style->opacity) ? style->opacity : 1.0}, {"line", std::move(line)}, {"hovertemplate", "%{x}, %{y}<extra>%{fullData.name}</extra>"}};
-    if (filled && style) {
-        for (auto& [key, value] : trace) if (key == "opacity") value = 1.0;
-        trace.emplace_back("fill", "toself");
-        trace.emplace_back("fill_back", std::move(back));
-        trace.emplace_back("fillcolor", browser_rgba(style->light, std::isfinite(style->opacity) ? style->opacity : 0.25));
+    return line;
+}
+void add_trace_fill(Object& trace, const SeriesStyle& style, Array back) {
+    for (auto& [key, value] : trace) if (key == "opacity") value = 1.0;
+    trace.emplace_back("fill", "toself");
+    trace.emplace_back("fill_back", std::move(back));
+    trace.emplace_back("fillcolor", browser_rgba(style.light, std::isfinite(style.opacity) ? style.opacity : 0.25));
+}
+// The bars' lengths above and below each point; one without a lower end reaches the bottom of the main pane.
+Object trace_errors(const ReportPattern& report, const PatternSeries& series, const SeriesStyle* style) {
+    Array high, low;
+    for (std::size_t i = 0; i < series.points.size(); ++i) {
+        const double value = series.points[i].y;
+        high.push_back(!std::isfinite(value) || !std::isfinite(series.bar_high[i]) ? Value(nullptr) : renderer_number(chart_number(series.bar_high[i] - value)));
+        if (!std::isfinite(value)) low.emplace_back(nullptr);
+        else if (i >= series.bar_low.size()) low.push_back(renderer_number(std::numeric_limits<double>::quiet_NaN()));
+        else low.push_back(renderer_number(chart_number(value - (std::isfinite(series.bar_low[i]) ? series.bar_low[i] : browser_number(report.presentation.y_main.min)))));
     }
-    if (marked("markers")) {
-        Object marker; if (style) { marker.emplace_back("color", style->light); marker.emplace_back("size", style->marker_px); } trace.emplace_back("marker", std::move(marker));
-    }
-    if (marked("bars") && series.bar_high.size() == series.points.size()) {
-        Array high, low;
-        for (std::size_t i = 0; i < series.points.size(); ++i) {
-            const double value = series.points[i].y;
-            high.push_back(!std::isfinite(value) || !std::isfinite(series.bar_high[i]) ? Value(nullptr) : renderer_number(chart_number(series.bar_high[i] - value)));
-            if (!std::isfinite(value)) low.emplace_back(nullptr);
-            else if (i >= series.bar_low.size()) low.push_back(renderer_number(std::numeric_limits<double>::quiet_NaN()));
-            else low.push_back(renderer_number(chart_number(value - (std::isfinite(series.bar_low[i]) ? series.bar_low[i] : browser_number(report.presentation.y_main.min)))));
-        }
-        Object errors{{"type", "data"}, {"symmetric", false}, {"thickness", 1}, {"width", 0}, {"array", std::move(high)}, {"arrayminus", std::move(low)}};
-        if (style) errors.emplace_back("color", style->light);
-        trace.emplace_back("error_y", std::move(errors));
-    }
-    if (series.kind == SeriesKind::BraggTicks) trace[1].second = browser_colour("Bragg peaks · " + bragg_name(series.label, series.id.ends_with("/magnetic")), style);
-    // The app's one read-out box (hover_readout): the page writes a measured point's or a tick's lines from the
-    // model's `hover`, each piece in its colour (`readout_colours`). The other curves show none; the page gives the
-    // residual its measured point's box.
+    Object errors{{"type", "data"}, {"symmetric", false}, {"thickness", 1}, {"width", 0}, {"array", std::move(high)}, {"arrayminus", std::move(low)}};
+    if (style) errors.emplace_back("color", style->light);
+    return errors;
+}
+// The app's one read-out box (hover_readout): the page writes a measured point's or a tick's lines from the
+// model's `hover`, each piece in its colour (`readout_colours`). The other curves show none; the page gives the
+// residual its measured point's box.
+void set_trace_readout(Object& trace, const ReportPattern& report, const PatternSeries& series, std::size_t index) {
     const bool readout = index < report.hover.size() && !report.hover[index].empty();
     for (auto& [key, value] : trace) {
         if (key == "hovertemplate") value = readout ? "%{text}<extra></extra>" : "";
     }
     if (!readout && series.kind != SeriesKind::Residual) trace.emplace_back("hoverinfo", "skip");
+}
+Value browser_trace(const ReportPattern& report, const PatternSeries& series, std::size_t index, const std::vector<SeriesStyle>& styles) {
+    const auto* style = browser_style(styles, series.style);
+    std::string name = trace_name(report, series, style, styles);
+    Array x, y;
+    for (const PresentedPoint& point : series.points) { x.emplace_back(chart_number(point.x)); y.emplace_back(chart_number(point.y)); }
+    // A structure's curve as the app draws it: its outline over a soft fill down to the background (bar_low), one
+    // closed shape, the outline back along the background. The page closes it: `fill_back` is the lower edge, in x
+    // order.
+    const bool filled = style_marked(style, "fill") && series.bar_low.size() == series.points.size();
+    Array back;
+    if (filled) {
+        for (const double low : series.bar_low) back.emplace_back(chart_number(low));
+    }
+    Object line = trace_line(style);
+    const char* pane = series.pane == Pane::Bragg ? "y2" : series.pane == Pane::Residual ? "y3" : "y";
+    Object trace{{"type", "scatter"}, {"name", name}, {"x", std::move(x)}, {"y", std::move(y)}, {"xaxis", "x"}, {"yaxis", pane},
+        {"mode", style_marked(style, "markers") ? "lines+markers" : "lines"}, {"connectgaps", false}, {"opacity", style && std::isfinite(style->opacity) ? style->opacity : 1.0}, {"line", std::move(line)}, {"hovertemplate", "%{x}, %{y}<extra>%{fullData.name}</extra>"}};
+    if (filled && style) add_trace_fill(trace, *style, std::move(back));
+    if (style_marked(style, "markers")) {
+        Object marker; if (style) { marker.emplace_back("color", style->light); marker.emplace_back("size", style->marker_px); } trace.emplace_back("marker", std::move(marker));
+    }
+    if (style_marked(style, "bars") && series.bar_high.size() == series.points.size()) {
+        trace.emplace_back("error_y", trace_errors(report, series, style));
+    }
+    if (series.kind == SeriesKind::BraggTicks) trace[1].second = browser_colour("Bragg peaks · " + bragg_name(series.label, series.id.ends_with("/magnetic")), style);
+    set_trace_readout(trace, report, series, index);
     return trace;
 }
 Value browser_pattern(const ReportPattern& report, const std::vector<SeriesStyle>& styles) {
