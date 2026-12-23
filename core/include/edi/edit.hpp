@@ -2372,6 +2372,39 @@ class Edit {
         }
         return restored;
     }
+    // The experiment parameters `related` holds, each with its saved state. Refuses one no longer in the project, and
+    // one whose row or structure is itself put back.
+    static std::vector<std::pair<Parameter*,const RelationsUndo::ParameterState*>> related_experiment_parameters(
+        Project& project, const RelationsUndo& related, const std::vector<ExperimentBase*>& experiments) {
+        std::vector<std::pair<Parameter*,const RelationsUndo::ParameterState*>> targets;
+        std::map<std::string,Parameter*> named;
+        for (const auto& slot : named_slots(project)) named.emplace(slot.unique_name,slot.parameter);
+        std::set<const Parameter*> replaced;
+        for (const auto& structure : project.structures)
+            for (const auto* parameter : structure->parameters()) replaced.insert(parameter);
+        for (const auto* experiment : experiments) {
+            for (const auto& link : experiment->linked_structures) replaced.insert(&link->scale);
+            for (const auto& row : experiment->preferred_orientation)
+                for (const auto* parameter : row->parameters()) replaced.insert(parameter);
+            for (const auto& row : experiment->sample_broadening)
+                for (const auto* parameter : row->parameters()) replaced.insert(parameter);
+            for (const auto& row : experiment->microstructure_shape)
+                for (const auto* parameter : row->parameters()) replaced.insert(parameter);
+            for (const auto& row : experiment->size_coefficients) replaced.insert(&row->value);
+            for (const auto& row : experiment->strain_coefficients) replaced.insert(&row->value);
+        }
+        std::set<const Parameter*> admitted;
+        for (auto* experiment : experiments)
+            for (const auto* parameter : experiment->parameters())
+                if (!replaced.contains(parameter)) admitted.insert(parameter);
+        for (const auto& state : related.parameters) {
+            const auto found=named.find(state.unique_name);
+            if (found==named.end() || replaced.contains(found->second) || !admitted.contains(found->second))
+                throw std::invalid_argument("undo: a related experiment parameter is no longer in the project");
+            targets.emplace_back(found->second,&state);
+        }
+        return targets;
+    }
     // The structures, links and texture rows put back as `before` holds them (an undo of Create or Remove
     // structure): each experiment is found by identity first, so one removed since refuses with nothing written.
     static Edit restore_structures(Project& project, StructuresUndo before) {
@@ -2389,32 +2422,7 @@ class Edit {
             ItemVec<ParametricSharedParameter> shared;
             ItemVec<ParametricFitStart> starts;
             if (before->related) {
-                std::map<std::string,Parameter*> named;
-                for (const auto& slot : named_slots(project)) named.emplace(slot.unique_name,slot.parameter);
-                std::set<const Parameter*> replaced;
-                for (const auto& structure : project.structures)
-                    for (const auto* parameter : structure->parameters()) replaced.insert(parameter);
-                for (const auto* experiment : experiments) {
-                    for (const auto& link : experiment->linked_structures) replaced.insert(&link->scale);
-                    for (const auto& row : experiment->preferred_orientation)
-                        for (const auto* parameter : row->parameters()) replaced.insert(parameter);
-                    for (const auto& row : experiment->sample_broadening)
-                        for (const auto* parameter : row->parameters()) replaced.insert(parameter);
-                    for (const auto& row : experiment->microstructure_shape)
-                        for (const auto* parameter : row->parameters()) replaced.insert(parameter);
-                    for (const auto& row : experiment->size_coefficients) replaced.insert(&row->value);
-                    for (const auto& row : experiment->strain_coefficients) replaced.insert(&row->value);
-                }
-                std::set<const Parameter*> admitted;
-                for (auto* experiment : experiments)
-                    for (const auto* parameter : experiment->parameters())
-                        if (!replaced.contains(parameter)) admitted.insert(parameter);
-                for (const auto& state : before->related->parameters) {
-                    const auto found=named.find(state.unique_name);
-                    if (found==named.end() || replaced.contains(found->second) || !admitted.contains(found->second))
-                        throw std::invalid_argument("undo: a related experiment parameter is no longer in the project");
-                    targets.emplace_back(found->second,&state);
-                }
+                targets = related_experiment_parameters(project, *before->related, experiments);
                 std::vector<ItemVec<ParameterAlias>::Ptr> alias_rows;
                 for (const auto& row : before->related->aliases) alias_rows.push_back(std::make_shared<ParameterAlias>(row));
                 aliases=ItemVec<ParameterAlias>(std::move(alias_rows));
