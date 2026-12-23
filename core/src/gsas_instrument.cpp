@@ -442,6 +442,23 @@ void check_radiation(const Source& file, const Records& records, const std::stri
     }
 }
 
+// The rates and widths of TOF profile function 1 or 3.
+void tof_profile_items(Bank& bank, int type, const Row& terms) {
+    const std::size_t s = type == 1 ? 4 : 3;
+    bank.item("_instrument_profile.rise_alpha_0", type == 1 ? terms[0] : 0., type == 1);
+    bank.item("_instrument_profile.rise_alpha_1", type == 1 ? terms[1] : terms[0]);
+    bank.item("_instrument_profile.decay_beta_0", terms[s - 2]);
+    bank.item("_instrument_profile.decay_beta_1", terms[s - 1]);
+    bank.item("_instrument_profile.broad_gauss_sigma_0", terms[s]);
+    bank.item("_instrument_profile.broad_gauss_sigma_1", terms[s + 1]);
+    bank.item("_instrument_profile.broad_gauss_sigma_2", terms[s + 2]);
+    if (type == 3) {
+        bank.item("_instrument_profile.broad_lorentz_gamma_0", terms[6]);
+        bank.item("_instrument_profile.broad_lorentz_gamma_1", terms[7]);
+        bank.item("_instrument_profile.broad_lorentz_gamma_2", terms[8]);
+    }
+}
+
 // A time-of-flight bank, from its ICONS and BNKPAR records and the terms of its profile.
 Bank prm_tof_bank(const Source& file, const Records& records, int index, const std::pair<std::string, std::size_t>& icons,
                   int type, const Row& terms) {
@@ -474,19 +491,7 @@ Bank prm_tof_bank(const Source& file, const Records& records, int index, const s
     bank.item("_instrument.calib_d_to_tof_quadratic", calibration[1]);
     bank.item("_instrument.calib_d_to_tof_reciprocal", 0., false);
     bank.item("_instrument.calib_d_to_tof_offset", calibration[2]);
-    const std::size_t s = type == 1 ? 4 : 3;
-    bank.item("_instrument_profile.rise_alpha_0", type == 1 ? terms[0] : 0., type == 1);
-    bank.item("_instrument_profile.rise_alpha_1", type == 1 ? terms[1] : terms[0]);
-    bank.item("_instrument_profile.decay_beta_0", terms[s - 2]);
-    bank.item("_instrument_profile.decay_beta_1", terms[s - 1]);
-    bank.item("_instrument_profile.broad_gauss_sigma_0", terms[s]);
-    bank.item("_instrument_profile.broad_gauss_sigma_1", terms[s + 1]);
-    bank.item("_instrument_profile.broad_gauss_sigma_2", terms[s + 2]);
-    if (type == 3) {
-        bank.item("_instrument_profile.broad_lorentz_gamma_0", terms[6]);
-        bank.item("_instrument_profile.broad_lorentz_gamma_1", terms[7]);
-        bank.item("_instrument_profile.broad_lorentz_gamma_2", terms[8]);
-    }
+    tof_profile_items(bank, type, terms);
     return bank;
 }
 
