@@ -2546,6 +2546,17 @@ class ProjectViewModel : public QObject, public ProjectEditor {
                                            const edi::ExperimentBase& loaded);
     // The banks a series' files go to by detector angle; none unless every experiment is one, of two or more.
     std::vector<edi::SeriesBank> seriesBanks() const;
+    // What the worker of a series of joint fits makes, for the window thread to publish.
+    struct SeriesJob {
+        std::shared_ptr<edi::Project> next;
+        QString error, freshRoot, target, left_out;
+        // The series' experiments as the load's options path asks about them (edi ADR-0126).
+        std::vector<std::size_t> produced;
+        std::vector<std::string> firsts;
+        std::vector<Reread> rereads;  // by `produced`
+        std::vector<ReadPreview> previews;
+        GsasNotes gsas;
+    };
     bool startDataLoad(DataLoadOrder order);
     static LoadChoices choicesFrom(const PendingLoad& pending, const LoadAnswer& answer);
     void finishDataLoad(int id, std::map<std::string, ReadOutcome> outcomes, const QString& copy_error);

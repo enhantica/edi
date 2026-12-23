@@ -4396,19 +4396,19 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     auto base = std::make_shared<const edi::Project>(*project_);
     const quint64 revision = revision_;
     run_in_background([self, base, revision, folder, names = std::move(names), banks, copy, id, cancelled, uploads]() mutable {
-        auto next = std::make_shared<edi::Project>(*base);
-        QString error, freshRoot, target;
-        // The series' experiments as the load's options path asks about them (edi ADR-0126).
-        std::vector<std::size_t> produced;
-        std::vector<std::string> firsts;
-        std::vector<Reread> rereads;  // by `produced`
-        std::vector<ReadPreview> previews;
-        QString left_out;
+        SeriesJob job;
+        job.next = std::make_shared<edi::Project>(*base);
+        auto& next = job.next;
+        QString &error = job.error, &freshRoot = job.freshRoot, &target = job.target, &left_out = job.left_out;
+        auto& produced = job.produced;
+        auto& firsts = job.firsts;
+        auto& rereads = job.rereads;
+        auto& previews = job.previews;
         const auto discard = [&] {
             if (!freshRoot.isEmpty()) edi::remove_archive_directory(freshRoot.toStdString());
             else if (!target.isEmpty()) QDir(target).removeRecursively();
         };
-        GsasNotes gsas;
+        GsasNotes& gsas = job.gsas;
         gsas.experiment = QString::fromStdString(base->experiments.front()->name.value());
         [&] {
             // A project of several banks takes the files by detector angle, the files of no bank left out.
