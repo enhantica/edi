@@ -208,26 +208,10 @@ void put_preferred_orientation(Output& out, const ExperimentBase& experiment, Sc
     }
 }
 
+// ADR-0129: each phase's broadening row, its model tokens and axis select the model; then the
+// coefficients by structure and label.
 template<class Output>
-void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) {
-    for (const auto& slot : detail::kPeakSlots) {
-        put_text(out, slot.first);
-        put_parameter(out, slot.second(const_cast<ExperimentBase&>(experiment)), scope);
-    }
-    put_parameter(out, experiment.instrument.calib_d_to_tof_offset, scope);
-    put_parameter(out, experiment.instrument.calib_d_to_tof_linear, scope);
-    put_parameter(out, experiment.instrument.calib_d_to_tof_quadratic, scope);
-    put_parameter(out, experiment.instrument.calib_d_to_tof_reciprocal, scope);
-    put_phase_scales(out, experiment, scope);
-    put_background(out, experiment, scope);
-    put_parameter(out, experiment.instrument.setup_twotheta_bank, scope);
-    put_double(out, experiment.peak.cutoff_fwhm);
-    put_optional_parameter(out, experiment.absorption.abscor1, scope);
-    put_optional_parameter(out, experiment.absorption.mu_r, scope);  // The CW body
-    put_single_crystal(out, experiment, scope);
-    put_preferred_orientation(out, experiment, scope);
-    // ADR-0129: each phase's broadening row, its model tokens and axis select the model; then the
-    // coefficients by structure and label.
+void put_microstructure(Output& out, const ExperimentBase& experiment, Scope scope) {
     put_u64(out, experiment.sample_broadening.size());
     for (const auto& row : experiment.sample_broadening) {
         put_text(out, row->structure_id.value());
@@ -261,6 +245,27 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     };
     coefficients(experiment.size_coefficients);
     coefficients(experiment.strain_coefficients);
+}
+
+template<class Output>
+void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) {
+    for (const auto& slot : detail::kPeakSlots) {
+        put_text(out, slot.first);
+        put_parameter(out, slot.second(const_cast<ExperimentBase&>(experiment)), scope);
+    }
+    put_parameter(out, experiment.instrument.calib_d_to_tof_offset, scope);
+    put_parameter(out, experiment.instrument.calib_d_to_tof_linear, scope);
+    put_parameter(out, experiment.instrument.calib_d_to_tof_quadratic, scope);
+    put_parameter(out, experiment.instrument.calib_d_to_tof_reciprocal, scope);
+    put_phase_scales(out, experiment, scope);
+    put_background(out, experiment, scope);
+    put_parameter(out, experiment.instrument.setup_twotheta_bank, scope);
+    put_double(out, experiment.peak.cutoff_fwhm);
+    put_optional_parameter(out, experiment.absorption.abscor1, scope);
+    put_optional_parameter(out, experiment.absorption.mu_r, scope);  // The CW body
+    put_single_crystal(out, experiment, scope);
+    put_preferred_orientation(out, experiment, scope);
+    put_microstructure(out, experiment, scope);
     out += experiment.absorption.type ? 'T' : '-';
     if (experiment.absorption.type) put_text(out, *experiment.absorption.type);
     put_text(out, experiment.name.value());
