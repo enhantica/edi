@@ -273,6 +273,14 @@ bool exposedTextCenter(QQuickItem& item, const QQuickWindow& window, QPointF& ce
     center=item.mapFromScene(exposed.center());
     return true;
 }
+// Whether the item and everything around it is visible and enabled, and no clip hides the scene point.
+bool shownAt(QQuickItem& item, const QPointF& center, bool allowDisabledTarget) {
+    for (auto* ancestor = &item; ancestor; ancestor = ancestor->parentItem()) {
+        if (!ancestor->isVisible() || (!ancestor->isEnabled() && !(allowDisabledTarget && ancestor==&item)) || ancestor->opacity() <= 0) return false;
+        if (ancestor->clip() && !ancestor->clipRect().contains(ancestor->mapFromScene(center))) return false;
+    }
+    return true;
+}
 } // namespace
 bool AssistantWidgetInput::visibleCenter(QQuickItem& item, QPointF& center, bool scrollGutter, bool allowDisabledTarget) const {
     if (!window_ || item.window() != window_ || !window_->isVisible() || item.width() <= 0 || item.height() <= 0) return false;
@@ -281,11 +289,7 @@ bool AssistantWidgetInput::visibleCenter(QQuickItem& item, QPointF& center, bool
     if(item.inherits("QQuickTextEdit") && !exposedTextCenter(item, *window_, localCenter)) return false;
     center = item.mapToScene(localCenter);
     if (!std::isfinite(center.x()) || !std::isfinite(center.y()) || !QRectF(0, 0, window_->width(), window_->height()).contains(center)) return false;
-    for (auto* ancestor = &item; ancestor; ancestor = ancestor->parentItem()) {
-        if (!ancestor->isVisible() || (!ancestor->isEnabled() && !(allowDisabledTarget && ancestor==&item)) || ancestor->opacity() <= 0) return false;
-        if (ancestor->clip() && !ancestor->clipRect().contains(ancestor->mapFromScene(center))) return false;
-    }
-    return true;
+    return shownAt(item, center, allowDisabledTarget);
 }
 // Whether a tooltip that is not part of the target lies over the press point. Popups live in the window's overlay,
 // above the page, and a visible one takes a press inside it.
