@@ -1303,7 +1303,7 @@ struct FitSequenceRun::State {
     FitSequenceStageOutcome final_attempt(const std::string& name, const std::vector<std::string>& group);
     std::function<std::optional<FitSequenceReport>(std::size_t, FitSequenceStageOutcome&)> step;
     std::function<FitSequenceReport()> close;
-    std::function<bool()> one_fit;
+    bool one_fit();
 };
 
 FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
@@ -1612,87 +1612,6 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         record(outcome);
         return std::nullopt;
     };
-    one_fit = [this]() -> bool {
-        FitSequenceStageOutcome outcome;
-        outcome.name = "one_fit";
-        std::set<std::string> free;
-        for (const auto& stage : plan.stages)
-            if (stage.skipped.empty()) free.insert(stage.paths.begin(), stage.paths.end());
-        outcome.tried.assign(free.begin(), free.end());
-        stage_tried_initial = outcome.tried;
-        stage_independents.clear();
-        outcome.chi_square_before = prior_chi_square();  // where the stages ended
-        std::string failure = free.empty() ? "nothing_to_fit" : cancelled() ? "cancelled" : "";
-        auto candidate = std::make_unique<Project>(*origin);
-        FitOutcome fitted;
-        Covariance covariance;
-        std::vector<std::string> ties;
-        if (failure.empty()) {
-            set_free(*candidate, free);
-            // Atoms sharing a site share one displacement here too, as in the stages' own fit.
-            const auto adp = std::find_if(plan.stages.begin(), plan.stages.end(),
-                                          [](const auto& stage) { return stage.name == "adp" && stage.skipped.empty(); });
-            if (adp != plan.stages.end() && !options.keep_distinct_adp) {
-                try {
-                    std::vector<std::string> tied;
-                    ties = tie_mixed_sites(*candidate, options, adp->paths, &tied);
-                    tried_independents(stage_tried_initial, tied, outcome);
-                } catch (const std::exception&) {
-                    failure = "mixed_site_relation_refused";
-                }
-            }
-        }
-        if (failure.empty()) {
-            // A comparison, not a stage: its iterations are not part of the sequence's trace.
-            FitSequenceCallbacks quiet = *callbacks;
-            quiet.on_start = {};
-            quiet.on_iteration = {};
-            report_counts(*candidate);
-            try {
-                fitted = fit_once(*candidate, quiet, mode);
-            } catch (const std::exception& error) {
-                failure = std::string("engine_refusal: ") + error.what();
-            }
-        }
-        if (failure.empty()) {
-            const auto& result = fitted.result;
-            outcome.chi_square_after = result.reduced_chi_square;
-            outcome.chi_square_trial = fitted.wss;  // the one fit's objective, against the stages' own
-            outcome.stopping_rule = result.stopping_rule;
-            if (result.status == FitStatus::CANCELLED || cancelled()) failure = "cancelled";
-            else if (result.status == FitStatus::ERROR) failure = "engine_refusal";
-            else if (!result.converged && result.stopping_rule != "no_accepted_step")
-                failure = "not_converged:" + result.stopping_rule;
-            else if (!std::isfinite(fitted.wss)) failure = "non_finite_objective";
-            else if (const auto check = physical_check(*origin, *candidate); !check.empty())
-                failure = check.starts_with("check_unavailable:") ? check : "check_failed:" + check;
-            else if (covariance = covariance_of(fitted, path_of, owner_of); !covariance.available) failure = "missing_covariance";
-            else if (any_accepted && !(fitted.wss < accepted_wss - 1e-9 * std::max(1.0, accepted_wss)))
-                failure = "not_lower";
-            // The plain fit's strongest pair is reported; the stages' correlation rule shaped their own path.
-            for (const auto& pair : covariance.pairs)
-                if (!std::isfinite(outcome.pair_correlation) || std::abs(pair.correlation) > std::abs(outcome.pair_correlation)) {
-                    outcome.pair_first = pair.first;
-                    outcome.pair_second = pair.second;
-                    outcome.pair_correlation = pair.correlation;
-                }
-        }
-        outcome.reason = failure;
-        outcome.status = failure.empty() ? "accepted" : "rejected";
-        if (failure.empty()) {
-            auto released = outcome.tried;
-            std::erase_if(released, [&](const std::string& path) { return !covariance.population.contains(path); });
-            outcome.accepted = released;
-            // The one fit replaces the stages' result: none of their releases or relations carry over.
-            accepted_free.clear();
-            released_in.clear();
-            report.relations_added = ties;
-            count_iterations(fitted.result);
-            adopt(std::move(candidate), std::move(fitted), std::move(covariance), released, "one_fit");
-        }
-        report.one_fit = outcome;
-        return failure.empty();
-    };
     close = [this]() -> FitSequenceReport {
         if (!any_accepted) {
             // A stage the fit itself refused says why, such as a constraint that ties another experiment.
@@ -1978,6 +1897,88 @@ FitSequenceStageOutcome FitSequenceRun::State::final_attempt(const std::string& 
     }
     record(outcome);
     return outcome;
+}
+
+bool FitSequenceRun::State::one_fit() {
+    FitSequenceStageOutcome outcome;
+    outcome.name = "one_fit";
+    std::set<std::string> free;
+    for (const auto& stage : plan.stages)
+        if (stage.skipped.empty()) free.insert(stage.paths.begin(), stage.paths.end());
+    outcome.tried.assign(free.begin(), free.end());
+    stage_tried_initial = outcome.tried;
+    stage_independents.clear();
+    outcome.chi_square_before = prior_chi_square();  // where the stages ended
+    std::string failure = free.empty() ? "nothing_to_fit" : cancelled() ? "cancelled" : "";
+    auto candidate = std::make_unique<Project>(*origin);
+    FitOutcome fitted;
+    Covariance covariance;
+    std::vector<std::string> ties;
+    if (failure.empty()) {
+        set_free(*candidate, free);
+        // Atoms sharing a site share one displacement here too, as in the stages' own fit.
+        const auto adp = std::find_if(plan.stages.begin(), plan.stages.end(),
+                                      [](const auto& stage) { return stage.name == "adp" && stage.skipped.empty(); });
+        if (adp != plan.stages.end() && !options.keep_distinct_adp) {
+            try {
+                std::vector<std::string> tied;
+                ties = tie_mixed_sites(*candidate, options, adp->paths, &tied);
+                tried_independents(stage_tried_initial, tied, outcome);
+            } catch (const std::exception&) {
+                failure = "mixed_site_relation_refused";
+            }
+        }
+    }
+    if (failure.empty()) {
+        // A comparison, not a stage: its iterations are not part of the sequence's trace.
+        FitSequenceCallbacks quiet = *callbacks;
+        quiet.on_start = {};
+        quiet.on_iteration = {};
+        report_counts(*candidate);
+        try {
+            fitted = fit_once(*candidate, quiet, mode);
+        } catch (const std::exception& error) {
+            failure = std::string("engine_refusal: ") + error.what();
+        }
+    }
+    if (failure.empty()) {
+        const auto& result = fitted.result;
+        outcome.chi_square_after = result.reduced_chi_square;
+        outcome.chi_square_trial = fitted.wss;  // the one fit's objective, against the stages' own
+        outcome.stopping_rule = result.stopping_rule;
+        if (result.status == FitStatus::CANCELLED || cancelled()) failure = "cancelled";
+        else if (result.status == FitStatus::ERROR) failure = "engine_refusal";
+        else if (!result.converged && result.stopping_rule != "no_accepted_step")
+            failure = "not_converged:" + result.stopping_rule;
+        else if (!std::isfinite(fitted.wss)) failure = "non_finite_objective";
+        else if (const auto check = physical_check(*origin, *candidate); !check.empty())
+            failure = check.starts_with("check_unavailable:") ? check : "check_failed:" + check;
+        else if (covariance = covariance_of(fitted, path_of, owner_of); !covariance.available) failure = "missing_covariance";
+        else if (any_accepted && !(fitted.wss < accepted_wss - 1e-9 * std::max(1.0, accepted_wss)))
+            failure = "not_lower";
+        // The plain fit's strongest pair is reported; the stages' correlation rule shaped their own path.
+        for (const auto& pair : covariance.pairs)
+            if (!std::isfinite(outcome.pair_correlation) || std::abs(pair.correlation) > std::abs(outcome.pair_correlation)) {
+                outcome.pair_first = pair.first;
+                outcome.pair_second = pair.second;
+                outcome.pair_correlation = pair.correlation;
+            }
+    }
+    outcome.reason = failure;
+    outcome.status = failure.empty() ? "accepted" : "rejected";
+    if (failure.empty()) {
+        auto released = outcome.tried;
+        std::erase_if(released, [&](const std::string& path) { return !covariance.population.contains(path); });
+        outcome.accepted = released;
+        // The one fit replaces the stages' result: none of their releases or relations carry over.
+        accepted_free.clear();
+        released_in.clear();
+        report.relations_added = ties;
+        count_iterations(fitted.result);
+        adopt(std::move(candidate), std::move(fitted), std::move(covariance), released, "one_fit");
+    }
+    report.one_fit = outcome;
+    return failure.empty();
 }
 
 FitSequenceRun::FitSequenceRun(Project& project, const FitSequenceOptions& options)
