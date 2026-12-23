@@ -117,6 +117,8 @@ AppDialog {
     readonly property real roomWidth: (parent ? parent.width * 0.95 : 1200) - leftPadding - rightPadding
     readonly property real roomHeight: (parent ? parent.height * 0.95 : 800) - topPadding - bottomPadding - implicitHeaderHeight - implicitFooterHeight
     contentWidth: area.fittedWidth
+    // Not the base's, which reads the footer's width and so its own.
+    implicitWidth: contentWidth + leftPadding + rightPadding
     contentHeight: area.fittedHeight
 
     DialogScrollArea {

@@ -357,7 +357,7 @@ AppDialog {
                     readonly property bool held: dialog.typed[modelData.symbol] === true
                     readonly property bool chosen: modelData.symbol === dialog.element
                     readonly property bool dimmed: !dialog.matches(modelData)
-                    readonly property bool hovered: tileMouse.containsMouse
+                    readonly property bool hovered: tileMouse.containsMouse && dialog.hoveredTile === tileItem
                     readonly property string toolTipText: held ? modelData.name : qsTr("%1: not in the scattering table").arg(modelData.name)
                     objectName: `atomType.tile.${modelData.symbol}`
                     x: (modelData.column - 1) * (dialog.tile + dialog.tileSpacing)
@@ -367,7 +367,7 @@ AppDialog {
                     radius: dialog.gap
                     color: chosen ? EaStyle.Colors.themeAccent : held ? EaStyle.Colors.themeBackgroundHovered2 : "transparent"
                     border.width: EaStyle.Sizes.borderThickness
-                    border.color: chosen ? EaStyle.Colors.themeAccent : tileMouse.containsMouse && held ? EaStyle.Colors.themeAccent : EaStyle.Colors.appBorder
+                    border.color: chosen ? EaStyle.Colors.themeAccent : hovered && held ? EaStyle.Colors.themeAccent : EaStyle.Colors.appBorder
                     opacity: dimmed ? 0.3 : 1
                     EaElements.Label {
                         anchors.centerIn: parent
