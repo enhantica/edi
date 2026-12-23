@@ -270,9 +270,9 @@
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 352438
-# inventory_cpp = 261
+# inventory_cpp = 264
 # inventory_measured = 223649
-# inventory_unmeasured = 129050
+# inventory_unmeasured = 129053
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 40421
 
@@ -2082,6 +2082,8 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cp
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cpp::GSAS new detector banks discard imported FullProf resolution and corrections
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cpp::GSAS unmatched banks reset detector inputs and retain the constant wavelength beam
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cpp::GSAS unnumbered calibration requires one detector within five percent
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_loaded_dataset_names.cpp::A loaded pattern is named after its file with the characters a saved name allows
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_loaded_dataset_names.cpp::A reflection file of several datasets gives each its own rows and name
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::An invalid disabled second candidate row refuses the whole transaction
 UNMEASURED:over-tier-bound-in-isolated-baseline-replay	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::Cubic Gamma and X Add saves the restricted disjoint primary choice
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::Cubic same-star Add offers a singleton and its disjoint primary choice
@@ -2119,6 +2121,7 @@ UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_m
 0.027	tests/integration/cpp/test_project_import_base.cpp::A deferred NeXus bank admits its converted TOF grid under the supplied calibration
 0.017	tests/integration/cpp/test_project_import_base.cpp::Deferred TOF data checks the fixed phase width before publishing observations
 0.061	tests/integration/cpp/test_project_import_base.cpp::Incoming TOF grids check the second phase before publishing observations
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_scan_fit_refusals.cpp::A sequential fit names what its project lacks
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi save and reopen preserve a type IV site's written general position
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi type IV CIF loading detects a mirror only when its letter is absent
 UNMEASURED:expected-red-on-499909374	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Equivalent type IV signed rows retain verified metadata in the native editor
