@@ -681,6 +681,40 @@ void hold_unfitted(std::deque<One>& fits, const std::string& surface) {
     }
 }
 
+// The start of every experiment that counts, added up in `start`, with each one's figures and bank.
+void read_starts(const std::deque<One>& fits, const std::string& surface, FitPreamble& start,
+                 std::vector<FitFigures>& figures, std::vector<BankMetric>& start_banks) {
+    for (const One& one : fits) {
+        const std::string name = one.copy.experiment().name.value();
+        if (one.held) {
+            start.banks.push_back(name);
+            start.n_points_loaded += loaded_points(one);
+            start.n_points_fitted += one.held->n_points;
+            figures.push_back(held_figures(*one.held));
+            if (one.held->chi_square) start_banks.push_back(held_bank(one));
+        }
+        if (!one.fitted) continue;
+        // The engine's own starting record, before any descent step.
+        Project at_start(one.copy);
+        const WithoutFitRecord unrecorded;
+        const auto read = [&](const FitPreamble& own) {
+            start.banks.push_back(name);
+            start.n_points_loaded += own.n_points_loaded;
+            start.n_points_fitted += own.n_points_fitted;
+            start.n_free += own.n_free;
+            start.zero_starts.insert(start.zero_starts.end(), own.zero_starts.begin(), own.zero_starts.end());
+            figures.push_back(figures_of(own.pre_fit));
+            if (own.pre_fit.objective_value)
+                start_banks.push_back({name, own.n_points_fitted, own.pre_fit.rwp, *own.pre_fit.objective_value});
+        };
+        try {
+            at_start.fit({}, read, [] { return true; });
+        } catch (const std::invalid_argument& error) {
+            throw std::invalid_argument(detail::joined({surface, ", experiment '", name, "': ", error.what()}));
+        }
+    }
+}
+
 }  // namespace
 
 // edi ADR-0081: the independent mode without a scan. Each experiment fits alone, as a single fit of a copy holding it
@@ -741,35 +775,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     FitPreamble start;
     std::vector<BankMetric> start_banks;
     if (progress == IndependentProgress::StartOnly || (pooled && (on_start || on_iteration))) {
-        for (const One& one : fits) {
-            const std::string name = one.copy.experiment().name.value();
-            if (one.held) {
-                start.banks.push_back(name);
-                start.n_points_loaded += loaded_points(one);
-                start.n_points_fitted += one.held->n_points;
-                figures.push_back(held_figures(*one.held));
-                if (one.held->chi_square) start_banks.push_back(held_bank(one));
-            }
-            if (!one.fitted) continue;
-            // The engine's own starting record, before any descent step.
-            Project at_start(one.copy);
-            const WithoutFitRecord unrecorded;
-            const auto read = [&](const FitPreamble& own) {
-                start.banks.push_back(name);
-                start.n_points_loaded += own.n_points_loaded;
-                start.n_points_fitted += own.n_points_fitted;
-                start.n_free += own.n_free;
-                start.zero_starts.insert(start.zero_starts.end(), own.zero_starts.begin(), own.zero_starts.end());
-                figures.push_back(figures_of(own.pre_fit));
-                if (own.pre_fit.objective_value)
-                    start_banks.push_back({name, own.n_points_fitted, own.pre_fit.rwp, *own.pre_fit.objective_value});
-            };
-            try {
-                at_start.fit({}, read, [] { return true; });
-            } catch (const std::invalid_argument& error) {
-                throw std::invalid_argument(detail::joined({surface, ", experiment '", name, "': ", error.what()}));
-            }
-        }
+        read_starts(fits, surface, start, figures, start_banks);
         start.pre_fit = pooled_record({}, figures);
         if (on_start) on_start(start);
     }
