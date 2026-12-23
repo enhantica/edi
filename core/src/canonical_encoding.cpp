@@ -258,6 +258,23 @@ void put_scattering_sources(Output& out, const ExperimentBase& experiment) {
     }
 }
 
+// The four typed axes and all seven CW fields are part of the calculation-affecting source
+// state, so they are fingerprinted — a TOF handle whose source is mutated CW-ward (a beam-mode
+// flip or any CW field write) is DETECTED as a stale source rather than continuing on stale
+// TOF engine state. Presence is encoded distinctly from every value, so engaging an axis at
+// its default is still a detected mutation.
+template<class Output>
+void put_experiment_axes(Output& out, const ExperimentBase& experiment) {
+    const auto put_axis = [&out](const auto& axis) {
+        out += axis ? 'A' : '-';
+        if (axis) put_text(out, token(*axis));
+    };
+    put_axis(experiment.experiment_type.sample_form);
+    put_axis(experiment.experiment_type.beam_mode);
+    put_axis(experiment.experiment_type.radiation_probe);
+    put_axis(experiment.experiment_type.scattering_type);
+}
+
 template<class Output>
 void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) {
     for (const auto& slot : detail::kPeakSlots) {
@@ -283,19 +300,7 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_scattering_sources(out, experiment);
     out += experiment.peak.type ? 'P' : '-';
     if (experiment.peak.type) put_text(out, *experiment.peak.type);
-    // The four typed axes and all seven CW fields are part of the calculation-affecting source
-    // state, so they are fingerprinted — a TOF handle whose source is mutated CW-ward (a beam-mode
-    // flip or any CW field write) is DETECTED as a stale source rather than continuing on stale
-    // TOF engine state. Presence is encoded distinctly from every value, so engaging an axis at
-    // its default is still a detected mutation.
-    const auto put_axis = [&out](const auto& axis) {
-        out += axis ? 'A' : '-';
-        if (axis) put_text(out, token(*axis));
-    };
-    put_axis(experiment.experiment_type.sample_form);
-    put_axis(experiment.experiment_type.beam_mode);
-    put_axis(experiment.experiment_type.radiation_probe);
-    put_axis(experiment.experiment_type.scattering_type);
+    put_experiment_axes(out, experiment);
     put_optional_parameter(out, experiment.peak.broad_gauss_u, scope);
     put_optional_parameter(out, experiment.peak.broad_gauss_v, scope);
     put_optional_parameter(out, experiment.peak.broad_gauss_w, scope);
