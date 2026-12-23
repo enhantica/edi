@@ -536,6 +536,31 @@ std::string instrument_lines(const BraggPdExperiment& experiment, bool xray, con
     return body;
 }
 
+// The FCJ asymmetry, where the pattern has it, and the declared TCH widths U, V, W, X and Y.
+std::string profile_lines(const BraggPdExperiment& experiment, const std::string& prefix, Values& values) {
+    const auto name = experiment.name.value() + ": ";
+    const auto& peak = experiment.peak;
+    std::string body;
+    if (peak.type.value_or("") == "cwl_tch_pseudo_voigt_fcj") {
+        // Finger, Cox and Jephcoat's S/L and D/L as TOPAS's full lengths at Rs: 2 Rs × each.
+        for (const auto& [field, label] : {std::pair{&peak.asym_fcj_1, "_sample_length"},
+                                           std::pair{&peak.asym_fcj_2, "_detector_length"}}) {
+            if (!*field) unsupported(name + "the FCJ asymmetry has no S/L or D/L");
+            body += "  " + values.add(**field, 2 * kRadius, prefix + label, Form::Prm) + "\n";
+        }
+        body += "  Finger_et_al(=" + values.name(*peak.asym_fcj_1) + ";, =" + values.name(*peak.asym_fcj_2) +
+                ";)\n";
+    }
+    for (const auto& [field, label] :
+         {std::pair{&peak.broad_gauss_u, "u"}, std::pair{&peak.broad_gauss_v, "v"},
+          std::pair{&peak.broad_gauss_w, "w"}, std::pair{&peak.broad_lorentz_x, "x"},
+          std::pair{&peak.broad_lorentz_y, "y"}}) {
+        if (!*field) unsupported(name + "the TCH widths are missing " + label);
+        body += "  " + values.add(**field, 1., prefix + "_" + label, Form::Prm) + "\n";
+    }
+    return body;
+}
+
 Job build(Project& project, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with measured powder patterns and at least one structure");
@@ -580,23 +605,7 @@ Job build(Project& project, program_export::Notes& notes) {
         body += background_lines(*experiment, range, prefix, values);
 
         body += instrument_lines(*experiment, xray, lp, prefix, values);
-        if (peak.type.value_or("") == "cwl_tch_pseudo_voigt_fcj") {
-            // Finger, Cox and Jephcoat's S/L and D/L as TOPAS's full lengths at Rs: 2 Rs × each.
-            for (const auto& [field, label] : {std::pair{&peak.asym_fcj_1, "_sample_length"},
-                                               std::pair{&peak.asym_fcj_2, "_detector_length"}}) {
-                if (!*field) unsupported(name + "the FCJ asymmetry has no S/L or D/L");
-                body += "  " + values.add(**field, 2 * kRadius, prefix + label, Form::Prm) + "\n";
-            }
-            body += "  Finger_et_al(=" + values.name(*peak.asym_fcj_1) + ";, =" + values.name(*peak.asym_fcj_2) +
-                    ";)\n";
-        }
-        for (const auto& [field, label] :
-             {std::pair{&peak.broad_gauss_u, "u"}, std::pair{&peak.broad_gauss_v, "v"},
-              std::pair{&peak.broad_gauss_w, "w"}, std::pair{&peak.broad_lorentz_x, "x"},
-              std::pair{&peak.broad_lorentz_y, "y"}}) {
-            if (!*field) unsupported(name + "the TCH widths are missing " + label);
-            body += "  " + values.add(**field, 1., prefix + "_" + label, Form::Prm) + "\n";
-        }
+        body += profile_lines(*experiment, prefix, values);
         const std::string g = values.name(*peak.broad_gauss_u) + "*Tan(Th)^2 + " + values.name(*peak.broad_gauss_v) +
                               "*Tan(Th) + " + values.name(*peak.broad_gauss_w);
         const std::string l =
