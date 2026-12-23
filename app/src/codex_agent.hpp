@@ -89,6 +89,9 @@ private:
     bool process_owner_alive_=false;
     void processOwnerReleased(quint64) noexcept;
     void maybeOwnersReleased() noexcept;
+    void resetRun(); // Clears what an earlier process left: its failure, buffers, requests and counts.
+    void watchChannels(QProcess* process, quint64 scope); // Connects the start, the written bytes, stdout and stderr.
+    void watchEnd(QProcess* process, quint64 scope); // Connects the process error and the end of the process.
     bool startWith(const QString& executable, const QString& workspace, const QProcessEnvironment* environment);
     using Limits = edi::assistant::Limits;
     QProcess* process_ = nullptr;
@@ -129,9 +132,19 @@ private:
     bool accountWaits(qint64 now); // Success is callback-free, union of fixed owned roles.
     bool operationExpired(qint64 now) const noexcept;
     quint64 total_ms_ = 0, idle_ms_ = 0, wire_bytes_ = 0, event_count_ = 0;
+    // One compact JSON line with its newline; false when its size differs from `encoded`.
+    bool encodeLine(const QJsonObject& envelope, quint64 encoded, bool nonfatalPreflight, QByteArray& line);
+    // Keeps the lines that wait for the process to take earlier ones, and sends them if it already has.
+    bool holdLine(QByteArray& heldWire, const QProcess* process, quint64 epoch);
     bool write(const QJsonObject& envelope, const std::function<bool()>& prepare = {}, bool nonfatalPreflight = false, bool optionalUsage = false,
                void* preparation = nullptr, bool (*handoff)(void*) noexcept = nullptr);
+    void receiveLines(QProcess* process, quint64 scope); // The whole lines read so far; a receiver may delete this.
+    // Reads what the process has printed and receives its whole lines; a receiver may delete this.
+    void readRecords(QProcess* process, quint64 scope);
+    void failAtEnd(); // Fails with how the runtime's process ended; a receiver may delete this.
     void read(QProcess* process, quint64 generation, bool finished = false);
+    void receiveMethod(const QJsonObject& envelope); // A request to edi or an event; a receiver may delete this.
+    void receiveReply(const QJsonObject& envelope); // The answer to a request of edi; a receiver may delete this.
     void receive(const QByteArray& record);
     void fail(const char* explanation, FailureKind kind = FailureKind::Other) noexcept;
     void checkDeadline();

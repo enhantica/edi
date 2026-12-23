@@ -613,16 +613,69 @@ std::optional<std::string> bank_number(std::string_view text, bool header) {
     const auto read = scan_number(text, Grammar::python, header);
     return read ? read->whole() : std::nullopt;
 }
-}  // namespace
 
-InstrumentFile read_instprm(const std::string& path) {
-    Source file(path);
-    file.grammar = Grammar::python;
-    if (file.lines.empty() || file.lines.front().find("GSAS-II") == std::string::npos) {
-        file.fail("not a GSAS-II instrument parameter file", 0);
+// The number a bank header gives, or the file's error.
+std::string header_number(const Source& file, const std::string& raw, std::size_t i) {
+    const auto head = python_split(raw.substr(0, raw.find(':')));
+    const auto number = head.size() < 2 ? std::nullopt : bank_number(head[1], true);
+    if (!number) file.fail("a bank header without a bank number: " + raw, i);
+    return *number;
+}
+
+// GSAS-II drops every ASCII space, strips the line's ends of any white space and splits on ';'
+// (GSASIIfiles.ReadInstprm); a tab inside stays, so `0.<tab>125` is no number. Every record it splits must be
+// name:value, so a blank line, `;;` or a trailing `;` is an empty record and refused.
+std::vector<std::string> line_records(const std::string& raw) {
+    std::string spaced;
+    for (char c : raw) {
+        if (c != ' ') spaced += c;
     }
-    std::vector<std::pair<Items, std::size_t>> sections;
-    std::vector<std::string> names;
+    const std::string line = python_strip(spaced);
+    std::vector<std::string> fields(1);
+    for (char c : line) {
+        if (c == ';') fields.emplace_back();
+        else fields.back() += c;
+    }
+    return fields;
+}
+
+// Adds the items of one line to its section. Returns why the line does not frame as items, or nothing; the items
+// before the refused record stay.
+std::optional<std::string> add_line_items(Items& items, const std::string& raw, std::size_t i) {
+    for (const std::string& part : line_records(raw)) {
+        if (part.empty()) return "an empty record";
+        const auto colon = part.find(':');
+        if (colon == std::string::npos) return "an item is name:value";
+        const std::string key = part.substr(0, colon);
+        if (items.values.contains(key)) return "a repeated item " + key;
+        items.values[key] = part.substr(colon + 1);
+        items.lines[key] = i;
+    }
+    return std::nullopt;
+}
+
+// Whether a line holds an odd number of a triple quote, so opens a multi-line item or closes the open one.
+bool odd_quotes(const std::string& raw, const std::string& quote) {
+    std::size_t count = 0;
+    for (std::size_t at = raw.find(quote); at != std::string::npos; at = raw.find(quote, at + 3)) ++count;
+    return count % 2 == 1;
+}
+
+// What only the end of the file shows: a multi-line item still open, items before the first header, or no items.
+void check_file_end(const Source& file, std::vector<std::pair<Items, std::size_t>>& sections, const std::vector<std::string>& names,
+                    bool banked, const std::string& open_quote) {
+    if (!open_quote.empty()) {
+        if (!banked) file.fail("a multi-line item does not close", file.lines.size() - 1);
+        if (sections.back().first.error.empty())
+            sections.back().first.error = file.path + ": a multi-line item does not close";
+    }
+    if (banked && !names.empty() && names.front().empty()) file.fail("an item outside a #Bank section", 0);
+    if (sections.empty()) file.fail("the file holds no items", 0);
+}
+
+// Reads the lines of the file into its sections, each with its first line, and the name of each. Returns whether
+// the file has bank headers.
+bool read_sections(const Source& file, std::vector<std::pair<Items, std::size_t>>& sections, std::vector<std::string>& names) {
     bool banked = false;
     std::string open_quote;  // the triple quote of a multi-line item still open: its lines are its value, never a header
     // GSAS-II stops reading a bank at the first comment after its records, so a record past that comment is no record.
@@ -630,9 +683,7 @@ InstrumentFile read_instprm(const std::string& path) {
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
         const std::string& raw = file.lines[i];
         if (!open_quote.empty()) {
-            std::size_t count = 0;
-            for (std::size_t at = raw.find(open_quote); at != std::string::npos; at = raw.find(open_quote, at + 3)) ++count;
-            if (count % 2 == 1) open_quote.clear();
+            if (odd_quotes(raw, open_quote)) open_quote.clear();
             continue;
         }
         if (!raw.empty() && raw.front() == '#') {
@@ -643,11 +694,9 @@ InstrumentFile read_instprm(const std::string& path) {
                 closed = begun;
                 continue;
             }
-            const auto head = python_split(raw.substr(0, raw.find(':')));
-            const auto number = head.size() < 2 ? std::nullopt : bank_number(head[1], true);
-            if (!number) file.fail("a bank header without a bank number: " + raw, i);
+            const std::string number = header_number(file, raw, i);
             banked = true;
-            names.push_back(*number);
+            names.push_back(number);
             sections.push_back({{}, i});
             begun = closed = false;
             continue;
@@ -670,56 +719,23 @@ InstrumentFile read_instprm(const std::string& path) {
         }
         begun = true;
         for (const std::string quote : {"\"\"\"", "'''"}) {
-            std::size_t count = 0;
-            for (std::size_t at = raw.find(quote); at != std::string::npos; at = raw.find(quote, at + 3)) ++count;
-            if (count % 2 == 1) open_quote = quote;
+            if (odd_quotes(raw, quote)) open_quote = quote;
         }
         if (raw.find("\"\"\"") != std::string::npos || raw.find("'''") != std::string::npos) {
             refuse("a multi-line item (a pdabc look-up table) is not read");
             continue;
         }
-        // GSAS-II drops every ASCII space, strips the line's ends of any white space and splits on ';' (GSASIIfiles.ReadInstprm); a tab inside
-        // stays, so `0.<tab>125` is no number. Every record it splits must be name:value, so a blank line, `;;` or a
-        // trailing `;` is an empty record and refused.
-        std::string spaced;
-        for (char c : raw) {
-            if (c != ' ') spaced += c;
-        }
-        const std::string line = python_strip(spaced);
-        std::vector<std::string> fields(1);
-        for (char c : line) {
-            if (c == ';') fields.emplace_back();
-            else fields.back() += c;
-        }
-        for (const std::string& part : fields) {
-            if (part.empty()) {
-                refuse("an empty record");
-                break;
-            }
-            const auto colon = part.find(':');
-            if (colon == std::string::npos) {
-                refuse("an item is name:value");
-                break;
-            }
-            const std::string key = part.substr(0, colon);
-            if (items.values.contains(key)) {
-                refuse("a repeated item " + key);
-                break;
-            }
-            items.values[key] = part.substr(colon + 1);
-            items.lines[key] = i;
-        }
+        if (const auto refusal = add_line_items(items, raw, i)) refuse(*refusal);
     }
-    if (!open_quote.empty()) {
-        if (!banked) file.fail("a multi-line item does not close", file.lines.size() - 1);
-        if (sections.back().first.error.empty())
-            sections.back().first.error = file.path + ": a multi-line item does not close";
-    }
-    if (banked && !names.empty() && names.front().empty()) file.fail("an item outside a #Bank section", 0);
-    if (sections.empty()) file.fail("the file holds no items", 0);
-    // A Bank item, when given, is a bank number. In a file without sections it names the file's one bank. In a section
-    // the header names the bank, as GSAS-II selects it: WriteInstprm writes its bank argument there and the
-    // instrument's own Bank value as an item, so the two may differ.
+    check_file_end(file, sections, names, banked, open_quote);
+    return banked;
+}
+
+// A Bank item, when given, is a bank number. In a file without sections it names the file's one bank. In a section
+// the header names the bank, as GSAS-II selects it: WriteInstprm writes its bank argument there and the
+// instrument's own Bank value as an item, so the two may differ.
+void read_bank_items(const Source& file, std::vector<std::pair<Items, std::size_t>>& sections, std::vector<std::string>& names,
+                     bool banked) {
     for (std::size_t k = 0; k < sections.size(); ++k) {
         Items& items = sections[k].first;
         const auto found = items.values.find("Bank");
@@ -733,7 +749,10 @@ InstrumentFile read_instprm(const std::string& path) {
         }
         if (!banked) names[k] = *number;
     }
-    // Every section is typed before any bank is built from it.
+}
+
+// Every section is typed before any bank is built from it.
+void type_sections(const Source& file, std::vector<std::pair<Items, std::size_t>>& sections, bool banked) {
     for (auto& [items, at] : sections) {
         if (!items.error.empty()) continue;
         if (const auto refusal = typed(items, at)) {
@@ -741,6 +760,20 @@ InstrumentFile read_instprm(const std::string& path) {
             items.error = file.path + ":" + std::to_string(refusal->second + 1) + ": " + refusal->first;
         }
     }
+}
+}  // namespace
+
+InstrumentFile read_instprm(const std::string& path) {
+    Source file(path);
+    file.grammar = Grammar::python;
+    if (file.lines.empty() || file.lines.front().find("GSAS-II") == std::string::npos) {
+        file.fail("not a GSAS-II instrument parameter file", 0);
+    }
+    std::vector<std::pair<Items, std::size_t>> sections;
+    std::vector<std::string> names;
+    const bool banked = read_sections(file, sections, names);
+    read_bank_items(file, sections, names, banked);
+    type_sections(file, sections, banked);
     std::vector<Bank> banks;
     for (std::size_t k = 0; k < sections.size(); ++k) {
         Bank bank = compose_bank(sections.size(), [&] { return instprm_bank(file, sections[k].first, sections[k].second); });

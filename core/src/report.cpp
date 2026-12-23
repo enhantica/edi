@@ -173,12 +173,43 @@ std::string iteration_header(const std::string& variant) {
            right_aligned(metric_header("fit_result.reduced_chi_square"), kChiWidth) + "   change";
 }
 
+// Whether a shown scan dataset's stored fit gave the parameter's value and s.u.
+bool shown_fitted(const FitResultRecord& record, std::string_view name) {
+    return std::ranges::find(record.shown_fitted_names, name) != record.shown_fitted_names.end();
+}
+
 }  // namespace
 
 // The seam-S18 presentation contract; see report.hpp for the rule. This is its ONE implementation,
 // shared by the streaming progress line and the `full` parameter table — and it is public so the
 // contract can be exercised on constructed values rather than only on whatever a live fit happens
 // to produce.
+bool su_rank_undetermined(std::optional<double> su, std::string_view name, const std::vector<std::string>& undetermined) {
+    if (su.has_value() && std::isnan(*su)) return true;
+    return std::find(undetermined.begin(), undetermined.end(), name) != undetermined.end();
+}
+
+bool su_rank_undetermined(const Parameter& parameter, std::string_view name, const std::vector<std::string>& undetermined) {
+    return parameter.free.get() && su_rank_undetermined(parameter.uncertainty.get(), name, undetermined);
+}
+
+bool su_undetermined(std::optional<double> su, std::string_view name, const std::vector<std::string>& undetermined,
+                     bool fitted) {
+    if (fitted && (!su.has_value() || *su == 0.0)) return true;
+    return su_rank_undetermined(su, name, undetermined);
+}
+
+bool su_rank_undetermined_in(const FitResultRecord& record, const Parameter& parameter, std::string_view name) {
+    return su_rank_undetermined(parameter, name,
+                                record.shown_undefined_su_names ? *record.shown_undefined_su_names : record.undefined_su_names);
+}
+
+bool su_undetermined(const Parameter& parameter, std::string_view name, const FitResultRecord& record) {
+    const bool fitted = parameter.fitted.get() || shown_fitted(record, name);
+    return parameter.free.get() && (su_rank_undetermined_in(record, parameter, name) ||
+                                    su_undetermined(parameter.uncertainty.get(), name, {}, fitted));
+}
+
 std::string change_percent(double current, double previous) {
     // A percentage of zero is undefined, not infinite, and a non-finite operand cannot yield a
     // meaningful one either. Both blank rather than rendering a number a reader would trust.
@@ -542,6 +573,11 @@ std::string machine_report(const Project& /*project*/, const FitResultBase& outc
     // boundary-limited convergence from an interior optimum.
     report.unevaluable_trials = outcome.unevaluable_trials;
     report.terminal_unevaluable_trials = outcome.terminal_unevaluable_trials;
+    // The parameters with a zero derivative, the dropped directions and the parameters they leave undetermined, by
+    // engine label like `param.*`.
+    report.zero_jacobian_columns = outcome.engine_zero_jacobian_columns;
+    report.rank_deficiency = outcome.rank_deficiency;
+    report.undetermined_columns = outcome.engine_undetermined_columns;
     report.elapsed_ms = outcome.elapsed_ms;
     for (const IterationRecord& record : outcome.iterations_history) {
         report.history.push_back(to_engine(record));
@@ -550,6 +586,14 @@ std::string machine_report(const Project& /*project*/, const FitResultBase& outc
     // parameter identity on every surface, or the per-parameter rows could never be compared.
     report.values = outcome.engine_values;
     report.uncertainty = outcome.engine_uncertainty;
+    // A parametric series lists every point's own parameters under its point and counts them all, as crysta does.
+    std::vector<crysta::FitResultBase::SeriesPoint> points;
+    points.reserve(outcome.series_points.size());
+    for (const SeriesPointResult& point : outcome.series_points) {
+        points.push_back({point.point, point.engine_values, point.engine_uncertainty, point.engine_undetermined_columns,
+                          point.rank_deficiency, point.engine_zero_jacobian_columns});
+    }
+    crysta::apply_series_points(report, std::move(points), outcome.n_free);
     for (const BankMetric& bank : outcome.banks) {
         report.banks.push_back({bank.name, bank.n_points, bank.rwp, bank.chi_square});
     }
@@ -851,10 +895,10 @@ std::string scan_progress_heading(const std::string& project_name, bool sequenti
         scan_line(kScanHeadings, state.widths, state.visible, scan_budget(columns));
 }
 
-std::string scan_progress_row(int completed, std::optional<int> total_files,
-                              double elapsed_seconds, int measured_completed, int ok_count,
-                              int fail_count, double reduced_chi_square, double chi2_low, double chi2_high,
-                              const std::string& file_name, std::size_t columns, bool final_row) {
+namespace {
+
+// The Progress column: the bar and the percent when the total is known, then the count.
+std::string progress_cell(int completed, std::optional<int> total_files) {
     const bool known = total_files && *total_files > 0;
     std::string progress;
     if (known) {
@@ -871,22 +915,13 @@ std::string scan_progress_row(int completed, std::optional<int> total_files,
     const auto digits = std::to_string(known ? *total_files : std::numeric_limits<int>::max()).size();
     const std::string count = std::to_string(completed) + (known ? "/" + std::to_string(*total_files) : "");
     progress += (progress.empty() ? "" : "  ") + std::string(count.size() < 2 * digits + 1 ? 2 * digits + 1 - count.size() : 0, ' ') + count;
-    const auto range = std::isfinite(chi2_low) && std::isfinite(chi2_high)
-        ? scan_number(chi2_low) + "-" + scan_number(chi2_high) : std::string{};
-    const auto eta = final_row ? std::optional<double>{} : scan_eta(completed, total_files, elapsed_seconds, measured_completed);
-    const std::vector<std::string> values{
-        progress, std::to_string(ok_count), std::to_string(fail_count), scan_duration(elapsed_seconds),
-        eta ? scan_duration(*eta) : "", scan_number(reduced_chi_square), range, scan_display_name(file_name)};
-    auto& state = scan_table_state();
-    const auto budget = scan_budget(columns);
-    if (!state.long_run) state.long_run = elapsed_seconds + eta.value_or(0.0) >= 3600.0;
-    if (!state.terminal) {
-        // One complete line per completion at the fixed widths.
-        scan_fixed_widths(state, total_files, values);
-        return scan_line(values, state.widths, scan_visible(state.widths, budget), budget);
-    }
-    // On a terminal every column fits its current value (never narrower than its heading); a narrower value
-    // shrinks it only after kScanTableShrinkDelay, so alternating lengths do not flicker.
+    return progress;
+}
+
+// On a terminal every column fits its current value (never narrower than its heading); a narrower value
+// shrinks it only after kScanTableShrinkDelay, so alternating lengths do not flicker.
+// Says whether a width changed.
+bool fit_terminal_widths(ScanTableState& state, const std::vector<std::string>& values, double elapsed_seconds) {
     if (state.widths.size() != kScanHeadings.size()) {
         state.widths.clear();
         for (const auto& heading : kScanHeadings) state.widths.push_back(text_width(heading));
@@ -912,15 +947,12 @@ std::string scan_progress_row(int completed, std::optional<int> total_files,
             state.narrow_since[i].reset();
         }
     }
-    const auto visible = scan_visible(state.widths, budget);
-    changed = changed || visible != state.visible;
-    state.visible = visible;
-    state.heading_pending = state.heading_pending || changed;
-    const bool last_row = final_row || (total_files && *total_files > 0 && completed >= *total_files);
-    if (!last_row && state.last_draw && elapsed_seconds - *state.last_draw < kScanTableUpdateInterval) {
-        return {};  // throttled: the next drawn update shows these values' widths
-    }
-    state.last_draw = elapsed_seconds;
+    return changed;
+}
+
+// The text that draws the row over the last one, with the heading when it is to be drawn again.
+std::string drawn_scan_row(ScanTableState& state, const std::vector<std::string>& values,
+                           const std::vector<bool>& visible, std::size_t budget) {
     const std::string row = scan_line(values, state.widths, visible, budget);
     std::string out;
     if (state.heading_pending) {
@@ -934,6 +966,40 @@ std::string scan_progress_row(int completed, std::optional<int> total_files,
     }
     state.row_width = text_width(row);
     return out;
+}
+
+}  // namespace
+
+std::string scan_progress_row(int completed, std::optional<int> total_files,
+                              double elapsed_seconds, int measured_completed, int ok_count,
+                              int fail_count, double reduced_chi_square, double chi2_low, double chi2_high,
+                              const std::string& file_name, std::size_t columns, bool final_row) {
+    const std::string progress = progress_cell(completed, total_files);
+    const auto range = std::isfinite(chi2_low) && std::isfinite(chi2_high)
+        ? scan_number(chi2_low) + "-" + scan_number(chi2_high) : std::string{};
+    const auto eta = final_row ? std::optional<double>{} : scan_eta(completed, total_files, elapsed_seconds, measured_completed);
+    const std::vector<std::string> values{
+        progress, std::to_string(ok_count), std::to_string(fail_count), scan_duration(elapsed_seconds),
+        eta ? scan_duration(*eta) : "", scan_number(reduced_chi_square), range, scan_display_name(file_name)};
+    auto& state = scan_table_state();
+    const auto budget = scan_budget(columns);
+    if (!state.long_run) state.long_run = elapsed_seconds + eta.value_or(0.0) >= 3600.0;
+    if (!state.terminal) {
+        // One complete line per completion at the fixed widths.
+        scan_fixed_widths(state, total_files, values);
+        return scan_line(values, state.widths, scan_visible(state.widths, budget), budget);
+    }
+    bool changed = fit_terminal_widths(state, values, elapsed_seconds);
+    const auto visible = scan_visible(state.widths, budget);
+    changed = changed || visible != state.visible;
+    state.visible = visible;
+    state.heading_pending = state.heading_pending || changed;
+    const bool last_row = final_row || (total_files && *total_files > 0 && completed >= *total_files);
+    if (!last_row && state.last_draw && elapsed_seconds - *state.last_draw < kScanTableUpdateInterval) {
+        return {};  // throttled: the next drawn update shows these values' widths
+    }
+    state.last_draw = elapsed_seconds;
+    return drawn_scan_row(state, values, visible, budget);
 }
 
 std::string scan_progress_rewrite(const std::string& line, std::size_t previous_width,
@@ -1112,7 +1178,9 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     }
     // Pawley intensities are counted with the rest but not listed: they stay in the experiment's extracted rows.
     const std::size_t intensities = outcome.intensity_columns;
-    out << "\n  refined parameters (" << outcome.values.size() + intensities << " free";
+    // A parametric series counts as the solver does: the shared parameters and every point's own.
+    const std::size_t free = outcome.series_points.empty() ? outcome.values.size() + intensities : outcome.n_free;
+    out << "\n  refined parameters (" << free << " free";
     if (intensities > 0) {
         out << ", " << intensities << " of them Pawley intensities, not listed";
     }
@@ -1179,16 +1247,54 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     };
     std::vector<Row> rows;
     bool any_undefined = false;
+    bool any_rank = false;
     // The flagged rows' reasons, as notes under the table: the app shows these s.u. values red (edi ADR-0085).
     std::vector<std::string> flagged;
     int name_width = kNameWidth;
     int path_width = kLabelWidth;
+    // The s.u. column widens to hold "undetermined" when a row reads it.
+    int su_width = 10;
+    // The rows: the result's own parameters, then a series' earlier points' own ones, under their point.
+    // Every row is a fitted parameter, so a missing s.u. is an undetermined one.
+    struct RowInput {
+        std::string shown, path;
+        double value;
+        std::optional<double> start, su;
+        const std::vector<std::string>* undetermined;
+    };
+    const auto su_in = [](const std::map<std::string, double>& map, const std::string& path) {
+        const auto found = map.find(path);
+        return found == map.end() ? std::nullopt : std::optional<double>(found->second);
+    };
+    std::vector<RowInput> inputs;
+    inputs.reserve(outcome.values.size());
     // std::map iterates sorted by identity path, which is the stable display order.
     for (const auto& [path, value] : outcome.values) {
-        const auto start_it = outcome.start.find(path);
-        const double start = start_it == outcome.start.end() ? value : start_it->second;
-        const auto esd_it = outcome.uncertainty.find(path);
-        const double su = esd_it == outcome.uncertainty.end() ? 0.0 : esd_it->second;
+        inputs.push_back({path, path, value, su_in(outcome.start, path), su_in(outcome.uncertainty, path),
+                          &outcome.undetermined_columns});
+    }
+    // An earlier point shows only its undetermined parameters; the rest are in its results row.
+    for (std::size_t k = 0; k + 1 < outcome.series_points.size(); ++k) {
+        const SeriesPointResult& point = outcome.series_points[k];
+        for (const auto& [path, value] : point.values) {
+            if (std::ranges::find(point.undetermined_columns, path) == point.undetermined_columns.end()) continue;
+            inputs.push_back({point.point + ":" + path, path, value, std::nullopt, su_in(point.uncertainty, path),
+                              &point.undetermined_columns});
+        }
+    }
+    for (const RowInput& input : inputs) {
+        if (su_undetermined(input.su, input.path, *input.undetermined, true)) {
+            su_width = std::max(su_width, static_cast<int>(kUndefinedSu.size()) + 2);
+        }
+    }
+    for (const RowInput& input : inputs) {
+        const std::string& path = input.path;
+        const double value = input.value;
+        // A start only where the fit recorded one (a scan's is not, an earlier point's never): else Start and Change
+        // are blank, never the fitted value.
+        const double start = input.start.value_or(std::numeric_limits<double>::quiet_NaN());
+        const std::optional<double> su_held = input.su;
+        const double su = su_held.value_or(std::numeric_limits<double>::quiet_NaN());
         // The dictionary's label and units name the row; the identity path stays its identity.
         const auto uid_it = uids.find(path);
         const std::string uid = uid_it != uids.end() ? uid_it->second : item_of(path);
@@ -1201,21 +1307,22 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         // A value with an s.u. is rounded by it, as a file writes it, and the s.u. by the uncertainty rule, never by
         // the value's own format.
         std::string value_cell = number_of(uid, value, 13, variant);
-        std::string su_cell = number_of(uid, su, 10, variant);
+        std::string su_cell = number_of(uid, su, su_width, variant);
         if (!uid.empty() && std::isfinite(su) && su > 0.0 && std::isfinite(value)) {
             const FileText fitted = fitted_text(uid, value, su, rule);
             const auto [value_text, su_text] = table_value_su(value, fitted.value, fitted.su, false);
             value_cell = padded_left(value_text, 13);
-            su_cell = padded_left(su_text, 10);
+            su_cell = padded_left(su_text, su_width);
         } else if (!in_decimal_range(value)) {
             value_cell = padded_left(table_number(value, {}, false), 13);
         }
-        if (std::isnan(su)) {
-            su_cell = padded_left(std::string(kUndefinedSu), 10);
+        if (su_undetermined(su_held, path, *input.undetermined, true)) {
+            su_cell = padded_left(std::string(kUndefinedSu), su_width);
             any_undefined = true;
+            any_rank = any_rank || su_rank_undetermined(su_held, path, *input.undetermined);
         }
         name_width = std::max(name_width, shown_width(name) + 1);
-        path_width = std::max(path_width, shown_width(path) + 1);
+        path_width = std::max(path_width, shown_width(input.shown) + 1);
         std::string reasons;
         const crysta::DictionaryItem* item = uid.empty() ? nullptr : crysta::find_dictionary_item(uid);
         if (item != nullptr && !item->near_zero && std::isfinite(su) && su > 0.0 && std::fabs(su) > std::fabs(value)) {
@@ -1226,16 +1333,18 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
                 reasons += (reasons.empty() ? "" : "; ") + su_correlated_text(mark->second);
             }
         }
-        if (!reasons.empty()) flagged.push_back(std::string(path).append(": ").append(reasons));
-        std::string line = in_decimal_range(start) ? number_of(uid, start, 13, variant)
-                                                   : padded_left(table_number(start, {}, false), 13);
-        line.append(value_cell).append(su_cell).append(reasons.empty() ? "   " : " ! ").append(format_change(value, start));
-        rows.push_back({name, path, line});
+        if (!reasons.empty()) flagged.push_back(std::string(input.shown).append(": ").append(reasons));
+        std::string line = !input.start              ? padded_left("", 13)
+                           : in_decimal_range(start) ? number_of(uid, start, 13, variant)
+                                                     : padded_left(table_number(start, {}, false), 13);
+        line.append(value_cell).append(su_cell).append(reasons.empty() ? "   " : " ! ");
+        if (input.start) line.append(format_change(value, start));
+        rows.push_back({name, input.shown, line});
     }
     out << "  ";
     append_padded(out, "name", name_width);
     append_padded(out, "parameter", path_width);
-    out << std::setw(13) << "start" << std::setw(13) << "value" << std::setw(10) << "s.u." << "   change\n";
+    out << std::setw(13) << "start" << std::setw(13) << "value" << std::setw(su_width) << "s.u." << "   change\n";
     for (const Row& row : rows) {
         out << "  ";
         append_padded(out, row.name, name_width);
@@ -1249,7 +1358,8 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         out << meaning << '\n';
     }
     if (any_undefined) {
-        out << "  - " << kUndefinedSu << ' ' << kUndefinedSuNote << '\n';
+        out << "  - " << kUndefinedSu << ' ' << kUndefinedSuNote << (any_rank ? "; " : "")
+            << (any_rank ? kRankSuNote : std::string_view()) << '\n';
     }
     if (!flagged.empty()) {
         out << "  - !       a poorly determined or strongly correlated parameter:\n";

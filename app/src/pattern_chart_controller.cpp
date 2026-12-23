@@ -1059,26 +1059,159 @@ void PatternChartController::setHiddenFitsRange(bool on) {
     }
 }
 
+// The measured points as markers with the ends of their bars; a point with no value has none.
+void PatternChartController::addMarks(Fills& out, const edi::PatternSeries& measured) {
+    for (std::size_t i = 0; i < measured.points.size(); ++i) {
+        if (!std::isnan(measured.points[i].y)) {
+            out.marks.append(QPointF(measured.points[i].x, measured.points[i].y));
+            out.marks_low.append(measured.bar_low[i]);
+            out.marks_high.append(measured.bar_high[i]);
+        }
+    }
+}
+
+// A pane's band, its area and its two edges; none without a series.
+void PatternChartController::fillBand(Fills& out, const edi::PatternSeries* series, std::size_t pane, double floor,
+                                      double lift, bool held, bool clear_fills) const {
+    const BandSeries& target = band_series_[pane];
+    // While a value is dragged the residual's area waits for the release; the measured one is drawn as ever.
+    const bool with_area = !held || pane == 0;
+    const Band drawn = series != nullptr ? band_of(*series, floor, lift, with_area) : Band{};
+    if (clear_fills && pane != 0) {
+        out.put(target.upper, {});
+        out.put(target.lower, {});
+    } else if (with_area) {
+        out.put(target.upper, drawn.area.upper);
+        out.put(target.lower, drawn.area.lower);
+    }
+    out.put(target.top, drawn.top);
+    out.put(target.bottom, drawn.bottom);
+}
+
+namespace {
+// One bar per point, `half` wide either side of it, between `zero` and its value: the line that fills it and the
+// outline drawn round it.
+struct Bars {
+    QList<QPointF> fill, outline;
+};
+Bars bars_of(const edi::PatternSeries& series, double half, double zero, bool filled) {
+    Bars out;
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    for (const auto& point : series.points) {
+        if (!std::isfinite(point.x) || !std::isfinite(point.y)) continue;
+        const double low = std::min(point.y, zero), high = std::max(point.y, zero);
+        if (filled) {
+            out.fill.append(QPointF(point.x, low));
+            out.fill.append(QPointF(point.x, high));
+            out.fill.append(QPointF(nan, nan));
+        }
+        for (const QPointF& corner : {QPointF(point.x - half, low), QPointF(point.x - half, high),
+                                      QPointF(point.x + half, high), QPointF(point.x + half, low),
+                                      QPointF(point.x - half, low), QPointF(nan, nan)}) {
+            out.outline.append(corner);
+        }
+    }
+    return out;
+}
+}  // namespace
+
+// Each bar spans its value and the pane's zero (or its bottom, when zero is below it): a fixed width on the axis,
+// so bars widen when zoomed in, or one pixel at any zoom with thin bars. Its fill is a line
+// barWidth wide (the bottom series) and its outline is drawn round it. One area for all the bars was not used:
+// Qt Graphs filled the gaps between them as slivers fanned from the first point.
+// With `parts` the total's parts are bars of their own. Without a series there are no bars.
+void PatternChartController::fillBars(Fills& out, const edi::PatternSeries* series, std::size_t pane, double low_edge,
+                                      double high_edge, bool parts, bool held, bool clear_fills) const {
+    if (pane >= band_series_.size() || (held && pane == 0)) return;
+    const BandSeries& target = band_series_[pane];
+    const double pixel = plot_width_ > 0.0 ? (shown_x_max_ - shown_x_min_) / plot_width_ : 0.0;
+    // 0.006 Å⁻¹ either side in Q, the same width in sinθ/λ = Q / (4π).
+    const double fixed = axis_ == edi::PatternAxis::Q ? 0.006 : 0.006 / (4.0 * std::numbers::pi);
+    const double half = thin_bars_ ? 0.5 * pixel : std::max(fixed, 0.5 * pixel);
+    const double zero = std::clamp(0.0, low_edge, high_edge);
+    if (pixel > 0.0 && half > 0.0) out.bar_width = std::max(1.0, 2.0 * half / pixel);
+    Bars bars_drawn;
+    if (series != nullptr && half > 0.0 && !(parts && thin_bars_)) {
+        bars_drawn = bars_of(*series, half, zero, !parts);
+    }
+    if (clear_fills || !held) {
+        out.put(target.upper, {});
+        out.put(target.lower, {});
+    }
+    out.put(target.top, bars_drawn.outline);
+    out.put(target.bottom, bars_drawn.fill);
+}
+
+namespace {
+// Each part a bar from what it stands on to its top, drawn as a line barWidth wide.
+QList<QPointF> part_bars_of(const edi::PatternSeries& series) {
+    QList<QPointF> segments;
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    for (std::size_t k = 0; k < series.points.size(); ++k) {
+        const double x = series.points[k].x, y = series.points[k].y;
+        const double low = k < series.bar_low.size() && std::isfinite(series.bar_low[k]) ? series.bar_low[k] : 0.0;
+        if (!std::isfinite(x) || !std::isfinite(y) || y == low) continue;
+        segments.append(QPointF(x, low));
+        segments.append(QPointF(x, y));
+        segments.append(QPointF(nan, nan));
+    }
+    return segments;
+}
+}  // namespace
+
+// Each structure curve: its area between the background and the curve, and its outline.
+void PatternChartController::fillStructure(Fills& out, const edi::PatternSeries& series, const StructureSeries& target,
+                                           bool held, bool clear_fills) const {
+    // A background the log scale cannot show (zero or less) is below the axis: the fill reaches the axis there.
+    const double lift = plot_height_ > 0.0 ? 0.05 * (shown_y_max_ - shown_y_min_) / plot_height_ : 0.0;
+    const QList<QPointF> curve = points_of(series);
+    if (out.component_bars) {
+        out.put(target.upper, {});
+        out.put(target.lower, {});
+        out.put(target.outline, part_bars_of(series));
+        return;
+    }
+    if (clear_fills) {
+        out.put(target.upper, {});
+        out.put(target.lower, {});
+    } else if (!held) {
+        const AreaEdges area = area_edges(curve, series.bar_low, shown_y_min_, lift);
+        out.put(target.upper, area.upper);
+        out.put(target.lower, area.lower);
+    }
+    out.put(target.outline, curve);
+}
+
+namespace {
+// The presented series by what they are: one of each curve or none, each structure's curve, and the ids of the Bragg rows.
+struct SeriesByKind {
+    const edi::PatternSeries *measured = nullptr, *calculated = nullptr, *background = nullptr, *residual = nullptr;
+    std::vector<const edi::PatternSeries*> structure_curves;
+    std::vector<std::string> bragg_ids;
+};
+SeriesByKind series_by_kind(const edi::PatternPresentation& shown) {
+    SeriesByKind out;
+    for (const edi::PatternSeries& series : shown.series) {
+        switch (series.kind) {
+            case edi::SeriesKind::Measured: out.measured = &series; break;
+            case edi::SeriesKind::Calculated: out.calculated = &series; break;
+            case edi::SeriesKind::Background: out.background = &series; break;
+            case edi::SeriesKind::Residual: out.residual = &series; break;
+            case edi::SeriesKind::StructureCurve: out.structure_curves.push_back(&series); break;
+            case edi::SeriesKind::BraggTicks: out.bragg_ids.push_back(series.id); break;
+        }
+    }
+    return out;
+}
+}  // namespace
+
 PatternChartController::Fills PatternChartController::fillsOf(const edi::PatternPresentation& shown, bool held,
                                                               bool clear_fills) const {
     // Every series buffer one drawing of `shown` gives, in the order refresh() gives them (a later one for the same
     // series replaces an earlier); an area a drag holds empty is left out. refresh() draws with it, and the
     // demo's trace compares what the series hold with it for the data it expects (traceMatches).
     Fills out;
-    const auto put = [&out](const QPointer<QXYSeries>& series, const QList<QPointF>& points) { out.series.append({series, points}); };
-    const edi::PatternSeries *measured = nullptr, *calculated = nullptr, *background = nullptr, *residual = nullptr;
-    std::vector<const edi::PatternSeries*> structure_curves;
-    std::vector<std::string> bragg_ids;
-    for (const edi::PatternSeries& series : shown.series) {
-        switch (series.kind) {
-            case edi::SeriesKind::Measured: measured = &series; break;
-            case edi::SeriesKind::Calculated: calculated = &series; break;
-            case edi::SeriesKind::Background: background = &series; break;
-            case edi::SeriesKind::Residual: residual = &series; break;
-            case edi::SeriesKind::StructureCurve: structure_curves.push_back(&series); break;
-            case edi::SeriesKind::BraggTicks: bragg_ids.push_back(series.id); break;
-        }
-    }
+    const auto [measured, calculated, background, residual, structure_curves, bragg_ids] = series_by_kind(shown);
     // The measured style (the owner, 2026-10-22): the line, the markers with their bars, or the band, measured ± s.u.
     // with the residual drawn the same way. A report's chart draws all but the band, as the report does.
     const bool band = measured_drawing_ == QLatin1String("band") && !report_;
@@ -1087,132 +1220,42 @@ PatternChartController::Fills PatternChartController::fillsOf(const edi::Pattern
     const bool line = report_ || measured_drawing_ == QLatin1String("line") || measured_drawing_ == QLatin1String("linePoints");
     const bool marks = report_ || measured_drawing_ == QLatin1String("points") ||
                        measured_drawing_ == QLatin1String("linePoints") || measured_drawing_ == QLatin1String("bars");
-    put(measured_series_, measured != nullptr && line ? points_of(*measured) : QList<QPointF>());
+    out.put(measured_series_, measured != nullptr && line ? points_of(*measured) : QList<QPointF>());
     if (measured_layer_) {
         out.marks_set = true;
-        if (measured != nullptr && marks) {
-            for (std::size_t i = 0; i < measured->points.size(); ++i) {
-                if (!std::isnan(measured->points[i].y)) {
-                    out.marks.append(QPointF(measured->points[i].x, measured->points[i].y));
-                    out.marks_low.append(measured->bar_low[i]);
-                    out.marks_high.append(measured->bar_high[i]);
-                }
-            }
-        }
+        if (measured != nullptr && marks) addMarks(out, *measured);
     }
-    put(calculated_series_, calculated != nullptr && !bars ? points_of(*calculated) : QList<QPointF>());
-    put(background_series_, background != nullptr ? points_of(*background) : QList<QPointF>());
-    put(residual_series_, residual != nullptr && !band && !bars ? points_of(*residual) : QList<QPointF>());
-    const auto fill_band = [&](const edi::PatternSeries* series, std::size_t pane, double floor, double lift) {
-        const BandSeries& target = band_series_[pane];
-        // While a value is dragged the residual's area waits for the release; the measured one is drawn as ever.
-        const bool with_area = !held || pane == 0;
-        const Band drawn = band && series != nullptr ? band_of(*series, floor, lift, with_area) : Band{};
-        if (clear_fills && pane != 0) {
-            put(target.upper, {});
-            put(target.lower, {});
-        } else if (with_area) {
-            put(target.upper, drawn.area.upper);
-            put(target.lower, drawn.area.lower);
-        }
-        put(target.top, drawn.top);
-        put(target.bottom, drawn.bottom);
-    };
-    fill_band(measured, 0, shown_y_min_, plot_height_ > 0.0 ? 0.05 * (shown_y_max_ - shown_y_min_) / plot_height_ : 0.0);
-    fill_band(residual, 1, residual_min_, 0.0);
-    // Each bar spans its value and the pane's zero (or its bottom, when zero is below it): a fixed width on the axis,
-    // so bars widen when zoomed in, or one pixel at any zoom with thin bars (the owner, 2026-11-16). Its fill is a line
-    // barWidth wide (the bottom series) and its outline is drawn round it. One area for all the bars was not used:
-    // Qt Graphs filled the gaps between them as slivers fanned from the first point.
+    out.put(calculated_series_, calculated != nullptr && !bars ? points_of(*calculated) : QList<QPointF>());
+    out.put(background_series_, background != nullptr ? points_of(*background) : QList<QPointF>());
+    out.put(residual_series_, residual != nullptr && !band && !bars ? points_of(*residual) : QList<QPointF>());
+    fillBand(out, band ? measured : nullptr, 0, shown_y_min_,
+             plot_height_ > 0.0 ? 0.05 * (shown_y_max_ - shown_y_min_) / plot_height_ : 0.0, held, clear_fills);
+    fillBand(out, band ? residual : nullptr, 1, residual_min_, 0.0, held, clear_fills);
     const bool component_bars = bars && !structure_curves.empty();
     // A single crystal with no magnetic part: the total is its one structure's contribution, so hiding that structure's
     // entry hides the bars' fill as it hides a part's, and the total keeps only its outline (none in thin lines).
     const bool contribution_hidden = bars && structure_curves.empty() && bragg_ids.size() == 1 &&
                                      !bragg_ids.front().ends_with("/magnetic") && hiddenId(bragg_ids.front());
     out.component_bars = component_bars;
-    const auto fill_bars = [&](const edi::PatternSeries* series, std::size_t pane, double low_edge, double high_edge) {
-        if (pane >= band_series_.size() || (held && pane == 0)) return;
-        const BandSeries& target = band_series_[pane];
-        const double nan = std::numeric_limits<double>::quiet_NaN();
-        const double pixel = plot_width_ > 0.0 ? (shown_x_max_ - shown_x_min_) / plot_width_ : 0.0;
-        // 0.006 Å⁻¹ either side in Q, the same width in sinθ/λ = Q / (4π).
-        const double fixed = axis_ == edi::PatternAxis::Q ? 0.006 : 0.006 / (4.0 * std::numbers::pi);
-        const double half = thin_bars_ ? 0.5 * pixel : std::max(fixed, 0.5 * pixel);
-        const double zero = std::clamp(0.0, low_edge, high_edge);
-        if (pixel > 0.0 && half > 0.0) out.bar_width = std::max(1.0, 2.0 * half / pixel);
-        QList<QPointF> fill, outline;
-        // With its parts drawn as bars of their own, the total is its outline alone; in thin lines, the parts alone.
-        const bool parts = pane == 2 && (component_bars || contribution_hidden);
-        if (bars && series != nullptr && half > 0.0 && !(parts && thin_bars_)) {
-            for (const auto& point : series->points) {
-                if (!std::isfinite(point.x) || !std::isfinite(point.y)) continue;
-                const double low = std::min(point.y, zero), high = std::max(point.y, zero);
-                if (!parts) {
-                    fill.append(QPointF(point.x, low));
-                    fill.append(QPointF(point.x, high));
-                    fill.append(QPointF(nan, nan));
-                }
-                for (const QPointF& corner : {QPointF(point.x - half, low), QPointF(point.x - half, high),
-                                              QPointF(point.x + half, high), QPointF(point.x + half, low),
-                                              QPointF(point.x - half, low), QPointF(nan, nan)}) {
-                    outline.append(corner);
-                }
-            }
-        }
-        if (clear_fills || !held) {
-            put(target.upper, {});
-            put(target.lower, {});
-        }
-        put(target.top, outline);
-        put(target.bottom, fill);
-    };
     // Measured values stay points with their error bars (the marks above); the residual is drawn as bars.
     if (bars) {
-        fill_bars(residual, 1, residual_min_, residual_max_);
+        fillBars(out, residual, 1, residual_min_, residual_max_, false, held, clear_fills);
     }
-    fill_bars(calculated, 2, shown_y_min_, shown_y_max_);
-    // Each structure curve: its area between the background and the curve, and its outline.
+    // With its parts drawn as bars of their own, the total is its outline alone; in thin lines, the parts alone.
+    fillBars(out, bars ? calculated : nullptr, 2, shown_y_min_, shown_y_max_, component_bars || contribution_hidden, held,
+             clear_fills);
     for (std::size_t index = 0; index < structure_curves.size(); ++index) {
         const edi::PatternSeries& series = *structure_curves[index];
         if (static_cast<qsizetype>(index) >= structure_series_.size()) {
             out.missing = true;
             continue;  // the chart makes its series and hands them over, which draws again
         }
-        // A background the log scale cannot show (zero or less) is below the axis: the fill reaches the axis there.
-        const double lift = plot_height_ > 0.0 ? 0.05 * (shown_y_max_ - shown_y_min_) / plot_height_ : 0.0;
-        const QList<QPointF> curve = points_of(series);
-        const StructureSeries& target = structure_series_[static_cast<qsizetype>(index)];
-        if (component_bars) {
-            // Each part a bar from what it stands on to its top, drawn as a line barWidth wide.
-            QList<QPointF> segments;
-            const double nan = std::numeric_limits<double>::quiet_NaN();
-            for (std::size_t k = 0; k < series.points.size(); ++k) {
-                const double x = series.points[k].x, y = series.points[k].y;
-                const double low = k < series.bar_low.size() && std::isfinite(series.bar_low[k]) ? series.bar_low[k] : 0.0;
-                if (!std::isfinite(x) || !std::isfinite(y) || y == low) continue;
-                segments.append(QPointF(x, low));
-                segments.append(QPointF(x, y));
-                segments.append(QPointF(nan, nan));
-            }
-            put(target.upper, {});
-            put(target.lower, {});
-            put(target.outline, segments);
-            continue;
-        }
-        if (clear_fills) {
-            put(target.upper, {});
-            put(target.lower, {});
-        } else if (!held) {
-            const AreaEdges area = area_edges(curve, series.bar_low, shown_y_min_, lift);
-            put(target.upper, area.upper);
-            put(target.lower, area.lower);
-        }
-        put(target.outline, curve);
+        fillStructure(out, series, structure_series_[static_cast<qsizetype>(index)], held, clear_fills);
     }
     for (qsizetype index = static_cast<qsizetype>(structure_curves.size()); index < structure_series_.size(); ++index) {
-        put(structure_series_[index].upper, {});
-        put(structure_series_[index].lower, {});
-        put(structure_series_[index].outline, {});
+        out.put(structure_series_[index].upper, {});
+        out.put(structure_series_[index].lower, {});
+        out.put(structure_series_[index].outline, {});
     }
     return out;
 }

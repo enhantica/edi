@@ -20,7 +20,12 @@ import edi
 import pytest
 
 from tests.fixtures.cli_performance.table_assertions import cells, table_rows
-from tests.fixtures.scan_csv import CONDITION_COLUMNS, COSIO_AGREEMENT_COLUMNS, legacy_scan
+from tests.fixtures.scan_csv import (
+    CONDITION_COLUMNS,
+    COSIO_AGREEMENT_COLUMNS,
+    legacy_scan,
+    scan_seed_columns,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 CORPUS_ROOT = Path(
@@ -414,9 +419,12 @@ def test_completed_resume_recovers_recorded_cause_or_legacy_unknown_on_python(
     fieldnames, _reference_rows = _reference_header_and_ascending_rows()
     with (project_dir / 'analysis' / 'results.csv').open(newline='', encoding='utf-8') as stream:
         reader = csv.DictReader(stream)
-        assert reader.fieldnames == [*fieldnames, *CONDITION_COLUMNS, *COSIO_AGREEMENT_COLUMNS], (
-            'The live Python ledger retains diffraction-lib columns before conditions and factors'
-        )
+        assert reader.fieldnames == [
+            *fieldnames,
+            *CONDITION_COLUMNS,
+            *COSIO_AGREEMENT_COLUMNS,
+            *scan_seed_columns(fieldnames),
+        ], 'The Python ledger keeps reference columns before conditions, factors and seeds'
         assert len(fieldnames) == 83, (
             ' edi cause honesty must retain the frozen diffraction-lib 83-column header'
         )
@@ -495,9 +503,12 @@ def test_completed_resume_cli_recovers_recorded_cause_or_legacy_unknown(
     fieldnames, _reference_rows = _reference_header_and_ascending_rows()
     with (project_dir / 'analysis' / 'results.csv').open(newline='', encoding='utf-8') as stream:
         reader = csv.DictReader(stream)
-        assert reader.fieldnames == [*fieldnames, *CONDITION_COLUMNS, *COSIO_AGREEMENT_COLUMNS], (
-            'The live CLI ledger retains diffraction-lib columns before conditions and factors'
-        )
+        assert reader.fieldnames == [
+            *fieldnames,
+            *CONDITION_COLUMNS,
+            *COSIO_AGREEMENT_COLUMNS,
+            *scan_seed_columns(fieldnames),
+        ], 'The CLI ledger keeps reference columns before conditions, factors and seeds'
         assert len(fieldnames) == 83, (
             ' CLI cause honesty must retain the frozen diffraction-lib 83-column header'
         )

@@ -162,6 +162,80 @@ std::string cod_text(const json::Value& row, const char* key) {
     return value.string(key);
 }
 
+// One file of `entry`; refused with the entry's id and the file's path when a member is malformed.
+File index_file(const json::Value& file, const Entry& entry) {
+    File f;
+    f.path = text_member(file, "path");
+    f.format = text_member(file, "format");
+    f.sha256 = text_member(file, "sha256");
+    if (!admitted_name(f.path, true)) throw std::invalid_argument("entry " + entry.id + " has a file path that is not a plain relative name: " + f.path);
+    if (f.format.empty()) throw std::invalid_argument("entry " + entry.id + " has a file without a format: " + f.path);
+    if (!f.sha256.empty() && (f.sha256.size() != 64 || f.sha256.find_first_not_of("0123456789abcdef") != std::string::npos))
+        throw std::invalid_argument("entry " + entry.id + " has a sha256 that is not 64 hex digits: " + f.path);
+    const json::Value& bytes = file.get("bytes");
+    if (!bytes.is_null()) {
+        // A whole number a double holds exactly (below 2^53) and a file can have; anything else is refused
+        // before the conversion, which would otherwise be undefined for an out-of-range value.
+        const double n = bytes.number("bytes");
+        if (!(n >= 0) || n != std::floor(n) || n > 9007199254740992.0)
+            throw std::invalid_argument("entry " + entry.id + " has a size that is not a whole number of bytes: " + f.path);
+        f.bytes = static_cast<long long>(n);
+    }
+    return f;
+}
+
+// The files of `entry`: at least one, and several only when they are the members of one folder.
+void read_files(const json::Value& item, Entry& entry) {
+    for (const json::Value& file : item.at("files").array("files")) {
+        entry.files.push_back(index_file(file, entry));
+    }
+    if (entry.files.empty()) throw std::invalid_argument("entry " + entry.id + " has no files");
+    if (entry.files.size() > 1) {
+        try {
+            entry_members(entry);
+        } catch (const std::invalid_argument& error) {
+            throw std::invalid_argument("entry " + entry.id + ": " + error.what());
+        }
+    }
+}
+
+// The six cell values of `entry`, when the index gives them.
+void read_cell(const json::Value& item, Entry& entry) {
+    const json::Value& cell = item.get("cell");
+    if (!cell.is_null()) {
+        for (const json::Value& number : cell.array("cell")) {
+            const double value = number.number("cell");
+            if (!std::isfinite(value)) throw std::invalid_argument("entry " + entry.id + " has a cell value that is not a number");
+            entry.cell.push_back(value);
+        }
+        if (entry.cell.size() != 6) throw std::invalid_argument("entry " + entry.id + " has a cell without six values");
+    }
+}
+
+// The place of `entry` in the learning order, when the index gives one.
+void read_order(const json::Value& item, Entry& entry) {
+    if (const json::Value& order = item.get("order"); !order.is_null()) {
+        const double n = order.number("order");
+        if (!(n >= 0) || n != std::floor(n) || n > 9007199254740992.0)
+            throw std::invalid_argument("entry " + entry.id + " has an order that is not a whole number");
+        entry.order = static_cast<long long>(n);
+    }
+}
+
+// The formula of `entry` in Hill notation and its elements, from the formula when the index lists none.
+void read_composition(const json::Value& item, Entry& entry) {
+    entry.formula = text_member(item, "formula");
+    if (!entry.formula.empty()) entry.formula = hill_formula(entry.formula);
+    const json::Value& elements = item.get("elements");
+    if (!elements.is_null()) {
+        std::string symbols;
+        for (const json::Value& symbol : elements.array("elements")) symbols += symbol.string("elements") + ' ';
+        entry.elements = formula_elements(symbols);
+    } else if (!entry.formula.empty()) {
+        entry.elements = formula_elements(entry.formula);
+    }
+}
+
 }  // namespace
 
 Index parse_index(const std::string& text) {
@@ -188,16 +262,7 @@ Index parse_index(const std::string& text) {
         seen[entry.id] = true;
         entry.name = text_member(item, "name");
         entry.description = text_member(item, "description");
-        entry.formula = text_member(item, "formula");
-        if (!entry.formula.empty()) entry.formula = hill_formula(entry.formula);
-        const json::Value& elements = item.get("elements");
-        if (!elements.is_null()) {
-            std::string symbols;
-            for (const json::Value& symbol : elements.array("elements")) symbols += symbol.string("elements") + ' ';
-            entry.elements = formula_elements(symbols);
-        } else if (!entry.formula.empty()) {
-            entry.elements = formula_elements(entry.formula);
-        }
+        read_composition(item, entry);
         entry.space_group = text_member(item, "space_group");
         entry.radiation = text_member(item, "radiation");
         entry.technique = text_member(item, "technique");
@@ -210,52 +275,12 @@ Index parse_index(const std::string& text) {
         entry.first_page = text_member(item, "first_page");
         entry.year = text_member(item, "year");
         entry.doi = text_member(item, "doi");
-        if (const json::Value& order = item.get("order"); !order.is_null()) {
-            const double n = order.number("order");
-            if (!(n >= 0) || n != std::floor(n) || n > 9007199254740992.0)
-                throw std::invalid_argument("entry " + entry.id + " has an order that is not a whole number");
-            entry.order = static_cast<long long>(n);
-        }
+        read_order(item, entry);
         const json::Value& structures = item.get("structures");
         if (!structures.is_null())
             for (const json::Value& id : structures.array("structures")) entry.structures.push_back(id.string("structures"));
-        const json::Value& cell = item.get("cell");
-        if (!cell.is_null()) {
-            for (const json::Value& number : cell.array("cell")) {
-                const double value = number.number("cell");
-                if (!std::isfinite(value)) throw std::invalid_argument("entry " + entry.id + " has a cell value that is not a number");
-                entry.cell.push_back(value);
-            }
-            if (entry.cell.size() != 6) throw std::invalid_argument("entry " + entry.id + " has a cell without six values");
-        }
-        for (const json::Value& file : item.at("files").array("files")) {
-            File f;
-            f.path = text_member(file, "path");
-            f.format = text_member(file, "format");
-            f.sha256 = text_member(file, "sha256");
-            if (!admitted_name(f.path, true)) throw std::invalid_argument("entry " + entry.id + " has a file path that is not a plain relative name: " + f.path);
-            if (f.format.empty()) throw std::invalid_argument("entry " + entry.id + " has a file without a format: " + f.path);
-            if (!f.sha256.empty() && (f.sha256.size() != 64 || f.sha256.find_first_not_of("0123456789abcdef") != std::string::npos))
-                throw std::invalid_argument("entry " + entry.id + " has a sha256 that is not 64 hex digits: " + f.path);
-            const json::Value& bytes = file.get("bytes");
-            if (!bytes.is_null()) {
-                // A whole number a double holds exactly (below 2^53) and a file can have; anything else is refused
-                // before the conversion, which would otherwise be undefined for an out-of-range value.
-                const double n = bytes.number("bytes");
-                if (!(n >= 0) || n != std::floor(n) || n > 9007199254740992.0)
-                    throw std::invalid_argument("entry " + entry.id + " has a size that is not a whole number of bytes: " + f.path);
-                f.bytes = static_cast<long long>(n);
-            }
-            entry.files.push_back(std::move(f));
-        }
-        if (entry.files.empty()) throw std::invalid_argument("entry " + entry.id + " has no files");
-        if (entry.files.size() > 1) {
-            try {
-                entry_members(entry);
-            } catch (const std::invalid_argument& error) {
-                throw std::invalid_argument("entry " + entry.id + ": " + error.what());
-            }
-        }
+        read_cell(item, entry);
+        read_files(item, entry);
         index.entries.push_back(std::move(entry));
     }
     return index;

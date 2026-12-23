@@ -660,7 +660,7 @@ private slots:
     }
 
     // Removing an atom an alias names leaves relations that cannot hold: the edit says so in one popup (a refusal
-    // carrying no file), and the moment table, read from a binding, shows undefined s.u. instead of ending the app.
+    // carrying no file), and the moment table, read from a binding, shows undetermined s.u. instead of ending the app.
     void brokenRelationsArePoppedUpNotFatal() {
         Session session(nullptr);
         QVERIFY(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/magnetic_stall/frame"))));
@@ -8403,6 +8403,46 @@ private slots:
         for (const QString& name : readable) QVERIFY2(!details.contains(name), qPrintable(details));
     }
 
+    // A link to a folder reads it again: every file of an index's entry, but of a plain listing only those of the loaded
+    // type. Files left out that it would read make the loaded ones a part.
+    void filesLeftOutOfAFolderMakeTheRestAPart_data() {
+        QTest::addColumn<bool>("indexed");
+        QTest::addColumn<QString>("unread");
+        QTest::addColumn<bool>("part");
+        QTest::newRow("listing, same type") << false << QStringLiteral("c.xye") << true;
+        QTest::newRow("listing, another type") << false << QStringLiteral("c.raw") << false;
+        QTest::newRow("index, another type") << true << QStringLiteral("c.raw") << true;
+    }
+    void filesLeftOutOfAFolderMakeTheRestAPart() {
+        QFETCH(const bool, indexed);
+        QFETCH(const QString, unread);
+        QFETCH(const bool, part);
+        const bool raw = unread.endsWith(QStringLiteral(".raw"));  // another program's binary file, else an empty one
+        const QMap<QString, QByteArray> files{{QStringLiteral("a.xye"), "20 10 1\n30 12 1\n40 11 1\n"},
+                                              {QStringLiteral("b.xye"), "20 10 1\n30 13 1\n40 11 1\n"},
+                                              {unread, raw ? QByteArray("RAW_1.06STADI\0\1\2", 16) : QByteArray()}};
+        FolderServer host;
+        const QString root = QStringLiteral("/runs/");
+        for (auto it = files.cbegin(); it != files.cend(); ++it) host.files.insert(root + it.key(), it.value());
+        if (indexed) host.files.insert(root + QStringLiteral("index.json"), folderIndex(files));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project && project->createExperiment());
+        OnlineSearch* search = session.onlineSearch();
+        QSignalSpy several(search, &OnlineSearch::filesReady);
+        search->setKind(QStringLiteral("data"));
+        search->loadAddress(host.url(root), project, project->experimentModels().constFirst());
+        QTRY_VERIFY_WITH_TIMEOUT(!search->busy(), 15000);
+        QCOMPARE(several.size(), 1);
+        const auto taken = several.constFirst().at(0).value<QList<QUrl>>();
+        const auto origins = several.constFirst().at(3).value<QList<CollectionOrigin>>();
+        QCOMPARE(taken.size(), 2);
+        QCOMPARE(origins.size(), 2);
+        QCOMPARE(taken.at(0).fileName(), QStringLiteral("a.xye"));
+        QCOMPARE(taken.at(1).fileName(), QStringLiteral("b.xye"));
+        for (const CollectionOrigin& origin : origins) QCOMPARE(origin.partial, part);
+    }
+
     // A file loaded as one more experiment starts Analysis in Single, and the load's one Undo brings Joint back.
     void aFileAsANewExperimentStartsInSingle() {
         QTemporaryDir root;
@@ -8471,6 +8511,88 @@ private slots:
             QCOMPARE(QFileInfo(path).size(), written);
             QCOMPARE(QFileInfo::exists(path), pieces > 0);
         }
+    }
+
+    // A local file is copied whole within its limit. Otherwise the reply names what failed, and only a file that is not
+    // there counts as an outage.
+    void aLocalDownloadSaysWhyItFailed() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath(QStringLiteral("five.xye"));
+        QVERIFY(write(source, "12345"));
+        const QString path = root.filePath(QStringLiteral("copy.xye"));
+        const auto download = [](const QString& from, const QString& to, std::uint64_t limit) {
+            return edi_app::download_to_file(from.toStdString(), to.toStdString(), limit);
+        };
+        for (const QString& address : {source, QUrl::fromLocalFile(source).toString()}) {
+            const auto whole = download(address, path, 5);
+            QVERIFY2(whole.ok, whole.error.c_str());
+            QCOMPARE(whole.bytes, std::uint64_t{5});
+            QCOMPARE(bytes(path), QByteArray("12345"));
+            const auto longer = download(address, path, 4);
+            QVERIFY(!longer.ok && !longer.outage);
+            QCOMPARE(QString::fromStdString(longer.error), address + QStringLiteral(" is longer than the 4 bytes its link records"));
+            QCOMPARE(bytes(path), QByteArray());
+        }
+        const QString missing = root.filePath(QStringLiteral("missing.xye"));
+        for (const auto& [from, outage] : {std::pair{missing, true}, std::pair{root.path(), false}}) {
+            const auto unread = download(from, path, 5);
+            QVERIFY(!unread.ok);
+            QCOMPARE(unread.outage, outage);
+            QVERIFY2(QString::fromStdString(unread.error).startsWith(from + QStringLiteral(": ")), unread.error.c_str());
+        }
+        const QString nowhere = root.filePath(QStringLiteral("missing/copy.xye"));
+        const auto unwritten = download(source, nowhere, 5);
+        QVERIFY(!unwritten.ok && !unwritten.outage);
+        QCOMPARE(QString::fromStdString(unwritten.error), nowhere + QStringLiteral(" could not be written"));
+    }
+
+    // The same from a web host: a 404 is its reply and a 503 an outage, however long the page sent with them, and so is
+    // a host that does not reply.
+    void aWebDownloadSaysWhyItFailed() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString path = root.filePath(QStringLiteral("copy.xye"));
+        FolderServer server;
+        server.files.insert(QStringLiteral("/five.xye"), "12345");
+        // /404/100 is refused with status 404 and a page of 100 bytes.
+        server.hold = [](const QString& asked, QTcpSocket* socket, const QByteArray&, const QByteArray&) {
+            const QStringList parts = asked.split(u'/');
+            if (parts.size() != 3) return false;
+            const QByteArray page(parts.at(2).toInt(), '.');
+            socket->write("HTTP/1.1 " + parts.at(1).toLatin1() + " Refused\r\nContent-Length: " + QByteArray::number(page.size()) +
+                          "\r\nConnection: close\r\n\r\n" + page);
+            socket->disconnectFromHost();
+            return true;
+        };
+        const auto download = [&path](const QString& from, std::uint64_t limit) {
+            return edi_app::download_to_file(from.toStdString(), path.toStdString(), limit);
+        };
+        const QString address = server.url(QStringLiteral("/five.xye"));
+        const auto whole = download(address, 5);
+        QVERIFY2(whole.ok, whole.error.c_str());
+        QCOMPARE(whole.bytes, std::uint64_t{5});
+        QCOMPARE(bytes(path), QByteArray("12345"));
+        const auto longer = download(address, 4);
+        QVERIFY(!longer.ok && !longer.outage);
+        QCOMPARE(QString::fromStdString(longer.error), address + QStringLiteral(" is longer than the 4 bytes its link records"));
+        for (const int status : {404, 503}) {
+            for (const int length : {0, 100, 100'000}) {  // the last is past the part of a page that is read
+                const QString refused = server.url(QStringLiteral("/%1/%2").arg(status).arg(length));
+                const auto reply = download(refused, 5);
+                QVERIFY(!reply.ok);
+                QCOMPARE(QString::fromStdString(reply.error), refused + QStringLiteral(" answered %1").arg(status));
+                QCOMPARE(reply.outage, status == 503);
+                QCOMPARE(bytes(path), QByteArray());
+            }
+        }
+        QTcpServer closed;
+        QVERIFY(closed.listen(QHostAddress::LocalHost));
+        const QString silent = QStringLiteral("http://127.0.0.1:%1/five.xye").arg(closed.serverPort());
+        closed.close();
+        const auto unreached = download(silent, 5);
+        QVERIFY(!unreached.ok && unreached.outage);
+        QVERIFY2(QString::fromStdString(unreached.error).startsWith(silent + QStringLiteral(": ")), unreached.error.c_str());
     }
 
     void addressResolutionPreservesItsOwner_data() {
@@ -9623,6 +9745,36 @@ private slots:
             QCOMPARE(project->project().structures.size(), std::size_t{1});
             QCOMPARE(project->project().experiments.size(), std::size_t{1});
         }
+    }
+
+    // A structure the index lists and the site no longer has refuses the experiment that needs it, naming both; the
+    // experiment's own file comes last, so it is never asked for.
+    void aStructureThatIsGoneRefusesItsExperiment() {
+        const auto entry = [](const char* id, const char* kind) {
+            const QJsonObject file{{QStringLiteral("path"), QString::fromLatin1(id) + QStringLiteral(".cif")}, {QStringLiteral("format"), QStringLiteral("cif")}};
+            return QJsonObject{{QStringLiteral("id"), QLatin1String(id)}, {QStringLiteral("kind"), QLatin1String(kind)}, {QStringLiteral("files"), QJsonArray{file}}};
+        };
+        QJsonObject experiment = entry("mixture", "experiment");
+        experiment.insert(QStringLiteral("structures"), QJsonArray{QStringLiteral("first"), QStringLiteral("second")});
+        const QJsonArray entries{experiment, entry("second", "structure"), entry("first", "structure")};
+        FolderServer host;
+        host.files = {{QStringLiteral("/c/index.json"), QJsonDocument(QJsonObject{{QStringLiteral("schema"), QStringLiteral("edi-data-index/1")}, {QStringLiteral("entries"), entries}}).toJson()},
+                      {QStringLiteral("/c/mixture.cif"), "data_mixture\n"},
+                      {QStringLiteral("/c/first.cif"), "data_first\n"}};
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        OnlineSearch* search = session.onlineSearch();
+        QSignalSpy ready(search, &OnlineSearch::fileReady);
+        search->setKind(QStringLiteral("experiment"));
+        search->loadAddress(host.url(QStringLiteral("/c/")), project, nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!search->busy(), 15000);
+        QCOMPARE(ready.size(), 0);
+        QVERIFY2(search->message().contains(QStringLiteral("No file or folder was found")), qPrintable(search->message()));
+        QVERIFY2(search->detail().startsWith(QStringLiteral("mixture needs the structure second, which could not be loaded: ")), qPrintable(search->detail()));
+        QVERIFY(host.requests.contains(QStringLiteral("/c/first.cif")));
+        QVERIFY(host.requests.contains(QStringLiteral("/c/second.cif")));
+        QVERIFY(!host.requests.contains(QStringLiteral("/c/mixture.cif")));
     }
 
     // Two files of a linked series that differ only in the capitals of the extension could both be one point's: the series

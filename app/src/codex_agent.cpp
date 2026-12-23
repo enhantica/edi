@@ -412,6 +412,76 @@ bool CodexAgent::start(const QString& executable, const QString& workspace) {
 bool CodexAgent::start(const QString& executable, const QString& workspace, const QProcessEnvironment& environment) {
     return startWith(executable, workspace, &environment);
 }
+void CodexAgent::resetRun() {
+    settleOperation();
+    failure_kind_ = FailureKind::Other;
+    failed_ = false; eof_pending_=false; exit_code_=-1; exit_detail_.clear(); incoming_.clear(); deferred_required_.clear(); optional_queued_bytes_ = 0; preempting_optional_usage_ = false; deferred_deadline_ = -1;
+    pending_.clear(); optional_usage_ids_.clear(); server_requests_.clear();
+    pending_sizes_.clear(); pending_deadlines_.clear(); server_sizes_.clear();
+    pending_bytes_ = 0; wire_bytes_ = 0; event_count_ = 0;
+}
+void CodexAgent::watchChannels(QProcess* process, quint64 scope) {
+    const QPointer<QProcess> prepared(process);
+    connect(process, &QProcess::started, this, [this, original = prepared, scope] {
+        const QPointer<CodexAgent> alive(this);
+        const auto stillCurrent = [&] { return alive && original && process_ == original.data() && generation_ == scope; };
+        try { if (stillCurrent() && !failed_) emit started(); }
+        catch (...) { if (stillCurrent()) fail("The official agent handshake could not be prepared."); }
+    });
+    connect(process, &QProcess::bytesWritten, this, [this, original = prepared, scope](qint64 count) {
+        if (!original || process_ != original.data() || generation_ != scope || failed_ || count <= 0) return;
+        // Optional writes are admitted only at an empty physical queue, so
+        // these bytes are its FIFO head even after required writes arrive.
+        optional_queued_bytes_ -= qMin(optional_queued_bytes_, static_cast<quint64>(count));
+        const QPointer<CodexAgent> alive(this);
+        flushRequired(); // Can synchronously retire this exact process scope.
+        if(alive && process_==original.data() && generation_==scope)settleAnswers();
+        if(!alive || !original || process_!=original.data() || generation_!=scope || failed_ ||
+            original->state()!=QProcess::Running || optionalUsageBackpressured())return;
+        try {emit optionalUsageReady();}catch(...){} // Optional terminal hint, never a required-write failure.
+    });
+    connect(process, &QProcess::readyReadStandardOutput, this, [this, original = prepared, scope] { if (original) read(original.data(), scope); });
+    connect(process, &QProcess::readyReadStandardError, this, [this, original = prepared, scope] {
+        const QPointer<CodexAgent> alive(this);
+        const auto stillCurrent = [&] { return alive && original && process_ == original.data() && generation_ == scope; };
+        if (!stillCurrent()) return;
+        if(active_frames_==std::numeric_limits<quint64>::max())return;
+        ++active_frames_;
+        const auto frame=qScopeGuard([alive]{if(alive){--alive->active_frames_;alive->maybeOwnersReleased();}});
+        try {
+            original->setReadChannel(QProcess::StandardError);
+            while (stillCurrent() && !failed_ && original->bytesAvailable() > 0) {
+                const auto count=static_cast<quint64>(Limits::http_chunk_bytes);
+
+                const auto discarded = original->read(count);
+                if (!stillCurrent() || failed_) return;
+                if (discarded.isEmpty()) break;
+                wire_bytes_ += static_cast<quint64>(discarded.size());
+            }
+            if (stillCurrent()) original->setReadChannel(QProcess::StandardOutput);
+        } catch (...) { if (stillCurrent()) fail("The official agent diagnostic channel could not be drained."); }
+        // Never put raw runtime stderr (which may contain user data) in a
+        // provider failure card or credential log.
+    });
+}
+void CodexAgent::watchEnd(QProcess* process, quint64 scope) {
+    const QPointer<QProcess> prepared(process);
+    connect(process, &QProcess::errorOccurred, this, [this, original = prepared, scope](QProcess::ProcessError error) {
+        if (!original || process_ != original.data() || generation_ != scope || failed_) return;
+        // A write fails when the guard has already exited; its exit code, read at finished, says why. The
+        // operation deadline still ends a write that fails while the guard runs.
+        if (error == QProcess::WriteError) return;
+        // Name what went wrong: the guard could not start, crashed, or stopped reading before the runtime's answer.
+        const auto kind = assistant_process_error_kind(error);
+        try { exit_detail_ = QString::fromLatin1(kind) + QStringLiteral(": ") + original->errorString(); } catch (...) {}
+        fail("The official agent process could not continue (%1).");
+    });
+    connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
+            [this, original = prepared, scope](int code, QProcess::ExitStatus status) {
+        if (original && process_ == original.data() && generation_ == scope) exit_code_ = status == QProcess::NormalExit ? code : -1;
+        if (original) read(original.data(), scope, true);
+    });
+}
 bool CodexAgent::startWith(const QString& executable, const QString& workspace, const QProcessEnvironment* environment) {
     if ((release_owner_ && process_owner_alive_) || process_ || retired_process_ || active_frames_ || reading_ || executable.isEmpty() || !QFileInfo(workspace).isAbsolute() || !QFileInfo(workspace).isDir())
         return false;
@@ -422,12 +492,7 @@ bool CodexAgent::startWith(const QString& executable, const QString& workspace, 
     try {
         if (generation_ == std::numeric_limits<quint64>::max()) return false;
         scope = ++generation_;
-        settleOperation();
-        failure_kind_ = FailureKind::Other;
-        failed_ = false; eof_pending_=false; exit_code_=-1; exit_detail_.clear(); incoming_.clear(); deferred_required_.clear(); optional_queued_bytes_ = 0; preempting_optional_usage_ = false; deferred_deadline_ = -1;
-        pending_.clear(); optional_usage_ids_.clear(); server_requests_.clear();
-        pending_sizes_.clear(); pending_deadlines_.clear(); server_sizes_.clear();
-        pending_bytes_ = 0; wire_bytes_ = 0; event_count_ = 0;
+        resetRun();
         auto* process = release_owner_?static_cast<QProcess*>(new Process(this,scope,release_owner_)):new QProcess(this);
         prepared = process; process_ = process;
         // Birth/barrier publish with the original process_, before any original
@@ -455,62 +520,8 @@ bool CodexAgent::startWith(const QString& executable, const QString& workspace, 
         // The runtime owns its profile and managed login. Never assign HOME/home,
         // open config/auth files, or copy provider tokens; CODEX_HOME is set only
         // through the given environment, for an added account's empty home (ADR-0108 §8).
-        connect(process, &QProcess::started, this, [this, original = prepared, scope] {
-            const QPointer<CodexAgent> alive(this);
-            const auto stillCurrent = [&] { return alive && original && process_ == original.data() && generation_ == scope; };
-            try { if (stillCurrent() && !failed_) emit started(); }
-            catch (...) { if (stillCurrent()) fail("The official agent handshake could not be prepared."); }
-        });
-        connect(process, &QProcess::bytesWritten, this, [this, original = prepared, scope](qint64 count) {
-            if (!original || process_ != original.data() || generation_ != scope || failed_ || count <= 0) return;
-            // Optional writes are admitted only at an empty physical queue, so
-            // these bytes are its FIFO head even after required writes arrive.
-            optional_queued_bytes_ -= qMin(optional_queued_bytes_, static_cast<quint64>(count));
-            const QPointer<CodexAgent> alive(this);
-            flushRequired(); // Can synchronously retire this exact process scope.
-            if(alive && process_==original.data() && generation_==scope)settleAnswers();
-            if(!alive || !original || process_!=original.data() || generation_!=scope || failed_ ||
-                original->state()!=QProcess::Running || optionalUsageBackpressured())return;
-            try {emit optionalUsageReady();}catch(...){} // Optional terminal hint, never a required-write failure.
-        });
-        connect(process, &QProcess::readyReadStandardOutput, this, [this, original = prepared, scope] { if (original) read(original.data(), scope); });
-        connect(process, &QProcess::readyReadStandardError, this, [this, original = prepared, scope] {
-            const QPointer<CodexAgent> alive(this);
-            const auto stillCurrent = [&] { return alive && original && process_ == original.data() && generation_ == scope; };
-            if (!stillCurrent()) return;
-            if(active_frames_==std::numeric_limits<quint64>::max())return;
-            ++active_frames_;
-            const auto frame=qScopeGuard([alive]{if(alive){--alive->active_frames_;alive->maybeOwnersReleased();}});
-            try {
-                original->setReadChannel(QProcess::StandardError);
-                while (stillCurrent() && !failed_ && original->bytesAvailable() > 0) {
-                    const auto count=static_cast<quint64>(Limits::http_chunk_bytes);
-
-                    const auto discarded = original->read(count);
-                    if (!stillCurrent() || failed_) return;
-                    if (discarded.isEmpty()) break;
-                    wire_bytes_ += static_cast<quint64>(discarded.size());
-                }
-                if (stillCurrent()) original->setReadChannel(QProcess::StandardOutput);
-            } catch (...) { if (stillCurrent()) fail("The official agent diagnostic channel could not be drained."); }
-            // Never put raw runtime stderr (which may contain user data) in a
-            // provider failure card or credential log.
-        });
-        connect(process, &QProcess::errorOccurred, this, [this, original = prepared, scope](QProcess::ProcessError error) {
-            if (!original || process_ != original.data() || generation_ != scope || failed_) return;
-            // A write fails when the guard has already exited; its exit code, read at finished, says why. The
-            // operation deadline still ends a write that fails while the guard runs.
-            if (error == QProcess::WriteError) return;
-            // Name what went wrong: the guard could not start, crashed, or stopped reading before the runtime's answer.
-            const auto kind = assistant_process_error_kind(error);
-            try { exit_detail_ = QString::fromLatin1(kind) + QStringLiteral(": ") + original->errorString(); } catch (...) {}
-            fail("The official agent process could not continue (%1).");
-        });
-        connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
-                [this, original = prepared, scope](int code, QProcess::ExitStatus status) {
-            if (original && process_ == original.data() && generation_ == scope) exit_code_ = status == QProcess::NormalExit ? code : -1;
-            if (original) read(original.data(), scope, true);
-        });
+        watchChannels(process, scope);
+        watchEnd(process, scope);
         beginOperation(Limits::http_json_ms, 0);
         if (!current() || !prepared || failed_) return false;
         prepared->start();
@@ -521,6 +532,20 @@ bool CodexAgent::startWith(const QString& executable, const QString& workspace, 
     }
 }
 
+bool CodexAgent::encodeLine(const QJsonObject& envelope, quint64 encoded, bool nonfatalPreflight, QByteArray& line) {
+    line=QJsonDocument(envelope).toJson(QJsonDocument::Compact);
+    if(static_cast<quint64>(line.size())!=encoded) {
+        if(!nonfatalPreflight){fail("The official agent request could not be encoded consistently.");}return false;
+    }
+    line.append('\n');
+    return true;
+}
+bool CodexAgent::holdLine(QByteArray& heldWire, const QProcess* process, quint64 epoch) {
+    const QPointer<CodexAgent> receiver(this);
+    deferred_required_.swap(heldWire);
+    if(deferred_deadline_<0)deferred_deadline_=clock_.elapsed()+static_cast<qint64>(Limits::http_json_ms);
+    flushRequired();return receiver && process_==process && generation_==epoch && !failed_;
+}
 bool CodexAgent::write(const QJsonObject& envelope, const std::function<bool()>& prepare, bool nonfatalPreflight, bool optionalUsage,
                        void* preparation, bool (*handoff)(void*) noexcept) {
     const QPointer<CodexAgent> receiver(this);
@@ -541,11 +566,8 @@ bool CodexAgent::write(const QJsonObject& envelope, const std::function<bool()>&
     if(!receiver || process_!=process || generation_!=epoch || failed_ || !process_)return false;
     const auto queued=static_cast<quint64>(process_->bytesToWrite());
     const bool deferred=!deferred_required_.isEmpty() || queued!=0;
-    auto line=QJsonDocument(envelope).toJson(QJsonDocument::Compact);
-    if(static_cast<quint64>(line.size())!=encoded) {
-        if(!nonfatalPreflight){fail("The official agent request could not be encoded consistently.");}return false;
-    }
-    line.append('\n');
+    QByteArray line;
+    if(!encodeLine(envelope,encoded,nonfatalPreflight,line))return false;
     auto heldWire=deferred_required_;
     if(deferred)heldWire.append(line);
     const auto priorHeld=deferred_required_.size();
@@ -553,11 +575,7 @@ bool CodexAgent::write(const QJsonObject& envelope, const std::function<bool()>&
     if(!receiver || failed_ || process_!=process || generation_!=epoch || priorHeld!=deferred_required_.size())return false;
     if(handoff && !handoff(preparation))return false;
     if(!receiver || failed_ || process_!=process || generation_!=epoch || priorHeld!=deferred_required_.size())return false;
-    if(deferred) {
-        deferred_required_.swap(heldWire);
-        if(deferred_deadline_<0)deferred_deadline_=clock_.elapsed()+static_cast<qint64>(Limits::http_json_ms);
-        flushRequired();return receiver && process_==process && generation_==epoch && !failed_;
-    }
+    if(deferred)return holdLine(heldWire,process,epoch);
     if(optionalUsage)optional_queued_bytes_=lineSize;
     if(process->write(line)!=line.size()) {
         if(receiver && process_==process && generation_==epoch){fail("The official agent request could not be delivered.");}return false;
@@ -669,6 +687,55 @@ void CodexAgent::resumeDeferredRequests(quint64 originalGeneration) {
         if(found!=server_requests_.end() && found->order==entry.first && found->deferred)return;
     }
 }
+void CodexAgent::receiveLines(QProcess* process, quint64 scope) {
+    const QPointer<CodexAgent> receiver(this);
+    const QPointer<QProcess> original(process);
+    const auto current = [&] { return receiver && original && process_ == original.data() && generation_ == scope; };
+    qsizetype newline;
+    while(current() && !failed_ && (newline=incoming_.indexOf('\n'))>=0) {
+        const auto record=incoming_.left(newline);
+        incoming_.remove(0,newline+1);
+        const bool blank=std::all_of(record.cbegin(),record.cend(),[](char c){return c==' ' || c=='\t' || c=='\r' || c=='\n' || c=='\v' || c=='\f';});
+        if (!blank) {
+            ++event_count_; // Observation only; valid work has no event quota.
+            receive(record);
+            if (!current()) return;
+        }
+    }
+}
+void CodexAgent::readRecords(QProcess* process, quint64 scope) {
+    const QPointer<CodexAgent> receiver(this);
+    const QPointer<QProcess> original(process);
+    const auto current = [&] { return receiver && original && process_ == original.data() && generation_ == scope; };
+    if (!current() || failed_) return;
+    try {
+        process->setReadChannel(QProcess::StandardOutput);
+        while (current() && !failed_ && original->bytesAvailable() > 0) {
+            checkDeadline(); if (!current() || failed_) return;
+            const auto requested=static_cast<quint64>(Limits::http_chunk_bytes);
+            const auto bytes=process->read(static_cast<qint64>(requested));
+            if(!current() || failed_)return;
+            if(bytes.isEmpty())return;
+            if(static_cast<quint64>(bytes.size())>requested)throw std::logic_error("Agent read exceeded requested bytes");
+            wire_bytes_+=static_cast<quint64>(bytes.size());
+            incoming_.append(bytes);
+            receiveLines(process, scope);
+        }
+    } catch (...) { if (current()) fail("The official agent response could not be retained."); }
+}
+void CodexAgent::failAtEnd() {
+    // How the guard reports the runtime's end: assistant_guard_end.
+    const auto end = assistant_guard_end(exit_code_);
+    if (end.kind == AssistantGuardExit::NotStarted) fail("The official agent could not be started by the system.");
+    else if (end.kind == AssistantGuardExit::Signal) {
+        exit_detail_ = QString::number(end.number);
+        fail("The official agent was stopped by the system (signal %1).");
+    } else if (end.kind == AssistantGuardExit::Refused) fail("The assistant lifetime guard refused to start the official agent.");
+    else if (end.kind == AssistantGuardExit::ExitCode) {
+        exit_detail_ = QString::number(end.number);
+        fail("The official agent process ended with exit code %1. Unfinished work was interrupted.");
+    } else fail("The official agent process ended. Unfinished work was interrupted.");
+}
 void CodexAgent::read(QProcess* process, quint64 scope, bool finished) {
     if (!process || process_ != process || generation_ != scope) return;
     // A nested finished notification records only this original process's EOF.
@@ -681,98 +748,36 @@ void CodexAgent::read(QProcess* process, quint64 scope, bool finished) {
     ++active_frames_;reading_=true;
     const auto frame=qScopeGuard([receiver]{if(receiver){receiver->reading_=false;--receiver->active_frames_;receiver->maybeOwnersReleased();}});
     const auto current = [&] { return receiver && original && process_ == original.data() && generation_ == scope; };
-    const auto drain=[&] {
-        if (!current() || failed_) return;
-        try {
-            process->setReadChannel(QProcess::StandardOutput);
-            while (current() && !failed_ && original->bytesAvailable() > 0) {
-                checkDeadline(); if (!current() || failed_) return;
-                const auto requested=static_cast<quint64>(Limits::http_chunk_bytes);
-                const auto bytes=process->read(static_cast<qint64>(requested));
-                if(!current() || failed_)return;
-                if(bytes.isEmpty())return;
-                if(static_cast<quint64>(bytes.size())>requested)throw std::logic_error("Agent read exceeded requested bytes");
-                wire_bytes_+=static_cast<quint64>(bytes.size());
-                incoming_.append(bytes);
-                qsizetype newline;
-                while(current() && !failed_ && (newline=incoming_.indexOf('\n'))>=0) {
-                    const auto record=incoming_.left(newline);
-                    incoming_.remove(0,newline+1);
-                    const bool blank=std::all_of(record.cbegin(),record.cend(),[](char c){return c==' ' || c=='\t' || c=='\r' || c=='\n' || c=='\v' || c=='\f';});
-                    if (!blank) {
-                        ++event_count_; // Observation only; valid work has no event quota.
-                        receive(record);
-                        if (!current()) return;
-                    }
-                }
-            }
-        } catch (...) { if (current()) fail("The official agent response could not be retained."); }
-    };
-    drain(); // All local record/parse/assembly owners settle before EOF effects.
+    readRecords(process, scope); // All local record/parse/assembly owners settle before EOF effects.
     if (!current() || !eof_pending_) return;
     eof_pending_=false;
-    if (!failed_) {
-        // How the guard reports the runtime's end: assistant_guard_end.
-        const auto end = assistant_guard_end(exit_code_);
-        if (end.kind == AssistantGuardExit::NotStarted) fail("The official agent could not be started by the system.");
-        else if (end.kind == AssistantGuardExit::Signal) {
-            exit_detail_ = QString::number(end.number);
-            fail("The official agent was stopped by the system (signal %1).");
-        } else if (end.kind == AssistantGuardExit::Refused) fail("The assistant lifetime guard refused to start the official agent.");
-        else if (end.kind == AssistantGuardExit::ExitCode) {
-            exit_detail_ = QString::number(end.number);
-            fail("The official agent process ended with exit code %1. Unfinished work was interrupted.");
-        } else fail("The official agent process ended. Unfinished work was interrupted.");
-    }
+    if (!failed_) failAtEnd();
     if (!current()) return;
     retired_process_=original;
     process_=nullptr;
     original->deleteLater();
 }
-void CodexAgent::receive(const QByteArray& record) {
-    const QPointer<CodexAgent> receiver(this);
-    const QPointer<QProcess> original(process_);
-    const auto scope = generation_;
-    const auto current = [&] { return receiver && original && process_ == original.data() && generation_ == scope; };
-    if (!current() || failed_) return;
-    quint64 depth = 0; bool quoted = false, escaped = false;
-    for (const char c : record) {
-        if (quoted) {
-            if (escaped) escaped = false;
-            else if (c == '\\') escaped = true;
-            else if (c == '"') quoted = false;
-        } else if (c == '"') quoted = true;
-        else if (c == '{' || c == '[') {
-            if (++depth > Limits::json_depth) { fail("The official agent response has unsupported JSON nesting."); return; }
-        } else if ((c == '}' || c == ']') && depth) --depth;
+void CodexAgent::receiveMethod(const QJsonObject& envelope) {
+    if (!envelope.value(QStringLiteral("method")).isString() || (envelope.contains(QStringLiteral("params")) && !envelope.value(QStringLiteral("params")).isObject())) {
+        fail("The official agent event has an invalid shape."); return;
     }
-    QJsonParseError error;
-    const auto document = QJsonDocument::fromJson(record, &error);
-    if (error.error != QJsonParseError::NoError || !document.isObject()) {
-        fail("The official agent response is not a valid protocol object."); return;
-    }
-    const auto envelope = document.object();
-    if (envelope.contains(QStringLiteral("method"))) {
-        if (!envelope.value(QStringLiteral("method")).isString() || (envelope.contains(QStringLiteral("params")) && !envelope.value(QStringLiteral("params")).isObject())) {
-            fail("The official agent event has an invalid shape."); return;
+    const auto method = envelope.value(QStringLiteral("method")).toString();
+    const auto params = envelope.value(QStringLiteral("params")).toObject();
+    if (envelope.contains(QStringLiteral("id"))) {
+        const auto id = envelope.value(QStringLiteral("id")); const auto key = idKey(id);
+        if (key.isEmpty() || server_requests_.contains(key)) {
+            fail("The official agent request identity is invalid or duplicated."); return;
         }
-        const auto method = envelope.value(QStringLiteral("method")).toString();
-        const auto params = envelope.value(QStringLiteral("params")).toObject();
-        if (envelope.contains(QStringLiteral("id"))) {
-            const auto id = envelope.value(QStringLiteral("id")); const auto key = idKey(id);
-            if (key.isEmpty() || server_requests_.contains(key)) {
-                fail("The official agent request identity is invalid or duplicated."); return;
-            }
-            quint64 bytes = 0;
-            if (!encodedSize(envelope, std::nullopt, bytes)) {
-                fail("The official agent request has invalid Unicode, number or nesting."); return;
-            }
-            if(server_sequence_==std::numeric_limits<quint64>::max())throw std::length_error("Server request identity is exhausted");
-            server_requests_.insert(key,ServerRequest{id,method,params,++server_sequence_,false});server_sizes_.insert(key,bytes);pending_bytes_+=bytes;
-            emit serverRequest(id, method, params);
-        } else emit event(method, params);
-        return;
-    }
+        quint64 bytes = 0;
+        if (!encodedSize(envelope, std::nullopt, bytes)) {
+            fail("The official agent request has invalid Unicode, number or nesting."); return;
+        }
+        if(server_sequence_==std::numeric_limits<quint64>::max())throw std::length_error("Server request identity is exhausted");
+        server_requests_.insert(key,ServerRequest{id,method,params,++server_sequence_,false});server_sizes_.insert(key,bytes);pending_bytes_+=bytes;
+        emit serverRequest(id, method, params);
+    } else emit event(method, params);
+}
+void CodexAgent::receiveReply(const QJsonObject& envelope) {
     const auto idValue = envelope.value(QStringLiteral("id"));
     if (idValue.isString() && optional_usage_ids_.contains(idValue.toString()) && !pending_.contains(idValue.toString())) {
         if (envelope.contains("result") == envelope.contains("error")) { fail("The official agent late optional reply is malformed."); return; }
@@ -786,6 +791,39 @@ void CodexAgent::receive(const QByteArray& record) {
     pending_deadlines_.remove(id); pending_bytes_ -= pending_sizes_.take(id);
     optional_usage_ids_.remove(id);
     emit response(id, method, envelope);
+}
+namespace {
+// Whether the objects and lists of a line lie deeper inside each other than the limit; brackets in a text do not count.
+bool nestedTooDeep(const QByteArray& record) {
+    quint64 depth = 0; bool quoted = false, escaped = false;
+    for (const char c : record) {
+        if (quoted) {
+            if (escaped) escaped = false;
+            else if (c == '\\') escaped = true;
+            else if (c == '"') quoted = false;
+        } else if (c == '"') quoted = true;
+        else if (c == '{' || c == '[') {
+            if (++depth > edi::assistant::Limits::json_depth) return true;
+        } else if ((c == '}' || c == ']') && depth) --depth;
+    }
+    return false;
+}
+} // namespace
+void CodexAgent::receive(const QByteArray& record) {
+    const QPointer<CodexAgent> receiver(this);
+    const QPointer<QProcess> original(process_);
+    const auto scope = generation_;
+    const auto current = [&] { return receiver && original && process_ == original.data() && generation_ == scope; };
+    if (!current() || failed_) return;
+    if (nestedTooDeep(record)) { fail("The official agent response has unsupported JSON nesting."); return; }
+    QJsonParseError error;
+    const auto document = QJsonDocument::fromJson(record, &error);
+    if (error.error != QJsonParseError::NoError || !document.isObject()) {
+        fail("The official agent response is not a valid protocol object."); return;
+    }
+    const auto envelope = document.object();
+    if (envelope.contains(QStringLiteral("method"))) { receiveMethod(envelope); return; }
+    receiveReply(envelope);
 }
 void CodexAgent::fail(const char* explanation, FailureKind kind) noexcept {
     if (failed_) return;

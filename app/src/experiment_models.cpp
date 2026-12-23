@@ -404,108 +404,20 @@ QVariant SingleCrystalReflectionModel::fileValue(qsizetype row, const QString& r
     return file_rows_.at(row).values.at(column);
 }
 
-void SingleCrystalReflectionModel::refresh(bool table) {
-    QList<Row> rows;
+namespace {
+
+struct AmplitudePoints {
     QList<double> calculated;
     QList<double> measured;
-    QList<double> su;
-    QList<bool> used;
-    // The fit's cutoff (`_refine_ls.threshold_sigma`): a reflection is fitted when F² > n su(F²), as crysta selects
-    // them; every one without a cutoff.
-    const std::optional<double> cutoff = project_.refine_ls_threshold_sigma;
-    double low = qInf();
-    double high = -qInf();
-    bool shown = false;
-    if (const auto& reflections = experiment_.reflections; reflections.has_value() && reflections->rectangular()) {
-        // A fit's frame shows its own F²calc; the rest of the computed columns are the model's, as they were.
-        const std::vector<double>& calc = frame_ ? *frame_ : reflections->intensity_calc.values();
-        const bool current = calc.size() == reflections->size() && (frame_ || experiment_.computed_current());
-        for (std::size_t i = 0; i < reflections->size(); ++i) {
-            const double meas = reflections->intensity_meas[i];
-            const double sigma = reflections->intensity_meas_su[i];
-            const double value = current ? calc[i] : qQNaN();
-            // crysta's admission (exclusions, absences, merging and the cutoff on the merged F²) when it could be
-            // taken; else the cutoff on the row's own F².
-            const char status = i < status_.size() ? status_[i] : (!cutoff.has_value() || meas > *cutoff * sigma ? 'o' : '<');
-            const bool fitted = status == 'o';
-            const QString reason = i < reason_.size() ? QString::fromStdString(reason_[i])
-                                   : fitted          ? QStringLiteral("used")
-                                                     : QStringLiteral("below_cutoff");
-            used.append(fitted);
-            // The table's rows (and their columns that only the table shows) are built only when the table is: a held
-            // slider's step draws the chart alone (edi ADR-0070).
-            if (table) {
-                const double residual = current && sigma > 0.0 ? (meas - value) / sigma : qQNaN();
-                const auto column = [current, i](const edi::ComputedColumn<double>& values) {
-                    return current && i < values.size() ? values[i] : qQNaN();
-                };
-                rows.append({reinterpret_cast<const void*>(i + 1),
-                             {reflections->index_h[i], reflections->index_k[i], reflections->index_l[i],
-                              column(reflections->d_spacing), column(reflections->sin_theta_over_lambda), meas, sigma,
-                              value, residual,
-                              i < reflections->wavelength.size() ? reflections->wavelength[i] : qQNaN(),
-                              fitted ? 1.0 : 0.0, QString(QChar::fromLatin1(status)), reason}});
-            }
-            calculated.append(value);
-            measured.append(meas);
-            su.append(sigma);
-            for (const double end : {meas - sigma, meas + sigma, value}) {
-                if (std::isfinite(end)) {
-                    low = std::min(low, end);
-                    high = std::max(high, end);
-                }
-            }
-        }
-        shown = current;
-    }
-    // Without measured reflections, the ones the calculation generated up to the resolution limit: F²calc against
-    // sin(θ)/λ, as nothing measured can be plotted against it.
-    QList<double> positions;
-    double position_high = 0.0;
-    bool simulated = false;
-    if (const auto& reflections = experiment_.reflections; reflections.has_value() && reflections->size() == 0) {
-        const std::vector<double>& calc = frame_ ? *frame_ : reflections->intensity_calc.values();
-        const std::size_t n = reflections->generated_index_h.size();
-        simulated = n > 0 && calc.size() == n && reflections->generated_index_k.size() == n &&
-                    reflections->generated_index_l.size() == n && reflections->sin_theta_over_lambda.size() == n &&
-                    (frame_ || experiment_.computed_current());
-        const bool spacings = reflections->d_spacing.size() == n;
-        for (std::size_t i = 0; simulated && i < n; ++i) {
-            const double value = calc[i];
-            const double position = reflections->sin_theta_over_lambda[i];
-            if (table) {
-                rows.append({reinterpret_cast<const void*>(i + 1),
-                             {reflections->generated_index_h[i], reflections->generated_index_k[i],
-                              reflections->generated_index_l[i], spacings ? reflections->d_spacing[i] : qQNaN(),
-                              position, qQNaN(), qQNaN(), value, qQNaN(), qQNaN(), 1.0, QStringLiteral("o"),
-                              QStringLiteral("used")}});
-            }
-            calculated.append(value);
-            measured.append(qQNaN());
-            su.append(qQNaN());
-            used.append(true);
-            positions.append(position);
-            if (std::isfinite(position)) {
-                position_high = std::max(position_high, position);
-            }
-            if (std::isfinite(value)) {
-                low = std::min(low, value);
-                high = std::max(high, value);
-            }
-        }
-        shown = simulated;
-    }
-    if (table) {
-        file_rows_ = rows;
-        publish();
-    }
-    if (!(high > low)) {
-        low = 0.0;
-        high = 1.0;
-    }
-    // The F view, by the Xtal ADDREF convention (as cctbx's f_sq_as_f_xtal_3_7): F = √F² for F² > 0 and 0 otherwise,
-    // so a weak or negative reflection stays on the chart, and σ(F) = σ(F²) / (F + √(F² + σ(F²))), which is
-    // σ(F²) / 2F for a strong reflection and √σ(F²) at F = 0 rather than growing without bound.
+    QList<double> measured_su;
+    double high = 0.0;
+};
+
+// The F view, by the Xtal ADDREF convention (as cctbx's f_sq_as_f_xtal_3_7): F = √F² for F² > 0 and 0 otherwise,
+// so a weak or negative reflection stays on the chart, and σ(F) = σ(F²) / (F + √(F² + σ(F²))), which is
+// σ(F²) / 2F for a strong reflection and √σ(F²) at F = 0 rather than growing without bound.
+AmplitudePoints amplitude_points(const QList<double>& calculated, const QList<double>& measured,
+                                 const QList<double>& su) {
     QList<double> calculated_f;
     QList<double> measured_f;
     QList<double> measured_f_su;
@@ -524,9 +436,14 @@ void SingleCrystalReflectionModel::refresh(bool table) {
             }
         }
     }
+    return {calculated_f, measured_f, measured_f_su, high_f};
+}
+
+// The smallest and the largest reflection wavelength, NaN without one.
+std::pair<double, double> wavelength_range(const edi::ExperimentBase& experiment) {
     double wavelength_low = qQNaN();
     double wavelength_high = qQNaN();
-    if (const auto& reflections = experiment_.reflections; reflections.has_value()) {
+    if (const auto& reflections = experiment.reflections; reflections.has_value()) {
         for (const double wavelength : reflections->wavelength.get()) {
             if (std::isfinite(wavelength)) {
                 wavelength_low = std::isnan(wavelength_low) ? wavelength : std::min(wavelength_low, wavelength);
@@ -534,8 +451,137 @@ void SingleCrystalReflectionModel::refresh(bool table) {
             }
         }
     }
+    return {wavelength_low, wavelength_high};
+}
+
+// The table row of one measured reflection; `value` is its calculated F², NaN when nothing current is calculated.
+RowTableModel::Row measured_row(const edi::ReflnDataBase& reflections, std::size_t i, double value, bool current,
+                                char status, const QString& reason) {
+    const double meas = reflections.intensity_meas[i];
+    const double sigma = reflections.intensity_meas_su[i];
+    const double residual = current && sigma > 0.0 ? (meas - value) / sigma : qQNaN();
+    const auto column = [current, i](const edi::ComputedColumn<double>& values) {
+        return current && i < values.size() ? values[i] : qQNaN();
+    };
+    return {reinterpret_cast<const void*>(i + 1),
+            {reflections.index_h[i], reflections.index_k[i], reflections.index_l[i], column(reflections.d_spacing),
+             column(reflections.sin_theta_over_lambda), meas, sigma, value, residual,
+             i < reflections.wavelength.size() ? reflections.wavelength[i] : qQNaN(), status == 'o' ? 1.0 : 0.0,
+             QString(QChar::fromLatin1(status)), reason}};
+}
+
+}  // namespace
+
+// What one refresh gathers: the table's rows, and the chart's points with the range of their F².
+struct SingleCrystalReflectionModel::Points {
+    QList<Row> rows;
+    QList<double> calculated;
+    QList<double> measured;
+    QList<double> su;
+    QList<bool> used;
+    double low = qInf();
+    double high = -qInf();
+    bool shown = false;
+    QList<double> positions;
+    double position_high = 0.0;
+    bool simulated = false;
+};
+
+// The measured reflections, with the rows of the table only when `table` is set.
+void SingleCrystalReflectionModel::addMeasured(Points& points, const std::optional<double>& cutoff, bool table) const {
+    if (const auto& reflections = experiment_.reflections; reflections.has_value() && reflections->rectangular()) {
+        // A fit's frame shows its own F²calc; the rest of the computed columns are the model's, as they were.
+        const std::vector<double>& calc = frame_ ? *frame_ : reflections->intensity_calc.values();
+        const bool current = calc.size() == reflections->size() && (frame_ || experiment_.computed_current());
+        for (std::size_t i = 0; i < reflections->size(); ++i) {
+            const double meas = reflections->intensity_meas[i];
+            const double sigma = reflections->intensity_meas_su[i];
+            const double value = current ? calc[i] : qQNaN();
+            // crysta's admission (exclusions, absences, merging and the cutoff on the merged F²) when it could be
+            // taken; else the cutoff on the row's own F².
+            const char status = i < status_.size() ? status_[i] : (!cutoff.has_value() || meas > *cutoff * sigma ? 'o' : '<');
+            const bool fitted = status == 'o';
+            const QString reason = i < reason_.size() ? QString::fromStdString(reason_[i])
+                                   : fitted          ? QStringLiteral("used")
+                                                     : QStringLiteral("below_cutoff");
+            points.used.append(fitted);
+            // The table's rows (and their columns that only the table shows) are built only when the table is: a held
+            // slider's step draws the chart alone (edi ADR-0070).
+            if (table) {
+                points.rows.append(measured_row(*reflections, i, value, current, status, reason));
+            }
+            points.calculated.append(value);
+            points.measured.append(meas);
+            points.su.append(sigma);
+            for (const double end : {meas - sigma, meas + sigma, value}) {
+                if (std::isfinite(end)) {
+                    points.low = std::min(points.low, end);
+                    points.high = std::max(points.high, end);
+                }
+            }
+        }
+        points.shown = current;
+    }
+}
+
+// Without measured reflections, the ones the calculation generated up to the resolution limit: F²calc against
+// sin(θ)/λ, as nothing measured can be plotted against it.
+void SingleCrystalReflectionModel::addGenerated(Points& points, bool table) const {
+    if (const auto& reflections = experiment_.reflections; reflections.has_value() && reflections->size() == 0) {
+        const std::vector<double>& calc = frame_ ? *frame_ : reflections->intensity_calc.values();
+        const std::size_t n = reflections->generated_index_h.size();
+        points.simulated = n > 0 && calc.size() == n && reflections->generated_index_k.size() == n &&
+                           reflections->generated_index_l.size() == n &&
+                           reflections->sin_theta_over_lambda.size() == n &&
+                           (frame_ || experiment_.computed_current());
+        const bool spacings = reflections->d_spacing.size() == n;
+        for (std::size_t i = 0; points.simulated && i < n; ++i) {
+            const double value = calc[i];
+            const double position = reflections->sin_theta_over_lambda[i];
+            if (table) {
+                points.rows.append({reinterpret_cast<const void*>(i + 1),
+                                    {reflections->generated_index_h[i], reflections->generated_index_k[i],
+                                     reflections->generated_index_l[i], spacings ? reflections->d_spacing[i] : qQNaN(),
+                                     position, qQNaN(), qQNaN(), value, qQNaN(), qQNaN(), 1.0, QStringLiteral("o"),
+                                     QStringLiteral("used")}});
+            }
+            points.calculated.append(value);
+            points.measured.append(qQNaN());
+            points.su.append(qQNaN());
+            points.used.append(true);
+            points.positions.append(position);
+            if (std::isfinite(position)) {
+                points.position_high = std::max(points.position_high, position);
+            }
+            if (std::isfinite(value)) {
+                points.low = std::min(points.low, value);
+                points.high = std::max(points.high, value);
+            }
+        }
+        points.shown = points.simulated;
+    }
+}
+
+void SingleCrystalReflectionModel::refresh(bool table) {
+    Points points;
+    // The fit's cutoff (`_refine_ls.threshold_sigma`): a reflection is fitted when F² > n su(F²), as crysta selects
+    // them; every one without a cutoff.
+    const std::optional<double> cutoff = project_.refine_ls_threshold_sigma;
+    addMeasured(points, cutoff, table);
+    addGenerated(points, table);
+    if (table) {
+        file_rows_ = points.rows;
+        publish();
+    }
+    if (!(points.high > points.low)) {
+        points.low = 0.0;
+        points.high = 1.0;
+    }
+    const auto [calculated_f, measured_f, measured_f_su, high_f] =
+        amplitude_points(points.calculated, points.measured, points.su);
+    const auto [wavelength_low, wavelength_high] = wavelength_range(experiment_);
     // Each property notifies only when it changed, NaN equal to NaN; the chart then redraws once.
-    const double pad = (high - low) * 0.05;
+    const double pad = (points.high - points.low) * 0.05;
     bool changed = false;
     const auto update = [this, &changed](auto& member, const auto& value, void (SingleCrystalReflectionModel::*signal)()) {
         if (!same(member, value)) {
@@ -549,20 +595,20 @@ void SingleCrystalReflectionModel::refresh(bool table) {
     update(measured_f_su_, measured_f_su, &SingleCrystalReflectionModel::measuredFSuChanged);
     update(low_f_, 0.0, &SingleCrystalReflectionModel::lowFChanged);
     update(high_f_, high_f > 0.0 ? high_f * 1.05 : 1.0, &SingleCrystalReflectionModel::highFChanged);
-    update(calculated_, calculated, &SingleCrystalReflectionModel::calculatedChanged);
-    update(measured_, measured, &SingleCrystalReflectionModel::measuredChanged);
-    update(measured_su_, su, &SingleCrystalReflectionModel::measuredSuChanged);
-    update(used_, used, &SingleCrystalReflectionModel::usedChanged);
+    update(calculated_, points.calculated, &SingleCrystalReflectionModel::calculatedChanged);
+    update(measured_, points.measured, &SingleCrystalReflectionModel::measuredChanged);
+    update(measured_su_, points.su, &SingleCrystalReflectionModel::measuredSuChanged);
+    update(used_, points.used, &SingleCrystalReflectionModel::usedChanged);
     update(fit_cutoff_, cutoff.value_or(qQNaN()), &SingleCrystalReflectionModel::fitCutoffChanged);
-    update(low_, std::min(0.0, low - pad), &SingleCrystalReflectionModel::lowChanged);
-    update(high_, high + pad, &SingleCrystalReflectionModel::highChanged);
-    update(calculated_shown_, shown, &SingleCrystalReflectionModel::calculatedShownChanged);
+    update(low_, std::min(0.0, points.low - pad), &SingleCrystalReflectionModel::lowChanged);
+    update(high_, points.high + pad, &SingleCrystalReflectionModel::highChanged);
+    update(calculated_shown_, points.shown, &SingleCrystalReflectionModel::calculatedShownChanged);
     update(wavelength_low_, wavelength_low, &SingleCrystalReflectionModel::wavelengthLowChanged);
     update(wavelength_high_, wavelength_high, &SingleCrystalReflectionModel::wavelengthHighChanged);
-    update(positions_, positions, &SingleCrystalReflectionModel::positionsChanged);
-    update(position_high_, position_high > 0.0 ? position_high * 1.05 : 1.0,
+    update(positions_, points.positions, &SingleCrystalReflectionModel::positionsChanged);
+    update(position_high_, points.position_high > 0.0 ? points.position_high * 1.05 : 1.0,
            &SingleCrystalReflectionModel::positionHighChanged);
-    update(simulated_, simulated, &SingleCrystalReflectionModel::simulatedChanged);
+    update(simulated_, points.simulated, &SingleCrystalReflectionModel::simulatedChanged);
     if (changed) {
         emit pointsChanged();
     }

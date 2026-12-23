@@ -1688,6 +1688,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void noteUnscaled(const edi::ExperimentBase& experiment, const edi::CommonScaleOutcome& scaled);
     void noteUnscaled(const QString& name, const edi::CommonScaleOutcome& scaled);
     using LoadNotes = std::vector<std::pair<std::string, edi::DataLoadOutcome>>;
+    // Why applyText does not take `text`, read as `read`: an item the file does not hold, or one given twice.
+    std::optional<QString> unappliedItemsRefusal(const edi::Project& read, const QString& file, const QString& text,
+                                                 const edi::ModeFamilyTextResult& mode_families) const;
+    // Whether applyText may change the measured data of these experiments; if not, the user is asked.
+    bool agreedToChangeData(const QString& file, const QString& text, const std::vector<std::string>& changed_data);
+    // After applyText's edit: its outcome waits for the calculation the edit asked for, if any.
+    void tellTextOnceCalculated();
     // The warnings a read of `file`'s text gives for the project as it is, as fileWarnings.
     void reportFileWarnings(const QString& file);
     struct WidgetFileInput {
@@ -2301,31 +2308,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     // Applies a projection read for request `request`, unless a newer one was asked for since.
     void applyDatasetView(std::uint64_t request, int index, DatasetView view);
-    // The values a dataset is shown with: `from`'s, with its results row's over them, read with `index`'s columns.
-    // `start_row`: the results row of the dataset the fit started from (startDataset), whose cells are each value's
-    // start; empty: the template's values are. `start_known` false: no start is given (Start and Change blank).
-    std::vector<edi::Edit::ScanValue> datasetValues(const std::vector<std::string>& row, const edi::Project& from,
-                                                    const edi::ScanResultIndex& index,
-                                                    const std::vector<std::string>& start_row = {},
-                                                    bool start_known = true) const;
-    // The dataset a sequential fit started dataset `dataset` from, as crysta seeds a series: -1 the template (the
-    // first, one with no successful predecessor, an unfitted dataset, or any dataset of an independent scan);
-    // kStartUnknown where the saved rows cannot prove it (a Continue filled points in out of order).
-    static constexpr int kStartUnknown = -2;
-    static int startDataset(const edi::Project& from, const edi::ScanResultIndex& index, int dataset);
     // The values dataset `index` is shown with: its results row's, and a series point's per-experiment row's over them.
     std::vector<edi::Edit::ScanValue> pointValues(int index) const;
     // The extracted intensities dataset `index` is shown with, read from `from` (the template) and its results row
     // `row` (empty: not fitted); none for a scan whose structures are all Rietveld (edi ADR-0114 §6).
     static edi::Edit::ScanIntensities pointIntensities(const edi::Project& from, const std::vector<std::string>& row);
-    // A series point's per-experiment values (`results_experiments.csv`) over `values`, read from `project`.
     // What every row of a series' list shows alike, when it last announced them all (syncDatasets).
     QString dataset_rows_signature_;
-    // `start`: the point its fit started from (startDataset), whose rows are the starts; -1: the template's values.
-    // `own`, `from`: the two points' checks (ScanSession::pointCheck), which their rows are read against.
-    static void overlaySeriesPoint(std::vector<edi::Edit::ScanValue>& values, const edi::Project& project,
-                                   const edi::ScanDatasets& datasets, int index, int start,
-                                   const edi::SeriesPointCheck& own, const edi::SeriesPointCheck& from);
     // Reads dataset `index` into `view`: its file, or a series point's file of each experiment (beam modes in
     // project order). Throws as edi::read_scan_dataset does.
     // `serving` is the project's series file and its registration (seriesServing), which the read keeps to.
@@ -2598,6 +2587,18 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     static void finishSeriesLoad(const QPointer<ProjectViewModel>& self, SeriesJob job,
                                  const std::shared_ptr<const edi::Project>& base, quint64 revision, int id, bool copy,
                                  bool on_banks);
+    // Drops load `id`, which reads `files`, when the experiment they are read for goes.
+    QMetaObject::Connection watchLoadTarget(ExperimentViewModel* model, int id, const QStringList& files);
+    // What the load's popup shows of a read, and what it asks. Runs on the worker, as the three below.
+    static void previewRead(ReadOutcome& outcome, const DataReadOrder& wanted,
+                            const std::shared_ptr<std::atomic<bool>>& cancelled);
+    static void linkRead(ReadOutcome& outcome, const DataReadOrder& wanted, const std::optional<CollectionOrigin>& link,
+                         const std::shared_ptr<std::atomic<bool>>& cancelled);
+    static void copyNewScan(std::optional<PreparedScan>& scan, const QStringList& copies, const QString& into,
+                            const std::vector<DataReadOrder>& reads,
+                            const std::shared_ptr<std::atomic<bool>>& cancelled, QString& copy_error);
+    static void checkNewScan(const std::optional<PreparedScan>& scan, const QStringList& linked, const QString& into,
+                             const std::shared_ptr<std::atomic<bool>>& cancelled, QString& copy_error);
     bool startDataLoad(DataLoadOrder order);
     static LoadChoices choicesFrom(const PendingLoad& pending, const LoadAnswer& answer);
     void finishDataLoad(int id, std::map<std::string, ReadOutcome> outcomes, const QString& copy_error);
@@ -2649,6 +2650,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QHash<QUrl, CollectionOrigin> downloaded_;  // noteDownloaded
     bool loadDataIntoNewExperimentNow(const QUrl& file, const QString& sampleForm, const QString& beamMode,
                                       const QString& radiationProbe);
+    // Whether a scan of a whole folder's files is refused, because they are not one kind of file.
+    bool refusedMixedFolder(const QList<QUrl>& files);
+    // A copied scan's new folder in the project; none when two files share a name or it cannot be made.
+    static std::optional<PreparedScan> makeScanFolder(const edi::Project& project, const QList<QUrl>& files);
     // `joining`: the files are added to `experiment` as datasets of it (ADR-0134), decided when the request arrived;
     // `firstPattern` takes a series file's first pattern as one dataset instead of the series; `stored` is the
     // user's answer to copy or link, if given already.
@@ -2879,6 +2884,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString scanFitNeedsDownload() const;
     // The same attempt again (`operation`, from RangeFetcher::beginOperation), keeping the answers it already had.
     void prepareLinkedData(const std::function<void(const QString& error, bool filled)>& done, std::uint64_t operation);
+    struct LinkedReaders;  // how its bytes are read, defined beside it
     // Holds the data cache entries every link of the project and its scan template names (edi ADR-0130).
     void holdCacheEntries();
     // Applies what prepare_linked_data left the copy reading from, if the experiments it ran for are still the

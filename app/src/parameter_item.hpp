@@ -105,7 +105,7 @@ class ParameterItem : public QObject {
     // another (edi::su_marks, edi ADR-0085); the reason says which, one line each.
     Q_PROPERTY(bool suFlagged READ suFlagged NOTIFY suFlaggedChanged)
     Q_PROPERTY(QString suReason READ suReason NOTIFY suReasonChanged)
-    // The last fit could not compute its s.u.: the cell reads "undefined" in the warning colour with its icon.
+    // The last fit could not compute its s.u.: the cell reads "undetermined" in the warning colour with its icon.
     Q_PROPERTY(bool suUndefined READ suUndefined NOTIFY suUndefinedChanged)
     // One unit of the last digit the item's display format shows: the slider's step (edi::display_step).
     Q_PROPERTY(double sliderStep READ sliderStep NOTIFY sliderStepChanged)

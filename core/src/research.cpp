@@ -401,34 +401,34 @@ std::string denial(const Catalogue& catalogue, std::string_view text) {
     return {};
 }
 
-bool private_address(std::string_view address) {
-    // IPv4, dotted decimal.
-    const auto v4 = [](std::string_view text) -> std::optional<std::array<int, 4>> {
-        std::array<int, 4> parts{};
-        for (int i = 0; i < 4; ++i) {
-            const auto dot = i < 3 ? text.find('.') : text.size();
-            if (dot == std::string_view::npos || dot == 0) return std::nullopt;
-            int value = 0;
-            const auto digits = text.substr(0, dot);
-            const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), value);
-            if (error != std::errc{} || end != digits.data() + digits.size() || value > 255) return std::nullopt;
-            parts[static_cast<std::size_t>(i)] = value;
-            text.remove_prefix(i < 3 ? dot + 1 : dot);
-        }
-        return text.empty() ? std::optional(parts) : std::nullopt;
-    };
-    const auto private_v4 = [](const std::array<int, 4>& p) {
-        return p[0] == 0 || p[0] == 10 || p[0] == 127 || p[0] >= 224 || (p[0] == 100 && p[1] >= 64 && p[1] < 128) ||
-               (p[0] == 169 && p[1] == 254) || (p[0] == 172 && p[1] >= 16 && p[1] < 32) ||
-               (p[0] == 192 && p[1] == 168) || (p[0] == 192 && p[1] == 0 && (p[2] == 0 || p[2] == 2)) ||
-               (p[0] == 198 && (p[1] == 18 || p[1] == 19)) || (p[0] == 198 && p[1] == 51 && p[2] == 100) ||
-               (p[0] == 203 && p[1] == 0 && p[2] == 113);
-    };
-    if (address.starts_with("[") && address.ends_with("]")) address = address.substr(1, address.size() - 2);
-    if (const auto zone = address.find('%'); zone != std::string_view::npos) address = address.substr(0, zone);
-    if (const auto parts = v4(address)) return private_v4(*parts);
-    if (address.find(':') == std::string_view::npos) return true;  // not an address: refuse
-    // IPv6: expand to eight groups, with a trailing dotted IPv4 counted as two.
+namespace {
+
+// IPv4, dotted decimal.
+std::optional<std::array<int, 4>> ipv4_parts(std::string_view text) {
+    std::array<int, 4> parts{};
+    for (int i = 0; i < 4; ++i) {
+        const auto dot = i < 3 ? text.find('.') : text.size();
+        if (dot == std::string_view::npos || dot == 0) return std::nullopt;
+        int value = 0;
+        const auto digits = text.substr(0, dot);
+        const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), value);
+        if (error != std::errc{} || end != digits.data() + digits.size() || value > 255) return std::nullopt;
+        parts[static_cast<std::size_t>(i)] = value;
+        text.remove_prefix(i < 3 ? dot + 1 : dot);
+    }
+    return text.empty() ? std::optional(parts) : std::nullopt;
+}
+
+bool private_ipv4(const std::array<int, 4>& p) {
+    return p[0] == 0 || p[0] == 10 || p[0] == 127 || p[0] >= 224 || (p[0] == 100 && p[1] >= 64 && p[1] < 128) ||
+           (p[0] == 169 && p[1] == 254) || (p[0] == 172 && p[1] >= 16 && p[1] < 32) ||
+           (p[0] == 192 && p[1] == 168) || (p[0] == 192 && p[1] == 0 && (p[2] == 0 || p[2] == 2)) ||
+           (p[0] == 198 && (p[1] == 18 || p[1] == 19)) || (p[0] == 198 && p[1] == 51 && p[2] == 100) ||
+           (p[0] == 203 && p[1] == 0 && p[2] == 113);
+}
+
+// IPv6: expand to eight groups, with a trailing dotted IPv4 counted as two.
+std::optional<std::vector<std::uint16_t>> ipv6_groups(std::string_view address) {
     std::vector<std::string_view> head, tail;
     std::optional<std::array<int, 4>> embedded;
     const auto gap = address.find("::");
@@ -447,12 +447,12 @@ bool private_address(std::string_view address) {
     }
     auto& last = tail.empty() ? head : tail;
     if (!last.empty() && last.back().find('.') != std::string_view::npos) {
-        embedded = v4(last.back());
-        if (!embedded) return true;
+        embedded = ipv4_parts(last.back());
+        if (!embedded) return std::nullopt;
         last.pop_back();
     }
     const std::size_t want = embedded ? 6 : 8;
-    if (head.size() + tail.size() > want || (gap == std::string_view::npos && head.size() != want)) return true;
+    if (head.size() + tail.size() > want || (gap == std::string_view::npos && head.size() != want)) return std::nullopt;
     std::vector<std::uint16_t> groups;
     const auto add = [&](std::string_view text) {
         unsigned value = 0;
@@ -461,18 +461,22 @@ bool private_address(std::string_view address) {
         groups.push_back(static_cast<std::uint16_t>(value));
         return true;
     };
-    for (const auto part : head) if (!add(part)) return true;
+    for (const auto part : head) if (!add(part)) return std::nullopt;
     groups.resize(groups.size() + (want - head.size() - tail.size()), 0);
-    for (const auto part : tail) if (!add(part)) return true;
+    for (const auto part : tail) if (!add(part)) return std::nullopt;
     if (embedded) {
         const auto& p = *embedded;
         groups.push_back(static_cast<std::uint16_t>(p[0] << 8 | p[1]));
         groups.push_back(static_cast<std::uint16_t>(p[2] << 8 | p[3]));
     }
+    return groups;
+}
+
+bool private_ipv6(const std::vector<std::uint16_t>& groups) {
     const bool zero_prefix = std::all_of(groups.begin(), groups.begin() + 5, [](auto g) { return g == 0; });
     if (zero_prefix && (groups[5] == 0xffff || groups[5] == 0)) {  // mapped or compatible IPv4, ::, ::1
         const std::array<int, 4> p{groups[6] >> 8, groups[6] & 0xff, groups[7] >> 8, groups[7] & 0xff};
-        return groups[5] == 0 && groups[6] == 0 ? true : private_v4(p);
+        return groups[5] == 0 && groups[6] == 0 ? true : private_ipv4(p);
     }
     const auto first = groups[0];
     if ((first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80 || (first & 0xff00) == 0xff00) return true;
@@ -481,80 +485,83 @@ bool private_address(std::string_view address) {
     return first == 0x2002;                                   // 6to4 embeds an arbitrary IPv4 address
 }
 
-std::string text_from_html(std::string_view html) {
-    std::string out;
-    out.reserve(html.size() / 2);
-    const auto lower_html = lower(html);
-    std::size_t at = 0;
-    const auto skip_element = [&](std::string_view name) {
-        const auto close = lower_html.find("</" + std::string(name), at);
-        at = close == std::string::npos ? html.size() : lower_html.find('>', close);
-        at = at == std::string::npos ? html.size() : at + 1;
-    };
-    while (at < html.size()) {
-        if (html.compare(at, 4, "<!--") == 0) {
-            const auto end = html.find("-->", at + 4);
-            at = end == std::string_view::npos ? html.size() : end + 3;
-            continue;
-        }
-        if (html[at] == '<') {
-            const auto end = html.find('>', at);
-            if (end == std::string_view::npos) break;
-            const auto tag = lower_html.substr(at + 1, end - at - 1);
-            const auto name = tag.substr(0, tag.find_first_of(" \t\r\n/>"));
-            at = end + 1;
-            if (name == "script" || name == "style" || name == "noscript" || name == "template" || name == "svg") {
-                skip_element(name);
-                continue;
-            }
-            static const std::set<std::string, std::less<>> blocks = {
-                "p", "/p", "br", "div", "/div", "li", "tr", "/tr", "h1", "h2", "h3", "h4", "h5", "h6", "/h1", "/h2",
-                "/h3", "/h4", "/h5", "/h6", "section", "article", "table", "/table", "pre", "/pre", "blockquote"};
-            out.push_back(blocks.contains(name) ? '\n' : ' ');
-            continue;
-        }
-        if (html[at] == '&') {
-            const auto end = html.find(';', at);
-            if (end != std::string_view::npos && end - at <= 10) {
-                const auto entity = html.substr(at + 1, end - at - 1);
-                static const std::map<std::string, std::string, std::less<>> named = {
-                    {"amp", "&"}, {"lt", "<"}, {"gt", ">"}, {"quot", "\""}, {"apos", "'"}, {"nbsp", " "}};
-                std::string decoded;
-                if (const auto found = named.find(entity); found != named.end()) decoded = found->second;
-                else if (entity.starts_with("#")) {
-                    unsigned code = 0;
-                    const bool hex = entity.size() > 1 && (entity[1] == 'x' || entity[1] == 'X');
-                    const auto digits = entity.substr(hex ? 2 : 1);
-                    const auto [ptr, error] =
-                        std::from_chars(digits.data(), digits.data() + digits.size(), code, hex ? 16 : 10);
-                    if (error == std::errc{} && ptr == digits.data() + digits.size() && code > 0 && code <= 0x10ffff &&
-                        (code < 0xd800 || code > 0xdfff)) {
-                        if (code < 0x80) decoded.push_back(static_cast<char>(code));
-                        else if (code < 0x800) {
-                            decoded.push_back(static_cast<char>(0xc0 | (code >> 6)));
-                            decoded.push_back(static_cast<char>(0x80 | (code & 0x3f)));
-                        } else if (code < 0x10000) {
-                            decoded.push_back(static_cast<char>(0xe0 | (code >> 12)));
-                            decoded.push_back(static_cast<char>(0x80 | ((code >> 6) & 0x3f)));
-                            decoded.push_back(static_cast<char>(0x80 | (code & 0x3f)));
-                        } else {
-                            decoded.push_back(static_cast<char>(0xf0 | (code >> 18)));
-                            decoded.push_back(static_cast<char>(0x80 | ((code >> 12) & 0x3f)));
-                            decoded.push_back(static_cast<char>(0x80 | ((code >> 6) & 0x3f)));
-                            decoded.push_back(static_cast<char>(0x80 | (code & 0x3f)));
-                        }
-                    }
-                }
-                if (!decoded.empty()) {
-                    out += decoded;
-                    at = end + 1;
-                    continue;
-                }
-            }
-        }
-        out.push_back(html[at++]);
+}  // namespace
+
+bool private_address(std::string_view address) {
+    if (address.starts_with("[") && address.ends_with("]")) address = address.substr(1, address.size() - 2);
+    if (const auto zone = address.find('%'); zone != std::string_view::npos) address = address.substr(0, zone);
+    if (const auto parts = ipv4_parts(address)) return private_ipv4(*parts);
+    if (address.find(':') == std::string_view::npos) return true;  // not an address: refuse
+    const auto groups = ipv6_groups(address);
+    return !groups || private_ipv6(*groups);
+}
+
+namespace {
+
+// Moves past the closing tag of an element, or to the end of the page when it has none.
+void skip_element(std::string_view html, const std::string& lower_html, std::string_view name, std::size_t& at) {
+    const auto close = lower_html.find("</" + std::string(name), at);
+    at = close == std::string::npos ? html.size() : lower_html.find('>', close);
+    at = at == std::string::npos ? html.size() : at + 1;
+}
+
+// Reads the tag that ends at `end`: a block begins a new line, a script or drawing is skipped, any other tag is a
+// space.
+void read_tag(std::string_view html, const std::string& lower_html, std::size_t end, std::size_t& at,
+              std::string& out) {
+    const auto tag = lower_html.substr(at + 1, end - at - 1);
+    const auto name = tag.substr(0, tag.find_first_of(" \t\r\n/>"));
+    at = end + 1;
+    if (name == "script" || name == "style" || name == "noscript" || name == "template" || name == "svg") {
+        skip_element(html, lower_html, name, at);
+        return;
     }
-    // Collapse runs of spaces within lines and blank lines between them.
+    static const std::set<std::string, std::less<>> blocks = {
+        "p", "/p", "br", "div", "/div", "li", "tr", "/tr", "h1", "h2", "h3", "h4", "h5", "h6", "/h1", "/h2",
+        "/h3", "/h4", "/h5", "/h6", "section", "article", "table", "/table", "pre", "/pre", "blockquote"};
+    out.push_back(blocks.contains(name) ? '\n' : ' ');
+}
+
+// Appends the UTF-8 bytes of a character.
+void append_utf8(std::string& decoded, unsigned code) {
+    if (code < 0x80) decoded.push_back(static_cast<char>(code));
+    else if (code < 0x800) {
+        decoded.push_back(static_cast<char>(0xc0 | (code >> 6)));
+        decoded.push_back(static_cast<char>(0x80 | (code & 0x3f)));
+    } else if (code < 0x10000) {
+        decoded.push_back(static_cast<char>(0xe0 | (code >> 12)));
+        decoded.push_back(static_cast<char>(0x80 | ((code >> 6) & 0x3f)));
+        decoded.push_back(static_cast<char>(0x80 | (code & 0x3f)));
+    } else {
+        decoded.push_back(static_cast<char>(0xf0 | (code >> 18)));
+        decoded.push_back(static_cast<char>(0x80 | ((code >> 12) & 0x3f)));
+        decoded.push_back(static_cast<char>(0x80 | ((code >> 6) & 0x3f)));
+        decoded.push_back(static_cast<char>(0x80 | (code & 0x3f)));
+    }
+}
+
+// The character a reference between & and ; names; empty when it names none.
+std::string decoded_entity(std::string_view entity) {
+    static const std::map<std::string, std::string, std::less<>> named = {
+        {"amp", "&"}, {"lt", "<"}, {"gt", ">"}, {"quot", "\""}, {"apos", "'"}, {"nbsp", " "}};
+    std::string decoded;
+    if (const auto found = named.find(entity); found != named.end()) decoded = found->second;
+    else if (entity.starts_with("#")) {
+        unsigned code = 0;
+        const bool hex = entity.size() > 1 && (entity[1] == 'x' || entity[1] == 'X');
+        const auto digits = entity.substr(hex ? 2 : 1);
+        const auto [ptr, error] =
+            std::from_chars(digits.data(), digits.data() + digits.size(), code, hex ? 16 : 10);
+        if (error == std::errc{} && ptr == digits.data() + digits.size() && code > 0 && code <= 0x10ffff &&
+            (code < 0xd800 || code > 0xdfff)) {
+            append_utf8(decoded, code);
+        }
+    }
+    return decoded;
+}
+
+// Collapses runs of spaces within lines and blank lines between them.
+std::string tidy_text(std::string_view out) {
     std::string tidy;
     tidy.reserve(out.size());
     int newlines = 0;
@@ -578,9 +585,153 @@ std::string text_from_html(std::string_view html) {
     return tidy;
 }
 
-Fetched fetch(const Catalogue& catalogue, std::string_view target, const Get& get, std::string_view section,
-              std::size_t part, const Limits& limits) {
-    Fetched out;
+}  // namespace
+
+std::string text_from_html(std::string_view html) {
+    std::string out;
+    out.reserve(html.size() / 2);
+    const auto lower_html = lower(html);
+    std::size_t at = 0;
+    while (at < html.size()) {
+        if (html.compare(at, 4, "<!--") == 0) {
+            const auto end = html.find("-->", at + 4);
+            at = end == std::string_view::npos ? html.size() : end + 3;
+            continue;
+        }
+        if (html[at] == '<') {
+            const auto end = html.find('>', at);
+            if (end == std::string_view::npos) break;
+            read_tag(html, lower_html, end, at, out);
+            continue;
+        }
+        if (html[at] == '&') {
+            const auto end = html.find(';', at);
+            if (end != std::string_view::npos && end - at <= 10) {
+                const auto entity = html.substr(at + 1, end - at - 1);
+                const auto decoded = decoded_entity(entity);
+                if (!decoded.empty()) {
+                    out += decoded;
+                    at = end + 1;
+                    continue;
+                }
+            }
+        }
+        out.push_back(html[at++]);
+    }
+    return tidy_text(out);
+}
+
+namespace {
+
+// The text of an answer that is not a redirect; a refused page or one that is not text gives the catalogue's summary.
+std::optional<std::string> response_text(Fetched& out, const Source& source, const Response& response,
+                                         const Limits& limits) {
+    if (response.status == 401 || response.status == 402 || response.status == 403) {
+        out.status = Status::metadata_only;
+        out.text = source.summary;
+        out.reason = "The publisher did not serve the full text (HTTP " + std::to_string(response.status) + ")";
+        return std::nullopt;
+    }
+    if (response.status != 200) {
+        out.status = Status::not_found;
+        out.reason = "HTTP " + std::to_string(response.status);
+        return std::nullopt;
+    }
+    std::string text;
+    const auto type = lower(response.content_type);
+    std::string_view body = response.body;
+    const bool oversized = body.size() > limits.body_bytes;
+    if (oversized) body = body.substr(0, limits.body_bytes);
+    if (type == "text/html" || type == "application/xhtml+xml") text = text_from_html(body);
+    else if (type == "text/plain" || type == "text/markdown") text = std::string(body);
+    else {
+        out.status = Status::metadata_only;
+        out.text = source.summary;
+        out.reason = "The page is " + (type.empty() ? std::string("of an unknown type") : type) +
+                     ", which is not read as text";
+        return std::nullopt;
+    }
+    if (oversized) out.reason = "The page is larger than " + std::to_string(limits.body_bytes) + " bytes";
+    return text;
+}
+
+// The text of a catalogued page read over HTTPS, or nothing when the answer already says why there is none.
+std::optional<std::string> read_page(Fetched& out, const Catalogue& catalogue, const Source& source, const Get& get,
+                                     const Limits& limits) {
+    auto url = source.url;
+    // Every hop shares the one fetch deadline.
+    const auto started = std::chrono::steady_clock::now();
+    auto spent = std::chrono::milliseconds(0);
+    for (std::size_t hop = 0;; ++hop) {
+        auto hop_limits = limits;
+        hop_limits.timeout_ms = limits.timeout_ms - static_cast<int>(spent.count());
+        if (hop_limits.timeout_ms <= 0) {
+            out.status = Status::timeout;
+            out.reason = "No answer within " + std::to_string(limits.timeout_ms / 1000) + " s";
+            return std::nullopt;
+        }
+        if (const auto why = denial(catalogue, url); !why.empty()) {
+            out.status = Status::source_denied;
+            out.reason = why;
+            out.reason.append(": ").append(url);
+            return std::nullopt;
+        }
+        const auto response = get(url, hop_limits);
+        spent = std::max(spent + std::chrono::milliseconds(1),
+                         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started));
+        if (response.timed_out) {
+            out.status = Status::timeout;
+            out.reason = "No answer within " + std::to_string(limits.timeout_ms / 1000) + " s";
+            return std::nullopt;
+        }
+        if (!response.error.empty()) {
+            out.status = Status::not_found;
+            out.reason = response.error;
+            return std::nullopt;
+        }
+        if (response.status >= 300 && response.status < 400 && !response.location.empty()) {
+            if (hop >= limits.redirects) {
+                out.status = Status::source_denied;
+                out.reason = "More than " + std::to_string(limits.redirects) + " redirects";
+                return std::nullopt;
+            }
+            url = resolve_location(url, response.location);
+            out.redirects.push_back(url);
+            continue;
+        }
+        auto text = response_text(out, source, response, limits);
+        if (text) out.url = url;
+        return text;
+    }
+}
+
+// Leaves only the wanted section in the text; without a match the answer lists the sections there are.
+bool narrow_to_section(Fetched& out, std::string& text, std::string_view section) {
+    std::string title;
+    const auto found = section_of(text, section, title);
+    if (!found) {
+        out.status = Status::not_found;
+        std::string list;
+        for (const auto& heading : headings(text)) {
+            if (list.size() > 600) break;
+            list += (list.empty() ? "" : "; ") + heading;
+        }
+        out.reason = "No section matches; sections: " + list;
+        return false;
+    }
+    out.section = title;
+    text = *found;
+    return true;
+}
+
+bool local_path(std::string_view target) {
+    return target.starts_with("/") || target.starts_with("~") || target.starts_with("./") ||
+           target.starts_with("../") || target.find('\\') != std::string_view::npos ||
+           (target.size() > 1 && target[1] == ':') || lower(target).starts_with("file:");
+}
+
+// The catalogued source that an id, a DOI or an address names, or none with the reason in the answer.
+const Source* find_source(Fetched& out, const Catalogue& catalogue, std::string_view target) {
     const Source* source = nullptr;
     for (const auto& item : catalogue.sources)
         if (item.id == target) source = &item;
@@ -590,33 +741,40 @@ Fetched fetch(const Catalogue& catalogue, std::string_view target, const Get& ge
                 if (!item.doi.empty() && item.doi == doi) source = &item;
             if (!source) {
                 out.reason = "The DOI is not in the research catalogue";
-                return out;
+                return nullptr;
             }
         }
     }
     // A local path or a non-HTTPS scheme is an address too, and only catalogued HTTPS addresses are read.
-    const bool path = target.starts_with("/") || target.starts_with("~") || target.starts_with("./") ||
-                      target.starts_with("../") || target.find('\\') != std::string_view::npos ||
-                      (target.size() > 1 && target[1] == ':') || lower(target).starts_with("file:");
-    if (!source && path) {
+    if (!source && local_path(target)) {
         out.status = Status::source_denied;
         out.url = std::string(target);
         out.reason = "Only catalogued HTTPS addresses are read; a local file is not";
-        return out;
+        return nullptr;
     }
     if (!source && target.find("://") != std::string_view::npos) {
         if (const auto why = denial(catalogue, target); !why.empty()) {
             out.status = Status::source_denied;
             out.url = std::string(target);
             out.reason = why;
-            return out;
+            return nullptr;
         }
         source = by_url(catalogue, target);
     }
     if (!source) {
         out.reason = "No catalogued source has that id, DOI or URL; search first";
-        return out;
+        return nullptr;
     }
+    return source;
+}
+
+}  // namespace
+
+Fetched fetch(const Catalogue& catalogue, std::string_view target, const Get& get, std::string_view section,
+              std::size_t part, const Limits& limits) {
+    Fetched out;
+    const Source* source = find_source(out, catalogue, target);
+    if (!source) return out;
     describe(out, *source);
     if (source->access == "metadata") {
         out.status = Status::metadata_only;
@@ -629,92 +787,11 @@ Fetched fetch(const Catalogue& catalogue, std::string_view target, const Get& ge
         text = source->text;
         out.revision = build_commit();
     } else {
-        auto url = source->url;
-        // Every hop shares the one fetch deadline.
-        const auto started = std::chrono::steady_clock::now();
-        auto spent = std::chrono::milliseconds(0);
-        for (std::size_t hop = 0;; ++hop) {
-            auto hop_limits = limits;
-            hop_limits.timeout_ms = limits.timeout_ms - static_cast<int>(spent.count());
-            if (hop_limits.timeout_ms <= 0) {
-                out.status = Status::timeout;
-                out.reason = "No answer within " + std::to_string(limits.timeout_ms / 1000) + " s";
-                return out;
-            }
-            if (const auto why = denial(catalogue, url); !why.empty()) {
-                out.status = Status::source_denied;
-                out.reason = why;
-                out.reason.append(": ").append(url);
-                return out;
-            }
-            const auto response = get(url, hop_limits);
-            spent = std::max(spent + std::chrono::milliseconds(1),
-                             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started));
-            if (response.timed_out) {
-                out.status = Status::timeout;
-                out.reason = "No answer within " + std::to_string(limits.timeout_ms / 1000) + " s";
-                return out;
-            }
-            if (!response.error.empty()) {
-                out.status = Status::not_found;
-                out.reason = response.error;
-                return out;
-            }
-            if (response.status >= 300 && response.status < 400 && !response.location.empty()) {
-                if (hop >= limits.redirects) {
-                    out.status = Status::source_denied;
-                    out.reason = "More than " + std::to_string(limits.redirects) + " redirects";
-                    return out;
-                }
-                url = resolve_location(url, response.location);
-                out.redirects.push_back(url);
-                continue;
-            }
-            if (response.status == 401 || response.status == 402 || response.status == 403) {
-                out.status = Status::metadata_only;
-                out.text = source->summary;
-                out.reason = "The publisher did not serve the full text (HTTP " + std::to_string(response.status) + ")";
-                return out;
-            }
-            if (response.status != 200) {
-                out.status = Status::not_found;
-                out.reason = "HTTP " + std::to_string(response.status);
-                return out;
-            }
-            const auto type = lower(response.content_type);
-            std::string_view body = response.body;
-            const bool oversized = body.size() > limits.body_bytes;
-            if (oversized) body = body.substr(0, limits.body_bytes);
-            if (type == "text/html" || type == "application/xhtml+xml") text = text_from_html(body);
-            else if (type == "text/plain" || type == "text/markdown") text = std::string(body);
-            else {
-                out.status = Status::metadata_only;
-                out.text = source->summary;
-                out.reason = "The page is " + (type.empty() ? std::string("of an unknown type") : type) +
-                             ", which is not read as text";
-                return out;
-            }
-            if (oversized) out.reason = "The page is larger than " + std::to_string(limits.body_bytes) + " bytes";
-            out.url = url;
-            break;
-        }
+        auto page = read_page(out, catalogue, *source, get, limits);
+        if (!page) return out;
+        text = std::move(*page);
     }
-    if (!section.empty()) {
-        std::string title;
-        const auto found = section_of(text, section, title);
-        if (!found) {
-            out.status = Status::not_found;
-            std::string list;
-            for (const auto& heading : headings(text)) {
-                if (list.size() > 600) break;
-                list += (list.empty() ? "" : "; ") + heading;
-            }
-            out.reason = "No section matches; sections: " + list;
-            return out;
-        }
-        out.section = title;
-        text = *found;
-    }
+    if (!section.empty() && !narrow_to_section(out, text, section)) return out;
     const auto reason = out.reason;
     put_text(out, text, part, limits);
     if (!reason.empty() && out.status == Status::ok) out.status = Status::truncated;

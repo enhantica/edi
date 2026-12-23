@@ -113,6 +113,24 @@ private slots:
         QVERIFY(!values[0].toMap()["text"].toString().contains("<image>"));
         QVERIFY(values[0].toMap()["text"].toString().contains("\\[link\\]"));
     }
+    void changesListedBySection() {
+        // The sections come as Added, Changed, Fixed; one without changes has no heading. 512 characters fit a title.
+        const auto change = [](const QString& title) { return QJsonObject{{"title", title}, {"pull_request", 1}}; };
+        const QString longest(512, 'a');
+        auto entry = release("26.17");
+        entry["notes"] = QJsonObject{{"Fixed", QJsonArray{change(longest)}}, {"Changed", QJsonArray{}},
+                                     {"Added", QJsonArray{change("First"), change("Second")}}};
+        bool valid = false;
+        const auto values = edi_app::release_changes(history({entry}), {}, &valid);
+        QVERIFY(valid);
+        QCOMPARE(values.size(), 1);
+        const auto shown = values[0].toMap();
+        QCOMPARE(shown["version"].toString(), "26.17");
+        QCOMPARE(shown["date"].toString(), "2026-11-05");
+        QVERIFY(!shown.contains("preview"));
+        QCOMPARE(shown["text"].toString(),
+                 QStringLiteral("## ➕ Added\n\n- First\n- Second\n\n## 🐞 Fixed\n\n- ") + longest);
+    }
     void malformedHistory_data() {
         QTest::addColumn<QByteArray>("content");
         QTest::newRow("invalid-json") << QByteArray("{broken");
@@ -128,6 +146,29 @@ private slots:
         invalid["notes"] = notes;
         QTest::newRow("known-issues") << history({invalid});
         QTest::newRow("oversize") << QByteArray(1024 * 1024 + 1, 'x');
+        QTest::newRow("version") << history({release("2026.13.0")});
+        QTest::newRow("schema") << history({release("2026.11.0")}).replace("edi.releases/1", "edi.releases/2");
+        QTest::newRow("preview-schema")
+            << history({release("2026.11.0")}).replace("edi.releases/1", "edi.preview-releases/1");
+        QTest::newRow("releases-not-a-list") << QByteArray(R"({"schema":"edi.releases/1","releases":{}})");
+        const auto with_notes = [](const QJsonValue& added, const QJsonValue& fixed) {
+            auto entry = release("2026.11.0");
+            entry["notes"] = QJsonObject{{"Added", added}, {"Changed", QJsonArray{}}, {"Fixed", fixed}};
+            return history({entry});
+        };
+        const QJsonObject good{{"title", "Faster start"}, {"pull_request", 1}};
+        QTest::newRow("no-changes") << with_notes(QJsonArray{}, QJsonArray{});
+        QTest::newRow("section-not-a-list") << with_notes(QJsonArray{good}, "Faster start");
+        // Each of these changes follows a good one, which must not be kept without it.
+        const auto after_good = [&](const QString& title, int number) {
+            const QJsonObject change{{"title", title}, {"pull_request", number}};
+            return with_notes(QJsonArray{good}, QJsonArray{good, change});
+        };
+        QTest::newRow("blank-title") << after_good("  ", 2);
+        QTest::newRow("long-title") << after_good(QString(513, 'a'), 2);
+        QTest::newRow("line-feed-in-title") << after_good("Faster\nstart", 2);
+        QTest::newRow("carriage-return-in-title") << after_good("Faster\rstart", 2);
+        QTest::newRow("no-pull-request") << after_good("Smaller download", 0);
     }
     void malformedHistory() {
         QFETCH(QByteArray, content);

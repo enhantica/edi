@@ -54,8 +54,9 @@ def recovery_scan(root):
                 'experiment.background.1.coef.uncertainty',
                 'experiment.background.2.coef',
                 'experiment.background.2.coef.uncertainty',
+                'start.experiment.background.1.coef',
             ],
-            ['scan/p0.xy', 1.7, 'True', 1, 13, 0.375, 2, 1.4],
-            ['scan/p1.xy', 1.7, 'True', 1, 17, 0.25, 2, 1.4],
+            ['scan/p0.xy', 1.7, 'True', 1, 13, 0.375, 2, 1.4, 5.5],
+            ['scan/p1.xy', 1.7, 'True', 1, 17, 0.25, 2, 1.4, 13],
         ])
     return root

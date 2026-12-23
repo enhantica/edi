@@ -162,8 +162,8 @@ bool tch(const BraggPdExperiment& experiment) {
     return experiment.peak.type.value_or("cwl_tch_pseudo_voigt") == "cwl_tch_pseudo_voigt";
 }
 
-void check_experiment(const BraggPdExperiment& experiment, const Values& values) {
-    const auto name = experiment.name.value() + ": ";
+// Refuses every pattern that is not a measured X-ray powder pattern at a constant wavelength.
+void check_pattern_kind(const BraggPdExperiment& experiment, const std::string& name) {
     if (experiment.experiment_type.effective_sample_form() == SampleFormEnum::SINGLE_CRYSTAL) {
         unsupported(name + "a single-crystal experiment is not written to MAUD, which takes powder patterns here");
     }
@@ -178,15 +178,10 @@ void check_experiment(const BraggPdExperiment& experiment, const Values& values)
     if (experiment.experiment_type.effective_radiation_probe() != RadiationProbeEnum::XRAY) {
         unsupported(name + "neutron patterns are not written to MAUD, which takes X-ray patterns here");
     }
-    if (experiment.absorption.type.value_or("none") != "none") unsupported(name + "absorption is not written to MAUD");
-    if (program_export::textured(experiment)) {
-        unsupported(name + "preferred orientation is not written to MAUD");
-    }
-    for (const OptionalParameter* correction : instrument_corrections(const_cast<BraggPdExperiment&>(experiment))) {
-        if (values.engaged(*correction)) {
-            unsupported(name + "MAUD has no place for the instrument's correction terms");
-        }
-    }
+}
+
+// Refuses the peak shapes and widths MAUD's Caglioti pseudo-Voigt cannot hold.
+void check_peak(const BraggPdExperiment& experiment, const std::string& name, const Values& values) {
     const auto& peak = experiment.peak;
     const auto type = peak.type.value_or("cwl_tch_pseudo_voigt");
     if (type == "cwl_tch_pseudo_voigt_fcj" || type == "cwl_pseudo_voigt_fcj") {
@@ -208,6 +203,10 @@ void check_experiment(const BraggPdExperiment& experiment, const Values& values)
     if (tch(experiment) && values.engaged(peak.broad_lorentz_x)) {
         unsupported(name + "a Lorentzian tan θ width of the instrument (X) is not written to MAUD");
     }
+}
+
+// Refuses the sample position, wavelength and polarisation terms the analysis has no place for.
+void check_instrument(const BraggPdExperiment& experiment, const std::string& name, const Values& values) {
     const auto& instrument = experiment.instrument;
     if (values.engaged(instrument.calib_sample_transparency)) {
         unsupported(name + "sample transparency is not written to MAUD");
@@ -234,6 +233,22 @@ void check_experiment(const BraggPdExperiment& experiment, const Values& values)
     }
 }
 
+void check_experiment(const BraggPdExperiment& experiment, const Values& values) {
+    const auto name = experiment.name.value() + ": ";
+    check_pattern_kind(experiment, name);
+    if (experiment.absorption.type.value_or("none") != "none") unsupported(name + "absorption is not written to MAUD");
+    if (program_export::textured(experiment)) {
+        unsupported(name + "preferred orientation is not written to MAUD");
+    }
+    for (const OptionalParameter* correction : instrument_corrections(const_cast<BraggPdExperiment&>(experiment))) {
+        if (values.engaged(*correction)) {
+            unsupported(name + "MAUD has no place for the instrument's correction terms");
+        }
+    }
+    check_peak(experiment, name, values);
+    check_instrument(experiment, name, values);
+}
+
 // The phase's Delft crystallite size in Å and r.m.s. microstrain, from EasyDiffraction's Lorentzian 1/cos θ width
 // (the phase's own and the instrument's Y, added) and Gaussian tan θ strain width, both full widths in degrees:
 // D = 2λ·180/(π^1.5 L) (maud_laws.hpp), ε = √G_e·π/(360 √(8 ln 2)). A size width of 0 is a D of 0, which MAUD reads
@@ -243,14 +258,10 @@ struct Delft {
     std::string strain = "0.0";
 };
 
-Delft delft(const BraggPdExperiment& experiment, const Structure& structure, std::size_t phases, Values& values) {
-    const auto name = experiment.name.value() + ": " + structure.name.value() + ": ";
-    const auto* row = broadening_for(experiment, structure);
-    const Parameter* own_size = row ? &row->broad_lorentz_size : nullptr;
-    const Parameter* own_strain = row ? &row->broad_gauss_strain : nullptr;
-    const Parameter* instrument_size = tch(experiment) && experiment.peak.broad_lorentz_y
-                                           ? &*experiment.peak.broad_lorentz_y
-                                           : nullptr;
+// Refuses the phase's size and strain models and widths MAUD's Delft model cannot hold; `row` is the phase's own
+// broadening and `instrument_size` the instrument's Y, each null where the project has none.
+void check_sample_widths(const BraggPdExperiment& experiment, const std::string& name, const SampleBroadening* row,
+                         const Parameter* instrument_size, std::size_t phases, const Values& values) {
     if (row) {
         for (const auto& [model, kind] : {std::pair{row->size_model.value(), "size"},
                                           std::pair{row->strain_model.value(), "strain"}}) {
@@ -277,6 +288,17 @@ Delft delft(const BraggPdExperiment& experiment, const Structure& structure, std
         unsupported(name + "a free Lorentzian 1/cos θ width of the instrument (Y) with several phases is not written "
                            "to MAUD, which holds it in each phase's crystallite size");
     }
+}
+
+Delft delft(const BraggPdExperiment& experiment, const Structure& structure, std::size_t phases, Values& values) {
+    const auto name = experiment.name.value() + ": " + structure.name.value() + ": ";
+    const auto* row = broadening_for(experiment, structure);
+    const Parameter* own_size = row ? &row->broad_lorentz_size : nullptr;
+    const Parameter* own_strain = row ? &row->broad_gauss_strain : nullptr;
+    const Parameter* instrument_size = tch(experiment) && experiment.peak.broad_lorentz_y
+                                           ? &*experiment.peak.broad_lorentz_y
+                                           : nullptr;
+    check_sample_widths(experiment, name, row, instrument_size, phases, values);
     for (const Parameter* term : {own_size, own_strain, instrument_size}) {
         if (term && values.tied(*term)) {
             unsupported(name + "a size or strain width that follows another value, or that another follows, is not "
@@ -454,11 +476,8 @@ struct Analysis {
     std::string par;
 };
 
-Analysis build(Project& project, program_export::Notes& notes) {
-    if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
-        unsupported("expected a project with one measured powder pattern and at least one structure");
-    }
-    Values values(project);
+// Refuses a project with anything MAUD cannot take from its patterns and phases.
+void check_project(const Project& project, const Values& values) {
     for (const auto& experiment : project.experiments) check_experiment(*experiment, values);
     if (project.experiments.size() > 1) {
         unsupported("several patterns are not written to MAUD, which holds one scale for each phase and one for each "
@@ -474,16 +493,11 @@ Analysis build(Project& project, program_export::Notes& notes) {
                         " phase extracts its intensities, which is not written to MAUD");
         }
     }
-    const auto& experiment = *project.experiments.front();
-    const auto name = experiment.name.value() + ": ";
-    if (!experiment.data) unsupported(name + "it has no measured pattern");
-    const auto& data = *experiment.data;
-    const auto& x = data.axis();
-    const auto& y = data.intensity_meas.get();
-    const auto& sigma = data.intensity_meas_su.get();
-    if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
-        unsupported(name + "the pattern needs points with intensities and their s.u.s");
-    }
+}
+
+// The pattern's points, a row each. `name` starts the refusal of points MAUD cannot take.
+std::string points_text(const std::string& name, const std::vector<double>& x, const std::vector<double>& y,
+                        const std::vector<double>& sigma) {
     std::string points;
     for (std::size_t i = 0; i < x.size(); ++i) {
         if (!std::isfinite(x[i]) || (i > 0 && x[i] <= x[i - 1]) || !std::isfinite(y[i]) || !std::isfinite(sigma[i]) ||
@@ -493,51 +507,12 @@ Analysis build(Project& project, program_export::Notes& notes) {
         // MAUD's sigma column holds the weight 1/σ.
         points += " " + number(x[i]) + " " + number(y[i]) + " " + number(1. / sigma[i]) + "\n";
     }
+    return points;
+}
 
+// The X-ray tube with a line for each wavelength.
+std::string tube_text(const BraggPdExperiment& experiment) {
     const auto& instrument = experiment.instrument;
-    const auto& peak = experiment.peak;
-    const auto out = program_export::excluded_points(x, experiment);
-    if (std::all_of(out.begin(), out.end(), [](bool b) { return b; })) unsupported(name + "every point is excluded");
-    const bool excluded = std::find(out.begin(), out.end(), true) != out.end();
-    // MAUD selects points on the calibrated angle, which moves with its zero.
-    if (excluded && values.engaged(instrument.calib_twotheta_offset)) {
-        unsupported(name + "excluded points with a zero that is free or not 0 are not written to MAUD, which picks "
-                           "the fitted points on the angle the zero corrects");
-    }
-    std::vector<bool> kept(out.size());
-    std::transform(out.begin(), out.end(), kept.begin(), [](bool b) { return !b; });
-    const auto bkg = background(experiment, x, sigma, kept, values);
-
-    std::string set = "_pd_meas_dataset_id " + quoted(experiment.name.value()) + "\n\n";
-    set += "_riet_meas_dataset_compute true\n_riet_chebyshev_polynomial_background false\n";
-    set += "_riet_par_background_interpolated false\n";
-    set += "_pd_proc_2theta_range_min 0\n_pd_proc_2theta_range_max 0\n\n";
-    std::vector<std::string> terms;
-    terms.reserve(bkg.power.size());
-    for (const double a : bkg.power) terms.push_back(number(a) + (bkg.free ? "(0)" : ""));
-    set += loop("_riet_par_background_pol", terms);
-    int region_count = 0;
-    for (const auto& [low, high] : regions(x, out)) {
-        const std::string label = "Region " + std::to_string(++region_count);
-        set += object(label, "_pd_proc_info_excluded_regions " + quoted(label) + "\n\n_riet_excl_2theta_range_min " +
-                                 number(low) + "\n_riet_excl_2theta_range_max " + number(high) + "\n");
-    }
-
-    std::string device = "_diffrn_measurement_device 'Diffraction Instrument'\n\n";
-    device += "_pd_proc_intensity_incident 1.0\n\n";
-    device += object("none cal", "_inst_intensity_calibration 'none cal'\n");
-    std::string zero = "0.0";
-    if (instrument.calib_twotheta_offset) {
-        // MAUD adds its offset to the measured angle; EasyDiffraction's zero moves a peak to 2θ + zero.
-        zero = values.add(*instrument.calib_twotheta_offset, -1., "zero");
-    }
-    device += object("Instrument disalignment",
-                     "_inst_angular_calibration 'Instrument disalignment'\n\n" +
-                         loop("_riet_par_2-theta_offset", {zero}));
-    device += object("Bragg-Brentano", "_pd_instr_geometry 'Bragg-Brentano'\n\n_pd_instr_2theta_monochr_post " +
-                                           number(value(instrument.setup_monochromator_twotheta)) +
-                                           "\n_pd_instr_2theta_monochr_pre 0\n_diffrn_radiation_polarisn_ratio 0\n");
-    device += object("Theta-2Theta", "_diffrn_measurement_method 'Theta-2Theta'\n");
     std::string tube = "_diffrn_radiation_type 'X-ray tube'\n\n";
     std::vector<std::pair<double, double>> lines{{value(instrument.setup_wavelength), 1.}};
     if (doublet(experiment)) {
@@ -549,8 +524,12 @@ Analysis build(Project& project, program_export::Notes& notes) {
                                number(lines[i].first) + "\n_diffrn_radiation_wavelength_wt " + number(lines[i].second) +
                                "\n");
     }
-    device += object("X-ray tube", tube);
-    device += object("Scintillation", "_diffrn_radiation_detector 'Scintillation'\n");
+    return tube;
+}
+
+// The instrument's peak widths and mixing.
+std::string broadening_text(const BraggPdExperiment& experiment, Values& values) {
+    const auto& peak = experiment.peak;
     // FWHM² = W + V t + U t² with t = tan θ (or 2θ), MAUD's HWHM √(…)/2; its mixing η₀ + η₁ 2θ, 0 for the TCH
     // instrument, whose Lorentzian Y is each phase's crystallite size.
     const auto width = [&](const OptionalParameter& p, const char* label) {
@@ -568,9 +547,54 @@ Analysis build(Project& project, program_export::Notes& notes) {
         broadening += loop("_riet_par_gaussian_value",
                            {width(peak.mixing_eta_0, "mixing η0"), width(peak.mixing_eta_1, "mixing η1")});
     }
-    device += object("Caglioti PV", broadening);
+    return broadening;
+}
+
+// The diffraction instrument with its parts, in the order MAUD saves them.
+std::string device_text(const BraggPdExperiment& experiment, Values& values) {
+    const auto& instrument = experiment.instrument;
+    std::string device = "_diffrn_measurement_device 'Diffraction Instrument'\n\n";
+    device += "_pd_proc_intensity_incident 1.0\n\n";
+    device += object("none cal", "_inst_intensity_calibration 'none cal'\n");
+    std::string zero = "0.0";
+    if (instrument.calib_twotheta_offset) {
+        // MAUD adds its offset to the measured angle; EasyDiffraction's zero moves a peak to 2θ + zero.
+        zero = values.add(*instrument.calib_twotheta_offset, -1., "zero");
+    }
+    device += object("Instrument disalignment",
+                     "_inst_angular_calibration 'Instrument disalignment'\n\n" +
+                         loop("_riet_par_2-theta_offset", {zero}));
+    device += object("Bragg-Brentano", "_pd_instr_geometry 'Bragg-Brentano'\n\n_pd_instr_2theta_monochr_post " +
+                                           number(value(instrument.setup_monochromator_twotheta)) +
+                                           "\n_pd_instr_2theta_monochr_pre 0\n_diffrn_radiation_polarisn_ratio 0\n");
+    device += object("Theta-2Theta", "_diffrn_measurement_method 'Theta-2Theta'\n");
+    device += object("X-ray tube", tube_text(experiment));
+    device += object("Scintillation", "_diffrn_radiation_detector 'Scintillation'\n");
+    device += object("Caglioti PV", broadening_text(experiment, values));
     device += object("none abs", "_exptl_absorpt_correction_type 'none abs'\n");
-    set += object("Diffraction Instrument", device);
+    return device;
+}
+
+// The pattern as a MAUD data set: its background, its excluded regions, its instrument and its points. `out` marks
+// the points left out of the fit and `points` is their text.
+std::string dataset_text(const BraggPdExperiment& experiment, const Background& bkg, const std::vector<double>& x,
+                         const std::vector<bool>& out, const std::string& points, Values& values) {
+    std::string set = "_pd_meas_dataset_id " + quoted(experiment.name.value()) + "\n\n";
+    set += "_riet_meas_dataset_compute true\n_riet_chebyshev_polynomial_background false\n";
+    set += "_riet_par_background_interpolated false\n";
+    set += "_pd_proc_2theta_range_min 0\n_pd_proc_2theta_range_max 0\n\n";
+    std::vector<std::string> terms;
+    terms.reserve(bkg.power.size());
+    for (const double a : bkg.power) terms.push_back(number(a) + (bkg.free ? "(0)" : ""));
+    set += loop("_riet_par_background_pol", terms);
+    int region_count = 0;
+    for (const auto& [low, high] : regions(x, out)) {
+        const std::string label = "Region " + std::to_string(++region_count);
+        set += object(label, "_pd_proc_info_excluded_regions " + quoted(label) + "\n\n_riet_excl_2theta_range_min " +
+                                 number(low) + "\n_riet_excl_2theta_range_max " + number(high) + "\n");
+    }
+
+    set += object("Diffraction Instrument", device_text(experiment, values));
 
     const std::string file = experiment.name.value() + ".xy";
     std::string datafile = "_riet_meas_datafile_name " + quoted(file) + "\n\n_riet_meas_datafile_compute true\n\n";
@@ -580,12 +604,76 @@ Analysis build(Project& project, program_export::Notes& notes) {
     datafile += "loop_\n_pd_meas_position _pd_meas_intensity_total _pd_meas_intensity_sigma\n" + points;
     datafile += "\n#end_custom_object_intensity_data\n";
     set += object(file, datafile);
+    return set;
+}
 
+// The phases of the pattern, in the project's order.
+std::vector<const Structure*> linked_structures(const Project& project, const BraggPdExperiment& experiment,
+                                                const std::string& name) {
     std::vector<const Structure*> linked;
     for (const auto& structure : project.structures) {
         if (program_export::link_for(experiment, *structure)) linked.push_back(structure.get());
     }
     if (linked.empty()) unsupported(name + "no enabled phase");
+    return linked;
+}
+
+// What the analysis writes in MAUD's own terms and what MAUD calculates differently.
+void add_notes(const Background& bkg, program_export::Notes& notes) {
+    notes.converted.push_back("The pattern's points are inside project.par, each with its weight 1/σ, which MAUD's "
+                              "default weighting uses. Each excluded run of points is a MAUD region whose ends lie "
+                              "halfway to the kept points beside it.");
+    notes.converted.push_back("The scale is MAUD's phase scale, EasyDiffraction's times V²/4 for the cell volume V, "
+                              "with the incident intensity and each phase's quantity 1 and fixed.");
+    notes.converted.push_back("The zero is MAUD's 2θ offset with the opposite sign. Displacements are written as B, "
+                              "B = 8π²U.");
+    notes.converted.push_back(bkg.note.empty() ? "The background is MAUD's polynomial Σ aₖ(2θ)ᵏ, the same curve as "
+                                                 "EasyDiffraction's."
+                                               : bkg.note);
+    notes.converted.push_back("The instrument's U, V and W are MAUD's Caglioti terms. Each phase's Lorentzian 1/cos θ "
+                              "width, with the instrument's Y, is MAUD's Delft crystallite size D = 2λ·180/(π^1.5 L), "
+                              "and its Gaussian strain width the microstrain ε = √G·π/(360 √(8 ln 2)).");
+    notes.converted.push_back("A value that follows another, through symmetry or the project's constraints, is bound "
+                              "to it with #equalTo.");
+    notes.differences.push_back("MAUD combines the instrument's pseudo-Voigt and each phase's Delft size and strain "
+                                "its own way, where EasyDiffraction adds the widths in the TCH pseudo-Voigt.");
+    notes.differences.push_back("MAUD uses its own scattering factors.");
+}
+
+Analysis build(Project& project, program_export::Notes& notes) {
+    if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
+        unsupported("expected a project with one measured powder pattern and at least one structure");
+    }
+    Values values(project);
+    check_project(project, values);
+    const auto& experiment = *project.experiments.front();
+    const auto name = experiment.name.value() + ": ";
+    if (!experiment.data) unsupported(name + "it has no measured pattern");
+    const auto& data = *experiment.data;
+    const auto& x = data.axis();
+    const auto& y = data.intensity_meas.get();
+    const auto& sigma = data.intensity_meas_su.get();
+    if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
+        unsupported(name + "the pattern needs points with intensities and their s.u.s");
+    }
+    const std::string points = points_text(name, x, y, sigma);
+
+    const auto& instrument = experiment.instrument;
+    const auto out = program_export::excluded_points(x, experiment);
+    if (std::all_of(out.begin(), out.end(), [](bool b) { return b; })) unsupported(name + "every point is excluded");
+    const bool excluded = std::find(out.begin(), out.end(), true) != out.end();
+    // MAUD selects points on the calibrated angle, which moves with its zero.
+    if (excluded && values.engaged(instrument.calib_twotheta_offset)) {
+        unsupported(name + "excluded points with a zero that is free or not 0 are not written to MAUD, which picks "
+                           "the fitted points on the angle the zero corrects");
+    }
+    std::vector<bool> kept(out.size());
+    std::transform(out.begin(), out.end(), kept.begin(), [](bool b) { return !b; });
+    const auto bkg = background(experiment, x, sigma, kept, values);
+
+    const std::string set = dataset_text(experiment, bkg, x, out, points, values);
+
+    const auto linked = linked_structures(project, experiment, name);
     std::vector<std::string> quantities(linked.size(), "1.0");
     std::string phases;
     for (const Structure* structure : linked) {
@@ -609,24 +697,7 @@ Analysis build(Project& project, program_export::Notes& notes) {
                   "_computing_refinement_algorithm 'Marqardt Least Squares'\n\n_refine_ls_number_iteration 10\n");
     par += "\n" + sample;
 
-    notes.converted.push_back("The pattern's points are inside project.par, each with its weight 1/σ, which MAUD's "
-                              "default weighting uses. Each excluded run of points is a MAUD region whose ends lie "
-                              "halfway to the kept points beside it.");
-    notes.converted.push_back("The scale is MAUD's phase scale, EasyDiffraction's times V²/4 for the cell volume V, "
-                              "with the incident intensity and each phase's quantity 1 and fixed.");
-    notes.converted.push_back("The zero is MAUD's 2θ offset with the opposite sign. Displacements are written as B, "
-                              "B = 8π²U.");
-    notes.converted.push_back(bkg.note.empty() ? "The background is MAUD's polynomial Σ aₖ(2θ)ᵏ, the same curve as "
-                                                 "EasyDiffraction's."
-                                               : bkg.note);
-    notes.converted.push_back("The instrument's U, V and W are MAUD's Caglioti terms. Each phase's Lorentzian 1/cos θ "
-                              "width, with the instrument's Y, is MAUD's Delft crystallite size D = 2λ·180/(π^1.5 L), "
-                              "and its Gaussian strain width the microstrain ε = √G·π/(360 √(8 ln 2)).");
-    notes.converted.push_back("A value that follows another, through symmetry or the project's constraints, is bound "
-                              "to it with #equalTo.");
-    notes.differences.push_back("MAUD combines the instrument's pseudo-Voigt and each phase's Delft size and strain "
-                                "its own way, where EasyDiffraction adds the widths in the TCH pseudo-Voigt.");
-    notes.differences.push_back("MAUD uses its own scattering factors.");
+    add_notes(bkg, notes);
     return {values.text(par)};
 }
 

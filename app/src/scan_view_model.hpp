@@ -287,6 +287,11 @@ class ScanViewModel : public QObject {
         int bank = -1;  // a series row of one bank, and its scale
         double scale = 1.0;
     };
+    // One file's points into `read`; throws where the pattern cannot be read or has no x range.
+    static void readPattern(const std::string& directory, const std::string& file, edi::BeamModeEnum mode,
+                            const edi::InstrumentPreset& known, Read& read);
+    // One file's scan value into `read`, or why it has none.
+    static void readValue(const edi::Project& source, const std::string& directory, const std::string& file, Read& read);
     void readNext();
     // A batch's units in the order read, each with whether only its scan value is read (a dataset no view shows,
     // whose value still places the rows).
@@ -295,6 +300,8 @@ class ScanViewModel : public QObject {
         bool value_only = false;
         bool with_value = false;  // its scan value is read too: the rows are placed by value and it has none yet
     };
+    // The next batch: up to kBatch patterns the views ask for or, with none left, as many files' scan values.
+    std::vector<Unit> nextUnits();
     void deliver(const std::vector<Unit>& units, std::vector<Read>& done);
     // What is read next: the views' requests, or before any the even sample; then, for an extract rule, the other
     // datasets' values alone.
@@ -314,6 +321,16 @@ class ScanViewModel : public QObject {
     std::deque<std::size_t> value_queue_;  // the files whose scan value the rows' placement still needs
     std::vector<bool> value_reading_;  // a value-only read under way: a coordinate is tracked apart from its pattern
     QTimer plan_;           // requests made while a view draws are planned after it
+    // Whether what was read is of these datasets, under the same extract rules and title.
+    bool holdsListing(const ScanSession* session, const edi::Project* project, const QString& extracted_title) const;
+    // Whether the scan is a series of joint fits, and its experiments' names.
+    void nameSeriesExperiments(const edi::ScanDatasets& datasets, bool series);
+    // The scan's files and what they are read with, from its session and a copy of its project.
+    void takeListing(const ScanSession* session, const edi::Project* project);
+    // Dataset `i`'s label for its row; `decimals` and `unit` are those of the scan values.
+    QString rowLabel(std::size_t i, bool by_value, int decimals, const QString& unit) const;
+    // The rows' labels, with rowTextsRevision counted up before a changed list is told.
+    void publishRowTexts(const QStringList& texts);
     void placeRows();
     void placeAxis();
     // One dataset's x and excluded ranges on the axis shown.
