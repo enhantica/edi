@@ -687,6 +687,36 @@ void CodexAgent::resumeDeferredRequests(quint64 originalGeneration) {
         if(found!=server_requests_.end() && found->order==entry.first && found->deferred)return;
     }
 }
+void CodexAgent::readRecords(QProcess* process, quint64 scope) {
+    const QPointer<CodexAgent> receiver(this);
+    const QPointer<QProcess> original(process);
+    const auto current = [&] { return receiver && original && process_ == original.data() && generation_ == scope; };
+    if (!current() || failed_) return;
+    try {
+        process->setReadChannel(QProcess::StandardOutput);
+        while (current() && !failed_ && original->bytesAvailable() > 0) {
+            checkDeadline(); if (!current() || failed_) return;
+            const auto requested=static_cast<quint64>(Limits::http_chunk_bytes);
+            const auto bytes=process->read(static_cast<qint64>(requested));
+            if(!current() || failed_)return;
+            if(bytes.isEmpty())return;
+            if(static_cast<quint64>(bytes.size())>requested)throw std::logic_error("Agent read exceeded requested bytes");
+            wire_bytes_+=static_cast<quint64>(bytes.size());
+            incoming_.append(bytes);
+            qsizetype newline;
+            while(current() && !failed_ && (newline=incoming_.indexOf('\n'))>=0) {
+                const auto record=incoming_.left(newline);
+                incoming_.remove(0,newline+1);
+                const bool blank=std::all_of(record.cbegin(),record.cend(),[](char c){return c==' ' || c=='\t' || c=='\r' || c=='\n' || c=='\v' || c=='\f';});
+                if (!blank) {
+                    ++event_count_; // Observation only; valid work has no event quota.
+                    receive(record);
+                    if (!current()) return;
+                }
+            }
+        }
+    } catch (...) { if (current()) fail("The official agent response could not be retained."); }
+}
 void CodexAgent::failAtEnd() {
     // How the guard reports the runtime's end: assistant_guard_end.
     const auto end = assistant_guard_end(exit_code_);
@@ -712,34 +742,7 @@ void CodexAgent::read(QProcess* process, quint64 scope, bool finished) {
     ++active_frames_;reading_=true;
     const auto frame=qScopeGuard([receiver]{if(receiver){receiver->reading_=false;--receiver->active_frames_;receiver->maybeOwnersReleased();}});
     const auto current = [&] { return receiver && original && process_ == original.data() && generation_ == scope; };
-    const auto drain=[&] {
-        if (!current() || failed_) return;
-        try {
-            process->setReadChannel(QProcess::StandardOutput);
-            while (current() && !failed_ && original->bytesAvailable() > 0) {
-                checkDeadline(); if (!current() || failed_) return;
-                const auto requested=static_cast<quint64>(Limits::http_chunk_bytes);
-                const auto bytes=process->read(static_cast<qint64>(requested));
-                if(!current() || failed_)return;
-                if(bytes.isEmpty())return;
-                if(static_cast<quint64>(bytes.size())>requested)throw std::logic_error("Agent read exceeded requested bytes");
-                wire_bytes_+=static_cast<quint64>(bytes.size());
-                incoming_.append(bytes);
-                qsizetype newline;
-                while(current() && !failed_ && (newline=incoming_.indexOf('\n'))>=0) {
-                    const auto record=incoming_.left(newline);
-                    incoming_.remove(0,newline+1);
-                    const bool blank=std::all_of(record.cbegin(),record.cend(),[](char c){return c==' ' || c=='\t' || c=='\r' || c=='\n' || c=='\v' || c=='\f';});
-                    if (!blank) {
-                        ++event_count_; // Observation only; valid work has no event quota.
-                        receive(record);
-                        if (!current()) return;
-                    }
-                }
-            }
-        } catch (...) { if (current()) fail("The official agent response could not be retained."); }
-    };
-    drain(); // All local record/parse/assembly owners settle before EOF effects.
+    readRecords(process, scope); // All local record/parse/assembly owners settle before EOF effects.
     if (!current() || !eof_pending_) return;
     eof_pending_=false;
     if (!failed_) failAtEnd();
