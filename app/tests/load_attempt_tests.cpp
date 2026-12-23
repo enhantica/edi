@@ -7049,6 +7049,38 @@ private slots:
         }
     }
 
+    // An experiment linked to an entry no collection lists (ADR-0130): the download ends with an error that names the
+    // entry, instead of waiting. The wording is a pin of today's message.
+    void anUnknownCollectionEntryIsRefused() {
+        QTemporaryDir cache, root;
+        QVERIFY(cache.isValid() && root.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        const QString folder = root.filePath(QStringLiteral("project"));
+        {
+            Session session(nullptr);
+            QVERIFY2(savedExample(session, folder), qPrintable(session.lastError()));
+        }
+        const QDir experiments(folder + QStringLiteral("/experiments"));
+        const QString file = experiments.filePath(experiments.entryList({QStringLiteral("*.edi")}).constFirst());
+        QByteArray text = bytes(file);
+        const qsizetype loop = text.indexOf("loop_\n_data.");
+        QVERIFY(loop > 0);
+        text.truncate(loop);
+        const qsizetype block = text.startsWith("data_") ? 0 : text.lastIndexOf("\ndata_") + 1;
+        const QByteArray link = "_data_source.file_name run.xye\n_data_source.collection_id absent-entry\n_data_source.digest " +
+                                QByteArray(64, '0') + '\n';
+        text.insert(text.indexOf('\n', block) + 1, link);
+        QVERIFY(write(file, text));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(folder)), qPrintable(session.lastError()));
+        QVERIFY(session.project()->needsCollectionData());
+        session.project()->downloadCollectionData();
+        QTRY_VERIFY2_WITH_TIMEOUT(session.lastError().contains(QStringLiteral("No data collection holds absent-entry")),
+                                  qPrintable(session.lastError()), 15000);
+        QVERIFY(session.project()->needsCollectionData());
+    }
+
     // A project opened without its measured data says once which experiments lack it, and Fit says the same; loaded data
     // takes the message away. A saved simulation has a range to calculate over, and gets none.
     void experimentsWithoutMeasuredDataAreNamed() {
