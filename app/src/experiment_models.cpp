@@ -454,6 +454,22 @@ std::pair<double, double> wavelength_range(const edi::ExperimentBase& experiment
     return {wavelength_low, wavelength_high};
 }
 
+// The table row of one measured reflection; `value` is its calculated F², NaN when nothing current is calculated.
+RowTableModel::Row measured_row(const edi::ReflnDataBase& reflections, std::size_t i, double value, bool current,
+                                char status, const QString& reason) {
+    const double meas = reflections.intensity_meas[i];
+    const double sigma = reflections.intensity_meas_su[i];
+    const double residual = current && sigma > 0.0 ? (meas - value) / sigma : qQNaN();
+    const auto column = [current, i](const edi::ComputedColumn<double>& values) {
+        return current && i < values.size() ? values[i] : qQNaN();
+    };
+    return {reinterpret_cast<const void*>(i + 1),
+            {reflections.index_h[i], reflections.index_k[i], reflections.index_l[i], column(reflections.d_spacing),
+             column(reflections.sin_theta_over_lambda), meas, sigma, value, residual,
+             i < reflections.wavelength.size() ? reflections.wavelength[i] : qQNaN(), status == 'o' ? 1.0 : 0.0,
+             QString(QChar::fromLatin1(status)), reason}};
+}
+
 }  // namespace
 
 void SingleCrystalReflectionModel::refresh(bool table) {
@@ -487,16 +503,7 @@ void SingleCrystalReflectionModel::refresh(bool table) {
             // The table's rows (and their columns that only the table shows) are built only when the table is: a held
             // slider's step draws the chart alone (edi ADR-0070).
             if (table) {
-                const double residual = current && sigma > 0.0 ? (meas - value) / sigma : qQNaN();
-                const auto column = [current, i](const edi::ComputedColumn<double>& values) {
-                    return current && i < values.size() ? values[i] : qQNaN();
-                };
-                rows.append({reinterpret_cast<const void*>(i + 1),
-                             {reflections->index_h[i], reflections->index_k[i], reflections->index_l[i],
-                              column(reflections->d_spacing), column(reflections->sin_theta_over_lambda), meas, sigma,
-                              value, residual,
-                              i < reflections->wavelength.size() ? reflections->wavelength[i] : qQNaN(),
-                              fitted ? 1.0 : 0.0, QString(QChar::fromLatin1(status)), reason}});
+                rows.append(measured_row(*reflections, i, value, current, status, reason));
             }
             calculated.append(value);
             measured.append(meas);
