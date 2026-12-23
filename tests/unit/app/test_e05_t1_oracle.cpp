@@ -276,7 +276,7 @@ class FitOracle final : public QObject {
     Q_INVOKABLE QVariantList modelValues(QObject* object) const {
         auto* vm=qobject_cast<edi_app::ProjectViewModel*>(object);if(!vm) return {};
         auto copy=edi::snapshot_for_work(vm->project()).project;QVariantList values;
-        for(const auto* parameter:copy.parameters()) values.append(QVariantMap{{"value",static_cast<double>(parameter->value)},{"free",static_cast<bool>(parameter->free)},{"uncertainty",parameter->uncertainty.get().value_or(-1)}});
+        for(const auto* parameter:copy.parameters()) values.append(QVariantMap{{"value",static_cast<double>(parameter->value)},{"free",static_cast<bool>(parameter->free)},{"uncertainty",parameter->uncertainty.get().number().value_or(-1)}});
         return values;
     }
     Q_INVOKABLE bool freshCalculated(QObject* object) const {

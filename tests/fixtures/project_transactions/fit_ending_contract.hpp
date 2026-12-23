@@ -70,7 +70,7 @@ QJsonArray fitEndingParameters(const edi::Project& source) {
         values.append(
             QJsonObject{{"path", QString::fromStdString(entry.path)},
                         {"value", double(p.value)},
-                        {"uncertainty", p.uncertainty ? QJsonValue(*p.uncertainty) : QJsonValue()},
+                        {"uncertainty", optionalNumber(p.uncertainty.get().number())},
                         {"free", bool(p.free)}});
     }
     return values;

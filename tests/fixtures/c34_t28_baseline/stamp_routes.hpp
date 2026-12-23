@@ -22,7 +22,7 @@ inline std::map<std::string, Flags> capture(bool dependants = true) {
         {"value-changed", [](P& p) { p.value = 4.125; }},
         {"free-equal", [](P& p) { p.free = p.free; }},
         {"free-changed", [](P& p) { p.free = true; }},
-        {"su-absent", [](P& p) { p.uncertainty = std::nullopt; }},
+        {"su-absent", [](P& p) { p.uncertainty.reset(); }},
         {"su-zero", [](P& p) { p.uncertainty = 0.0; }},
         {"su-nonzero", [](P& p) { p.uncertainty = 0.031; }},
         {"fit-start",

@@ -323,6 +323,10 @@ QString preciseInput(const QString& source, const QString& destination) {
     file.write(data.toUtf8());
     return destination;
 }
+QJsonValue optionalNumber(const std::optional<double>& value) {
+    return value ? QJsonValue(bits(*value)) : QJsonValue();
+}
+
 QJsonObject state(Session& session) {
     QJsonArray parameters;
     if (session.project()) {
@@ -333,7 +337,7 @@ QJsonObject state(Session& session) {
                 {"path", QString::fromStdString(entry.path)},
                 {"value", static_cast<double>(parameter.value)},
                 {"uncertainty",
-                 parameter.uncertainty ? QJsonValue(*parameter.uncertainty) : QJsonValue()},
+                 optionalNumber(parameter.uncertainty.get().number())},
                 {"free", static_cast<bool>(parameter.free)}});
         }
     }
@@ -867,7 +871,7 @@ QJsonObject saveConflict(const QString& source, const QStringList& spec) {
                 {"path", QString::fromStdString(entry.path)},
                 {"value", static_cast<double>(parameter.value)},
                 {"uncertainty",
-                 parameter.uncertainty ? QJsonValue(*parameter.uncertainty) : QJsonValue()},
+                 optionalNumber(parameter.uncertainty.get().number())},
                 {"free", static_cast<bool>(parameter.free)}});
         }
         return parameters;
@@ -1093,7 +1097,7 @@ QJsonObject afterPublication(const QString& source, const QStringList& spec) {
             publishedParameters.append(QJsonObject{
                 {"path", QString::fromStdString(entry.path)},
                 {"value", double(p.value)},
-                {"uncertainty", p.uncertainty ? QJsonValue(*p.uncertainty) : QJsonValue()},
+                {"uncertainty", optionalNumber(p.uncertainty.get().number())},
                 {"free", bool(p.free)}});
         }
     }
@@ -1111,22 +1115,19 @@ QJsonObject afterPublication(const QString& source, const QStringList& spec) {
              !publishedRoot.isEmpty() && image(publishedRoot) == image(session.project()->path())},
             {"oldFolderUnchanged", image(originalFolder) == originalBytes}};
 }
-QJsonValue optionalNumber(const std::optional<double>& value) {
-    return value ? QJsonValue(bits(*value)) : QJsonValue();
-}
 QJsonObject backgroundState(const edi::ExperimentBase& bank) {
     QJsonArray points, terms;
     for (const auto& p : bank.background)
         points.append(QJsonObject{{"id", QString::fromStdString(p->id.value())},
                                   {"position", bits(p->position)},
                                   {"value", bits(p->intensity.value)},
-                                  {"su", optionalNumber(p->intensity.uncertainty)},
+                                  {"su", optionalNumber(p->intensity.uncertainty.get().number())},
                                   {"free", bool(p->intensity.free)}});
     for (const auto& p : bank.background_terms)
         terms.append(QJsonObject{{"id", QString::fromStdString(p->id.value())},
                                  {"order", int(p->order)},
                                  {"value", bits(p->coef.value)},
-                                 {"su", optionalNumber(p->coef.uncertainty)},
+                                 {"su", optionalNumber(p->coef.uncertainty.get().number())},
                                  {"free", bool(p->coef.free)}});
     const auto text = [](const std::optional<std::string>& value) {
         return value ? QJsonValue(QString::fromStdString(*value)) : QJsonValue();
@@ -1614,7 +1615,7 @@ QJsonObject fitPublication(const QString& source, const QStringList& spec) {
             archivedParameters.append(QJsonObject{
                 {"path", QString::fromStdString(entry.path)},
                 {"value", static_cast<double>(p.value)},
-                {"uncertainty", p.uncertainty ? QJsonValue(*p.uncertainty) : QJsonValue()},
+                {"uncertainty", optionalNumber(p.uncertainty.get().number())},
                 {"free", static_cast<bool>(p.free)}});
         }
     }

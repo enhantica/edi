@@ -25,7 +25,7 @@ QJsonObject recoveredScanCells(const edi::Project& recovered) {
     const auto& su = coefficient.uncertainty.get();
     return {{"value", coefficient.value.get()},
             {"start", start ? QJsonValue(*start) : QJsonValue()},
-            {"su", su ? QJsonValue(*su) : QJsonValue()}};
+            {"su", optionalNumber(su.number())}};
 }
 
 void waitRecoveryPoint(ProjectViewModel& view) {

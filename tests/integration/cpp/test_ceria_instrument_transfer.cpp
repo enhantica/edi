@@ -266,7 +266,7 @@ void check_transfer(Measurement measurement, const std::string& calibration_desc
     std::map<std::string, double> save_tolerance;
     for (const auto& [tag, parameter] : standard_slots) {
         const double value = fitted_instrument.at(tag);
-        const double su = parameter->free.get() ? parameter->uncertainty.get().value_or(0) : 0;
+        const double su = parameter->free.get() ? parameter->uncertainty.get().number().value_or(0) : 0;
         const double six_digits =
             value == 0 ? 0 : 0.5 * std::pow(10., std::floor(std::log10(std::abs(value))) - 5);
         // ADR-0092 allows half a last digit, at most 5% of the default two-digit s.u.

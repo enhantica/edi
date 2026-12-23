@@ -158,9 +158,9 @@ auto geometry(const edi::Structure& structure) {
 }
 
 double cubic_traceless_su(const edi::Structure& structure, double parent_length) {
-    const double a = structure.cell.length_a.uncertainty.get().value_or(0.0);
-    const double b = structure.cell.length_b.uncertainty.get().value_or(0.0);
-    const double c = structure.cell.length_c.uncertainty.get().value_or(0.0);
+    const double a = structure.cell.length_a.uncertainty.get().number().value_or(0.0);
+    const double b = structure.cell.length_b.uncertainty.get().number().value_or(0.0);
+    const double c = structure.cell.length_c.uncertainty.get().number().value_or(0.0);
     return std::sqrt((4 * a * a + b * b + c * c) / 6) / parent_length;
 }
 
@@ -242,7 +242,7 @@ TEST_CASE("Parent-record family selection converts all nuclear targets atomicall
                       "The signed amplitude is the independent cubic strain projection");
     }
     amplitude(child, "strain.1").free = true;
-    amplitude(child, "strain.1").uncertainty = 0.003;
+    amplitude(child, "strain.1").uncertainty = crysta::Uncertainty::known(0.003);
     const auto fitted = state(child);
     const auto active = edi::capture_structure_edit(project);
     check_refusal(child, {"displ", "strain", "unknown-family"}, "unknown-family");
@@ -260,7 +260,7 @@ TEST_CASE("Parent-record family selection converts all nuclear targets atomicall
     auto& no_displacement = fixed.structure();
     set_families(no_displacement, {"occ"});
     amplitude(no_displacement, "occupancy.1").free = true;
-    amplitude(no_displacement, "occupancy.1").uncertainty = 0.003;
+    amplitude(no_displacement, "occupancy.1").uncertainty = crysta::Uncertainty::known(0.003);
     check_refusal(no_displacement, {"displ"}, "no displacive modes");
 
 }
@@ -273,24 +273,25 @@ TEST_CASE("Clearing and restoring strain keeps sibling fit history in the parent
     auto& affected = amplitude(child, "strain.1");
     auto& sibling = amplitude(child, "occupancy.1");
     affected.free = true;
-    affected.uncertainty = 0.003;
+    affected.uncertainty = crysta::Uncertainty::known(0.003);
     sibling.free = true;
-    sibling.uncertainty = 0.005;
+    sibling.uncertainty = crysta::Uncertainty::known(0.005);
     add_relation(project, affected, 3, "cell", "470");
     add_relation(project, sibling, 4, "occ", "740");
     (void)project.fit();
     REQUIRE_MESSAGE(project.fit_result.held(), "The native fit retains a real fit record");
     const auto old_affected = starts(affected);
     const auto old_sibling = starts(sibling);
-    REQUIRE_MESSAGE((old_affected.first && old_affected.second && old_sibling.first &&
-                     old_sibling.second), "The fit records both independent starts and their s.u.");
+    REQUIRE_MESSAGE((old_affected.first && old_affected.second.is_known() && old_sibling.first &&
+                     old_sibling.second.is_known()),
+                    "The fit records both independent starts and their s.u.");
     const auto sibling_state = values(sibling);
     const auto history = edi::capture_structure_edit(project);
     const auto fitted_state = state(child);
     const double dependent = project.experiment().background[3]->intensity.value.get();
     const double signed_fitted_strain = affected.value.get();
     select_family(child, "strain", false);
-    child.cell.length_a.uncertainty = 0.065;
+    child.cell.length_a.uncertainty = crysta::Uncertainty::known(0.065);
     // The parent record projects the original 4.1, 4.0, 3.9 Å cell onto a cube.
     const double parent_length = std::sqrt((4.1 * 4.1 + 4.0 * 4.0 + 3.9 * 3.9) / 3);
     const double predicted_su = cubic_traceless_su(child, parent_length);
@@ -303,7 +304,7 @@ TEST_CASE("Clearing and restoring strain keeps sibling fit history in the parent
     REQUIRE_MESSAGE(propagated.has_value(), "The new strain amplitude receives the current cell s.u.");
     CHECK_MESSAGE(std::abs(*propagated - predicted_su) < 1e-10,
                   "The edited strain s.u. follows the independent derivative in the retained cubic basis");
-    CHECK_MESSAGE((!starts(moved).first && !starts(moved).second),
+    CHECK_MESSAGE((!starts(moved).first && starts(moved).second.is_none()),
                   "The reactivated strain drops both old fit starts");
     CHECK_MESSAGE((starts(sibling) == old_sibling && values(sibling) == sibling_state),
                   "The live sibling retains its identity, values, Free, s.u. and fit history");
@@ -340,7 +341,7 @@ TEST_CASE("Clearing and restoring strain keeps sibling fit history in the parent
                   "Fit Undo restores the sibling's original value");
     CHECK_MESSAGE(reopened_strain.value.get() == saved_strain,
                   "Fit Undo keeps the persisted strain value in the new basis");
-    moved.uncertainty = std::nullopt;
+    moved.uncertainty = crysta::Uncertainty::none();
     for (const bool free : {false, true}) {
         CAPTURE(free);
         moved.free = free;
@@ -348,9 +349,10 @@ TEST_CASE("Clearing and restoring strain keeps sibling fit history in the parent
         edi::save_project(project, exact_output.string());
         auto exact = edi::load_project(exact_output.string());
         const auto& exact_strain = amplitude(exact.structure(), "strain.1");
-        CHECK_MESSAGE((exact_strain.value.get() == held && !exact_strain.uncertainty.get() &&
-                       exact_strain.free.get() == free),
-                      "Strain without s.u. reopens exactly and retains its Free state");
+        CHECK_MESSAGE(
+            (exact_strain.value.get() == held && exact_strain.uncertainty.get().is_none() &&
+             exact_strain.free.get() == free),
+            "Strain without s.u. reopens exactly and retains its Free state");
     }
     edi::Edit::restore_structures(project, history)();
     CHECK_MESSAGE((state(project.structure()) == fitted_state && project.constraints.size() == 2),
@@ -364,10 +366,11 @@ TEST_CASE("Clearing and restoring one mode family preserves a fitted sibling his
     set_families(child, {"displ", "strain"});
     auto& strain = amplitude(child, "strain.1");
     strain.free = true;
-    strain.uncertainty = 0.003;
+    strain.uncertainty = crysta::Uncertainty::known(0.003);
     (void)project.fit();
     const auto before = starts(strain);
-    REQUIRE_MESSAGE((before.first && before.second), "The measured strain fit retains a value and s.u.");
+    REQUIRE_MESSAGE((before.first && before.second.is_known()),
+                    "The measured strain fit retains a value and s.u.");
     const auto physical = geometry(child);
     select_family(child, "displacive", false);
     check_geometry(child, physical);
@@ -402,11 +405,11 @@ TEST_CASE("Clearing a displacive family preserves the fitted magnetic sibling") 
     auto& fitted = (*chosen)->value;
     for (const auto& slot : edi::named_slots(project)) slot.parameter->free = false;
     fitted.free = true;
-    fitted.uncertainty = 0.005;
+    fitted.uncertainty = crysta::Uncertainty::known(0.005);
     project.minimizer_max_iterations = 2;
     (void)project.fit();
     const auto start = starts(amplitude(child, number));
-    REQUIRE_MESSAGE((project.fit_result.held() && start.first && start.second),
+    REQUIRE_MESSAGE((project.fit_result.held() && start.first && start.second.is_known()),
                     "The one-variable D1B fit retains its magnetic value and s.u. start");
     select_family(child, "displacive", false);
     CHECK_MESSAGE(starts(amplitude(child, number)) == start,
@@ -510,14 +513,15 @@ TEST_CASE("WISH reactivates all distortion families from its authored reference 
     data.time_of_flight = window(tof);
     fix_all(project);
     amplitude(child, "magnetic.2").free = true;
-    amplitude(child, "magnetic.2").uncertainty = 0.01;
+    amplitude(child, "magnetic.2").uncertainty = crysta::Uncertainty::known(0.01);
     amplitude(child, "displacive.1").free = true;
     project.fit_joint();
     const auto fitted = magnetic_amplitudes(child);
     const auto fitted_moments = moment_components(child);
     const auto magnetic_start = starts(amplitude(child, "magnetic.2"));
     REQUIRE_MESSAGE((fitted.size() == 18 && !fitted_moments.empty() && magnetic_start.first &&
-                     magnetic_start.second), "The bank fit retains a magnetic value and s.u. start");
+                     magnetic_start.second.is_known()),
+                    "The bank fit retains a magnetic value and s.u. start");
     for (const auto* id : {"magnetic.2", "displacive.1"}) {
         const auto persisted = edi::named_parameter(project, &amplitude(child, id), 256);
         REQUIRE_MESSAGE(persisted.has_value(), "The fitted WISH mode has a persisted name");
@@ -528,7 +532,7 @@ TEST_CASE("WISH reactivates all distortion families from its authored reference 
     }
     const auto& magnetic = amplitude(child, "magnetic.2");
     const auto su = magnetic.uncertainty.get();
-    REQUIRE_MESSAGE((su && std::isfinite(*su) && *su > 0),
+    REQUIRE_MESSAGE((su.is_known() && std::isfinite(*su) && *su > 0),
                     "The free magnetic amplitude has a positive fitted s.u. for save rounding");
     // ADR-0092 iucr_99 rounds the s.u. up to two digits and the value to that decimal place.
     double place = std::pow(10.0, std::floor(std::log10(*su)) - 1.0);
@@ -689,7 +693,8 @@ TEST_CASE("Fixed mode uncertainties propagate through conversion and project reo
 
         const auto informed = [&](const edi::Structure& structure) {
             return std::ranges::find_if(structure.mode_amplitudes, [&](const auto& row) {
-                return row->type() == family && row->value.uncertainty.get().value_or(0) > 0.0;
+                return row->type() == family &&
+                       row->value.uncertainty.get().number().value_or(0) > 0.0;
             });
         };
         select_family(child, family, true);
@@ -704,7 +709,7 @@ TEST_CASE("Fixed mode uncertainties propagate through conversion and project reo
                           "The authored cell s.u. follows the independent cubic derivative");
         }
         (*first)->value.start_value = original_coefficient + 0.25;
-        (*first)->value.start_uncertainty = 0.8;
+        (*first)->value.start_uncertainty = crysta::Uncertainty::known(0.8);
 
         select_family(child, family, false);
         select_family(child, family, true);
@@ -714,8 +719,8 @@ TEST_CASE("Fixed mode uncertainties propagate through conversion and project reo
         const auto sigma = moved.uncertainty.get();
         CHECK_MESSAGE(sigma == original_su,
                       "An unchanged inverse restores the same optional coefficient s.u.");
-        CHECK_MESSAGE((!moved.free.get() && !starts(moved).first && !starts(moved).second &&
-                       sigma.value_or(0.8) < 0.8),
+        CHECK_MESSAGE((!moved.free.get() && !starts(moved).first &&
+                       starts(moved).second.is_none() && sigma.number().value_or(0.8) < 0.8),
                       "The reactivated fixed amplitude has current s.u. and no old fit start");
         project.calculate();
         const auto output = scratch.root / family;
@@ -723,13 +728,17 @@ TEST_CASE("Fixed mode uncertainties propagate through conversion and project reo
         auto reopened = edi::load_project(output.string());
         auto& saved = reopened.structure();
         const auto& fixed = amplitude(saved, original_id);
-        CHECK_MESSAGE((fixed.uncertainty.get() == sigma && !fixed.free.get() &&
-                       !starts(fixed).first && !starts(fixed).second),
-                      "The saved fixed amplitude restores the fresh positive s.u. and no fit start");
+        CHECK_MESSAGE(
+            (fixed.uncertainty.get() == sigma && !fixed.free.get() && !starts(fixed).first &&
+             starts(fixed).second.is_none()),
+            "The saved fixed amplitude restores the fresh positive s.u. and no fit start");
         select_family(saved, family, false);
-        CHECK_MESSAGE(std::ranges::any_of(physical_parameters(saved), [](const auto* parameter) {
-                          return parameter->uncertainty.get().value_or(0) > 0.0;
-                      }), "Clearing the mode family propagates s.u. back to its physical targets");
+        CHECK_MESSAGE(
+            std::ranges::any_of(physical_parameters(saved),
+                                [](const auto* parameter) {
+                                    return parameter->uncertainty.get().number().value_or(0) > 0.0;
+                                }),
+            "Clearing the mode family propagates s.u. back to its physical targets");
     }
 }
 
@@ -745,13 +754,14 @@ TEST_CASE("Text Apply keeps the embedded parent and invalidates only an edited b
     for (const auto* id : {"strain.1", "occupancy.1"}) {
         auto& parameter = amplitude(child, id);
         parameter.free = true;
-        parameter.uncertainty = 0.003;
+        parameter.uncertainty = crysta::Uncertainty::known(0.003);
     }
     project.fit();
     const auto changed_start = starts(amplitude(child, "strain.1"));
     const auto sibling_start = starts(amplitude(child, "occupancy.1"));
-    REQUIRE_MESSAGE((changed_start.first && changed_start.second && sibling_start.first &&
-                     sibling_start.second), "Both selected families have real starts before Text Apply");
+    REQUIRE_MESSAGE((changed_start.first && changed_start.second.is_known() &&
+                     sibling_start.first && sibling_start.second.is_known()),
+                    "Both selected families have real starts before Text Apply");
     const auto parent_record = child.magnetic->parent;
     const auto sibling = values(amplitude(child, "occupancy.1"));
     add_relation(project, amplitude(child, "strain.1"), 3, "cell", "470");
@@ -821,9 +831,10 @@ TEST_CASE("Text Apply keeps the embedded parent and invalidates only an edited b
     auto& after = project.structure();
     CHECK_MESSAGE(after.magnetic->parent == parent_record,
                   "Replacing the basis preserves the structure's own parent record");
-    CHECK_MESSAGE((!starts(amplitude(after, "strain.1")).first &&
-                   !starts(amplitude(after, "strain.1")).second && project.constraints.empty()),
-                  "Text replacement drops the changed family's start and its old relation");
+    CHECK_MESSAGE(
+        (!starts(amplitude(after, "strain.1")).first &&
+         starts(amplitude(after, "strain.1")).second.is_none() && project.constraints.empty()),
+        "Text replacement drops the changed family's start and its old relation");
     CHECK_MESSAGE((starts(amplitude(after, "occupancy.1")) == sibling_start &&
                    values(amplitude(after, "occupancy.1")) == sibling),
                   "Text replacement preserves the unaffected occupancy state");
@@ -899,9 +910,9 @@ TEST_CASE("Spherical-only and component-only moment fits persist their starts fo
         // A kept uncertainty on a fixed parameter can also create a fit start
         // when a fit clears that uncertainty. Start with a moment-only snapshot.
         for (const auto& slot : edi::named_slots(project)) {
-            slot.parameter->uncertainty = std::nullopt;
+            slot.parameter->uncertainty = crysta::Uncertainty::none();
             slot.parameter->start_value = std::nullopt;
-            slot.parameter->start_uncertainty = std::nullopt;
+            slot.parameter->start_uncertainty = crysta::Uncertainty::none();
         }
         project.fit_result = edi::FitResultRecord{};
         auto& fitted = spherical ? moment.spherical_modulus : moment.crystalaxis_x;
@@ -924,7 +935,8 @@ TEST_CASE("Spherical-only and component-only moment fits persist their starts fo
         REQUIRE_MESSAGE((project.fit_result.held() && project.fit_result.n_free_parameters == 1),
                         "Only the selected moment representation participates in this fit");
         const auto start = starts(fitted);
-        REQUIRE_MESSAGE((start.first && start.second), "Moment-only fit captures a value and s.u. start");
+        REQUIRE_MESSAGE((start.first && start.second.is_known()),
+                        "Moment-only fit captures a value and s.u. start");
         CHECK_MESSAGE((*start.first == initial_value && *start.second == initial_su),
                       "The fit records the selected parameter's supplied start and s.u.");
         const std::array moment_slots{&moment.crystalaxis_x, &moment.crystalaxis_y,
@@ -954,7 +966,7 @@ TEST_CASE("Spherical-only and component-only moment fits persist their starts fo
                       "The analysis file records the parameter in the selected representation");
         CHECK_MESSAGE(!edi::undo_fit(reopened).was_no_op, "Fit Undo acts on the reopened moment start");
         CHECK_MESSAGE((std::abs(active.value.get() - initial_value) < 1e-10 &&
-                       active.uncertainty.get().value_or(0) == initial_su),
+                       active.uncertainty.get() == crysta::Uncertainty::known(initial_su)),
                       "Fit Undo restores the original moment value and s.u.");
     }
 }
@@ -1113,14 +1125,15 @@ _iso_occupancymodematrix_value
     for (const auto* id : {"magnetic.2", "occupancy.1"}) {
         auto& parameter = amplitude(child, id);
         parameter.free = true;
-        parameter.uncertainty = 0.003;
+        parameter.uncertainty = crysta::Uncertainty::known(0.003);
     }
     add_relation(project, amplitude(child, "magnetic.2"), 3, "moment", "470");
     add_relation(project, amplitude(child, "occupancy.1"), 4, "occ", "740");
     project.fit();
     const auto magnetic = starts(amplitude(child, "magnetic.2"));
     const auto occupancy = starts(amplitude(child, "occupancy.1"));
-    REQUIRE_MESSAGE((magnetic.first && magnetic.second && occupancy.first && occupancy.second),
+    REQUIRE_MESSAGE((magnetic.first && magnetic.second.is_known() && occupancy.first &&
+                     occupancy.second.is_known()),
                     "The D20 fit retains starts for both independent families");
     const auto parent_record = child.magnetic->parent;
     const auto sibling = values(amplitude(child, "occupancy.1"));
@@ -1176,8 +1189,8 @@ _iso_occupancymodematrix_value
         check_magnetic_targets(model, phase, swap_targets ? "Co2_1" : "Co1_1",
                                swap_targets ? 0.2 : -0.2);
         const auto invalidated = starts(amplitude(after, "magnetic.2"));
-        CHECK_MESSAGE((!invalidated.first && !invalidated.second && !has_alias(model, "moment") &&
-                       !has_relation(model, "moment_constraint")),
+        CHECK_MESSAGE((!invalidated.first && invalidated.second.is_none() &&
+                       !has_alias(model, "moment") && !has_relation(model, "moment_constraint")),
                       "A changed magnetic mapping loses both old starts and its old relation");
         const auto output = scratch.root / (swap_targets ? "row-label-swap" : "matrix-sign-change");
         edi::save_project(model, output.string());
@@ -1210,7 +1223,7 @@ void check_fixed_amplitude_uncertainties() {
         if (!magnetic) set_families(child, {"displ", "occ", "strain"});
         for (const auto& row : child.mode_amplitudes) {
             row->value.free = false;
-            row->value.uncertainty = std::nullopt;
+            row->value.uncertainty = crysta::Uncertainty::none();
         }
         const std::vector<std::string> all_families = magnetic
             ? std::vector<std::string>{"magnetic"}
@@ -1220,7 +1233,8 @@ void check_fixed_amplitude_uncertainties() {
         for (int stage = 0; stage <= 2; ++stage) {
             CAPTURE(stage);
             for (const std::string family : all_families) {
-                if (stage == 1) amplitude(child, family + ".1").uncertainty = 0.0;
+                if (stage == 1)
+                    amplitude(child, family + ".1").uncertainty = crysta::Uncertainty::known(0.0);
                 if (stage == 2) amplitude(child, family + ".2").uncertainty = positive_su;
             }
             const auto output = scratch.root / (phase + "-fixed-state-" + std::to_string(stage));
@@ -1353,13 +1367,16 @@ void check_fixed_companions_without_modes() {
         CHECK_MESSAGE((structure.mode_families.empty() && structure.mode_amplitudes.empty()),
                       "The project stays atom-based without an active or held basis");
         CHECK_MESSAGE(
-            (structure.cell.length_a.uncertainty.get() == std::optional<double>{0.0125} &&
-             structure.cell.length_b.uncertainty.get() == std::optional<double>{0.0} &&
+            (structure.cell.length_a.uncertainty.get() == crysta::Uncertainty::known(0.0125) &&
+             structure.cell.length_b.uncertainty.get() == crysta::Uncertainty::known(0.0) &&
              !structure.cell.length_a.free.get() && !structure.cell.length_b.free.get()),
             "Fixed scalar cell companions preserve independent positive and zero values");
         const std::array expected_values{0.8, 0.9, 0.95};
-        const std::array<std::optional<double>, 3> expected_su{0.0625, 0.0, std::nullopt};
-        const std::array<std::optional<double>, 3> coordinate_su{0.0025, 0.0, std::nullopt};
+        const std::array expected_su{crysta::Uncertainty::known(0.0625),
+                                     crysta::Uncertainty::known(0.0), crysta::Uncertainty::none()};
+        const std::array coordinate_su{crysta::Uncertainty::known(0.0025),
+                                       crysta::Uncertainty::known(0.0),
+                                       crysta::Uncertainty::none()};
         REQUIRE_MESSAGE(structure.atom_sites.size() == expected_values.size(),
                         "The project retains all three independently authored sites");
         for (std::size_t i = 0; i < expected_values.size(); ++i) {
@@ -1443,8 +1460,8 @@ void check_blank_fixed_companions() {
                       "The companion route keeps every mode family off");
         if (fields != CompanionFields::BlankSite) {
             CHECK_MESSAGE(
-                (!structure.cell.length_a.uncertainty.get() &&
-                 !structure.cell.length_b.uncertainty.get() &&
+                (structure.cell.length_a.uncertainty.get().is_none() &&
+                 structure.cell.length_b.uncertainty.get().is_none() &&
                  !structure.cell.length_a.free.get() && !structure.cell.length_b.free.get()),
                 "Blank scalar companions stay absent and fixed");
         }
@@ -1453,10 +1470,10 @@ void check_blank_fixed_companions() {
         if (fields != CompanionFields::BlankCell) {
             for (const auto& site : structure.atom_sites) {
                 CAPTURE(site->id.value());
-                CHECK_MESSAGE(
-                    (!site->occupancy.uncertainty.get() && !site->fract_x.uncertainty.get() &&
-                     !site->occupancy.free.get() && !site->fract_x.free.get()),
-                    "Blank site companions stay absent and fixed at every site");
+                CHECK_MESSAGE((site->occupancy.uncertainty.get().is_none() &&
+                               site->fract_x.uncertainty.get().is_none() &&
+                               !site->occupancy.free.get() && !site->fract_x.free.get()),
+                              "Blank site companions stay absent and fixed at every site");
             }
         }
     };
@@ -1823,7 +1840,7 @@ TEST_CASE("Text and selected files resume the signed occupancy reference") {
     amplitude(child, id).value = signed_occupancy;
     auto& sibling = amplitude(child, "strain.1");
     sibling.start_value = 0.001;
-    sibling.start_uncertainty = 0.0002;
+    sibling.start_uncertainty = crysta::Uncertainty::known(0.0002);
     const auto sibling_start = starts(sibling);
     project.calculate();
     const auto expected = site_occupancies(child);
@@ -1949,7 +1966,9 @@ TEST_CASE("Magnetic inverse preserves exact signed values and optional amplitude
         for (std::size_t index = 0; index < ids.size(); ++index) {
             auto& row = amplitude(original, ids[index]);
             row.free = index != 1;
-            row.uncertainty = uncertainties[index];
+            row.uncertainty = uncertainties[index]
+                                  ? crysta::Uncertainty::known(*uncertainties[index])
+                                  : crysta::Uncertainty::none();
         }
         const auto reference_moments = moment_components(original);
         constexpr double magnetic_step = 0.02;
@@ -1962,7 +1981,7 @@ TEST_CASE("Magnetic inverse preserves exact signed values and optional amplitude
         project.calculate();
         auto& sibling = amplitude(original, "strain.1");
         sibling.start_value = 0.001;
-        sibling.start_uncertainty = 0.0002;
+        sibling.start_uncertainty = crysta::Uncertainty::known(0.0002);
         const auto sibling_start = starts(sibling);
         auto check_resumed = [&](edi::Project& holder) {
             auto& resumed = holder.structure();
@@ -1977,9 +1996,9 @@ TEST_CASE("Magnetic inverse preserves exact signed values and optional amplitude
                     "Dormant magnetic storage preserves sign and digits beyond the fifth decimal");
                 const auto reported = row.uncertainty.get();
                 CHECK_MESSAGE(
-                    reported.has_value() == uncertainties[index].has_value(),
+                    (uncertainties[index] ? reported.is_known() : reported.is_none()),
                     "Suspension preserves presence separately from the written zero s.u.");
-                if (uncertainties[index] && reported) {
+                if (uncertainties[index] && reported.is_known()) {
                     CHECK_MESSAGE(
                         std::abs(*reported - *uncertainties[index]) < 1e-12,
                         "Explicit zero and positive sub-print-scale s.u. retain their values");
@@ -2171,14 +2190,16 @@ TEST_CASE("Edited physical uncertainties reach every suspended family without ch
             CAPTURE(edit.value_or(-1.0));
             auto dormant = source;
             auto& off = dormant.structure();
-            amplitude(off, id).uncertainty = edit ? std::nullopt : std::optional<double>{0.022};
+            amplitude(off, id).uncertainty =
+                edit ? crysta::Uncertainty::none() : crysta::Uncertainty::known(0.022);
             auto& sibling = amplitude(off, sibling_id);
             sibling.start_value = 0.001;
-            sibling.start_uncertainty = 0.0002;
+            sibling.start_uncertainty = crysta::Uncertainty::known(0.0002);
             const auto held_sibling = values(sibling);
             const auto sibling_start = starts(sibling);
             select_family(off, family, false);
-            physical(off).uncertainty = edit;
+            physical(off).uncertainty =
+                edit ? crysta::Uncertainty::known(*edit) : crysta::Uncertainty::none();
             physical(off).free = true;
             const auto witness = [&](edi::Structure& restored) {
                 select_family(restored, family, true);
@@ -2186,10 +2207,10 @@ TEST_CASE("Edited physical uncertainties reach every suspended family without ch
                 CHECK_MESSAGE(std::abs(parameter.value.get() - signed_value) < 1e-10,
                               "Editing only an uncertainty retains the exact signed coefficient");
                 const auto sigma = parameter.uncertainty.get();
-                CHECK_MESSAGE(sigma.has_value() == edit.has_value(),
+                CHECK_MESSAGE((edit ? sigma.is_known() : sigma.is_none()),
                               "The active amplitude distinguishes cleared from explicit physical "
                               "uncertainty");
-                if (edit && sigma) {
+                if (edit && sigma.is_known()) {
                     CHECK_MESSAGE((*edit == 0.0 ? *sigma == 0.0 : *sigma > 0.0),
                                   "Explicit zero and positive physical s.u. project distinctly "
                                   "onto the same basis");
