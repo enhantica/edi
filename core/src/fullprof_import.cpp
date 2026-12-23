@@ -3838,6 +3838,47 @@ void phase_symmetry(const PCR& pcr, const std::shared_ptr<Structure>& structure,
     }
 }
 
+// The symmetry modes of a phase, the check of its magnetic structure, then the amplitudes of the modes.
+void finish_phase_model(const PCR& pcr, const std::shared_ptr<Structure>& structure, Refinement& refine,
+                        std::size_t start, std::size_t phase, std::size_t atom_header, std::size_t end,
+                        bool mode_phase, bool nuclear_mode_phase, bool magnetic,
+                        const std::map<std::string, std::array<int, 9>>& site_rotations) {
+    ModeFamilies modes;
+    if (mode_phase || nuclear_mode_phase) {
+        // FullProf's reference_cell command gives the cell its mode vectors were made in; without it, the phase's.
+        std::array<double, 3> reference{structure->cell.length_a.value.get(), structure->cell.length_b.value.get(),
+                                        structure->cell.length_c.value.get()};
+        for (std::size_t i = start + 1; i < phase; ++i) {
+            const auto fields = words(pcr.lines[i].text);
+            if (fields.size() >= 4 && lower(fields[0]) == "reference_cell") {
+                const auto values = numbers(Words(fields.begin() + 1, fields.begin() + 4), pcr.path.string());
+                std::copy_n(values.begin(), 3, reference.begin());
+            }
+        }
+        modes = fullprof_mode_families(pcr, *structure, atom_header, end, reference, site_rotations);
+    }
+    if (magnetic) {
+        check_magnetic_acceptance(*structure);
+        complete_atom_site_moments(*structure, true);  // an import: restored where lettered, else detected once
+    }
+    if (!modes.text.empty()) {
+        const auto kept = detail::kept_iso_declarations_of("data_modes\n" + modes.text);
+        structure->magnetic.modify([&kept](MagneticDescription& description) { description.kept_iso = kept; });
+        if (const auto why = check_mode_family(*structure)) {
+            pcr.fail("FullProf symmetry modes: " + *why, phase);
+        }
+        sync_mode_amplitudes(*structure);
+        for (const auto& [id, coded] : modes.amplitudes) {
+            const auto row = std::find_if(structure->mode_amplitudes.begin(), structure->mode_amplitudes.end(),
+                                          [&](const auto& held) { return held->id.value() == id; });
+            if (row == structure->mode_amplitudes.end()) {
+                pcr.fail("FullProf symmetry mode " + id + " has no amplitude", phase);
+            }
+            refine.set((*row)->value, coded);
+        }
+    }
+}
+
 void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& patterns,
                      Refinement& refine, std::size_t start, std::size_t end, bool multi,
                      std::size_t ordinal, std::vector<ReflectionList>& lists) {
@@ -3973,40 +4014,8 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         }
         structure->scattering_lengths_fm = std::move(nuclear_lengths);
     }
-    ModeFamilies modes;
-    if (mode_phase || nuclear_mode_phase) {
-        // FullProf's reference_cell command gives the cell its mode vectors were made in; without it, the phase's.
-        std::array<double, 3> reference{structure->cell.length_a.value.get(), structure->cell.length_b.value.get(),
-                                        structure->cell.length_c.value.get()};
-        for (std::size_t i = start + 1; i < phase; ++i) {
-            const auto fields = words(pcr.lines[i].text);
-            if (fields.size() >= 4 && lower(fields[0]) == "reference_cell") {
-                const auto values = numbers(Words(fields.begin() + 1, fields.begin() + 4), pcr.path.string());
-                std::copy_n(values.begin(), 3, reference.begin());
-            }
-        }
-        modes = fullprof_mode_families(pcr, *structure, atom_header, end, reference, site_rotations);
-    }
-    if (magnetic) {
-        check_magnetic_acceptance(*structure);
-        complete_atom_site_moments(*structure, true);  // an import: restored where lettered, else detected once
-    }
-    if (!modes.text.empty()) {
-        const auto kept = detail::kept_iso_declarations_of("data_modes\n" + modes.text);
-        structure->magnetic.modify([&kept](MagneticDescription& description) { description.kept_iso = kept; });
-        if (const auto why = check_mode_family(*structure)) {
-            pcr.fail("FullProf symmetry modes: " + *why, phase);
-        }
-        sync_mode_amplitudes(*structure);
-        for (const auto& [id, coded] : modes.amplitudes) {
-            const auto row = std::find_if(structure->mode_amplitudes.begin(), structure->mode_amplitudes.end(),
-                                          [&](const auto& held) { return held->id.value() == id; });
-            if (row == structure->mode_amplitudes.end()) {
-                pcr.fail("FullProf symmetry mode " + id + " has no amplitude", phase);
-            }
-            refine.set((*row)->value, coded);
-        }
-    }
+    finish_phase_model(pcr, structure, refine, start, phase, atom_header, end, mode_phase, nuclear_mode_phase, magnetic,
+                       site_rotations);
     project.structures.push_back(structure);
 
     const auto prefix = patterns.front().single_crystal() ? "scale, extinction and cell parameters for pattern"
