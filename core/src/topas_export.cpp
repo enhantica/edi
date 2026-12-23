@@ -22,6 +22,7 @@
 #include "edi/parameter_walk.hpp"
 #include "fullprof_project_io.hpp"
 #include "program_export.hpp"
+#include "joined_text.hpp"
 
 namespace edi {
 namespace {
@@ -386,7 +387,8 @@ std::string phase_job(const BraggPdExperiment& experiment, const Structure& stru
         for (const auto& [model, kind] : {std::pair{row->size_model.value(), "size"},
                                           std::pair{row->strain_model.value(), "strain"}}) {
             if (model != "none" && model != "isotropic") {
-                unsupported(name + "anisotropic " + kind + " broadening (" + model + ") is not written to TOPAS");
+                unsupported(detail::joined({name, "anisotropic ", kind, " broadening (", model,
+                    ") is not written to TOPAS"}));
             }
         }
         // Gaussian size over cos²θ and strain with tan²θ; Lorentzian size over cos θ and strain with tan θ.
@@ -397,7 +399,7 @@ std::string phase_job(const BraggPdExperiment& experiment, const Structure& stru
              {&row->broad_lorentz_strain, "lor_strain", &widths.lorentz, "*Tan(Th)"}}};
         for (const auto& [parameter, label, sum, angle] : terms) {
             if (!values.engaged(*parameter)) continue;
-            out += "    " + values.add(*parameter, 1., prefix + "_" + phase + "_" + label, Form::Prm) + "\n";
+            out += "    " + values.add(*parameter, 1., detail::joined({prefix, "_", phase, "_", label}), Form::Prm) + "\n";
             *sum += " + " + values.name(*parameter) + angle;
         }
     }
@@ -433,7 +435,7 @@ std::string phase_job(const BraggPdExperiment& experiment, const Structure& stru
                        values.add(*parameter, kind == "Uani" ? 1. : 1. / b, stem + "_" + key, Form::Keyword);
             }
         } else {
-            unsupported(name + label + ": displacement type " + kind + " is not written to TOPAS");
+            unsupported(detail::joined({name, label, ": displacement type ", kind, " is not written to TOPAS"}));
         }
         out += "\n";
     }
@@ -480,6 +482,7 @@ Job build(Project& project, program_export::Notes& notes) {
     std::set<std::string> files;
     for (const auto& experiment : project.experiments) {
         const auto name = experiment->name.value() + ": ";
+        if (!experiment->data) unsupported(name + "it has no measured pattern");
         const auto& data = *experiment->data;
         const auto& x = data.axis();
         const auto& y = data.intensity_meas.get();

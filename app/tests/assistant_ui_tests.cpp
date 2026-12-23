@@ -85,7 +85,7 @@ static QString neutronLabel() {
     return QString::fromStdString(edi::option_label("experiment_type.radiation_probe", "neutron"));
 }
 static QString powderLabel() { return QString::fromStdString(edi::option_label("experiment_type.sample_form", "powder")); }
-#if defined(Q_OS_LINUX)  // only the Linux question card test asks for it
+#ifndef __EMSCRIPTEN__  // the browser build runs none of the tests that ask for it
 static QString wavelengthLabel() { return QString::fromStdString(edi::label("instrument.setup_wavelength")); }
 #endif
 
@@ -1384,7 +1384,7 @@ private slots:
         QVERIFY2(edi_app::wait_for_load_answered(*project, started), qPrintable(project->lastError()));
         QTRY_VERIFY2_WITH_TIMEOUT(project->readyForEdit(), qPrintable(project->undoBlocked()), 15000);
         // The file as the tab holds it has another measured value, which the tab shows no line of.
-        const std::string name = edi::experiment_file(project->project(), project->project().experiments.front()->name);
+        std::string name = edi::experiment_file(project->project(), project->project().experiments.front()->name);
         edi_app::BlockText source(
             [&] {
                 QString held = QString::fromStdString(project->savedFile(name));

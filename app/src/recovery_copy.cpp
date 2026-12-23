@@ -30,11 +30,12 @@ fs::path path_of(const QString& path) { return QFileInfo(path).filesystemAbsolut
 }  // namespace
 
 // Taken at once or not at all; the operating system lets go of it when the app ends however it ends.
+// A browser has no such lock, so none is ever taken there.
 struct RecoveryEntry::Lock {
     fs::path path;
 #if defined(_WIN32)
     HANDLE handle = INVALID_HANDLE_VALUE;
-#else
+#elif !defined(Q_OS_WASM)
     int fd = -1;
 #endif
 
@@ -59,13 +60,13 @@ struct RecoveryEntry::Lock {
     }
 
     // Removing the file first, while it is held, so no other app takes a lock on a file about to go.
-    void release(bool remove) {
+    void release([[maybe_unused]] bool remove) {
         std::error_code ignored;
 #if defined(_WIN32)
         if (handle == INVALID_HANDLE_VALUE) return;
         if (remove) fs::remove(path, ignored);
         CloseHandle(std::exchange(handle, INVALID_HANDLE_VALUE));
-#else
+#elif !defined(Q_OS_WASM)
         if (fd < 0) return;
         if (remove) fs::remove(path, ignored);
         ::close(std::exchange(fd, -1));
@@ -106,7 +107,7 @@ std::vector<std::shared_ptr<RecoveryEntry>> RecoveryEntry::claimLeft() {
     if (!fs::is_directory(base, ec)) return left;
     std::vector<fs::path> locks, gone;
     for (const auto& item : fs::directory_iterator(base, ec)) {
-        const fs::path path = item.path();
+        const fs::path& path = item.path();
         if (path.extension() == ".gone") gone.push_back(path);  // a deletion a stop left part way
         else if (path.extension() == ".lock") locks.push_back(path);
     }

@@ -292,6 +292,7 @@ int ill_layout(const std::string& path) {
     const std::vector<std::string> lines = head_lines(path, 6);
     if (lines.size() < 5) return 0;
     std::vector<Words> fields;
+    fields.reserve(lines.size());
     for (const std::string& line : lines) fields.push_back(words(line));
     // Ins=3: the run count, a date and time, the numors, nine or more numbers, then the point count. Text may follow the
     // run count and the numors.
@@ -307,10 +308,11 @@ int ill_layout(const std::string& path) {
     const Words grid = words(lines[4].substr(0, lines[4].find_first_of("!#")));
     if (fields[3].size() >= 6 && all_numbers(fields[3]) && whole(fields[3][0]) && whole(fields[3][3]) && grid.size() == 3 &&
         all_numbers(grid)) {
-        const double start = *fullprof_number(grid[0]);
-        const double step = *fullprof_number(grid[1]);
-        const double end = *fullprof_number(grid[2]);
-        if (step > 0. && std::floor((end - start) / step + 1.5) == *fullprof_number(fields[3][0])) return 5;
+        const auto start = fullprof_number(grid[0]);
+        const auto step = fullprof_number(grid[1]);
+        const auto end = fullprof_number(grid[2]);
+        const auto count = fullprof_number(fields[3][0]);
+        if (start && step && end && count && *step > 0. && std::floor((*end - *start) / *step + 1.5) == *count) return 5;
     }
     return 0;
 }
