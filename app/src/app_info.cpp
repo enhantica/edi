@@ -4322,6 +4322,28 @@ bool editorTextChanged(const PanelUsageFrame& f, const EditorShape& shape, const
     if (!changed && shape.parameter && panelUsageRead(f, item, "placeholder").strictlyEquals(QJSValue(true))) changed = true;
     return changed;
 }
+// Hands an accepted text to its parameter or row. The refusal, empty without one; none once `current` says that the
+// editor has moved on.
+std::optional<QJSValue> editorWriteText(const PanelUsageFrame& f, const EditorShape& shape, const QJSValue& text, const QJSValue& item,
+    const QJSValue& accepts, const QJSValue& project, const std::function<bool(bool)>& current) {
+    const auto typed = editorGet(f, "TypedInput");
+    auto message = panelUsageMemberCall(f, typed, "refusal", {text, shape.parameter ? QJSValue(QStringLiteral("number")) : accepts});
+    if (!current(false)) return std::nullopt;
+    if (message.strictlyEquals(QJSValue(QString{}))) {
+        if (shape.parameter) {
+            const auto number = panelUsageGlobalCall(f, "Number", {text});
+            assistantMemberWrite(f, item, "value", number);
+            if (!current(false)) return std::nullopt;
+            message = panelUsageRead(f, item, "lastError");
+        } else {
+            panelUsageGlobalCall(f, "committed", {text});
+            if (!current(false)) return std::nullopt;
+            message = panelUsageTruth(project) ? panelUsageRead(f, project, "lastError") : QJSValue(QString{});
+        }
+        if (!current(false)) return std::nullopt;
+    }
+    return message;
+}
 } // namespace
 void ApplicationInfo::editorCommit(EditorKind kind) const {
     const auto f = panelUsageEngine(this);
@@ -4376,22 +4398,9 @@ void ApplicationInfo::editorCommit(EditorKind kind) const {
     const bool changed = editorTextChanged(f, shape, text, item);
     if (!panelUsageReady(f)) return;
     if (changed) {
-        const auto typed = editorGet(f, "TypedInput");
-        message = panelUsageMemberCall(f, typed, "refusal", {text, shape.parameter ? QJSValue(QStringLiteral("number")) : accepts});
-        if (!current(false)) return;
-        if (message.strictlyEquals(QJSValue(QString{}))) {
-            if (shape.parameter) {
-                const auto number = panelUsageGlobalCall(f, "Number", {text});
-                assistantMemberWrite(f, item, "value", number);
-                if (!current(false)) return;
-                message = panelUsageRead(f, item, "lastError");
-            } else {
-                panelUsageGlobalCall(f, "committed", {text});
-                if (!current(false)) return;
-                message = panelUsageTruth(project) ? panelUsageRead(f, project, "lastError") : QJSValue(QString{});
-            }
-            if (!current(false)) return;
-        }
+        const auto written = editorWriteText(f, shape, text, item, accepts, project, current);
+        if (!written) return;
+        message = *written;
     }
     panelUsageContextWrite(f, "assistantCommitReady", QJSValue(false));
     if (!current(false)) return;
