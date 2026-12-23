@@ -341,6 +341,20 @@ void check_given_paths(const std::vector<Entry>& entries, const FitSequenceOptio
             if (!known.contains(path)) throw std::invalid_argument("invalid_given: no parameter has the path " + path);
 }
 
+// Refuses an anchor that does not name a fitted experiment and a stage that needs one.
+void check_given_anchors(const std::vector<const BraggPdExperiment*>& experiments, const FitSequenceOptions& options,
+                         bool joint) {
+    for (const auto& anchor : options.anchors) {
+        const auto separator = anchor.rfind('.');
+        if (separator == std::string::npos && !joint && needs_anchor(anchor)) continue;
+        if (separator == std::string::npos || !needs_anchor(anchor.substr(separator + 1)) ||
+            std::none_of(experiments.begin(), experiments.end(), [&](const auto* experiment) {
+                return experiment->name.value() == anchor.substr(0, separator);
+            }))
+            throw std::invalid_argument("invalid_given: an anchor must name its fitted experiment and stage: " + anchor);
+    }
+}
+
 FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& options,
                               const std::set<std::string>& generated_backgrounds) {
     refresh_fittability(project);
@@ -351,15 +365,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
     const auto entries = entries_of(project);
     check_given_paths(entries, options);
     const bool joint = experiments.size() > 1;
-    for (const auto& anchor : options.anchors) {
-        const auto separator = anchor.rfind('.');
-        if (separator == std::string::npos && !joint && needs_anchor(anchor)) continue;
-        if (separator == std::string::npos || !needs_anchor(anchor.substr(separator + 1)) ||
-            std::none_of(experiments.begin(), experiments.end(), [&](const auto* experiment) {
-                return experiment->name.value() == anchor.substr(0, separator);
-            }))
-            throw std::invalid_argument("invalid_given: an anchor must name its fitted experiment and stage: " + anchor);
-    }
+    check_given_anchors(experiments, options, joint);
     const bool declared = std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
         return fittable(entry.walk) && entry.walk.parameter->free && in_scope(project, entry.walk, experiments) &&
                !generated_backgrounds.contains(entry.walk.path);
