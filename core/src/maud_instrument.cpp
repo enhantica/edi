@@ -691,6 +691,54 @@ Scope owner_scope(const MaudBlock& block, const Instrument& selected) {
     return scope;
 }
 
+// The stream framed into its declarations first: an item and its one value, or a loop column and its rows.
+// A bound is a data set's scalar, so one written as a loop column, of any number of rows, is no range.
+struct Declared {
+    const CifToken* name = nullptr;
+    std::size_t line = 0;
+    bool column = false;
+    std::vector<const CifToken*> values;
+};
+
+std::vector<Declared> declared_items(const std::vector<std::pair<const CifToken*, std::size_t>>& stream) {
+    std::vector<Declared> declared;
+    const auto keyword = [](const CifToken& token) {
+        if (token.quoted) return false;
+        const std::string word = lower(token.text);
+        return word.starts_with('_') || word == "loop_" || word.starts_with("data_") || word.starts_with("save_");
+    };
+    std::vector<std::size_t> columns;  // the open loop's declarations
+    bool loop = false, rows = false;
+    std::size_t next = 0;
+    for (const auto& [token, line] : stream) {
+        if (is_word(*token, "loop_")) {
+            loop = true;
+            rows = false;
+            columns.clear();
+            next = 0;
+            continue;
+        }
+        if (keyword(*token)) {
+            if (loop && !rows) {
+                columns.push_back(declared.size());
+                declared.push_back({token, line, true, {}});
+                continue;
+            }
+            loop = false;
+            declared.push_back({token, line, false, {}});
+            continue;
+        }
+        if (loop) {
+            rows = true;
+            if (!columns.empty()) declared[columns[next++ % columns.size()]].values.push_back(token);
+        } else if (!declared.empty() && !declared.back().column) {
+            // Every value up to the next name is the item's, so a second one is seen, never dropped.
+            declared.back().values.push_back(token);
+        }
+    }
+    return declared;
+}
+
 Span data_span(const Source& file, const MaudBlock& block, const Instrument& instrument) {
     Span out;
     std::optional<double> low, high;
@@ -716,51 +764,7 @@ Span data_span(const Source& file, const MaudBlock& block, const Instrument& ins
             if (scope.skips(i)) continue;
             for (const CifToken& token : file.line_tokens[i]) stream.emplace_back(&token, i);
         }
-        // The stream framed into its declarations first: an item and its one value, or a loop column and its rows.
-        // A bound is a data set's scalar, so one written as a loop column, of any number of rows, is no range.
-        struct Declared {
-            const CifToken* name = nullptr;
-            std::size_t line = 0;
-            bool column = false;
-            std::vector<const CifToken*> values;
-        };
-        std::vector<Declared> declared;
-        {
-            const auto keyword = [](const CifToken& token) {
-                if (token.quoted) return false;
-                const std::string word = lower(token.text);
-                return word.starts_with('_') || word == "loop_" || word.starts_with("data_") || word.starts_with("save_");
-            };
-            std::vector<std::size_t> columns;  // the open loop's declarations
-            bool loop = false, rows = false;
-            std::size_t next = 0;
-            for (const auto& [token, line] : stream) {
-                if (is_word(*token, "loop_")) {
-                    loop = true;
-                    rows = false;
-                    columns.clear();
-                    next = 0;
-                    continue;
-                }
-                if (keyword(*token)) {
-                    if (loop && !rows) {
-                        columns.push_back(declared.size());
-                        declared.push_back({token, line, true, {}});
-                        continue;
-                    }
-                    loop = false;
-                    declared.push_back({token, line, false, {}});
-                    continue;
-                }
-                if (loop) {
-                    rows = true;
-                    if (!columns.empty()) declared[columns[next++ % columns.size()]].values.push_back(token);
-                } else if (!declared.empty() && !declared.back().column) {
-                    // Every value up to the next name is the item's, so a second one is seen, never dropped.
-                    declared.back().values.push_back(token);
-                }
-            }
-        }
+        const std::vector<Declared> declared = declared_items(stream);
         for (const Declared& entry : declared) {
             const bool min = is_word(*entry.name, "_pd_proc_2theta_range_min");
             if (!min && !is_word(*entry.name, "_pd_proc_2theta_range_max")) continue;
