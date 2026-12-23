@@ -735,6 +735,12 @@ void AssistantWidgetInput::advance() noexcept {
         }
     } catch (...) { if (self && serial_ == id && request_ == request) self->stop(request,id,false, failed_, true); }
 }
+bool AssistantWidgetInput::ownershipKept(const std::shared_ptr<Request>& request, std::uint64_t id) {
+    const QPointer<AssistantWidgetInput> self(this);
+    const bool stillValid = self->current(id); if (!self) return false;
+    if (!stillValid) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return false; }
+    return true;
+}
 void AssistantWidgetInput::advanceMove(const std::shared_ptr<Request>& request, std::uint64_t id) {
     const QPointer<AssistantWidgetInput> self(this);
     shown_ = center_;
@@ -742,8 +748,7 @@ void AssistantWidgetInput::advanceMove(const std::shared_ptr<Request>& request, 
     // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
     if (!self) return;
     // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-    { const bool stillValid = self->current(id); if (!self) return;
-      if (!stillValid) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return; } }
+    if (!ownershipKept(request, id)) return;
     step_ = Step::Press; pace(move_ms); return;
 }
 void AssistantWidgetInput::advancePress(const std::shared_ptr<Request>& request, std::uint64_t id, const QPointer<QQuickItem>& geometryTarget) {
@@ -768,8 +773,7 @@ void AssistantWidgetInput::advancePress(const std::shared_ptr<Request>& request,
     // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
     if (!self) return;
     // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-    { const bool stillValid = self->current(id); if (!self) return;
-      if (!stillValid) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return; } }
+    if (!ownershipKept(request, id)) return;
     // A tooltip left by the previous step (shown below the control it belongs to, and still fading out) can lie
     // over the target and would take the press. A person's press comes later; this one waits for it to go.
     if (tooltip_waits_ < 20 && coveredByToolTip()) { ++tooltip_waits_; timer_.start(50); return; }
@@ -777,8 +781,7 @@ void AssistantWidgetInput::advancePress(const std::shared_ptr<Request>& request,
     // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
     if (!self) return;
     // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-    { const bool stillValid = self->current(id); if (!self) return;
-      if (!stillValid) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return; } }
+    if (!ownershipKept(request, id)) return;
     // The cue and hover above can move the layout: press only where the named control still takes the hit.
     if (!ownsHit(*geometryTarget, request->kind == Kind::ContextMenu ? Qt::RightButton : Qt::LeftButton)) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("The target moved or is covered, so nothing was pressed"), false); return; }
     press_point_ = center_;
@@ -824,8 +827,7 @@ void AssistantWidgetInput::advanceRelease(const std::shared_ptr<Request>& reques
         // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
         if (!self) return;
     // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-    { const bool stillValid = self->current(id); if (!self) return;
-      if (!stillValid) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return; } }
+    if (!ownershipKept(request, id)) return;
     }
     pressed_ = false;
     center_ = press_point_;  // the release goes where the press went
@@ -1016,8 +1018,7 @@ void AssistantWidgetInput::advanceCommit(const std::shared_ptr<Request>& request
     if (!request->prepareCommit()) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The recorded native input could not be prepared"), true); return; }
     if (!self) return;
     // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-    { const bool stillValid = self->current(id); if (!self) return;
-      if (!stillValid) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return; } }
+    if (!ownershipKept(request, id)) return;
     if ((request->kind == Kind::StagedText) && !QMetaObject::invokeMethod(request->target, "allowAssistantCommit", Qt::DirectConnection)) { if(self)self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The numeric control could not admit its final key"), true); return; }
     if (!self || serial_ != id || request_ != request) return;
     // Staged/form drafts have no scientific blur/Return commit. Their
