@@ -488,6 +488,24 @@ std::string pattern_points(const BraggPdExperiment& experiment) {
     return points;
 }
 
+std::string background_lines(const BraggPdExperiment& experiment, const program_export::FittedRange& range,
+                             const std::string& prefix, Values& values) {
+    std::string body;
+    if (experiment.background_type == "line-segment") {
+        body += line_segments(experiment, values, prefix);
+    } else {
+        const auto series =
+            program_export::chebyshev_background(experiment, range.low, range.high, values, "TOPAS");
+        body += std::string("  bkg") + (series.free ? " @" : "");
+        for (const double c : series.coefficients) body += " " + number(c);
+        body += "\n";
+        if (series.free) {
+            for (const auto& term : experiment.background_terms) values.cover(term->coef);
+        }
+    }
+    return body;
+}
+
 Job build(Project& project, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with measured powder patterns and at least one structure");
@@ -530,18 +548,7 @@ Job build(Project& project, program_export::Notes& notes) {
         for (const auto& [a, b] : range.excluded) body += "  exclude " + number(a) + " " + number(b) + "\n";
         body += "  Rp " + number(kRadius) + " Rs " + number(kRadius) + "\n";
 
-        if (experiment->background_type == "line-segment") {
-            body += line_segments(*experiment, values, prefix);
-        } else {
-            const auto series =
-                program_export::chebyshev_background(*experiment, range.low, range.high, values, "TOPAS");
-            body += std::string("  bkg") + (series.free ? " @" : "");
-            for (const double c : series.coefficients) body += " " + number(c);
-            body += "\n";
-            if (series.free) {
-                for (const auto& term : experiment->background_terms) values.cover(term->coef);
-            }
-        }
+        body += background_lines(*experiment, range, prefix, values);
 
         body += "  lam ymin_on_ymax 1e-06\n";
         body += "    la 1.0 lo " + number(value(instrument.setup_wavelength)) + " lh 1e-06\n";
