@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import warnings
+from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
 
@@ -17,6 +18,8 @@ import gemmi
 import numpy as np
 import pytest
 
+from tests.fixtures.online_links.hdf5 import h5dump
+from tests.fixtures.read_access import deny_windows_replacement
 from tests.fixtures.surface_roughness.project import (
     PHYSICAL_REASON,
     check_refused_handoff,
@@ -283,6 +286,9 @@ def check_signed_scan(root):
             folder, missing=True, keep_rows=True, adapted=adapted
         )
     check_unavailable_patterns_directory(root.parent / 'inaccessible-patterns')
+    check_already_noted_missing_companion(root.parent / 'noted-missing-companion')
+    check_colliding_pattern_ownership(root.parent / 'colliding-pattern-names')
+    check_retirement_retries_after_access_returns(root.parent / 'retry-retirement', root)
 
 
 def notes_only_scan(root, *, missing=False, keep_rows=False, adapted=False):
@@ -364,6 +370,139 @@ def check_notes_only_scan_point(root, second, *, missing=False):
             re.search(r'missing|no file|incomplete|not found', item, re.IGNORECASE)
             for item in refusal
         ), 'The finalized note explains the missing companion file'
+
+
+def check_already_noted_missing_companion(root):
+    point = notes_only_scan(root)
+    existing = edi.Project.load(root)
+    existing.analysis.sequential_fit.save_patterns = True
+    existing.fit()
+    check_notes_only_scan_point(root, point)
+    notes = root / 'analysis/scan-notes.csv'
+    with notes.open(newline='') as stream:
+        assert any(
+            row['file_path'].endswith('positive-02.xye') for row in csv.DictReader(stream)
+        ), 'The companion about to disappear has its own saved note'
+    retained = (root / 'analysis/results.csv').read_bytes()
+    (root / 'experiments/scan/positive-02.xye').unlink()
+    resumed = edi.Project.load(root)
+    resumed.analysis.sequential_fit.save_patterns = True
+    resumed.fit()
+    with notes.open(newline='') as stream:
+        assert any(
+            '02' in row['file_path'] and row['refusal'] for row in csv.DictReader(stream)
+        ), 'The point still has a named refusal after a previously noted companion disappears'
+    assert (root / 'analysis/results.csv').read_bytes() == retained, (
+        'Recognizing the disappeared noted companion preserves the other fit'
+    )
+
+
+def check_colliding_pattern_ownership(root):
+    specimen(root, 'mixed-outcome', route='joint-series', alternate=1)
+    scan = root / 'experiments/scan'
+    (scan / 'negative-01.xye').write_bytes((scan / 'negative-02.xye').read_bytes())
+    for name in ('negative', 'positive'):
+        for index, suffix in [(1, 'xy'), (2, 'xye')]:
+            (scan / f'{name}-{index:02}.xye').rename(scan / f'{name}-point.{suffix}')
+    analysis = root / 'analysis/analysis.edi'
+    text = (
+        analysis
+        .read_text()
+        .replace('negative-*.xye', 'negative-*')
+        .replace('positive-*.xye', 'positive-*')
+        .replace('negative-01.xye', 'negative-point.xy')
+    )
+    analysis.write_text(text)
+    project = edi.Project.load(root)
+    project.analysis.sequential_fit.save_patterns = True
+    assert project.fit().patterns_saved == 4, (
+        'Both colliding point keys publish their two bank curves'
+    )
+    folder = root / 'analysis/patterns'
+    before = {path.name: path.read_bytes() for path in folder.glob('*.csv')}
+    assert len(before) == 4
+    reference = {
+        name: next(iter(csv.DictReader(contents.decode().splitlines())))
+        for name, contents in before.items()
+        if 'reference' in name
+    }
+    assert {float(row['intensity_meas']) for row in reference.values()} == {20.0, 21.0}, (
+        'The two reference-bank CSVs have different observations authored for their own points'
+    )
+
+    (scan / 'positive-point.xy').unlink()
+    resumed = edi.Project.load(root)
+    resumed.analysis.sequential_fit.save_patterns = True
+    resumed.fit()
+    remaining = list(folder.glob('*.csv'))
+    assert len(remaining) == 2, 'Only the surviving point has managed pattern files'
+    (specimen_csv,) = [path for path in remaining if '_bank' in path.name]
+    with specimen_csv.open(newline='') as stream:
+        measured = [float(row['intensity_meas']) for row in csv.DictReader(stream)]
+    expected = np.loadtxt(scan / 'negative-point.xye')[:, 1]
+    np.testing.assert_allclose(measured, expected, rtol=5e-6, atol=1e-8)
+    (reference_csv,) = [path for path in remaining if 'reference' in path.name]
+    with reference_csv.open(newline='') as stream:
+        assert {float(row['intensity_meas']) for row in csv.DictReader(stream)} == {21.0}, (
+            'After the collision the remaining reference CSV still represents the surviving point'
+        )
+    with (root / 'analysis/results.csv').open(newline='') as stream:
+        assert [row['point'] for row in csv.DictReader(stream)] == ['point.xye']
+
+
+@contextmanager
+def deny_pattern_removal(file):
+    if os.name == 'nt':
+        with deny_windows_replacement(file):
+            with pytest.raises(PermissionError):
+                file.unlink()
+            yield
+        return
+    folder = file.parent
+    mode = folder.stat().st_mode
+    folder.chmod(mode & ~0o222)
+    try:
+        with pytest.raises(PermissionError):
+            file.unlink()
+        yield
+    finally:
+        folder.chmod(mode)
+
+
+def check_retirement_retries_after_access_returns(root, signed_source):
+    specimen(root, 'mixed-outcome', route='sequential', alternate=1)
+    scan = root / 'experiments/scan'
+    (scan / 'negative-01.xye').write_bytes((scan / 'negative-02.xye').read_bytes())
+    project = edi.Project.load(root)
+    project.analysis.sequential_fit.save_patterns = True
+    assert project.fit().patterns_saved == 2
+    folder = root / 'analysis/patterns'
+    (earlier,) = folder.glob('*negative-02*.csv')
+    (other,) = folder.glob('*negative-01*.csv')
+    original, retained = earlier.read_bytes(), other.read_bytes()
+    signed = signed_source / 'experiments/scan/negative-02.xye'
+    (scan / 'negative-02.xye').write_bytes(signed.read_bytes())
+    point = 'experiments/scan/negative-02.xye'
+    remove_result_point(root, point)
+    with deny_pattern_removal(earlier):
+        blocked = edi.Project.load(root)
+        blocked.analysis.sequential_fit.save_patterns = True
+        result = blocked.fit()
+        assert re.search(
+            r'remov|delet|permission|access', result.patterns_problem, re.IGNORECASE
+        ), 'The caller sees the failure to retire a real older CSV'
+        with (root / 'analysis/results.csv').open(newline='') as stream:
+            assert any(
+                row['file_path'].endswith('negative-02.xye')
+                and row['fit_result.termination'] == 'not_physical'
+                for row in csv.DictReader(stream)
+            ), 'The fitted result already committed'
+        assert earlier.read_bytes() == original
+    resumed = edi.Project.load(root)
+    resumed.analysis.sequential_fit.save_patterns = True
+    resumed.fit()
+    assert not earlier.exists(), 'A later pass retires the stale file after access is restored'
+    assert other.read_bytes() == retained, 'Retrying retirement leaves the neighboring curve alone'
 
 
 def check_unavailable_patterns_directory(root):
@@ -546,8 +685,14 @@ def test_python_reports_fit_completion_and_reopen(tmp_path, capfd):
     check_signed_python(tmp_path / 'signed', tmp_path / 'signed-saved', capfd)
     check_signed_scan(tmp_path / 'signed-scan')
     check_unfitted_signed_project_cif(tmp_path / 'signed-calc')
+    check_nexus_keeps_only_the_physical_auxiliary_signal(tmp_path / 'nexus')
     check_new_scan_settings_keep_the_failed_fit(tmp_path / 'fit-then-declare-scan')
     check_bank_export_after_switching_fit_mode(tmp_path / 'bank-scope')
+    single = tmp_path / 'named-single'
+    specimen(single, 'signed')
+    result = edi.Project.load(single).analysis.fit()
+    assert result.status == edi.FitStatus.NOT_PHYSICAL
+    assert result.where == 'bank', 'The immediate Python Single fit names its owning experiment'
     for mode in ('single', 'joint'):
         check_refused_rounded_save(tmp_path / f'refused-{mode}', mode)
 
@@ -662,6 +807,24 @@ def check_refused_rounded_save(root, mode):
     )
 
 
+def check_nexus_keeps_only_the_physical_auxiliary_signal(folder):
+    for signed in (False, True):
+        source = folder / ('signed' if signed else 'ordinary')
+        specimen(source, 'signed')
+        project = edi.Project.load(source)
+        if not signed:
+            project.experiments['bank'].surface_roughness.pitschke_a.value = 0
+        project.analysis.calculate()
+        assert project.experiments['bank'].data.calculated_not_physical is signed
+        archive = source.with_suffix('.h5')
+        project.save_as(archive)
+        objects = h5dump(archive, '-n').decode()
+        assert '/entry/bank/intensity_meas' in objects, 'NeXus retains the measured signal'
+        assert ('/entry/bank/intensity_calc' in objects) is not signed, (
+            'Only the physical NeXus project publishes a calculated auxiliary signal'
+        )
+
+
 def check_unfitted_signed_project_cif(root):
     specimen(root, 'signed')
     project = edi.Project.load(root)
@@ -744,6 +907,8 @@ def test_cli_reports_fit_completion_and_reopen(tmp_path):
         check_module_save_reports_rounded_status(tmp_path / f'rounded-{mode}', mode, command)
     for label, prefix in [('module', module), ('standalone', standalone_command())]:
         check_calc_experiment_handoff(tmp_path / f'{label}-writeback', command, prefix)
+        check_calc_inline_handoff(tmp_path / f'{label}-inline', command, prefix)
+    check_program_export_keeps_failed_fit_refusal(tmp_path / 'other-program')
 
 
 def check_calc_experiment_handoff(folder, command, prefix):
@@ -768,6 +933,92 @@ def check_calc_experiment_handoff(folder, command, prefix):
     assert '_data_calc.intensity_calc' not in written, (
         'The signed calculation omits its series and removes the previous physical samples'
     )
+
+
+def check_calc_inline_handoff(root, command, prefix):
+    specimen(root, 'signed')
+    bank = root / 'experiments/bank.edi'
+    bank.write_text(
+        bank.read_text().replace(
+            '_surface_roughness.pitschke_a 0.5', '_surface_roughness.pitschke_a 0'
+        )
+    )
+    project = edi.Project.load(root)
+    project.analysis.calculate()
+    project.save()
+    old = bank.read_text()
+    assert '_data.intensity_calc' in old and '_data_calc.intensity_calc' not in old, (
+        'An ordinary Save supplied the inline curve'
+    )
+    changed, count = re.subn(
+        r'(?m)^(_surface_roughness\.pitschke_a[ \t]+)0(?:\.0+)?$', r'\g<1>0.5', old
+    )
+    assert count == 1, 'The saved file changes only its physical strength before calc'
+    bank.write_text(changed)
+    check_signed_warning(command('calc', project=root, prefix=prefix).stderr)
+    after = bank.read_text()
+    assert '_data.intensity_calc' not in after and '_data_calc.intensity_calc' not in after, (
+        'A withheld calculation leaves neither the inline curve nor a managed replacement'
+    )
+    assert saved_measurements(after) == saved_measurements(old), (
+        'Withholding preserves the measured cells'
+    )
+
+
+def saved_measurements(text):
+    cif = gemmi.cif.read_string(re.sub(r'\[[^\]\n]*\]', lambda match: repr(match[0]), text))
+    block = cif.sole_block()
+    cells = tuple(
+        tuple(block.find_values(tag))
+        for tag in ('_data.two_theta', '_data.intensity_meas', '_data.intensity_meas_su')
+    )
+    assert all(cells), 'The experiment carries its measured grid, observations and sigmas'
+    return cells
+
+
+def check_program_export_keeps_failed_fit_refusal(folder):
+    source, control = folder / 'failed', folder / 'ordinary'
+    for root in (source, control):
+        specimen(root, 'signed')
+        project = edi.Project.load(root)
+        if root == source:
+            assert project.fit().status == edi.FitStatus.NOT_PHYSICAL
+        project.experiments['bank'].surface_roughness_type = 'none'
+        project.save()
+        # The comparison requires a profile that every selected exporter supports.
+        bank = root / 'experiments/bank.edi'
+        text = bank.read_text()
+        assert text.count('_peak_profile.function cwl_gaussian') == 1
+        bank.write_text(
+            text.replace(
+                '_peak_profile.function cwl_gaussian',
+                '_peak_profile.function cwl_tch_pseudo_voigt',
+            )
+        )
+    check_saved_signed_fit(source)
+    prefix = standalone_command()
+    for program in ('fullprof', 'jana', 'cryspy'):
+        okay = folder / f'{program}-ordinary'
+        refused = folder / f'{program}-refused'
+        for root, output in [(control, okay), (source, refused)]:
+            run = subprocess.run(
+                [*prefix, 'export', program, str(root), str(output), '--fixed'],
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+            if root == control:
+                assert run.returncode == 0 and any(output.iterdir()), (
+                    f'{program} can publish the ordinary structure: {run.stderr}'
+                )
+            else:
+                assert run.returncode != 0 and PHYSICAL_REASON.search(run.stdout + run.stderr), (
+                    f'{program} refuses because the saved fit is nonphysical'
+                )
+                assert not any(path.is_file() for path in output.rglob('*')), (
+                    f'{program} leaves no files usable by the other program'
+                )
 
 
 def check_module_save_reports_rounded_status(crossing, mode, command):

@@ -3,6 +3,7 @@
 import csv
 import json
 import re
+from decimal import Decimal
 from pathlib import Path
 
 import edi
@@ -122,6 +123,87 @@ def test_desktop_reads_the_reopened_physical_scan_result(tmp_path):
         encoding='utf-8',
     )
     run_qt(driver, 'RoughnessNotice::test_read_opposite_scan_outcomes', tmp_path)
+    check_selector_and_saved_series(tmp_path / 'recorded-fit-readers')
+
+
+def check_selector_and_saved_series(folder):
+    folder.mkdir()
+    independent = folder / 'independent'
+    specimen(independent, 'rounding-hides-line', route='joint')
+    banks = edi.Project.load(independent)
+    banks.analysis.fitting_mode = 'independent'
+    assert banks.fit().status == edi.FitStatus.NOT_PHYSICAL
+    banks.save()
+    legacy = folder / 'legacy'
+    specimen(legacy, 'legacy-factors', route='sequential')
+    assert not (legacy / 'analysis/results.csv').exists(), 'The older template has no fitted row'
+    series = folder / 'series'
+    specimen(series, 'parametric-factors')
+    aggregate = edi.Project.load(series)
+    result = aggregate.fit()
+    assert result.scan_outcome is not None, 'The fixture really produces a saved parametric fit'
+    aggregate.save()
+    block = gemmi.cif.read_string(
+        'data_analysis\n' + (series / 'analysis/analysis.edi').read_text()
+    ).sole_block()
+    assert block.find_value('_fit_result.scope') == 'series'
+    measures = {
+        label: float(block.find_value('_fit_result.' + item))
+        for label, item in [
+            ('iterations', 'iterations'),
+            ('observations', 'n_data_points'),
+            ('free', 'n_free_parameters'),
+            ('quality', 'reduced_chi_square'),
+        ]
+    }
+    assert measures['iterations'] > 0 and measures['observations'] > 0
+    check_saved_series_report(edi.Project.load(series), measures)
+    (folder / 'input.json').write_text(
+        json.dumps({
+            'readers': {
+                'banks': independent.as_uri(),
+                'legacy': legacy.as_uri(),
+                'series': series.as_uri(),
+                'measures': measures,
+            }
+        })
+    )
+    run_notice_case(folder, 'test_selector_and_saved_series_owners')
+
+
+def check_saved_series_report(project, measures):
+    html = project.report.as_html(excluded=['charts'])
+    match = re.search(
+        r'<script(?=[^>]*\bid="edi-report-model")(?=[^>]*\btype="application/json")[^>]*>(.*?)</script>',
+        html,
+        re.DOTALL,
+    )
+    assert match, 'The report publishes its recorded fit model'
+    (fit,) = [
+        row for row in json.loads(match[1])['analysis_categories'] if row['id'] == 'fit_result'
+    ]
+    patterns = {
+        'iterations': r'iterations',
+        'observations': r'observations|(?:data )?points',
+        'free': r'free parameters',
+        'quality': r'reduced.*(?:χ²|chi)|goodness of fit',
+    }
+    for key, pattern in patterns.items():
+        (metric,) = [
+            entry
+            for entry in fit['rows']
+            if re.search(pattern, entry['label'], re.IGNORECASE)
+            and re.fullmatch(r'[-+0-9.eE]+', entry['text'])
+        ]
+        shown = Decimal(metric['text'])
+        saved = Decimal(str(measures[key]))
+        if key == 'quality':
+            assert saved.quantize(shown) == shown, 'Series quality matches at written precision'
+        else:
+            assert saved == shown, f'The report shows the series own {key}'
+    assert not any(
+        re.search(r'\bRwp\b|R.w.p.', row['label'], re.IGNORECASE) for row in fit['rows']
+    ), 'The whole-series summary has no point Rwp'
 
 
 def resumed_scan_receipt(root, signed_point):
