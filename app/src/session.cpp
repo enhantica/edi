@@ -954,10 +954,11 @@ std::optional<Session::SaveOperation> Session::beginSave(bool wholeTree, bool st
         waiting.replan = std::move(replan);
         waiting.untitled = untitled;
         project_->whenEditsDecided([receiver = QPointer<Session>(this), waiting, followed] {
-            if (!receiver) return;
+            Session* const session = receiver.data();
+            if (session == nullptr) return;
             // A save asked for again meanwhile goes on in its place.
-            const quint64 newest = followed ? receiver->save_waits_ : receiver->other_save_waits_;
-            if (newest == waiting.id || waiting.untitled != 0) receiver->queueReplan(waiting);
+            const quint64 newest = followed ? session->save_waits_ : session->other_save_waits_;
+            if (newest == waiting.id || waiting.untitled != 0) session->queueReplan(waiting);
         });
         return std::nullopt;
     }
@@ -3078,7 +3079,7 @@ bool Session::open(const QString& directory,const QString& example,const std::fu
     return commit();
 }
 
-bool Session::openCopy(const QString& source,const QString& target,const QString& example,const std::function<bool()>& afterOpen,std::shared_ptr<RecoveryEntry> recovery) {
+bool Session::openCopy(const QString& source,const QString& target,const QString& example,const std::function<bool()>& afterOpen,const std::shared_ptr<RecoveryEntry>& recovery) {
     const PendingOpenSource pending(*this,source);
     const QPointer<Session> receiver(this);const QPointer<ProjectViewModel> before(project_);
     const auto binding=replacement_generation_;const auto pathBinding=path_generation_;
@@ -3522,8 +3523,7 @@ void Session::pickWebProject(const QString& kind, const QJSValue& picked) {
         if (!answer.ok) return webOpenAnswer(owned.root, true, false, {})(answer);
         picked_web_ = owned;
         picked_web_->answer = answer;
-        QJSValue call = picked;
-        if (call.isCallable()) (void)call.call({QJSValue(owned.pick)});
+        if (picked.isCallable()) (void)picked.call({QJSValue(owned.pick)});
     });
 }
 
@@ -3538,14 +3538,17 @@ void Session::dropStaging(const QString& root) {
 
 void Session::openPickedWebProject(int pick) {
     if (!picked_web_ || picked_web_->pick != pick) return;
-    const PickedWebProject held = *std::exchange(picked_web_, std::nullopt);
+    const PickedWebProject held = std::move(*picked_web_);
+    picked_web_.reset();
     if (!pickStands(held)) return dropStaging(held.root);
     webOpenAnswer(held.root, true, false, {})(held.answer);
 }
 
 void Session::dropPickedWebProject(int pick) {
     if (!picked_web_ || picked_web_->pick != pick) return;
-    dropStaging(std::exchange(picked_web_, std::nullopt)->root);
+    const QString root = picked_web_->root;
+    picked_web_.reset();
+    dropStaging(root);
 }
 
 std::function<bool(const WebStorageAnswer&)> Session::openRequest(const QString& root) {
@@ -4036,10 +4039,11 @@ QList<RecoveryOffer> Session::recoveryOffers() const {
 }
 
 bool Session::openRecovery(const QString& id) {
-    const auto found = std::find_if(recovery_offers_.begin(), recovery_offers_.end(),
-                                    [&id](const auto& entry) { return entry->id() == id; });
-    if (found == recovery_offers_.end()) return false;
-    const std::shared_ptr<RecoveryEntry> entry = *found;
+    std::shared_ptr<RecoveryEntry> entry;  // held here too: opening it takes it off the offers
+    for (const auto& offer : recovery_offers_) {
+        if (offer->id() == id) entry = offer;
+    }
+    if (!entry) return false;
     const QString source = entry->project();
     // Opened from a copy of its own, as a read-only project is, so its next recovery write never changes the folder the
     // open project reads.

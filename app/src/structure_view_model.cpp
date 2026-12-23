@@ -398,7 +398,7 @@ bool AtomSiteListModel::setText(int row, const QString& role, const QString& val
     // A new element can drop a moment its ions cannot carry, which changes the parameter set too.
     return editor_.apply_creation_control(edit, label || role == QLatin1String("adpType") || role == QLatin1String("typeSymbol"),
         {ProjectEditor::CreationAction::Kind::AtomText,site,role,value}).isEmpty();
-}
+}  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks): the edit's std::function owns its lambda
 
 std::optional<std::uint64_t>& AtomSiteListModel::fixedSeed() {
     static std::optional<std::uint64_t> seed;
