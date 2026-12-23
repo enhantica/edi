@@ -322,10 +322,15 @@ bool style_marked(const SeriesStyle* style, std::string_view part) {
         start = end + 1;
     }
 }
-Value browser_trace(const ReportPattern& report, const PatternSeries& series, std::size_t index, const std::vector<SeriesStyle>& styles) {
-    const auto* style = browser_style(styles, series.style);
+// A trace's name in its series' colour; the residual's holds its axis title.
+std::string trace_name(const ReportPattern& report, const PatternSeries& series, const SeriesStyle* style, const std::vector<SeriesStyle>& styles) {
     std::string name = browser_colour(series.label, style);
     if (series.kind == SeriesKind::Residual && !report.presentation.y_residual.segments.empty()) name = browser_colour("Residual (", style) + browser_axis_title(report.presentation.y_residual, styles) + browser_colour(")", style);
+    return name;
+}
+Value browser_trace(const ReportPattern& report, const PatternSeries& series, std::size_t index, const std::vector<SeriesStyle>& styles) {
+    const auto* style = browser_style(styles, series.style);
+    std::string name = trace_name(report, series, style, styles);
     Array x, y;
     for (const PresentedPoint& point : series.points) { x.emplace_back(chart_number(point.x)); y.emplace_back(chart_number(point.y)); }
     // A structure's curve as the app draws it: its outline over a soft fill down to the background (bar_low), one
