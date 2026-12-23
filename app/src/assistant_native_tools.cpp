@@ -587,6 +587,37 @@ void check_action_ids(const QString& name, const Object& args) {
         if((name=="load_data" || name=="set_experiment_type") && (!args.value("experiment").isString() || args.value("experiment").toString().isEmpty()))
             throw ActionRefusal("target_unavailable","experiment");
 }
+void check_read_selected_file(const Object& args) {
+        shape(args,{"purpose","file_id","offset","max_bytes"});
+        if(!args.value("file_id").isString() || args.value("file_id").toString().isEmpty())throw ActionRefusal("input_required","file_id");
+        for(const auto* field:{"offset","max_bytes"}) {
+            const auto n=args.value(QLatin1StringView(field));
+            const auto maximum=static_cast<double>(QLatin1StringView(field)==QLatin1StringView("offset")?edi::assistant::SelectedFileLimits::file_bytes:edi::assistant::SelectedFileLimits::read_bytes);
+            if(!n.isDouble() || !std::isfinite(n.toDouble()) || n.toDouble()<0 || std::floor(n.toDouble())!=n.toDouble() || n.toDouble()>maximum)
+                throw ActionRefusal("invalid_range",field);
+        }
+}
+void check_edit_background(const Object& args) {
+        if(args.value("operation")=="name_from_positions")shape(args,{"purpose","experiment","operation"});
+        else if(args.value("operation")=="add" && !args.contains("id"))shape(args,{"purpose","experiment","operation","position","intensity","free"});
+        else if (args.value("operation") == "remove") shape(args,{"purpose","experiment","operation","id"});
+        else shape(args,{"purpose","experiment","operation","id","position","intensity","free"});
+}
+void check_create_cwl_project(const Object& args) {
+        if(args.contains("mapped_structure")) {
+            shape(args,{"purpose","mapped_structure","data_file_id","recipe"});
+            if(!args.value("mapped_structure").isObject())throw RecipeRefusal(RecipeField::MappedStructure,RecipeReason::ObjectRequired);
+        } else shape(args,{"purpose","cif_file_id","data_file_id","recipe"});
+}
+void check_save_project(const Object& args) {
+        if (!args.contains("destination")) {
+            if(args.contains("name"))shape(args,{"purpose","name"});
+            else shape(args,{"purpose"});
+        }
+        else if (args.value("destination") == "current") shape(args,{"purpose","destination"});
+        else if (args.value("destination") == "fresh") shape(args,{"purpose","destination","name"});
+        else throw std::invalid_argument("Save destination must be fresh or current");
+}
 } // namespace
 void assistant_native_arguments(const QString& name, const Object& args) {
     (void)assistant_native_purpose(args);
@@ -601,41 +632,15 @@ void assistant_native_arguments(const QString& name, const Object& args) {
     if(name=="edit_relation"){check_edit_relation(args);return;}
     if(name=="edit_experiment"){check_edit_experiment(args);return;}
     if(structure_app_action(name)){check_structure_action(name,args);return;}
-    if(name=="read_selected_file") {
-        shape(args,{"purpose","file_id","offset","max_bytes"});
-        if(!args.value("file_id").isString() || args.value("file_id").toString().isEmpty())throw ActionRefusal("input_required","file_id");
-        for(const auto* field:{"offset","max_bytes"}) {
-            const auto n=args.value(QLatin1StringView(field));
-            const auto maximum=static_cast<double>(QLatin1StringView(field)==QLatin1StringView("offset")?edi::assistant::SelectedFileLimits::file_bytes:edi::assistant::SelectedFileLimits::read_bytes);
-            if(!n.isDouble() || !std::isfinite(n.toDouble()) || n.toDouble()<0 || std::floor(n.toDouble())!=n.toDouble() || n.toDouble()>maximum)
-                throw ActionRefusal("invalid_range",field);
-        }
-    }
+    if(name=="read_selected_file") check_read_selected_file(args);
     else if(name=="load_structure") shape(args,{"purpose","file_id"});
     else if(name=="load_data") shape(args,{"purpose","experiment","file_id"});
     else if(name=="set_experiment_type") shape(args,{"purpose","experiment","axis","token"});
     else if(name=="acquire_inputs") shape(args,{"purpose","scope_id"});
-    else if (name == "edit_background") {
-        if(args.value("operation")=="name_from_positions")shape(args,{"purpose","experiment","operation"});
-        else if(args.value("operation")=="add" && !args.contains("id"))shape(args,{"purpose","experiment","operation","position","intensity","free"});
-        else if (args.value("operation") == "remove") shape(args,{"purpose","experiment","operation","id"});
-        else shape(args,{"purpose","experiment","operation","id","position","intensity","free"});
-    } else if (name == "create_cwl_project") {
-        if(args.contains("mapped_structure")) {
-            shape(args,{"purpose","mapped_structure","data_file_id","recipe"});
-            if(!args.value("mapped_structure").isObject())throw RecipeRefusal(RecipeField::MappedStructure,RecipeReason::ObjectRequired);
-        } else shape(args,{"purpose","cif_file_id","data_file_id","recipe"});
-    }
+    else if (name == "edit_background") check_edit_background(args);
+    else if (name == "create_cwl_project") check_create_cwl_project(args);
     else if (name == "add_relations") shape(args, {"purpose", "aliases", "constraints"});
-    else if(name=="save_project") {
-        if (!args.contains("destination")) {
-            if(args.contains("name"))shape(args,{"purpose","name"});
-            else shape(args,{"purpose"});
-        }
-        else if (args.value("destination") == "current") shape(args,{"purpose","destination"});
-        else if (args.value("destination") == "fresh") shape(args,{"purpose","destination","name"});
-        else throw std::invalid_argument("Save destination must be fresh or current");
-    }
+    else if(name=="save_project") check_save_project(args);
     else if (name == "set_parameters") shape(args, {"purpose", "values"});
     else if (name == "set_free") shape(args, {"purpose", "flags"});
     else if (assistant_native_tool(name)) shape(args, {"purpose"});
