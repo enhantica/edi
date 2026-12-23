@@ -332,6 +332,15 @@ void check_atom_name(const std::string& label, const std::string& where, std::se
     if (!labels.insert(label).second) unsupported(where + ": two atoms share the name");
 }
 
+double occupancy_share(const Structure& structure, const AtomSite& site, const std::string& where) {
+    // Jana's ai is the occupancy times the site's multiplicity over the general position's.
+    const auto geometry = detail::fullprof_site_geometry(structure, site);
+    if (geometry.site_multiplicity < 1 || geometry.general_multiplicity < 1) {
+        unsupported(where + ": the site has no multiplicity");
+    }
+    return static_cast<double>(geometry.site_multiplicity) / geometry.general_multiplicity;
+}
+
 Atoms atoms(const Structure& structure, Values& values) {
     const auto name = structure.name.value() + ": ";
     Atoms out;
@@ -352,12 +361,7 @@ Atoms atoms(const Structure& structure, Values& values) {
         }
         const double unit = kind == "Uiso" || kind == "Uani" ? 1. : 1. / kB;
 
-        // Jana's ai is the occupancy times the site's multiplicity over the general position's.
-        const auto geometry = detail::fullprof_site_geometry(structure, *site);
-        if (geometry.site_multiplicity < 1 || geometry.general_multiplicity < 1) {
-            unsupported(where + ": the site has no multiplicity");
-        }
-        const double share = static_cast<double>(geometry.site_multiplicity) / geometry.general_multiplicity;
+        const double share = occupancy_share(structure, *site, where);
         std::string keys;
         std::string position = std::format("{:<8}{:3}{:3}    ", label, index, isotropic ? 1 : 2);
         for (const auto& [parameter, factor, what, error] :
