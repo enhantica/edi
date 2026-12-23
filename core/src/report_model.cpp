@@ -1375,7 +1375,8 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
         Project& dataset = scan ? scan->project : *shown;
         apply_relations(dataset);
         try {
-            dataset.calculate();
+            // A report shows the values it is given: a due background estimate would replace them.
+            dataset.calculate(DueEstimates::Defer);
         } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — a refused calculation leaves the pattern not current
         }
     }

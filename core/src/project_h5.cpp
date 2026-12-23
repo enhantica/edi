@@ -62,7 +62,7 @@ std::vector<Pattern> patterns_of(const std::string& directory) {
     }
     // The calculated pattern is not saved with the project's files' every form, so it is computed again here.
     try {
-        project.calculate();
+        project.calculate(DueEstimates::Defer);  // from the values the file holds
     } catch (const std::exception&) {  // a project that does not calculate still has its measured data plotted
     }
     // A group takes its experiment's name when that is a valid one, else data_<n> not taken by any other group.

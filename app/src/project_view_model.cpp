@@ -10088,7 +10088,7 @@ void ProjectViewModel::startViewRead() {
                     edi::Edit::series_view(*shown, view.values, view.series, view.intensities)();
                 }
                 edi::apply_relations(*shown);
-                shown->calculate();
+                shown->calculate(edi::DueEstimates::Defer);  // the point's own background, as its values show it
                 // Every experiment of the point, each on its own axes: a selected later experiment of a series draws
                 // its own pattern, never the first one's.
                 edi::FitFrame frame;

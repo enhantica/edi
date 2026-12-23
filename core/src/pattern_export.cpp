@@ -634,7 +634,7 @@ Project scan_point_model(const Project& scan, const ScanDatasets& listing, const
 
 std::vector<std::string> ScanPatterns::csv(std::size_t place) const {
     Project shown = scan_point_model(scan_, listing_, index_, rule_, place);
-    shown.calculate();
+    shown.calculate(DueEstimates::Defer);  // the point's own background, not one estimated from its data
     std::vector<std::string> out;
     for (std::size_t e = 0; e < names_.at(place).size(); ++e) out.push_back(experiment_csv(shown, e));
     return out;

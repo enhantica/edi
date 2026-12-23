@@ -242,7 +242,7 @@ ReportViewModel::Built ReportViewModel::make(const Inputs& inputs) {
         calculated.emplace(*inputs.input);
         try {
             edi::apply_relations(*calculated);
-            calculated->calculate();
+            calculated->calculate(edi::DueEstimates::Defer);  // the report shows the project's own values
         } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — a refused calculation reports what it has
         }
     }
