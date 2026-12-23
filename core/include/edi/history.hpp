@@ -218,8 +218,8 @@ class History {
     Id open_shown();
     // The history as it was at the start, for the one step the fit is.
     void keep_shown();
-    // The history as it was at the start, with the steps made since that are not `own`, and an Undo or Redo of an
-    // earlier step made since.
+    // The history as it was at the start, with the steps made since that are not `own`. A step made since ends the redo
+    // steps, as any does.
     void end_shown(const std::function<bool(const Step&)>& own);
 
     void clear() noexcept;

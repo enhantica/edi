@@ -1690,34 +1690,16 @@ void History::keep_shown() {
 
 void History::end_shown(const std::function<bool(const Step&)>& own) {
     if (!shown_) return;
-    const auto among = [](const std::vector<Step>& stack, Id id) {
-        return std::any_of(stack.begin(), stack.end(), [id](const Step& step) { return step.id == id; });
-    };
     History back = set_aside();
-    const std::size_t older = back.trial_ ? back.trial_->older : 0;
-    // The user's own Undo or Redo of an earlier step stands.
-    while (back.undo_.size() > older && !among(undo_, back.undo_.back().id)) back.undone(back.undo_.back().id);
-    while (!back.redo_.empty() && among(undo_, back.redo_.back().id)) back.redone(back.redo_.back().id);
-    const auto others = [&](const std::vector<Step>& stack) {
-        std::vector<Step> out;
-        for (const Step& step : stack)
-            if (step.id >= shown_->next_id_ && !step.empty() && !own(step)) out.push_back(step);
-        return out;
-    };
-    std::vector<Step> made = others(undo_), taken = others(redo_);
-    if (!made.empty() || !taken.empty())  // as those edits left it
-        std::erase_if(back.redo_, [&](const Step& step) { return !among(redo_, step.id); });
+    std::vector<Step> made;
+    for (Step& step : undo_)
+        if (step.id >= shown_->next_id_ && !step.empty() && !own(step)) made.push_back(std::move(step));
+    if (!made.empty()) back.redo_.clear();  // as any new edit does
     for (Step& step : made) {
         step.from = back.revision_;
         step.to = back.revision_ = back.next_revision_++;
         back.undo_.push_back(std::move(step));
     }
-    Revision reached = back.redo_.empty() ? back.revision_ : back.redo_.front().to;
-    for (auto step = taken.rbegin(); step != taken.rend(); ++step) {
-        step->from = reached;
-        step->to = reached = back.next_revision_++;
-    }
-    back.redo_.insert(back.redo_.begin(), std::make_move_iterator(taken.begin()), std::make_move_iterator(taken.end()));
     back.trim();
     *this = std::move(back);
 }

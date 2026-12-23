@@ -11463,9 +11463,6 @@ struct AssistantViewModel::State {
     void visible_sequence_set_free(const QJsonArray& rows) {
         native_start_widget("set_free", {{"flags", rows}});
     }
-    static bool visible_same_state(const edi::RelationsUndo::ParameterState& a, const edi::RelationsUndo::ParameterState& b) {
-        return a.value == b.value && a.uncertainty == b.uncertainty && a.free == b.free && a.placeholder == b.placeholder;
-    }
     // A parameter's three written fields: 0 the value (with whether it is still to be supplied), 1 its uncertainty,
     // 2 its Free flag.
     static bool visible_same_field(const edi::RelationsUndo::ParameterState& a, const edi::RelationsUndo::ParameterState& b, int field) {
