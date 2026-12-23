@@ -223,6 +223,29 @@ OperatorRow operator_row(const std::string& operation) {
     return {line, rotation, shifted};
 }
 
+std::string operator_lines(Structure& structure) {
+    // Of a rotation's operators, which differ by the centring, the one with the fewest shifts.
+    std::vector<std::string> rotations, lines;
+    std::vector<std::size_t> shifts;
+    const auto& operations = structure.current_geometry().space_group_symop.operation_xyz;
+    for (std::size_t i = 0; i < operations.size(); ++i) {
+        const auto [line, rotation, shifted] = operator_row(std::string(operations[i]) + ",");
+        const auto found = std::find(rotations.begin(), rotations.end(), rotation);
+        const auto at = static_cast<std::size_t>(found - rotations.begin());
+        if (found == rotations.end()) {
+            rotations.push_back(rotation);
+            lines.push_back(line);
+            shifts.push_back(shifted);
+        } else if (shifted < shifts[at]) {
+            lines[at] = line;
+            shifts[at] = shifted;
+        }
+    }
+    std::string out;
+    for (const auto& line : lines) out += line + "\n";
+    return out;
+}
+
 // The space group's symbol without spaces, its number, the lattice letter and one operator for each rotation: Jana adds
 // the lattice's centring itself.
 std::string symmetry_text(Structure& structure) {
@@ -261,24 +284,7 @@ std::string symmetry_text(Structure& structure) {
     if (symbol == "P21nm") refuse_setting("the reader it was checked with takes the symbol for another setting");
     std::string out = "spgroup " + symbol + " " + std::to_string(setting->it_number) + "\n";
     out += std::string("lattice ") + static_cast<char>(std::toupper(static_cast<unsigned char>(symbol.front()))) + "\n";
-    // Of a rotation's operators, which differ by the centring, the one with the fewest shifts.
-    std::vector<std::string> rotations, lines;
-    std::vector<std::size_t> shifts;
-    const auto& operations = structure.current_geometry().space_group_symop.operation_xyz;
-    for (std::size_t i = 0; i < operations.size(); ++i) {
-        const auto [line, rotation, shifted] = operator_row(std::string(operations[i]) + ",");
-        const auto found = std::find(rotations.begin(), rotations.end(), rotation);
-        const auto at = static_cast<std::size_t>(found - rotations.begin());
-        if (found == rotations.end()) {
-            rotations.push_back(rotation);
-            lines.push_back(line);
-            shifts.push_back(shifted);
-        } else if (shifted < shifts[at]) {
-            lines[at] = line;
-            shifts[at] = shifted;
-        }
-    }
-    for (const auto& line : lines) out += line + "\n";
+    out += operator_lines(structure);
     return out;
 }
 
