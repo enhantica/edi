@@ -2941,6 +2941,23 @@ void write_mode_deltas(std::ostream& text, const std::vector<std::string>& delta
     }
 }
 
+// Each coordinate or moment as its reference value plus the delta that moves it.
+void write_mode_references(std::ostream& text, const Structure& structure, const std::vector<std::string>& deltas,
+                           bool moments) {
+    text << "loop_\n_iso_" << (moments ? "moment" : "coordinate") << "_label\n_iso_"
+         << (moments ? "moment" : "coordinate") << "_formula\n";
+    for (const auto& site : structure.atom_sites) {
+        const auto coordinates = site->parameters();
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            const std::string delta = site->id.value() + "_" + (moments ? "dm" : "d") + "xyz"[axis];
+            const bool moved = std::find(deltas.begin(), deltas.end(), delta) != deltas.end();
+            const std::string start_value = moments ? "0" : number_text(coordinates[axis]->value.get());
+            text << site->id.value() << "_" << (moments ? "m" : "") << "xyz"[axis] << " \"" << start_value
+                 << (moved ? " + " + delta : "") << "\"\n";
+        }
+    }
+}
+
 ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::size_t start, std::size_t end,
                                     const std::array<double, 3>& reference_cell,
                                     const std::map<std::string, std::array<int, 9>>& site_rotations) {
@@ -3028,18 +3045,7 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
         text << "loop_\n_iso_" << kind << "modenorm_ID\n_iso_" << kind << "modenorm_value\n";
         for (std::size_t i = 0; i < modes.size(); ++i) text << i + 1 << " " << number_text(columns[i].norm) << "\n";
         write_mode_deltas(text, deltas, shifts, moments);
-        text << "loop_\n_iso_" << (moments ? "moment" : "coordinate") << "_label\n_iso_"
-             << (moments ? "moment" : "coordinate") << "_formula\n";
-        for (const auto& site : structure.atom_sites) {
-            const auto coordinates = site->parameters();
-            for (std::size_t axis = 0; axis < 3; ++axis) {
-                const std::string delta = site->id.value() + "_" + (moments ? "dm" : "d") + "xyz"[axis];
-                const bool moved = std::find(deltas.begin(), deltas.end(), delta) != deltas.end();
-                const std::string start_value = moments ? "0" : number_text(coordinates[axis]->value.get());
-                text << site->id.value() << "_" << (moments ? "m" : "") << "xyz"[axis] << " \"" << start_value
-                     << (moved ? " + " + delta : "") << "\"\n";
-            }
-        }
+        write_mode_references(text, structure, deltas, moments);
         text << "loop_\n_iso_" << kind << "modematrix_row\n_iso_" << kind << "modematrix_col\n_iso_" << kind
              << "modematrix_value\n";
         for (std::size_t i = 0; i < columns.size(); ++i) {
