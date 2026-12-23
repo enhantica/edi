@@ -717,6 +717,28 @@ std::optional<bool> link_flag(const Records& record, Id link, const std::string&
     return raw_flag(record, babinet ? record.find(link, "Babinet") : std::optional<Id>(link), name, 1);
 }
 
+// Adds a term to an equivalence. The same value again is only read as the pairing of a magnetic copy with its
+// nuclear value.
+void add_equivalence_term(ConstraintRow& read, Term term) {
+    read.terms.push_back(term);
+    auto& distinct = read.distinct;
+    const auto same = std::find_if(distinct.begin(), distinct.end(),
+                                   [&](const Term& t) { return t.key == term.key; });
+    if (same == distinct.end()) {
+        distinct.push_back(std::move(term));
+        return;
+    }
+    // The same value twice in one equivalence is no pairing: one term must be the magnetic copy and
+    // the other its own nuclear value.
+    require((term.magnetic == nullptr) != (same->magnetic == nullptr),
+            "a GSAS-II equivalence names " + term.variable[0].second.string("name") + " twice");
+    require(same->multiplier == term.multiplier,
+            "a paired GSAS-II constraint scales a value against its own copy");
+    // A magnetic copy in one equivalence with its nuclear value, at the same factor: the proof that
+    // the two refine as one, which every value both phases refine needs.
+    record_pairing(term.magnetic ? term : *same);
+}
+
 ReadConstraints read_constraints(const Records& record, Id input, const std::vector<Id>& phases,
                                  const std::vector<MagneticPhase>& magnetics, const std::vector<Id>& histograms,
                                  const std::vector<std::string>& histogram_names,
@@ -826,24 +848,7 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
                     "unsupported GSAS-II constraint type");
             ConstraintRow read{std::string(scope), {}, {}};
             for (std::size_t j = 0; j + 3 < terms.size(); ++j) {
-                auto term = resolve(terms[j]);
-                read.terms.push_back(term);
-                auto& distinct = read.distinct;
-                const auto same = std::find_if(distinct.begin(), distinct.end(),
-                                               [&](const Term& t) { return t.key == term.key; });
-                if (same == distinct.end()) {
-                    distinct.push_back(std::move(term));
-                    continue;
-                }
-                // The same value twice in one equivalence is no pairing: one term must be the magnetic copy and
-                // the other its own nuclear value.
-                require((term.magnetic == nullptr) != (same->magnetic == nullptr),
-                        "a GSAS-II equivalence names " + term.variable[0].second.string("name") + " twice");
-                require(same->multiplier == term.multiplier,
-                        "a paired GSAS-II constraint scales a value against its own copy");
-                // A magnetic copy in one equivalence with its nuclear value, at the same factor: the proof that
-                // the two refine as one, which every value both phases refine needs.
-                record_pairing(term.magnetic ? term : *same);
+                add_equivalence_term(read, resolve(terms[j]));
             }
             out.rows.push_back(std::move(read));
         }
