@@ -787,27 +787,7 @@ void AssistantWidgetInput::advance() noexcept {
             // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
             if (!self || serial_ != id || request_ != request) return;
             step_ = Step::Release; pace(press_ms); return;
-        case Step::Release:
-            if (request->kind == Kind::FileLoadCue) { if(self)self->stop(request,id,true, {}, false); return; }
-            if (request->kind != Kind::ParameterFilter && request->kind != Kind::StagedText && request->kind != Kind::Choose && request->kind != Kind::SearchChoice && request->kind != Kind::FormText) {
-                commit_prepared_ = true; // Exact finish is owed even if preparation reenters/cancels.
-                if (!request->prepareCommit()) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The native input could not be prepared"), false); return; }
-                // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-                if (!self) return;
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            { const bool stillValid = self->current(id); if (!self) return;
-              if (!stillValid) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return; } }
-            }
-            pressed_ = false;
-            center_ = press_point_;  // the release goes where the press went
-            if (!mouse(QEvent::MouseButtonRelease, request->kind == Kind::ContextMenu ? Qt::RightButton : Qt::LeftButton)) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The real control did not receive its release"), true); return; }
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            if (!self || serial_ != id || request_ != request) return;
-            if (request_->kind == Kind::Choose || request_->kind == Kind::SearchChoice) {
-                step_ = Step::ChoiceOpenWait; timer_.start(0); return;
-            }
-            if (request_->kind != Kind::ParameterFilter && request_->kind != Kind::StagedText && request_->kind != Kind::Choose && request_->kind != Kind::SearchChoice && request_->kind != Kind::FormText) { if(self)self->stop(request,id,true, {}, false); return; }
-            step_ = Step::Select; pace(click_relaxation_ms); return;
+        case Step::Release: advanceRelease(request, id); return;
         case Step::ChoiceOpenWait: advanceChoiceOpenWait(request, id); return;
         case Step::SearchReveal: advanceSearchReveal(request, id); return;
         case Step::SearchPress: advanceSearchPress(request, id); return;
@@ -822,6 +802,29 @@ void AssistantWidgetInput::advance() noexcept {
         case Step::Commit: advanceCommit(request, id); return;
         }
     } catch (...) { if (self && serial_ == id && request_ == request) self->stop(request,id,false, failed_, true); }
+}
+void AssistantWidgetInput::advanceRelease(const std::shared_ptr<Request>& request, std::uint64_t id) {
+    const QPointer<AssistantWidgetInput> self(this);
+    if (request->kind == Kind::FileLoadCue) { if(self)self->stop(request,id,true, {}, false); return; }
+    if (request->kind != Kind::ParameterFilter && request->kind != Kind::StagedText && request->kind != Kind::Choose && request->kind != Kind::SearchChoice && request->kind != Kind::FormText) {
+        commit_prepared_ = true; // Exact finish is owed even if preparation reenters/cancels.
+        if (!request->prepareCommit()) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The native input could not be prepared"), false); return; }
+        // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+        if (!self) return;
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+    { const bool stillValid = self->current(id); if (!self) return;
+      if (!stillValid) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return; } }
+    }
+    pressed_ = false;
+    center_ = press_point_;  // the release goes where the press went
+    if (!mouse(QEvent::MouseButtonRelease, request->kind == Kind::ContextMenu ? Qt::RightButton : Qt::LeftButton)) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The real control did not receive its release"), true); return; }
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+    if (!self || serial_ != id || request_ != request) return;
+    if (request_->kind == Kind::Choose || request_->kind == Kind::SearchChoice) {
+        step_ = Step::ChoiceOpenWait; timer_.start(0); return;
+    }
+    if (request_->kind != Kind::ParameterFilter && request_->kind != Kind::StagedText && request_->kind != Kind::Choose && request_->kind != Kind::SearchChoice && request_->kind != Kind::FormText) { if(self)self->stop(request,id,true, {}, false); return; }
+    step_ = Step::Select; pace(click_relaxation_ms); return;
 }
 void AssistantWidgetInput::advanceChoiceOpenWait(const std::shared_ptr<Request>& request, std::uint64_t id) {
     const QPointer<AssistantWidgetInput> self(this);
