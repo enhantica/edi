@@ -630,6 +630,18 @@ std::string points_text(const BraggPdExperiment& experiment, const std::vector<d
     return points;
 }
 
+std::string model_text(Structure& structure, const Atoms& held) {
+    const auto& cell = structure.cell;
+    std::string m50 = "Version Jana2006\ntitle " + structure.name.value() + "\n";
+    m50 += std::format("cell {} {} {} {} {} {}\n", cell.length_a.value.get(), cell.length_b.value.get(),
+                       cell.length_c.value.get(), cell.angle_alpha.value.get(), cell.angle_beta.value.get(),
+                       cell.angle_gamma.value.get());
+    m50 += "esdcell 0 0 0 0 0 0\n" + symmetry_text(structure);
+    for (const auto& type : held.types) m50 += "atom " + type + "\n";
+    m50 += "end\n" + kRule + "\nrefine\n" + held.restrictions + "end refine\n";
+    return m50;
+}
+
 Job build(Project& project, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with one measured powder pattern and one structure");
@@ -668,14 +680,7 @@ Job build(Project& project, program_export::Notes& notes) {
 
     job.m41 = profile_text(experiment, structure, x, sigma, values, notes);
 
-    const auto& cell = structure.cell;
-    job.m50 = "Version Jana2006\ntitle " + structure.name.value() + "\n";
-    job.m50 += std::format("cell {} {} {} {} {} {}\n", cell.length_a.value.get(), cell.length_b.value.get(),
-                           cell.length_c.value.get(), cell.angle_alpha.value.get(), cell.angle_beta.value.get(),
-                           cell.angle_gamma.value.get());
-    job.m50 += "esdcell 0 0 0 0 0 0\n" + symmetry_text(structure);
-    for (const auto& type : held.types) job.m50 += "atom " + type + "\n";
-    job.m50 += "end\n" + kRule + "\nrefine\n" + held.restrictions + "end refine\n";
+    job.m50 = model_text(structure, held);
 
     job.m90 = std::format("datblock Block1\nnref {}\nradtype 2 dattype 2 pwdmethod 0\nlambda {} lpfactor 3\nend\n"
                           "Data Block1\n",
