@@ -695,6 +695,13 @@ std::vector<edi::DataKind> kinds_for(const QPointer<QObject>& target) {
     return folder_data_kinds(experiment != nullptr ? experiment->experiment() : nullptr);
 }
 
+// Where the measured-data file `f` comes from. A collection's file keeps its entry `id` and digest; a web address's its URL
+// and the `folder` whose row it is, if any (ADR-0130).
+CollectionOrigin file_origin(const edi::online::File& f, bool web, const QString& id, const QString& folder) {
+    if (web) return CollectionOrigin{{}, QString::fromStdString(f.sha256), QString::fromStdString(f.path), folder};
+    return CollectionOrigin{id, QString::fromStdString(f.sha256), {}, {}};
+}
+
 // One file to download: the entry it belongs to, where it is, what its index records of it, and the linked structure it
 // holds (empty for the entry's own file).
 struct EntryFile {
@@ -768,13 +775,8 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
     const bool newTarget = target == nullptr;
     const QStringList bases = locations();
     OnlineEntry fields = entry_value(*entry);
-    // A measured-data file keeps its collection entry and digest, or its web address (ADR-0130).
-    if (entry->kind == "data") {
-        const edi::online::File& f = entry->files.front();
-        fields.origin = source_id_ == web_source()
-                            ? CollectionOrigin{{}, QString::fromStdString(f.sha256), QString::fromStdString(f.path), {}}
-                            : CollectionOrigin{QString::fromStdString(entry->id), QString::fromStdString(f.sha256), {}, {}};
-    }
+    if (entry->kind == "data")
+        fields.origin = file_origin(entry->files.front(), source_id_ == web_source(), QString::fromStdString(entry->id), {});
     const QString kind = QString::fromStdString(entry->kind);
     const int generation = generation_;
     // The only data file of a folder, which its name alone chose.
@@ -969,14 +971,8 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
     const bool web = source_id_ == web_source();
     for (std::size_t i = 0; i < chosen.size(); ++i) {
         const edi::online::File& f = chosen[i];
-        const QString path = QString::fromStdString(f.path);
-        wanted->append({path, QString::fromStdString(edi::online::file_name(f)), QString::fromStdString(f.sha256), f.bytes});
-        // A collection's file keeps its entry and digest; a web address's its URL (ADR-0130).
-        if (web)
-            origins->append(CollectionOrigin{{}, QString::fromStdString(f.sha256), path, folder_url});
-        else
-            origins->append(CollectionOrigin{i < static_cast<std::size_t>(ids.size()) ? ids.at(static_cast<qsizetype>(i)) : QString(),
-                                            QString::fromStdString(f.sha256), {}, {}});
+        wanted->append({QString::fromStdString(f.path), QString::fromStdString(edi::online::file_name(f)), QString::fromStdString(f.sha256), f.bytes});
+        origins->append(file_origin(f, web, i < static_cast<std::size_t>(ids.size()) ? ids.at(static_cast<qsizetype>(i)) : QString(), folder_url));
     }
     if (wanted->isEmpty()) return;
     const QPointer<QObject> requestProject(project), requestTarget(target);
