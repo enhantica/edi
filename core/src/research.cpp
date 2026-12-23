@@ -401,22 +401,27 @@ std::string denial(const Catalogue& catalogue, std::string_view text) {
     return {};
 }
 
+namespace {
+
+// IPv4, dotted decimal.
+std::optional<std::array<int, 4>> ipv4_parts(std::string_view text) {
+    std::array<int, 4> parts{};
+    for (int i = 0; i < 4; ++i) {
+        const auto dot = i < 3 ? text.find('.') : text.size();
+        if (dot == std::string_view::npos || dot == 0) return std::nullopt;
+        int value = 0;
+        const auto digits = text.substr(0, dot);
+        const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), value);
+        if (error != std::errc{} || end != digits.data() + digits.size() || value > 255) return std::nullopt;
+        parts[static_cast<std::size_t>(i)] = value;
+        text.remove_prefix(i < 3 ? dot + 1 : dot);
+    }
+    return text.empty() ? std::optional(parts) : std::nullopt;
+}
+
+}  // namespace
+
 bool private_address(std::string_view address) {
-    // IPv4, dotted decimal.
-    const auto v4 = [](std::string_view text) -> std::optional<std::array<int, 4>> {
-        std::array<int, 4> parts{};
-        for (int i = 0; i < 4; ++i) {
-            const auto dot = i < 3 ? text.find('.') : text.size();
-            if (dot == std::string_view::npos || dot == 0) return std::nullopt;
-            int value = 0;
-            const auto digits = text.substr(0, dot);
-            const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), value);
-            if (error != std::errc{} || end != digits.data() + digits.size() || value > 255) return std::nullopt;
-            parts[static_cast<std::size_t>(i)] = value;
-            text.remove_prefix(i < 3 ? dot + 1 : dot);
-        }
-        return text.empty() ? std::optional(parts) : std::nullopt;
-    };
     const auto private_v4 = [](const std::array<int, 4>& p) {
         return p[0] == 0 || p[0] == 10 || p[0] == 127 || p[0] >= 224 || (p[0] == 100 && p[1] >= 64 && p[1] < 128) ||
                (p[0] == 169 && p[1] == 254) || (p[0] == 172 && p[1] >= 16 && p[1] < 32) ||
@@ -426,7 +431,7 @@ bool private_address(std::string_view address) {
     };
     if (address.starts_with("[") && address.ends_with("]")) address = address.substr(1, address.size() - 2);
     if (const auto zone = address.find('%'); zone != std::string_view::npos) address = address.substr(0, zone);
-    if (const auto parts = v4(address)) return private_v4(*parts);
+    if (const auto parts = ipv4_parts(address)) return private_v4(*parts);
     if (address.find(':') == std::string_view::npos) return true;  // not an address: refuse
     // IPv6: expand to eight groups, with a trailing dotted IPv4 counted as two.
     std::vector<std::string_view> head, tail;
@@ -447,7 +452,7 @@ bool private_address(std::string_view address) {
     }
     auto& last = tail.empty() ? head : tail;
     if (!last.empty() && last.back().find('.') != std::string_view::npos) {
-        embedded = v4(last.back());
+        embedded = ipv4_parts(last.back());
         if (!embedded) return true;
         last.pop_back();
     }
