@@ -3725,30 +3725,26 @@ PhasePatterns read_phase_patterns(const PCR& pcr, const std::vector<Pattern>& pa
     return out;
 }
 
-void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& patterns,
-                     Refinement& refine, std::size_t start, std::size_t end, bool multi,
-                     std::size_t ordinal, std::vector<ReflectionList>& lists) {
-    auto structure = std::make_shared<Structure>();
-    const auto phase = pcr.require("nat ", start + 1, end);
-    const auto name = std::find_if(pcr.lines.begin() + static_cast<std::ptrdiff_t>(start + 1),
-                                   pcr.lines.begin() + static_cast<std::ptrdiff_t>(phase),
-                                   [](const auto& line) { return !line.text.empty(); });
-    auto title = name->text.empty() ? std::string("phase") : name->text;
-    if (lower(title).starts_with("name:")) {
-        title = trim(std::string_view(title).substr(5));
-    }
-    const auto labels = words(title);
-    if (labels.empty()) {
-        pcr.fail("Missing FullProf phase name", start);
-    }
-    const auto base = detail::imported_name(labels.front(), "phase");
-    structure->name = base;
-    for (unsigned i = 2; std::any_of(project.structures.begin(), project.structures.end(), [&](const auto& held) {
-             return datablock_key(held->name.value(), "structure") == datablock_key(structure->name.value(), "structure");
-         }); ++i) {
-        const auto suffix = "_" + std::to_string(i);
-        structure->name = base.substr(0, 31 - suffix.size()) + suffix;
-    }
+// The row of options of a phase and the kind of phase it declares.
+struct PhaseKind {
+    Row options;
+    int count = 0;     // Nat
+    unsigned nvk = 0;  // the place of Nvk in the options
+    bool legacy_magnetic = false;
+    bool mode_phase = false;
+    bool nuclear_mode_phase = false;
+    bool classic_magnetic = false;
+    bool magnetic = false;
+    bool magnetic_only = false;
+    bool spherical = false;
+    bool le_bail = false;
+    bool fixed_intensities = false;
+    bool stephens = false;
+    bool quadratic = false;
+    double str = 0.;  // Str
+};
+
+PhaseKind phase_kind(const PCR& pcr, std::size_t phase, std::size_t end, bool multi, const Words& labels) {
     const auto options = pcr.after(phase, end, multi ? 10 : 15);
     const int count = integer(options[0], pcr.path.string());
     const auto jbt = multi ? 3U : 6U;
@@ -3786,14 +3782,73 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         (str != 0. && str != 1. && str != 2. && str != -1.) || (options[nvk] != 0. && !classic_magnetic)) {
         pcr.fail("Unsupported FullProf phase type, symmetry operators or propagation vectors", phase);
     }
-    if (classic_magnetic) {
-        zero_propagation_vectors(pcr, phase, end, integer(std::abs(options[nvk]), pcr.path.string()));
-    }
-    const auto d_limits = magnetic ? phase_d_limits(pcr, start, phase) : std::map<std::size_t, double>{};
     // Str=1 or -1: the phase's strain is Stephens' quartic form (S_HKL); Str=2 or -1: its size is the quadratic form
     // (SZ1-SZ6). Both are read per pattern below.
     const bool stephens = str == 1. || str == -1.;
     const bool quadratic = str == 2. || str == -1.;
+    PhaseKind kind;
+    kind.options = options;
+    kind.count = count;
+    kind.nvk = nvk;
+    kind.legacy_magnetic = legacy_magnetic;
+    kind.mode_phase = mode_phase;
+    kind.nuclear_mode_phase = nuclear_mode_phase;
+    kind.classic_magnetic = classic_magnetic;
+    kind.magnetic = magnetic;
+    kind.magnetic_only = magnetic_only;
+    kind.spherical = spherical;
+    kind.le_bail = le_bail;
+    kind.fixed_intensities = fixed_intensities;
+    kind.stephens = stephens;
+    kind.quadratic = quadratic;
+    kind.str = str;
+    return kind;
+}
+
+void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& patterns,
+                     Refinement& refine, std::size_t start, std::size_t end, bool multi,
+                     std::size_t ordinal, std::vector<ReflectionList>& lists) {
+    auto structure = std::make_shared<Structure>();
+    const auto phase = pcr.require("nat ", start + 1, end);
+    const auto name = std::find_if(pcr.lines.begin() + static_cast<std::ptrdiff_t>(start + 1),
+                                   pcr.lines.begin() + static_cast<std::ptrdiff_t>(phase),
+                                   [](const auto& line) { return !line.text.empty(); });
+    auto title = name->text.empty() ? std::string("phase") : name->text;
+    if (lower(title).starts_with("name:")) {
+        title = trim(std::string_view(title).substr(5));
+    }
+    const auto labels = words(title);
+    if (labels.empty()) {
+        pcr.fail("Missing FullProf phase name", start);
+    }
+    const auto base = detail::imported_name(labels.front(), "phase");
+    structure->name = base;
+    for (unsigned i = 2; std::any_of(project.structures.begin(), project.structures.end(), [&](const auto& held) {
+             return datablock_key(held->name.value(), "structure") == datablock_key(structure->name.value(), "structure");
+         }); ++i) {
+        const auto suffix = "_" + std::to_string(i);
+        structure->name = base.substr(0, 31 - suffix.size()) + suffix;
+    }
+    const auto kind = phase_kind(pcr, phase, end, multi, labels);
+    const auto& options = kind.options;
+    const int count = kind.count;
+    const auto nvk = kind.nvk;
+    const bool legacy_magnetic = kind.legacy_magnetic;
+    const bool mode_phase = kind.mode_phase;
+    const bool nuclear_mode_phase = kind.nuclear_mode_phase;
+    const bool classic_magnetic = kind.classic_magnetic;
+    const bool magnetic = kind.magnetic;
+    const bool magnetic_only = kind.magnetic_only;
+    const bool spherical = kind.spherical;
+    const bool le_bail = kind.le_bail;
+    const bool fixed_intensities = kind.fixed_intensities;
+    const bool stephens = kind.stephens;
+    const bool quadratic = kind.quadratic;
+    const double str = kind.str;
+    if (classic_magnetic) {
+        zero_propagation_vectors(pcr, phase, end, integer(std::abs(options[nvk]), pcr.path.string()));
+    }
+    const auto d_limits = magnetic ? phase_d_limits(pcr, start, phase) : std::map<std::size_t, double>{};
     if (le_bail) {
         structure->calc_method = "le_bail";
     } else if (fixed_intensities) {
