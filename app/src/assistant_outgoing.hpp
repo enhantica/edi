@@ -256,6 +256,13 @@ inline const char* result_code_name(const QJsonObject& source) {
     }
     return code;
 }
+// An action error of a control (from the fourteenth on) never goes with completed work.
+inline void refuse_completed_control_failure(const QJsonObject& source) {
+    const auto error=source.value("action_error").toStringView();
+    for(std::size_t i=13;i<action_errors.size();++i)
+        if(error==QLatin1StringView(action_errors[i]) && source.value("complete").toBool())
+            throw std::invalid_argument("Outgoing control failure contradicts completed work");
+}
 inline QJsonValue walk(const QJsonValue& value,Role role,quint64& size,bool materialize) {
     if(!value.isObject())throw std::invalid_argument("Outgoing native object is unavailable");
     const auto source=value.toObject();
@@ -266,10 +273,7 @@ inline QJsonValue walk(const QJsonValue& value,Role role,quint64& size,bool mate
     if(role==Role::Result && source.contains("action_error")!=source.contains("action_field"))
         throw std::invalid_argument("Outgoing action refusal is incomplete");
     if(role==Role::Result && source.contains("action_error")) {
-        const auto error=source.value("action_error").toStringView();
-        for(std::size_t i=13;i<action_errors.size();++i)
-            if(error==QLatin1StringView(action_errors[i]) && source.value("complete").toBool())
-                throw std::invalid_argument("Outgoing control failure contradicts completed work");
+        refuse_completed_control_failure(source);
     }
     if(role==Role::Result && source.contains("refusal_guidance")) {
         if(source.value("status")!="refused" || source.value("refusal_field")!="mapped_structure" || !source.contains("refusal_reason") ||
