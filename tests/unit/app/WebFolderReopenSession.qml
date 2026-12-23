@@ -263,8 +263,7 @@ OnlineLoadRefusalSession {
 
         const cell = project.currentStructure.cell.lengthA;
         scanCellBeforeEdit = cell.value;
-        verify(Probe.appendNotes(SettingsProof.childUrl(mailbox, "before-copy-cell.txt"),
-                                 String(scanCellBeforeEdit)),
+        verify(SettingsProof.write(mailbox, "before-copy-cell.txt", String(scanCellBeforeEdit)),
                "The cold reopen can compare to the cell before the first edit");
         verify(scanCellBeforeEdit !== editedScanCell, "The independent cell edit changes the original value");
         cell.value = editedScanCell;
