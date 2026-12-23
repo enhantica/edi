@@ -1208,7 +1208,8 @@ std::string su_reasons(const std::string& path, const std::string& uid, double v
         reasons = su_poor_text();
     }
     if (const auto parameter = lookup.parameters.find(path); parameter != lookup.parameters.end()) {
-        if (const auto mark = lookup.marks.find(parameter->second); mark != lookup.marks.end() && !mark->second.partner.empty()) {
+        if (const auto mark = lookup.marks.find(parameter->second);
+            mark != lookup.marks.end() && !mark->second.partner.empty()) {
             reasons += (reasons.empty() ? "" : "; ") + su_correlated_text(mark->second);
         }
     }
