@@ -7448,6 +7448,16 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                     << ", " << spec->range.max << "]; loaded as saved (a fit may leave a value there)";
             warn(message.str());
         }
+        // A roughness coefficient has no enforced range, only the one its model is meant for.
+        if (entry.category != "surface_roughness") continue;
+        if (const auto usual = surface_roughness_range(entry.name);
+            usual && (value < usual->first || value > usual->second)) {
+            std::ostringstream message;
+            message.imbue(std::locale::classic());
+            message << edi_name_of(entry) << " = " << value << " is outside the range [" << usual->first << ", "
+                    << usual->second << "] in which the model describes a rough surface; loaded as saved";
+            warn(message.str());
+        }
     }
     // The declared and symmetry relations, as crysta reads them: refused when they cannot hold,
     // every parameter marked, a dependent's free flag cleared with a warning (not for the bracket of a

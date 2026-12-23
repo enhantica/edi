@@ -35,7 +35,8 @@ by Pitschke, Hermann and Mattern. edi needs one place to choose a model, on ever
 
 ## Consequences
 
-A fitted value can end outside its model's usual range. crysta reports it and keeps the value.
+A fitted value can end outside its model's usual range. The value is kept. crysta names it when a fit ends, on every fit
+edi runs, and edi names it when the project opens. The range comes from crysta and limits nothing a user types.
 
 ## Alternatives considered
 

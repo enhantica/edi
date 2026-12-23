@@ -12700,6 +12700,10 @@ std::string surface_roughness_refusal(const ExperimentBase& experiment) {
     return crysta::surface_roughness_refusal(asked);
 }
 
+std::optional<std::pair<double, double>> surface_roughness_range(std::string_view name) {
+    return crysta::surface_roughness_range(name);
+}
+
 std::vector<std::string> extinction_type_tokens() {
     return crysta::file_tokens(crysta::TokenField::ExtinctionType, crysta::BeamModeEnum::ConstantWavelength);
 }
