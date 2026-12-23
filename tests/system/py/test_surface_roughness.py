@@ -1224,15 +1224,17 @@ def check_scan_report_without_template(root):
     project.save()
     point = 'negative-02.xye'
     with (root / 'analysis/results.csv').open(newline='') as stream:
-        (owner,) = [row for row in csv.DictReader(stream) if row['file_path'].endswith(point)]
-    quality = owner['fit_result.reduced_chi_square']
-    check_historical_fit_in_report(edi.Project.load(root), point, quality)
+        points = {row['file_path']: row for row in csv.DictReader(stream)}
+    assert any(path.endswith(point) for path in points), (
+        'The retained scan has the actual deciding point before losing its template'
+    )
+    check_historical_fit_in_report(edi.Project.load(root), point, points)
     (root / 'experiments/scan/negative-01.xye').unlink()
     historical = edi.Project.load(root)
     assert historical.analysis.sequential_fit.data_dir, (
         'The template is missing in a still-declared scan'
     )
-    check_historical_fit_in_report(historical, point, quality)
+    check_historical_fit_in_report(historical, point, points)
     remove_scan_settings_from_file(root)
     edited = edi.Project.load(root)
     edited.save()
@@ -1240,7 +1242,7 @@ def check_scan_report_without_template(root):
     assert not reopened.analysis.sequential_fit.data_dir, (
         'The visible settings no longer declare a scan'
     )
-    check_historical_fit_in_report(reopened, point, quality)
+    check_historical_fit_in_report(reopened, point, points)
 
 
 def remove_scan_settings_from_file(root):
@@ -1254,7 +1256,7 @@ def remove_scan_settings_from_file(root):
     file.write_text(edited)
 
 
-def check_historical_fit_in_report(project, point=None, quality=None):
+def check_historical_fit_in_report(project, point=None, points=None):
     html = project.report.as_html(excluded=['charts'])
     embedded = re.search(
         r'<script(?=[^>]*\bid="edi-report-model")(?=[^>]*\btype="application/json")[^>]*>(.*?)</script>',
@@ -1280,12 +1282,7 @@ def check_historical_fit_in_report(project, point=None, quality=None):
         assert 'negative-01.xye' not in ' '.join(
             row['text'] for row in fit['rows'] if 'decid' in row['label'].lower()
         ), 'The unavailable template cannot take the role of the deciding point'
-        for row in fit['rows']:
-            label = row['label'].lower().replace(' ', '')
-            if label == 'reducedχ²' and re.fullmatch(r'[0-9.]+', row['text']):
-                assert at_written_precision(quality, row['text']), (
-                    'Any published reduced chi square still belongs to the named deciding fit'
-                )
+        check_html_dataset_metrics(fit['rows'], points)
 
 
 def scan_record(root):
@@ -1368,7 +1365,9 @@ def check_series_scopes(root):
     assert '01' in (record.find_value('_fit_result.message') or ''), (
         'The series outcome identifies the independently signed first point'
     )
-    check_series_parameter_scope(root)
+    machine = root.parent / 'machine-series' / root.name
+    specimen(machine, 'parametric-factors')
+    check_series_parameter_scope(machine)
     assert str(series.values_of).endswith('negative-02.xye'), (
         'Python names the terminal point supplying the whole-series coefficients'
     )
@@ -1559,10 +1558,14 @@ def check_scan_reports(reports, root, deciding, rows):
     assert PHYSICAL_REASON.search(visible), 'The HTML qualifies the named scan fit'
     if deciding.endswith(('02', '02.xye')):
         check_different_report_template(json.loads(embedded[1]), deciding)
-    for item in fit['rows']:
+    check_html_dataset_metrics(fit['rows'], rows)
+
+
+def check_html_dataset_metrics(items, rows):
+    for item in items:
         label = item['label'].lower().replace(' ', '')
         if label == 'reducedχ²' and re.fullmatch(r'[0-9.]+', item['text']):
-            (name,) = [row['text'] for row in fit['rows'] if row['label'] == 'Dataset']
+            (name,) = [row['text'] for row in items if row['label'] == 'Dataset']
             label_match = re.fullmatch(r'negative-(\d{2})\.xye', name)
             (owner,) = [
                 record
