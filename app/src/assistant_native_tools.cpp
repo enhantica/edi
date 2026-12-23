@@ -678,37 +678,49 @@ NativeBackgroundInput assistant_native_background(edi::Project& project, const O
     }
     throw std::invalid_argument("The original background experiment is unavailable");
 }
-std::optional<edi::Edit> assistant_native_edit(edi::Project& project, const QString& name, const Object& args, std::vector<std::pair<std::string, bool>>& beforeFlags) {
-    assistant_native_arguments(name, args);
-    if (name == "add_relations") {
-        const auto aliasValue = args.value("aliases"), constraintValue = args.value("constraints");
-        if (!aliasValue.isArray() || !constraintValue.isArray() || (aliasValue.toArray().isEmpty() && constraintValue.toArray().isEmpty()))
-            throw std::invalid_argument("Invalid native relation batch");
-        std::vector<edi::assistant::detail::NativeAliasInput> aliases;
-        std::vector<edi::assistant::detail::NativeConstraintInput> constraints;
-        const auto text = [](const Object& row, const char* key, std::optional<quint64> limit) {
-            const auto field = row.value(key);
-            if (!field.isString() || !field.toString().isValidUtf16() || field.toString().isEmpty() || (limit && static_cast<quint64>(field.toString().size()) > *limit))
-                throw std::invalid_argument("Invalid native relation text");
-            const auto bytes = field.toString().toUtf8();
-            if ((limit && static_cast<quint64>(bytes.size()) > *limit) || bytes.contains('\0')) throw std::invalid_argument("Invalid native relation text");
-            return bytes.toStdString();
-        };
-        for (const auto& value : aliasValue.toArray()) {
-            if (!value.isObject()) throw std::invalid_argument("Invalid native alias row");
-            const auto row = value.toObject(); shape(row, {"id", "path"});
-            aliases.push_back({text(row, "id", edi::assistant::Limits::id_bytes), text(row, "path", edi::assistant::Limits::id_bytes)});
-        }
-        for (const auto& value : constraintValue.toArray()) {
-            if (!value.isObject()) throw std::invalid_argument("Invalid native constraint row");
-            const auto row = value.toObject(); shape(row, {"id", "expression", "enabled"});
-            if (!row.value("enabled").isBool()) throw std::invalid_argument("Native constraint enabled must be boolean");
-            constraints.push_back({text(row, "id", edi::assistant::Limits::id_bytes), text(row, "expression", std::nullopt), row.value("enabled").toBool()});
-        }
-        return edi::assistant::detail::prepare_relation_append(project, aliases, constraints);
+namespace {
+std::string relation_text(const Object& row, const char* key, std::optional<quint64> limit) {
+    const auto field = row.value(key);
+    if (!field.isString() || !field.toString().isValidUtf16() || field.toString().isEmpty() || (limit && static_cast<quint64>(field.toString().size()) > *limit))
+        throw std::invalid_argument("Invalid native relation text");
+    const auto bytes = field.toString().toUtf8();
+    if ((limit && static_cast<quint64>(bytes.size()) > *limit) || bytes.contains('\0')) throw std::invalid_argument("Invalid native relation text");
+    return bytes.toStdString();
+}
+std::vector<edi::assistant::detail::NativeAliasInput> relation_aliases(const Array& rows) {
+    std::vector<edi::assistant::detail::NativeAliasInput> aliases;
+    for (const auto& value : rows) {
+        if (!value.isObject()) throw std::invalid_argument("Invalid native alias row");
+        const auto row = value.toObject(); shape(row, {"id", "path"});
+        aliases.push_back({relation_text(row, "id", edi::assistant::Limits::id_bytes), relation_text(row, "path", edi::assistant::Limits::id_bytes)});
     }
-    if (name != "set_parameters" && name != "set_free") return {};
-    const bool values = name == "set_parameters";
+    return aliases;
+}
+std::vector<edi::assistant::detail::NativeConstraintInput> relation_constraints(const Array& rows) {
+    std::vector<edi::assistant::detail::NativeConstraintInput> constraints;
+    for (const auto& value : rows) {
+        if (!value.isObject()) throw std::invalid_argument("Invalid native constraint row");
+        const auto row = value.toObject(); shape(row, {"id", "expression", "enabled"});
+        if (!row.value("enabled").isBool()) throw std::invalid_argument("Native constraint enabled must be boolean");
+        constraints.push_back({relation_text(row, "id", edi::assistant::Limits::id_bytes), relation_text(row, "expression", std::nullopt), row.value("enabled").toBool()});
+    }
+    return constraints;
+}
+edi::Edit relation_append_edit(edi::Project& project, const Object& args) {
+    const auto aliasValue = args.value("aliases"), constraintValue = args.value("constraints");
+    if (!aliasValue.isArray() || !constraintValue.isArray() || (aliasValue.toArray().isEmpty() && constraintValue.toArray().isEmpty()))
+        throw std::invalid_argument("Invalid native relation batch");
+    const auto aliases = relation_aliases(aliasValue.toArray());
+    const auto constraints = relation_constraints(constraintValue.toArray());
+    return edi::assistant::detail::prepare_relation_append(project, aliases, constraints);
+}
+std::string parameter_path(const Object& row) {
+    const auto pathValue = row.value("path");
+    if (!pathValue.isString() || pathValue.toString().isEmpty() || pathValue.toString().toUtf8().size() > static_cast<qsizetype>(edi::assistant::Limits::id_bytes))
+        throw std::invalid_argument("Invalid native parameter path");
+    return pathValue.toString().toStdString();
+}
+edi::Edit parameter_edit(edi::Project& project, const Object& args, bool values, std::vector<std::pair<std::string, bool>>& beforeFlags) {
     const auto field = args.value(values ? "values" : "flags");
     if (!field.isArray() || field.toArray().isEmpty())
         throw std::invalid_argument("Native parameter batch must be a nonempty array");
@@ -718,10 +730,7 @@ std::optional<edi::Edit> assistant_native_edit(edi::Project& project, const QStr
         if (!item.isObject()) throw std::invalid_argument("Invalid native parameter batch");
         const auto row = item.toObject();
         shape(row, values ? QSet<QString>{"path", "value"} : QSet<QString>{"path", "free"});
-        const auto pathValue = row.value("path");
-        if (!pathValue.isString() || pathValue.toString().isEmpty() || pathValue.toString().toUtf8().size() > static_cast<qsizetype>(edi::assistant::Limits::id_bytes))
-            throw std::invalid_argument("Invalid native parameter path");
-        const auto path = pathValue.toString().toStdString();
+        const auto path = parameter_path(row);
         if (values) {
             if (!row.value("value").isDouble() || !std::isfinite(row.value("value").toDouble())) throw std::invalid_argument("Native parameter value must be finite");
             edits.emplace_back(path, row.value("value").toDouble());
@@ -732,6 +741,13 @@ std::optional<edi::Edit> assistant_native_edit(edi::Project& project, const QStr
     }
     if (values) return edi::assistant::detail::prepare_parameter_edit(project, edits);
     return edi::assistant::detail::prepare_parameter_edit(project, flags, nullptr, &beforeFlags);
+}
+} // namespace
+std::optional<edi::Edit> assistant_native_edit(edi::Project& project, const QString& name, const Object& args, std::vector<std::pair<std::string, bool>>& beforeFlags) {
+    assistant_native_arguments(name, args);
+    if (name == "add_relations") return relation_append_edit(project, args);
+    if (name != "set_parameters" && name != "set_free") return {};
+    return parameter_edit(project, args, name == "set_parameters", beforeFlags);
 }
 namespace {
 // MCP needs a root object schema and Claude refuses a root oneOf, anyOf or allOf, so each becomes one object:
