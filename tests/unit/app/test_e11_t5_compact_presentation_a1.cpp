@@ -136,8 +136,19 @@ class CompactPresentationA1Proof final : public QObject {
         const auto marks = statusMarks(header, content, icon);
         check.require(marks.size()==1,"A1 has one truthful current rendered status mark");
         if(marks.size()==1) {
-            const auto source=key=="running"?QByteArray("EaStyle.Colors.themeAccent"):
-                "FitOutcomes.color("+QJsonDocument(QJsonArray{key}).toJson(QJsonDocument::Compact).mid(1).chopped(1)+")";
+            QByteArray source;
+            if (key == "success") {
+                // Completed activity steps use the text grey (b04354850).
+                source = "EaStyle.Colors.themeForegroundMinor";
+            } else if (key == "running") {
+                source = "EaStyle.Colors.themeAccent";
+            } else {
+                const auto quoted = QJsonDocument(QJsonArray{key})
+                                        .toJson(QJsonDocument::Compact)
+                                        .mid(1)
+                                        .chopped(1);
+                source = "FitOutcomes.color(" + quoted + ")";
+            }
             QQmlExpression semantic(QQmlEngine::contextForObject(header),header,QString::fromUtf8(source));
             const auto expectedValue=semantic.evaluate();
             const bool typedExpected=!semantic.hasError() && expectedValue.metaType()==QMetaType::fromType<QColor>() &&
