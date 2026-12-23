@@ -675,31 +675,23 @@ static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJso
 }
 #endif
 
-// The original human command formatter resolves closed instruction identities
-// and typed read/list/search metadata here; raw shell bytes never enter QML.
-QString command_human_description(const Object& source) {
-    const QString workflow="cat .agents/skills/project-assistance/SKILL.md";
-    const QString refinement="cat .agents/skills/refinement-strategy/SKILL.md";
-    const auto guidance=[](bool inWorkflow,bool refining) {
-        return inWorkflow && refining?QObject::tr("Read assistant workflow and fitting instructions"):
-            inWorkflow?QObject::tr("Read assistant workflow instructions"):QObject::tr("Read assistant fitting instructions");
-    };
-    const auto command=source.value("command").toString();
-    if(command==workflow)return guidance(true,false);
-    if(command==refinement)return guidance(false,true);
-    if(command==workflow+" .agents/skills/refinement-strategy/SKILL.md" ||
-       command==refinement+" .agents/skills/project-assistance/SKILL.md")return guidance(true,true);
-    const auto actions=source.value("commandActions").toArray();
-    if(actions.isEmpty())return {};
+QString command_guidance(bool inWorkflow,bool refining) {
+    return inWorkflow && refining?QObject::tr("Read assistant workflow and fitting instructions"):
+        inWorkflow?QObject::tr("Read assistant workflow instructions"):QObject::tr("Read assistant fitting instructions");
+}
+bool command_actions_valid(const QJsonArray& actions) {
     for(const auto& value:actions) {
-        if(!value.isObject())return {};
+        if(!value.isObject())return false;
         const auto action=value.toObject();const auto type=action.value("type").toString();
-        if(!action.value("command").isString())return {};
-        if(type=="read") { if(!action.value("name").isString() || !action.value("path").isString())return {}; }
+        if(!action.value("command").isString())return false;
+        if(type=="read") { if(!action.value("name").isString() || !action.value("path").isString())return false; }
         else if(type=="listFiles" || type=="search") {
-            for(const auto* key:{"path","query"})if(action.contains(key) && !action.value(key).isNull() && !action.value(key).isString())return {};
-        } else if(type!="unknown")return {};
+            for(const auto* key:{"path","query"})if(action.contains(key) && !action.value(key).isNull() && !action.value(key).isString())return false;
+        } else if(type!="unknown")return false;
     }
+    return true;
+}
+QString command_purpose(const QJsonArray& actions) {
     if(actions.size()==1 && actions.first().toObject().value("type")=="unknown") {
         const auto raw=actions.first().toObject().value("command").toString();
         const QString marker="# Edi purpose: ";
@@ -717,19 +709,36 @@ QString command_human_description(const Object& source) {
             if(valid)return purpose;
         }
     }
+    return {};
+}
+QString command_action_label(const Object& action) {
+    const auto type=action.value("type").toString();
+    const auto path=QString(action.value("path").toString()).replace('\\','/');
+    if(type=="read") {
+        if(path=="project-assistance/SKILL.md" || path.endsWith("/project-assistance/SKILL.md"))return command_guidance(true,false);
+        else if(path=="refinement-strategy/SKILL.md" || path.endsWith("/refinement-strategy/SKILL.md"))return command_guidance(false,true);
+        else if(action.value("name")=="SKILL.md")return QObject::tr("Read assistant instructions");
+        else return QObject::tr("Read %1").arg(action.value("name").toString().isEmpty()?action.value("path").toString():action.value("name").toString());
+    } else if(type=="listFiles")return path.isEmpty()?QObject::tr("List files"):QObject::tr("List %1").arg(action.value("path").toString());
+    else if(type=="search")return action.value("query").toString().isEmpty()?QObject::tr("Search files"):QObject::tr("Search for %1").arg(action.value("query").toString());
+    else return QObject::tr("Run shell command");
+}
+// The original human command formatter resolves closed instruction identities
+// and typed read/list/search metadata here; raw shell bytes never enter QML.
+QString command_human_description(const Object& source) {
+    const QString workflow="cat .agents/skills/project-assistance/SKILL.md";
+    const QString refinement="cat .agents/skills/refinement-strategy/SKILL.md";
+    const auto command=source.value("command").toString();
+    if(command==workflow)return command_guidance(true,false);
+    if(command==refinement)return command_guidance(false,true);
+    if(command==workflow+" .agents/skills/refinement-strategy/SKILL.md" ||
+       command==refinement+" .agents/skills/project-assistance/SKILL.md")return command_guidance(true,true);
+    const auto actions=source.value("commandActions").toArray();
+    if(actions.isEmpty())return {};
+    if(!command_actions_valid(actions))return {};
+    if(auto purpose=command_purpose(actions);!purpose.isEmpty())return purpose;
     QStringList labels;
-    for(const auto& value:actions) {
-        const auto action=value.toObject();const auto type=action.value("type").toString();
-        const auto path=QString(action.value("path").toString()).replace('\\','/');
-        if(type=="read") {
-            if(path=="project-assistance/SKILL.md" || path.endsWith("/project-assistance/SKILL.md"))labels.append(guidance(true,false));
-            else if(path=="refinement-strategy/SKILL.md" || path.endsWith("/refinement-strategy/SKILL.md"))labels.append(guidance(false,true));
-            else if(action.value("name")=="SKILL.md")labels.append(QObject::tr("Read assistant instructions"));
-            else labels.append(QObject::tr("Read %1").arg(action.value("name").toString().isEmpty()?action.value("path").toString():action.value("name").toString()));
-        } else if(type=="listFiles")labels.append(path.isEmpty()?QObject::tr("List files"):QObject::tr("List %1").arg(action.value("path").toString()));
-        else if(type=="search")labels.append(action.value("query").toString().isEmpty()?QObject::tr("Search files"):QObject::tr("Search for %1").arg(action.value("query").toString()));
-        else labels.append(QObject::tr("Run shell command"));
-    }
+    for(const auto& value:actions)labels.append(command_action_label(value.toObject()));
     return labels.join(" · ").simplified();
 }
 QString history_identity(const QJsonValue& value) {
@@ -3336,6 +3345,49 @@ struct AssistantViewModel::State {
         generic_retiring=wasRetiring;transport->settleOperation();
         return current();
     }
+    void session_list_page(const SessionRequest& request,const Object& result) {
+        if(!result.value("data").isArray() || (!result.value("nextCursor").isNull() && !result.value("nextCursor").isString()))
+            throw std::runtime_error("The session page was not valid metadata");
+        bool added=false;
+        for(const auto& value:result.value("data").toArray()) {
+            if(!value.isObject())throw std::runtime_error("The session page contained an invalid row");
+            const auto thread=value.toObject();if(owned_session(thread)) {
+                const auto threadId=thread.value("id").toString();
+                if(!session_metadata.contains(threadId))added=true;
+                session_metadata[threadId]=thread;
+            }
+        }
+        const auto next=result.value("nextCursor").toString();
+        if(!next.isEmpty() && (next==request.cursor || sessions_seen_cursors.contains(next)))throw std::runtime_error("The session page did not advance its cursor");
+        if(!next.isEmpty())sessions_seen_cursors.insert(next);
+        sessions_cursor=next;sessions_more=!next.isEmpty();sessions_error.clear();
+        if(!added && !next.isEmpty()){session_page(next);return;}
+        sessions_loading=false;publish_sessions();
+    }
+    void session_select_read(const SessionRequest& request,const Object& result) {
+        const auto thread=result.value("thread").toObject();
+        if(thread.value("id")!=request.target || !owned_session(thread) || !session_idle())
+            throw std::runtime_error("The original session or current operation changed before selection");
+        const auto status=thread.value("status").toObject().value("type").toString();
+        if(status!="idle" && status!="notLoaded")throw std::runtime_error("Finish that session's active operation before selecting it");
+        session_metadata[request.target]=thread;
+        resume_selected_session(request.target);
+    }
+    void session_archive_confirmed(const SessionRequest& request,const Object& result,
+        const QPointer<AssistantViewModel>& receiver,const QPointer<AssistantProvider>& transport) {
+        if(!result.isEmpty())throw std::runtime_error("The runtime archive acknowledgment was unexpected");
+        // This is the correlated acknowledgment for the exact original ID,
+        // never disappearance from a page or another thread's notification.
+        if(!settle_archived_session(request.target))return;
+        sessions_loading=false;
+        const auto proof=file_projection();const auto operation=session_operation;
+        publish_sessions();
+        // The acknowledged target alone is known here. Ordinary runtime
+        // pagination discovers the actual archived subtree; do not guess
+        // unrelated removals or require a local descendant walk.
+        if(receiver && receiver->state_.get()==this && proof.input_current() && operation==session_operation &&
+            transport && agent.get()==transport && transport->outputGeneration()==request.transport)owner.refreshSessions();
+    }
     void session_response(const QString& rpc,const QString& method,const Object& reply) noexcept {
         auto it=session_requests.find(rpc);if(it==session_requests.end())return;
         if(account_confirmation_pending && it->kind!="name" && it->kind!="history" && it->kind!="archive") {
@@ -3353,25 +3405,7 @@ struct AssistantViewModel::State {
             if(!reply.value("result").isObject())throw std::runtime_error("The session response was not valid metadata");
             const auto result=reply.value("result").toObject();
             if(request.kind=="history" && method=="thread/items/list") {restore_history_page(request,result);return;}
-            if(request.kind=="list") {
-                if(!result.value("data").isArray() || (!result.value("nextCursor").isNull() && !result.value("nextCursor").isString()))
-                    throw std::runtime_error("The session page was not valid metadata");
-                bool added=false;
-                for(const auto& value:result.value("data").toArray()) {
-                    if(!value.isObject())throw std::runtime_error("The session page contained an invalid row");
-                    const auto thread=value.toObject();if(owned_session(thread)) {
-                        const auto threadId=thread.value("id").toString();
-                        if(!session_metadata.contains(threadId))added=true;
-                        session_metadata[threadId]=thread;
-                    }
-                }
-                const auto next=result.value("nextCursor").toString();
-                if(!next.isEmpty() && (next==request.cursor || sessions_seen_cursors.contains(next)))throw std::runtime_error("The session page did not advance its cursor");
-                if(!next.isEmpty())sessions_seen_cursors.insert(next);
-                sessions_cursor=next;sessions_more=!next.isEmpty();sessions_error.clear();
-                if(!added && !next.isEmpty()){session_page(next);return;}
-                sessions_loading=false;publish_sessions();return;
-            }
+            if(request.kind=="list") {session_list_page(request,result);return;}
             if(request.kind=="name" && method=="thread/name/set") {
                 if(!result.isEmpty())throw std::runtime_error("The session name acknowledgment was unexpected");
                 if(session_named.value(request.target)!=qMakePair(request.name,rpc))return;
@@ -3380,30 +3414,8 @@ struct AssistantViewModel::State {
                 if(!thread.isEmpty()){thread["name"]=request.name;session_metadata[request.target]=thread;publish_sessions();}
                 return;
             }
-            if(request.kind=="select-read" && method=="thread/read") {
-                const auto thread=result.value("thread").toObject();
-                if(thread.value("id")!=request.target || !owned_session(thread) || !session_idle())
-                    throw std::runtime_error("The original session or current operation changed before selection");
-                const auto status=thread.value("status").toObject().value("type").toString();
-                if(status!="idle" && status!="notLoaded")throw std::runtime_error("Finish that session's active operation before selecting it");
-                session_metadata[request.target]=thread;
-                resume_selected_session(request.target);return;
-            }
-            if(request.kind=="archive" && method=="thread/archive") {
-                if(!result.isEmpty())throw std::runtime_error("The runtime archive acknowledgment was unexpected");
-                // This is the correlated acknowledgment for the exact original ID,
-                // never disappearance from a page or another thread's notification.
-                if(!settle_archived_session(request.target))return;
-                sessions_loading=false;
-                const auto proof=file_projection();const auto operation=session_operation;
-                publish_sessions();
-                // The acknowledged target alone is known here. Ordinary runtime
-                // pagination discovers the actual archived subtree; do not guess
-                // unrelated removals or require a local descendant walk.
-                if(receiver && receiver->state_.get()==this && proof.input_current() && operation==session_operation &&
-                    transport && agent.get()==transport && transport->outputGeneration()==request.transport)owner.refreshSessions();
-                return;
-            }
+            if(request.kind=="select-read" && method=="thread/read") {session_select_read(request,result);return;}
+            if(request.kind=="archive" && method=="thread/archive") {session_archive_confirmed(request,result,receiver,transport);return;}
         }catch(const std::exception& error) {
             if(receiver && receiver->state_.get()==this && request.operation==session_operation && request.kind=="select-read")session_preparation_observation["failure_class"]="std_exception";
             if(!current()) {
@@ -12346,36 +12358,21 @@ struct AssistantViewModel::State {
         try {control_start(task->call,ControlField::Project,std::move(request));}
         catch(const ControlInputRefusal& refusal) {native_save_cue_failed(task,QString::fromUtf8(refusal.what()));}
     }
-    bool native_execute_save(const std::shared_ptr<NativeSave>& task,const QUrl& destination={},bool zip=false,bool copy=false) {
-        if(!native_save_current(task)){native_pending_save_cancelled(task);return false;}
-        // Check the trial before the Save takes ownership of its publication notifications.
-        if (const auto refusal = task->project->trialLockRefusal(); !refusal.isEmpty()) {
-            native_save_refused(task, refusal.toUtf8().constData());
-            return false;
-        }
-        const QPointer<AssistantViewModel> receiver(&owner);const QPointer<Session> session(result_session());
-        task->destination=task->ordinary_current?task->source_directory:destination.toLocalFile();
+    bool native_save_target_refused(const std::shared_ptr<NativeSave>& task,const QUrl& destination) {
         if(!task->ordinary_current && (!destination.isLocalFile() || destination.toLocalFile().isEmpty())) {
-            native_save_refused(task,"The normal suggested Save As target is not a local file or folder.");return false;
+            native_save_refused(task,"The normal suggested Save As target is not a local file or folder.");return true;
         }
         if(!task->ordinary_current) {
             const QFileInfo target(destination.toLocalFile());
             if(target.exists() || target.isSymLink()) {
-                native_save_refused(task,"The suggested Save As destination already exists; it was not overwritten. Supply a fresh name through save_project.");return false;
+                native_save_refused(task,"The suggested Save As destination already exists; it was not overwritten. Supply a fresh name through save_project.");return true;
             }
         }
-        const auto replacement=session->replacement_generation_;const auto own=begin_own_edit(true);
-        const auto release=qScopeGuard([this,receiver,own]{if(receiver && receiver->state_.get()==this)end_own_edit(own);});
-        task->submitting=true;task->visible_pending=false;task->call.may_have_written=true;if (native_call) native_call->may_have_written=true;
-        session->assistant_save_origin_=own;task->project->assistant_save_origin_=own;
-        const auto origin=qScopeGuard([session,target=task->project,own]{if(session && session->assistant_save_origin_==own)session->assistant_save_origin_=0;if(target && target->assistant_save_origin_==own)target->assistant_save_origin_=0;});
-        const auto retain_failure=[task](const QString& message) noexcept {
-            try {
-                const auto bytes=bounded_error(message).toUtf8();
-                std::copy_n(bytes.constData(),static_cast<std::size_t>(bytes.size()),task->failure.data());
-                task->failure_size=static_cast<std::size_t>(bytes.size());
-            }catch(...) {} // Optional evidence cannot replace the actual Save outcome.
-        };
+        return false;
+    }
+    template<class RetainFailure>
+    static bool native_save_write(const std::shared_ptr<NativeSave>& task,const QPointer<Session>& session,std::uint64_t own,
+        const QUrl& destination,bool zip,bool copy,const RetainFailure& retain_failure) {
         bool saved=false;
         try {
             auto* const live=session.data();  // the save may end the session, which is checked after it
@@ -12391,6 +12388,48 @@ struct AssistantViewModel::State {
         }
         catch(const std::exception& failure) {try{retain_failure(QString::fromUtf8(failure.what()));}catch(...) {}}
         catch(...) {try{retain_failure(QObject::tr("Save raised an unclassified local exception; its write result is unconfirmed."));}catch(...) {}}
+        return saved;
+    }
+    // Optional navigation proof comes ONLY from this actual committed Save,
+    // never from provider text, a cached activity payload or a guessed path.
+    void native_save_keep_folder(const std::shared_ptr<NativeSave>& task) noexcept {
+        try {
+            const auto& record=task->call.record;const auto& receipt=task->call.receipt;
+            if(task->committed && task->active && record && receipt && !record->retired && !record->discarded &&
+                native_records.value(record->key)==record && record->thread==generic_thread && record->turn==generic_turn &&
+                receipt->generation==generation && receipt->disclosure && receipt->disclosure->account==usage_epoch && project==task->project) {
+                const QFileInfo folder(task->destination);
+                const auto canonical=folder.canonicalFilePath();
+                const auto identity=session_object_identity(canonical);
+                if(folder.isDir() && !folder.isSymLink() && !canonical.isEmpty() && !identity.isEmpty())
+                    record->saved_directory=std::make_shared<const SavedProjectDirectory>(SavedProjectDirectory{
+                        QDir::cleanPath(task->destination),canonical,identity});
+            }
+        }catch(...) {} // Losing optional link presentation never changes factual saved=true.
+    }
+    bool native_execute_save(const std::shared_ptr<NativeSave>& task,const QUrl& destination={},bool zip=false,bool copy=false) {
+        if(!native_save_current(task)){native_pending_save_cancelled(task);return false;}
+        // Check the trial before the Save takes ownership of its publication notifications.
+        if (const auto refusal = task->project->trialLockRefusal(); !refusal.isEmpty()) {
+            native_save_refused(task, refusal.toUtf8().constData());
+            return false;
+        }
+        const QPointer<AssistantViewModel> receiver(&owner);const QPointer<Session> session(result_session());
+        task->destination=task->ordinary_current?task->source_directory:destination.toLocalFile();
+        if(native_save_target_refused(task,destination))return false;
+        const auto replacement=session->replacement_generation_;const auto own=begin_own_edit(true);
+        const auto release=qScopeGuard([this,receiver,own]{if(receiver && receiver->state_.get()==this)end_own_edit(own);});
+        task->submitting=true;task->visible_pending=false;task->call.may_have_written=true;if (native_call) native_call->may_have_written=true;
+        session->assistant_save_origin_=own;task->project->assistant_save_origin_=own;
+        const auto origin=qScopeGuard([session,target=task->project,own]{if(session && session->assistant_save_origin_==own)session->assistant_save_origin_=0;if(target && target->assistant_save_origin_==own)target->assistant_save_origin_=0;});
+        const auto retain_failure=[task](const QString& message) noexcept {
+            try {
+                const auto bytes=bounded_error(message).toUtf8();
+                std::copy_n(bytes.constData(),static_cast<std::size_t>(bytes.size()),task->failure.data());
+                task->failure_size=static_cast<std::size_t>(bytes.size());
+            }catch(...) {} // Optional evidence cannot replace the actual Save outcome.
+        };
+        const bool saved=native_save_write(task,session,own,destination,zip,copy,retain_failure);
         try {
             if(!saved && task->failure_size==0 && session && task->project && session->project()==task->project &&
                 session->replacement_generation_==replacement && !session->lastError().isEmpty())
@@ -12405,21 +12444,7 @@ struct AssistantViewModel::State {
             saved?QObject::tr("Project saved."):QObject::tr("Save could not confirm its result. Inspect the current project before repeating.");
         const auto outcome=native_save_outcome(*task,message);
         if(task->call.record){task->call.record->outcome=outcome;task->call.record->outcome_ready=true;}
-        // Optional navigation proof comes ONLY from this actual committed Save,
-        // never from provider text, a cached activity payload or a guessed path.
-        try {
-            const auto& record=task->call.record;const auto& receipt=task->call.receipt;
-            if(task->committed && task->active && record && receipt && !record->retired && !record->discarded &&
-                native_records.value(record->key)==record && record->thread==generic_thread && record->turn==generic_turn &&
-                receipt->generation==generation && receipt->disclosure && receipt->disclosure->account==usage_epoch && project==task->project) {
-                const QFileInfo folder(task->destination);
-                const auto canonical=folder.canonicalFilePath();
-                const auto identity=session_object_identity(canonical);
-                if(folder.isDir() && !folder.isSymLink() && !canonical.isEmpty() && !identity.isEmpty())
-                    record->saved_directory=std::make_shared<const SavedProjectDirectory>(SavedProjectDirectory{
-                        QDir::cleanPath(task->destination),canonical,identity});
-            }
-        }catch(...) {} // Losing optional link presentation never changes factual saved=true.
+        native_save_keep_folder(task);
         end_own_edit(own);
         native_save_finished(task);
         return saved;
