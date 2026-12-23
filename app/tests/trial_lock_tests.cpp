@@ -31,8 +31,7 @@
 #include <thread>
 #include <vector>
 #ifdef Q_OS_WIN
-#include <qt_windows.h>
-#include <aclapi.h>
+#include "recovery_folder_acl.hpp"
 #endif
 
 #include "analysis_view_model.hpp"
@@ -94,11 +93,7 @@ public:
     bool restore() {
         if (!restricted_) return true;
 #ifdef Q_OS_WIN
-        auto name = QDir::toNativeSeparators(folder_).toStdWString();
-        if (SetNamedSecurityInfoW(name.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
-                                  nullptr, nullptr, originalAcl_, nullptr) != ERROR_SUCCESS) return false;
-        LocalFree(originalSecurity_);
-        originalSecurity_ = nullptr;
+        if (!acl_.restore(QDir::toNativeSeparators(folder_).toStdWString())) return false;
 #else
         if (!QFile::setPermissions(folder_, originalPermissions_)) return false;
 #endif
@@ -109,30 +104,7 @@ public:
 private:
     bool restrictFolder() {
 #ifdef Q_OS_WIN
-        auto name = QDir::toNativeSeparators(folder_).toStdWString();
-        if (GetNamedSecurityInfoW(name.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
-                                  nullptr, nullptr, &originalAcl_, nullptr, &originalSecurity_) != ERROR_SUCCESS) {
-            return false;
-        }
-        const auto freeOriginal = qScopeGuard([&] {
-            if (!restricted_) {
-                LocalFree(originalSecurity_);
-                originalSecurity_ = nullptr;
-            }
-        });
-        DWORD sidSize = SECURITY_MAX_SID_SIZE;
-        alignas(DWORD) BYTE everyone[SECURITY_MAX_SID_SIZE];
-        if (!CreateWellKnownSid(WinWorldSid, nullptr, everyone, &sidSize)) return false;
-        EXPLICIT_ACCESSW deny{};
-        deny.grfAccessPermissions = FILE_ADD_FILE | FILE_ADD_SUBDIRECTORY | FILE_DELETE_CHILD;
-        deny.grfAccessMode = DENY_ACCESS;
-        deny.grfInheritance = NO_INHERITANCE;
-        BuildTrusteeWithSidW(&deny.Trustee, everyone);
-        PACL deniedAcl = nullptr;
-        if (SetEntriesInAclW(1, &deny, originalAcl_, &deniedAcl) != ERROR_SUCCESS) return false;
-        const auto freeDenied = qScopeGuard([&] { LocalFree(deniedAcl); });
-        restricted_ = SetNamedSecurityInfoW(name.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
-                                            nullptr, nullptr, deniedAcl, nullptr) == ERROR_SUCCESS;
+        restricted_ = acl_.restrictFolder(QDir::toNativeSeparators(folder_).toStdWString());
 #else
         originalPermissions_ = QFile::permissions(folder_);
         restricted_ = QFile::setPermissions(folder_, QFileDevice::ReadOwner | QFileDevice::ExeOwner);
@@ -143,8 +115,7 @@ private:
     const QString folder_;
     bool restricted_ = false;
 #ifdef Q_OS_WIN
-    PACL originalAcl_ = nullptr;
-    PSECURITY_DESCRIPTOR originalSecurity_ = nullptr;
+    RecoveryFolderAcl acl_;
 #else
     QFileDevice::Permissions originalPermissions_{};
 #endif
