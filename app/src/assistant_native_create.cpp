@@ -106,89 +106,99 @@ QJsonObject native_mapped_structure_schema() {
     return schema;
 }
 namespace {
+// Every refusal of a mapped structure names it as the field.
+constexpr auto mapped_field=RecipeField::MappedStructure;
+std::string mapped_text(const Object& object,const char* key,bool empty=false) {
+    const auto value=object.value(key);
+    if(!value.isString())throw RecipeRefusal(mapped_field,RecipeReason::TextRequired);
+    const auto input=value.toString();
+    if((!empty && input.trimmed().isEmpty()) || std::any_of(input.cbegin(),input.cend(),[](QChar c){return c.unicode()<32 || c.unicode()==127;}))throw RecipeRefusal(mapped_field,RecipeReason::InvalidText);
+    if(input.size()>static_cast<qsizetype>(Limits::id_bytes))throw RecipeRefusal(mapped_field,RecipeReason::TextCapacity);
+    const auto bytes=input.toUtf8();
+    if(bytes.size()>static_cast<qsizetype>(Limits::id_bytes) || QString::fromUtf8(bytes)!=input)
+        throw RecipeRefusal(mapped_field,RecipeReason::InvalidText);
+    return bytes.toStdString();
+}
+Object mapped_object(const Object& parent,const char* key) {
+    if(!parent.value(key).isObject())throw RecipeRefusal(mapped_field,RecipeReason::ObjectRequired);
+    return parent.value(key).toObject();
+}
+double mapped_number(const Object& parent,const char* key) {
+    const auto value=parent.value(key);
+    if(!value.isDouble() || !std::isfinite(value.toDouble()))throw RecipeRefusal(mapped_field,RecipeReason::FiniteNumber);
+    return value.toDouble();
+}
+Array mapped_rows(const Object& source,const char* key) {
+    const auto value=source.value(key);
+    if(!value.isArray())throw RecipeRefusal(mapped_field,RecipeReason::ArrayRequired);
+    const auto rows=value.toArray();
+    if(rows.isEmpty())throw RecipeRefusal(mapped_field,RecipeReason::MinimumItems,1);
+    return rows;
+}
+void set_mapped_space_group(edi::Structure& result,const Object& source) {
+    const auto group=mapped_object(source,"space_group");exact(group,{"name_h_m","coord_system_code"},mapped_field);
+    const auto hm=mapped_text(group,"name_h_m"), code=mapped_text(group,"coord_system_code",true);
+    auto setting=edi::space_group_setting_for_name(hm);
+    if(!setting)throw RecipeRefusal(mapped_field,RecipeReason::InvalidText);
+    if(!code.empty())setting=edi::space_group_setting_for_code(setting->it_number,code);
+    if(!setting || !edi::same_space_group_name(hm,setting->name_h_m))throw RecipeRefusal(mapped_field,RecipeReason::InvalidText);
+    edi::Edit::space_group_setting(result.space_group,*setting,false)();
+}
+void set_mapped_cell(edi::Structure& result,const Object& source) {
+    const auto cell=mapped_object(source,"cell");exact(cell,{"length_a","length_b","length_c","angle_alpha","angle_beta","angle_gamma"},mapped_field);
+    const char* cell_keys[]={"length_a","length_b","length_c","angle_alpha","angle_beta","angle_gamma"};
+    auto cell_values=result.cell.parameters();
+    for(std::size_t i=0;i<cell_values.size();++i)edi::assign_value(*cell_values[i],mapped_number(cell,cell_keys[i]));
+}
+void add_mapped_atom_site(edi::Structure& result,const QJsonValue& value) {
+    if(!value.isObject())throw RecipeRefusal(mapped_field,RecipeReason::ObjectRequired);
+    const auto row=value.toObject();
+    QSet<QString> allowed_keys{"id","type_symbol","fract_x","fract_y","fract_z","occupancy"};
+    if (row.contains("wyckoff_letter")) allowed_keys.insert("wyckoff_letter");
+    exact(row, allowed_keys, mapped_field);
+    auto site=std::make_shared<edi::AtomSite>();site->id=mapped_text(row,"id");site->type_symbol=mapped_text(row,"type_symbol");
+    if (row.contains("wyckoff_letter")) site->wyckoff_letter=mapped_text(row,"wyckoff_letter",true);
+    const char* keys[]={"fract_x","fract_y","fract_z","occupancy"};auto parameters=site->parameters();
+    for(std::size_t i=0;i<4;++i)edi::assign_value(*parameters[i],mapped_number(row,keys[i]));
+    if(!row.contains("wyckoff_letter"))site->wyckoff_letter=edi::detail::inferred_wyckoff_letter(result,*site);
+    result.atom_sites.push_back(std::move(site)); // original ItemVec rejects duplicate keys
+}
+// The row at `index` belongs to the atom it names, whatever order the two lists are in.
+void set_mapped_displacement(edi::Structure& result,const Array& adps,qsizetype index) {
+    const auto value=adps.at(index);
+    if(!value.isObject())throw RecipeRefusal(mapped_field,RecipeReason::ObjectRequired);
+    const auto row=value.toObject();const auto id=mapped_text(row,"id"),type=mapped_text(row,"adp_type");
+    if(!edi::is_adp_type(type))throw RecipeRefusal(mapped_field,RecipeReason::Fields);
+    for(qsizetype before=0;before<index;++before)if(adps.at(before).toObject().value("id")==row.value("id"))
+        throw RecipeRefusal(mapped_field,RecipeReason::Fields);
+    edi::AtomSite* site=nullptr;for(const auto& candidate:result.atom_sites)if(candidate->id.value()==id)site=candidate.get();
+    if(!site)throw RecipeRefusal(mapped_field,RecipeReason::Fields);
+    if(!edi::is_anisotropic_adp_type(type)) {
+        exact(row,{"id","adp_type","adp_iso"},mapped_field);
+        edi::Edit::adp_type(result,*site,type)();edi::assign_value(site->adp_iso,mapped_number(row,"adp_iso"));
+    } else {
+        exact(row,{"id","adp_type","adp_11","adp_22","adp_33","adp_12","adp_13","adp_23"},mapped_field);
+        edi::Edit::adp_type(result,*site,type)();
+        edi::AtomSiteAniso* tensor=nullptr;for(const auto& candidate:result.atom_site_aniso)if(candidate->id.value()==id)tensor=candidate.get();
+        if(!tensor)throw RecipeRefusal(mapped_field,RecipeReason::Fields);
+        const char* keys[]={"adp_11","adp_22","adp_33","adp_12","adp_13","adp_23"};auto parameters=tensor->parameters();
+        for(std::size_t i=0;i<parameters.size();++i)edi::assign_value(*parameters[i],mapped_number(row,keys[i]));
+    }
+}
 // The complete typed input adapter owns no live app object or copied default
 // factory. Original constructors attach every Parameter spec and ItemVec owns
 // the actual memberships. Expected dependent values are checked after final
 // overrides/relations below, never forced through a dependent setter.
 edi::Structure mapped_structure(const Object& source) {
-    constexpr auto field=RecipeField::MappedStructure;
-    exact(source,{"name","space_group","cell","atom_sites","atom_site_adps"},field);
-    const auto token=[&](const Object& object,const char* key,bool empty=false) {
-        const auto value=object.value(key);
-        if(!value.isString())throw RecipeRefusal(field,RecipeReason::TextRequired);
-        const auto input=value.toString();
-        if((!empty && input.trimmed().isEmpty()) || std::any_of(input.cbegin(),input.cend(),[](QChar c){return c.unicode()<32 || c.unicode()==127;}))throw RecipeRefusal(field,RecipeReason::InvalidText);
-        if(input.size()>static_cast<qsizetype>(Limits::id_bytes))throw RecipeRefusal(field,RecipeReason::TextCapacity);
-        const auto bytes=input.toUtf8();
-        if(bytes.size()>static_cast<qsizetype>(Limits::id_bytes) || QString::fromUtf8(bytes)!=input)
-            throw RecipeRefusal(field,RecipeReason::InvalidText);
-        return bytes.toStdString();
-    };
-    const auto object=[&](const Object& parent,const char* key) {
-        if(!parent.value(key).isObject())throw RecipeRefusal(field,RecipeReason::ObjectRequired);
-        return parent.value(key).toObject();
-    };
-    const auto finite=[&](const Object& parent,const char* key) {
-        const auto value=parent.value(key);
-        if(!value.isDouble() || !std::isfinite(value.toDouble()))throw RecipeRefusal(field,RecipeReason::FiniteNumber);
-        return value.toDouble();
-    };
-    const auto list=[&](const char* key) {
-        const auto value=source.value(key);
-        if(!value.isArray())throw RecipeRefusal(field,RecipeReason::ArrayRequired);
-        const auto rows=value.toArray();
-        if(rows.isEmpty())throw RecipeRefusal(field,RecipeReason::MinimumItems,1);
-        return rows;
-    };
-    edi::Structure result;result.name=token(source,"name");
-    if(!edi::persistable_name(result.name.value()))throw RecipeRefusal(field,RecipeReason::InvalidText);
-    const auto group=object(source,"space_group");exact(group,{"name_h_m","coord_system_code"},field);
-    const auto hm=token(group,"name_h_m"), code=token(group,"coord_system_code",true);
-    auto setting=edi::space_group_setting_for_name(hm);
-    if(!setting)throw RecipeRefusal(field,RecipeReason::InvalidText);
-    if(!code.empty())setting=edi::space_group_setting_for_code(setting->it_number,code);
-    if(!setting || !edi::same_space_group_name(hm,setting->name_h_m))throw RecipeRefusal(field,RecipeReason::InvalidText);
-    edi::Edit::space_group_setting(result.space_group,*setting,false)();
-    const auto cell=object(source,"cell");exact(cell,{"length_a","length_b","length_c","angle_alpha","angle_beta","angle_gamma"},field);
-    const char* cell_keys[]={"length_a","length_b","length_c","angle_alpha","angle_beta","angle_gamma"};
-    auto cell_values=result.cell.parameters();
-    for(std::size_t i=0;i<cell_values.size();++i)edi::assign_value(*cell_values[i],finite(cell,cell_keys[i]));
-    const auto sites=list("atom_sites"), adps=list("atom_site_adps");
-    if(sites.size()!=adps.size())throw RecipeRefusal(field,RecipeReason::Fields);
-    for(const auto& value:sites) {
-        if(!value.isObject())throw RecipeRefusal(field,RecipeReason::ObjectRequired);
-        const auto row=value.toObject();
-        QSet<QString> allowed_keys{"id","type_symbol","fract_x","fract_y","fract_z","occupancy"};
-        if (row.contains("wyckoff_letter")) allowed_keys.insert("wyckoff_letter");
-        exact(row, allowed_keys, field);
-        auto site=std::make_shared<edi::AtomSite>();site->id=token(row,"id");site->type_symbol=token(row,"type_symbol");
-        if (row.contains("wyckoff_letter")) site->wyckoff_letter=token(row,"wyckoff_letter",true);
-        const char* keys[]={"fract_x","fract_y","fract_z","occupancy"};auto parameters=site->parameters();
-        for(std::size_t i=0;i<4;++i)edi::assign_value(*parameters[i],finite(row,keys[i]));
-        if(!row.contains("wyckoff_letter"))site->wyckoff_letter=edi::detail::inferred_wyckoff_letter(result,*site);
-        result.atom_sites.push_back(std::move(site)); // original ItemVec rejects duplicate keys
-    }
-    for(qsizetype index=0;index<adps.size();++index) {
-        const auto value=adps.at(index);
-        if(!value.isObject())throw RecipeRefusal(field,RecipeReason::ObjectRequired);
-        const auto row=value.toObject();const auto id=token(row,"id"),type=token(row,"adp_type");
-        if(!edi::is_adp_type(type))throw RecipeRefusal(field,RecipeReason::Fields);
-        for(qsizetype before=0;before<index;++before)if(adps.at(before).toObject().value("id")==row.value("id"))
-            throw RecipeRefusal(field,RecipeReason::Fields);
-        edi::AtomSite* site=nullptr;for(const auto& candidate:result.atom_sites)if(candidate->id.value()==id)site=candidate.get();
-        if(!site)throw RecipeRefusal(field,RecipeReason::Fields);
-        if(!edi::is_anisotropic_adp_type(type)) {
-            exact(row,{"id","adp_type","adp_iso"},field);
-            edi::Edit::adp_type(result,*site,type)();edi::assign_value(site->adp_iso,finite(row,"adp_iso"));
-        } else {
-            exact(row,{"id","adp_type","adp_11","adp_22","adp_33","adp_12","adp_13","adp_23"},field);
-            edi::Edit::adp_type(result,*site,type)();
-            edi::AtomSiteAniso* tensor=nullptr;for(const auto& candidate:result.atom_site_aniso)if(candidate->id.value()==id)tensor=candidate.get();
-            if(!tensor)throw RecipeRefusal(field,RecipeReason::Fields);
-            const char* keys[]={"adp_11","adp_22","adp_33","adp_12","adp_13","adp_23"};auto parameters=tensor->parameters();
-            for(std::size_t i=0;i<parameters.size();++i)edi::assign_value(*parameters[i],finite(row,keys[i]));
-        }
-    }
+    exact(source,{"name","space_group","cell","atom_sites","atom_site_adps"},mapped_field);
+    edi::Structure result;result.name=mapped_text(source,"name");
+    if(!edi::persistable_name(result.name.value()))throw RecipeRefusal(mapped_field,RecipeReason::InvalidText);
+    set_mapped_space_group(result,source);
+    set_mapped_cell(result,source);
+    const auto sites=mapped_rows(source,"atom_sites"), adps=mapped_rows(source,"atom_site_adps");
+    if(sites.size()!=adps.size())throw RecipeRefusal(mapped_field,RecipeReason::Fields);
+    for(const auto& value:sites)add_mapped_atom_site(result,value);
+    for(qsizetype index=0;index<adps.size();++index)set_mapped_displacement(result,adps,index);
     return result;
 }
 }
@@ -229,8 +239,8 @@ NativeCwlRecipe parse_native_cwl_recipe(const Object& recipe) {
     }
     return result;
 }
-NativeCwlCandidate prepare_native_cwl_project(const std::string& cif, const std::string& data,
-                                             const NativeCwlRecipe& recipe, const Object& mapped) {
+namespace {
+void check_native_cwl_inputs(const std::string& cif, const NativeCwlRecipe& recipe, const Object& mapped) {
     if ((cif.empty() && mapped.isEmpty()) || (!cif.empty() && !mapped.isEmpty()) || cif.size() > edi::assistant::SelectedFileLimits::file_bytes ||
         recipe.project_name.size() > Limits::id_bytes || recipe.experiment_name.size() > Limits::id_bytes ||
         recipe.peak_profile.size() > Limits::id_bytes)
@@ -241,14 +251,8 @@ NativeCwlCandidate prepare_native_cwl_project(const std::string& cif, const std:
     if (!std::isfinite(recipe.wavelength) || recipe.wavelength <= 0 || !std::isfinite(recipe.zero_offset) ||
         !std::isfinite(recipe.phase_scale) || recipe.phase_scale <= 0 || (!recipe.background.empty() && recipe.background.size() < 2))
         throw edi::IoError("Supply actual wavelength, zero, positive phase scale and line-segment background anchors");
-    NativeCwlCandidate candidate;
-    candidate.project = edi::empty_project(recipe.project_name, recipe.description);
-    // Existing classic-CIF/dot vocabulary reader owns space group/site/ADP and
-    // optional-Wyckoff normalization. No new crystallographic parser or matcher.
-    auto structure = mapped.isEmpty() ? edi::structure_from_edi_text(cif) : mapped_structure(mapped);
-    const auto phase = structure.name.value();
-    edi::Edit::add_structure(candidate.project, structure)();
-    auto experiment = edi::simulation_experiment(recipe.experiment_name, recipe.type, phase);
+}
+void set_recipe_values(edi::BraggPdExperiment& experiment, const NativeCwlRecipe& recipe) {
     edi::select_peak_profile(experiment, recipe.peak_profile);
     if (!experiment.instrument.setup_wavelength || !experiment.instrument.calib_twotheta_offset)
         throw edi::IoError("The explicit recipe did not create the required CW instrument slots");
@@ -256,6 +260,8 @@ NativeCwlCandidate prepare_native_cwl_project(const std::string& cif, const std:
     edi::assign_value(*experiment.instrument.calib_twotheta_offset, recipe.zero_offset);
     if (experiment.linked_structures.size() != 1) throw edi::IoError("The recipe does not identify exactly one phase");
     edi::assign_value(experiment.linked_structures[0]->scale, recipe.phase_scale);
+}
+void set_recipe_background(edi::BraggPdExperiment& experiment, const NativeCwlRecipe& recipe) {
     if(!recipe.background.empty())edi::Edit::background_estimate_mode(experiment,"manual")();
     edi::select_background_type(experiment, "line-segment");
     experiment.background.clear();
@@ -268,6 +274,8 @@ NativeCwlCandidate prepare_native_cwl_project(const std::string& cif, const std:
         edi::assign_value(point.intensity, intensity); experiment.background.push_back(std::make_shared<edi::LineSegment>(point));
         previous = position;
     }
+}
+void set_recipe_exclusions(edi::BraggPdExperiment& experiment, const NativeCwlRecipe& recipe) {
     experiment.excluded_regions.clear();
     for (const auto& [first, second] : recipe.exclusions) {
         if (!std::isfinite(first) || !std::isfinite(second) || first > second)
@@ -275,6 +283,47 @@ NativeCwlCandidate prepare_native_cwl_project(const std::string& cif, const std:
         edi::ExcludedRegion region(first, second); region.id = std::to_string(experiment.excluded_regions.size() + 1);
         experiment.excluded_regions.push_back(std::make_shared<edi::ExcludedRegion>(region));
     }
+}
+void check_dependent_target(const edi::Parameter& parameter,double requested) {
+    if(parameter.dependence!=edi::Dependence::Independent && parameter.value.get()!=requested)
+        throw RecipeRefusal(RecipeField::MappedStructure,RecipeReason::DependentTarget);
+}
+// A value that the symmetry or a relation sets must come out as the one supplied.
+void check_dependent_targets(edi::Structure& target,const Object& mapped) {
+    const auto cell=mapped.value("cell").toObject();const char* cell_keys[]={"length_a","length_b","length_c","angle_alpha","angle_beta","angle_gamma"};
+    const auto cell_fields=target.cell.parameters();
+    for(std::size_t i=0;i<cell_fields.size();++i)check_dependent_target(*cell_fields[i],cell.value(cell_keys[i]).toDouble());
+    const auto sites=mapped.value("atom_sites").toArray();
+    for(qsizetype i=0;i<sites.size();++i) {
+        const auto row=sites.at(i).toObject();auto& site=*target.atom_sites[static_cast<std::size_t>(i)];
+        const char* keys[]={"fract_x","fract_y","fract_z","occupancy"};const auto fields=site.parameters();
+        for(std::size_t j=0;j<4;++j)check_dependent_target(*fields[j],row.value(keys[j]).toDouble());
+    }
+    for(const auto& value:mapped.value("atom_site_adps").toArray()) {
+        const auto row=value.toObject();const auto id=row.value("id").toString().toStdString();
+        if(!edi::is_anisotropic_adp_type(row.value("adp_type").toString().toStdString())) {
+            for(const auto& site:target.atom_sites)if(site->id.value()==id)check_dependent_target(site->adp_iso,row.value("adp_iso").toDouble());
+        } else for(const auto& tensor:target.atom_site_aniso)if(tensor->id.value()==id) {
+            const char* keys[]={"adp_11","adp_22","adp_33","adp_12","adp_13","adp_23"};const auto fields=tensor->parameters();
+            for(std::size_t j=0;j<fields.size();++j)check_dependent_target(*fields[j],row.value(keys[j]).toDouble());
+        }
+    }
+}
+}
+NativeCwlCandidate prepare_native_cwl_project(const std::string& cif, const std::string& data,
+                                             const NativeCwlRecipe& recipe, const Object& mapped) {
+    check_native_cwl_inputs(cif, recipe, mapped);
+    NativeCwlCandidate candidate;
+    candidate.project = edi::empty_project(recipe.project_name, recipe.description);
+    // Existing classic-CIF/dot vocabulary reader owns space group/site/ADP and
+    // optional-Wyckoff normalization. No new crystallographic parser or matcher.
+    auto structure = mapped.isEmpty() ? edi::structure_from_edi_text(cif) : mapped_structure(mapped);
+    const auto phase = structure.name.value();
+    edi::Edit::add_structure(candidate.project, structure)();
+    auto experiment = edi::simulation_experiment(recipe.experiment_name, recipe.type, phase);
+    set_recipe_values(experiment, recipe);
+    set_recipe_background(experiment, recipe);
+    set_recipe_exclusions(experiment, recipe);
     // The one native plain-data reader owns filtering, sorting, sigma and range.
     // Its actual diagnostics accompany the candidate; no observations/weights
     // are invented or adjusted to improve a fit.
@@ -295,31 +344,7 @@ NativeCwlCandidate prepare_native_cwl_project(const std::string& cif, const std:
         throw std::length_error("Position-derived IDs exceed their original admitted capacity");
     if(!recipe.background.empty())edi::Edit::background_point_ids(background_owner,std::move(ids))();
     edi::complete_relations(candidate.project);
-    if(!mapped.isEmpty()) {
-        const auto check=[](const edi::Parameter& parameter,double requested) {
-            if(parameter.dependence!=edi::Dependence::Independent && parameter.value.get()!=requested)
-                throw RecipeRefusal(RecipeField::MappedStructure,RecipeReason::DependentTarget);
-        };
-        auto& target=*candidate.project.structures[0];
-        const auto cell=mapped.value("cell").toObject();const char* cell_keys[]={"length_a","length_b","length_c","angle_alpha","angle_beta","angle_gamma"};
-        const auto cell_fields=target.cell.parameters();
-        for(std::size_t i=0;i<cell_fields.size();++i)check(*cell_fields[i],cell.value(cell_keys[i]).toDouble());
-        const auto sites=mapped.value("atom_sites").toArray();
-        for(qsizetype i=0;i<sites.size();++i) {
-            const auto row=sites.at(i).toObject();auto& site=*target.atom_sites[static_cast<std::size_t>(i)];
-            const char* keys[]={"fract_x","fract_y","fract_z","occupancy"};const auto fields=site.parameters();
-            for(std::size_t j=0;j<4;++j)check(*fields[j],row.value(keys[j]).toDouble());
-        }
-        for(const auto& value:mapped.value("atom_site_adps").toArray()) {
-            const auto row=value.toObject();const auto id=row.value("id").toString().toStdString();
-            if(!edi::is_anisotropic_adp_type(row.value("adp_type").toString().toStdString())) {
-                for(const auto& site:target.atom_sites)if(site->id.value()==id)check(site->adp_iso,row.value("adp_iso").toDouble());
-            } else for(const auto& tensor:target.atom_site_aniso)if(tensor->id.value()==id) {
-                const char* keys[]={"adp_11","adp_22","adp_33","adp_12","adp_13","adp_23"};const auto fields=tensor->parameters();
-                for(std::size_t j=0;j<fields.size();++j)check(*fields[j],row.value(keys[j]).toDouble());
-            }
-        }
-    }
+    if(!mapped.isEmpty())check_dependent_targets(*candidate.project.structures[0],mapped);
     return candidate;
 }
 } // namespace edi_app
