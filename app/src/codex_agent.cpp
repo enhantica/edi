@@ -420,6 +420,50 @@ void CodexAgent::resetRun() {
     pending_sizes_.clear(); pending_deadlines_.clear(); server_sizes_.clear();
     pending_bytes_ = 0; wire_bytes_ = 0; event_count_ = 0;
 }
+void CodexAgent::watchChannels(QProcess* process, quint64 scope) {
+    const QPointer<QProcess> prepared(process);
+    connect(process, &QProcess::started, this, [this, original = prepared, scope] {
+        const QPointer<CodexAgent> alive(this);
+        const auto stillCurrent = [&] { return alive && original && process_ == original.data() && generation_ == scope; };
+        try { if (stillCurrent() && !failed_) emit started(); }
+        catch (...) { if (stillCurrent()) fail("The official agent handshake could not be prepared."); }
+    });
+    connect(process, &QProcess::bytesWritten, this, [this, original = prepared, scope](qint64 count) {
+        if (!original || process_ != original.data() || generation_ != scope || failed_ || count <= 0) return;
+        // Optional writes are admitted only at an empty physical queue, so
+        // these bytes are its FIFO head even after required writes arrive.
+        optional_queued_bytes_ -= qMin(optional_queued_bytes_, static_cast<quint64>(count));
+        const QPointer<CodexAgent> alive(this);
+        flushRequired(); // Can synchronously retire this exact process scope.
+        if(alive && process_==original.data() && generation_==scope)settleAnswers();
+        if(!alive || !original || process_!=original.data() || generation_!=scope || failed_ ||
+            original->state()!=QProcess::Running || optionalUsageBackpressured())return;
+        try {emit optionalUsageReady();}catch(...){} // Optional terminal hint, never a required-write failure.
+    });
+    connect(process, &QProcess::readyReadStandardOutput, this, [this, original = prepared, scope] { if (original) read(original.data(), scope); });
+    connect(process, &QProcess::readyReadStandardError, this, [this, original = prepared, scope] {
+        const QPointer<CodexAgent> alive(this);
+        const auto stillCurrent = [&] { return alive && original && process_ == original.data() && generation_ == scope; };
+        if (!stillCurrent()) return;
+        if(active_frames_==std::numeric_limits<quint64>::max())return;
+        ++active_frames_;
+        const auto frame=qScopeGuard([alive]{if(alive){--alive->active_frames_;alive->maybeOwnersReleased();}});
+        try {
+            original->setReadChannel(QProcess::StandardError);
+            while (stillCurrent() && !failed_ && original->bytesAvailable() > 0) {
+                const auto count=static_cast<quint64>(Limits::http_chunk_bytes);
+
+                const auto discarded = original->read(count);
+                if (!stillCurrent() || failed_) return;
+                if (discarded.isEmpty()) break;
+                wire_bytes_ += static_cast<quint64>(discarded.size());
+            }
+            if (stillCurrent()) original->setReadChannel(QProcess::StandardOutput);
+        } catch (...) { if (stillCurrent()) fail("The official agent diagnostic channel could not be drained."); }
+        // Never put raw runtime stderr (which may contain user data) in a
+        // provider failure card or credential log.
+    });
+}
 void CodexAgent::watchEnd(QProcess* process, quint64 scope) {
     const QPointer<QProcess> prepared(process);
     connect(process, &QProcess::errorOccurred, this, [this, original = prepared, scope](QProcess::ProcessError error) {
@@ -476,47 +520,7 @@ bool CodexAgent::startWith(const QString& executable, const QString& workspace, 
         // The runtime owns its profile and managed login. Never assign HOME/home,
         // open config/auth files, or copy provider tokens; CODEX_HOME is set only
         // through the given environment, for an added account's empty home (ADR-0108 §8).
-        connect(process, &QProcess::started, this, [this, original = prepared, scope] {
-            const QPointer<CodexAgent> alive(this);
-            const auto stillCurrent = [&] { return alive && original && process_ == original.data() && generation_ == scope; };
-            try { if (stillCurrent() && !failed_) emit started(); }
-            catch (...) { if (stillCurrent()) fail("The official agent handshake could not be prepared."); }
-        });
-        connect(process, &QProcess::bytesWritten, this, [this, original = prepared, scope](qint64 count) {
-            if (!original || process_ != original.data() || generation_ != scope || failed_ || count <= 0) return;
-            // Optional writes are admitted only at an empty physical queue, so
-            // these bytes are its FIFO head even after required writes arrive.
-            optional_queued_bytes_ -= qMin(optional_queued_bytes_, static_cast<quint64>(count));
-            const QPointer<CodexAgent> alive(this);
-            flushRequired(); // Can synchronously retire this exact process scope.
-            if(alive && process_==original.data() && generation_==scope)settleAnswers();
-            if(!alive || !original || process_!=original.data() || generation_!=scope || failed_ ||
-                original->state()!=QProcess::Running || optionalUsageBackpressured())return;
-            try {emit optionalUsageReady();}catch(...){} // Optional terminal hint, never a required-write failure.
-        });
-        connect(process, &QProcess::readyReadStandardOutput, this, [this, original = prepared, scope] { if (original) read(original.data(), scope); });
-        connect(process, &QProcess::readyReadStandardError, this, [this, original = prepared, scope] {
-            const QPointer<CodexAgent> alive(this);
-            const auto stillCurrent = [&] { return alive && original && process_ == original.data() && generation_ == scope; };
-            if (!stillCurrent()) return;
-            if(active_frames_==std::numeric_limits<quint64>::max())return;
-            ++active_frames_;
-            const auto frame=qScopeGuard([alive]{if(alive){--alive->active_frames_;alive->maybeOwnersReleased();}});
-            try {
-                original->setReadChannel(QProcess::StandardError);
-                while (stillCurrent() && !failed_ && original->bytesAvailable() > 0) {
-                    const auto count=static_cast<quint64>(Limits::http_chunk_bytes);
-
-                    const auto discarded = original->read(count);
-                    if (!stillCurrent() || failed_) return;
-                    if (discarded.isEmpty()) break;
-                    wire_bytes_ += static_cast<quint64>(discarded.size());
-                }
-                if (stillCurrent()) original->setReadChannel(QProcess::StandardOutput);
-            } catch (...) { if (stillCurrent()) fail("The official agent diagnostic channel could not be drained."); }
-            // Never put raw runtime stderr (which may contain user data) in a
-            // provider failure card or credential log.
-        });
+        watchChannels(process, scope);
         watchEnd(process, scope);
         beginOperation(Limits::http_json_ms, 0);
         if (!current() || !prepared || failed_) return false;
