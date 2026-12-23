@@ -1293,9 +1293,9 @@ struct FitSequenceRun::State {
     void report_counts(Project& candidate);  // tells the caller what the next fit frees and holds
     void count_iterations(const FitResultBase& result);
     bool cancelled();
-    std::function<std::string(const FitSequenceStage&, const std::vector<std::string>&, FitOutcome&, Covariance&,
-                              std::unique_ptr<Project>&, FitSequenceStageOutcome&, std::vector<std::string>&)>
-        attempt;
+    std::string attempt(const FitSequenceStage& stage, const std::vector<std::string>& group, FitOutcome& fitted,
+                        Covariance& covariance, std::unique_ptr<Project>& candidate, FitSequenceStageOutcome& outcome,
+                        std::vector<std::string>& ties);
     void tried_independents(const std::vector<std::string>& group, const std::vector<std::string>& tied,
                             FitSequenceStageOutcome& outcome);
     double prior_chi_square();
@@ -1486,140 +1486,6 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         outcome.reason = reason;
         record(outcome);
         return finish("handed_back", outcome.reason);
-    };
-    attempt = [this](const FitSequenceStage& stage, const std::vector<std::string>& group,
-                             FitOutcome& fitted, Covariance& covariance, std::unique_ptr<Project>& candidate,
-                             FitSequenceStageOutcome& outcome, std::vector<std::string>& ties) -> std::string {
-        if (cancelled()) return "cancelled";
-        auto free = accepted_free;
-        free.insert(group.begin(), group.end());
-        candidate = std::make_unique<Project>(*accepted);
-        set_free(*candidate, free);
-        if (stage.name == "adp" && !options.keep_distinct_adp) {
-            try {
-                // A tied peer follows its owner: the fit does not try it as a parameter of its own.
-                std::vector<std::string> tied;
-                ties = tie_mixed_sites(*candidate, options, group, &tied);
-                tried_independents(group, tied, outcome);
-            } catch (const std::exception&) {
-                return "mixed_site_relation_refused";
-            }
-        }
-        report_counts(*candidate);
-        std::optional<FitResultBase> pre_seed;
-        outcome.cell_anchors.clear();
-        // The sequence's start is reported once, from its first fit over the whole scope (the pooled probe before a
-        // cell seed, else the stage's fit): the same record as the first stage's chi_square_before. A one-bank seed
-        // fit reports neither its start nor its iterations, whose chi-square is not the whole scope's.
-        FitSequenceCallbacks pooled = *callbacks;
-        pooled.on_start = {};
-        if (!started && callbacks->on_start)
-            pooled.on_start = [this](const FitPreamble& preamble) {
-                if (!std::exchange(started, true)) callbacks->on_start(preamble);
-            };
-        FitSequenceCallbacks seeding = *callbacks;
-        seeding.on_start = {};
-        seeding.on_iteration = {};
-        try {
-            if (!accepted_result && !stage.cell_anchors.empty()) {
-                Project baseline(*candidate);
-                // Ask the native provider for its exact starting mask and WSS without taking a descent step.
-                pre_seed = fit_once(baseline, {{}, {}, {}, pooled.on_start, {}}, mode, true).result;
-                if (cancelled()) return "cancelled";
-            }
-            for (const auto& anchor : stage.cell_anchors) {
-                if (std::none_of(anchor.paths.begin(), anchor.paths.end(), [&](const auto& path) {
-                        return contains(group, path);
-                    })) continue;
-                Project seed(*candidate);
-                FitSequenceOptions anchor_scope_options;
-                anchor_scope_options.experiments = {anchor.bank};
-                select_scope(seed, anchor_scope_options);
-                // The joint step can keep relations whose targets the one-bank seed cannot see: the seed is
-                // skipped, the report says so, and the joint fit starts from the project's values (ADR-0124).
-                if (!anchor_keeps_aliases(seed)) {
-                    FitSequenceCellAnchor skipped = anchor;
-                    skipped.skipped = "relation_outside_bank";
-                    outcome.cell_anchors.push_back(std::move(skipped));
-                    continue;
-                }
-                const auto anchor_scope = fitted_experiments(seed);
-                for (auto& entry : parameter_entries(seed))
-                    if (entry.parameter && (!in_scope(seed, entry, anchor_scope) ||
-                        (entry.category == "cell" && !contains(anchor.paths, entry.path)) ||
-                        (entry.category == "instrument" && entry.name.starts_with("calib_d_to_tof_"))))
-                        entry.parameter->free = false;
-                const auto seeded = fit_once(seed, seeding, "single");
-                if (seeded.result.status == FitStatus::CANCELLED || cancelled()) return "cancelled";
-                if (seeded.result.status == FitStatus::ERROR)
-                    return "engine_refusal: the anchored cell fit failed";
-                for (auto& entry : parameter_entries(*candidate))
-                    if (contains(anchor.paths, entry.path) && contains(group, entry.path)) {
-                        auto value = seeded.result.values.find(entry.path);
-                        if (value == seeded.result.values.end()) value = seeded.result.values.find(edi_name_of(entry));
-                        if (value == seeded.result.values.end() || !std::isfinite(value->second))
-                            return "check_unavailable:cell_anchor:" + anchor.bank;
-                        entry.parameter->value = value->second;
-                    }
-                outcome.cell_anchors.push_back(anchor);
-            }
-            fitted = fit_once(*candidate, pooled, mode);
-            count_iterations(fitted.result);
-            // The project's iteration limit bounds one fit. A stage fit that reaches it while still lowering the
-            // objective goes on from where it stopped, as a person pressing Fit again would, a bounded number of
-            // times; the stage's start stays the first pass's record.
-            if (!pre_seed && fitted.result.status == FitStatus::MAX_ITER) pre_seed = fitted.result;
-            for (int pass = 0; pass < kStageContinuations && fitted.result.status == FitStatus::MAX_ITER && !cancelled();
-                 ++pass) {
-                const double before = fitted.wss;
-                const FitOutcome continued = fit_once(*candidate, pooled, mode);
-                count_iterations(continued.result);
-                if (!(std::isfinite(continued.wss) && continued.wss < before)) break;
-                fitted = continued;
-            }
-        } catch (const std::exception& error) {
-            return std::string("engine_refusal: ") + error.what();
-        }
-        const auto& result = fitted.result;
-        const auto& starting = pre_seed ? *pre_seed : result;
-        if (!accepted_result) outcome.chi_square_before = starting.pre_fit.reduced_chi_square;
-        outcome.chi_square_after = result.reduced_chi_square;
-        outcome.stopping_rule = result.stopping_rule;
-        outcome.residual_windows.clear();
-        for (const auto index : fit_context(*candidate)) {
-            const auto& bank = *candidate->experiments[index];
-            if (!bank.data || bank.calculation_only) continue;
-            outcome.residual_windows.push_back(pattern_misfit_json(capture_pattern(*candidate, index),
-                std::string(bank.name.value()), 8, 3, "stage_fit"));
-        }
-        if (result.status == FitStatus::CANCELLED || cancelled()) return "cancelled";
-        if (result.status == FitStatus::ERROR) return "engine_refusal";
-        if (!result.converged && result.stopping_rule != "no_accepted_step")
-            return "not_converged:" + result.stopping_rule;
-        if (!std::isfinite(fitted.wss)) return "non_finite_objective";
-        const double baseline_wss = accepted_result ? accepted_wss : starting.pre_fit.objective_value.value_or(
-            std::numeric_limits<double>::quiet_NaN());
-        if (!std::isfinite(baseline_wss)) return "check_unavailable:objective";
-        if (fitted.wss > baseline_wss + 1e-12 * std::max(1.0, baseline_wss)) return "objective_rose";
-        if (const auto check = physical_check(*accepted, *candidate); !check.empty())
-            return check.starts_with("check_unavailable:") ? check : "check_failed:" + check;
-        if (joint) {
-            const auto& baseline = accepted_result ? accepted_result->banks : starting.pre_fit_banks;
-            if (const auto check = component_check(bank_names, baseline, result.banks); !check.empty()) return check;
-        }
-        covariance = covariance_of(fitted, path_of, owner_of);
-        if (!covariance.available) return "missing_covariance";
-        // This fit's strongest pair, whatever retry it is: a correlation drop keeps the pair that caused it.
-        outcome.pair_first.clear();
-        outcome.pair_second.clear();
-        outcome.pair_correlation = std::numeric_limits<double>::quiet_NaN();
-        for (const auto& pair : covariance.pairs)
-            if (!std::isfinite(outcome.pair_correlation) || std::abs(pair.correlation) > std::abs(outcome.pair_correlation)) {
-                outcome.pair_first = pair.first;
-                outcome.pair_second = pair.second;
-                outcome.pair_correlation = pair.correlation;
-            }
-        return {};
     };
 
     step = [this](std::size_t index, FitSequenceStageOutcome& outcome) -> std::optional<FitSequenceReport> {
@@ -1965,6 +1831,142 @@ void FitSequenceRun::State::tried_independents(const std::vector<std::string>& g
     for (const auto& path : group)
         if (!contains(tied, path) && !contains(stage_independents, path)) stage_independents.push_back(path);
     outcome.tried = fit_sequence_rules::tried_directions(stage_tried_initial, stage_independents);
+}
+
+std::string FitSequenceRun::State::attempt(const FitSequenceStage& stage, const std::vector<std::string>& group,
+                                           FitOutcome& fitted, Covariance& covariance,
+                                           std::unique_ptr<Project>& candidate, FitSequenceStageOutcome& outcome,
+                                           std::vector<std::string>& ties) {
+    if (cancelled()) return "cancelled";
+    auto free = accepted_free;
+    free.insert(group.begin(), group.end());
+    candidate = std::make_unique<Project>(*accepted);
+    set_free(*candidate, free);
+    if (stage.name == "adp" && !options.keep_distinct_adp) {
+        try {
+            // A tied peer follows its owner: the fit does not try it as a parameter of its own.
+            std::vector<std::string> tied;
+            ties = tie_mixed_sites(*candidate, options, group, &tied);
+            tried_independents(group, tied, outcome);
+        } catch (const std::exception&) {
+            return "mixed_site_relation_refused";
+        }
+    }
+    report_counts(*candidate);
+    std::optional<FitResultBase> pre_seed;
+    outcome.cell_anchors.clear();
+    // The sequence's start is reported once, from its first fit over the whole scope (the pooled probe before a
+    // cell seed, else the stage's fit): the same record as the first stage's chi_square_before. A one-bank seed
+    // fit reports neither its start nor its iterations, whose chi-square is not the whole scope's.
+    FitSequenceCallbacks pooled = *callbacks;
+    pooled.on_start = {};
+    if (!started && callbacks->on_start)
+        pooled.on_start = [this](const FitPreamble& preamble) {
+            if (!std::exchange(started, true)) callbacks->on_start(preamble);
+        };
+    FitSequenceCallbacks seeding = *callbacks;
+    seeding.on_start = {};
+    seeding.on_iteration = {};
+    try {
+        if (!accepted_result && !stage.cell_anchors.empty()) {
+            Project baseline(*candidate);
+            // Ask the native provider for its exact starting mask and WSS without taking a descent step.
+            pre_seed = fit_once(baseline, {{}, {}, {}, pooled.on_start, {}}, mode, true).result;
+            if (cancelled()) return "cancelled";
+        }
+        for (const auto& anchor : stage.cell_anchors) {
+            if (std::none_of(anchor.paths.begin(), anchor.paths.end(), [&](const auto& path) {
+                    return contains(group, path);
+                })) continue;
+            Project seed(*candidate);
+            FitSequenceOptions anchor_scope_options;
+            anchor_scope_options.experiments = {anchor.bank};
+            select_scope(seed, anchor_scope_options);
+            // The joint step can keep relations whose targets the one-bank seed cannot see: the seed is
+            // skipped, the report says so, and the joint fit starts from the project's values (ADR-0124).
+            if (!anchor_keeps_aliases(seed)) {
+                FitSequenceCellAnchor skipped = anchor;
+                skipped.skipped = "relation_outside_bank";
+                outcome.cell_anchors.push_back(std::move(skipped));
+                continue;
+            }
+            const auto anchor_scope = fitted_experiments(seed);
+            for (auto& entry : parameter_entries(seed))
+                if (entry.parameter && (!in_scope(seed, entry, anchor_scope) ||
+                    (entry.category == "cell" && !contains(anchor.paths, entry.path)) ||
+                    (entry.category == "instrument" && entry.name.starts_with("calib_d_to_tof_"))))
+                    entry.parameter->free = false;
+            const auto seeded = fit_once(seed, seeding, "single");
+            if (seeded.result.status == FitStatus::CANCELLED || cancelled()) return "cancelled";
+            if (seeded.result.status == FitStatus::ERROR)
+                return "engine_refusal: the anchored cell fit failed";
+            for (auto& entry : parameter_entries(*candidate))
+                if (contains(anchor.paths, entry.path) && contains(group, entry.path)) {
+                    auto value = seeded.result.values.find(entry.path);
+                    if (value == seeded.result.values.end()) value = seeded.result.values.find(edi_name_of(entry));
+                    if (value == seeded.result.values.end() || !std::isfinite(value->second))
+                        return "check_unavailable:cell_anchor:" + anchor.bank;
+                    entry.parameter->value = value->second;
+                }
+            outcome.cell_anchors.push_back(anchor);
+        }
+        fitted = fit_once(*candidate, pooled, mode);
+        count_iterations(fitted.result);
+        // The project's iteration limit bounds one fit. A stage fit that reaches it while still lowering the
+        // objective goes on from where it stopped, as a person pressing Fit again would, a bounded number of
+        // times; the stage's start stays the first pass's record.
+        if (!pre_seed && fitted.result.status == FitStatus::MAX_ITER) pre_seed = fitted.result;
+        for (int pass = 0; pass < kStageContinuations && fitted.result.status == FitStatus::MAX_ITER && !cancelled();
+             ++pass) {
+            const double before = fitted.wss;
+            const FitOutcome continued = fit_once(*candidate, pooled, mode);
+            count_iterations(continued.result);
+            if (!(std::isfinite(continued.wss) && continued.wss < before)) break;
+            fitted = continued;
+        }
+    } catch (const std::exception& error) {
+        return std::string("engine_refusal: ") + error.what();
+    }
+    const auto& result = fitted.result;
+    const auto& starting = pre_seed ? *pre_seed : result;
+    if (!accepted_result) outcome.chi_square_before = starting.pre_fit.reduced_chi_square;
+    outcome.chi_square_after = result.reduced_chi_square;
+    outcome.stopping_rule = result.stopping_rule;
+    outcome.residual_windows.clear();
+    for (const auto index : fit_context(*candidate)) {
+        const auto& bank = *candidate->experiments[index];
+        if (!bank.data || bank.calculation_only) continue;
+        outcome.residual_windows.push_back(pattern_misfit_json(capture_pattern(*candidate, index),
+            std::string(bank.name.value()), 8, 3, "stage_fit"));
+    }
+    if (result.status == FitStatus::CANCELLED || cancelled()) return "cancelled";
+    if (result.status == FitStatus::ERROR) return "engine_refusal";
+    if (!result.converged && result.stopping_rule != "no_accepted_step")
+        return "not_converged:" + result.stopping_rule;
+    if (!std::isfinite(fitted.wss)) return "non_finite_objective";
+    const double baseline_wss = accepted_result ? accepted_wss : starting.pre_fit.objective_value.value_or(
+        std::numeric_limits<double>::quiet_NaN());
+    if (!std::isfinite(baseline_wss)) return "check_unavailable:objective";
+    if (fitted.wss > baseline_wss + 1e-12 * std::max(1.0, baseline_wss)) return "objective_rose";
+    if (const auto check = physical_check(*accepted, *candidate); !check.empty())
+        return check.starts_with("check_unavailable:") ? check : "check_failed:" + check;
+    if (joint) {
+        const auto& baseline = accepted_result ? accepted_result->banks : starting.pre_fit_banks;
+        if (const auto check = component_check(bank_names, baseline, result.banks); !check.empty()) return check;
+    }
+    covariance = covariance_of(fitted, path_of, owner_of);
+    if (!covariance.available) return "missing_covariance";
+    // This fit's strongest pair, whatever retry it is: a correlation drop keeps the pair that caused it.
+    outcome.pair_first.clear();
+    outcome.pair_second.clear();
+    outcome.pair_correlation = std::numeric_limits<double>::quiet_NaN();
+    for (const auto& pair : covariance.pairs)
+        if (!std::isfinite(outcome.pair_correlation) || std::abs(pair.correlation) > std::abs(outcome.pair_correlation)) {
+            outcome.pair_first = pair.first;
+            outcome.pair_second = pair.second;
+            outcome.pair_correlation = pair.correlation;
+        }
+    return {};
 }
 
 double FitSequenceRun::State::prior_chi_square() {
