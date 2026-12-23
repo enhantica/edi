@@ -2,12 +2,14 @@
 
 import json
 import os
+import re
 import shutil
 from operator import itemgetter
 from pathlib import Path
 
 import pytest
 
+from tests.fixtures.surface_roughness.project import specimen
 from tests.integration.py.assistant_misfit_reference import (
     native_peaks,
     population,
@@ -311,3 +313,40 @@ def test_data_read_step_names_actual_dataset_and_rows_even_when_clamped(evidence
             'The human step names the actual one-based rows returned, including a '
             'clamped end, with or without purpose metadata'
         )
+
+
+def test_assistant_scan_settlement_names_both_fits_and_unknown_metrics(tmp_path):
+    def prepare(root):
+        shutil.rmtree(root)
+        specimen(root, 'parametric-factors')
+
+    actor = actor_in(
+        tmp_path / 'series-actor',
+        [[base.tool_call('run_fit', 'signed-series')]],
+        prepare=prepare,
+    )
+    try:
+        send(actor, 1)
+        outcome = replies(actor)['signed-series']['value']
+        assert outcome.get('status') == 'not_physical', (
+            'The native assistant reports the settled physical failure'
+        )
+        assert outcome.get('where', '').endswith('negative-01.xye'), (
+            'The native assistant names the early point that decides the status'
+        )
+        assert outcome.get('values_of', '').endswith('negative-02.xye'), (
+            'The native assistant separately names the terminal point owning its coefficients'
+        )
+        assert 'rwp' in outcome and outcome['rwp'] is None, (
+            'The native assistant reports a null whole-series Rwp when it is unavailable'
+        )
+        background = [
+            value
+            for label, value in outcome.get('values', {}).items()
+            if re.fullmatch(r'(?:bank\.)?background\[0\](?:\.value)?', label)
+        ]
+        assert background == pytest.approx([10], abs=0.005), (
+            'The settled assistant values include the independently authored terminal background'
+        )
+    finally:
+        actor.close()
