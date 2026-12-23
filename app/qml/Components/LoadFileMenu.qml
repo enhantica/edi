@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 
 import QtQml
 import QtQuick
-import QtQuick.Templates as T
 
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
@@ -103,8 +102,6 @@ EaElements.Menu {
         return Math.ceil(widest) + leftPadding + rightPadding;
     }
     bottomPadding: 0
-    // Above the dialog it opens from: Create experiment's buttons open the tables' own menus.
-    onAboutToShow: z = AppState.popupLevel(parent, T.Overlay.overlay)
 
     LoadMenuHeader {
         first: true
