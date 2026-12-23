@@ -13645,6 +13645,18 @@ struct AssistantViewModel::State {
             args.value("field")=="label"?"atomSite.label.%1":args.value("field")=="typeSymbol"?"atomSite.typeSymbol.%1":"atomSite.wyckoffLetter.%1").arg(structure_atom_index(run));
         return target;
     }
+    QString individual_experiment_target(const std::shared_ptr<NativeCreateWidget>& run,const Object& args,bool weight) const {
+        const auto op=args.value("operation");
+        return weight?QString("jointFit.weight.%1").arg(individual_member_index(run)):
+            op=="extinction_type"?QStringLiteral("extinction.type"):op=="mosaic_distribution"?QStringLiteral("extinction.mosaicDistribution"):
+            op=="absorption_type"?QStringLiteral("absorption.type"):op=="cutoff_widths"?QStringLiteral("peak_profile.cutoff_widths"):
+            op=="phase_append"?QStringLiteral("linkedStructure.append"):
+            op=="phase_retarget"?QString("linkedStructure.structureId.%1").arg(experiment_phase_index(run)):
+            op=="phase_enabled"?QString("linkedStructure.enabled.%1").arg(experiment_phase_index(run)):
+            op=="phase_remove"?QString("linkedStructure.remove.%1").arg(experiment_phase_index(run)):
+            op=="peak_profile"?QStringLiteral("peak_profile.function"):op=="exclusion_append"?QStringLiteral("excludedRegions.append"):
+            QString(op=="exclusion_start"?"excludedRegion.start.%1":op=="exclusion_end"?"excludedRegion.end.%1":"excludedRegion.remove.%1").arg(experiment_region_index(run));
+    }
     void native_start_individual(const QJsonValue& rpc,const QString& id,const QString& purpose,
                                  const Object& original,const Object& args,const QString& name) {
         const auto publication=file_projection();const auto receipt=native_receipt;
@@ -13734,16 +13746,7 @@ struct AssistantViewModel::State {
             // NOLINTNEXTLINE(bugprone-branch-clone): the empty branches only end the chain
             if(selection_action(run)) {} // The original target row gets one visual cue, never a device selection.
             else if(name=="edit_experiment") {
-                const auto op=args.value("operation");
-                const auto target=weight?QString("jointFit.weight.%1").arg(individual_member_index(run)):
-                    op=="extinction_type"?QStringLiteral("extinction.type"):op=="mosaic_distribution"?QStringLiteral("extinction.mosaicDistribution"):
-                    op=="absorption_type"?QStringLiteral("absorption.type"):op=="cutoff_widths"?QStringLiteral("peak_profile.cutoff_widths"):
-                    op=="phase_append"?QStringLiteral("linkedStructure.append"):
-                    op=="phase_retarget"?QString("linkedStructure.structureId.%1").arg(experiment_phase_index(run)):
-                    op=="phase_enabled"?QString("linkedStructure.enabled.%1").arg(experiment_phase_index(run)):
-                    op=="phase_remove"?QString("linkedStructure.remove.%1").arg(experiment_phase_index(run)):
-                    op=="peak_profile"?QStringLiteral("peak_profile.function"):op=="exclusion_append"?QStringLiteral("excludedRegions.append"):
-                    QString(op=="exclusion_start"?"excludedRegion.start.%1":op=="exclusion_end"?"excludedRegion.end.%1":"excludedRegion.remove.%1").arg(experiment_region_index(run));
+                const QString target=individual_experiment_target(run,args,weight);
                 add({Kind::FileLoadCue,target});
             }
             else if(structure_app_action(name)) {} // Final original structure control cue was appended above.
