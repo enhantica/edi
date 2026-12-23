@@ -1676,6 +1676,49 @@ void read_it_number(const Block& block, Structure& structure, const std::string&
     }
 }
 
+void read_geom(const Block& block, Structure& structure, const std::string& where) {
+    // The bond-generation cutoffs, presence-tracked — an absent tag stays unset and takes crysta's
+    // default. `_geom` is an unmodelled category for the tag policy, so the two tags need no
+    // registry entry; a declared value is finite and >= 0.
+    for (const auto& [tag, field] :
+         {std::pair<const char*, detail::Written<std::optional<double>> Geom::*>{
+              "_geom.min_bond_distance_cutoff", &Geom::min_bond_distance_cutoff},
+          {"_geom.bond_distance_inc", &Geom::bond_distance_inc}}) {
+        if (const std::string* text = block.find(tag)) {
+            const double value = to_double(*text, where);
+            if (value < 0.0) {
+                fail_domain(where, "out-of-range",
+                            std::string(tag) + " '" + *text + "' must be finite and >= 0");
+            }
+            structure.geom.*field = value;
+        }
+    }
+    // The per-pair bond rules, each pair once.
+    if (const Loop* rules = block.loop_with("_geom_bond_rule.element_1")) {
+        std::map<ElementPair, BondRule> declared;
+        for (const auto& row : rules->rows) {
+            const auto cell = [&](const char* item) {
+                return loop_cell(*rules, row, std::string("_geom_bond_rule.") + item, where);
+            };
+            const std::string enabled = cell("enabled");
+            if (enabled != "true" && enabled != "false") {
+                fail_schema(where, "bad-bond-rule", "_geom_bond_rule.enabled is '" + enabled + "', expected true or false");
+            }
+            ElementPair pair = element_pair(cell("element_1"), cell("element_2"));
+            const BondRule rule{to_double(cell("min_distance"), where), to_double(cell("max_distance"), where),
+                                enabled == "true"};
+            if (const std::string why = bond_rule_refusal(pair, rule); !why.empty()) {
+                fail_domain(where, "out-of-range", "_geom_bond_rule: " + why);
+            }
+            if (!declared.emplace(pair, rule).second) {
+                fail_schema(where, "duplicate-bond-rule",
+                            "_geom_bond_rule declares the pair " + pair.first + "-" + pair.second + " more than once");
+            }
+        }
+        structure.geom.bond_rules = std::move(declared);
+    }
+}
+
 Structure structure_from_block(const Block& block, const std::string& where,
                                const WarningSink& on_warning = {}, const StructureTextEdit* edit = nullptr) {
     require_edi_schema(block, where);
@@ -1746,46 +1789,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
     }
     require_realizable_cell(structure.cell, where);
 
-    // The bond-generation cutoffs, presence-tracked — an absent tag stays unset and takes crysta's
-    // default. `_geom` is an unmodelled category for the tag policy, so the two tags need no
-    // registry entry; a declared value is finite and >= 0.
-    for (const auto& [tag, field] :
-         {std::pair<const char*, detail::Written<std::optional<double>> Geom::*>{
-              "_geom.min_bond_distance_cutoff", &Geom::min_bond_distance_cutoff},
-          {"_geom.bond_distance_inc", &Geom::bond_distance_inc}}) {
-        if (const std::string* text = block.find(tag)) {
-            const double value = to_double(*text, where);
-            if (value < 0.0) {
-                fail_domain(where, "out-of-range",
-                            std::string(tag) + " '" + *text + "' must be finite and >= 0");
-            }
-            structure.geom.*field = value;
-        }
-    }
-    // The per-pair bond rules, each pair once.
-    if (const Loop* rules = block.loop_with("_geom_bond_rule.element_1")) {
-        std::map<ElementPair, BondRule> declared;
-        for (const auto& row : rules->rows) {
-            const auto cell = [&](const char* item) {
-                return loop_cell(*rules, row, std::string("_geom_bond_rule.") + item, where);
-            };
-            const std::string enabled = cell("enabled");
-            if (enabled != "true" && enabled != "false") {
-                fail_schema(where, "bad-bond-rule", "_geom_bond_rule.enabled is '" + enabled + "', expected true or false");
-            }
-            ElementPair pair = element_pair(cell("element_1"), cell("element_2"));
-            const BondRule rule{to_double(cell("min_distance"), where), to_double(cell("max_distance"), where),
-                                enabled == "true"};
-            if (const std::string why = bond_rule_refusal(pair, rule); !why.empty()) {
-                fail_domain(where, "out-of-range", "_geom_bond_rule: " + why);
-            }
-            if (!declared.emplace(pair, rule).second) {
-                fail_schema(where, "duplicate-bond-rule",
-                            "_geom_bond_rule declares the pair " + pair.first + "-" + pair.second + " more than once");
-            }
-        }
-        structure.geom.bond_rules = std::move(declared);
-    }
+    read_geom(block, structure, where);
 
     // How the structure's intensities are calculated (edi ADR-0114), absent for Rietveld. Its CIF name is read
     // too; crysta decides which tokens there are.
