@@ -377,3 +377,36 @@ def test_gsas_zero_count_cannot_make_dead_rows_measured(tmp_path, case):
         assert snapshot(project) == before, (
             'A bank without measured positive counts leaves the project and its scan copies intact'
         )
+
+
+def test_plain_duplicate_fit_uses_only_the_measured_retained_rows(tmp_path):
+    mailbox, project = tmp_path / 'host', tmp_path / 'project'
+    mailbox.mkdir()
+    fit_inputs(mailbox, project)
+    rows = [
+        (12000, 10, 1),
+        (12001, 1, 0),
+        (12001, 19981, 1),
+        (12002, 0, 0),
+        (12002, 50, 1),
+        (12003, 70, 1),
+        (12003, 1, 0),
+        (12004, 10, 1),
+    ]
+    source = mailbox / 'held-rows.xye'
+    source.write_text(''.join(f'{x} {y} {sigma}\n' for x, y, sigma in rows), encoding='ascii')
+    expected = [rows[i] for i in (0, 1, 4, 5, 7)]
+    measured = [y for _, y, sigma in expected if sigma == 1]
+    (mailbox / 'duplicate-fit.json').write_text(
+        json.dumps({
+            'project': project.as_uri(),
+            'source': source.as_uri(),
+            'rows': expected,
+            'mean': sum(measured) / len(measured),
+        }),
+        encoding='ascii',
+    )
+    with run_online_host(
+        mailbox, load_groups_only=True, session_type='GsasMeasuredSession', failure_entries=False
+    ) as host:
+        host.check('plain_duplicate_fit')

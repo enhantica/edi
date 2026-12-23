@@ -306,6 +306,30 @@ ExperimentWorkflowSession {
             "The real fit reaches a terminal result after rereading the copied data");
         return reopened;
     }
+
+    function check_plain_duplicate_fit() {
+        const fixture = JSON.parse(SettingsProof.fileObservation(mailbox, "duplicate-fit.json").text);
+        Session.closeProject();
+        verify(Session.openProject(fixture.project), "The authored constant-background fit template opens");
+        const project = Session.project;
+        tryVerify(() => !project.calculating && project.readyForEdit(), 8000,
+            "The template settles before loading duplicate observations");
+        loadWithoutAdjusting(project, () => project.loadDataInto(project.currentExperiment, fixture.source));
+        const constant = () => Probe.rows(project.currentExperiment.backgroundTerms).find(term => term.order === 0)?.coef;
+        tryVerify(() => !project.calculating && project.readyForEdit(), 8000,
+            "The copied plain pattern settles with its original fit settings");
+        verify(constant()?.free === true, "The authored constant is free for the actual fit");
+        tryCompare(project.fit, "available", true, 8000, "The copied pattern is ready for a single fit");
+        project.fit.start();
+        tryVerify(() => !project.fit.running && project.fit.outcome !== "", 15000,
+            "The ordinary fit reaches a terminal result");
+        compare(project.fit.outcome, "success", "Fitting the measured duplicate rows succeeds: " + project.lastError);
+        tryVerify(() => Math.abs(constant()?.value - fixture.mean) < 1e-6, 5000,
+            "Only the measured retained rows enter the fit, so the fitted constant is " + fixture.mean
+            + "; observed " + constant()?.value);
+        observations(project, fixture.rows);
+    }
+
     function check_dialog_default_copies() {
         const project = prepare();
         verify(Session.saveAs(gsasInput.project), "The large selection has a native project to hold its copies");

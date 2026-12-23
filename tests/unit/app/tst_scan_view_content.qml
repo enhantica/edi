@@ -3955,39 +3955,55 @@ Rectangle {
         }
 
         function test_held_duplicate_keeps_the_banked_model_data() {
-            return [{tag: "plain"}, {tag: "nexus"}];
+            return [
+                {tag: "plain", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 1, 0]},
+                {tag: "nexus", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 1, 0]},
+                {tag: "copy-reopen", duplicate: [[12010, 1, 0], [12010, 19981, 1]], kept: [12010, 1, 0]},
+                {tag: "zero-first", duplicate: [[12010, 0, 0], [12010, 41, 2]], kept: [12010, 41, 2]},
+                {tag: "measured-first", duplicate: [[12010, 41, 2], [12010, 1, 0]], kept: [12010, 41, 2]}
+            ];
         }
 
         function test_held_duplicate_keeps_the_banked_model(data) {
             const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish/project"));
             const incoming = Array.from({length: 21}, (_, i) => [12000 + i, 1, 1]);
-            const measured = incoming.map(([x, y, sigma]) => [x, x === 12010 ? 19981 : y, sigma]);
-            const held = [...measured.slice(0, 10), [12010, 1, 0], ...measured.slice(10)];
+            const held = [...incoming.slice(0, 10), ...data.duplicate, ...incoming.slice(11)];
+            const expected = [...incoming.slice(0, 10), data.kept, ...incoming.slice(11)];
             const nexus = data.tag === "nexus"
                 ? ApplicationInfo.localPath(Probe.repoUrl("tests/fixtures/gsas_measured/held-duplicate.nxs")) : "";
-            // Dev compares 20 with 20, because it keeps the first row at 12010.
-            // The later peak must still be shown even though it cannot justify a conversion.
-            const outcome = loadBankedUnitRows(root, held, measured, incoming, nexus);
+            // The retained positive placeholder gives dev an area of 20. The other
+            // two orders retain a count of 41 for an area of 60. The incoming area is 20.
+            const outcome = loadBankedUnitRows(root, held, expected, incoming,
+                {nexus, copy: data.tag === "copy-reopen", checkMembership: true});
             compare(outcome.after, outcome.before,
-                "A same-unit replacement leaves the model unchanged when the held reader chose the measured duplicate");
+                "A same-unit replacement leaves the scale and manual background unchanged for the retained count");
+            const expectedRows = expected.map(([x, count, sigma]) =>
+                [x, count, sigma, sigma > 0 ? "incl" : "excl", sigma > 0, sigma > 0]);
+            for (const [phase, rows] of outcome.heldStates)
+                compare(rows, expectedRows,
+                    "At " + phase + " the first positive count is shown and only a measured row enters the fitted pattern");
         }
 
-        function loadBankedUnitRows(root, held, heldObservations, incoming, nexus = "") {
+        function loadBankedUnitRows(root, held, heldObservations, incoming, options = {}) {
+            const nexus = options.nexus || "";
             const angles = [27.081, 58.330, 90, 121.660, 152.827];
             const filename = nexus ? "held-duplicate.nxs" : "held-pattern.xye";
+            const heldFolder = options.copy ? SettingsProof.emptyDirectory() : root;
+            const incomingFolder = options.copy ? SettingsProof.emptyDirectory() : root;
             if (!nexus)
-                verify(SettingsProof.write(root, filename, held.map(row => row.join(" ")).join("\n") + "\n"),
-                    "The linked TOF file contains the independently authored held rows");
+                verify(SettingsProof.write(heldFolder, filename, held.map(row => row.join(" ")).join("\n") + "\n"),
+                    "The TOF source contains the independently authored held rows");
             const experimentFile = "experiments/wish.edi";
             const definition = SettingsProof.text(root, experimentFile);
             const firstData = definition.indexOf("\nloop_\n_data.time_of_flight\n");
             const secondBank = definition.indexOf("\ndata_wish_2_9\n");
             verify(firstData > 0 && secondBank > firstData,
                 "The WISH fixture has a first embedded pattern before its second detector bank");
-            verify(SettingsProof.write(root, experimentFile, definition.slice(0, firstData)
-                + "\n_data_source.file_name " + filename + "\n_data_source.path " + JSON.stringify(nexus || filename) + "\n"
-                + definition.slice(secondBank)),
-                "The first bank reads the linked file while retaining its calibrated model");
+            if (!options.copy)
+                verify(SettingsProof.write(root, experimentFile, definition.slice(0, firstData)
+                    + "\n_data_source.file_name " + filename + "\n_data_source.path " + JSON.stringify(nexus || filename) + "\n"
+                    + definition.slice(secondBank)),
+                    "The first bank reads the linked file while retaining its calibrated model");
             const records = incoming.map(([tof, count, sigma]) => [(tof - 0.5).toFixed(1), count, sigma].join(" "));
             records.push((incoming[incoming.length - 1][0] + 0.5) + " 0 0");
             const ticks = (incoming[0][0] - 0.5) * 32;
@@ -3996,15 +4012,15 @@ Rectangle {
                 for (const run of [1001, 1002]) {
                     const path = run + "-" + (bank + 1) + ".gss";
                     const geometry = "# Total flight path 42.0m, tth " + angle.toFixed(3) + "deg, DIFC 1000.0\n";
-                    verify(SettingsProof.write(root, path, "title\n" + geometry
+                    verify(SettingsProof.write(incomingFolder, path, "title\n" + geometry
                         + ["BANK", 1, records.length, records.length, "RALF", ticks, 32, ticks, 0.0001, "FXYE"].join(" ") + "\n"
                         + records.join("\n") + "\n"),
                         "Each incoming bank is fully measured on the same one-microsecond grid");
-                    files.push(Qt.resolvedUrl(root + "/" + path));
+                    files.push(Qt.resolvedUrl(incomingFolder + "/" + path));
                 }
             }
             verify(Session.openProject(root), "The calibrated WISH project opens for the banked replacement");
-            const project = Session.project;
+            let project = Session.project;
             compare(project.experiments.count, angles.length, "The project contains all calibrated detector banks");
             tryVerify(() => !project.calculating && project.readyForEdit(), 8000,
                 "The five calibrated banks finish calculating before the series is installed");
@@ -4012,11 +4028,62 @@ Rectangle {
                 project.currentExperimentIndex = bank;
                 return project.currentExperiment.instrument.parameterNamed("setup_twotheta_bank")?.value;
             });
-            compare(heldAngles, angles, "Every bank keeps its authored detector angle through the linked load");
+            compare(heldAngles, angles, "Every bank starts with its authored detector angle");
             project.currentExperimentIndex = 0;
             const observations = () => Probe.rows(project.currentExperiment.pattern)
                 .map(row => [row.x, row.intensityMeas, row.intensityMeasSu]);
-            compare(observations(), heldObservations, "The held pattern shows the authored counts and uncertainties, including the measured representative of a duplicate");
+            const heldStates = [];
+            function keepLoadSettings() {
+                const essentials = project.dataLoadQuestion.essentials
+                    .filter(value => value.source === "" && value.present)
+                    .map(value => project.dataLoadAnswer(value.item, value.value));
+                verify(project.applyDataLoad(essentials, false, false, false, true),
+                    "Copy admits the rows while the optional estimates leave the model alone");
+            }
+            function capture(phase) {
+                tryVerify(() => !project.calculating && project.readyForEdit() &&
+                    project.currentExperiment.pattern.count === heldObservations.length &&
+                    Probe.rows(project.currentExperiment.pattern).some(row => row.calcStatus === "incl"),
+                    8000, "The held bank publishes its calculated membership at " + phase);
+                heldStates.push([phase, Probe.rows(project.currentExperiment.pattern).map(row =>
+                    [row.x, row.intensityMeas, row.intensityMeasSu, row.calcStatus,
+                        Number.isFinite(row.intensityCalc), Number.isFinite(row.residual)])]);
+            }
+            if (options.copy) {
+                project.askDataLoadOptions = true;
+                seriesLoadSettled.target = project;
+                seriesLoadSettled.clear();
+                verify(project.loadDataInto(project.currentExperiment, Qt.resolvedUrl(heldFolder + "/" + filename)),
+                    "Load data opens the authored duplicate as a normal bank replacement");
+                tryVerify(() => project.dataLoadQuestion.active, 8000, "Load data offers its ordinary Copy option");
+                keepLoadSettings();
+                tryCompare(seriesLoadSettled, "count", 1, 8000, "The held bank copy settles once");
+                compare(seriesLoadSettled.signalArguments[0][1], true, "The ordinary copy admits the held file");
+                capture("copy");
+                const saved = Session.save();
+                verify(saved || Session.saveGoesOn(), "Ordinary Save writes the copied observations: " + Session.lastError);
+                tryVerify(() => !Session.saveGoesOn() && !project.modified, 8000, "Save finishes writing the embedded data");
+                const bankName = "data_" + project.currentExperiment.name;
+                const savedBanks = [];
+                for (const file of Object.keys(SettingsProof.projectBytes(root))) {
+                    if (file.startsWith("experiments/") && file.endsWith(".edi"))
+                        savedBanks.push(...SettingsProof.text(root, file).split(/\n(?=data_)/));
+                }
+                const savedBank = savedBanks.find(block => block.split("\n")[0].trim() === bankName);
+                verify(savedBank !== undefined && savedBank.includes("_data.time_of_flight") && !savedBank.includes("_data_source.path"),
+                    "The saved first bank embeds the observations without a link");
+                Session.closeProject();
+                verify(SettingsProof.remove(heldFolder, filename), "The saved copy must reopen without its original file");
+                verify(Session.openProject(root), "The copied bank opens again from the native project file");
+                project = Session.project;
+                project.currentExperimentIndex = 0;
+                capture("reopen");
+                project.askDataLoadOptions = true;
+            } else if (options.checkMembership) {
+                capture("linked open");
+            } else {
+                compare(observations(), heldObservations, "The held pattern shows all authored counts and uncertainties");
+            }
             const model = () => {
                 const phase = project.currentExperiment.linkedStructures.item(0, "scale");
                 const background = project.currentExperiment.background.item(0, "intensity");
@@ -4030,13 +4097,17 @@ Rectangle {
             seriesLoadSettled.clear();
             verify(project.loadSeriesOfJointFits(project.currentExperiment, files, true),
                 "The ordinary banked load schedules the new GSAS series: " + project.lastError);
+            tryVerify(() => seriesLoadSettled.count > 0 || project.dataLoadQuestion.active, 15000,
+                "The banked load reaches a terminal result or offers its optional estimates");
+            if (project.dataLoadQuestion.active)
+                keepLoadSettings();
             tryCompare(seriesLoadSettled, "count", 1, 15000, "The banked load settles once");
             compare(seriesLoadSettled.signalArguments[0][1], true, "The banked load succeeds: " + project.lastError);
             verify(project.series, "The new datasets are installed as a banked series");
             project.currentBank = 0;
             compare(project.currentBank, 0, "The post-load comparison selects the same detector bank");
             compare(observations(), incoming, "All incoming measured observations are retained, including both parts of the formerly dead window");
-            return {before, after: model()};
+            return {before, after: model(), heldStates};
         }
 
         function openTofMembership(series) {

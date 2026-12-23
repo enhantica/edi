@@ -81,6 +81,9 @@ CASES = (
         ],
         'test_held_duplicate_keeps_the_banked_model:plain',
         'test_held_duplicate_keeps_the_banked_model:nexus',
+        'test_held_duplicate_keeps_the_banked_model:copy-reopen',
+        'test_held_duplicate_keeps_the_banked_model:zero-first',
+        'test_held_duplicate_keeps_the_banked_model:measured-first',
         'test_map_interpolation_default',
         *[
             f'test_map_reverse_and_key:{direction}-{theme}'
