@@ -4307,6 +4307,26 @@ void read_job_rows(const PCR& pcr, std::vector<Pattern>& patterns, std::size_t o
     }
 }
 
+// The data file of every pattern of several, named in the header.
+void read_data_file_names(const PCR& pcr, std::vector<Pattern>& patterns, std::size_t job_line,
+                          std::size_t output_header) {
+    auto file = pcr.require("file names of data", job_line, output_header);
+    for (auto& pattern : patterns) {
+        file = pcr.next(file + 1, output_header);
+        const auto& name = pcr.lines[file].text;
+        if (name.size() > 1 && ((name.front() == '"' && name.back() == '"') ||
+                                  (name.front() == '\'' && name.back() == '\''))) {
+            pattern.file = name.substr(1, name.size() - 2);
+        } else {
+            pattern.file = name;
+        }
+        if (!pattern.enabled) {
+            note("FullProf " + pattern.model->name.value() + " (" + pattern.file +
+                 ") is switched off in NPATT and is not read");
+        }
+    }
+}
+
 std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std::size_t>& phases,
                                          bool multi, bool integrated,
                                          Project& project, Refinement& refine) {
@@ -4327,21 +4347,7 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
     read_job_rows(pcr, patterns, output_header, ncy, multi, integrated, job_line, output_line);
     if (multi) {
         resolve_pattern_profiles(pcr, phases, patterns, true);
-        auto file = pcr.require("file names of data", job_line, output_header);
-        for (auto& pattern : patterns) {
-            file = pcr.next(file + 1, output_header);
-            const auto& name = pcr.lines[file].text;
-            if (name.size() > 1 && ((name.front() == '"' && name.back() == '"') ||
-                                      (name.front() == '\'' && name.back() == '\''))) {
-                pattern.file = name.substr(1, name.size() - 2);
-            } else {
-                pattern.file = name;
-            }
-            if (!pattern.enabled) {
-                note("FullProf " + pattern.model->name.value() + " (" + pattern.file +
-                     ") is switched off in NPATT and is not read");
-            }
-        }
+        read_data_file_names(pcr, patterns, job_line, output_header);
     } else {
         patterns.front().default_companion = true;
         for (std::size_t i = 0; i < job_header; ++i) {
