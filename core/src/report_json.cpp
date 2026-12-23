@@ -339,6 +339,20 @@ void add_trace_fill(Object& trace, const SeriesStyle& style, Array back) {
     trace.emplace_back("fill_back", std::move(back));
     trace.emplace_back("fillcolor", browser_rgba(style.light, std::isfinite(style.opacity) ? style.opacity : 0.25));
 }
+// The bars' lengths above and below each point; one without a lower end reaches the bottom of the main pane.
+Object trace_errors(const ReportPattern& report, const PatternSeries& series, const SeriesStyle* style) {
+    Array high, low;
+    for (std::size_t i = 0; i < series.points.size(); ++i) {
+        const double value = series.points[i].y;
+        high.push_back(!std::isfinite(value) || !std::isfinite(series.bar_high[i]) ? Value(nullptr) : renderer_number(chart_number(series.bar_high[i] - value)));
+        if (!std::isfinite(value)) low.emplace_back(nullptr);
+        else if (i >= series.bar_low.size()) low.push_back(renderer_number(std::numeric_limits<double>::quiet_NaN()));
+        else low.push_back(renderer_number(chart_number(value - (std::isfinite(series.bar_low[i]) ? series.bar_low[i] : browser_number(report.presentation.y_main.min)))));
+    }
+    Object errors{{"type", "data"}, {"symmetric", false}, {"thickness", 1}, {"width", 0}, {"array", std::move(high)}, {"arrayminus", std::move(low)}};
+    if (style) errors.emplace_back("color", style->light);
+    return errors;
+}
 Value browser_trace(const ReportPattern& report, const PatternSeries& series, std::size_t index, const std::vector<SeriesStyle>& styles) {
     const auto* style = browser_style(styles, series.style);
     std::string name = trace_name(report, series, style, styles);
@@ -361,17 +375,7 @@ Value browser_trace(const ReportPattern& report, const PatternSeries& series, st
         Object marker; if (style) { marker.emplace_back("color", style->light); marker.emplace_back("size", style->marker_px); } trace.emplace_back("marker", std::move(marker));
     }
     if (style_marked(style, "bars") && series.bar_high.size() == series.points.size()) {
-        Array high, low;
-        for (std::size_t i = 0; i < series.points.size(); ++i) {
-            const double value = series.points[i].y;
-            high.push_back(!std::isfinite(value) || !std::isfinite(series.bar_high[i]) ? Value(nullptr) : renderer_number(chart_number(series.bar_high[i] - value)));
-            if (!std::isfinite(value)) low.emplace_back(nullptr);
-            else if (i >= series.bar_low.size()) low.push_back(renderer_number(std::numeric_limits<double>::quiet_NaN()));
-            else low.push_back(renderer_number(chart_number(value - (std::isfinite(series.bar_low[i]) ? series.bar_low[i] : browser_number(report.presentation.y_main.min)))));
-        }
-        Object errors{{"type", "data"}, {"symmetric", false}, {"thickness", 1}, {"width", 0}, {"array", std::move(high)}, {"arrayminus", std::move(low)}};
-        if (style) errors.emplace_back("color", style->light);
-        trace.emplace_back("error_y", std::move(errors));
+        trace.emplace_back("error_y", trace_errors(report, series, style));
     }
     if (series.kind == SeriesKind::BraggTicks) trace[1].second = browser_colour("Bragg peaks · " + bragg_name(series.label, series.id.ends_with("/magnetic")), style);
     // The app's one read-out box (hover_readout): the page writes a measured point's or a tick's lines from the
