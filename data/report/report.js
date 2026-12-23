@@ -298,7 +298,7 @@ function drawComparison(figure, pattern, data) {
     const half = ((main[1] - main[0]) * below) / (1 - above) / 2 || 1;
     const power = 10 ** Math.floor(Math.log10(half * 0.9));
     const limit = [5, 2, 1].map(f => f * power).find(m => m <= half * 0.9);
-    const label = value => Number(value.toPrecision(3)).toLocaleString('en-US');
+    const label = value => value.toLocaleString('en-US');
     return {
       'yaxis3.range': [-half, half],
       'yaxis3.tickvals': [-limit, 0, limit],
