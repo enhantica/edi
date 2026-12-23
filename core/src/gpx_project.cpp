@@ -1660,6 +1660,29 @@ std::vector<MagneticPhase> pair_magnetic_phases(
     return magnetics;
 }
 
+// Refuses a fixed background pattern a phase is fitted to, and a magnetic phase used without its nuclear phase.
+void check_pattern_use(const Records& record, const Sequence& phases, const std::vector<Id>& phase_ids,
+                       const std::vector<MagneticPhase>& magnetics,
+                       const std::vector<std::pair<std::string, const Sequence*>>& backgrounds,
+                       const std::vector<std::pair<std::string, const Sequence*>>& powders) {
+    // Whether `phase` takes part in the histogram `name`.
+    const auto uses = [&](Id phase, const std::string& name) { return in_use(record, phase, name); };
+    for (const auto& [name, members] : backgrounds) {
+        static_cast<void>(members);
+        for (std::size_t i = 1; i < phases.size(); ++i) {
+            require(!uses(record.sequence(phases[i])[1], name),
+                    "the GSAS-II pattern " + name + " is both fitted and another pattern's fixed background");
+        }
+    }
+    for (const auto& magnetic : magnetics) {
+        for (const auto& [name, members] : powders) {
+            static_cast<void>(members);
+            require(!uses(magnetic.id, name) || uses(phase_ids[magnetic.nuclear], name),
+                    "the magnetic phase is used in " + name + " without its nuclear phase");
+        }
+    }
+}
+
 }  // namespace
 
 json::Value decode_project(std::string_view bytes, const std::string& filename) {
@@ -1677,22 +1700,7 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
     auto [structures, phase_ids, phase_names, magnetic_entries] = read_phases(record, *phases);
     std::vector<Object> magnetic_models;
     const auto magnetics = pair_magnetic_phases(record, magnetic_entries, phase_names, structures, magnetic_models);
-    // Whether `phase` takes part in the histogram `name`.
-    const auto uses = [&](Id phase, const std::string& name) { return in_use(record, phase, name); };
-    for (const auto& [name, members] : backgrounds) {
-        static_cast<void>(members);
-        for (std::size_t i = 1; i < phases->size(); ++i) {
-            require(!uses(record.sequence((*phases)[i])[1], name),
-                    "the GSAS-II pattern " + name + " is both fitted and another pattern's fixed background");
-        }
-    }
-    for (const auto& magnetic : magnetics) {
-        for (const auto& [name, members] : powders) {
-            static_cast<void>(members);
-            require(!uses(magnetic.id, name) || uses(phase_ids[magnetic.nuclear], name),
-                    "the magnetic phase is used in " + name + " without its nuclear phase");
-        }
-    }
+    check_pattern_use(record, *phases, phase_ids, magnetics, backgrounds, powders);
     ReadConstraints read;
     std::vector<std::string> histogram_names, geometries;
     std::vector<std::map<std::string, bool>> instruments;
