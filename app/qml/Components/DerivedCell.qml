@@ -50,6 +50,8 @@ EaComponents.ListViewParameter {
     // Whether the page lets the value be typed into the popup; a cell that is not is read-only text, never disabled,
     // so its popup still opens (the owner, 2026-12-16).
     property bool active: true
+    // Off for a value read from a file (a measured point's), which takes no square-root mark.
+    property bool computed: true
 
     // A value wider than its column shows fewer digits, then two digits times a power of ten, never a smaller font
     // (NumberText.rowValue; ADR-0017 §21); the popup and the hover text keep the value whole.
@@ -59,7 +61,7 @@ EaComponents.ListViewParameter {
     // Computed from other values: the square-root mark after the digits (ValueBadge, drawn by ValueMark in the room
     // the right padding keeps for it), spelled out in the popup.
     readonly property ValueBadge valueBadge: ValueBadge {
-        givenKind: cell.shownValue !== "" && cell.shownValue !== "—" ? "computed" : ""
+        givenKind: cell.computed && cell.shownValue !== "" && cell.shownValue !== "—" ? "computed" : ""
     }
     readonly property real badgeSpace: Math.ceil(mark.implicitWidth)
     rightPadding: padding + badgeSpace
@@ -76,12 +78,14 @@ EaComponents.ListViewParameter {
     readonly property string fullText: fullValue !== "" ? fullValue : shownValue
     // The shortest form still wider than the cell: the hover carries the whole value then too (as ParameterCell).
     readonly property bool overflows: contentWidth > width - leftPadding - rightPadding
-    readonly property bool shortened: fittedValue !== shownValue || overflows
+    // A value without an s.u. may also be written with fewer digits than it has (NumberText.sixDigits).
+    readonly property bool rounded: uncertainty === "" && fullValue !== "" && NumberText.numberOf(shownValue) !== NumberText.numberOf(fullValue)
+    readonly property bool shortened: fittedValue !== shownValue || overflows || rounded
     FontMetrics {
         id: cellMetrics
         font.family: cell.font.family
         font.bold: cell.font.bold
-        font.pixelSize: EaStyle.Sizes.fontPixelSize
+        font.pixelSize: cell.font.pixelSize
     }
 
     errorTitle: qsTr("s.u.")

@@ -92,6 +92,10 @@ Column {
         // structure; each as wide as its content, the spare at the right end.
         // The status column is as wide as its header, never cut ("short", not a fixed icon width).
         columnKinds: ["index", "number", "number", "number", "number", "number", "number", "number", "short"].concat(componentNames.map(() => "number"))
+        // The position keeps every digit its file writes, so two neighbouring points never look alike (ADR-0017).
+        columnSamples: ({
+                1: group.range ? group.range.longestPosition : ""
+            })
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
@@ -151,24 +155,22 @@ Column {
                 text: row.index + 1
             }
             NumberLabel {
-                whole: true
+                position: true
                 horizontalAlignment: Text.AlignHCenter
-                number: group.shown(group.axisItem, row.model.x)
-                full: NumberText.plainFull(row.model.x)
+                number: row.model.positionText ?? ""
             }
-            NumberLabel {
-                whole: true
-                horizontalAlignment: Text.AlignHCenter
-                number: group.shown("data.intensity_meas", row.model.intensityMeas)
-                full: NumberText.plainFull(row.model.intensityMeas)
+            MeasuredCell {
+                objectName: `data.intensityMeas.${row.index}`
+                uid: "data.intensity_meas"
+                measured: row.model.intensityMeas
+                color: row.greyed ? EaStyle.Colors.textReadOnly : EaStyle.Colors.themeForeground
             }
-            NumberLabel {
-                whole: true
-                horizontalAlignment: Text.AlignHCenter
+            MeasuredCell {
+                objectName: `data.intensityMeasSu.${row.index}`
+                uid: "data.intensity_meas_su"
+                measured: row.model.intensityMeasSu
                 color: EaStyle.Colors.textSecondary
-                basePixelSize: EaStyle.Sizes.textMinorPixelSize
-                number: group.shown("data.intensity_meas_su", row.model.intensityMeasSu)
-                full: NumberText.plainFull(row.model.intensityMeasSu)
+                font.pixelSize: EaStyle.Sizes.textMinorPixelSize
             }
             NumberLabel {
                 whole: true
@@ -223,5 +225,17 @@ Column {
                 }
             }
         }
+    }
+
+    // A measured intensity or its s.u.: six digits, and a click opens the popup with all of them (ADR-0017).
+    component MeasuredCell: DerivedCell {
+        required property real measured
+
+        computed: false
+        columnAlignment: Text.AlignHCenter
+        shownValue: NumberText.sixDigits(measured)
+        fullValue: NumberText.plainFull(measured)
+        shortName: Session.label(uid)
+        derivedName: group.experiment ? `${group.experiment.name}.${uid}` : uid
     }
 }

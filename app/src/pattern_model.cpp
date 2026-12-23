@@ -2,11 +2,22 @@
 #include "pattern_model.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 namespace edi_app {
 
 // ---- RangeViewModel -----------------------------------------------------------------------------
+
+QString position_text(const edi::PdDataBase& data, std::size_t row) {
+    const double value = data.axis()[row];
+    if (data.axis_text && data.axis_text->size() == data.axis().size()) {
+        const QString text = QString::fromStdString((*data.axis_text)[row]);
+        bool number = false;
+        if (text.toDouble(&number) == value && number) return text;
+    }
+    return std::isfinite(value) ? QString::number(value, 'g', 12) : QString();
+}
 
 RangeViewModel::RangeViewModel(const edi::ExperimentBase& experiment, QObject* parent)
     : QObject(parent), experiment_(experiment) {
@@ -16,6 +27,7 @@ RangeViewModel::RangeViewModel(const edi::ExperimentBase& experiment, QObject* p
 void RangeViewModel::sync() {
     double minimum = 0.0, maximum = 0.0, step = 0.0, step_minimum = 0.0, step_maximum = 0.0;
     int points = 0;
+    QString longest;
     if (experiment_.data.has_value()) {
         try {
             const std::vector<double>& axis = experiment_.data->axis();
@@ -24,6 +36,8 @@ void RangeViewModel::sync() {
                 minimum = *std::min_element(axis.begin(), axis.end());
                 maximum = *std::max_element(axis.begin(), axis.end());
             }
+            for (std::size_t row = 0; row < axis.size(); ++row)
+                if (const QString text = position_text(*experiment_.data, row); text.size() > longest.size()) longest = text;
             step = points > 1 ? (maximum - minimum) / (points - 1) : 0.0;
             // The steps between neighbouring points, in axis order.
             std::vector<double> sorted(axis);
@@ -49,6 +63,7 @@ void RangeViewModel::sync() {
     update(step_minimum_, step_minimum, &RangeViewModel::stepMinimumChanged);
     update(step_maximum_, step_maximum, &RangeViewModel::stepMaximumChanged);
     update(points_, points, &RangeViewModel::pointsChanged);
+    update(longest_position_, longest, &RangeViewModel::longestPositionChanged);
 }
 
 // ---- PatternModel -------------------------------------------------------------------------------
@@ -93,6 +108,7 @@ QVariant PatternModel::data(const QModelIndex& index, int role) const {
     };
     switch (role) {
         case XRole: return at(data.axis());
+        case PositionTextRole: return position_text(data, static_cast<std::size_t>(index.row()));
         case IntensityMeasRole: return at(data.intensity_meas);
         case IntensityMeasSuRole: return at(data.intensity_meas_su);
         case IntensityCalcRole: return at(published_calc_);  // gated when published (calculated())
@@ -119,6 +135,7 @@ QVariant PatternModel::data(const QModelIndex& index, int role) const {
 
 QHash<int, QByteArray> PatternModel::roleNames() const {
     return {{XRole, "x"},
+            {PositionTextRole, "positionText"},
             {IntensityMeasRole, "intensityMeas"},
             {IntensityMeasSuRole, "intensityMeasSu"},
             {IntensityCalcRole, "intensityCalc"},

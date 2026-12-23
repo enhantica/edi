@@ -132,6 +132,14 @@ QtObject {
         return text === "" || size === 0 || !isFinite(size) || size >= 0.001 && size < 1000 ? text : ApplicationInfo.numberPresentation(ApplicationInfo.NumberInput, value, undefined, undefined, undefined);
     }
 
+    // A measured intensity and its s.u.: up to six significant digits, whatever its size; hovering shows them all. A
+    // round number takes no zeros it does not need (1, not 1.00).
+    function sixDigits(value) {
+        const text = ApplicationInfo.numberPresentation(ApplicationInfo.NumberInput, value, undefined, undefined, undefined);
+        const whole = plainFull(value);
+        return text !== "" && numberOf(text) === value && whole.length < text.length ? whole : text;
+    }
+
     // `value` with `digits` significant digits times a power of ten, as the app writes one (5.1×10⁻⁶).
     function poweredDigits(value, digits) {
         const text = exponent(value, digits);

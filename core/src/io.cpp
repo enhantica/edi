@@ -2564,9 +2564,11 @@ std::optional<PdDataBase> parse_measured_data(const Block& block, BeamModeEnum m
     }
     // The columns are built here and assigned once (a column takes whole writes).
     std::vector<double> axis_values;
+    std::vector<std::string> axis_text;
     std::vector<double> intensity_meas;
     std::vector<double> intensity_meas_su;
     axis_values.reserve(loop->rows.size());
+    axis_text.reserve(loop->rows.size());
     intensity_meas.reserve(loop->rows.size());
     intensity_meas_su.reserve(loop->rows.size());
     // An excluded row has no calculated or background value and writes `.` there, with its real
@@ -2603,7 +2605,8 @@ std::optional<PdDataBase> parse_measured_data(const Block& block, BeamModeEnum m
                         "non-positive " + std::string(kDataSigma) + " '" +
                           loop_cell(*loop, row, kDataSigma, where) + "'");
         }
-        axis_values.push_back(to_double(loop_cell(*loop, row, axis, where), where));
+        axis_text.push_back(loop_cell(*loop, row, axis, where));
+        axis_values.push_back(to_double(axis_text.back(), where));
         intensity_meas.push_back(to_double(loop_cell(*loop, row, kDataIntensity, where), where));
         intensity_meas_su.push_back(sigma);
     }
@@ -2611,6 +2614,7 @@ std::optional<PdDataBase> parse_measured_data(const Block& block, BeamModeEnum m
     // The mode-named axis: engage exactly the axis this experiment's beam mode names.
     (mode == BeamModeEnum::CONSTANT_WAVELENGTH ? data.two_theta : data.time_of_flight) =
         std::move(axis_values);
+    data.axis_text = std::make_shared<const std::vector<std::string>>(std::move(axis_text));
     data.intensity_meas = std::move(intensity_meas);
     data.intensity_meas_su = std::move(intensity_meas_su);
     return data;

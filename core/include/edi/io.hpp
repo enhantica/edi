@@ -829,6 +829,7 @@ struct PlainDataRows {
     // A NeXus axis kept as it is for the popup ("Q" or "d"); empty when converted (DataKind::defer_axis).
     std::string pending_axis{};
     std::size_t unweighted = 0;  // a GSAS file's points with a positive intensity and no uncertainty, left out
+    std::vector<std::string> x_text{};  // each x as a text file writes it (PdDataBase::axis_text)
 };
 PlainDataRows read_plain_data(const std::string& path);
 

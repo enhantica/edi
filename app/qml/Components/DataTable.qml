@@ -348,6 +348,10 @@ EaComponents.ListView {
     // is left before the controls, or at the right end; nothing scrolls sideways (the owner, 2026-11-23). A table that
     // sets `columns` itself (the parameter table, which drops columns) keeps its own rule.
     property var columnKinds: []
+    // The longest text of a number column that shows every digit, by the column's index: the column is as wide as it, and
+    // wider than its kind's others.
+    property var columnSamples: ({})
+    onColumnSamplesChanged: scheduleFitColumns()
     // Where a text column's texts are, by column: the model role it shows, or {role, edited: true} for a column of
     // inputs (measured in bold with room for the caret), or {role, bold: true} for bold labels. When every text
     // column names one, the
@@ -451,6 +455,7 @@ EaComponents.ListView {
         });
         const menu = copyMenuComponent.createObject(row, {
             value: cell ? cellText(cell) : "",
+            hidden: (cell?.number ?? cell?.shownValue) !== undefined && cell.shortened === true,
             whole: rowText(row)
         });
         menu.popup();
@@ -460,11 +465,13 @@ EaComponents.ListView {
         EaElements.Menu {
             id: copyMenu
             property string value: ""
+            // The cell shows its number shorter: the menu says it in full.
+            property bool hidden: false
             property string whole: ""
             onClosed: destroy()
             EaElements.MenuItem {
                 objectName: "table.copyValue"
-                text: qsTr("Copy value")
+                text: copyMenu.hidden ? qsTr("Copy value %1").arg(copyMenu.value) : qsTr("Copy value")
                 enabled: copyMenu.value !== ""
                 onTriggered: ApplicationInfo.copyText(copyMenu.value)
             }

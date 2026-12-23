@@ -12,6 +12,10 @@
 
 namespace edi_app {
 
+// A measured point's position as its file writes it, trailing zeros included; up to twelve digits of one no text file
+// gives (read from a binary file, or converted), past which it has only arithmetic noise.
+QString position_text(const edi::PdDataBase& data, std::size_t row);
+
 // The experiment's measured range: the data axis summarised, the step the nominal (max - min) / (n - 1)
 // the original shows as "inc", and the smallest and largest step between neighbouring points, for "inc" to
 // show a range when the steps differ (edi ADR-0017 §6).
@@ -25,6 +29,8 @@ class RangeViewModel : public QObject {
     Q_PROPERTY(double stepMinimum READ stepMinimum NOTIFY stepMinimumChanged)
     Q_PROPERTY(double stepMaximum READ stepMaximum NOTIFY stepMaximumChanged)
     Q_PROPERTY(int points READ points NOTIFY pointsChanged)
+    // The longest text of its positions as the data table writes them (position_text), so the column holds them all.
+    Q_PROPERTY(QString longestPosition READ longestPosition NOTIFY longestPositionChanged)
 
    public:
     RangeViewModel(const edi::ExperimentBase& experiment, QObject* parent);
@@ -34,6 +40,7 @@ class RangeViewModel : public QObject {
     double stepMinimum() const { return step_minimum_; }
     double stepMaximum() const { return step_maximum_; }
     int points() const { return points_; }
+    QString longestPosition() const { return longest_position_; }
     void sync();
 
    signals:
@@ -43,11 +50,13 @@ class RangeViewModel : public QObject {
     void stepMinimumChanged();
     void stepMaximumChanged();
     void pointsChanged();
+    void longestPositionChanged();
 
    private:
     const edi::ExperimentBase& experiment_;
     double minimum_ = 0.0, maximum_ = 0.0, step_ = 0.0, step_minimum_ = 0.0, step_maximum_ = 0.0;
     int points_ = 0;
+    QString longest_position_;
 };
 
 // The experiment's pattern: the data axis and intensities exactly as the core holds them, the
@@ -69,7 +78,7 @@ class PatternModel : public QAbstractListModel {
    public:
     enum AxisKind { TwoTheta, TimeOfFlight };
     Q_ENUM(AxisKind)
-    enum Role { XRole = Qt::UserRole + 1, IntensityMeasRole, IntensityMeasSuRole, IntensityCalcRole, DSpacingRole, IntensityBkgRole, CalcStatusRole, ResidualRole, ComponentIntensitiesRole };
+    enum Role { XRole = Qt::UserRole + 1, IntensityMeasRole, IntensityMeasSuRole, IntensityCalcRole, DSpacingRole, IntensityBkgRole, CalcStatusRole, ResidualRole, ComponentIntensitiesRole, PositionTextRole };
 
     PatternModel(const edi::ExperimentBase& experiment, QObject* parent);
     int count() const { return count_; }

@@ -7358,6 +7358,14 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
         }
         for (std::size_t index = 1; index < columns.size(); ++index)
             if (kindFloor.contains(typeOf(index)) && numberColumns[index]) numberFloors[index] = kindFloor.value(typeOf(index));
+        // A column that shows every digit never gives way.
+        const auto samples = panelUsageContextRead(f, "columnSamples");
+        const double margin = assistantContextField(f, "AppSizes", "tableCellMargin").toNumber();
+        for (std::size_t index = 1; index < columns.size(); ++index) {
+            const auto longest = textIndex(f, samples, QJSValue(QString::number(index)));
+            if (numberColumns[index] && longest.isString() && !longest.toString().isEmpty())
+                numberFloors[index] = std::max(numberFloors[index], std::ceil(projectInvoke(f, "metrics", "advanceWidth", {longest}).toNumber()) + 2 * margin);
+        }
     }
     const bool kindModel = panelUsageRead(f, panelUsageContextRead(f, "columnKinds"), "length").toInt() > 0;
     // The spacings between the columns that take width: a column held at almost nothing (0.001) has its cells hidden,
@@ -7778,6 +7786,7 @@ void ApplicationInfo::tableCombineWidths() const {
         QHash<QString, double> widest;
         QHash<int, QString> kindOf;
         const double badgeSpace = assistantContextField(f, "AppSizes", "valueBadgeSpace").toNumber();
+        const auto samples = panelUsageContextRead(f, "columnSamples");
         for (int index = 0; index < count && index < kindCount; ++index) {
             const QString kind = textIndex(f, kinds, QJSValue(index)).toString();
             const bool unit = kind == QLatin1String("unit");
@@ -7787,12 +7796,17 @@ void ApplicationInfo::tableCombineWidths() const {
             // A plain number (a data point, a region's start) reserves a sign, five digits and two decimals; a unit its
             // widest, left-aligned with a full margin on both sides.
             const QString kindSample = kind == QLatin1String("number") ? QStringLiteral("-00000.00") : tableTypeSample(kind);
-            const double sample = projectInvoke(f, "metrics", "advanceWidth", {QJSValue(kindSample)}).toNumber();
+            double sample = projectInvoke(f, "metrics", "advanceWidth", {QJSValue(kindSample)}).toNumber();
+            // A column with its own longest text (columnSamples) holds it, and leaves the others at their kind's width.
+            const auto longest = textIndex(f, samples, QJSValue(QString::number(index)));
+            const bool own = longest.isString() && !longest.toString().isEmpty();
+            if (own) sample = std::max(sample, projectInvoke(f, "metrics", "advanceWidth", {longest}).toNumber());
             // A parameter's value holds the badge after it besides (ValueBadge; the owner, 2026-12-08).
             const double badge = kind == QLatin1String("value") || kind == QLatin1String("displacement") ? badgeSpace : 0.0;
             const double width = std::max(index < headings.size() ? headings[index] : 0.0, std::ceil(sample) + 2 * margin - (unit ? 0 : 1) + badge);
-            kindOf.insert(index, kind);
-            widest[kind] = std::max(widest.value(kind), width);
+            const QString group = own ? QStringLiteral("%1 %2").arg(kind).arg(index) : kind;
+            kindOf.insert(index, group);
+            widest[group] = std::max(widest.value(group), width);
         }
         for (auto it = kindOf.cbegin(); it != kindOf.cend(); ++it) widths.setProperty(static_cast<quint32>(it.key()), QJSValue(widest.value(it.value())));
         if (!editorLife(f, life)) return;

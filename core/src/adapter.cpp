@@ -6084,6 +6084,7 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
         return Stamp{std::filesystem::file_size(member, error), std::filesystem::last_write_time(member, error)};
     };
     std::optional<Stamp> checked;
+    std::vector<std::string> axis_text;
     const crysta::PdDataBase read = [&] {
         std::error_code ec;
         if (!nexus::has_hdf5_extension(directory) || !std::filesystem::is_regular_file(directory, ec)) {
@@ -6094,7 +6095,7 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
                                                 "linked data again");
             }
             if (const std::string refusal = scan_file_refusal(member); !refusal.empty()) throw std::invalid_argument(refusal);
-            return crysta::read_sequential_scan_data(member);
+            return crysta::read_sequential_scan_data(member, &axis_text);
         }
         // A point of an HDF5 series: `directory` is its file and `file` the point's key, read as the fit reads it.
         const nexus::Layout layout = nexus::layout(directory);
@@ -6107,6 +6108,7 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
     PdDataBase data;
     std::vector<double> axis(read.grid.begin(), read.grid.end());
     (mode == BeamModeEnum::CONSTANT_WAVELENGTH ? data.two_theta : data.time_of_flight) = std::move(axis);
+    if (!axis_text.empty()) data.axis_text = std::make_shared<const std::vector<std::string>>(std::move(axis_text));
     data.intensity_meas = std::vector<double>(read.intensity.begin(), read.intensity.end());
     data.intensity_meas_su = std::vector<double>(read.sigma.begin(), read.sigma.end());
     return data;
@@ -6124,9 +6126,11 @@ PlainDataRows read_plain_data(const std::string& path) {
     } catch (const std::exception& refusal) {
         throw IoError(refusal.what());
     }
-    return PlainDataRows{std::move(read.x),          std::move(read.y),         std::move(read.sigma),
-                         read.counts.skipped,       read.counts.nonpositive, read.counts.duplicates,
-                         read.counts.reordered,     read.counts.derived,     InstrumentPreset{}};
+    PlainDataRows rows{std::move(read.x),     std::move(read.y),       std::move(read.sigma),
+                       read.counts.skipped,   read.counts.nonpositive, read.counts.duplicates,
+                       read.counts.reordered, read.counts.derived,     InstrumentPreset{}};
+    rows.x_text = std::move(read.x_text);
+    return rows;
 }
 
 PlainDataLoad experiment_with_plain_data(const BraggPdExperiment& experiment,const std::string& path,bool take_file_name) {
@@ -6680,6 +6684,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     const auto take = [cw, &load](BraggPdExperiment& into, PlainDataRows& pattern) {
         PdDataBase data;
         (cw ? data.two_theta : data.time_of_flight) = std::move(pattern.x);
+        if (!pattern.x_text.empty()) data.axis_text = std::make_shared<const std::vector<std::string>>(std::move(pattern.x_text));
         data.intensity_meas = std::move(pattern.y);
         data.intensity_meas_su = std::move(pattern.sigma);
         into.data = std::move(data);
