@@ -59,13 +59,12 @@ EaComponents.ListViewParameter {
     font.pixelSize: EaStyle.Sizes.fontPixelSize
     implicitWidth: Math.ceil(NumberText.renderedWidth(shownValue, cellMetrics)) + leftPadding + rightPadding
     // Computed from other values: the square-root mark after the digits (ValueBadge, drawn by ValueMark in the room
-    // the right padding keeps for it), spelled out in the popup.
+    // the right padding keeps for it), in the popup too.
     readonly property ValueBadge valueBadge: ValueBadge {
         givenKind: cell.computed && cell.shownValue !== "" && cell.shownValue !== "—" ? "computed" : ""
     }
     readonly property real badgeSpace: Math.ceil(mark.implicitWidth)
     rightPadding: padding + badgeSpace
-    markBadge: valueBadge
     ValueMark {
         id: mark
         badge: cell.valueBadge
@@ -140,8 +139,19 @@ EaComponents.ListViewParameter {
             id: field
 
             objectName: cell.objectName + ".popup.value"
-            // The unit inside the field, as in a parameter's own popup.
-            rightPadding: unit.width
+            // The unit inside the field, and the mark before it, as in a parameter's own popup.
+            rightPadding: unit.width + markSpace
+            readonly property real markSpace: popupMark.implicitWidth > 0 ? Math.ceil(popupMark.implicitWidth) + popupMark.cursorWidth : 0
+            ValueMark {
+                id: popupMark
+                badge: cell.valueBadge
+                color: field.color
+                pixelSize: field.font.pixelSize
+                x: popupMark.textEnd(field) + popupMark.cursorWidth
+                y: popupMark.lineTop(field)
+            }
+            ToolTip.text: cell.valueBadge.title
+            dataNote: cell.valueBadge.title
             readOnly: !cell.editable
             horizontalAlignment: TextInput.AlignRight
             // The popup widens the field to the whole value, so it is never drawn smaller.

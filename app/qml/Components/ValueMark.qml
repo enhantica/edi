@@ -29,6 +29,10 @@ Item {
     // The centre line, from the top: the text baseline, less half a capital's height.
     readonly property real centreY: textMetrics.ascent + capital.tightBoundingRect.y + capital.tightBoundingRect.height / 2
 
+    // What a host that keeps the mark while its text is edited leaves between the two, so the cursor at the text's end
+    // never covers the mark.
+    readonly property int cursorWidth: 2
+
     // Where a text input's one line begins, from its top, by its vertical alignment: the mark's `y` in such a host.
     function lineTop(host: TextInput): real {
         const free = host.height - host.topPadding - host.bottomPadding - host.contentHeight;

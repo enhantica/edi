@@ -142,11 +142,10 @@ EaComponents.ListViewParameter {
     readOnly: !usable
 
     // The mark after a shared, constrained, symmetry-set or computed value (ValueBadge): drawn after the idle text, in
-    // the value's colour (ValueMark); the popup and the tooltip say what it means.
+    // the value's colour (ValueMark); the tooltip says what it means.
     readonly property ValueBadge valueBadge: ValueBadge {
         item: cell.item
     }
-    markBadge: valueBadge
     ValueMark {
         id: mark
         badge: cell.valueBadge

@@ -37,21 +37,23 @@ EaElements.ParamTextField {
     color: warned ? EaStyle.Colors.red : valueBadge.constrained ? EaStyle.Colors.textReadOnly : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.textReadOnly : item && item.free && canFit ? EaStyle.Colors.textFitted : EaStyle.Colors.textEditable
 
     // The mark after a shared, constrained, symmetry-set or computed value (ValueBadge): drawn after the idle text,
-    // before the units, in the value's colour (ValueMark), in the room the right padding keeps for it; the tooltip and
-    // the popup say what it means.
+    // before the units, in the value's colour (ValueMark), in the room the right padding keeps for it; the tooltip says
+    // what it means. In the popup it stays while the value is edited, the cursor's width after the text (the owner,
+    // 2026-12-23).
     readonly property ValueBadge valueBadge: ValueBadge {
         item: field.item
     }
-    readonly property real badgeSpace: Math.ceil(mark.implicitWidth)
+    readonly property real cursorSpace: opensPopup ? 0 : mark.cursorWidth
+    readonly property real badgeSpace: mark.implicitWidth > 0 ? Math.ceil(mark.implicitWidth) + cursorSpace : 0
     markSpace: badgeSpace
     ValueMark {
         id: mark
         badge: field.valueBadge
         color: field.color
         pixelSize: field.font.pixelSize
-        // After the idle text only, never beside the text being edited.
-        visible: !field.activeFocus && field.valueBadge.shown
-        x: mark.textEnd(field)
+        // On a page after the idle text only, never beside the text being edited.
+        visible: (!field.opensPopup || !field.activeFocus) && field.valueBadge.shown
+        x: mark.textEnd(field) + field.cursorSpace
         y: mark.lineTop(field)
     }
     // What the field shows while not edited.
@@ -79,12 +81,13 @@ EaElements.ParamTextField {
         "fullName": ParameterNames.fullName(item),
         "name": item.name,
         "shortPrettyName": field.label,
-        "url": Session.documentationUrl(item.uid).toString(),
-        "units": item.displayUnits
+        "url": Session.documentationUrl(item.uid).toString()
     } : ({})
+    // Not through the map above, which holds the text that fits: the units' width sets the room for that text.
+    units: item !== null ? item.displayUnits : ""
 
-    // In the popup's editor a value wider than the field is drawn smaller while it is not edited, its text unchanged
-    // (ADR-0017 §21); a page field keeps its font and shows fewer digits instead (pageValue).
+    // The font is never smaller (ADR-0017 §21): a page field shows fewer digits instead (pageValue), and the popup
+    // widens its editor to the whole value.
     readonly property string valueText: value
     readonly property real room: width - leftPadding - rightPadding
     property string shownValue: valueText
@@ -93,7 +96,7 @@ EaElements.ParamTextField {
         font.pixelSize: EaStyle.Sizes.fontPixelSize
         font.bold: field.font.bold
     }
-    font.pixelSize: activeFocus || opensPopup ? EaStyle.Sizes.fontPixelSize : NumberText.fittedPixelSize(shownValue, room, fullMetrics)
+    font.pixelSize: EaStyle.Sizes.fontPixelSize
     function refit() {
         ApplicationInfo.parameterFieldRefit();
     }
@@ -129,7 +132,7 @@ EaElements.ParamTextField {
         return valueBadge.title === "" ? help : help === "" ? valueBadge.title : help + "\n" + valueBadge.title;
     }
     fullText: item !== null ? NumberText.plainFull(item.value) : valueText
-    shortened: !popupOpen && !activeFocus && (NumberText.hidesDigits(item, pageValue) || font.pixelSize < EaStyle.Sizes.fontPixelSize || contentWidth > room)
+    shortened: !popupOpen && !activeFocus && (NumberText.hidesDigits(item, pageValue) || contentWidth > room)
     WarningToolTip {
         text: field.warningText
         requested: field.warned && !field.popupOpen && (field.hovered || field.activeFocus)
