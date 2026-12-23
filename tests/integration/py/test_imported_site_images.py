@@ -8,6 +8,7 @@ import json
 import re
 import shutil
 from pathlib import Path
+from typing import NamedTuple
 
 import edi
 import gemmi
@@ -23,20 +24,73 @@ OTHER = (0.1875, 0.25, 0.1672)
 # The first site's x is the second's, for the files that tie the two.
 SAME_X = (0.0654, 0.25, 0.1672)
 CELL = (6.6, 5.4, 6.4)  # its 101 reflection is at 19.3 degrees for Cu K-alpha
-# The mirror plane leaves U13 free, and half of the operations of the group change its sign.
+# The mirror plane through the atom leaves U13 free.
 TENSOR = (0.012, 0.010, 0.015, 0, 0.004, 0)
 
 
-def _images(group, point):
-    operations = gemmi.SpaceGroup(group).operations()
-    return [np.array(operation.apply_to_xyz(list(point))) for operation in operations]
+class Crystal(NamedTuple):
+    """What the writers below need of a crystal besides its atoms."""
+
+    group: str
+    jana: str
+    cell: tuple
+    gamma: float
+    tensor: tuple
+
+
+PNMA = Crystal('P n m a', 'Pnma 62 3', CELL, 90, TENSOR)
+# Position 8s of P4/mmm is (x, 0, z) first; the fourfold axis also puts it on (0, y, z). There the
+# mirror plane x = 0 leaves U23 free, and every operation between the two swaps U11 with U22 and
+# takes U23 to U13.
+P4MMM = Crystal(
+    'P 4/m m m', 'P4/mmm 123 3', (6.6, 6.6, 6.4), 90, (0.012, 0.010, 0.015, 0, 0, 0.004)
+)
+FIRST_FORM = (0.2, 0, 0.15)
+TURNED_FORM = (0, 0.3, 0.35)
+
+
+def _point(site):
+    return np.array([site.fract_x.value, site.fract_y.value, site.fract_z.value])
+
+
+def _off(held, image):
+    shift = held - image
+    return np.abs(shift - np.round(shift)).max()
 
 
 def _assert_same_place(site, point, group='P n m a'):
-    held = np.array([site.fract_x.value, site.fract_y.value, site.fract_z.value])
-    shifts = [held - image for image in _images(group, point)]
-    distance = min(np.abs(shift - np.round(shift)).max() for shift in shifts)
+    held = _point(site)
+    operations = gemmi.SpaceGroup(group).operations()
+    distance = min(_off(held, operation.apply_to_xyz(list(point))) for operation in operations)
     assert distance < 1e-5, f'{held} is no image of {point}: the atom has left its place'
+
+
+def _operation_to(site, point, group):
+    """The operation of the group that takes the point of the file to the held one."""
+    held = _point(site)
+    assert _off(held, np.array(point)) > 0.01, 'The test needs a point that the import moves.'
+    return next(
+        operation
+        for operation in gemmi.SpaceGroup(group).operations()
+        if _off(held, operation.apply_to_xyz(list(point))) < 1e-5
+    )
+
+
+def _rotation(operation):
+    return np.array(operation.rot) / operation.DEN
+
+
+def _tensor(structure, atom):
+    row = structure.atom_site_aniso[atom]
+    return [getattr(row, f'adp_{suffix}').value for suffix in ('11', '22', '33', '12', '13', '23')]
+
+
+def _turned_tensor(operation, tensor):
+    # U' = R U R^T holds for these components because the operation maps axes of equal length.
+    u11, u22, u33, u12, u13, u23 = tensor
+    full = np.array([[u11, u12, u13], [u12, u22, u23], [u13, u23, u33]])
+    turned = _rotation(operation) @ full @ _rotation(operation).T
+    return [turned[pair] for pair in ((0, 0), (1, 1), (2, 2), (0, 1), (0, 2), (1, 2))]
 
 
 def _edited(source, edits):
@@ -130,7 +184,7 @@ def _maud(directory, first, second, tied):
     )
 
 
-def _gsas(directory, first, second, tied):
+def _gsas(directory, first, second, tied, crystal=PNMA):
     shutil.copytree(LEGACY / 'gsas', directory, dirs_exist_ok=True)
     source = directory / 'one.exp'
     kept = [
@@ -141,13 +195,13 @@ def _gsas(directory, first, second, tied):
     flags = ' XU' if tied else '   '
     records = [
         'CRS1   NATOM    2',
-        'CRS1  SG SYM  P n m a',
-        'CRS1  ABC   ' + _numbers(CELL, 10, 6) + '    N    0',
-        'CRS1  ANGLES' + _numbers((90, 90, 90), 10, 4),
+        'CRS1  SG SYM  ' + crystal.group,
+        'CRS1  ABC   ' + _numbers(crystal.cell, 10, 6) + '    N    0',
+        'CRS1  ANGLES' + _numbers((90, 90, crystal.gamma), 10, 4),
         'CRS1  AT  1A  CA      ' + _numbers((*first, 1), 10, 6) + 'CA1        4 000',
         'CRS1  AT  1B' + f'{0.006:10.6f}'.ljust(62) + 'I' + flags,
         'CRS1  AT  2A  O       ' + _numbers((*second, 1), 10, 6) + 'O2         4 000',
-        'CRS1  AT  2B' + _numbers(TENSOR, 10, 6).ljust(62) + 'A' + flags,
+        'CRS1  AT  2B' + _numbers(crystal.tensor, 10, 6).ljust(62) + 'A' + flags,
     ]
     if tied:
         records.append('LNCN   1   1  1  1X     1.00001  2X     1.0000')
@@ -156,13 +210,15 @@ def _gsas(directory, first, second, tied):
     return source
 
 
-def _gsas_ii_bundle(first, second):
+def _gsas_ii_bundle(first, second, crystal=PNMA):
     source = FIXTURES / 'project_imports/metadata.gsas.json'
     bundle = json.loads(source.read_text(encoding='utf-8'))
     phase, histogram = bundle.pop('phase'), bundle.pop('histogram')
+    phase['space_group'] = crystal.group
+    phase['cell'] = [*crystal.cell, 90, 90, crystal.gamma]
     phase['atoms'] = [
         ['Fe1', 'Fe', *first, 1, 0.006, *TENSOR],
-        ['O2', 'O', *second, 1, 0.006, *TENSOR],
+        ['O2', 'O', *second, 1, 0.006, *crystal.tensor],
     ]
     phase['atom_flags'] = ['X', 'X']
     histogram['sample'] = {'scale': [10000, True]}
@@ -173,10 +229,10 @@ def _gsas_ii_bundle(first, second):
     return {**bundle, 'format': 'gsas-ii-powder-v2', 'phases': [phase], 'histograms': [histogram]}
 
 
-def _gsas_ii_tie(variable):
+def _gsas_ii_tie(*variables, phase=0):
     terms = [
-        [1, {'name': variable, 'phase': 0, 'histogram': None, 'atom': atom}]
-        for atom in ('Fe1', 'O2')
+        [1, {'name': name, 'phase': phase, 'histogram': None, 'atom': atom}]
+        for name, atom in variables
     ]
     return [{'terms': terms}]
 
@@ -187,21 +243,24 @@ def _gsas_ii_file(directory, bundle):
     return source
 
 
-def _gsas_ii(directory, first, second, tied):
-    bundle = _gsas_ii_bundle(first, second)
+def _gsas_ii(directory, first, second, tied, crystal=PNMA):
+    bundle = _gsas_ii_bundle(first, second, crystal)
     if tied:
-        bundle['relations'] = _gsas_ii_tie('dAx')
+        bundle['relations'] = _gsas_ii_tie(('dAx', 'Fe1'), ('dAx', 'O2'))
     return _gsas_ii_file(directory, bundle)
 
 
-def _jana(directory, first, second, tied):
+def _jana(directory, first, second, tied, crystal=PNMA):
     assert not tied, 'the Jana import reads no coordinate ties'
     shutil.copytree(LEGACY / 'jana', directory, dirs_exist_ok=True)
     source = _edited(
         directory / 'one.m50',
         [
-            ('cell 5.4 6.1 7.2 86 92 95', 'cell {} {} {} 90 90 90'.format(*CELL)),
-            ('spgroup P1 1 3', 'spgroup Pnma 62 3'),
+            (
+                'cell 5.4 6.1 7.2 86 92 95',
+                'cell {} {} {} 90 90 {}'.format(*crystal.cell, crystal.gamma),
+            ),
+            ('spgroup P1 1 3', f'spgroup {crystal.jana}'),
             ('  restric Si1 12 Ge1\n', ''),
         ],
     )
@@ -210,18 +269,21 @@ def _jana(directory, first, second, tied):
         [
             (
                 ' 5.400000 6.100000 7.200000 86.00000 92.00000 95.00000      100000',
-                _numbers(CELL, 9, 6) + _numbers((90, 90, 90), 9, 5) + '      000000',
+                _numbers(crystal.cell, 9, 6)
+                + _numbers((90, 90, crystal.gamma), 9, 5)
+                + '      000000',
             )
         ],
     )
     model = directory / 'one.m40'
     text = model.read_text(encoding='ascii')
-    # `ai` is the occupancy over the site's share of the general position: 4c of 8d gives 1/2.
+    # `ai` is the occupancy times the site's share of the general position: 1/2 for 4c of Pnma and
+    # for 8s of P4/mmm.
     atoms = [
         'Si1       1  1   1' + _numbers((0.5, *first), 9, 6),
         f'{0.006:9.6f}'.ljust(60) + '0',
         'Ge1       2  2   1' + _numbers((0.5, *second), 9, 6),
-        _numbers(TENSOR, 9, 6).ljust(60) + '000000',
+        _numbers(crystal.tensor, 9, 6).ljust(60) + '000000',
     ]
     start, end = text.index('Si1'), text.index('-----')
     model.write_text(text[:start] + '\n'.join(atoms) + '\n' + text[end:], encoding='ascii')
@@ -255,16 +317,16 @@ _data.intensity_meas_su
 """
 
 
-def _edi_project(directory, group, cell, atoms, tensors=''):
+def _edi_project(directory, crystal, atoms, tensors=''):
     lengths = ''.join(
-        f'_cell.length_{axis} {value}\n' for axis, value in zip('abc', cell, strict=True)
+        f'_cell.length_{axis} {value}\n' for axis, value in zip('abc', crystal.cell, strict=True)
     )
     structure = f"""data_image
 _edi.schema_version 3
-_space_group.name_h_m "{group}"
+_space_group.name_h_m "{crystal.group}"
 {lengths}_cell.angle_alpha 90
 _cell.angle_beta 90
-_cell.angle_gamma 90
+_cell.angle_gamma {crystal.gamma}
 loop_
 _atom_site.id
 _atom_site.type_symbol
@@ -289,16 +351,16 @@ _atom_site.adp_iso
     return directory
 
 
-def _edi(directory, first, second, tied):
+def _edi(directory, first, second, tied, crystal=PNMA):
     assert not tied, 'a project file holds its ties outside the structure'
-    atoms = 'Ca1 Ca c Biso {} {} {} 1 0.4\n'.format(*first)
+    atoms = 'Ca1 Ca . Biso {} {} {} 1 0.4\n'.format(*first)
     atoms += 'O2 O . Uani {} {} {} 1 0\n'.format(*second)
     tensors = 'loop_\n_atom_site_aniso.id\n'
     tensors += ''.join(
         f'_atom_site_aniso.adp_{suffix}\n' for suffix in ('11', '22', '33', '12', '13', '23')
     )
-    tensors += 'O2 ' + ' '.join(map(str, TENSOR)) + '\n'
-    return _edi_project(directory / 'project', 'P n m a', CELL, atoms, tensors)
+    tensors += 'O2 ' + ' '.join(map(str, crystal.tensor)) + '\n'
+    return _edi_project(directory / 'project', crystal, atoms, tensors)
 
 
 WRITERS = {
@@ -354,18 +416,24 @@ def test_tied_coordinate_of_another_image_moves_as_in_its_file(program, tmp_path
     _assert_same_place(second, (IMAGE[0] + step, *IMAGE[1:]))
 
 
+@pytest.mark.parametrize('program', ['gsas', 'gsas-ii', 'jana', 'edi'])
+def test_displacement_tensor_turns_with_its_atom(program, tmp_path):
+    source = WRITERS[program](tmp_path, FIRST_FORM, TURNED_FORM, tied=False, crystal=P4MMM)
+    structure = edi.Project.load(source).structures[0]
+    operation = _operation_to(structure.atom_sites[1], TURNED_FORM, P4MMM.group)
+    expected = _turned_tensor(operation, P4MMM.tensor)
+    assert expected[0] == P4MMM.tensor[1], 'The operation must swap the two axes.'
+    assert abs(expected[4]) == P4MMM.tensor[5], 'The operation must take U23 to U13.'
+    assert _tensor(structure, structure.atom_sites[1].id) == pytest.approx(expected, abs=1e-9)
+
+
 def test_refined_coordinate_keeps_its_flag_and_uncertainty_on_another_axis(tmp_path):
     # Position 4l of P4/mmm is (x, 0, 0) first; the fourfold axis also puts it on (0, x, 0).
     point = (0, 0.3, 0)
-    source = _edi_project(
-        tmp_path / 'project',
-        'P 4/m m m',
-        (6.6, 6.6, 6.4),
-        'Ca1 Ca a Biso 0 0 0 1 0.4\nO2 O . Biso 0 0.300(2) 0 1 0.4\n',
-    )
-    project = edi.Project.load(source)
+    atoms = 'Ca1 Ca a Biso 0 0 0 1 0.4\nO2 O . Biso 0 0.300(2) 0 1 0.4\n'
+    project = edi.Project.load(_edi_project(tmp_path / 'project', P4MMM, atoms))
     site = project.structures[0].atom_sites[1]
-    _assert_same_place(site, point, 'P 4/m m m')
+    _assert_same_place(site, point, P4MMM.group)
     assert site.fract_x.free and not site.fract_y.free, (
         'The refined coordinate of the file must be the refined coordinate of the site.'
     )
@@ -373,23 +441,119 @@ def test_refined_coordinate_keeps_its_flag_and_uncertainty_on_another_axis(tmp_p
         'A rotation of the crystal must not change the uncertainty of a coordinate.'
     )
     project.analysis.calculate()
-    _assert_same_place(site, point, 'P 4/m m m')
+    _assert_same_place(site, point, P4MMM.group)
 
 
-def test_gsas_ii_names_a_moment_given_on_a_turned_image(tmp_path):
-    bundle = _gsas_ii_bundle(IMAGE, OTHER)
-    operations = gemmi.SpaceGroup('P n m a').operations()
-    bundle['phases'][0]['magnetic'] = {
-        'group': 'P n m a',
-        'operations': [operation.triplet() + ',+1' for operation in operations],
-        'moments': [['Fe1', 'Fe', 0, 1, 0, [False, True, False]]],
+P3M1 = Crystal('P 3 m 1', 'P3m1 156 6', (6.6, 6.6, 6.4), 120, TENSOR)
+P63M = Crystal('P 63/m', 'P63/m 176 6', (6.6, 6.6, 6.4), 120, TENSOR)
+
+
+def test_uncertainty_on_a_line_is_that_of_its_one_free_coordinate(tmp_path):
+    # Position 3d of P3m1 is (x, -x, z) first, and (x, x - y, z) is an operation of the group. It
+    # takes (t, 2t, z) to (t, -t, z), so the placed x is the x of the file, with its uncertainty.
+    atoms = 'Ca1 Ca . Biso 0 0 0.1 1 0.4\nO2 O . Biso 0.100(2) 0.200(4) 0.35 1 0.4\n'
+    project = edi.Project.load(_edi_project(tmp_path / 'project', P3M1, atoms))
+    site = project.structures[0].atom_sites[1]
+    _assert_same_place(site, (0.1, 0.2, 0.35), P3M1.group)
+    assert _off(_point(site), np.array([0.1, -0.1, 0.35])) < 1e-9
+    assert site.fract_x.free and not site.fract_y.free
+    assert site.fract_x.uncertainty == pytest.approx(0.002, rel=1e-9)
+
+
+@pytest.mark.parametrize(
+    ('crystal', 'variable', 'first', 'second', 'step'),
+    [
+        # 6h of P63/m is (x, y, 1/4) first; the file gives the second atom at z = 3/4.
+        pytest.param(P63M, 'dAy', (0.1, 0.3, 0.25), (0.35, 0.02, 0.75), (0, 1, 0), id='plane'),
+        # 3d of P3m1 is (x, -x, z) first; the file gives the second atom as (x, 2x, z).
+        pytest.param(P3M1, 'dAx', (0.1, -0.1, 0.2), (0.15, 0.3, 0.6), (1, 2, 0), id='line'),
+    ],
+)
+def test_hexagonal_tie_moves_the_atom_along_its_own_position(
+    crystal, variable, first, second, step, tmp_path
+):
+    bundle = _gsas_ii_bundle(first, second, crystal)
+    for atom in bundle['phases'][0]['atoms']:
+        del atom[7:]
+    bundle['relations'] = _gsas_ii_tie((variable, 'Fe1'), (variable, 'O2'))
+    project = edi.Project.load(_gsas_ii_file(tmp_path, bundle))
+    held, tied = project.structures[0].atom_sites
+    _assert_same_place(tied, second, crystal.group)
+    leader = getattr(held, f'fract_{variable[-1]}')
+    leader.value += 0.01
+    project.analysis.calculate()
+    _assert_same_place(tied, np.array(second) + 0.01 * np.array(step), crystal.group)
+
+
+def test_gsas_ii_tensor_tie_follows_the_turned_component(tmp_path):
+    bundle = _gsas_ii_bundle(FIRST_FORM, TURNED_FORM, P4MMM)
+    # In the file U13 of the first atom and U23 of the second are one value.
+    bundle['relations'] = _gsas_ii_tie(('AU13', 'Fe1'), ('AU23', 'O2'))
+    structure = edi.Project.load(_gsas_ii_file(tmp_path, bundle)).structures[0]
+    operation = _operation_to(structure.atom_sites[1], TURNED_FORM, P4MMM.group)
+    assert _tensor(structure, 'Fe1') == pytest.approx(TENSOR, abs=1e-9)
+    assert _tensor(structure, 'O2') == pytest.approx(
+        _turned_tensor(operation, P4MMM.tensor), abs=1e-9
+    )
+
+
+def _mirror_keeps_b(operation):
+    # Time reversal by the sign of x: the mirror plane normal to b leaves a moment along b, and the
+    # screw axes, the inversion and the other planes make a group with it.
+    return int(_rotation(operation)[0, 0])
+
+
+def _centring_reverses(operation):
+    # The group of the twofold axis along b with a C centring that reverses the moments.
+    return -1 if operation.tran[0] else 1
+
+
+@pytest.mark.parametrize('tied', [False, True])
+@pytest.mark.parametrize(
+    ('crystal', 'reversal', 'first', 'second'),
+    [
+        pytest.param(PNMA, _mirror_keeps_b, OTHER, IMAGE, id='rotated'),
+        # 2a of C2 is (0, y, 0) first; the C centring takes (1/2, y, 0) there.
+        pytest.param(
+            Crystal('C 1 2 1', 'C2 5 2', CELL, 90, TENSOR),
+            _centring_reverses,
+            (0, 0.1, 0),
+            (0.5, 0.35, 0),
+            id='anti-centring',
+        ),
+    ],
+)
+def test_gsas_ii_moment_turns_with_its_atom(crystal, reversal, first, second, tied, tmp_path):
+    bundle = _gsas_ii_bundle(first, second, crystal)
+    phase = bundle['phases'][0]
+    phase['atoms'][1][:2] = ['Fe2', 'Fe']
+    for atom in phase['atoms']:
+        del atom[7:]
+    phase['magnetic'] = {
+        'group': crystal.group,
+        'operations': [
+            f'{operation.triplet()},{reversal(operation):+d}'
+            for operation in gemmi.SpaceGroup(crystal.group).operations()
+        ],
+        'moments': [[atom, 'Fe', 0, 1.5, 0, [False, True, False]] for atom in ('Fe1', 'Fe2')],
     }
-    with pytest.raises(edi.IoError, match=r"Fe1.*moment's axes"):
-        edi.Project.load(_gsas_ii_file(tmp_path, bundle))
+    if tied:
+        # A negative phase marks the moments of the first one.
+        bundle['relations'] = _gsas_ii_tie(('AMy', 'Fe1'), ('AMy', 'Fe2'), phase=-1)
+    structure = edi.Project.load(_gsas_ii_file(tmp_path, bundle)).structures[0]
+    operation = _operation_to(structure.atom_sites[1], second, crystal.group)
+    # A moment is an axial vector that time reversal changes: M' = theta det(R) R M.
+    rotation = _rotation(operation)
+    turned = reversal(operation) * np.linalg.det(rotation) * rotation @ (0, 1.5, 0)
+    assert turned[1] == pytest.approx(-1.5), 'The operation must reverse the moment.'
+    for atom, expected in (('Fe1', (0, 1.5, 0)), ('Fe2', turned)):
+        moment = structure.atom_site_moment[atom]
+        held = [getattr(moment, f'crystalaxis_{axis}').value for axis in 'xyz']
+        assert held == pytest.approx(list(expected), abs=1e-9)
 
 
-def test_gsas_ii_names_a_displacement_tie_on_a_turned_image(tmp_path):
-    bundle = _gsas_ii_bundle(OTHER, IMAGE)
-    bundle['relations'] = _gsas_ii_tie('AU11')
-    with pytest.raises(edi.IoError, match=r'AU11 of O2.*another image'):
-        edi.Project.load(_gsas_ii_file(tmp_path, bundle))
+def test_project_file_without_a_letter_says_that_it_moved_an_atom(tmp_path, capfd):
+    edi.Project.load(_edi(tmp_path, OTHER, IMAGE, tied=False))
+    notes = capfd.readouterr().err
+    assert 'Atom O2 of structure image has no Wyckoff letter' in notes
+    assert 'Atom Ca1' not in notes, 'An atom on the first form of its position stays as written.'
