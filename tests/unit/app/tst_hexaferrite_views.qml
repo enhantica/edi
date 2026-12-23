@@ -505,8 +505,9 @@ TestCase {
         report.setIncluded(data.contents, true);
         Ui.click(test, Probe, app, "appBar.tab.report");
         Ui.expandGroup(test, Probe, app, "group.reportContents");
-        const preview = Ui.control(Probe, app, "report.preview");
-        verify(preview, "The category anchor is read in the actual preview");
+        let preview;
+        tryVerify(() => (preview = Ui.control(Probe, app, "report.preview")) !== null, 15000,
+                  "The category anchor is read in the actual preview");
         const heading = bankHeading(preview, bank);
         let slot;
         tryVerify(() => {
@@ -544,8 +545,9 @@ TestCase {
         const project = Session.project;
         const report = project.report;
         Ui.click(test, Probe, app, "appBar.tab.report");
-        const preview = Ui.control(Probe, app, "report.preview");
-        verify(preview, "The Report preview is available before disabling a phase link");
+        let preview;
+        tryVerify(() => (preview = Ui.control(Probe, app, "report.preview")) !== null, 15000,
+                  "The Report preview is available before disabling a phase link");
         const heading = bankHeading(preview, phase);
         preview.contentY = heading.mapToItem(preview.contentItem, 0, 0).y;
         tryVerify(() => report.complete && preview.contentY > 1 && Ui.rendered(heading) &&
