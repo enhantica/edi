@@ -35,7 +35,7 @@ TestCase {
 
 
 # The project has one experiment, bank, with one wavelength line. Writing that line again gives
-# one item twice, and another name after data_ renames the block. The words are a pin of today's text.
+# one item twice, another name after data_ renames the block. The words are a pin of today's text.
 @pytest.mark.parametrize(
     ('pattern', 'replacement', 'refusal'),
     [
