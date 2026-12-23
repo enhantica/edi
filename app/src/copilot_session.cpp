@@ -1381,6 +1381,35 @@ void CopilotSession::commandsUpdate(const QString& session, const QJsonObject& u
     checkSkills();
 }
 
+void CopilotSession::messageChunk(Thread& thread, const QString& session, const QString& messageId,
+                                  const QJsonObject& content) {
+    const auto generation = process_.generation();
+    if (content.value(QStringLiteral("type")).toString() != QStringLiteral("text")) return;
+    if (!messageId.isEmpty() && notice_messages_.contains(messageId)) return;
+    flushThought(thread);
+    if (process_.generation() != generation) return;
+    auto& current = threads_[session];
+    if (!current.messageId.isEmpty() && !messageId.isEmpty() && messageId != current.messageId) {
+        flushMessage(current);
+        if (process_.generation() != generation) return;
+    }
+    auto& open = threads_[session];
+    if (open.messageId.isEmpty())
+        open.messageId =
+            messageId.isEmpty() ? QStringLiteral("%1-m%2").arg(open.turn).arg(++open.items) : messageId;
+    const auto delta = content.value(QStringLiteral("text")).toString();
+    // The CLI's own notices ("Info: Disabled tools: ..." from the closed tool list) open a message of their own;
+    // they are the runtime's, not the model's, so they go to the log.
+    if (open.messageText.isEmpty() && delta.startsWith(QStringLiteral("Info: "))) {
+        qInfo().noquote() << "copilot:" << delta.left(300);
+        if (!messageId.isEmpty()) notice_messages_.insert(messageId);
+        open.messageId.clear();
+        return;
+    }
+    open.messageText += delta;
+    emit textDelta(session, open.turn, open.messageId, delta);
+}
+
 void CopilotSession::sessionUpdate(const QJsonObject& params) {
     const auto session = params.value(QStringLiteral("sessionId")).toString();
     const auto update = params.value(QStringLiteral("update")).toObject();
@@ -1421,30 +1450,7 @@ void CopilotSession::sessionUpdate(const QJsonObject& params) {
     const auto content = update.value(QStringLiteral("content")).toObject();
 
     if (kind == QStringLiteral("agent_message_chunk")) {
-        if (content.value(QStringLiteral("type")).toString() != QStringLiteral("text")) return;
-        if (!messageId.isEmpty() && notice_messages_.contains(messageId)) return;
-        flushThought(thread);
-        if (process_.generation() != generation) return;
-        auto& current = threads_[session];
-        if (!current.messageId.isEmpty() && !messageId.isEmpty() && messageId != current.messageId) {
-            flushMessage(current);
-            if (process_.generation() != generation) return;
-        }
-        auto& open = threads_[session];
-        if (open.messageId.isEmpty())
-            open.messageId =
-                messageId.isEmpty() ? QStringLiteral("%1-m%2").arg(open.turn).arg(++open.items) : messageId;
-        const auto delta = content.value(QStringLiteral("text")).toString();
-        // The CLI's own notices ("Info: Disabled tools: ..." from the closed tool list) open a message of their own;
-        // they are the runtime's, not the model's, so they go to the log.
-        if (open.messageText.isEmpty() && delta.startsWith(QStringLiteral("Info: "))) {
-            qInfo().noquote() << "copilot:" << delta.left(300);
-            if (!messageId.isEmpty()) notice_messages_.insert(messageId);
-            open.messageId.clear();
-            return;
-        }
-        open.messageText += delta;
-        emit textDelta(session, open.turn, open.messageId, delta);
+        messageChunk(thread, session, messageId, content);
         return;
     }
     if (kind == QStringLiteral("agent_thought_chunk")) {
