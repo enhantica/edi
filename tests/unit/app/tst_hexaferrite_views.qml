@@ -62,14 +62,14 @@ TestCase {
         verify(Render.texts(top).some(item => Ui.rendered(item) && /Project summary$/.test(item.text)),
                "The summary heading is already visible in the first frame");
         const tablesReady = record => record.categories && record.categories.some(category =>
-            (category.table?.row_count ?? category.table?.rows?.length ?? 0) > 0);
+            category.rows.length > 0 || (category.table?.row_count ?? category.table?.rows?.length ?? 0) > 0);
         verify(!(top.model.experiments ?? []).some(tablesReady),
                "The first populated header arrives before the experiment tables, even if their headings already exist");
         console.info("HEXAFERRITE_REPORT_FIRST_FRAME_MS " + (Date.now() - opening));
         const patternName = /^report\.pattern\.\d+$/;
         const patterns = () => Render.descendants(top).filter(item => patternName.test(item.objectName));
         compare(patterns().length, 0, "Opening at the title leaves offscreen pattern charts unbuilt");
-        let heading, firstTable;
+        let heading, rangeSlot;
         tryVerify(() => {
             heading = Render.texts(top).find(item => /\bhigh_angle\b/.test(item.text)
                 && /^\d+\.\d+\./.test(item.text));
@@ -77,14 +77,17 @@ TestCase {
         }, 15000, "The first bank has a Report heading the user can navigate to");
         top.contentY = heading.mapToItem(top.contentItem, 0, 0).y;
         tryVerify(() => {
-            firstTable = Render.descendants(heading.parent).find(item =>
-                item.rowCount > 1 && item.columnCount > 2 && item.visible);
-            return !!firstTable;
-        }, 15000, "Scrolling to the first bank prepares a populated report table");
-        top.contentY = firstTable.mapToItem(top.contentItem, 0, 0).y;
-        tryVerify(() => Ui.rendered(firstTable) && Render.texts(firstTable).some(item =>
-            Ui.rendered(item) && /\d/.test(item.text)), 5000,
-                  "The user can read actual rendered numbers in the first bank's table");
+            rangeSlot = Render.descendants(heading.parent).find(item =>
+                /^report\.experiments\./.test(item.objectName) && item.modelData?.id === "data_range");
+            return !!rangeSlot;
+        }, 15000, "The first bank publishes its actual Data range table slot");
+        // Scrolling into the bank's heading need not build the tables further below its figure.
+        top.contentY = rangeSlot.mapToItem(top.contentItem, 0, 0).y;
+        tryVerify(() => {
+            const names = Render.texts(rangeSlot).filter(item => Ui.rendered(item))
+                .map(item => item.text.replace(/[\s,]/g, ""));
+            return names.includes("Points") && names.includes("9952");
+        }, 5000, "Scrolling to the first bank's Data range shows its authored Points row");
         const records = top.model.experiments ?? [];
         verify(["low_angle", "ninety_degree", "sxrd"].some(name => !records.some(record =>
             record.id === name && tablesReady(record))),
@@ -110,6 +113,7 @@ TestCase {
         report.writesHtml = true;
         report.writesPdf = false;
         report.writesCif = false;
+        Ui.expandGroup(test, Probe, app, "group.reportExport");
         tryVerify(() => !!Ui.find(Ui.page(app), "report.save", true), 5000,
                   "The actual Report page exposes Save report for the private project");
         Ui.click(test, Probe, app, "report.save");

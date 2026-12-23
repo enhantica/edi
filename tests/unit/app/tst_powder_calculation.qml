@@ -66,38 +66,91 @@ TestCase {
         return copy;
     }
 
-    function test_plain_fit_reports_a_nonphysical_total_width() {
-        openProject("tests/fixtures/loop_parameter_ids/line-segment");
+    function widthWitness(u) {
+        const folder = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"));
+        const structure = "structures/phase.edi";
+        const cell = SettingsProof.text(folder, structure);
+        verify(SettingsProof.write(folder, structure, cell.replace(
+            /(_cell\.length_[abc] )4\.1/g, (_, tag) => tag + "2")),
+               "The disposable cubic structure has two-angstrom edges");
+        const filename = "experiments/bank.edi";
+        const original = SettingsProof.text(folder, filename);
+        const start = original.indexOf("\nloop_\n_preferred_orientation.structure_id");
+        verify(start > 0 && original.includes("_peak.broad_gauss_u 0") && original.includes("phase 0.7"),
+               "The authored bank has an independent scale and width");
+        const experiment = original.slice(0, start)
+            .replace("_peak.broad_gauss_u 0", "_peak.broad_gauss_u " + u)
+            .replace("phase 0.7", "phase 0.7()") +
+            "\n_background.type polynomial\n_background.origin 45\nloop_\n_background.id\n_background.order\n_background.coef\nc0 0 0\n" +
+            "\nloop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n" +
+            "40 1 1\n44 9 1\n45 100 1\n45.3 130 1\n45.6 90 1\n46 5 1\n48 1 1\n52 1 1\n56 1 1\n";
+        verify(SettingsProof.write(folder, filename, experiment), "The observed range includes the first shell and its tail");
+        verify(Session.openProject(folder), "The normal reader opens the width witness: " + Session.lastError);
         const project = Session.project;
-        const row = Probe.rows(project.parameters).find(entry => entry.parameter
-            && entry.parameter.uid === "instrument_profile.broad_gauss_u");
-        verify(row, "The measured fixture has a constant-wavelength Gaussian U parameter");
+        tryCompare(project, "calculating", false, 10000, "The width witness settles before Fit");
         const experimentPage = page("experiment");
         const group = Ui.find(experimentPage, "group.peak_profile", true);
         verify(group, "The real Experiment page exposes its peak profile group");
         group.collapsed = false;
-        let value;
-        tryVerify(() => {
-            value = Ui.control(Probe, app, "instrument_profile.broad_gauss_u");
-            return value && value.visible;
-        }, 5000, "The real instrument profile renders the U field");
-        const isRed = () => value.color.r > 1.4 * Math.max(value.color.g, value.color.b);
-        // The hand-authored bank has W=0.15, V=0 and measured 2θ from 40° to 72°.
-        // Its Gaussian width squared is U tan²(θ) + W.
-        row.parameter.value = -0.01;
-        tryCompare(project, "calculating", false, 5000, "A negative term with positive total width settles");
-        verify(!isRed(), "A negative U remains ordinary when the full Gaussian width squared is positive");
-        row.parameter.value = -0.6;
-        tryCompare(row.parameter, "value", -0.6, 2000, "The input reaches the authored negative width near the upper range");
-        tryVerify(isRed, 5000, "The offending U shows red when the total width squared is negative at a measured angle");
+        const field = name => {
+            const id = "instrument_profile.broad_gauss_" + name;
+            let control;
+            tryVerify(() => (control = Ui.control(Probe, app, id)) && Ui.rendered(control),
+                      5000, "The instrument profile renders " + name);
+            return control;
+        };
+        return {project, u: field("u"), w: field("w")};
+    }
+
+    function waitForWidthFit(project) {
         Session.loadWarnings.dismissAll();
-        tryCompare(project, "calculating", false, 5000, "The new totals settle before the ordinary Fit starts");
         project.fit.start();
         tryVerify(() => !project.fit.running && project.fit.outcome !== "", 15000,
-                  "The ordinary Fit reaches its terminal outcome");
+                  "The ordinary Fit reaches a terminal result or refusal");
+    }
+
+    function checkGaussianFinding(witness) {
+        tryVerify(() => witness.u.item.domainWarning.includes("Gaussian") &&
+                  String(witness.u.color) === String(Style.Colors.red), 5000,
+                  "The fit's Gaussian finding paints the responsible U red");
+        verify(!witness.w.item.domainWarning.includes("Gaussian") && String(witness.w.color) !== String(Style.Colors.red),
+               "The same fit leaves the contributing positive W unmarked");
         const notes = Probe.rows(Session.loadWarnings).filter(entry =>
-            /gaussian/i.test(entry.message) && /width|fwhm/i.test(entry.message) && /bank/i.test(entry.message));
-        compare(notes.length, 1, "The ordinary Fit reports the offending bank and Gaussian width once in Messages");
+            /After the fit,.*Gaussian.*fitted range/i.test(entry.message) &&
+            /bank/i.test(entry.message) && /phase/i.test(entry.message));
+        compare(notes.length, 1, "The fit explains the failed Gaussian width once with its bank and phase");
+    }
+
+    function test_plain_fit_reports_a_nonphysical_total_width() {
+        // d=2 at wavelength 1.54 gives 2θ≈45.3°; the next shell is above 56°.
+        // For U=-0.6, W=0.15, the first shell is calculable, but U tan²(28°)+W is negative.
+        const badTail = widthWitness(-0.6);
+        verify(!badTail.u.item.domainWarning.includes("Gaussian"),
+               "Opening the bank has not yet judged any finished fit");
+        waitForWidthFit(badTail.project);
+        verify(["success", "maxIterations", "noStep"].includes(badTail.project.fit.outcome),
+               "The first shell yields a finished fit even though the measured range has an invalid tail");
+        compare(badTail.u.item.value, -0.6, "The width check reads the finished fit's fixed U");
+        checkGaussianFinding(badTail);
+        Session.closeProject();
+
+        const goodTail = widthWitness(-0.01);
+        waitForWidthFit(goodTail.project);
+        verify(["success", "maxIterations", "noStep"].includes(goodTail.project.fit.outcome),
+               "The positive-width control finishes a fit");
+        verify(!goodTail.u.item.domainWarning.includes("Gaussian") && String(goodTail.u.color) !== String(Style.Colors.red),
+               "A negative U remains ordinary when the full Gaussian width squared is positive");
+    }
+
+    function test_fit_refused_for_width_marks_its_cause() {
+        // For U=-1 and W=0.15 the first shell itself has negative Gaussian width squared.
+        const witness = widthWitness(-1);
+        verify(!witness.u.item.domainWarning.includes("Gaussian"),
+               "The bank has no fit diagnosis before the user attempts Fit");
+        waitForWidthFit(witness.project);
+        compare(witness.project.fit.outcome, "failed", "The calculation refuses the fit with the impossible reflection width");
+        compare(witness.u.item.value, -1, "Refusal leaves the value that caused it in place");
+        checkGaussianFinding(witness);
     }
 
     function seedPawleyRows(copy) {

@@ -16,6 +16,7 @@
 #include "edi/fit_sequence.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
+#include "json.hpp"
 
 namespace {
 namespace fs = std::filesystem;
@@ -351,4 +352,56 @@ phase 1
             marked == (scenario != "pure"),
             "ADR-0152 judges the stage at the same Gaussian and exact-zero boundary as plain Fit");
     }
+}
+
+TEST_CASE("Shipped example models give no parameter a false finished-fit mark") {
+    const auto root = fs::path(__FILE__).parent_path() / "../../..";
+    std::ifstream input(root / "app/examples/metadata.json");
+    REQUIRE_MESSAGE(input.is_open(), "The witness reads the complete shipped Examples catalogue");
+    const auto catalogue = edi::json::parse({std::istreambuf_iterator<char>(input), {}});
+    const auto& examples = catalogue.at("examples").object("examples");
+    REQUIRE_MESSAGE(!examples.empty(),
+                    "The shipped catalogue provides real models for the fit check");
+    bool checked_special_reflections = false;
+    for (const auto& [id, metadata] : examples) {
+        CAPTURE(id);
+        const auto& sources = metadata.at("sources").array("example sources");
+        const auto record = std::find_if(sources.begin(), sources.end(), [](const auto& source) {
+            return fs::path(source.string("example source")).filename() == "project.edi";
+        });
+        REQUIRE_MESSAGE(record != sources.end(),
+                        "Each shipped example identifies its actual project");
+        auto model =
+            edi::load_project((root / record->string("project source")).parent_path().string());
+        if (id == "pd-neut-tof_ho2bacuo5-wish") {
+            checked_special_reflections = std::ranges::any_of(
+                model.experiments,
+                [](const auto& experiment) { return !experiment->special_reflections.empty(); });
+            REQUIRE_MESSAGE(checked_special_reflections,
+                            "The WISH example exercises special reflections");
+        }
+        // These are the examples' shipped starting models. Check the same path-bearing judgments
+        // the app turns into red parameter cells, without starting edits or refinement on the
+        // corpus.
+        const auto values = edi::fit_value_failures(model);
+        CHECK_MESSAGE(values.empty(), "A shipped example must not mark a value: " << id);
+        for (const std::string& width : edi::fit_width_check(model)) {
+            INFO(width);
+            const auto paths = width.find(':');
+            const auto bank = width.find(" bank:");
+            const bool names_value =
+                (width.starts_with("width_gauss:") || width.starts_with("width_lorentz:")) &&
+                paths != std::string::npos && bank != std::string::npos &&
+                width.substr(paths + 1, bank - paths - 1).find_first_not_of(' ') !=
+                    std::string::npos;
+            CHECK_FALSE_MESSAGE(names_value,
+                                "A shipped profile must not give a parameter a false width mark");
+            if (id == "pd-neut-tof_ho2bacuo5-wish")
+                CHECK_FALSE_MESSAGE(
+                    width.starts_with("check_unavailable:width:"),
+                    "The fit check can evaluate widths on the WISH special-reflection example");
+        }
+    }
+    REQUIRE_MESSAGE(checked_special_reflections,
+                    "The full inventory includes the reported special-reflection regression");
 }

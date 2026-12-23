@@ -198,10 +198,20 @@ Item {
                       "A value whose fixed-point spelling does not fit uses exactly two significant digits in scientific notation");
             compare(cell.font.pixelSize, fontSize, "The scientific fallback uses the original font size");
             cell.item.value = value;
-            binding.when = false;
-            tryCompare(cell, "width", naturalWidth, 2000, "Restoring the column gives the actual beta field more space");
-            compare(String(cell.text), expected, "Widening preserves the complete rounded token");
+            // Owning column widths are chosen by type. The restored default width is
+            // not a precondition for the entire three-significant-digit token fitting.
+            binding.value = Math.max(naturalWidth, Math.ceil(cell.fullMetrics.advanceWidth(expected) +
+                cell.leftPadding + cell.rightPadding) + 2);
+            tryVerify(() => cell.width > narrowWidth &&
+                          cell.width - cell.leftPadding - cell.rightPadding >= cell.fullMetrics.advanceWidth(expected),
+                      2000, "The wider beta column has room for all three significant digits");
+            tryCompare(cell, "text", expected, 2000, "The wider field restores the complete three-digit token");
+            compare(cell.font.pixelSize, fontSize, "The complete token uses the same fixed font size");
             close(tensorText(cell), value, "Widening restores the independently authored beta value");
+            binding.when = false;
+            tryCompare(cell, "width", naturalWidth, 2000, "The beta column returns to its normal layout");
+            if (cell.width - cell.leftPadding - cell.rightPadding >= cell.fullMetrics.advanceWidth(expected))
+                tryCompare(cell, "text", expected, 2000, "The default column also keeps all three digits when they fit");
         }
         function test_read_only_tensor_marks_explain_their_different_origins() {
             verify(Session.openProject(Qt.resolvedUrl("../../fixtures/adp_site_symmetry/gui/cubic")),

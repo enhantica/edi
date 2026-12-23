@@ -319,12 +319,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352564
-# inventory_cpp = 262
+# inventory_python = 352565
+# inventory_cpp = 263
 # inventory_measured = 223701
-# inventory_unmeasured = 129125
+# inventory_unmeasured = 129127
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40536
+# inventory_pr_python = 40537
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -2140,6 +2140,7 @@ UNMEASURED:failed-in-this-run	tests/integration/cpp/test_edit_factory_contract.c
 0.036	tests/integration/cpp/test_fit_sequence_stepper.cpp::Cancelling a stepped fit sequence restores the project the way the single call does
 0.747	tests/integration/cpp/test_fit_sequence_stepper.cpp::Finishing a stepped fit sequence gives the single call's report and project
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_stepper.cpp::Plain and staged fits distinguish pure Gaussian from a fitted zero Lorentzian width
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_stepper.cpp::Shipped example models give no parameter a false finished-fit mark
 0.337	tests/integration/cpp/test_fit_sequence_stepper.cpp::Stepping through a held retry reports what the single call reports
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cpp::GSAS detector metadata retain bank temperatures and ignore the monitor
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cpp::GSAS new detector banks discard imported FullProf resolution and corrections
@@ -245603,6 +245604,7 @@ UNMEASURED:baseline-native-replay-pending	tests/system/app/test_replaced_data_dr
 UNMEASURED:awaiting-ci	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_app_bar_save_applies_text_and_refuses_a_bad_edit]
 4.220	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_assistant_account_connect_is_rightmost]
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_atom_type_dialog_searches_isotopes]
+UNMEASURED:awaiting-ci	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_fit_refused_for_width_marks_its_cause]
 2.640	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_group_edits_and_undo]
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_keyboard_selects_isotope_of_another_element]
 UNMEASURED:awaiting-ci	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_measured_cwl_points_keep_the_authored_digits]

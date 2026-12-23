@@ -61,6 +61,10 @@ CASES = (
         'PowderCalculation::test_plain_fit_reports_a_nonphysical_total_width',
     ),
     (
+        'tst_powder_calculation.qml',
+        'PowderCalculation::test_fit_refused_for_width_marks_its_cause',
+    ),
+    (
         'tst_project_edit_commit.qml',
         'ProjectEditCommit::test_app_bar_save_applies_text_and_refuses_a_bad_edit',
     ),

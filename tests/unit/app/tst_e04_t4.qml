@@ -339,9 +339,15 @@ TestCase {
                     compare(cells[1].text, position, "The coordinate keeps the file's digits including trailing zeros");
                     for (const [offset, expected] of shown.entries())
                         compare(numericToken(cells[offset + 2].text), expected, "The measured value uses six significant digits");
-                    for (const cell of cells.slice(1, 4))
-                        verify(Ui.rendered(cell) && !cell.truncated && cell.paintedWidth <= cell.width - cell.leftPadding - cell.rightPadding + 1,
-                               "Each complete token fits its own visible column without overlap");
+                    for (const cell of cells.slice(1, 4)) {
+                        Ui.scrollIntoView(cell);
+                        tryVerify(() => Ui.rendered(cell), 2000, "The measured token is visible in the sidebar: " + cell.text);
+                        const room = cell.width - cell.leftPadding - cell.rightPadding;
+                        verify(Number.isFinite(cell.contentWidth) && cell.contentWidth <= room + 1 &&
+                               cell.truncated !== true,
+                               "The complete measured token fits its column: " + cell.text +
+                               " needs " + cell.contentWidth + " px in " + room + " px");
+                    }
                     for (const [left, right] of [[cells[1], cells[2]], [cells[2], cells[3]]]) {
                         const edge = left.mapToItem(table, left.width, 0).x;
                         verify(edge <= right.mapToItem(table, 0, 0).x + 1,
