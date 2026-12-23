@@ -1062,16 +1062,8 @@ void write_irf_cw(std::ostringstream& out, const ExperimentBase& experiment, boo
     }
 }
 
-// A time-of-flight file, Res=5 or 6.
-void write_irf_tof(std::ostringstream& out, const ExperimentBase& experiment, bool standalone) {
-    const PeakBase& peak = experiment.peak;
+void refuse_irf_tof_losses(const ExperimentBase& experiment, const std::string& type, bool standalone, bool crossover) {
     const InstrumentBase& instrument = experiment.instrument;
-    const bool table = peak.resolution_kind == "table";
-    if (experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY) {
-        throw IoError("a FullProf TOF .irf requires a neutron instrument");
-    }
-    const bool crossover = instrument.calib_d_to_tof_law == "crossover";
-    const std::string type = effective_peak_type(experiment);
     // NPROF 9 and 10 are FullProf's back-to-back exponentials convolved with a pseudo-Voigt: edi's
     // Jorgensen-Von Dreele. A Gaussian Jorgensen profile would read back as that family, a symmetric pseudo-Voigt
     // is not one.
@@ -1086,9 +1078,9 @@ void write_irf_tof(std::ostringstream& out, const ExperimentBase& experiment, bo
     if (standalone && crossover && held(instrument.calib_d_to_tof_thermal_offset) != 0.) {
         throw IoError("a standalone FullProf Res=6 .irf cannot represent _instrument.calib_d_to_tof_thermal_offset");
     }
-    out << "  Instrumental resolution parameters for TOF written by EasyDiffraction\n";
-    out << "! To be used with NPROF=" << (crossover ? 10 : 9) << " in FullProf (Res=" << (crossover ? 6 : 5) << ")\n";
-    out << "NPROF   " << (crossover ? 10 : 9) << "\n";
+}
+
+void write_irf_d2tof(std::ostringstream& out, const InstrumentBase& instrument, bool crossover) {
     if (crossover) {
         out << "!       Dtt1     Dtt2\nD2TOF" << row({held(instrument.calib_d_to_tof_linear), 0.}) << "\n";
         out << "!      Dtt1t     Dtt2t    x-cross    Width\nD2TOT"
@@ -1101,41 +1093,67 @@ void write_irf_tof(std::ostringstream& out, const ExperimentBase& experiment, bo
                     held(instrument.calib_d_to_tof_reciprocal), 0.})
             << "\n";
     }
+}
+
+void write_irf_tof_table(std::ostringstream& out, const ExperimentBase& experiment, const std::string& type) {
+    out << "!       d-spacing       Sigma^2         Gamma            Alpha           Beta            Shift\n";
+    // The count after the keyword, where FullProf's template and CrysFML's reader take it.
+    out << "LIST_SIG_GAM_ALF_BET_SHIFT " << experiment.peak_table.size() << "\n";
+    for (const auto& knot : experiment.peak_table) {
+        // NPROF 9 uses the Lorentzian column. The Gaussian Jorgensen profile does not.
+        const double gamma = type == "tof_jorgensen" ? 0. : knot->broad_lorentz_fwhm.get();
+        out << row({knot->d_spacing.get(), knot->broad_gauss_variance.get(), gamma,
+                    knot->rise_alpha.get(), knot->decay_beta.get(), knot->centre_shift.get()})
+            << "\n";
+    }
+}
+
+// SIGMA, GAMMA, ALFBE and, for the crossover, ALFBT.
+void write_irf_tof_law(std::ostringstream& out, const PeakBase& peak, bool crossover) {
+    out << "!      Sigma-2     Sigma-1     Sigma-0\nSIGMA"
+        << row({held(peak.broad_gauss_sigma_2), held(peak.broad_gauss_sigma_1), held(peak.broad_gauss_sigma_0)})
+        << "\n";
+    out << "!      Gamma-2     Gamma-1     Gamma-0\nGAMMA"
+        << row({held(peak.broad_lorentz_gamma_2), held(peak.broad_lorentz_gamma_1),
+                held(peak.broad_lorentz_gamma_0)})
+        << "\n";
+    if (crossover) {
+        out << "!      alph0     beta0     alph1     beta1\nALFBE"
+            << row({held(peak.rise_time_epithermal_0), held(peak.decay_time_epithermal_0), held(peak.rise_time_epithermal_1),
+                    held(peak.decay_time_epithermal_1)})
+            << "\n";
+        out << "!      alph0t    beta0t    alph1t    beta1t\nALFBT"
+            << row({held(peak.rise_time_thermal_0), held(peak.decay_time_thermal_0), held(peak.rise_time_thermal_1),
+                    held(peak.decay_time_thermal_1)})
+            << "\n";
+    } else {
+        out << "!      alph0     beta0     alph1     beta1\nALFBE"
+            << row({held(peak.rise_alpha_0), held(peak.decay_beta_0), held(peak.rise_alpha_1),
+                    held(peak.decay_beta_1)})
+            << "\n";
+    }
+}
+
+// A time-of-flight file, Res=5 or 6.
+void write_irf_tof(std::ostringstream& out, const ExperimentBase& experiment, bool standalone) {
+    const PeakBase& peak = experiment.peak;
+    const InstrumentBase& instrument = experiment.instrument;
+    const bool table = peak.resolution_kind == "table";
+    if (experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY) {
+        throw IoError("a FullProf TOF .irf requires a neutron instrument");
+    }
+    const bool crossover = instrument.calib_d_to_tof_law == "crossover";
+    const std::string type = effective_peak_type(experiment);
+    refuse_irf_tof_losses(experiment, type, standalone, crossover);
+    out << "  Instrumental resolution parameters for TOF written by EasyDiffraction\n";
+    out << "! To be used with NPROF=" << (crossover ? 10 : 9) << " in FullProf (Res=" << (crossover ? 6 : 5) << ")\n";
+    out << "NPROF   " << (crossover ? 10 : 9) << "\n";
+    write_irf_d2tof(out, instrument, crossover);
     out << "!      TOF-2Theta of the bank\nTWOTH" << row({held(instrument.setup_twotheta_bank)}) << "\n";
     if (table) {
-        out << "!       d-spacing       Sigma^2         Gamma            Alpha           Beta            Shift\n";
-        // The count after the keyword, where FullProf's template and CrysFML's reader take it.
-        out << "LIST_SIG_GAM_ALF_BET_SHIFT " << experiment.peak_table.size() << "\n";
-        for (const auto& knot : experiment.peak_table) {
-            // NPROF 9 uses the Lorentzian column. The Gaussian Jorgensen profile does not.
-            const double gamma = type == "tof_jorgensen" ? 0. : knot->broad_lorentz_fwhm.get();
-            out << row({knot->d_spacing.get(), knot->broad_gauss_variance.get(), gamma,
-                        knot->rise_alpha.get(), knot->decay_beta.get(), knot->centre_shift.get()})
-                << "\n";
-        }
+        write_irf_tof_table(out, experiment, type);
     } else {
-        out << "!      Sigma-2     Sigma-1     Sigma-0\nSIGMA"
-            << row({held(peak.broad_gauss_sigma_2), held(peak.broad_gauss_sigma_1), held(peak.broad_gauss_sigma_0)})
-            << "\n";
-        out << "!      Gamma-2     Gamma-1     Gamma-0\nGAMMA"
-            << row({held(peak.broad_lorentz_gamma_2), held(peak.broad_lorentz_gamma_1),
-                    held(peak.broad_lorentz_gamma_0)})
-            << "\n";
-        if (crossover) {
-            out << "!      alph0     beta0     alph1     beta1\nALFBE"
-                << row({held(peak.rise_time_epithermal_0), held(peak.decay_time_epithermal_0), held(peak.rise_time_epithermal_1),
-                        held(peak.decay_time_epithermal_1)})
-                << "\n";
-            out << "!      alph0t    beta0t    alph1t    beta1t\nALFBT"
-                << row({held(peak.rise_time_thermal_0), held(peak.decay_time_thermal_0), held(peak.rise_time_thermal_1),
-                        held(peak.decay_time_thermal_1)})
-                << "\n";
-        } else {
-            out << "!      alph0     beta0     alph1     beta1\nALFBE"
-                << row({held(peak.rise_alpha_0), held(peak.decay_beta_0), held(peak.rise_alpha_1),
-                        held(peak.decay_beta_1)})
-                << "\n";
-        }
+        write_irf_tof_law(out, peak, crossover);
     }
     out << "END\n";
 }
