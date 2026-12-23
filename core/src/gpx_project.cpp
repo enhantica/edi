@@ -873,6 +873,27 @@ struct Flag {
     std::vector<std::string> sharing;  // the GSAS-II names sharing it
 };
 
+// The flag of a [value, flag] pair.
+Flag pair_flag(json::Value& pair) {
+    auto* flag = &std::get<json::Array>(pair.data).at(1);
+    return {[flag] { return flag->boolean("refine flag"); }, [flag] { *flag = false; }, {}, {}};
+}
+
+// The flag of a value of the pattern `source` itself: its scale, a sample displacement or an instrument term.
+std::optional<Flag> pattern_flag(json::Value& source, const std::string& name) {
+    auto& sample = member(source, "sample");
+    if (name == "Scale") return pair_flag(member(sample, "scale"));
+    if (name == "DisplaceX") return pair_flag(member(sample, "displace_x"));
+    if (name == "DisplaceY") return pair_flag(member(sample, "displace_y"));
+    auto& instrument = member(source, "instrument");
+    const std::string key = name == "Lam1"          ? "Lam"
+                            : name == "I(L2)/I(L1)" ? "ratio"
+                            : name == "Polariz."    ? "polarization"
+                                                    : name;
+    if (instrument.get(key).is_null()) return std::nullopt;
+    return pair_flag(member(instrument, key));
+}
+
 // The refine flag of the value `term` names in the bundle's phases and histograms, or none when edi has no place
 // for that value.
 std::optional<Flag> flag_of(const Term& term, json::Array& phases, json::Array& histograms) {
@@ -880,24 +901,10 @@ std::optional<Flag> flag_of(const Term& term, json::Array& phases, json::Array& 
     const auto& phase = term.variable[1].second;
     const auto& histogram = term.variable[2].second;
     const auto& atom = term.variable[3].second;
-    const auto pair_flag = [](json::Value& pair) -> Flag {
-        auto* flag = &std::get<json::Array>(pair.data).at(1);
-        return {[flag] { return flag->boolean("refine flag"); }, [flag] { *flag = false; }, {}, {}};
-    };
     if (!histogram.is_null()) {
         auto& source = histograms.at(static_cast<std::size_t>(histogram.number("histogram")));
         if (phase.is_null()) {
-            auto& sample = member(source, "sample");
-            if (name == "Scale") return pair_flag(member(sample, "scale"));
-            if (name == "DisplaceX") return pair_flag(member(sample, "displace_x"));
-            if (name == "DisplaceY") return pair_flag(member(sample, "displace_y"));
-            auto& instrument = member(source, "instrument");
-            const std::string key = name == "Lam1"          ? "Lam"
-                                    : name == "I(L2)/I(L1)" ? "ratio"
-                                    : name == "Polariz."    ? "polarization"
-                                                            : name;
-            if (instrument.get(key).is_null()) return std::nullopt;
-            return pair_flag(member(instrument, key));
+            return pattern_flag(source, name);
         }
         const auto p = static_cast<std::size_t>(phase.number("phase"));
         auto& links = std::get<json::Array>(member(source, "links").data);
