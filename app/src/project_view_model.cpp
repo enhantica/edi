@@ -2936,6 +2936,74 @@ void restore_links(edi::Project& written, const std::vector<Embedded>& embedded,
         experiment.data_file_count = each.file_count;
     }
 }
+
+// An HDF5 series linked online or to a file outside the project: the file is copied into scans/<name>/ and
+// the series reads it there, the member kept. The copy must match the saved digest (or, for a local file, the
+// file it was copied from) before the link is dropped. A series already inside the project keeps its file.
+// The link goes into `embedded` and the copy into `series_copies`. None, or why the save cannot include it.
+std::optional<QString> copy_linked_series(edi::Project& written, std::size_t i, const QString& directory,
+                                          std::vector<Embedded>& embedded, QStringList& series_copies) {
+    edi::BraggPdExperiment& experiment = *written.experiments[i];
+    const std::string where = directory.toStdString();
+    const bool online = !experiment.collection_id.empty() || !experiment.data_url.empty();
+    const QString local = online ? QString()
+                                 : QString::fromStdString(edi::linked_data_file(where, experiment.data_path));
+    if (!online && (experiment.data_path.empty() || !outside_project(where, local))) return std::nullopt;
+    // A file an archive recorded is copied from its checked copy (ADR-0069), and must match that checksum.
+    const bool recorded = !online && !experiment.data_digest.empty();
+    QString file = online ? QString::fromStdString(written.linked_series_file) : local;
+    if (recorded) {
+        try {
+            file = QString::fromStdString(edi::checked_linked_file(local.toStdString(), experiment.data_digest));
+        } catch (const std::exception& refusal) {
+            return QString::fromUtf8(refusal.what());
+        }
+    }
+    if (file.isEmpty() || !QFileInfo(file).isFile()) {
+        return ProjectViewModel::tr("%1's data is not here (not downloaded, or not found): download or locate it before a save "
+                                    "includes it")
+            .arg(QString::fromStdString(experiment.name.value()));
+    }
+    // A series read in blocks holds only the blocks read so far: the save includes it once it is whole.
+    if (QFileInfo(file).fileName().startsWith(QStringLiteral(".blocks-"))) {
+        return ProjectViewModel::tr("Only part of %1's series is downloaded: download all of it (Download) before a save "
+                                    "includes it")
+            .arg(QString::fromStdString(experiment.name.value()));
+    }
+    const QDir root(directory);
+    const QString name = QString::fromStdString(experiment.name.value());
+    QString folder = QStringLiteral("scans/") + name;
+    for (int n = 2; root.exists(folder); ++n) folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
+    std::string leaf = QFileInfo(file).fileName().toStdString();
+    // The file keeps its own name, which names a DanMAX series' points (the template's and the fitted rows').
+    if (!edi::admitted_name(leaf, false, edi::NameRule::project)) leaf = experiment.name.value() + ".h5";
+    const QString target = root.filePath(folder + QLatin1Char('/') + QString::fromStdString(leaf));
+    if (!root.mkpath(folder) || !QFile::copy(file, target)) {
+        return ProjectViewModel::tr("%1 could not be copied into the saved project").arg(QString::fromStdString(leaf));
+    }
+    const std::string copied = hash_or_empty(target.toStdString());
+    const std::string expected = online || recorded
+                                     ? QString::fromStdString(experiment.data_digest).toLower().toStdString()
+                                     : hash_or_empty(file.toStdString());
+    if (copied.empty() || copied != expected) {
+        QFile::remove(target);
+        return ProjectViewModel::tr("The copy of %1 does not match the SHA-256 checksum %2 saved: it was not included")
+            .arg(QString::fromStdString(leaf), online || recorded ? ProjectViewModel::tr("the project")
+                                                                      : ProjectViewModel::tr("of its file"));
+    }
+    embedded.push_back({i, experiment.data_path, experiment.collection_id, experiment.data_digest,
+                        experiment.data_url, experiment.data_blocks_digest, experiment.data_blocks, experiment.data_member,
+                        experiment.data_bytes, experiment.data_file_count});
+    const std::string member = experiment.data_member;
+    edi::online::clear_data_link(experiment);
+    experiment.data_path = (folder + QLatin1Char('/') + QString::fromStdString(leaf)).toStdString();
+    experiment.data_member = member;
+    // The copy keeps the identity of the content it holds, which was just checked (P11), as a series copied
+    // in when it was loaded does.
+    experiment.data_digest = copied;
+    series_copies.push_back(target);
+    return std::nullopt;
+}
 }  // namespace
 
 QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& directory, QString* linked,
@@ -2956,68 +3024,12 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
             return tr("%1's data is not here (not downloaded, or not found): download or locate it before a save "
                       "includes it").arg(QString::fromStdString(experiment.name.value()));
         }
-        // An HDF5 series linked online or to a file outside the project: the file is copied into scans/<name>/ and
-        // the series reads it there, the member kept. The copy must match the saved digest (or, for a local file, the
-        // file it was copied from) before the link is dropped. A series already inside the project keeps its file.
+        // An HDF5 series linked online or to a file outside the project is copied into it.
         if (!experiment.data_member.empty()) {
-            const QString local = online ? QString()
-                                         : QString::fromStdString(edi::linked_data_file(where, experiment.data_path));
-            if (!online && (experiment.data_path.empty() || !outside_project(where, local))) continue;
-            // A file an archive recorded is copied from its checked copy (ADR-0069), and must match that checksum.
-            const bool recorded = !online && !experiment.data_digest.empty();
-            QString file = online ? QString::fromStdString(written.linked_series_file) : local;
-            if (recorded) {
-                try {
-                    file = QString::fromStdString(edi::checked_linked_file(local.toStdString(), experiment.data_digest));
-                } catch (const std::exception& refusal) {
-                    restore();
-                    return QString::fromUtf8(refusal.what());
-                }
+            if (const auto refusal = copy_linked_series(written, i, directory, embedded, series_copies)) {
+                restore();  // nothing included so far stays half done
+                return *refusal;
             }
-            if (file.isEmpty() || !QFileInfo(file).isFile()) {
-                restore();
-                return tr("%1's data is not here (not downloaded, or not found): download or locate it before a save "
-                          "includes it").arg(QString::fromStdString(experiment.name.value()));
-            }
-            // A series read in blocks holds only the blocks read so far: the save includes it once it is whole.
-            if (QFileInfo(file).fileName().startsWith(QStringLiteral(".blocks-"))) {
-                restore();
-                return tr("Only part of %1's series is downloaded: download all of it (Download) before a save "
-                          "includes it").arg(QString::fromStdString(experiment.name.value()));
-            }
-            const QDir root(directory);
-            const QString name = QString::fromStdString(experiment.name.value());
-            QString folder = QStringLiteral("scans/") + name;
-            for (int n = 2; root.exists(folder); ++n) folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
-            std::string leaf = QFileInfo(file).fileName().toStdString();
-            // The file keeps its own name, which names a DanMAX series' points (the template's and the fitted rows').
-            if (!edi::admitted_name(leaf, false, edi::NameRule::project)) leaf = experiment.name.value() + ".h5";
-            const QString target = root.filePath(folder + QLatin1Char('/') + QString::fromStdString(leaf));
-            if (!root.mkpath(folder) || !QFile::copy(file, target)) {
-                restore();
-                return tr("%1 could not be copied into the saved project").arg(QString::fromStdString(leaf));
-            }
-            const std::string copied = hash_or_empty(target.toStdString());
-            const std::string expected = online || recorded
-                                             ? QString::fromStdString(experiment.data_digest).toLower().toStdString()
-                                             : hash_or_empty(file.toStdString());
-            if (copied.empty() || copied != expected) {
-                QFile::remove(target);
-                restore();
-                return tr("The copy of %1 does not match the SHA-256 checksum %2 saved: it was not included")
-                    .arg(QString::fromStdString(leaf), online || recorded ? tr("the project") : tr("of its file"));
-            }
-            embedded.push_back({i, experiment.data_path, experiment.collection_id, experiment.data_digest,
-                                experiment.data_url, experiment.data_blocks_digest, experiment.data_blocks, experiment.data_member,
-                                experiment.data_bytes, experiment.data_file_count});
-            const std::string member = experiment.data_member;
-            edi::online::clear_data_link(experiment);
-            experiment.data_path = (folder + QLatin1Char('/') + QString::fromStdString(leaf)).toStdString();
-            experiment.data_member = member;
-            // The copy keeps the identity of the content it holds, which was just checked (P11), as a series copied
-            // in when it was loaded does.
-            experiment.data_digest = copied;
-            series_copies.push_back(target);
             continue;
         }
         if (!edi::holds_measured_data(experiment) && !template_read_on_demand(written, experiment)) continue;
