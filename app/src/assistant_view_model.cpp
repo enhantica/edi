@@ -9379,6 +9379,22 @@ struct AssistantViewModel::State {
 
         if (widget_current(run)) control_start(run->call,control_target(run),std::move(request));
     }
+    // Whether the relation already has the value that the edit asks for.
+    static bool relation_already_holds(const std::shared_ptr<NativeWidget>& run, const edi::Project& projectModel) {
+        using K=ProjectEditor::RelationAction::Kind;
+        const auto& action=run->relation_action;
+        bool equal=false;
+        const auto at=run->relation_base;
+        switch(action.kind) {
+        case K::AliasId:equal=edi::ActiveView(projectModel).aliases()[static_cast<std::size_t>(at)]->id.value()==action.text.toStdString();break;
+        case K::AliasParameter:equal=edi::ActiveView(projectModel).aliases()[static_cast<std::size_t>(at)]->parameter_unique_name.value()==action.text.toStdString();break;
+        case K::ConstraintId:equal=edi::ActiveView(projectModel).constraints()[static_cast<std::size_t>(at)]->id.value()==action.text.toStdString();break;
+        case K::ConstraintExpression:equal=edi::ActiveView(projectModel).constraints()[static_cast<std::size_t>(at)]->expression.value()==action.text.toStdString();break;
+        case K::ConstraintEnabled:equal=edi::ActiveView(projectModel).constraints()[static_cast<std::size_t>(at)]->enabled.get()==action.enabled;break;
+        default:break;
+        }
+        return equal;
+    }
     void native_start_relation_edit(const Object& args) {
         if(!project || !native_call || native_widget)throw ActionRefusal("target_unavailable","relation");
         const auto projection=file_projection();
@@ -9415,16 +9431,7 @@ struct AssistantViewModel::State {
         else if(op=="constraint_enabled"){action.kind=K::ConstraintEnabled;action.enabled=args.value("value").toBool();}
         else if(op=="constraint_remove")action.kind=K::ConstraintRemove;
         else throw std::invalid_argument("The original relation operation is unavailable");
-        bool equal=false;
-        const auto at=run->relation_base;
-        switch(action.kind) {
-        case K::AliasId:equal=edi::ActiveView(projectModel).aliases()[static_cast<std::size_t>(at)]->id.value()==action.text.toStdString();break;
-        case K::AliasParameter:equal=edi::ActiveView(projectModel).aliases()[static_cast<std::size_t>(at)]->parameter_unique_name.value()==action.text.toStdString();break;
-        case K::ConstraintId:equal=edi::ActiveView(projectModel).constraints()[static_cast<std::size_t>(at)]->id.value()==action.text.toStdString();break;
-        case K::ConstraintExpression:equal=edi::ActiveView(projectModel).constraints()[static_cast<std::size_t>(at)]->expression.value()==action.text.toStdString();break;
-        case K::ConstraintEnabled:equal=edi::ActiveView(projectModel).constraints()[static_cast<std::size_t>(at)]->enabled.get()==action.enabled;break;
-        default:break;
-        }
+        const bool equal=relation_already_holds(run,projectModel);
         if(!projection.input_current() || !native_call || native_call->record!=run->call.record || native_call->receipt!=run->call.receipt)return;
         widget_parameter_track(run);
         if(!projection.input_current())return;
