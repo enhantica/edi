@@ -524,6 +524,23 @@ inline void require_background_request(
         ((*found)->intensity.value.get() != input.intensity || (*found)->intensity.free.get() != input.free))
         throw std::invalid_argument("a relation owns this background intensity or free flag");
 }
+// The change as it starts: the bank, its pattern and rows as they stand, which the edit and Undo compare with.
+inline std::shared_ptr<BackgroundPointChange> record_background_source(
+    Project& project, ExperimentBase& experiment, ItemVec<LineSegment>::const_iterator found, bool native_request, double low, double high) {
+    auto prepared = std::make_shared<BackgroundPointChange>();
+    prepared->experiment = &experiment; prepared->stamp = experiment.background.category_stamp();
+    prepared->native_request = native_request; prepared->calculation_only = experiment.calculation_only;
+    if (experiment.data) {
+        prepared->data = &*experiment.data; prepared->data_stamp = experiment.data->written.value();
+        prepared->theta_stamp = experiment.data->two_theta.written(); prepared->tof_stamp = experiment.data->time_of_flight.written();
+        prepared->intensity_stamp = experiment.data->intensity_meas.written(); prepared->sigma_stamp = experiment.data->intensity_meas_su.written();
+    }
+    prepared->mode = experiment.effective_beam_mode(); prepared->low = low; prepared->high = high;
+    if (found != experiment.background.end()) prepared->original.emplace(**found);
+    prepared->alias_stamp = project.aliases.category_stamp(); prepared->constraint_stamp = project.constraints.category_stamp();
+    prepared->before.assign(experiment.background.begin(), experiment.background.end());
+    return prepared;
+}
 } // namespace detail
 /// Prepare a bounded, validated line-segment add/update/remove without live writes.
 /// Native callers require a measured bank and finite, distinct in-domain anchors.
@@ -550,18 +567,7 @@ inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
     const auto found = std::find_if(experiment.background.begin(), experiment.background.end(),
         [&](const auto& p) { return p->id.value() == input.id; });
     detail::require_background_request(project, experiment, input, found, native_request, low, high);
-    auto prepared = std::make_shared<BackgroundPointChange>();
-    prepared->experiment = &experiment; prepared->stamp = experiment.background.category_stamp();
-    prepared->native_request = native_request; prepared->calculation_only = experiment.calculation_only;
-    if (experiment.data) {
-        prepared->data = &*experiment.data; prepared->data_stamp = experiment.data->written.value();
-        prepared->theta_stamp = experiment.data->two_theta.written(); prepared->tof_stamp = experiment.data->time_of_flight.written();
-        prepared->intensity_stamp = experiment.data->intensity_meas.written(); prepared->sigma_stamp = experiment.data->intensity_meas_su.written();
-    }
-    prepared->mode = experiment.effective_beam_mode(); prepared->low = low; prepared->high = high;
-    if (found != experiment.background.end()) prepared->original.emplace(**found);
-    prepared->alias_stamp = project.aliases.category_stamp(); prepared->constraint_stamp = project.constraints.category_stamp();
-    prepared->before.assign(experiment.background.begin(), experiment.background.end());
+    const auto prepared = detail::record_background_source(project, experiment, found, native_request, low, high);
     prepared->after.reserve(prepared->before.size() + (input.action == BackgroundPointInput::Action::Add ? 1 : 0));
     for (const auto& point : prepared->before) if (point->id.value() != input.id) prepared->after.push_back(point);
     if (input.action != BackgroundPointInput::Action::Remove) {
