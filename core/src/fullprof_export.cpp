@@ -291,6 +291,7 @@ bool portable_irf_name(std::string_view name) {
 }
 
 void check_export_grid(BraggPdExperiment& experiment, const std::string& prefix) {
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): bank_for tested the data
     const auto& data = *experiment.data;
     const auto& x = data.axis();
     const bool simulation = experiment.calculation_only;
@@ -336,6 +337,7 @@ int fullprof_npr(BraggPdExperiment& experiment, const std::string& prefix, bool 
 }
 
 void set_background(BraggPdExperiment& experiment, const std::string& prefix, Bank& bank) {
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): bank_for tested the data
     const auto& data = *experiment.data;
     const auto& x = data.axis();
     if (experiment.background_type == "line-segment") {
