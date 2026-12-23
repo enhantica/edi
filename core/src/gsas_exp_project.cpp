@@ -6,9 +6,9 @@
 
 #include <algorithm>
 #include <cctype>
-#include <charconv>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <map>
 #include <set>
@@ -592,9 +592,9 @@ std::vector<detail::SharedShiftGroup> atom_constraints(const Exp& exp, Project& 
                 const std::string phase = Exp::cut(term, 0, 1), atom = Exp::cut(term, 1, 4), name = Exp::cut(term, 4, 8);
                 const auto factor = parse_number(Exp::cut(term, 8, 16), Grammar::fortran);
                 const auto structure = structures.find(std::atoi(phase.c_str()));
-                std::size_t index = 0;
-                const bool hex = std::from_chars(atom.data(), atom.data() + atom.size(), index, 16).ec == std::errc{};
-                if (!hex || structure == structures.end() || !factor || *factor == 0.) {
+                char* rest = nullptr;
+                const auto index = static_cast<std::size_t>(std::strtoull(atom.c_str(), &rest, 16));
+                if (rest == atom.c_str() || structure == structures.end() || !factor || *factor == 0.) {
                     exp.file.fail("the constraint term '" + term + "' is not read", record->second);
                 }
                 auto& held = project.structures;

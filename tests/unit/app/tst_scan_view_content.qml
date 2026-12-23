@@ -1631,21 +1631,44 @@ Rectangle {
             verify(!SettingsProof.fileObservation(root, "analysis/scan-starts-used.csv").exists,
                 "The project has no used-starts record");
         }
-        function scanSaveWithPendingCount(root, pending) {
-            const warning = pending > 0
-                ? new RegExp("\\b" + pending + " edits? not yet fitted will not be kept\\b")
-                : /\b\d+ edits? not yet fitted will not be kept\b/;
-            function count() {
-                return Probe.rows(Session.loadWarnings).filter(row => warning.test(String(row.message))).length;
+        function scanSaveWithPendingCount(root, pending, pressesDuringCalculation = 0, copy = null) {
+            const warning = /\b(\d+) edits? not yet fitted will not be kept\b/;
+            function warningCounts() {
+                return Probe.rows(Session.loadWarnings).map(row => warning.exec(String(row.message)))
+                    .filter(match => match !== null).map(match => Number(match[1]));
             }
-            const before = count();
-            verify(Session.save(), "The real Save action writes the current project");
-            verifyNoPendingFileState(root);
-            if (pending > 0)
-                tryVerify(() => count() > before, 2000,
-                    "Save warns with the number of edits that will be dropped on close");
-            else
-                compare(count(), before, "Save after Undo, Reset or consumption emits no pending-edit warning");
+            const before = warningCounts().length;
+            if (pressesDuringCalculation > 0) {
+                const outcomes = [];
+                const settled = saved => outcomes.push(saved);
+                Session.deferredSaveSettled.connect(settled);
+                try {
+                    for (let press = 0; press < pressesDuringCalculation; ++press) {
+                        verify(Session.project.calculating, "Each Save is pressed during the same pending calculation");
+                        const saved = copy === null ? Session.save() : Session.saveProjectAs(copy, false, true);
+                        verify(!saved && Session.lastError === "", "Save waits for the last edit without refusing it");
+                    }
+                    tryVerify(() => outcomes.length > 0, 5000, "The waiting Save finishes after the calculation");
+                    if (pressesDuringCalculation > 1) {
+                        let queueDrained = false;
+                        Qt.callLater(() => { queueDrained = true; });
+                        tryVerify(() => queueDrained, 1000, "Both waiting requests have had a turn to resume");
+                    }
+                    compare(outcomes, [true], "The waiting requests settle as one successful Save");
+                } finally {
+                    Session.deferredSaveSettled.disconnect(settled);
+                }
+            } else {
+                tryVerify(() => !Session.project.calculating && Session.project.readyForEdit(), 5000,
+                    "The last calculation finishes before ordinary Save");
+                verify(Session.save(), "Ordinary Save writes the current project immediately");
+            }
+            const savedRoot = copy === null ? root : copy;
+            verify(SettingsProof.fileObservation(savedRoot, "analysis/analysis.edi").exists,
+                "The Save writes the scan analysis at the requested destination");
+            verifyNoPendingFileState(savedRoot);
+            compare(warningCounts().slice(before), pending > 0 ? [pending] : [],
+                "Save warns exactly once with the number of unfitted edits, or gives no warning when none are pending");
         }
         function test_scan_value_edit_lifecycle_data() {
             return ["sequential", "independent", "joint"].map(mode => ({tag: mode}));
@@ -1664,7 +1687,7 @@ Rectangle {
             const fitted = scanCell().value;
             scanCell().value = 4.217;
             compare(scanCell().value, 4.217, "The fitted edit appears while the project is open");
-            scanSaveWithPendingCount(root, 1);
+            scanSaveWithPendingCount(root, 1, data.tag === "joint" ? 1 : 0);
             compare(scanCell().value, 4.217, "Save leaves the pending edit in the running model");
             compare(scanTemplateCell(root), template, "Save leaves the fitted edit out of the template");
             compare(scanRows(root), first, "Save leaves the fitted edit out of the result generation");
@@ -1838,7 +1861,12 @@ Rectangle {
 
             scanSelect(1);
             scanCell().shared = true;
+            tryVerify(() => !Session.project.calculating && Session.project.readyForEdit(), 5000,
+                "Sharing finishes before typing the replacement start");
+            const copy = Qt.resolvedUrl(SettingsProof.emptyDirectory().toString() + "/saved-scan");
             scanCell().value = 4.217;
+            scanSaveWithPendingCount(root, 1, 2, copy);
+            compare(scanTemplateCell(copy), template, "A waiting scan copy retains the saved template value");
             scanSaveWithPendingCount(root, 1);
             Session.closeProject();
             verify(Session.openProject(root), "The app reopens the saved Shared declaration");
