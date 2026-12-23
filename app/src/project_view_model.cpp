@@ -12015,6 +12015,35 @@ bool ProjectViewModel::oneWayUndecided() const {
     return (edit_calculation_ || refused_edit_) && !one_ways_.empty() && one_ways_.back().to == history_.revision();
 }
 
+namespace {
+
+// The settings of the whole project, which a scan's template has in common with the dataset shown.
+void copy_project_settings(edi::Project& to, const edi::Project& from) {
+    to.metadata = from.metadata;
+    to.fitting_mode = from.fitting_mode;
+    to.descent = from.descent;
+    to.minimizer_max_iterations = from.minimizer_max_iterations;
+    to.minimizer_chi_square_tolerance = from.minimizer_chi_square_tolerance;
+    to.minimizer_stop_rules = from.minimizer_stop_rules;
+    to.minimizer_shift_tolerance = from.minimizer_shift_tolerance;
+    to.minimizer_moments_near_zero = from.minimizer_moments_near_zero;
+    to.su_rule = from.su_rule;
+    to.report_html = from.report_html;
+    to.report_pdf = from.report_pdf;
+    to.report_cif = from.report_cif;
+    to.report_html_offline = from.report_html_offline;
+    to.report_excluded = from.report_excluded;
+    to.correlation_threshold = from.correlation_threshold;
+    to.pattern_x_axis = from.pattern_x_axis;
+    to.evolution_error_bars = from.evolution_error_bars;
+    to.evolution_range = from.evolution_range;
+    to.sequential_fit.extract = from.sequential_fit.extract;
+    to.sequential_fit.parallel_fits = from.sequential_fit.parallel_fits;
+    to.sequential_fit.save_patterns = from.sequential_fit.save_patterns;
+}
+
+}  // namespace
+
 ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& change, bool structural, bool restoring) {
     const PublicationScope publication(*this);
     EditOutcome result;
@@ -12158,27 +12187,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         // template's own data file. A refused edit never gets here. A stopped scan is then started afresh.
         if (!applying_view_) {
             if (scan_template_ && applying_setting_) {
-                scan_template_->metadata = project_->metadata;
-                scan_template_->fitting_mode = project_->fitting_mode;
-                scan_template_->descent = project_->descent;
-                scan_template_->minimizer_max_iterations = project_->minimizer_max_iterations;
-                scan_template_->minimizer_chi_square_tolerance = project_->minimizer_chi_square_tolerance;
-                scan_template_->minimizer_stop_rules = project_->minimizer_stop_rules;
-                scan_template_->minimizer_shift_tolerance = project_->minimizer_shift_tolerance;
-                scan_template_->minimizer_moments_near_zero = project_->minimizer_moments_near_zero;
-                scan_template_->su_rule = project_->su_rule;
-                scan_template_->report_html = project_->report_html;
-                scan_template_->report_pdf = project_->report_pdf;
-                scan_template_->report_cif = project_->report_cif;
-                scan_template_->report_html_offline = project_->report_html_offline;
-                scan_template_->report_excluded = project_->report_excluded;
-                scan_template_->correlation_threshold = project_->correlation_threshold;
-                scan_template_->pattern_x_axis = project_->pattern_x_axis;
-                scan_template_->evolution_error_bars = project_->evolution_error_bars;
-                scan_template_->evolution_range = project_->evolution_range;
-                scan_template_->sequential_fit.extract = project_->sequential_fit.extract;
-                scan_template_->sequential_fit.parallel_fits = project_->sequential_fit.parallel_fits;
-                scan_template_->sequential_fit.save_patterns = project_->sequential_fit.save_patterns;
+                copy_project_settings(*scan_template_, *project_);
                 // Written outside the template's own editor: what was made of it before is made again.
                 identityMemoFor(&*scan_template_).reset();
                 template_snapshot_.reset();
