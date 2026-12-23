@@ -691,19 +691,7 @@ bool command_actions_valid(const QJsonArray& actions) {
     }
     return true;
 }
-// The original human command formatter resolves closed instruction identities
-// and typed read/list/search metadata here; raw shell bytes never enter QML.
-QString command_human_description(const Object& source) {
-    const QString workflow="cat .agents/skills/project-assistance/SKILL.md";
-    const QString refinement="cat .agents/skills/refinement-strategy/SKILL.md";
-    const auto command=source.value("command").toString();
-    if(command==workflow)return command_guidance(true,false);
-    if(command==refinement)return command_guidance(false,true);
-    if(command==workflow+" .agents/skills/refinement-strategy/SKILL.md" ||
-       command==refinement+" .agents/skills/project-assistance/SKILL.md")return command_guidance(true,true);
-    const auto actions=source.value("commandActions").toArray();
-    if(actions.isEmpty())return {};
-    if(!command_actions_valid(actions))return {};
+QString command_purpose(const QJsonArray& actions) {
     if(actions.size()==1 && actions.first().toObject().value("type")=="unknown") {
         const auto raw=actions.first().toObject().value("command").toString();
         const QString marker="# Edi purpose: ";
@@ -721,6 +709,22 @@ QString command_human_description(const Object& source) {
             if(valid)return purpose;
         }
     }
+    return {};
+}
+// The original human command formatter resolves closed instruction identities
+// and typed read/list/search metadata here; raw shell bytes never enter QML.
+QString command_human_description(const Object& source) {
+    const QString workflow="cat .agents/skills/project-assistance/SKILL.md";
+    const QString refinement="cat .agents/skills/refinement-strategy/SKILL.md";
+    const auto command=source.value("command").toString();
+    if(command==workflow)return command_guidance(true,false);
+    if(command==refinement)return command_guidance(false,true);
+    if(command==workflow+" .agents/skills/refinement-strategy/SKILL.md" ||
+       command==refinement+" .agents/skills/project-assistance/SKILL.md")return command_guidance(true,true);
+    const auto actions=source.value("commandActions").toArray();
+    if(actions.isEmpty())return {};
+    if(!command_actions_valid(actions))return {};
+    if(auto purpose=command_purpose(actions);!purpose.isEmpty())return purpose;
     QStringList labels;
     for(const auto& value:actions) {
         const auto action=value.toObject();const auto type=action.value("type").toString();
