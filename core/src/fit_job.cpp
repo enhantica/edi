@@ -153,6 +153,21 @@ std::vector<std::uint64_t> starts_used(const Project& fitted, const std::vector<
     }
     return used;
 }
+
+// A joint fit's progress that is not sent on: the same count again, or an unfinished one within 100 ms of the last.
+bool repeats_progress(const std::optional<FitWorkProgress>& last_progress, const FitWorkProgress& progress,
+                      std::chrono::steady_clock::time_point now,
+                      std::chrono::steady_clock::time_point last_delivery) {
+    if (last_progress && progress.stage == last_progress->stage && progress.total == last_progress->total &&
+        progress.done >= last_progress->done) {
+        const bool finished = progress.total != 0 && progress.done == progress.total;
+        if (progress.done == last_progress->done ||
+            (!finished && now - last_delivery < std::chrono::milliseconds(100))) {
+            return true;
+        }
+    }
+    return false;
+}
 }  // namespace
 
 // Shared with the job and the deliveries on their way, so a delivery that arrives after the FitJob is
@@ -613,17 +628,7 @@ bool FitJob::start(const Project* scan_template, bool save_patterns) {
                         unit(progress);
                         if (!self->hooks.work_progress) return;
                         const auto now = std::chrono::steady_clock::now();
-                        if (last_progress && progress.stage == last_progress->stage &&
-                            progress.total == last_progress->total &&
-                            progress.done >= last_progress->done) {
-                            const bool finished =
-                                progress.total != 0 && progress.done == progress.total;
-                            if (progress.done == last_progress->done ||
-                                (!finished &&
-                                 now - last_delivery < std::chrono::milliseconds(100))) {
-                                return;
-                            }
-                        }
+                        if (repeats_progress(last_progress, progress, now, last_delivery)) return;
                         last_progress = progress;
                         last_delivery = now;
                         emit([self, progress] {
