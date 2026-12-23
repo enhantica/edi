@@ -213,6 +213,22 @@ void admit_links(const BraggPdExperiment& experiment, const Project& project, co
     if (linked == 0) refuse("no structure is linked");
 }
 
+void admit_points(const PdDataBase& data, const Refuse& refuse) {
+    const auto& x = data.axis();
+    const auto& y = data.intensity_meas.get();
+    const auto& sigma = data.intensity_meas_su.get();
+    if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
+        refuse("cryspy needs measured intensities with their sigmas");
+    }
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        if (!std::isfinite(x[i]) || !std::isfinite(y[i]) || !std::isfinite(sigma[i]) || !(sigma[i] > 0.) ||
+            x[i] >= 180. || (i > 0 && !(x[i] > x[i - 1]))) {
+            refuse("measured point " + std::to_string(i + 1) +
+                   " is not a finite point of an ascending grid below 180 degrees with a positive sigma");
+        }
+    }
+}
+
 void admit_experiment(const BraggPdExperiment& experiment, const Project& project) {
     const auto where = "experiment " + experiment.name.value() + ": ";
     const auto refuse = [&](const std::string& what) { unsupported(where + what); };
@@ -233,20 +249,7 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
     }
     admit_links(experiment, project, refuse);
     if (!experiment.data) unsupported(where + "cryspy needs measured intensities with their sigmas");
-    const auto& data = *experiment.data;
-    const auto& x = data.axis();
-    const auto& y = data.intensity_meas.get();
-    const auto& sigma = data.intensity_meas_su.get();
-    if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
-        refuse("cryspy needs measured intensities with their sigmas");
-    }
-    for (std::size_t i = 0; i < x.size(); ++i) {
-        if (!std::isfinite(x[i]) || !std::isfinite(y[i]) || !std::isfinite(sigma[i]) || !(sigma[i] > 0.) ||
-            x[i] >= 180. || (i > 0 && !(x[i] > x[i - 1]))) {
-            refuse("measured point " + std::to_string(i + 1) +
-                   " is not a finite point of an ascending grid below 180 degrees with a positive sigma");
-        }
-    }
+    admit_points(*experiment.data, refuse);
 }
 
 void admit_project(const Project& project) {
