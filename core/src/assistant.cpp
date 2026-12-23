@@ -1155,243 +1155,58 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         catch (const std::length_error&) { publication_failed(OutputFailure::resource); }
         catch (...) { publication_failed(OutputFailure::interrupted); }
     }
-    Reply tool(const J& event) {
-        const auto name = string(event, "name");
-        const J& args = event.at("arguments"); args.object("arguments");
-        if (name == "inspect_project" || name == "list_parameters" || name == "diagnostics") {
-            shape(args, {});
-            if (name == "inspect_project") return success(context());
-            if (name == "diagnostics") return success(O{{"diagnostics", diagnostics(live)}});
-            refresh_fittability(*live);
-            return success(O{{"parameters", parameters(*live)}});
+    Reply tool_begin_trial(const J& args, Plan& active_plan) {
+        shape(args, {"group_id"}); const auto group = string(args, "group_id");
+        if (trial || !active_job.empty()) refuse("busy", "A trial already exists");
+        if (!active_plan.groups.count(group)) refuse("out_of_scope", "Unknown parameter group");
+        if (active_plan.trials >= active_plan.max_trials) refuse("out_of_scope", "Trial budget exhausted");
+        auto next = std::make_shared<Trial>();
+        next->id = id("trial"); next->group = group; next->project = std::make_shared<Project>(*live);
+        refresh_relations(*next->project);
+        refresh_fittability(*next->project);
+        const auto candidate_paths = paths(*next->project);
+        const auto group_paths = active_plan.groups.at(group);
+        std::map<std::string, ParameterEntry> metadata;
+        for (const auto& row : parameter_entries(*next->project)) metadata.emplace(row.path, row);
+        for (auto* parameter : next->project->parameters()) parameter->free = false;
+        for (const auto& path : group_paths) {
+            const auto& row = metadata.at(path);
+            if (row.parameter->dependence != Dependence::Independent)
+                refuse("out_of_scope", "The selected group contains a dependent parameter");
+            // Editable approved setup values need not be optimizer variables.
+            if (row.refinable && row.parameter->fit_blocker == FitBlocker::None)
+                candidate_paths.at(path).first->free = true;
         }
-        if (name == "propose_plan") {
-            shape(args, {"summary", "groups", "budget", "objective"});
-            string(args, "summary");
-            Plan next;
-            next.id = id("plan"); next.description = args;
-            const auto rows = paths(*live);
-            for (const J& group : args.at("groups").array("groups")) {
-                shape(group, {"id", "paths"});
-                const auto group_id = string(group, "id");
-                if (next.groups.count(group_id)) refuse("invalid_argument", "Duplicate group ID");
-                std::set<std::string> group_paths;
-                for (const J& path : group.at("paths").array("paths")) {
-                    const auto& key = path.string("path");
-                    if (!rows.count(key) || !group_paths.insert(key).second) refuse("invalid_argument", "Unknown or duplicate parameter path: " + key);
-                    next.allowed.insert(key);
-                }
-                if (group_paths.empty()) refuse("invalid_argument", "A parameter group is empty");
-                next.groups.emplace(group_id, std::move(group_paths));
-            }
-            if (next.groups.empty()) refuse("invalid_argument", "A plan requires a parameter group");
-            const J& budget = args.at("budget"); shape(budget, {"max_trials", "max_iterations", "max_elapsed_ms"});
-            next.max_trials = positive(budget, "max_trials"); next.max_iterations = positive(budget, "max_iterations");
-            if (next.max_iterations > static_cast<std::uint64_t>(std::numeric_limits<int>::max())) refuse("invalid_argument", "Iteration budget is too large");
-            next.max_ms = positive(budget, "max_elapsed_ms");
-            const J& objective = args.at("objective"); shape(objective, {"absolute_tolerance", "relative_tolerance"});
-            next.absolute = number(objective, "absolute_tolerance"); next.relative = number(objective, "relative_tolerance");
-            if (next.absolute < 0 || next.relative < 0) refuse("invalid_argument", "Negative objective tolerance");
-            if (trial || !active_job.empty()) refuse("busy", "Finish the current trial first");
-            next.stamps = work_stamps(*live); next.inputs = edi::detail::inputs_of(*live);
-            J shown = args; set(shown, "plan_id", next.id);
-            preflight(success(O{{"plan_id", next.id}}));
-            plan = std::move(next);
-            if (!safe_emit("plan_proposed", [&] { return O{{"plan", shown}, {"plan_id", plan ? plan->id : ""}}; })) return admitted();
-            status("awaiting_approval");
-            return admitted();
+        next->accepted = std::make_shared<Project>(*live);
+        next->accepted_stamps = work_stamps(*live); next->accepted_inputs = edi::detail::inputs_of(*live);
+        preflight(success(O{{"trial_id", next->id}}));
+        auto next_trial = next->id;
+        trial = std::move(next); request_trial = std::move(next_trial); ++active_plan.trials;
+        return admitted();
+    }
+    Reply tool_set_parameters(const std::string& name, const J& args, Plan& active_plan) {
+        if (!active_job.empty()) refuse("busy", "A fit is running");
+        if (trial && trial->report) refuse("invalid_argument", "Discard the fitted trial before changing its setup");
+        Project& target = trial ? *trial->project : *live;
+        const auto& allowed = trial ? active_plan.groups.at(trial->group) : active_plan.allowed;
+        const bool values = name == "set_parameters";
+        shape(args, {values ? "values" : "flags"});
+        std::vector<std::pair<std::string, double>> edits;
+        std::vector<std::pair<std::string, bool>> flags;
+        for (const J& row : args.at(values ? "values" : "flags").array("parameter batch")) {
+            shape(row, {"path", values ? "value" : "free"});
+            if (values) edits.emplace_back(string(row, "path"), number(row, "value"));
+            else flags.emplace_back(string(row, "path"), row.at("free").boolean("free"));
         }
-        if (name == "ask_question") {
-            shape(args, {"text", "options", "recommended", "allow_free_text"});
-            if (!question.empty() || !active_job.empty() || (plan && !plan->approved)) refuse("busy", "Another human decision or fit is pending");
-            const auto checked_text = [](const J& object, const char* key, std::uint64_t limit) {
-                const auto value = string(object, key);
-                if (value.find_first_not_of(" \t\r\n") == std::string::npos) refuse("invalid_argument", "Question text must not be blank");
-                if (value.size() > limit) refuse("resource_exhausted", "Question text exceeds its limit");
-            };
-            checked_text(args, "text", Limits::question_text_bytes);
-            const auto& options = args.at("options").array("options");
-            if (options.size() > Limits::question_options) refuse("resource_exhausted", "Too many question options");
-            if (options.size() == 1) refuse("invalid_argument", "Supply zero or at least two options");
-            std::set<std::string> ids;
-            for (const auto& option : options) {
-                shape(option, {"id", "label", "description"});
-                const auto option_id = string(option, "id");
-                if (option_id.empty() || option_id.size() > 32 || option_id.front() < 'a' || option_id.front() > 'z' ||
-                    !std::all_of(option_id.begin(), option_id.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; }) || !ids.insert(option_id).second)
-                    refuse("invalid_argument", "Invalid or duplicate question option ID");
-                checked_text(option, "label", Limits::question_option_label_bytes);
-                checked_text(option, "description", Limits::question_option_description_bytes);
-            }
-            const bool free_text = args.at("allow_free_text").boolean("allow_free_text");
-            if (options.empty()) {
-                if (!free_text || !args.at("recommended").is_null()) refuse("invalid_argument", "A text question requires free text and no recommendation");
-            } else if (args.at("recommended").is_null() || !ids.count(args.at("recommended").string("recommended")))
-                refuse("invalid_argument", "Recommendation must name an offered option");
-            const auto next = id("question");
-            J shown = args;
-            for (const auto* key : {"connection_id", "turn_id", "request_id", "project_id", "revision", "call_id"}) set(shown, key, event.at(key));
-            set(shown, "question_id", next);
-            auto question_id = next; auto call = admitting_call; J stored = shown;
-            preflight(success(O{{"question_id", next}, {"pending", true}}), true);
-            question = std::move(question_id); question_record = std::move(stored); question_call = std::move(call);
-            if (!safe_emit("question", [&] { return O{{"question", shown}}; })) return admitted();
-            status("awaiting_answer");
-            return admitted();
-        }
-        static const std::set<std::string> mutations{"set_parameters", "set_free", "begin_trial", "fit_trial", "evaluate_trial", "discard_trial"};
-        if (!mutations.count(name)) refuse("unknown_tool", "Unknown tool: " + name);
-        approved(event);
-        if (!plan) refuse("approval_required", "Approve this plan in the assistant before execution");
-        Plan& active_plan = *plan;
-        if (request_trial != (trial ? trial->id : "")) refuse("stale_revision", "This request belongs to another candidate generation");
-        if (name == "set_parameters" || name == "set_free") {
-            if (!active_job.empty()) refuse("busy", "A fit is running");
-            if (trial && trial->report) refuse("invalid_argument", "Discard the fitted trial before changing its setup");
-            Project& target = trial ? *trial->project : *live;
-            const auto& allowed = trial ? active_plan.groups.at(trial->group) : active_plan.allowed;
-            const bool values = name == "set_parameters";
-            shape(args, {values ? "values" : "flags"});
-            std::vector<std::pair<std::string, double>> edits;
-            std::vector<std::pair<std::string, bool>> flags;
-            for (const J& row : args.at(values ? "values" : "flags").array("parameter batch")) {
-                shape(row, {"path", values ? "value" : "free"});
-                if (values) edits.emplace_back(string(row, "path"), number(row, "value"));
-                else flags.emplace_back(string(row, "path"), row.at("free").boolean("free"));
-            }
-            const Edit change = values ? prepare_parameter_edit(target, edits, &allowed) : prepare_parameter_edit(target, flags, &allowed);
-            O predicted{{"revision", std::to_string(version.revision + (trial ? 0 : 1))}};
-            if (trial) { predicted.emplace_back("trial_id", trial->id); predicted.emplace_back("candidate_revision", std::to_string(trial->revision + 1)); }
-            preflight(success(predicted));
-            if (trial) { change(); ++trial->revision; }
-            else apply(change);
-            return admitted();
-        }
-        if (name == "begin_trial") {
-            shape(args, {"group_id"}); const auto group = string(args, "group_id");
-            if (trial || !active_job.empty()) refuse("busy", "A trial already exists");
-            if (!active_plan.groups.count(group)) refuse("out_of_scope", "Unknown parameter group");
-            if (active_plan.trials >= active_plan.max_trials) refuse("out_of_scope", "Trial budget exhausted");
-            auto next = std::make_shared<Trial>();
-            next->id = id("trial"); next->group = group; next->project = std::make_shared<Project>(*live);
-            refresh_relations(*next->project);
-            refresh_fittability(*next->project);
-            const auto candidate_paths = paths(*next->project);
-            const auto group_paths = active_plan.groups.at(group);
-            std::map<std::string, ParameterEntry> metadata;
-            for (const auto& row : parameter_entries(*next->project)) metadata.emplace(row.path, row);
-            for (auto* parameter : next->project->parameters()) parameter->free = false;
-            for (const auto& path : group_paths) {
-                const auto& row = metadata.at(path);
-                if (row.parameter->dependence != Dependence::Independent)
-                    refuse("out_of_scope", "The selected group contains a dependent parameter");
-                // Editable approved setup values need not be optimizer variables.
-                if (row.refinable && row.parameter->fit_blocker == FitBlocker::None)
-                    candidate_paths.at(path).first->free = true;
-            }
-            next->accepted = std::make_shared<Project>(*live);
-            next->accepted_stamps = work_stamps(*live); next->accepted_inputs = edi::detail::inputs_of(*live);
-            preflight(success(O{{"trial_id", next->id}}));
-            auto next_trial = next->id;
-            trial = std::move(next); request_trial = std::move(next_trial); ++active_plan.trials;
-            return admitted();
-        }
-        shape(args, {"trial_id"});
-        if (!trial || string(args, "trial_id") != trial->id) refuse("unknown_trial", "Unknown trial");
-        if (!active_job.empty()) refuse("busy", "Wait for the fit to settle");
-        if (name == "discard_trial") { preflight(success(O{{"discarded", true}})); trial.reset(); return admitted(); }
-        if (name == "fit_trial") {
-            if (trial->report) refuse("invalid_argument", "This trial has already been fitted");
-            const auto mode = fit_kind(*trial->project);
-            if (is_scan_fitting_mode(mode))
-                refuse("out_of_scope", "Assistant scan trials require the pending checked result-artifact unit");
-            const auto max_iterations = static_cast<int>(active_plan.max_iterations);
-            const auto job_id = id("job"); preflight(success(O{{"job_id", job_id}}), true);
-            auto next_call = admitting_call; auto next_scope = event;
-            auto next_job = job_id; auto next_candidate_job = job_id; auto next_active_call = admitting_call;
-            const auto self = shared_from_this();
-            FitJob::Hooks callbacks;
-            // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-            callbacks.iterated = [self, job_id](const IterationRecord& iteration) {
-                if (self->open && self->active_job == job_id)
-                    self->safe_emit("job_progress", [&] { return O{{"job_id", job_id}, {"objective", iteration.objective_value ? J(*iteration.objective_value) : J(nullptr)}, {"reduced_chi_square", iteration.reduced_chi_square}}; }, self->trial ? &self->trial->scope : nullptr);
-            };
-            // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-            callbacks.finished = [self, job_id](const FitReport& report) noexcept { self->settle_fit(job_id, report); };
-            const auto now = hooks.monotonic_ms();
-            const auto elapsed = now >= active_plan.started ? now - active_plan.started : active_plan.max_ms;
-            const auto remaining = active_plan.max_ms - std::min(active_plan.max_ms, elapsed);
-            const auto wall_start = std::chrono::steady_clock::now();
-#if EDI_WORKER_OWNER_THREAD
-            // The owner-thread build also stops at the policy clock's limit.
-            const auto policy_start = hooks.monotonic_ms();
-            const auto clock = hooks.monotonic_ms;
-#endif
-            const auto expired = [=]() noexcept {
-                try {
-#if EDI_WORKER_OWNER_THREAD
-                const auto value = clock();
-                if (value < policy_start || value - policy_start >= remaining) return true;
-#endif
-                return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - wall_start).count() >= static_cast<std::int64_t>(std::min<std::uint64_t>(remaining, INT64_MAX));
-                } catch (...) { return true; }
-            };
-            auto prepared_job = std::make_unique<FitJob>(*trial->project, worker, std::move(callbacks), FitJob::Seams{}, expired);
-            auto baseline = std::make_shared<Project>(*trial->accepted);
-            const auto candidate_slots = named_slots(*trial->project);
-            const auto baseline_slots = named_slots(*baseline);
-            if (candidate_slots.size() != baseline_slots.size()) refuse("stale_revision", "Baseline parameter identities changed");
-            for (std::size_t i = 0; i < candidate_slots.size(); ++i) {
-                if (candidate_slots[i].unique_name != baseline_slots[i].unique_name) refuse("stale_revision", "Baseline parameter identities changed");
-                baseline_slots[i].parameter->free = candidate_slots[i].parameter->free.get();
-            }
-            const auto candidate_id = trial->id;
-            struct BaselineEvidence { std::optional<double> objective; bool error = false, cancelled = false; };
-            auto evidence = std::make_shared<BaselineEvidence>();
-            // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-            work::Delivery completion = [self, candidate_id, job_id, evidence]() noexcept {
-                if (!self->open || !self->trial || self->trial->id != candidate_id || self->trial->job_id != job_id) return;
-                auto& candidate = *self->trial; candidate.baseline_ticket = 0;
-                if (!evidence->objective || !std::isfinite(*evidence->objective) || evidence->error || self->turn.empty() || evidence->cancelled) {
-                    self->local_fit_failure(job_id, self->turn.empty() || evidence->cancelled ? FitStatus::CANCELLED : FitStatus::ERROR,
-                        evidence->error ? "The accepted baseline could not be evaluated" : "The baseline was interrupted or unavailable");
-                    return;
-                }
-                candidate.baseline = *evidence->objective;
-                try {
-                    if (!candidate.job->start()) {
-                        if (candidate.job->running()) {
-                            candidate.quarantined = true; self->publication_failed(OutputFailure::interrupted);
-                        } else self->local_fit_failure(job_id, FitStatus::ERROR, "The candidate fit could not start");
-                    }
-                } catch (...) {
-                    if (candidate.job->running()) {
-                        candidate.quarantined = true; self->publication_failed(OutputFailure::interrupted);
-                    } else self->local_fit_failure(job_id, FitStatus::ERROR, "The candidate fit could not be prepared");
-                }
-            };
-            const auto baseline_ticket = worker.submit("assistant-baseline",
-                // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-                [baseline, evidence, expired, mode, completion = std::move(completion)](const work::CancelToken& token, const work::Emit&) mutable -> work::Delivery {
-                    try {
-                        evidence->cancelled = token.cancelled() || expired();
-                        if (!evidence->cancelled) {
-                            const auto started = [&evidence](const FitPreamble& facts) { evidence->objective = facts.pre_fit.objective_value; };
-                            if (mode == "joint") baseline->fit_joint(IterationCallback{}, started, [] { return true; });
-                            else baseline->fit(IterationCallback{}, started, [] { return true; });
-                        }
-                    } catch (...) { evidence->error = true; }
-                    return std::move(completion);
-                });
-            trial->call_id = std::move(next_call); trial->scope = std::move(next_scope); trial->job_id = std::move(next_candidate_job);
-            trial->job = std::move(prepared_job); trial->baseline_ticket = baseline_ticket;
-            if (trial->project->minimizer_max_iterations == 0 || trial->project->minimizer_max_iterations > max_iterations)
-                trial->project->minimizer_max_iterations = max_iterations;
-            active_job = std::move(next_job); active_call = std::move(next_active_call);
-            if (!safe_emit("job_started", [&] { return O{{"job_id", job_id}, {"trial_id", trial->id}}; })) return admitted();
-            status("executing");
-            return admitted();
-        }
+        const Edit change = values ? prepare_parameter_edit(target, edits, &allowed) : prepare_parameter_edit(target, flags, &allowed);
+        O predicted{{"revision", std::to_string(version.revision + (trial ? 0 : 1))}};
+        if (trial) { predicted.emplace_back("trial_id", trial->id); predicted.emplace_back("candidate_revision", std::to_string(trial->revision + 1)); }
+        preflight(success(predicted));
+        if (trial) { change(); ++trial->revision; }
+        else apply(change);
+        return admitted();
+    }
+    Reply tool_evaluate_trial(const Plan& active_plan) {
         if (!trial->report) refuse("busy", "Fit the trial before evaluating it");
         const auto candidate = trial;
         const auto& report = *candidate->report;
@@ -1418,6 +1233,202 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         if (!safe_emit("trial_finished", [&] { return O{{"result", result}}; })) return admitted();
         trial.reset();
         return admitted();
+    }
+    Reply tool_read(const std::string& name, const J& args) {
+        shape(args, {});
+        if (name == "inspect_project") return success(context());
+        if (name == "diagnostics") return success(O{{"diagnostics", diagnostics(live)}});
+        refresh_fittability(*live);
+        return success(O{{"parameters", parameters(*live)}});
+    }
+    Reply tool_propose_plan(const J& args) {
+        shape(args, {"summary", "groups", "budget", "objective"});
+        string(args, "summary");
+        Plan next;
+        next.id = id("plan"); next.description = args;
+        const auto rows = paths(*live);
+        for (const J& group : args.at("groups").array("groups")) {
+            shape(group, {"id", "paths"});
+            const auto group_id = string(group, "id");
+            if (next.groups.count(group_id)) refuse("invalid_argument", "Duplicate group ID");
+            std::set<std::string> group_paths;
+            for (const J& path : group.at("paths").array("paths")) {
+                const auto& key = path.string("path");
+                if (!rows.count(key) || !group_paths.insert(key).second) refuse("invalid_argument", "Unknown or duplicate parameter path: " + key);
+                next.allowed.insert(key);
+            }
+            if (group_paths.empty()) refuse("invalid_argument", "A parameter group is empty");
+            next.groups.emplace(group_id, std::move(group_paths));
+        }
+        if (next.groups.empty()) refuse("invalid_argument", "A plan requires a parameter group");
+        const J& budget = args.at("budget"); shape(budget, {"max_trials", "max_iterations", "max_elapsed_ms"});
+        next.max_trials = positive(budget, "max_trials"); next.max_iterations = positive(budget, "max_iterations");
+        if (next.max_iterations > static_cast<std::uint64_t>(std::numeric_limits<int>::max())) refuse("invalid_argument", "Iteration budget is too large");
+        next.max_ms = positive(budget, "max_elapsed_ms");
+        const J& objective = args.at("objective"); shape(objective, {"absolute_tolerance", "relative_tolerance"});
+        next.absolute = number(objective, "absolute_tolerance"); next.relative = number(objective, "relative_tolerance");
+        if (next.absolute < 0 || next.relative < 0) refuse("invalid_argument", "Negative objective tolerance");
+        if (trial || !active_job.empty()) refuse("busy", "Finish the current trial first");
+        next.stamps = work_stamps(*live); next.inputs = edi::detail::inputs_of(*live);
+        J shown = args; set(shown, "plan_id", next.id);
+        preflight(success(O{{"plan_id", next.id}}));
+        plan = std::move(next);
+        if (!safe_emit("plan_proposed", [&] { return O{{"plan", shown}, {"plan_id", plan ? plan->id : ""}}; })) return admitted();
+        status("awaiting_approval");
+        return admitted();
+    }
+    Reply tool_ask_question(const J& event, const J& args) {
+        shape(args, {"text", "options", "recommended", "allow_free_text"});
+        if (!question.empty() || !active_job.empty() || (plan && !plan->approved)) refuse("busy", "Another human decision or fit is pending");
+        const auto checked_text = [](const J& object, const char* key, std::uint64_t limit) {
+            const auto value = string(object, key);
+            if (value.find_first_not_of(" \t\r\n") == std::string::npos) refuse("invalid_argument", "Question text must not be blank");
+            if (value.size() > limit) refuse("resource_exhausted", "Question text exceeds its limit");
+        };
+        checked_text(args, "text", Limits::question_text_bytes);
+        const auto& options = args.at("options").array("options");
+        if (options.size() > Limits::question_options) refuse("resource_exhausted", "Too many question options");
+        if (options.size() == 1) refuse("invalid_argument", "Supply zero or at least two options");
+        std::set<std::string> ids;
+        for (const auto& option : options) {
+            shape(option, {"id", "label", "description"});
+            const auto option_id = string(option, "id");
+            if (option_id.empty() || option_id.size() > 32 || option_id.front() < 'a' || option_id.front() > 'z' ||
+                !std::all_of(option_id.begin(), option_id.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; }) || !ids.insert(option_id).second)
+                refuse("invalid_argument", "Invalid or duplicate question option ID");
+            checked_text(option, "label", Limits::question_option_label_bytes);
+            checked_text(option, "description", Limits::question_option_description_bytes);
+        }
+        const bool free_text = args.at("allow_free_text").boolean("allow_free_text");
+        if (options.empty()) {
+            if (!free_text || !args.at("recommended").is_null()) refuse("invalid_argument", "A text question requires free text and no recommendation");
+        } else if (args.at("recommended").is_null() || !ids.count(args.at("recommended").string("recommended")))
+            refuse("invalid_argument", "Recommendation must name an offered option");
+        const auto next = id("question");
+        J shown = args;
+        for (const auto* key : {"connection_id", "turn_id", "request_id", "project_id", "revision", "call_id"}) set(shown, key, event.at(key));
+        set(shown, "question_id", next);
+        auto question_id = next; auto call = admitting_call; J stored = shown;
+        preflight(success(O{{"question_id", next}, {"pending", true}}), true);
+        question = std::move(question_id); question_record = std::move(stored); question_call = std::move(call);
+        if (!safe_emit("question", [&] { return O{{"question", shown}}; })) return admitted();
+        status("awaiting_answer");
+        return admitted();
+    }
+    Reply tool_fit_trial(const J& event, Plan& active_plan) {
+        if (trial->report) refuse("invalid_argument", "This trial has already been fitted");
+        const auto mode = fit_kind(*trial->project);
+        if (is_scan_fitting_mode(mode))
+            refuse("out_of_scope", "Assistant scan trials require the pending checked result-artifact unit");
+        const auto max_iterations = static_cast<int>(active_plan.max_iterations);
+        const auto job_id = id("job"); preflight(success(O{{"job_id", job_id}}), true);
+        auto next_call = admitting_call; auto next_scope = event;
+        auto next_job = job_id; auto next_candidate_job = job_id; auto next_active_call = admitting_call;
+        const auto self = shared_from_this();
+        FitJob::Hooks callbacks;
+        // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+        callbacks.iterated = [self, job_id](const IterationRecord& iteration) {
+            if (self->open && self->active_job == job_id)
+                self->safe_emit("job_progress", [&] { return O{{"job_id", job_id}, {"objective", iteration.objective_value ? J(*iteration.objective_value) : J(nullptr)}, {"reduced_chi_square", iteration.reduced_chi_square}}; }, self->trial ? &self->trial->scope : nullptr);
+        };
+        // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+        callbacks.finished = [self, job_id](const FitReport& report) noexcept { self->settle_fit(job_id, report); };
+        const auto now = hooks.monotonic_ms();
+        const auto elapsed = now >= active_plan.started ? now - active_plan.started : active_plan.max_ms;
+        const auto remaining = active_plan.max_ms - std::min(active_plan.max_ms, elapsed);
+        const auto wall_start = std::chrono::steady_clock::now();
+#if EDI_WORKER_OWNER_THREAD
+        // The owner-thread build also stops at the policy clock's limit.
+        const auto policy_start = hooks.monotonic_ms();
+        const auto clock = hooks.monotonic_ms;
+#endif
+        const auto expired = [=]() noexcept {
+            try {
+#if EDI_WORKER_OWNER_THREAD
+            const auto value = clock();
+            if (value < policy_start || value - policy_start >= remaining) return true;
+#endif
+            return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - wall_start).count() >= static_cast<std::int64_t>(std::min<std::uint64_t>(remaining, INT64_MAX));
+            } catch (...) { return true; }
+        };
+        auto prepared_job = std::make_unique<FitJob>(*trial->project, worker, std::move(callbacks), FitJob::Seams{}, expired);
+        auto baseline = std::make_shared<Project>(*trial->accepted);
+        const auto candidate_slots = named_slots(*trial->project);
+        const auto baseline_slots = named_slots(*baseline);
+        if (candidate_slots.size() != baseline_slots.size()) refuse("stale_revision", "Baseline parameter identities changed");
+        for (std::size_t i = 0; i < candidate_slots.size(); ++i) {
+            if (candidate_slots[i].unique_name != baseline_slots[i].unique_name) refuse("stale_revision", "Baseline parameter identities changed");
+            baseline_slots[i].parameter->free = candidate_slots[i].parameter->free.get();
+        }
+        const auto candidate_id = trial->id;
+        struct BaselineEvidence { std::optional<double> objective; bool error = false, cancelled = false; };
+        auto evidence = std::make_shared<BaselineEvidence>();
+        // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+        work::Delivery completion = [self, candidate_id, job_id, evidence]() noexcept {
+            if (!self->open || !self->trial || self->trial->id != candidate_id || self->trial->job_id != job_id) return;
+            auto& candidate = *self->trial; candidate.baseline_ticket = 0;
+            if (!evidence->objective || !std::isfinite(*evidence->objective) || evidence->error || self->turn.empty() || evidence->cancelled) {
+                self->local_fit_failure(job_id, self->turn.empty() || evidence->cancelled ? FitStatus::CANCELLED : FitStatus::ERROR,
+                    evidence->error ? "The accepted baseline could not be evaluated" : "The baseline was interrupted or unavailable");
+                return;
+            }
+            candidate.baseline = *evidence->objective;
+            try {
+                if (!candidate.job->start()) {
+                    if (candidate.job->running()) {
+                        candidate.quarantined = true; self->publication_failed(OutputFailure::interrupted);
+                    } else self->local_fit_failure(job_id, FitStatus::ERROR, "The candidate fit could not start");
+                }
+            } catch (...) {
+                if (candidate.job->running()) {
+                    candidate.quarantined = true; self->publication_failed(OutputFailure::interrupted);
+                } else self->local_fit_failure(job_id, FitStatus::ERROR, "The candidate fit could not be prepared");
+            }
+        };
+        const auto baseline_ticket = worker.submit("assistant-baseline",
+            // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+            [baseline, evidence, expired, mode, completion = std::move(completion)](const work::CancelToken& token, const work::Emit&) mutable -> work::Delivery {
+                try {
+                    evidence->cancelled = token.cancelled() || expired();
+                    if (!evidence->cancelled) {
+                        const auto started = [&evidence](const FitPreamble& facts) { evidence->objective = facts.pre_fit.objective_value; };
+                        if (mode == "joint") baseline->fit_joint(IterationCallback{}, started, [] { return true; });
+                        else baseline->fit(IterationCallback{}, started, [] { return true; });
+                    }
+                } catch (...) { evidence->error = true; }
+                return std::move(completion);
+            });
+        trial->call_id = std::move(next_call); trial->scope = std::move(next_scope); trial->job_id = std::move(next_candidate_job);
+        trial->job = std::move(prepared_job); trial->baseline_ticket = baseline_ticket;
+        if (trial->project->minimizer_max_iterations == 0 || trial->project->minimizer_max_iterations > max_iterations)
+            trial->project->minimizer_max_iterations = max_iterations;
+        active_job = std::move(next_job); active_call = std::move(next_active_call);
+        if (!safe_emit("job_started", [&] { return O{{"job_id", job_id}, {"trial_id", trial->id}}; })) return admitted();
+        status("executing");
+        return admitted();
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks) — std::function's own storage, freed by its destructor
+    }
+    Reply tool(const J& event) {
+        const auto name = string(event, "name");
+        const J& args = event.at("arguments"); args.object("arguments");
+        if (name == "inspect_project" || name == "list_parameters" || name == "diagnostics")
+            return tool_read(name, args);
+        if (name == "propose_plan") return tool_propose_plan(args);
+        if (name == "ask_question") return tool_ask_question(event, args);
+        static const std::set<std::string> mutations{"set_parameters", "set_free", "begin_trial", "fit_trial", "evaluate_trial", "discard_trial"};
+        if (!mutations.count(name)) refuse("unknown_tool", "Unknown tool: " + name);
+        approved(event);
+        if (!plan) refuse("approval_required", "Approve this plan in the assistant before execution");
+        Plan& active_plan = *plan;
+        if (request_trial != (trial ? trial->id : "")) refuse("stale_revision", "This request belongs to another candidate generation");
+        if (name == "set_parameters" || name == "set_free") return tool_set_parameters(name, args, active_plan);
+        if (name == "begin_trial") return tool_begin_trial(args, active_plan);
+        shape(args, {"trial_id"});
+        if (!trial || string(args, "trial_id") != trial->id) refuse("unknown_trial", "Unknown trial");
+        if (!active_job.empty()) refuse("busy", "Wait for the fit to settle");
+        if (name == "discard_trial") { preflight(success(O{{"discarded", true}})); trial.reset(); return admitted(); }
+        if (name == "fit_trial") return tool_fit_trial(event, active_plan);
+        return tool_evaluate_trial(active_plan);
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks) — std::function's own storage, freed by its destructor
     }
     Reply user(const J& command) {
