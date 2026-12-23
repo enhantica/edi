@@ -961,6 +961,11 @@ def test_cli_reports_fit_completion_and_reopen(tmp_path):
         assert result.returncode == 0, f'The CLI {operation} succeeds with the advisory limit'
         return result
 
+    for mode in ('single', 'joint'):
+        for label, prefix in [('module', module), ('standalone', standalone_command())]:
+            folder = tmp_path / 'rounding' / label / f'rounded-{mode}'
+            check_command_save_reports_rounded_status(folder, mode, command, prefix)
+
     fit = command('fit', '--report', 'machine', '--verbosity', 'full')
     assert 'status=done' in fit.stdout, 'The CLI emits a successful terminal fit record'
     (line,) = relevant(fit.stderr)
@@ -999,8 +1004,6 @@ def test_cli_reports_fit_completion_and_reopen(tmp_path):
         reason = re.search(r'not.physical|negative.surface.roughness', human.stdout, re.IGNORECASE)
         assert reason, f'{label} explains the physical outcome in its human fit summary'
 
-    for mode in ('single', 'joint'):
-        check_module_save_reports_rounded_status(tmp_path / f'rounded-{mode}', mode, command)
     # Edi's calc command is provided by the module. Crysta's native calc
     # exercises the corresponding standalone handoff in its own suite.
     check_calc_experiment_handoff(tmp_path / 'module-writeback', command, module)
@@ -1138,23 +1141,42 @@ def check_program_export_keeps_failed_fit_refusal(folder):
                 )
 
 
-def check_module_save_reports_rounded_status(crossing, mode, command):
-    specimen(crossing, 'rounding-sign', route=mode)
-    dry = command('fit', '--report', 'machine', '--dry', project=crossing)
-    assert 'converged=true' in dry.stdout, 'The unrounded command reports a successful fit'
-    saved = command('fit', '--report', 'machine', project=crossing)
+def check_command_save_reports_rounded_status(crossing, mode, command, prefix):
+    reference = specimen(crossing, 'rounding-sign', route=mode)
+    dry = command('fit', '--report', 'machine', '--dry', project=crossing, prefix=prefix)
+    original = dict(line.split('=', 1) for line in dry.stdout.splitlines() if '=' in line)
+    assert original.get('status') == 'done' and original.get('converged') == 'true', (
+        'The unrounded command reports a successful fit'
+    )
+    assert not (crossing / 'analysis/results.csv').exists(), (
+        'The dry control did not publish the fit row examined after Save'
+    )
+    saved = command('fit', '--report', 'machine', project=crossing, prefix=prefix)
     assert re.search(r'negative.*roughness|roughness.*negative', saved.stderr, re.IGNORECASE), (
         'The saving command reports the newly inverted rounded line'
     )
     terminal = dict(line.split('=', 1) for line in saved.stdout.splitlines() if '=' in line)
-    original = dict(line.split('=', 1) for line in dry.stdout.splitlines() if '=' in line)
-    assert terminal.get('status') == 'not_physical', (
-        'The Python command reports the physical status of the saved project'
+    assert terminal.get('status') == 'not_physical' and terminal.get('converged') == 'false', (
+        'The command reports the unsuccessful physical status of the saved project'
     )
     assert terminal.get('x-edi.status_before_save') == original['status'], (
-        'The Python command identifies its successful solve before rounding'
+        'The command identifies its successful solve before rounding'
     )
-    check_saved_signed_fit(crossing)
+    assert file_coefficient(crossing) == reference['rounded'], (
+        'The saved coefficient crosses the independently placed Bragg sine'
+    )
+    record = check_saved_signed_fit(crossing)
+    assert terminal.get('stopping_rule') == record.find_value('_fit_result.stopping_rule'), (
+        'The saving command and the saved record give the same physical stop reason'
+    )
+    with (crossing / 'analysis/results.csv').open(newline='') as stream:
+        (row,) = list(csv.DictReader(stream))
+    assert row['fit_result.success'].lower() == record.find_value('_fit_result.success'), (
+        'The analysis CSV describes the same unsuccessful saved fit as the project'
+    )
+    assert row['fit_result.termination'] == terminal['status'], (
+        'The analysis CSV gives the physical outcome reported by the command'
+    )
 
 
 @pytest.mark.parametrize('route', ['sequential', 'joint-series'])
