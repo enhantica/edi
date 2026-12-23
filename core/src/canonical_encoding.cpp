@@ -304,6 +304,18 @@ void put_constant_wavelength_peak(Output& out, const ExperimentBase& experiment,
     }
 }
 
+// Each link's structure, and whether it takes part (written only when it can differ from
+// the one link of a single-phase experiment).
+template<class Output>
+void put_phase_names(Output& out, const ExperimentBase& experiment) {
+    for (const auto& link : experiment.linked_structures) {
+        put_text(out, link->structure_id.value());
+        if (experiment.linked_structures.size() > 1 || !link->enabled.get()) {
+            put_text(out, link->enabled.get() ? "enabled" : "disabled");
+        }
+    }
+}
+
 template<class Output>
 void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) {
     for (const auto& slot : detail::kPeakSlots) {
@@ -339,14 +351,7 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_optional_parameter(out, experiment.instrument.setup_monochromator_twotheta, scope);
     put_optional_parameter(out, experiment.instrument.setup_wavelength_2, scope);
     put_optional_parameter(out, experiment.instrument.setup_wavelength_2_to_1_ratio, scope);
-    // Each link's structure, and whether it takes part (written only when it can differ from
-    // the one link of a single-phase experiment).
-    for (const auto& link : experiment.linked_structures) {
-        put_text(out, link->structure_id.value());
-        if (experiment.linked_structures.size() > 1 || !link->enabled.get()) {
-            put_text(out, link->enabled.get() ? "enabled" : "disabled");
-        }
-    }
+    put_phase_names(out, experiment);
     if (scope == Scope::Everything) {
         put_double(out, experiment.dataset_weight);  // joint-fit weighting, never a calculation input
     }
