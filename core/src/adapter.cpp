@@ -8234,7 +8234,7 @@ namespace {
 // One experiment's pattern at a point of a series on the d axis, divided by its scale: read from its file and put on
 // d by the point's own fitted calibration (the template's before the point is fitted), crysta's rule for
 // `_data.d_spacing`.
-std::pair<std::vector<double>, std::vector<double>> series_experiment_d(
+SeriesRowPattern series_experiment_d(
     const Project& project, const ScanDatasets& datasets, std::size_t point, std::size_t place, double scale,
     const std::map<std::string, std::map<std::string, double>>& cells_of) {
     if (place >= project.experiments.size()) {
@@ -8261,17 +8261,20 @@ std::pair<std::vector<double>, std::vector<double>> series_experiment_d(
     const double quadratic = point_value(cells_of, key, "instrument.d_to_tof_quadratic",
                                          instrument.calib_d_to_tof_quadratic.value.get());
     // The points this file did not measure are not part of the row, and no fit takes them.
-    const std::vector<PointExclusion> rows = point_exclusions(x, data.intensity_meas_su.get());
-    std::vector<double> d;
-    std::vector<double> intensity;
-    d.reserve(x.size());
-    intensity.reserve(x.size());
+    const std::vector<PointExclusion> rows =
+        point_exclusions(x, data.intensity_meas_su.get(), excluded_region_ranges(experiment.excluded_regions));
+    SeriesRowPattern row;
+    row.d.reserve(x.size());
+    row.intensity.reserve(x.size());
     for (std::size_t i = 0; i < std::min(x.size(), y.size()); ++i) {
         if (rows[i].unmeasured) continue;
-        d.push_back(crysta::measured_point_d_spacing(kind, x[i], offset, linear, quadratic, wavelength));
-        intensity.push_back(y[i] / scale);
+        row.d.push_back(crysta::measured_point_d_spacing(kind, x[i], offset, linear, quadratic, wavelength));
+        row.intensity.push_back(y[i] / scale);
+        row.x.push_back(x[i]);
+        row.experiment.push_back(static_cast<int>(place));
+        row.out.push_back(rows[i].out() ? 1 : 0);
     }
-    return {std::move(d), std::move(intensity)};
+    return row;
 }
 }  // namespace
 
@@ -8282,9 +8285,9 @@ ScanColumns series_row_columns(const Project& project, const ScanDatasets& datas
     std::vector<ScanColumns> parts;
     parts.reserve(experiments.size());
     for (const std::size_t place : experiments) {
-        const auto [d, intensity] = series_experiment_d(project, datasets, point, place,
-                                                        place < scales.size() ? scales[place] : 1.0, cells_of);
-        parts.push_back(scan_columns(d, intensity, d_min, d_max, columns));
+        const SeriesRowPattern one = series_experiment_d(project, datasets, point, place,
+                                                         place < scales.size() ? scales[place] : 1.0, cells_of);
+        parts.push_back(scan_columns(one.d, one.intensity, d_min, d_max, columns));
     }
     return merge_scan_columns(parts);
 }
@@ -8293,25 +8296,29 @@ SeriesRowPattern series_row_pattern(const Project& project, const ScanDatasets& 
                                     const std::vector<std::size_t>& experiments, const std::vector<double>& scales,
                                     const SeriesPointCheck& check) {
     const auto cells_of = point_experiment_cells(project, datasets.files.at(point), check);
-    std::vector<std::pair<double, double>> points;
+    SeriesRowPattern all;
+    const auto add = [&all](const SeriesRowPattern& from, std::size_t i) {
+        all.d.push_back(from.d[i]);
+        all.intensity.push_back(from.intensity[i]);
+        all.x.push_back(from.x[i]);
+        all.experiment.push_back(from.experiment[i]);
+        all.out.push_back(from.out[i]);
+    };
     for (const std::size_t place : experiments) {
-        const auto [d, intensity] = series_experiment_d(project, datasets, point, place,
-                                                        place < scales.size() ? scales[place] : 1.0, cells_of);
-        for (std::size_t i = 0; i < d.size(); ++i) {
-            if (std::isfinite(d[i])) {
-                points.emplace_back(d[i], intensity[i]);
-            }
+        const SeriesRowPattern one = series_experiment_d(project, datasets, point, place,
+                                                         place < scales.size() ? scales[place] : 1.0, cells_of);
+        for (std::size_t i = 0; i < one.d.size(); ++i) {
+            if (std::isfinite(one.d[i])) add(one, i);
         }
     }
-    std::sort(points.begin(), points.end());
-    SeriesRowPattern row;
-    row.d.reserve(points.size());
-    row.intensity.reserve(points.size());
-    for (const auto& [d, intensity] : points) {
-        row.d.push_back(d);
-        row.intensity.push_back(intensity);
-    }
-    return row;
+    std::vector<std::size_t> order(all.d.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::sort(order.begin(), order.end(), [&all](std::size_t a, std::size_t b) {
+        return std::tie(all.d[a], all.intensity[a], a) < std::tie(all.d[b], all.intensity[b], b);
+    });
+    const SeriesRowPattern unsorted = std::exchange(all, {});
+    for (const std::size_t i : order) add(unsorted, i);
+    return all;
 }
 
 namespace {

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <limits>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -817,7 +818,8 @@ void set_observations(BraggPdExperiment& experiment, const Value& histogram) {
     intensity.reserve(rows.size());
     sigma.reserve(rows.size());
     const bool tof = experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
-    double previous = 0.;
+    // A flight time can start at 0: with a negative offset that channel has a d-spacing.
+    double previous = tof ? std::numeric_limits<double>::lowest() : 0.;
     for (const auto& row : rows) {
         const auto& columns = row.array("observation");
         require(columns.size() == 3 || columns.size() == 4, "expected measurement columns");

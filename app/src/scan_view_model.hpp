@@ -215,11 +215,20 @@ class ScanViewModel : public QObject {
         std::vector<double> x, intensity, shown;
         std::vector<std::pair<double, double>> excluded, excluded_shown;  // native, and on the axis shown
         std::vector<std::pair<double, double>> unmeasured;                // of those, a scan's file's own points not measured
+        // One per point: 1 where it was not measured, and where no fit takes it (that, or an excluded region). The views
+        // judge a point by `out`, never by where it falls on the axis shown: the ranges are what they shade.
+        std::vector<char> dead, out;
+        // The first and last fitted point on the axis shown.
+        double kept_low = std::numeric_limits<double>::infinity();
+        double kept_high = -std::numeric_limits<double>::infinity();
         std::vector<double> d;                                            // a joint fit's experiment's own d column
         // The project's background at each point (edi::has_background, the calculated background column): a scan's
         // template's, linear between its rows, NaN beyond them; a joint fit's experiment's own. Empty: none is set.
         std::vector<double> background;
-        // A series row's bank (one experiment's file of a point) and the scale its intensity was divided by.
+        // A series row's points each on its own bank's axis and, with every bank merged, that bank; the row's one bank
+        // (one experiment's file of a point), or -1, and the scale its intensity was divided by.
+        std::vector<double> native;
+        std::vector<int> banks;
         int bank = -1;
         double scale = 1.0;
         // Changes whenever the points or their place on the axis shown change: a view's cached reduction of the
@@ -231,8 +240,6 @@ class ScanViewModel : public QObject {
         double range_high = -std::numeric_limits<double>::infinity();
     };
     const std::vector<Pattern>& patterns() const { return patterns_; }
-    // Whether `x`, on the axis shown, falls in one of the pattern's excluded regions.
-    static bool excludedAt(const Pattern& pattern, double x);
     const std::vector<double>& rows() const { return rows_; }
     const std::vector<edi::ScanRowSpan>& spans() const { return spans_; }
 
@@ -282,6 +289,9 @@ class ScanViewModel : public QObject {
     struct Read {
         std::vector<double> x, intensity;
         std::vector<std::pair<double, double>> unmeasured;  // the file's own points that were not measured
+        std::vector<char> dead;                             // the same, one per point
+        std::vector<double> native;                         // a series row's points on their banks' own axes
+        std::vector<int> banks;                             // and, with every bank merged, their banks
         double value = std::numeric_limits<double>::quiet_NaN();
         QString value_text;  // the value as the file writes it
         QString error, value_problem;
@@ -322,8 +332,9 @@ class ScanViewModel : public QObject {
     void placeAxis();
     // One dataset's x and excluded ranges on the axis shown.
     void placePattern(Pattern& pattern);
-    // A series' banks after a calculation: each bank's background and excluded regions on d, from its experiment as the
-    // project holds it (a scan's datasets share the template's the same way), and a row's taken from its bank.
+    // A series' banks after a calculation: each bank's background on d and its excluded regions on its own axis, from its
+    // experiment as the project holds it (a scan's datasets share the template's the same way), and a row's taken from
+    // its bank, or each point's from its own when the row merges them.
     void readSeriesBanks(const edi::Project* project);
     void applySeriesBank(Pattern& pattern) const;
     std::vector<std::vector<double>> bank_d_, bank_background_;

@@ -1833,6 +1833,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
 std::string export_fullprof_project(const Project& source, const std::string& directory, bool fixed) {
     return program_export::publish("fullprof", directory, "project.pcr", [&](const fs::path& folder) {
         auto project = source;
+        program_export::drop_unplaced_points(project);
         write_pcr(project, folder, fixed);
         // FullProf reads only the PCR, which already holds the fitted values (ADR-0096).
         program_export::write_fit_results(project, folder, "project.pcr", "FullProf");

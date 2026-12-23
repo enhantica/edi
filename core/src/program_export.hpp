@@ -49,6 +49,11 @@ Project all_fixed(const Project& project);
 // project as it stands instead.
 Project up_to_date(const Project& project, const std::string& program);
 
+// Drops the points at the ends of each pattern that were not measured and have no d-spacing, as a time-of-flight file
+// padded from before the calibration's offset has: a program places every point it is given, and reads an excluded one
+// written with an uncertainty as measured. Every other point stays. up_to_date does this for its exporters.
+void drop_unplaced_points(Project& project);
+
 // Rewrites the β tensors as U, β/(2π² a*ᵢ a*ⱼ), component by component, so each free direction
 // stays; `notes` says so. A tensor that cannot keep its meaning is refused: a fixed one whose cell moves, or one in a
 // constraint of the project's own. `active_structures_only` leaves out the phases that take no part in the export.

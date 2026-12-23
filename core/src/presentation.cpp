@@ -41,10 +41,16 @@ struct Columns {
 };
 
 bool monotonic(std::span<const double> x) {
+    // A row with no place on the axis (padding from before a time-of-flight offset has no d) changes no order.
     bool ascending = true, descending = true;
-    for (std::size_t i = 1; i < x.size(); ++i) {
-        ascending = ascending && x[i] >= x[i - 1];
-        descending = descending && x[i] <= x[i - 1];
+    double previous = kNaN;
+    for (const double value : x) {
+        if (std::isnan(value)) {
+            continue;
+        }
+        ascending = ascending && !(value < previous);
+        descending = descending && !(value > previous);
+        previous = value;
     }
     return ascending || descending;
 }
@@ -76,7 +82,7 @@ Kept decimate(std::span<const double> x, std::span<const double> low, std::span<
     }
     if (monotonic(x.first(n))) {
         for (std::size_t i = 0; i < n; ++i) {
-            if (!inside(i) && ((i > 0 && inside(i - 1)) || (i + 1 < n && inside(i + 1)))) {
+            if (!std::isnan(x[i]) && !inside(i) && ((i > 0 && inside(i - 1)) || (i + 1 < n && inside(i + 1)))) {
                 visible[i] = 2;  // an edge neighbour: always kept, in a column of its own
             }
         }
@@ -470,6 +476,13 @@ double d_at(const std::vector<double>& native, const std::vector<double>& d, dou
     return d[upper - 1] + share * (d[upper] - d[upper - 1]);
 }
 
+// Whether d falls as the native axis rises, from the first and the last row that have one.
+bool d_falls(const std::vector<double>& d) {
+    const auto has = [](double value) { return std::isfinite(value); };
+    const auto first = std::find_if(d.begin(), d.end(), has);
+    return first != d.end() && *first > *std::find_if(d.rbegin(), d.rend(), has);
+}
+
 // The source on the d axis: x, the ticks and the excluded bands in d (capture_pattern's contract).
 void to_d_axis(PatternSource& source, const PdDataBase& data, const PowderReflnDataBase& refln) {
     const std::vector<double>& d = data.d_spacing.values();
@@ -477,8 +490,12 @@ void to_d_axis(PatternSource& source, const PdDataBase& data, const PowderReflnD
     if (!source.d_available) {
         return;
     }
+    const auto [native_min, native_max] = full_range(native);
     std::vector<ExcludedBand> bands;
     for (const ExcludedBand& band : source.excluded) {
+        if (band.x_max < native_min || band.x_min > native_max) {
+            continue;  // beyond the data: its ends would fall on the end row, which it does not hold
+        }
         double a = d_at(native, d, band.x_min), b = d_at(native, d, band.x_max);
         if (!std::isfinite(a) || !std::isfinite(b)) {
             // Padding from before a time-of-flight offset, where no d-spacing exists: the band's rows that have one.
@@ -499,7 +516,7 @@ void to_d_axis(PatternSource& source, const PdDataBase& data, const PowderReflnD
     source.x_title = axis_title("data.d_spacing");
     source.x_item = "data.d_spacing";
     source.x = data.d_spacing.buffer();
-    if (d.front() > d.back()) {
+    if (d_falls(d)) {
         for (PatternSource::Column* column : {&source.x, &source.meas, &source.su, &source.calc, &source.bkg,
                                               &source.resid}) {
             *column = reversed(*column);
@@ -760,7 +777,7 @@ bool d_projection_reversed(const Project& project, std::size_t experiment_index)
     const ExperimentBase& experiment = *project.experiments[experiment_index];
     if (!experiment.data.has_value()) return false;
     const std::vector<double>& d = experiment.data->d_spacing.values();
-    return !d.empty() && d.front() > d.back();  // to_d_axis's own rule
+    return d_falls(d);  // to_d_axis's own rule
 }
 
 PatternSource capture_pattern(const Project& project, std::size_t experiment_index, PatternAxis axis) {

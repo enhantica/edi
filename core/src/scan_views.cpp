@@ -164,6 +164,7 @@ ScanTrace scan_trace(std::span<const double> x, std::span<const double> intensit
         for (std::size_t c = 0; c < columns; ++c) {
             trace.x.push_back(x_min + (static_cast<double>(c) + 0.5) * width);
         }
+        trace.point.assign(columns, ScanTrace::kNoPoint);
         trace.low = reduced.low;
         trace.high = reduced.high;
         return trace;
@@ -182,11 +183,13 @@ ScanTrace scan_trace(std::span<const double> x, std::span<const double> intensit
                 trace.x.push_back(std::numeric_limits<double>::quiet_NaN());
                 trace.low.push_back(kNaN);
                 trace.high.push_back(kNaN);
+                trace.point.push_back(ScanTrace::kNoPoint);
             }
             for (const std::size_t k : {i, i + 1}) {
                 trace.x.push_back(x[k]);
                 trace.low.push_back(static_cast<float>(intensity[k]));
                 trace.high.push_back(static_cast<float>(intensity[k]));
+                trace.point.push_back(k);
             }
         }
         return trace;
@@ -200,6 +203,7 @@ ScanTrace scan_trace(std::span<const double> x, std::span<const double> intensit
         const float value = finite ? static_cast<float>(intensity[i]) : kNaN;
         trace.low.push_back(value);
         trace.high.push_back(value);
+        trace.point.push_back(finite ? i : ScanTrace::kNoPoint);
     }
     return trace;
 }
@@ -219,6 +223,7 @@ ScanTrace scan_polyline(std::span<const double> x, std::span<const double> inten
         trace.x.push_back(x[i]);
         trace.low.push_back(static_cast<float>(intensity[i]));
         trace.high.push_back(static_cast<float>(intensity[i]));
+        trace.point.push_back(i);
     };
     // The column being gathered: its first, lowest, highest and last point.
     constexpr std::size_t kNone = std::numeric_limits<std::size_t>::max();
@@ -248,6 +253,7 @@ ScanTrace scan_polyline(std::span<const double> x, std::span<const double> inten
                 trace.x.push_back(std::numeric_limits<double>::quiet_NaN());
                 trace.low.push_back(kNaN);
                 trace.high.push_back(kNaN);
+                trace.point.push_back(ScanTrace::kNoPoint);
             }
             continue;
         }

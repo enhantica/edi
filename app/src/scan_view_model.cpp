@@ -42,9 +42,12 @@ constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
 constexpr std::size_t kSeriesBudget = std::size_t{64} << 20;
 
 // A series row's pattern on d as the lowest and highest intensity of each of `buckets` buckets spaced evenly in log d
-// (the same relative resolution over the whole range, so a peak at small d stays as sharp as one at large d), the two
-// points of a bucket in the order of their d. A pattern with no more points than that is kept as it is.
-void summarise_series_row(std::vector<double>& d, std::vector<double>& intensity, std::size_t buckets) {
+// (the same relative resolution over the whole range, so a peak at small d stays as sharp as one at large d), in the
+// order of their d. Excluded points are reduced apart from the fitted ones, so a peak in an excluded region never takes
+// a fitted point's place. A pattern with no more points than that is kept as it is.
+void summarise_series_row(edi::SeriesRowPattern& row, std::size_t buckets) {
+    const std::vector<double>& d = row.d;
+    const std::vector<double>& intensity = row.intensity;
     if (d.size() <= 2 * buckets) {
         return;
     }
@@ -59,12 +62,15 @@ void summarise_series_row(std::vector<double>& d, std::vector<double>& intensity
         return;
     }
     const double log_low = std::log(low), span = std::log(high) - log_low;
-    std::vector<std::ptrdiff_t> lowest(buckets, -1), highest(buckets, -1);
+    // The fitted points' buckets, then the excluded ones'.
+    std::vector<std::ptrdiff_t> lowest(2 * buckets, -1), highest(2 * buckets, -1);
     for (std::size_t i = 0; i < d.size(); ++i) {
         if (!std::isfinite(d[i]) || d[i] <= 0.0 || !std::isfinite(intensity[i])) {
             continue;
         }
-        const auto bucket = std::min(buckets - 1, static_cast<std::size_t>((std::log(d[i]) - log_low) / span * static_cast<double>(buckets)));
+        const std::size_t bucket =
+            std::min(buckets - 1, static_cast<std::size_t>((std::log(d[i]) - log_low) / span * static_cast<double>(buckets))) +
+            (row.out[i] != 0 ? buckets : 0);
         if (lowest[bucket] < 0 || intensity[i] < intensity[static_cast<std::size_t>(lowest[bucket])]) {
             lowest[bucket] = static_cast<std::ptrdiff_t>(i);
         }
@@ -72,31 +78,29 @@ void summarise_series_row(std::vector<double>& d, std::vector<double>& intensity
             highest[bucket] = static_cast<std::ptrdiff_t>(i);
         }
     }
-    std::vector<double> kept_d, kept_intensity;
-    kept_d.reserve(2 * buckets);
-    kept_intensity.reserve(2 * buckets);
-    for (std::size_t b = 0; b < buckets; ++b) {
-        if (lowest[b] < 0) {
-            continue;
-        }
-        auto first = static_cast<std::size_t>(lowest[b]), second = static_cast<std::size_t>(highest[b]);
-        if (d[second] < d[first]) {
-            std::swap(first, second);
-        }
-        kept_d.push_back(d[first]);
-        kept_intensity.push_back(intensity[first]);
-        if (second != first) {
-            kept_d.push_back(d[second]);
-            kept_intensity.push_back(intensity[second]);
+    // The points come in order of d, so their places in rising order are too.
+    std::vector<std::size_t> kept;
+    for (std::size_t b = 0; b < 2 * buckets; ++b) {
+        if (lowest[b] >= 0) {
+            kept.push_back(static_cast<std::size_t>(lowest[b]));
+            kept.push_back(static_cast<std::size_t>(highest[b]));
         }
     }
-    d = std::move(kept_d);
-    intensity = std::move(kept_intensity);
+    std::sort(kept.begin(), kept.end());
+    kept.erase(std::unique(kept.begin(), kept.end()), kept.end());
+    edi::SeriesRowPattern reduced;
+    for (const std::size_t i : kept) {
+        reduced.d.push_back(row.d[i]);
+        reduced.intensity.push_back(row.intensity[i]);
+        reduced.x.push_back(row.x[i]);
+        reduced.experiment.push_back(row.experiment[i]);
+        reduced.out.push_back(row.out[i]);
+    }
+    row = std::move(reduced);
 }
 
-// The d of a native x, linear between the conversion's rows (its axis rising or falling); NaN beyond them, or with
-// `clamp` the end row's d.
-double d_of(const std::vector<double>& xs, const std::vector<double>& ds, double x, bool clamp) {
+// The d of a native x, linear between the conversion's rows (its axis rising or falling); NaN beyond them.
+double d_of(const std::vector<double>& xs, const std::vector<double>& ds, double x) {
     if (xs.size() < 2 || !std::isfinite(x)) {
         return kNaN;
     }
@@ -104,14 +108,14 @@ double d_of(const std::vector<double>& xs, const std::vector<double>& ds, double
     const auto at = rising ? std::lower_bound(xs.begin(), xs.end(), x)
                            : std::lower_bound(xs.begin(), xs.end(), x, std::greater<>());
     if (at == xs.end()) {
-        return clamp ? ds.back() : kNaN;
+        return kNaN;
     }
     const std::size_t hi = static_cast<std::size_t>(at - xs.begin());
     if (*at == x) {
         return ds[hi];
     }
     if (hi == 0) {
-        return clamp ? ds.front() : kNaN;
+        return kNaN;
     }
     const std::size_t lo = hi - 1;
     return ds[lo] + (ds[hi] - ds[lo]) * (x - xs[lo]) / (xs[hi] - xs[lo]);
@@ -164,15 +168,96 @@ std::vector<std::pair<double, double>> finite_ranges(const std::vector<std::pair
 
 // A pattern's intensities, one per x: NaN past their end, and at a point that was not measured where a measured one has the
 // same x. No excluded range holds that x (edi::unmeasured_regions), so nothing else would leave the point out of a view.
-void measured_intensities(const edi::PdDataBase& data, std::vector<double>& x, std::vector<double>& intensity) {
+// `dead` marks every point that was not measured.
+void measured_intensities(const edi::PdDataBase& data, std::vector<double>& x, std::vector<double>& intensity,
+                          std::vector<char>& dead) {
     x = data.axis();
     intensity = data.intensity_meas.get();
     intensity.resize(x.size(), kNaN);
     const std::vector<double>& su = data.intensity_meas_su.get();
     const std::vector<edi::PointExclusion> rows = edi::point_exclusions(x, su);
     const std::vector<std::pair<double, double>> ranges = edi::unmeasured_regions(x, su);
+    dead.assign(x.size(), 0);
+    for (std::size_t row = 0; row < x.size(); ++row) {
+        if (!rows[row].unmeasured) continue;
+        dead[row] = 1;
+        if (!edi::in_excluded_ranges(ranges, x[row])) intensity[row] = kNaN;
+    }
+}
+
+// Which points no fit takes: those not measured, and those in the user's regions.
+std::vector<char> left_out(const std::vector<double>& x, const std::vector<char>& dead,
+                           const std::vector<std::pair<double, double>>& regions) {
+    std::vector<char> out = dead;
+    out.resize(x.size(), 0);
+    if (regions.empty()) return out;
     for (std::size_t row = 0; row < x.size(); ++row)
-        if (rows[row].unmeasured && !edi::in_excluded_ranges(ranges, x[row])) intensity[row] = kNaN;
+        if (edi::in_excluded_ranges(regions, x[row])) out[row] = 1;
+    return out;
+}
+
+// The ranges to shade in a series row: each run of excluded points in order of d. With several banks merged a run is one
+// only where no bank goes on through it, since another bank's fitted points can lie at the same d.
+std::vector<std::pair<double, double>> series_ranges(const std::vector<double>& d, const std::vector<char>& out,
+                                                     const std::vector<int>& banks) {
+    const std::size_t n = d.size();
+    std::vector<std::pair<std::size_t, std::size_t>> reach;  // each bank's first and last point
+    for (std::size_t i = 0; i < banks.size(); ++i) {
+        const auto bank = static_cast<std::size_t>(banks[i]);
+        if (reach.size() <= bank) reach.resize(bank + 1, {n, 0});
+        reach[bank].first = std::min(reach[bank].first, i);
+        reach[bank].second = i;
+    }
+    std::vector<std::pair<double, double>> ranges;
+    std::vector<char> inside;
+    for (std::size_t i = 0; i < n;) {
+        if (out[i] == 0) {
+            ++i;
+            continue;
+        }
+        std::size_t end = i;
+        while (end < n && out[end] != 0) ++end;
+        inside.assign(reach.size(), 0);
+        for (std::size_t k = i; k < end && k < banks.size(); ++k) inside[static_cast<std::size_t>(banks[k])] = 1;
+        bool goes_on = false;
+        for (std::size_t bank = 0; bank < reach.size(); ++bank)
+            goes_on = goes_on || (inside[bank] == 0 && reach[bank].first < i && reach[bank].second >= end);
+        // A fitted point at the same d is in no range.
+        std::size_t first = i, last = end;
+        while (first < last && i > 0 && d[first] == d[i - 1]) ++first;
+        while (last > first && end < n && d[last - 1] == d[end]) --last;
+        if (!goes_on && first < last) ranges.emplace_back(d[first], d[last - 1]);
+        i = end;
+    }
+    return ranges;
+}
+
+// `ranges` of the native axis `x` where the axis shown has them: from their points that have a place there (`shown`), and
+// their ends where `place` gives one. A range is never moved onto a point outside it; one with no place there is left out.
+template <typename Place>
+std::vector<std::pair<double, double>> shown_ranges(const std::vector<std::pair<double, double>>& ranges,
+                                                    const std::vector<double>& x, const std::vector<double>& shown,
+                                                    const Place& place) {
+    const bool rising = std::is_sorted(x.begin(), x.end()) &&
+                        std::none_of(x.begin(), x.end(), [](double v) { return std::isnan(v); });
+    std::vector<std::pair<double, double>> out;
+    for (const auto& [a, b] : ranges) {
+        double low = std::numeric_limits<double>::infinity(), high = -low;
+        const auto cover = [&low, &high](double v) {
+            if (std::isfinite(v)) {
+                low = std::min(low, v);
+                high = std::max(high, v);
+            }
+        };
+        cover(place(a));
+        cover(place(b));
+        const auto from = rising ? std::lower_bound(x.begin(), x.end(), a) : x.begin();
+        for (auto at = from; at != x.end() && !(rising && *at > b); ++at) {
+            if (*at >= a && *at <= b) cover(shown[static_cast<std::size_t>(at - x.begin())]);
+        }
+        if (low <= high) out.emplace_back(low, high);
+    }
+    return out;
 }
 
 // The regions every dataset of a scan shares: the user's. The points a dataset did not measure are its own.
@@ -372,7 +457,7 @@ void ScanViewModel::setJoint(const edi::Project* project) {
             Pattern pattern;
             labels.append(QString::fromStdString(experiment->name));
             if (experiment->data) {
-                measured_intensities(*experiment->data, pattern.x, pattern.intensity);
+                measured_intensities(*experiment->data, pattern.x, pattern.intensity, pattern.dead);
             }
             std::vector<double> xs;
             conversion_of(*experiment, xs, pattern.d);
@@ -381,7 +466,7 @@ void ScanViewModel::setJoint(const edi::Project* project) {
                 std::vector<double> d;
                 d.reserve(pattern.x.size());
                 for (const double x : pattern.x) {
-                    d.push_back(d_of(xs, pattern.d, x, false));
+                    d.push_back(d_of(xs, pattern.d, x));
                 }
                 pattern.d = std::move(d);
             }
@@ -390,10 +475,11 @@ void ScanViewModel::setJoint(const edi::Project* project) {
             background_of(*experiment, xs, bs);
             if (xs.size() >= 2) {
                 for (const double x : pattern.x) {
-                    pattern.background.push_back(d_of(xs, bs, x, false));
+                    pattern.background.push_back(d_of(xs, bs, x));
                 }
             }
             pattern.excluded = finite_ranges(edi::unfitted_ranges(*experiment));
+            pattern.out = left_out(pattern.x, pattern.dead, shared_exclusions(*experiment));
             next.push_back(std::move(pattern));
         }
     }
@@ -406,7 +492,7 @@ void ScanViewModel::setJoint(const edi::Project* project) {
     if (joint && joint_ && labels == row_labels_ && next.size() == patterns_.size() &&
         std::equal(next.begin(), next.end(), patterns_.begin(), [&same](const Pattern& a, const Pattern& b) {
             return same(a.x, b.x) && same(a.intensity, b.intensity) && same(a.d, b.d) &&
-                   same(a.background, b.background) && a.excluded == b.excluded;
+                   same(a.background, b.background) && a.excluded == b.excluded && a.out == b.out;
         })) {
         return;
     }
@@ -761,12 +847,16 @@ void ScanViewModel::readNext() {
                         throw std::runtime_error("the point has no pattern on d");
                     }
                     // Summarised here, off the GUI thread, and the full pattern released: every row together stays
-                    // within the budget, its x, intensity, place on the axis and background as doubles.
+                    // within the budget: its x, intensity, place on the axis, background and own-axis x as doubles, and
+                    // its bank and marks in one more.
                     const std::size_t rows = std::max<std::size_t>(1, by_bank ? datasets->experiments.size() : datasets->files.size());
-                    const std::size_t buckets = std::clamp<std::size_t>(kSeriesBudget / (rows * 2 * 4 * sizeof(double)), 64, 4096);
-                    summarise_series_row(row.d, row.intensity, buckets);
+                    const std::size_t kept = std::find(row.out.begin(), row.out.end(), 1) == row.out.end() ? 2 : 4;
+                    const std::size_t buckets = std::clamp<std::size_t>(kSeriesBudget / (rows * kept * 6 * sizeof(double)), 64, 4096);
+                    summarise_series_row(row, buckets);
                     read.x = std::move(row.d);
                     read.intensity = std::move(row.intensity);
+                    read.native = std::move(row.x);
+                    if (experiments.size() != 1) read.banks = std::move(row.experiment);
                 } catch (const std::exception& refusal) {
                     read.error = QString::fromStdString(key) + QStringLiteral(": ") + QString::fromUtf8(refusal.what());
                     done.push_back(std::move(read));
@@ -782,7 +872,7 @@ void ScanViewModel::readNext() {
                         throw std::runtime_error("the pattern has no x range");
                     }
                     read.unmeasured = edi::unmeasured_regions(x, data.intensity_meas_su.get());
-                    measured_intensities(data, read.x, read.intensity);
+                    measured_intensities(data, read.x, read.intensity, read.dead);
                 } catch (const std::exception& refusal) {
                     read.error = QString::fromStdString(file) + QStringLiteral(": ") + QString::fromUtf8(refusal.what());
                     done.push_back(std::move(read));
@@ -867,9 +957,12 @@ void ScanViewModel::deliver(const std::vector<Unit>& units, std::vector<Read>& d
             pattern.d.clear();
             pattern.bank = read.bank;
             pattern.scale = read.scale;
+            pattern.native = std::move(read.native);
+            pattern.banks = std::move(read.banks);
             applySeriesBank(pattern);
         } else {
             pattern.unmeasured = std::move(read.unmeasured);
+            pattern.dead = std::move(read.dead);
             exclude(pattern);
         }
         placePattern(pattern);
@@ -1016,6 +1109,7 @@ bool ScanViewModel::readConversion(const edi::Project* project) {
 void ScanViewModel::exclude(Pattern& pattern) const {
     pattern.excluded = template_excluded_;
     pattern.excluded.insert(pattern.excluded.end(), pattern.unmeasured.begin(), pattern.unmeasured.end());
+    pattern.out = left_out(pattern.x, pattern.dead, template_excluded_);
 }
 
 void ScanViewModel::readSeriesBanks(const edi::Project* project) {
@@ -1030,7 +1124,7 @@ void ScanViewModel::readSeriesBanks(const edi::Project* project) {
         // The background on d, in rising d whatever the native axis.
         std::vector<std::pair<double, double>> on_d;
         for (std::size_t i = 0; i < bx.size() && i < bs.size(); ++i) {
-            const double d = d_of(xs, ds, bx[i], false);
+            const double d = d_of(xs, ds, bx[i]);
             if (std::isfinite(d) && std::isfinite(bs[i])) on_d.emplace_back(d, bs[i]);
         }
         std::sort(on_d.begin(), on_d.end());
@@ -1039,36 +1133,30 @@ void ScanViewModel::readSeriesBanks(const edi::Project* project) {
             d_column.push_back(d);
             b_column.push_back(b);
         }
-        // An end past this experiment's data runs on to the end of d (as good as 0 or infinity): another point's data reach a little
-        // further than the template's, and their ends are excluded too.
-        const auto end_of = [&](double x) {
-            if (const double d = d_of(xs, ds, x, false); std::isfinite(d)) return d;
-            const double clamped = d_of(xs, ds, x, true);
-            if (!std::isfinite(clamped) || ds.empty()) return clamped;
-            // Finite, so Q and sinθ/λ of either end are numbers too.
-            return clamped <= std::min(ds.front(), ds.back()) ? 1e-12 : 1e12;
-        };
-        std::vector<std::pair<double, double>> excluded;
-        for (const auto& [a, b] : shared_exclusions(*experiment)) {
-            const double da = end_of(a), db = end_of(b);
-            if (std::isfinite(da) && std::isfinite(db)) excluded.emplace_back(std::min(da, db), std::max(da, db));
-        }
         bank_d_.push_back(std::move(d_column));
         bank_background_.push_back(std::move(b_column));
-        bank_excluded_.push_back(std::move(excluded));
+        bank_excluded_.push_back(shared_exclusions(*experiment));
     }
 }
 
 void ScanViewModel::applySeriesBank(Pattern& pattern) const {
     pattern.background.clear();
-    pattern.excluded.clear();
+    // Each point by its own bank's regions as they are now, at its place on that bank's axis.
+    pattern.out.assign(pattern.x.size(), 0);
+    for (std::size_t i = 0; i < pattern.x.size() && i < pattern.native.size(); ++i) {
+        const int own = i < pattern.banks.size() ? pattern.banks[i] : pattern.bank;
+        if (own >= 0 && static_cast<std::size_t>(own) < bank_excluded_.size() &&
+            edi::in_excluded_ranges(bank_excluded_[static_cast<std::size_t>(own)], pattern.native[i])) {
+            pattern.out[i] = 1;
+        }
+    }
+    pattern.excluded = series_ranges(pattern.x, pattern.out, pattern.banks);
     const auto bank = static_cast<std::size_t>(pattern.bank);
     if (pattern.bank < 0 || bank >= bank_d_.size()) return;
     if (bank_d_[bank].size() >= 2 && pattern.scale != 0.0 && std::isfinite(pattern.scale)) {
         pattern.background.reserve(pattern.x.size());
-        for (const double d : pattern.x) pattern.background.push_back(d_of(bank_d_[bank], bank_background_[bank], d, false) / pattern.scale);
+        for (const double d : pattern.x) pattern.background.push_back(d_of(bank_d_[bank], bank_background_[bank], d) / pattern.scale);
     }
-    pattern.excluded = bank_excluded_[bank];
 }
 
 void ScanViewModel::setConversion(const edi::Project* project) {
@@ -1158,8 +1246,8 @@ void ScanViewModel::setRowsByIndex(bool on) {
 }
 
 // One dataset on the axis shown: its own x, or d read off a joint fit's experiment's own d column or a scan's template
-// conversion, linear between the conversion's rows; a point beyond the conversion has no d. Its excluded ranges follow,
-// their ends clamped to the conversion's.
+// conversion, linear between the conversion's rows; a point beyond the conversion has no d. Its excluded ranges follow
+// its points (shown_ranges).
 void ScanViewModel::placePattern(Pattern& pattern) {
     pattern.generation = ++pattern_generation_;
     pattern.excluded_shown.clear();
@@ -1170,71 +1258,56 @@ void ScanViewModel::placePattern(Pattern& pattern) {
         if (template_bx_.size() >= 2) {
             pattern.background.reserve(pattern.x.size());
             for (const double x : pattern.x) {
-                pattern.background.push_back(d_of(template_bx_, template_bkg_, x, false));
+                pattern.background.push_back(d_of(template_bx_, template_bkg_, x));
             }
         }
     }
+    const auto measure = [&pattern] {
+        pattern.kept_low = std::numeric_limits<double>::infinity();
+        pattern.kept_high = -pattern.kept_low;
+        for (std::size_t i = 0; i < pattern.shown.size(); ++i) {
+            if (std::isfinite(pattern.shown[i]) && !(i < pattern.out.size() && pattern.out[i] != 0)) {
+                pattern.kept_low = std::min(pattern.kept_low, pattern.shown[i]);
+                pattern.kept_high = std::max(pattern.kept_high, pattern.shown[i]);
+            }
+        }
+    };
     // Experiments on different native axes have no x to share until d is given: nothing is placed.
     if (!d_shown_ && !native_shared_) {
         pattern.shown.assign(pattern.x.size(), kNaN);
+        measure();
         return;
     }
     if (!d_shown_) {
         pattern.shown = pattern.x;
         pattern.excluded_shown = pattern.excluded;
+        measure();
         return;
     }
-    // Q and sinθ/λ: the values placed on d, converted.
-    const auto onAxis = [this, &pattern] {
-        if (axis_ != edi::PatternAxis::Q && axis_ != edi::PatternAxis::SinThetaOverLambda) {
-            return;
-        }
-        // Q and sinθ/λ only from a positive d: a time-of-flight channel before the offset has d at or below zero, whose
-        // Q is infinite or negative and would stretch the axis over nothing.
-        for (double& x : pattern.shown) {
-            x = std::isfinite(x) && x > 0.0 ? edi::d_on_axis(axis_, x) : kNaN;
-        }
-        for (auto& [a, b] : pattern.excluded_shown) {
-            const double ca = edi::d_on_axis(axis_, a), cb = edi::d_on_axis(axis_, b);
-            a = std::min(ca, cb);
-            b = std::max(ca, cb);
-        }
+    // Q and sinθ/λ: the values placed on d, converted, and only from a positive d.
+    const auto on_axis = [this](double d) {
+        const bool converted = axis_ == edi::PatternAxis::Q || axis_ == edi::PatternAxis::SinThetaOverLambda;
+        return converted ? edi::d_on_axis(axis_, d) : d;
     };
-    if (series_) {
-        pattern.shown = pattern.x;
-        pattern.excluded_shown = pattern.excluded;
-        onAxis();
-        return;
-    }
+    std::vector<double> xs, ds;  // a joint fit's experiment's own conversion
     if (joint_) {
-        pattern.shown = pattern.d;
-        std::vector<double> xs, ds;
         for (std::size_t i = 0; i < pattern.x.size() && i < pattern.d.size(); ++i) {
             if (std::isfinite(pattern.x[i]) && std::isfinite(pattern.d[i])) {
                 xs.push_back(pattern.x[i]);
                 ds.push_back(pattern.d[i]);
             }
         }
-        for (const auto& [a, b] : pattern.excluded) {
-            const double da = d_of(xs, ds, a, true), db = d_of(xs, ds, b, true);
-            if (std::isfinite(da) && std::isfinite(db)) {
-                pattern.excluded_shown.emplace_back(std::min(da, db), std::max(da, db));
-            }
-        }
-        onAxis();
-        return;
     }
-    pattern.shown.resize(pattern.x.size());
+    // A series row's x is its d.
+    const auto place = [&](double x) {
+        return on_axis(series_ ? x : joint_ ? d_of(xs, ds, x) : d_of(template_x_, template_d_, x));
+    };
+    pattern.shown.assign(pattern.x.size(), kNaN);
     for (std::size_t i = 0; i < pattern.x.size(); ++i) {
-        pattern.shown[i] = d_of(template_x_, template_d_, pattern.x[i], false);
+        pattern.shown[i] = !joint_ ? place(pattern.x[i]) : i < pattern.d.size() ? on_axis(pattern.d[i]) : kNaN;
     }
-    for (const auto& [a, b] : pattern.excluded) {
-        const double da = d_of(template_x_, template_d_, a, true), db = d_of(template_x_, template_d_, b, true);
-        if (std::isfinite(da) && std::isfinite(db)) {
-            pattern.excluded_shown.emplace_back(std::min(da, db), std::max(da, db));
-        }
-    }
-    onAxis();
+    pattern.excluded_shown = shown_ranges(pattern.excluded, pattern.x, pattern.shown, place);
+    measure();
 }
 
 void ScanViewModel::placeRange() {
@@ -1254,10 +1327,14 @@ void ScanViewModel::placeRange() {
             pattern.range_low = std::numeric_limits<double>::infinity();
             pattern.range_high = -pattern.range_low;
             for (const double x : pattern.shown) {
-                if (std::isfinite(x) && !(included_only_ && excludedAt(pattern, x))) {
+                if (!included_only_ && std::isfinite(x)) {
                     pattern.range_low = std::min(pattern.range_low, x);
                     pattern.range_high = std::max(pattern.range_high, x);
                 }
+            }
+            if (included_only_) {
+                pattern.range_low = pattern.kept_low;
+                pattern.range_high = pattern.kept_high;
             }
             pattern.range_generation = pattern.generation;
             pattern.range_included = included_only_;
@@ -1304,11 +1381,6 @@ void ScanViewModel::placeAxis() {
         title = edi::pattern_axis_title(axis_);
     }
     publish(x_title_, QString::fromStdString(title), &ScanViewModel::xTitleChanged);
-}
-
-bool ScanViewModel::excludedAt(const Pattern& pattern, double x) {
-    return std::any_of(pattern.excluded_shown.begin(), pattern.excluded_shown.end(),
-                       [x](const std::pair<double, double>& range) { return x >= range.first && x <= range.second; });
 }
 
 int ScanViewModel::datasetAt(double row) const {

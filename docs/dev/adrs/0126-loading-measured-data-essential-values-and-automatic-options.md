@@ -170,6 +170,9 @@ background and the scale belong to the loaded data, in the order regions, backgr
      answers convert it.
    - The sidebar lists them after the user's regions, as rows named *not measured* that cannot be edited or removed. The
      report's table of excluded regions lists them too. In Python they are `experiment.unmeasured_regions`.
+   - A view judges each point by its own row, never by where it falls on the axis shown, and shades a region only over points
+     that have a place there: on d, Q or sinθ/λ a run without d-spacings is not shaded. A series row that merges several
+     experiments asks each point's own experiment, and shades a range only where none of them has fitted points.
    - A saved project does not list them. Its data keep the zeros they come from, and `_data.calc_status` marks them `excl`.
    - Data that replace others bring their own unmeasured points, and the user's regions stay.
    - A stored region equal to an unmeasured run is the user's. A file does not tell one somebody drew from one an earlier
@@ -190,7 +193,9 @@ background and the scale belong to the loaded data, in the order regions, backgr
    and Python reach the same state as the popup. Where no popup asks (a project's file and its linked data,
    `ExperimentFactory.from_data_path`, a TOPAS, FullProf or GSAS import, the assistant) nothing is added: the points that were
    not measured follow from the data. An export to another program writes such a point with an uncertainty of 1 and
-   excludes it there, so a copy read back has that region as one of its own.
+   excludes it there, so a copy read back has that region as one of its own. The points at the ends that have no d-spacing
+   either (a time of flight at or before the calibration's offset, an angle of 0) are left out of the exported file: the
+   other program would take them for measured points and could not place them.
 
 6. **Messages.** Each step says what it did: the value set with its unit, the region added or what it replaced, with
    its reason (the direct beam, a noisy end), the regions removed when the new data ask for none, the points that were not

@@ -173,7 +173,40 @@ Project up_to_date(const Project& source, const std::string& program) {
         throw IoError(program + " export: the automatic background could not be estimated again (" + error.what() +
                       "); set it to manual or calculate the project first");
     }
+    drop_unplaced_points(project);
     return project;
+}
+
+void drop_unplaced_points(Project& project) {
+    for (const auto& experiment : project.experiments) {
+        if (!experiment->data || experiment->calculation_only) continue;
+        const PdDataBase& data = *experiment->data;
+        const std::vector<double>& x = data.axis();
+        const std::vector<double>& su = data.intensity_meas_su.get();
+        const std::vector<double>& y = data.intensity_meas.get();
+        if (x.empty() || y.size() != x.size() || su.size() != x.size()) continue;
+        const std::vector<PointExclusion> rows = point_exclusions(x, su);
+        const bool tof = experiment->effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+        // By the readers' own rule for the ends of a time-of-flight pattern; an angle needs 0 < 2θ < 180°.
+        const auto unplaced = [&](std::size_t row) {
+            if (!rows[row].unmeasured) return false;
+            return tof ? !detail::tof_domain_problem(*experiment, true, x[row], x[row]).empty()
+                       : !(x[row] > 0. && x[row] < 180.);
+        };
+        std::size_t first = 0, end = x.size();
+        while (first < end && unplaced(first)) ++first;
+        while (end > first && unplaced(end - 1)) --end;
+        if (first == 0 && end == x.size()) continue;
+        const auto part = [first, end](const std::vector<double>& column) {
+            return std::vector<double>(column.begin() + static_cast<std::ptrdiff_t>(first),
+                                       column.begin() + static_cast<std::ptrdiff_t>(end));
+        };
+        PdDataBase kept;
+        (tof ? kept.time_of_flight : kept.two_theta) = part(x);
+        kept.intensity_meas = part(y);
+        kept.intensity_meas_su = part(su);
+        experiment->data = std::move(kept);
+    }
 }
 
 void beta_tensors_to_u(Project& project, const std::string& program, bool active_structures_only, Notes& notes) {

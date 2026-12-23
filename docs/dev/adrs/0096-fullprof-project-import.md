@@ -146,6 +146,7 @@ uncertainty the file gives counts here, not one derived from the counts of an XY
 XYDATA zero is read as 1, as in a plain data file. In the other formats it is accepted only where the PCR excludes the
 point, and is kept there with an uncertainty of 1. A
 one-channel exclusion is written as an interval inside that channel's bin, because FullProf needs one that is not empty.
+The export leaves out the unmeasured channels at the ends that have no d-spacing (ADR-0126, point 5).
 
 Use FullProf's inversion-centred setting for bare origin-choice space-group symbols.
 Preserve its explicit `:1` where supported. Read a space group given by its number as its

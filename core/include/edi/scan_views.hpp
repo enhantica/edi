@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <list>
 #include <optional>
 #include <span>
@@ -62,8 +63,10 @@ class ScanSummaryCache {
 /// and joined to the next one; the two are equal for a point. Points are taken in the order given (x rising or
 /// falling); a point with no finite x or intensity breaks the line.
 struct ScanTrace {
+    static constexpr std::size_t kNoPoint = std::numeric_limits<std::size_t>::max();
     std::vector<double> x;
     std::vector<float> low, high;
+    std::vector<std::size_t> point;  // the place of the point a vertex is; kNoPoint at a break and for a column
 };
 ScanTrace scan_trace(std::span<const double> x, std::span<const double> intensity, double x_min, double x_max,
                      std::size_t columns);

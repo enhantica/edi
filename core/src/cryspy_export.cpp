@@ -365,7 +365,9 @@ void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const 
 
 }  // namespace
 
-std::string export_cryspy_project(const Project& project, const std::string& directory) {
+std::string export_cryspy_project(const Project& source, const std::string& directory) {
+    Project project = source;
+    program_export::drop_unplaced_points(project);
     // Everything is checked and written to text before the directory is created.
     admit_project(project);
     const Numbers number(project);

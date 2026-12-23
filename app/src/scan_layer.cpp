@@ -42,9 +42,12 @@ bool excluded_between(const ScanViewModel::Pattern& pattern, double a, double b)
                        });
 }
 
-// A pattern's points as the views draw them. With only the included range (the owner, 2026-10-22), a point inside an
-// excluded region is taken out and a break goes between two neighbouring points with one between them, so no line or
-// pixel joins across it; otherwise, every point.
+// Whether no fit takes a pattern's point.
+bool left_out(const ScanViewModel::Pattern& pattern, std::size_t i) { return i < pattern.out.size() && pattern.out[i] != 0; }
+
+// A pattern's points as the views draw them. With only the included range (the owner, 2026-10-22), an excluded point is
+// taken out and a break goes between two neighbouring points with an excluded region between them, so no line or pixel
+// joins across it; otherwise, every point, each at its own place in the pattern.
 struct DrawnPattern {
     std::vector<double> x, intensity;
 };
@@ -64,22 +67,29 @@ DrawnPattern drawn_pattern(const ScanViewModel::Pattern& pattern, bool included_
     out.intensity.reserve(points);
     const bool gaps = included_only && !pattern.excluded_shown.empty();
     for (std::size_t i = 0; i < points; ++i) {
+        if (included_only && left_out(pattern, i)) continue;
         const double x = pattern.shown[i];
-        if (gaps && i > 0 && excluded_between(pattern, pattern.shown[i - 1], x)) {
+        if (gaps && !out.x.empty() && excluded_between(pattern, out.x.back(), x)) {
             out.x.push_back(kNaN);
             out.intensity.push_back(kNaN);
         }
         out.x.push_back(x);
-        out.intensity.push_back(gaps && ScanViewModel::excludedAt(pattern, x) ? kNaN
-                                                                              : drawn_value(pattern, i, subtract));
+        out.intensity.push_back(drawn_value(pattern, i, subtract));
     }
     return out;
 }
 
-// With only the included range, whether a pixel column (or a reduced trace's point) centred at x, `width` wide, reaches
-// into an excluded region: it is left empty, so a column joining two sides of a gap never shows across it.
-bool column_excluded(const ScanViewModel::Pattern& pattern, bool included_only, double x, double width) {
-    return included_only && excluded_between(pattern, x - width / 2.0, x + width / 2.0);
+// With only the included range, whether a pixel column (or a line's point) centred at x, `width` wide, touches an excluded
+// region narrower than itself with fitted points on both sides: it is left empty, so the gap shows. Beside a wider region,
+// or one at an end of the pattern, every fitted point stays: the first one after a padded start is never lost.
+bool column_joins(const ScanViewModel::Pattern& pattern, bool included_only, double x, double width) {
+    const double low = x - width / 2.0, high = x + width / 2.0;
+    return included_only && std::any_of(pattern.excluded_shown.begin(), pattern.excluded_shown.end(),
+                                        [&](const std::pair<double, double>& range) {
+                                            return range.second - range.first < width && range.first <= high &&
+                                                   range.second >= low && range.first > pattern.kept_low &&
+                                                   range.second < pattern.kept_high;
+                                        });
 }
 
 }  // namespace
@@ -617,7 +627,7 @@ void ScanLayer::measure() {
                 for (std::size_t i = 0; i < pattern.intensity.size(); ++i) {
                 const double shown = edi::to_display(drawn_value(pattern, i, subtract_background_), scale);
                 const double x = i < pattern.shown.size() ? pattern.shown[i] : std::nan("");
-                if (!std::isfinite(shown) || (included_only_ && ScanViewModel::excludedAt(pattern, x))) {
+                if (!std::isfinite(shown) || (included_only_ && left_out(pattern, i))) {
                     continue;
                 }
                     range.low = std::min(range.low, shown);
@@ -862,7 +872,7 @@ void ScanLayer::reduce() {
             reduction.v.resize(values.size());
             for (std::size_t c = 0; c < values.size(); ++c) {
                 const double centre = x_min_ + (static_cast<double>(c) + 0.5) * column_width;
-                reduction.v[c] = column_excluded(pattern, included_only_, centre, column_width)
+                reduction.v[c] = column_joins(pattern, included_only_, centre, column_width)
                                      ? std::numeric_limits<float>::quiet_NaN()
                                      : static_cast<float>(edi::to_display(static_cast<double>(values[c]), scale));
             }
@@ -891,8 +901,9 @@ void ScanLayer::reduce() {
                 last_x = kNaN;
                 continue;
             }
-            const bool excluded = column_excluded(pattern, true, trace.x[k], column_width);
-            if (excluded && included_only_) {
+            // With only the included range no excluded point is left to draw.
+            const bool excluded = !included_only_ && left_out(pattern, trace.point[k]);
+            if (column_joins(pattern, included_only_, trace.x[k], column_width)) {
                 add(reduction.x, reduction.v, kNaN, kNaN);
             } else if (excluded) {
                 if (!was_excluded && std::isfinite(last_x)) {
@@ -907,7 +918,7 @@ void ScanLayer::reduce() {
                 }
                 add(reduction.x, reduction.v, x, v);
             }
-            was_excluded = excluded && !included_only_;
+            was_excluded = excluded;
             last_x = x;
             last_v = v;
         }

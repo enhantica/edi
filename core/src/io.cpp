@@ -4367,22 +4367,8 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
 // the widths and slow time over the fast time and the storage, over the experiment's own grid when it
 // has one, else beta_0 alone (and alpha_0 when alpha_1 is 0). Run where an experiment is read and
 // again once its linked data file is, and on every imported project.
-static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experiment, const std::string& where) {
-    // A single crystal has no powder calibration to check.
-    if (experiment.effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT ||
-        experiment.experiment_type.sample_form == SampleFormEnum::SINGLE_CRYSTAL)
-        return;
-    // Known once the grid is embedded, generated or read from the linked file; a supplied grid whose
-    // ends have no d under the calibration is refused, never taken as not known.
-    const bool grid_known = experiment.data.has_value() && experiment.data->time_of_flight.has_value() &&
-                            !experiment.data->time_of_flight->empty();
-    double tof_min = std::numeric_limits<double>::quiet_NaN();
-    double tof_max = tof_min;
-    if (grid_known) {
-        // A point that was not measured needs no d-spacing: a file can be padded from before the offset (ADR-0126).
-        std::tie(tof_min, tof_max) =
-            measured_axis_ends(*experiment.data->time_of_flight, experiment.data->intensity_meas_su.get());
-    }
+// The reason, or empty.
+std::string tof_domain_text(const BraggPdExperiment& experiment, bool grid_known, double tof_min, double tof_max) {
     const auto& peak = experiment.peak;
     const auto& instrument = experiment.instrument;
     // Each special reflection is calculated with its own phase's coefficients plus its own
@@ -4411,8 +4397,8 @@ static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experimen
             instrument.calib_d_to_tof_quadratic.value, grid_known, tof_min, tof_max,
             specials_of({}, true));
         !calibration.empty())
-        throw IoError(where + ": experiment '" + experiment.name + "': " + calibration);
-    if (peak.type.value_or("") != kPeakTofIkedaCarpenter) return;
+        return calibration;
+    if (peak.type.value_or("") != kPeakTofIkedaCarpenter) return {};
     // crysta's 14 profile slots, kappa in the fourth (0 when unset, as crysta reads it). A phase
     // with its own fixed coefficients (a later FullProf phase) is calculated with them, so it is
     // checked with them too.
@@ -4440,20 +4426,34 @@ static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experimen
             instrument.calib_d_to_tof_linear.value, instrument.calib_d_to_tof_quadratic.value,
             grid_known, tof_min, tof_max, specials_of(phase));
     };
-    if (const std::string domain = check({}, {}); !domain.empty())
-        throw IoError(where + ": experiment '" + experiment.name + "': " + domain);
+    if (std::string domain = check({}, {}); !domain.empty()) return domain;
     for (const auto& link : experiment.linked_structures) {
         if (!link->enabled.get() || link->fixed_peak_profile.get().empty()) continue;
         const auto fixed = detail::parse_fixed_peak_profile(link->fixed_peak_profile.get());
         if (const std::string domain = check(fixed, link->structure_id.value()); !domain.empty())
-            throw IoError(std::string(where)
-                              .append(": experiment '")
-                              .append(experiment.name)
-                              .append("': phase '")
-                              .append(link->structure_id.value())
-                              .append("': ")
-                              .append(domain));
+            return "phase '" + link->structure_id.value() + "': " + domain;
     }
+    return {};
+}
+
+static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experiment, const std::string& where) {
+    // A single crystal has no powder calibration to check.
+    if (experiment.effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT ||
+        experiment.experiment_type.sample_form == SampleFormEnum::SINGLE_CRYSTAL)
+        return;
+    // Known once the grid is embedded, generated or read from the linked file; a supplied grid whose
+    // ends have no d under the calibration is refused, never taken as not known.
+    const bool grid_known = experiment.data.has_value() && experiment.data->time_of_flight.has_value() &&
+                            !experiment.data->time_of_flight->empty();
+    double tof_min = std::numeric_limits<double>::quiet_NaN();
+    double tof_max = tof_min;
+    if (grid_known) {
+        // A point that was not measured needs no d-spacing: a file can be padded from before the offset (ADR-0126).
+        std::tie(tof_min, tof_max) =
+            measured_axis_ends(*experiment.data->time_of_flight, experiment.data->intensity_meas_su.get());
+    }
+    if (const std::string problem = tof_domain_text(experiment, grid_known, tof_min, tof_max); !problem.empty())
+        throw IoError(where + ": experiment '" + experiment.name + "': " + problem);
 }
 
 // Every serialized experiment is admitted here, before anything hydrates it: text, a file on its
@@ -4920,6 +4920,11 @@ void refuse_older_correlation_name(const std::string& name) {
 }
 
 }  // namespace
+
+std::string detail::tof_domain_problem(const BraggPdExperiment& experiment, bool grid_known, double tof_min,
+                                       double tof_max) {
+    return tof_domain_text(experiment, grid_known, tof_min, tof_max);
+}
 
 void refuse_ikeda_carpenter_domain(const BraggPdExperiment& experiment, const std::string& where) {
     refuse_ikeda_carpenter_rate_times(experiment, where);
