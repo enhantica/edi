@@ -622,6 +622,23 @@ std::string header_number(const Source& file, const std::string& raw, std::size_
     return *number;
 }
 
+// GSAS-II drops every ASCII space, strips the line's ends of any white space and splits on ';'
+// (GSASIIfiles.ReadInstprm); a tab inside stays, so `0.<tab>125` is no number. Every record it splits must be
+// name:value, so a blank line, `;;` or a trailing `;` is an empty record and refused.
+std::vector<std::string> line_records(const std::string& raw) {
+    std::string spaced;
+    for (char c : raw) {
+        if (c != ' ') spaced += c;
+    }
+    const std::string line = python_strip(spaced);
+    std::vector<std::string> fields(1);
+    for (char c : line) {
+        if (c == ';') fields.emplace_back();
+        else fields.back() += c;
+    }
+    return fields;
+}
+
 // A Bank item, when given, is a bank number. In a file without sections it names the file's one bank. In a section
 // the header names the bank, as GSAS-II selects it: WriteInstprm writes its bank argument there and the
 // instrument's own Bank value as an item, so the two may differ.
@@ -715,20 +732,7 @@ InstrumentFile read_instprm(const std::string& path) {
             refuse("a multi-line item (a pdabc look-up table) is not read");
             continue;
         }
-        // GSAS-II drops every ASCII space, strips the line's ends of any white space and splits on ';' (GSASIIfiles.ReadInstprm); a tab inside
-        // stays, so `0.<tab>125` is no number. Every record it splits must be name:value, so a blank line, `;;` or a
-        // trailing `;` is an empty record and refused.
-        std::string spaced;
-        for (char c : raw) {
-            if (c != ' ') spaced += c;
-        }
-        const std::string line = python_strip(spaced);
-        std::vector<std::string> fields(1);
-        for (char c : line) {
-            if (c == ';') fields.emplace_back();
-            else fields.back() += c;
-        }
-        for (const std::string& part : fields) {
+        for (const std::string& part : line_records(raw)) {
             if (part.empty()) {
                 refuse("an empty record");
                 break;
