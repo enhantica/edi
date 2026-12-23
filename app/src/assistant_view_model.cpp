@@ -10620,6 +10620,17 @@ struct AssistantViewModel::State {
             if(valid_text && carry)std::memmove(scratch.data(),scratch.data()+complete,carry);
         }
     }
+    // The longest start of the range that ends on a whole character. False when there is none.
+    static bool native_read_whole_prefix(const char* range,quint64 count,bool single,std::size_t& used) {
+        used=static_cast<std::size_t>(count);
+        // Whole-source validation proved at most one incomplete trailing scalar.
+        bool complete=single;
+        for(std::size_t trim=0;!single && trim<=std::min<std::size_t>(3,static_cast<std::size_t>(count));++trim) {
+            used=static_cast<std::size_t>(count)-trim;
+            if(edi::assistant::detail::utf8(std::string_view(range,used))){complete=true;break;}
+        }
+        return complete;
+    }
     void native_read_selected_file(const QJsonValue& rpc,const QString& id,const QString& purpose,const Object& original,const Object& args) {
         using B=edi::assistant::SelectedFileLimits;
         const auto receipt=native_receipt;
@@ -10733,13 +10744,8 @@ struct AssistantViewModel::State {
                 return;
             }
             if(!boundary)throw ActionRefusal("invalid_range","offset",QT_TRANSLATE_NOOP("QObject","The offset is inside a character. Use a returned next_offset."));
-            std::size_t used=static_cast<std::size_t>(count);
-            // Whole-source validation proved at most one incomplete trailing scalar.
-            bool complete=single;
-            for(std::size_t trim=0;!single && trim<=std::min<std::size_t>(3,static_cast<std::size_t>(count));++trim) {
-                used=static_cast<std::size_t>(count)-trim;
-                if(edi::assistant::detail::utf8(std::string_view(range.get(),used))){complete=true;break;}
-            }
+            std::size_t used=0;
+            const bool complete=native_read_whole_prefix(range.get(),count,single,used);
             if(!complete || (requested && offset<total && !used))throw ActionRefusal("invalid_range","max_bytes",QT_TRANSLATE_NOOP("QObject","max_bytes is too small for the next character."));
             const auto end=offset+used;
             // Preserve a U+FEFF at this range's beginning rather than treating it
