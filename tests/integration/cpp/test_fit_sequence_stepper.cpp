@@ -213,3 +213,51 @@ TEST_CASE("Cancelling a stepped fit sequence restores the project the way the si
     CHECK_MESSAGE(parameters_of(whole) == parameters_of(start), "The cancelled single call leaves every parameter as it was");
     CHECK_MESSAGE(parameters_of(stepped) == parameters_of(start), "The cancelled stepped run leaves every parameter as it was");
 }
+
+TEST_CASE("Cancelling the last fit of a sequence leaves the project as it was") {
+    const Example example(true);
+    edi::FitSequenceOptions options;
+    options.subset = {"experiment.linked_structures[lbco].scale"};
+    auto project = example.load();
+    const auto start = parameters_of(project);
+    edi::FitSequenceRun run(project, options);
+    while (!run.finished() && run.next_stage() < run.plan().stages.size()) run.run_stage(project, run.next_stage());
+    REQUIRE_MESSAGE(!run.finished(), "No scale-only stage hands back");
+
+    // The one free scale has no partner to correlate with, so no stage held anything back and only the plateau fit
+    // is left to run.
+    edi::FitSequenceCallbacks callbacks;
+    callbacks.should_cancel = [] { return true; };
+    const auto& report = run.finish(project, callbacks);
+    CHECK_MESSAGE(report.status == "cancelled", "A stop during the last fit cancels the sequence");
+    CHECK_MESSAGE(report.project_restored, "The report says that the project was not changed");
+    REQUIRE_MESSAGE(!report.stages.empty(), "The report keeps the stages that ran");
+    CHECK_MESSAGE(report.stages.back().name == "plateau", "The plateau fit is the one that was stopped");
+    CHECK_MESSAGE(report.stages.back().status == "rejected", "The stopped fit is not accepted");
+    CHECK_MESSAGE(report.stages.back().reason == "cancelled", "The stopped fit says why");
+    CHECK_MESSAGE(parameters_of(project) == start, "The accepted stages are not written to the project");
+}
+
+TEST_CASE("A fit sequence that does not match the project it is written to is refused") {
+    const Example example(true);
+    edi::FitSequenceOptions options;
+    options.subset = {"experiment.linked_structures[lbco].scale"};
+    auto project = example.load();
+    edi::FitSequenceRun run(project, options);
+    while (!run.finished() && run.next_stage() < run.plan().stages.size()) run.run_stage(project, run.next_stage());
+    REQUIRE_MESSAGE(!run.finished(), "No scale-only stage hands back");
+
+    auto other = example.load();
+    other.experiments.clear();  // the fitted experiment is gone, so its values have nowhere to go
+    const auto start = parameters_of(other);
+    const auto& report = run.finish(other);
+    CHECK_MESSAGE(report.status == "refused", "A result that cannot be written is refused");
+    CHECK_MESSAGE(report.reason == "internal_error: The fitted experiments do not match", "The reason names the cause");
+    CHECK_MESSAGE(report.project_restored, "The report says that the project was not changed");
+    CHECK_MESSAGE(!report.result.has_value(), "A refused run reports no fit result");
+    CHECK_MESSAGE(report.parameters.empty(), "A refused run reports no fitted parameters");
+    CHECK_MESSAGE(report.banks.empty(), "A refused run reports no dataset figures");
+    CHECK_MESSAGE(report.n_points == 0, "A refused run counts no points");
+    CHECK_MESSAGE(report.n_free == 0, "A refused run counts no free parameters");
+    CHECK_MESSAGE(parameters_of(other) == start, "The project keeps its values and flags");
+}
