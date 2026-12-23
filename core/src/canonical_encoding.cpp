@@ -382,6 +382,24 @@ void put_extracted_intensities(Output& out, const ExperimentBase& experiment, Sc
     }
 }
 
+// FullProf's special reflections; none adds nothing.
+template<class Output>
+void put_special_reflections(Output& out, const ExperimentBase& experiment, Scope scope) {
+    if (!experiment.special_reflections.empty()) {
+        out += 'S';
+        put_u64(out, experiment.special_reflections.size());
+        for (const auto& row : experiment.special_reflections) {
+            put_text(out, row->structure_id.value());
+            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_h.get())));
+            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_k.get())));
+            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_l.get())));
+            put_parameter(out, row->broad_gauss_sigma_0, scope);
+            put_parameter(out, row->broad_lorentz_gamma_0, scope);
+            put_parameter(out, row->calib_d_to_tof_offset, scope);
+        }
+    }
+}
+
 template<class Output>
 void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) {
     for (const auto& slot : detail::kPeakSlots) {
@@ -425,20 +443,7 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_resolution_items(out, experiment, scope);
     put_width_laws(out, experiment);
     put_extracted_intensities(out, experiment, scope);
-    // FullProf's special reflections; none adds nothing.
-    if (!experiment.special_reflections.empty()) {
-        out += 'S';
-        put_u64(out, experiment.special_reflections.size());
-        for (const auto& row : experiment.special_reflections) {
-            put_text(out, row->structure_id.value());
-            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_h.get())));
-            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_k.get())));
-            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_l.get())));
-            put_parameter(out, row->broad_gauss_sigma_0, scope);
-            put_parameter(out, row->broad_lorentz_gamma_0, scope);
-            put_parameter(out, row->calib_d_to_tof_offset, scope);
-        }
-    }
+    put_special_reflections(out, experiment, scope);
     // ADR-0040: in auto mode the estimate settings decide the points a calculation uses, so they are its
     // inputs; what the points came from (the two digests) is not.
     put_text(out, experiment.background_estimate_mode.value_or(""));
