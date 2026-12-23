@@ -1921,6 +1921,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     }
     // What Undo and Redo share. Where one says false, this model may be gone: the caller returns at once and touches
     // no member.
+    // The step's changes with the data one side needs read again from its files; none when a file cannot be read, which
+    // `refusal_text` (with %1 for the reason) then tells the user.
+    std::optional<std::vector<edi::Slot>> stepChangesReadAgain(const edi::History::Step& step, edi::Side side,
+                                                               const QString& refusal_text);
     // Applies the edit that puts a step back; `done` says whether it applied. False once this model is gone.
     bool putStepBack(const edi::Edit& edit, const StepExtra* extra, bool& done);
     // Shows the fit record a step put back. False once this model is gone or retired.

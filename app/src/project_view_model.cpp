@@ -13444,6 +13444,20 @@ bool ProjectViewModel::putStepBack(const edi::Edit& edit, const StepExtra* extra
     return !self.isNull();
 }
 
+std::optional<std::vector<edi::Slot>> ProjectViewModel::stepChangesReadAgain(const edi::History::Step& step,
+                                                                             edi::Side side,
+                                                                             const QString& refusal_text) {
+    QString unreadable;
+    std::vector<edi::Slot> changes = readAgain(step.changes, side, unreadable);
+    if (!unreadable.isEmpty()) {
+        const QString message = refusal_text.arg(unreadable);
+        setLastError(message);
+        announceRefused(message);
+        return std::nullopt;
+    }
+    return changes;
+}
+
 void ProjectViewModel::undo() {
     const PublicationScope publication(*this);
     if (fit_undo_invoking_) return; // A completed/retired prearm never becomes a nested manual Undo.
@@ -13509,15 +13523,10 @@ void ProjectViewModel::undo() {
                           holds_section(step.changes, edi::Section::FitShare);
         const bool data = holds_section(step.changes, edi::Section::Data) ||
                           holds_section(step.changes, edi::Section::Scan);
-        QString unreadable;
-        const std::vector<edi::Slot> changes = readAgain(step.changes, edi::Side::Before, unreadable);
-        if (!unreadable.isEmpty()) {
-            const QString message =
-                tr("Undo needs the measured data from its file again, which cannot be read: %1").arg(unreadable);
-            setLastError(message);
-            announceRefused(message);
-            return;
-        }
+        const std::optional<std::vector<edi::Slot>> read = stepChangesReadAgain(
+            step, edi::Side::Before, tr("Undo needs the measured data from its file again, which cannot be read: %1"));
+        if (!read) return;
+        const std::vector<edi::Slot>& changes = *read;
         const edi::Edit edit = edi::Edit::restore_step(*project_, changes, edi::Side::Before, step.folder);
         // What changed again in the project's own record since a text was applied stays.
         std::vector<std::pair<std::string edi::ProjectMetadata::*, std::string>> newer;
@@ -14028,15 +14037,10 @@ void ProjectViewModel::redo() {
     const auto* extra = static_cast<const StepExtra*>(step_extra.get());
     const std::string folder = step.folder;
     // Data a load brought is not held by the step: it is read again from its file, which must still give it.
-    QString unreadable;
-    const std::vector<edi::Slot> changes = readAgain(step.changes, edi::Side::After, unreadable);
-    if (!unreadable.isEmpty()) {
-        const QString message =
-            tr("Redo needs the measured data from its file again, which cannot be read: %1").arg(unreadable);
-        setLastError(message);
-        announceRefused(message);
-        return;
-    }
+    const std::optional<std::vector<edi::Slot>> read = stepChangesReadAgain(
+        step, edi::Side::After, tr("Redo needs the measured data from its file again, which cannot be read: %1"));
+    if (!read) return;
+    const std::vector<edi::Slot>& changes = *read;
     const bool fit_record =
         holds_section(changes, edi::Section::FitRecord) || holds_section(changes, edi::Section::FitShare);
     const bool data = holds_section(changes, edi::Section::Data) || holds_section(changes, edi::Section::Scan);
