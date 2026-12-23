@@ -2616,6 +2616,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // than that experiment changes, and `loaded_name` when the data goes under another name.
     static void placeLoadedData(LoadPlan& plan, int index, edi::PlainDataLoad& load, const edi::Project& project,
                                 const edi::BraggPdExperiment& experiment, bool& replace_project, QString& loaded_name);
+    // The labels of the essential values the loaded experiments lack, and the first one's item; both empty without one.
+    static QString missingEssentials(const LoadPlan& plan, QString& item);
     bool loadDataNow(int index, const QUrl& file);
     // Keep where the one file of the load starting now came from, so its storage choice may link it (ADR-0130).
     void rememberLoadOrigin(const CollectionOrigin& origin, const QUrl& file);

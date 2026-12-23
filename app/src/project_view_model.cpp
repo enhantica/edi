@@ -5910,6 +5910,20 @@ void ProjectViewModel::placeLoadedData(LoadPlan& plan, int index, edi::PlainData
     }
 }
 
+QString ProjectViewModel::missingEssentials(const LoadPlan& plan, QString& item) {
+    QStringList labels;
+    for (const std::size_t at : plan.produced) {
+        if (at >= plan.next->experiments.size()) continue;
+        for (const edi::EssentialValue& value : edi::missing_essential_values(*plan.next->experiments[at])) {
+            if (value.optional) continue;
+            const QString label = QString::fromStdString(value.label);
+            if (!labels.contains(label)) labels.append(label);
+            if (item.isEmpty()) item = QString::fromStdString(value.item);
+        }
+    }
+    return labels.join(", ");
+}
+
 bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
     if (analysis_ != nullptr && !retired_) analysis_->settleFittingMode();  // not under this load's read
     LoadAttempt attempt(this);  // a refusal while it lasts attaches only this load's failed file (takeRefusedFile)
@@ -6003,20 +6017,11 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
     if (input) {
         // The assistant's load opens no options dialog, so a value the file does not give refuses it here, naming
         // the item the assistant has to set first (its cards ask for it, edi ADR-0058).
-        QStringList labels;
         QString item;
-        for (const std::size_t at : plan.produced) {
-            if (at >= plan.next->experiments.size()) continue;
-            for (const edi::EssentialValue& value : edi::missing_essential_values(*plan.next->experiments[at])) {
-                if (value.optional) continue;
-                const QString label = QString::fromStdString(value.label);
-                if (!labels.contains(label)) labels.append(label);
-                if (item.isEmpty()) item = QString::fromStdString(value.item);
-            }
-        }
+        const QString labels = missingEssentials(plan, item);
         if (!item.isEmpty()) {
             input->missing = item;
-            return refuse(tr("%1 is not known for this experiment: set it first, then load the data").arg(labels.join(", ")));
+            return refuse(tr("%1 is not known for this experiment: set it first, then load the data").arg(labels));
         }
     }
     // Analysis starts in Single after a load (the owner, 2026-12-19).
