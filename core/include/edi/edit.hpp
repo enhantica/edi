@@ -541,6 +541,24 @@ inline std::shared_ptr<BackgroundPointChange> record_background_source(
     prepared->before.assign(experiment.background.begin(), experiment.background.end());
     return prepared;
 }
+// The rows after the operation: the other rows are shared, the added or updated one is a new row.
+inline void make_background_rows(
+    const std::shared_ptr<BackgroundPointChange>& prepared, const ExperimentBase& experiment, const BackgroundPointInput& input,
+    ItemVec<LineSegment>::const_iterator found, bool native_request) {
+    prepared->after.reserve(prepared->before.size() + (input.action == BackgroundPointInput::Action::Add ? 1 : 0));
+    for (const auto& point : prepared->before) if (point->id.value() != input.id) prepared->after.push_back(point);
+    if (input.action != BackgroundPointInput::Action::Remove) {
+        auto point = input.action == BackgroundPointInput::Action::Update ? std::make_shared<LineSegment>(**found) : std::make_shared<LineSegment>();
+        point->id = input.id; point->position = input.position;
+        if (input.action == BackgroundPointInput::Action::Add || point->intensity.value.get() != input.intensity)
+            assign_value(point->intensity, input.intensity);
+        point->intensity.free = input.free;
+        prepared->replacement.emplace(*point);
+        if (!native_request && input.action == BackgroundPointInput::Action::Update)
+            prepared->after.insert(prepared->after.begin() + std::distance(experiment.background.begin(), found), std::move(point));
+        else prepared->after.push_back(std::move(point));
+    }
+}
 } // namespace detail
 /// Prepare a bounded, validated line-segment add/update/remove without live writes.
 /// Native callers require a measured bank and finite, distinct in-domain anchors.
@@ -568,19 +586,7 @@ inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
         [&](const auto& p) { return p->id.value() == input.id; });
     detail::require_background_request(project, experiment, input, found, native_request, low, high);
     const auto prepared = detail::record_background_source(project, experiment, found, native_request, low, high);
-    prepared->after.reserve(prepared->before.size() + (input.action == BackgroundPointInput::Action::Add ? 1 : 0));
-    for (const auto& point : prepared->before) if (point->id.value() != input.id) prepared->after.push_back(point);
-    if (input.action != BackgroundPointInput::Action::Remove) {
-        auto point = input.action == BackgroundPointInput::Action::Update ? std::make_shared<LineSegment>(**found) : std::make_shared<LineSegment>();
-        point->id = input.id; point->position = input.position;
-        if (input.action == BackgroundPointInput::Action::Add || point->intensity.value.get() != input.intensity)
-            assign_value(point->intensity, input.intensity);
-        point->intensity.free = input.free;
-        prepared->replacement.emplace(*point);
-        if (!native_request && input.action == BackgroundPointInput::Action::Update)
-            prepared->after.insert(prepared->after.begin() + std::distance(experiment.background.begin(), found), std::move(point));
-        else prepared->after.push_back(std::move(point));
-    }
+    detail::make_background_rows(prepared, experiment, input, found, native_request);
     for (const auto& point : prepared->after) if (!std::isfinite(point->position.get()) || !std::isfinite(point->intensity.value.get()))
         throw std::invalid_argument("background anchors must be finite");
     if (native_request) {
