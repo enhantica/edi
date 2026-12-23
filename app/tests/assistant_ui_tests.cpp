@@ -2559,6 +2559,40 @@ private slots:
                  !skill.contains("plain final question", Qt::CaseInsensitive),
                  "Neither instruction source may authorize the old plain question escape");
     }
+    // Two questions with one id cannot be told apart. The request is answered with an error, which by JSON-RPC 2.0 has no
+    // result, no card is shown, and the turn ends with the assistant still connected.
+    void aQuestionThatCannotBeReadIsRefused() {
+        const QJsonObject asked{{"id", "probe"}, {"header", "Probe"}, {"question", "Which probe?"}, {"isOther", true},
+                                {"isSecret", false}, {"options", QJsonArray{QJsonObject{{"label", "Neutrons"}, {"description", ""}}}}};
+        const QJsonObject arguments{{"questions", QJsonArray{asked, asked}}};
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const auto path = storage.filePath("instructions.txt");
+        const auto restore = offlinePeer({QJsonObject{{"tool", "request_user_input"}, {"arguments", arguments}}}, path);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && (session->hasProject() || session->startUntitledProject()));
+        auto* assistant = session->assistant();
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        assistant->send("Set up a powder measurement.");
+        // The peer writes down the result it was given: an empty object when there is none.
+        QTRY_COMPARE_WITH_TIMEOUT(fileText(path + ".answer"), QString("{}"), 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        QVERIFY(assistant->pendingQuestion().text.isEmpty());
+        QVERIFY(assistant->connected());
+        assistant->clearHistory();
+    }
 
 #if defined(Q_OS_LINUX)
     // A question card on the real window and the real ChatGPT transport (the local peer), waiting on what the window

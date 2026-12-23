@@ -7041,6 +7041,54 @@ struct AssistantViewModel::State {
         };
         control_start(run->call,control_target(run),std::move(request)); return false;
     }
+    void widget_start_parameter_input(const std::shared_ptr<NativeWidget>& run, const NativeWidget::ParameterEntry* entry,
+                                      QQuickItem* target, bool free_input) {
+        AssistantWidgetInput::Request request;
+        request.kind = run->tool == "run_fit" ? AssistantWidgetInput::Kind::Fit : AssistantWidgetInput::Kind::FileLoadCue;
+        request.target = target;
+        request.current = [this, run, entry, control = QPointer<QQuickItem>(target)] {
+            return widget_entry_current(run, entry) &&
+                (run->tool != "run_fit" || (control && widget_fit_enabled(*control)));
+        };
+        request.restoreCurrent = [this, run, entry] { return run->receiver && run->receiver->state_.get()==this && widget_parameter_entry(run)==entry && publishing && run->project && project == run->project && run->parameter && action_window == run->window; };
+        request.prepareCommit = [this, run, entry] {
+            if(!widget_entry_current(run,entry))return false;
+            if(run->tool=="run_fit")widget_commit_ready(run);
+            return widget_entry_owned(run,entry);
+        };
+        request.finishCommit = [] {};
+        request.completed = [this, run, entry, free_input, cell = QPointer<QQuickItem>(target)](bool delivered, const QString& message, ControlCause cause) {
+            if (!widget_entry_owned(run, entry)) return;
+            if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
+            const auto settle=[this,run,entry](bool done,const QString& text) {
+                if(!run->receiver || run->receiver->state_.get()!=this || !widget_entry_owned(run,entry))return;
+                if(run->tool=="edit_background" && run->background_step==4)widget_background_done(run,done,text);
+                else widget_input_finished(run,done,text);
+            };
+            try {
+                if(delivered && run->tool=="set_free") {
+                    widget_apply_parameter(run,false);
+                    settle(true,message);
+                }else if(delivered && run->tool!="run_fit")
+                    widget_popup_route(run,cell,free_input,[this,run,settle] {
+                        widget_apply_parameter(run,false);
+                        parameter_popup_close(run);
+                        settle(true,{});
+                    });
+                else settle(delivered,message);
+            } catch (...) { if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught()); }
+        };
+        control_start(run->call,control_target(run),std::move(request));
+    }
+    QObject* widget_parameter_owner(const std::shared_ptr<NativeWidget>& run, QQuickItem* item) {
+        QObject* property_owner = item;
+        if (run->tool=="set_free") {
+            property_owner = nullptr;
+            for (auto* row = item->parentItem(); row; row = row->parentItem())
+                if (row->objectName().startsWith(QLatin1StringView("parameters.row."))) { property_owner = row; break; }
+        }
+        return property_owner;
+    }
     void widget_reach_parameter(const std::shared_ptr<NativeWidget>& run) {
         const auto* entry=widget_parameter_entry(run);
         if (!widget_entry_current(run, entry)) { control_failure(run,ControlCause::Superseded); widget_refuse(run, QObject::tr("The visible action owner changed")); return; }
@@ -7159,13 +7207,7 @@ struct AssistantViewModel::State {
                 ParameterItem* parameter = nullptr;
                 QVariant parameter_property;
                 QObject* converted_parameter = nullptr;
-                QObject* property_owner = nullptr;
-                property_owner = item;
-                if (run->tool=="set_free") {
-                    property_owner = nullptr;
-                    for (auto* row = item->parentItem(); row; row = row->parentItem())
-                        if (row->objectName().startsWith(QLatin1StringView("parameters.row."))) { property_owner = row; break; }
-                }
+                QObject* property_owner = widget_parameter_owner(run, item);
                 if (property_owner) parameter_property = property_owner->property(run->tool=="set_free" ? "parameter" : "item");
                 converted_parameter = parameter_property.value<QObject*>();
                 parameter = qobject_cast<ParameterItem*>(converted_parameter);
@@ -7192,42 +7234,7 @@ struct AssistantViewModel::State {
                 control_failure(run,ControlCause::Unavailable);widget_refuse(run,QObject::tr("The current status-bar Fit owner is unavailable, busy or has a manual draft."));return;
             }
         } else if (!widget_reveal_parameter(run, target)) return;
-        AssistantWidgetInput::Request request;
-        request.kind = run->tool == "run_fit" ? AssistantWidgetInput::Kind::Fit : AssistantWidgetInput::Kind::FileLoadCue;
-        request.target = target;
-        request.current = [this, run, entry, control = QPointer<QQuickItem>(target)] {
-            return widget_entry_current(run, entry) &&
-                (run->tool != "run_fit" || (control && widget_fit_enabled(*control)));
-        };
-        request.restoreCurrent = [this, run, entry] { return run->receiver && run->receiver->state_.get()==this && widget_parameter_entry(run)==entry && publishing && run->project && project == run->project && run->parameter && action_window == run->window; };
-        request.prepareCommit = [this, run, entry] {
-            if(!widget_entry_current(run,entry))return false;
-            if(run->tool=="run_fit")widget_commit_ready(run);
-            return widget_entry_owned(run,entry);
-        };
-        request.finishCommit = [] {};
-        request.completed = [this, run, entry, free_input, cell = QPointer<QQuickItem>(target)](bool delivered, const QString& message, ControlCause cause) {
-            if (!widget_entry_owned(run, entry)) return;
-            if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
-            const auto settle=[this,run,entry](bool done,const QString& text) {
-                if(!run->receiver || run->receiver->state_.get()!=this || !widget_entry_owned(run,entry))return;
-                if(run->tool=="edit_background" && run->background_step==4)widget_background_done(run,done,text);
-                else widget_input_finished(run,done,text);
-            };
-            try {
-                if(delivered && run->tool=="set_free") {
-                    widget_apply_parameter(run,false);
-                    settle(true,message);
-                }else if(delivered && run->tool!="run_fit")
-                    widget_popup_route(run,cell,free_input,[this,run,settle] {
-                        widget_apply_parameter(run,false);
-                        parameter_popup_close(run);
-                        settle(true,{});
-                    });
-                else settle(delivered,message);
-            } catch (...) { if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught()); }
-        };
-        control_start(run->call,control_target(run),std::move(request));
+        widget_start_parameter_input(run, entry, target, free_input);
     }
     std::pair<std::size_t,std::size_t> widget_free_group_range(const std::shared_ptr<NativeWidget>& run,ParameterFilterModel* originalFilter=nullptr) const {
         const auto at=run->parameter_at;
@@ -15898,26 +15905,73 @@ struct AssistantViewModel::State {
         if(!current())return;
         if(rpc.isEmpty())throw std::runtime_error("The account could not be checked.");
     }
-    void generic_initialize() {
-        generic_stop_returned_card_text = false;  // a new connection carries no earlier Stop's notice
-        generic_card_text_notice = false;  // nor another account's returned card text
-        // Browser settlement may release the existing accepted Send while a
-        // same-conversation context waits. No new intent or request is created here.
-        QObject::connect(&owner,&AssistantViewModel::sessionsChanged,&owner,&AssistantViewModel::draftAdmissionReadyChanged,Qt::UniqueConnection);
-        resolve_active_account();
-        agent = make_assistant_provider(active_provider_account,&owner,work_reports.releaseOwner());
-        if (!agent) {  // a provider this build cannot drive falls back to the default ChatGPT login
-            active_provider_account = {};
-            agent = make_assistant_provider(active_provider_account,&owner,work_reports.releaseOwner());
+    // Runs inside the catch of a server request: the exception is still active.
+    void generic_request_failed(const QJsonValue& id, const QString& method, const Object& params, ServerRequestFailure& diagnostic,
+                                const FileProjection& publication, const QPointer<AssistantProvider>& originalTransport,
+                                quint64 transportGeneration) {
+        const char* const outer_class = native_failure_class();
+        const char* const secondary_stage = diagnostic.first_class ? diagnostic.stage : "NONE";
+        const char* const secondary_class = diagnostic.first_class ? outer_class : "NONE";
+        if (!diagnostic.first_class) {
+            diagnostic.first_stage = diagnostic.stage;
+            diagnostic.first_class = outer_class;
         }
-        QObject::connect(agent.get(), &AssistantProvider::started, &owner, [this] {
-            account_read_ready=false;account_bootstrap_verified=false;account_read_rpc.clear();
-            const auto publication = file_projection();
+        if (publication.input_current()) {
+            // FIRST non-Qt terminal convention: no request, exception or provider text.
+            std::fprintf(stderr, "Edi assistant request failure method=%s first_stage=%s first_class=%s secondary_stage=%s secondary_class=%s\n",
+                diagnostic.method, diagnostic.first_stage, diagnostic.first_class, secondary_stage, secondary_class);
+            // The session log keeps the stage too, so a report shows which check a request failed.
+            qWarning("assistant: request failed: method=%s stage=%s class=%s", diagnostic.method, diagnostic.first_stage,
+                     diagnostic.first_class);
+            // A local request-processing failure is not account revocation.
+            // Keep the original channel/task; actual transport failure still
+            // arrives through AssistantProvider::failed and its existing owner.
+            const auto message=QObject::tr("edi could not keep this request. Check what it changed before you continue; you are still signed in.");
             try {
-                generic_request("initialize", {{"clientInfo", Object{{"name", "edi"}, {"title", "Edi"}, {"version", "1"}}}, {"capabilities", Object{{"experimentalApi", true}}}});
-            } catch (...) { if (publication.input_current()) generic_fail(QObject::tr("The assistant could not be started.")); }
-        });
-        const QPointer<AssistantProvider> originalTransport(agent.get());
+                const auto record=native_call && native_call->rpc==id?native_call->record:std::shared_ptr<NativeRecord>{};
+                const auto row=record?record->row:generic_item_rows.value(params.value("callId").toString());
+                const Object failure{{"first_stage",work_report_observed(QLatin1StringView(diagnostic.first_stage))},
+                    {"first_class",work_report_observed(QLatin1StringView(diagnostic.first_class))}};
+                if(!row.isEmpty()) {
+                    Object evidence;
+                    for(const auto& value:history)if(value.toObject().value("id")==row){evidence=value.toObject().value("workEvidence").toObject();break;}
+                    evidence["local_request_failure"]=failure;
+                    work_merge(row,{{"workEvidence",evidence}});
+                }
+                else {work_failure_row(QStringLiteral("client.request_retention"),message);work_reports.missEvidence();}
+                if(!publication.input_current() || !originalTransport || agent.get()!=originalTransport.data() || originalTransport->outputGeneration()!=transportGeneration)return;
+                if(record)native_supersede_operation(message); // Actual worker/fit/partial owner settles once.
+                else if(method==QStringLiteral("item/tool/call")) {
+                    const Object outcome{{"status","refused"},{"code","retention_blocked"},{"message",bounded_error(message)},
+                        {"stage",QLatin1StringView(diagnostic.first_stage)}};
+                    (void)originalTransport->answer(id,native_response(false,outcome));
+                } else (void)originalTransport->reject(id);
+                if(!publication.input_current() || !originalTransport || agent.get()!=originalTransport.data() || originalTransport->outputGeneration()!=transportGeneration)return;
+                error=bounded_error(message);notify();
+            }catch(...) {
+                if(publication.input_current()) {native_fence();work_reports.missEvidence();error=storage_error;try{notify();}catch(...) {}}
+            }
+        }
+    }
+    // Runs inside the catch of an event: the exception is still active.
+    void generic_event_failed(EventFailure& diagnostic, const FileProjection& publication) {
+        capture_event_failure(diagnostic);
+        if (publication.input_current()) {
+            print_event_failure(diagnostic);
+            const auto explanation=retain_event_failure(diagnostic);
+            // cppcheck-suppress oppositeInnerCondition ; the call above can re-enter and leave the input stale
+            if(!publication.input_current())return;
+            const auto local=std::string_view(diagnostic.first_class)=="ALLOCATION" || std::string_view(diagnostic.first_class)=="CAPACITY";
+            if(local) {
+                // Local observation/storage is not transport or account
+                // revocation. Keep the channel and spend actual work once.
+                native_blocked=true;work_reports.missEvidence();
+                try {native_supersede_operation(explanation);}catch(...) {}
+                if(publication.input_current()){error=explanation;try{notify();}catch(...) {}}
+            } else generic_fail(explanation);
+        }
+    }
+    void connect_optional_usage(const QPointer<AssistantProvider>& originalTransport) {
         const QPointer<AssistantViewModel> usageReceiver(&owner);
         QObject::connect(agent.get(), &AssistantProvider::optionalUsageUnavailable, &owner,
                          [this,usageReceiver,originalTransport](const QString& id,AssistantProvider::UsageDisposition disposition) {
@@ -15931,6 +15985,8 @@ struct AssistantViewModel::State {
             if(usageReceiver && usageReceiver->state_.get()==this && originalTransport && agent.get()==originalTransport.data() &&
                 usage_refresh_pending && !usage_starting && !originalTransport->optionalUsageBackpressured())usage_attempt();
         },Qt::QueuedConnection); // Recheck after the original write callback has unwound.
+    }
+    void connect_transport_end(const QPointer<AssistantProvider>& originalTransport) {
         QObject::connect(agent.get(), &AssistantProvider::outputOwnersReleased, &owner, [this,originalTransport] {
             const QPointer<AssistantViewModel> receiver(&owner);
             const auto resume=qScopeGuard([this,receiver]{if(!receiver || receiver->state_.get()!=this)return;
@@ -15945,6 +16001,8 @@ struct AssistantViewModel::State {
             if (originalTransport && agent.get() == originalTransport.data() && originalTransport->failureActive())
                 generic_fail(message, originalTransport->failureKind());
         });
+    }
+    void connect_responses(const QPointer<AssistantProvider>& originalTransport) {
         QObject::connect(agent.get(), &AssistantProvider::response, &owner,
             [this,originalTransport](const QString& id, const QString& method, const Object& reply) {
                 auto publication = file_projection();
@@ -15966,6 +16024,8 @@ struct AssistantViewModel::State {
                     generic_response_failure(method, reason);
                 } }
             });
+    }
+    void connect_events(const QPointer<AssistantProvider>& originalTransport) {
         QObject::connect(agent.get(), qOverload<const QString&, const QJsonObject&>(&AssistantProvider::event), &owner, [this,originalTransport](const QString& method, const Object& params) {
             const auto publication = file_projection();
             EventFailure diagnostic;
@@ -15984,23 +16044,11 @@ struct AssistantViewModel::State {
 
             }
             catch (...) {
-                capture_event_failure(diagnostic);
-                if (publication.input_current()) {
-                    print_event_failure(diagnostic);
-                    const auto explanation=retain_event_failure(diagnostic);
-                    // cppcheck-suppress oppositeInnerCondition ; the call above can re-enter and leave the input stale
-                    if(!publication.input_current())return;
-                    const auto local=std::string_view(diagnostic.first_class)=="ALLOCATION" || std::string_view(diagnostic.first_class)=="CAPACITY";
-                    if(local) {
-                        // Local observation/storage is not transport or account
-                        // revocation. Keep the channel and spend actual work once.
-                        native_blocked=true;work_reports.missEvidence();
-                        try {native_supersede_operation(explanation);}catch(...) {}
-                        if(publication.input_current()){error=explanation;try{notify();}catch(...) {}}
-                    } else generic_fail(explanation);
-                }
+                generic_event_failed(diagnostic, publication);
             }
         });
+    }
+    void connect_server_requests(const QPointer<AssistantProvider>& originalTransport) {
         QObject::connect(agent.get(), &AssistantProvider::serverRequest, &owner,
             [this,originalTransport](const QJsonValue& id, const QString& method, const Object& params) {
                 const auto publication = file_projection();
@@ -16018,51 +16066,35 @@ struct AssistantViewModel::State {
                     }
                 }
                 catch (...) {
-                    const char* const outer_class = native_failure_class();
-                    const char* const secondary_stage = diagnostic.first_class ? diagnostic.stage : "NONE";
-                    const char* const secondary_class = diagnostic.first_class ? outer_class : "NONE";
-                    if (!diagnostic.first_class) {
-                        diagnostic.first_stage = diagnostic.stage;
-                        diagnostic.first_class = outer_class;
-                    }
-                    if (publication.input_current()) {
-                        // FIRST non-Qt terminal convention: no request, exception or provider text.
-                        std::fprintf(stderr, "Edi assistant request failure method=%s first_stage=%s first_class=%s secondary_stage=%s secondary_class=%s\n",
-                            diagnostic.method, diagnostic.first_stage, diagnostic.first_class, secondary_stage, secondary_class);
-                        // The session log keeps the stage too, so a report shows which check a request failed.
-                        qWarning("assistant: request failed: method=%s stage=%s class=%s", diagnostic.method, diagnostic.first_stage,
-                                 diagnostic.first_class);
-                        // A local request-processing failure is not account revocation.
-                        // Keep the original channel/task; actual transport failure still
-                        // arrives through AssistantProvider::failed and its existing owner.
-                        const auto message=QObject::tr("edi could not keep this request. Check what it changed before you continue; you are still signed in.");
-                        try {
-                            const auto record=native_call && native_call->rpc==id?native_call->record:std::shared_ptr<NativeRecord>{};
-                            const auto row=record?record->row:generic_item_rows.value(params.value("callId").toString());
-                            const Object failure{{"first_stage",work_report_observed(QLatin1StringView(diagnostic.first_stage))},
-                                {"first_class",work_report_observed(QLatin1StringView(diagnostic.first_class))}};
-                            if(!row.isEmpty()) {
-                                Object evidence;
-                                for(const auto& value:history)if(value.toObject().value("id")==row){evidence=value.toObject().value("workEvidence").toObject();break;}
-                                evidence["local_request_failure"]=failure;
-                                work_merge(row,{{"workEvidence",evidence}});
-                            }
-                            else {work_failure_row(QStringLiteral("client.request_retention"),message);work_reports.missEvidence();}
-                            if(!publication.input_current() || !originalTransport || agent.get()!=originalTransport.data() || originalTransport->outputGeneration()!=transportGeneration)return;
-                            if(record)native_supersede_operation(message); // Actual worker/fit/partial owner settles once.
-                            else if(method==QStringLiteral("item/tool/call")) {
-                                const Object outcome{{"status","refused"},{"code","retention_blocked"},{"message",bounded_error(message)},
-                                    {"stage",QLatin1StringView(diagnostic.first_stage)}};
-                                (void)originalTransport->answer(id,native_response(false,outcome));
-                            } else (void)originalTransport->reject(id);
-                            if(!publication.input_current() || !originalTransport || agent.get()!=originalTransport.data() || originalTransport->outputGeneration()!=transportGeneration)return;
-                            error=bounded_error(message);notify();
-                        }catch(...) {
-                            if(publication.input_current()) {native_fence();work_reports.missEvidence();error=storage_error;try{notify();}catch(...) {}}
-                        }
-                    }
+                    generic_request_failed(id, method, params, diagnostic, publication, originalTransport, transportGeneration);
                 }
             });
+    }
+    void generic_initialize() {
+        generic_stop_returned_card_text = false;  // a new connection carries no earlier Stop's notice
+        generic_card_text_notice = false;  // nor another account's returned card text
+        // Browser settlement may release the existing accepted Send while a
+        // same-conversation context waits. No new intent or request is created here.
+        QObject::connect(&owner,&AssistantViewModel::sessionsChanged,&owner,&AssistantViewModel::draftAdmissionReadyChanged,Qt::UniqueConnection);
+        resolve_active_account();
+        agent = make_assistant_provider(active_provider_account,&owner,work_reports.releaseOwner());
+        if (!agent) {  // a provider this build cannot drive falls back to the default ChatGPT login
+            active_provider_account = {};
+            agent = make_assistant_provider(active_provider_account,&owner,work_reports.releaseOwner());
+        }
+        QObject::connect(agent.get(), &AssistantProvider::started, &owner, [this] {
+            account_read_ready=false;account_bootstrap_verified=false;account_read_rpc.clear();
+            const auto publication = file_projection();
+            try {
+                generic_request("initialize", {{"clientInfo", Object{{"name", "edi"}, {"title", "Edi"}, {"version", "1"}}}, {"capabilities", Object{{"experimentalApi", true}}}});
+            } catch (...) { if (publication.input_current()) generic_fail(QObject::tr("The assistant could not be started.")); }
+        });
+        const QPointer<AssistantProvider> originalTransport(agent.get());
+        connect_optional_usage(originalTransport);
+        connect_transport_end(originalTransport);
+        connect_responses(originalTransport);
+        connect_events(originalTransport);
+        connect_server_requests(originalTransport);
     }
     void generic_sign_in(std::shared_ptr<DisclosureScope> approval, FileProjection& projection) {
         if (project && project->fit()->running()) throw std::runtime_error("Finish the active manual fit first");
@@ -19944,58 +19976,87 @@ struct AssistantViewModel::State {
             (bound_project && bound_project->assistantProject()!=prepared_model))throw std::runtime_error("Native project attachment was superseded");
         return prepared;
     }
+    void project_path_changed(const QPointer<AssistantViewModel>& receiver, const QPointer<ProjectViewModel>& bound_project,
+                              std::uint64_t binding) {
+        try {
+            if(!work_reports.bindStorageRoot(bound_project->path()))return;
+            if(work_reports.automatic())work_capture_pending=true;
+            emit owner.workReportReceiptChanged();
+            if(receiver && receiver->state_.get()==this && generation==binding && bound_project && project==bound_project)
+                work_settled_step();
+        }catch(...){if(receiver && receiver->state_.get()==this)work_reports.missEvidence();}
+    }
+    void project_edited(const QPointer<AssistantViewModel>& receiver, const QPointer<ProjectViewModel>& bound_project,
+                        std::uint64_t binding, const std::shared_ptr<bool>& active) {
+#ifndef __EMSCRIPTEN__
+        // Following and showing the completed dataset belong to the scan that owns this call.
+        if (generic_mode && native_fit && native_fit == bound_project->fit() &&
+            native_fit->scanning() && bound_project->applying_view_) return;
+        // What the app does of itself after the assistant's own edit (a second experiment's fitting mode) belongs to
+        // that edit: the call goes on, with the project as it now is.
+        if (bound_project->followUpEdit() && !applying_own_edit() && generic_mode && native_call && !native_call->record->answered) {
+            bound_project->fit()->markCandidate(binding);
+            auto call = *native_call;
+            call.may_have_written = true;
+            native_refresh(call);
+            return;
+        }
+#endif
+        // An edit this session applied opens or extends its trial candidate; any other edit is not the trial's,
+        // so no later rollback may overwrite it (edi ADR-0055).
+        if (applying_own_edit()) bound_project->fit()->markCandidate(binding);
+        else bound_project->fit()->dropCandidate();
+        auto publication = file_projection();
+        if (controller && !applying_own_edit()) {
+#ifndef __EMSCRIPTEN__
+            if (generic_mode) retire_result();
+#endif
+            if (!publication.input_current()) return;
+            retire_file_selection(&publication);
+            if (!publication.input_current()) return;
+            if (!receiver || receiver->state_.get() != this || generation != binding || (active && !*active) || !bound_project || project != bound_project || !controller) return;
+            controller->notify_changed();
+            if (!publication.input_current()) return;
+            plan = {}; question = {};
+#ifndef __EMSCRIPTEN__
+            if (generic_mode) (void)generic_context_changed(true, &publication);
+#endif
+            if (!publication.input_current()) return;
+            sync();
+        }
+    }
+    void project_fit_finished(const QPointer<AssistantViewModel>& receiver, const QPointer<ProjectViewModel>& bound_project,
+                              std::uint64_t binding, const std::shared_ptr<bool>& active) {
+#ifndef __EMSCRIPTEN__
+        if (generic_mode && native_fit) return;
+#endif
+        auto publication = file_projection();
+#ifndef __EMSCRIPTEN__
+        if (generic_mode) retire_result();
+#endif
+        if (!publication.input_current()) return;
+        retire_file_selection(&publication);
+        if (!publication.input_current()) return;
+        if (!receiver || receiver->state_.get() != this || generation != binding || (active && !*active) || !bound_project || project != bound_project) return;
+        if (controller) controller->notify_changed();
+        if (!publication.input_current()) return;
+#ifndef __EMSCRIPTEN__
+        if (generic_mode) (void)generic_context_changed(true, &publication);
+#endif
+        if (!publication.input_current()) return;
+        sync();
+    }
     void connect_project(ProjectViewModel* target, std::uint64_t binding, const std::shared_ptr<bool>& active = {}) {
         const QPointer<AssistantViewModel> receiver(&owner);
         const QPointer<ProjectViewModel> bound_project(target);
         if (target) {
             QObject::connect(target,&ProjectViewModel::pathChanged,&owner,[this,receiver,binding,bound_project,active] {
                 if(!receiver || receiver->state_.get()!=this || generation!=binding || (active && !*active) || !bound_project || project!=bound_project)return;
-                try {
-                    if(!work_reports.bindStorageRoot(bound_project->path()))return;
-                    if(work_reports.automatic())work_capture_pending=true;
-                    emit owner.workReportReceiptChanged();
-                    if(receiver && receiver->state_.get()==this && generation==binding && bound_project && project==bound_project)
-                        work_settled_step();
-                }catch(...){if(receiver && receiver->state_.get()==this)work_reports.missEvidence();}
+                project_path_changed(receiver, bound_project, binding);
             });
             QObject::connect(target, &ProjectViewModel::projectEdited, &owner, [this, receiver, binding, bound_project, active] {
                 if (!receiver || receiver->state_.get() != this || generation != binding || (active && !*active) || !bound_project || project != bound_project) return;
-#ifndef __EMSCRIPTEN__
-                // Following and showing the completed dataset belong to the scan that owns this call.
-                if (generic_mode && native_fit && native_fit == bound_project->fit() &&
-                    native_fit->scanning() && bound_project->applying_view_) return;
-                // What the app does of itself after the assistant's own edit (a second experiment's fitting mode) belongs to
-                // that edit: the call goes on, with the project as it now is.
-                if (bound_project->followUpEdit() && !applying_own_edit() && generic_mode && native_call && !native_call->record->answered) {
-                    bound_project->fit()->markCandidate(binding);
-                    auto call = *native_call;
-                    call.may_have_written = true;
-                    native_refresh(call);
-                    return;
-                }
-#endif
-                // An edit this session applied opens or extends its trial candidate; any other edit is not the trial's,
-                // so no later rollback may overwrite it (edi ADR-0055).
-                if (applying_own_edit()) bound_project->fit()->markCandidate(binding);
-                else bound_project->fit()->dropCandidate();
-                auto publication = file_projection();
-                if (controller && !applying_own_edit()) {
-#ifndef __EMSCRIPTEN__
-                    if (generic_mode) retire_result();
-#endif
-                    if (!publication.input_current()) return;
-                    retire_file_selection(&publication);
-                    if (!publication.input_current()) return;
-                    if (!receiver || receiver->state_.get() != this || generation != binding || (active && !*active) || !bound_project || project != bound_project || !controller) return;
-                    controller->notify_changed();
-                    if (!publication.input_current()) return;
-                    plan = {}; question = {};
-#ifndef __EMSCRIPTEN__
-                    if (generic_mode) (void)generic_context_changed(true, &publication);
-#endif
-                    if (!publication.input_current()) return;
-                    sync();
-                }
+                project_edited(receiver, bound_project, binding, active);
             });
 #ifndef __EMSCRIPTEN__
             QObject::connect(target->fit(), &FitViewModel::iterationsChanged, &owner, [this, receiver, binding, bound_project, active] {
@@ -20012,24 +20073,7 @@ struct AssistantViewModel::State {
 #endif
             QObject::connect(target->fit(), &FitViewModel::finished, &owner, [this, receiver, binding, bound_project, active] {
                 if (!receiver || receiver->state_.get() != this || generation != binding || (active && !*active) || !bound_project || project != bound_project) return;
-#ifndef __EMSCRIPTEN__
-                if (generic_mode && native_fit) return;
-#endif
-                auto publication = file_projection();
-#ifndef __EMSCRIPTEN__
-                if (generic_mode) retire_result();
-#endif
-                if (!publication.input_current()) return;
-                retire_file_selection(&publication);
-                if (!publication.input_current()) return;
-                if (!receiver || receiver->state_.get() != this || generation != binding || (active && !*active) || !bound_project || project != bound_project) return;
-                if (controller) controller->notify_changed();
-                if (!publication.input_current()) return;
-#ifndef __EMSCRIPTEN__
-                if (generic_mode) (void)generic_context_changed(true, &publication);
-#endif
-                if (!publication.input_current()) return;
-                sync();
+                project_fit_finished(receiver, bound_project, binding, active);
             });
         }
     }
