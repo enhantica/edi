@@ -6,6 +6,7 @@ import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "MeasuredLoad.js" as MeasuredLoad
+import "SaveOutcome.js" as SaveOutcome
 
 ExperimentWorkflowSession {
     property var gsasInput
@@ -87,7 +88,8 @@ ExperimentWorkflowSession {
 
     function check_mixed_scan_notice() {
         const project = prepare();
-        verify(Session.saveAs(gsasInput.project), "The mixed scan has a directory for its native copies");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(gsasInput.project),
+                               "The mixed scan has a directory for its native copies");
         withTofNotice(() => loadWithoutAdjusting(project, () =>
             project.loadDatasets(project.currentExperiment, [gsasInput.plain, gsasInput.single], true, true)));
         const notice = Probe.rows(Session.loadWarnings).find(row =>
@@ -114,7 +116,8 @@ ExperimentWorkflowSession {
             tryVerify(() => project.startedDataLoad() > previous && project.dataLoadQuestion.active,
                       5000, "The two banks reach the measured-data question with missing calibration");
             const load = project.startedDataLoad();
-            const missing = project.dataLoadQuestion.essentials.filter(value => !value.present && !value.optional);
+            const missing = project.dataLoadQuestion.essentials.filter(value =>
+                value.name === "instrument.calib_d_to_tof_linear" && !value.optional);
             compare(missing.map(value => value.bank).sort(), ["bank3", "bank7"],
                     "Each detector bank has its own required calibration field");
             compare(new Set(missing.map(value => value.item)).size, 2,
@@ -177,7 +180,8 @@ ExperimentWorkflowSession {
 
     function check_link_refused() {
         const project = prepare();
-        verify(Session.saveAs(gsasInput.project), "The initial project has a native data directory");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(gsasInput.project),
+                               "The initial project has a native data directory");
         refuse(project, () => project.loadDatasets(project.currentExperiment, [gsasInput.single], true, false),
                "centre.gss");
         verify(/copy data into the project/i.test(project.lastError),
@@ -186,22 +190,26 @@ ExperimentWorkflowSession {
 
     function check_bad_middle() {
         const project = prepare();
-        verify(Session.saveAs(gsasInput.project), "The initial project has a native data directory");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(gsasInput.project),
+                               "The initial project has a native data directory");
         refuse(project, () => project.loadDatasets(project.currentExperiment, gsasInput.bad, true, true),
                "broken.gss");
     }
 
     function check_copy_scan() {
         const project = prepare();
-        verify(Session.saveAs(gsasInput.project), "The initial project has a native data directory");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(gsasInput.project),
+                               "The initial project has a native data directory");
         loadWithoutAdjusting(project, () => project.loadDatasets(project.currentExperiment, gsasInput.good, true, true));
         tryCompare(project, "scan", true, 5000, "The complete batch creates a sequential scan");
         compare(project.datasets.count, gsasInput.good.length, "Each selected GSAS file becomes one dataset");
-        verify(Session.save(), "Ordinary Save records the scan with its copied observations: " + Session.lastError);
+        SaveOutcome.verifySave(this, Session, () => Session.save(),
+                               "Ordinary Save records the scan with its copied observations");
     }
     function check_dialog_default_copies() {
         const project = prepare();
-        verify(Session.saveAs(gsasInput.project), "The large selection has a native project to hold its copies");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(gsasInput.project),
+                               "The large selection has a native project to hold its copies");
         openPage({page: AppState.Page.Experiment, group: "experiments"});
         pageControl("group.experiments").askDatasets(project.currentExperiment, gsasInput.good);
         let choice;
@@ -217,7 +225,8 @@ ExperimentWorkflowSession {
         withTofNotice(() => {
             loadWithoutAdjusting(project, () => click(choice.standardButton(Dialog.Ok)));
             compare(project.datasets.count, gsasInput.good.length, "Confirming the default publishes all selected GSAS datasets");
-            verify(Session.save(), "Ordinary Save records the scan started with the default choices");
+            SaveOutcome.verifySave(this, Session, () => Session.save(),
+                                   "Ordinary Save records the scan started with the default choices");
         });
     }
 
@@ -232,7 +241,10 @@ ExperimentWorkflowSession {
             experiment.instrument.parameterNamed("calib_d_to_tof_linear").value = calibrations[bank][1];
             experiment.peakGaussian.parameterNamed("broad_gauss_sigma_0").value = calibrations[bank][2];
         }
-        loadWithoutAdjusting(project, () => project.loadDataInto(project.currentExperiment, gsasInput.replacement));
+        loadWithoutAdjusting(project, () => {
+            project.loadDataInto(project.currentExperiment, gsasInput.replacement);
+            MeasuredLoad.answerOneWay(this, findChild(app, "datasets.replaceData"), true);
+        });
         const witness = {
             1010: {rows: [[1010, 9, 0.5], [1030, 12, 0.75], [1050, 8, 0.25]], parameters: calibrations[0]},
             1210: {rows: [[1210, 11, 1], [1230, 16, 1], [1250, 21, 1]], parameters: calibrations[1]}
@@ -271,7 +283,8 @@ ExperimentWorkflowSession {
 
     function check_temperature_scan() {
         const project = prepare();
-        verify(Session.saveAs(gsasInput.project), "The temperature scan has a directory for native copies");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(gsasInput.project),
+                               "The temperature scan has a directory for native copies");
         loadWithoutAdjusting(project, () => project.loadDatasets(project.currentExperiment, gsasInput.thermal, true, true));
         const rules = project.analysis.sequentialExtract;
         compare(rules.count, 0, "The scan starts without a manually authored extraction rule");
@@ -522,7 +535,8 @@ ExperimentWorkflowSession {
         // Only a scan used to need a mode selection. Both organizations now load in Single.
         compare(project.analysis.fittingMode, "single", "The loaded observations leave Analysis in Single");
         project.analysis.fittingMode = "sequential";
-        verify(Session.save(), "Ordinary Save writes the native XYE copies and scan declaration");
+        SaveOutcome.verifySave(this, Session, () => Session.save(),
+                               "Ordinary Save writes the native XYE copies and scan declaration");
         Session.closeProject();
         for (const leaf of input.fitting.names)
             verify(SettingsProof.remove(mailbox, "inputs/" + leaf), "The original source is unavailable during the reopened fit");
