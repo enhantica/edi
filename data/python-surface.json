@@ -1205,6 +1205,24 @@
      "reason": "C",
      "verdict": "public"
     },
+    "surface_roughness": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "surface_roughness_type": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "xray_dispersion": {
      "need": {
       "by": "deviation",
@@ -4376,6 +4394,17 @@
      "verdict": "public"
     }
    },
+   "NoSurfaceRoughness": {
+    "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
    "Parameter": {
     "description": {
      "need": {
@@ -5248,6 +5277,35 @@
     "TOF_PSEUDO_VOIGT": {
      "need": {
       "by": "owner",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
+   "PitschkeSurfaceRoughness": {
+    "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "pitschke_a": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "pitschke_b": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
       "verdict": "keep"
      },
      "reason": "C",
@@ -7430,6 +7488,46 @@
      "verdict": "public"
     }
    },
+   "SuorttiSurfaceRoughness": {
+    "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "suortti_a": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "suortti_b": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
+   "SurfaceRoughnessBase": {
+    "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
    "SyntaxValidationError": {
     "add_note": {
      "need": {
@@ -8507,6 +8605,15 @@
     "reason": "C",
     "verdict": "public"
    },
+   "NoSurfaceRoughness": {
+    "need": {
+     "by": "deviation",
+     "ref": "D117",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
    "Parameter": {
     "need": {
      "by": "counterpart",
@@ -8574,6 +8681,15 @@
     "need": {
      "by": "counterpart",
      "ref": "PeakProfileTypeEnum",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "PitschkeSurfaceRoughness": {
+    "need": {
+     "by": "deviation",
+     "ref": "D117",
      "verdict": "keep"
     },
     "reason": "C",
@@ -8863,6 +8979,24 @@
     "need": {
      "by": "counterpart",
      "ref": "Structures",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "SuorttiSurfaceRoughness": {
+    "need": {
+     "by": "deviation",
+     "ref": "D117",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "SurfaceRoughnessBase": {
+    "need": {
+     "by": "deviation",
+     "ref": "D117",
      "verdict": "keep"
     },
     "reason": "C",
@@ -9413,6 +9547,8 @@
     "reflns_merge",
     "save_instrument_file",
     "special_reflections",
+    "surface_roughness",
+    "surface_roughness_type",
     "xray_dispersion",
     "xray_form_factor"
    ]
@@ -9991,6 +10127,12 @@
     "type"
    ]
   },
+  "NoSurfaceRoughness": {
+   "kind": "class",
+   "members": [
+    "parameters"
+   ]
+  },
   "Parameter": {
    "kind": "class",
    "members": [
@@ -10126,6 +10268,14 @@
     "TOF_JORGENSEN",
     "TOF_JORGENSEN_VON_DREELE",
     "TOF_PSEUDO_VOIGT"
+   ]
+  },
+  "PitschkeSurfaceRoughness": {
+   "kind": "class",
+   "members": [
+    "parameters",
+    "pitschke_a",
+    "pitschke_b"
    ]
   },
   "PolynomialTerm": {
@@ -10522,6 +10672,20 @@
     "remove",
     "show_names",
     "values"
+   ]
+  },
+  "SuorttiSurfaceRoughness": {
+   "kind": "class",
+   "members": [
+    "parameters",
+    "suortti_a",
+    "suortti_b"
+   ]
+  },
+  "SurfaceRoughnessBase": {
+   "kind": "class",
+   "members": [
+    "parameters"
    ]
   },
   "SyntaxValidationError": {

@@ -1074,6 +1074,7 @@ static ValidationErrorTypes* g_validation_types = nullptr;
 static nb::object* g_peak_registry = nullptr;
 static nb::object* g_instrument_registry = nullptr;
 static nb::object* g_absorption_registry = nullptr;
+static nb::object* g_surface_roughness_registry = nullptr;
 
 static std::string derive_registration_token(const nb::object& cls, char separator = '-') {
     for (const char* attr : {"tag", "token", "type_token"}) {
@@ -1647,7 +1648,8 @@ static nb::object owner_of(edi::Project& project, const edi::Parameter* paramete
                 return nb::cast(term);
             }
         }
-        if (holds(experiment->peak) || holds(experiment->instrument) || holds(experiment->absorption)) {
+        if (holds(experiment->peak) || holds(experiment->instrument) || holds(experiment->absorption) ||
+            holds(experiment->surface_roughness)) {
             return nb::cast(experiment);
         }
     }
@@ -5169,6 +5171,31 @@ NB_MODULE(_edi, m) {
     nb::class_<edi::views::NoAbsorption, edi::views::AbsorptionNode>(m, "NoAbsorption")
         .def(nb::init<edi::ExperimentBase*>(), "experiment"_a, nb::keep_alive<1, 2>());
 
+    // The surface roughness of a flat specimen in reflection: one class per model.
+    nb::class_<edi::views::SurfaceRoughnessNode> surface_roughness(m, "SurfaceRoughnessBase");
+    surface_roughness.def("__setattr__", renewing_setattr<edi::views::SurfaceRoughnessNode>({}, renew_storage), nb::arg("name"), nb::arg("value").none());
+    nb::class_<edi::views::NoSurfaceRoughness, edi::views::SurfaceRoughnessNode>(m, "NoSurfaceRoughness",
+                                                                                 "No surface roughness correction.")
+        .def(nb::init<edi::ExperimentBase*>(), "experiment"_a, nb::keep_alive<1, 2>());
+    nb::class_<edi::views::SuorttiSurfaceRoughness, edi::views::SurfaceRoughnessNode> suortti_roughness(
+        m, "SuorttiSurfaceRoughness",
+        "Suortti's loss of intensity at low angles from a rough flat specimen in symmetric reflection, "
+        "S = [a + (1 - a) exp(-b/s)] / [a + (1 - a) exp(-b)] with s = sin(theta).");
+    suortti_roughness.def(nb::init<edi::ExperimentBase*>(), "experiment"_a, nb::keep_alive<1, 2>());
+    def_view_optional_parameter_field(suortti_roughness, "suortti_a", &edi::SurfaceRoughnessBase::suortti_a,
+                                      edi::spec::surface_roughness_suortti_a);
+    def_view_optional_parameter_field(suortti_roughness, "suortti_b", &edi::SurfaceRoughnessBase::suortti_b,
+                                      edi::spec::surface_roughness_suortti_b);
+    nb::class_<edi::views::PitschkeSurfaceRoughness, edi::views::SurfaceRoughnessNode> pitschke_roughness(
+        m, "PitschkeSurfaceRoughness",
+        "The loss of intensity at low angles by Pitschke, Hermann and Mattern, for a rough flat specimen in "
+        "symmetric reflection, S = [1 - (a/s)(1 - b/s)] / [1 - a(1 - b)] with s = sin(theta).");
+    pitschke_roughness.def(nb::init<edi::ExperimentBase*>(), "experiment"_a, nb::keep_alive<1, 2>());
+    def_view_optional_parameter_field(pitschke_roughness, "pitschke_a", &edi::SurfaceRoughnessBase::pitschke_a,
+                                      edi::spec::surface_roughness_pitschke_a);
+    def_view_optional_parameter_field(pitschke_roughness, "pitschke_b", &edi::SurfaceRoughnessBase::pitschke_b,
+                                      edi::spec::surface_roughness_pitschke_b);
+
     // A single crystal's isotropic Becker-Coppens extinction: its type, mosaic distribution, domain
     // radius, mosaic spread and crystal radius; a type's setter keeps that type's items alone (edi ADR-0049).
     nb::class_<edi::views::ExtinctionNode> extinction(m, "BeckerCoppensExtinction");
@@ -5209,6 +5236,7 @@ NB_MODULE(_edi, m) {
     def_parameters(instrument);
     def_parameters(linked_structure);
     def_parameters(absorption);
+    def_parameters(surface_roughness);
 
     nb::class_<edi::ExperimentBase> experiment(m, "ExperimentBase");
     experiment.def("__setattr__", renewing_setattr<edi::ExperimentBase>({"dataset_weight"}, renew_epoch), nb::arg("name"), nb::arg("value").none());
@@ -5724,6 +5752,21 @@ NB_MODULE(_edi, m) {
                 return cls(nb::cast(&self, nb::rv_policy::reference));
             },
             nb::keep_alive<0, 1>())
+        .def_prop_ro(
+            "surface_roughness",
+            [](edi::ExperimentBase& self) -> nb::object {
+                nb::object cls = registry_lookup(*g_surface_roughness_registry,
+                                                 self.surface_roughness.type.value_or("none"));
+                return cls(nb::cast(&self, nb::rv_policy::reference));
+            },
+            nb::keep_alive<0, 1>(), "The surface roughness: the class of the declared model.")
+        .def_prop_rw(
+            "surface_roughness_type",
+            [](const edi::ExperimentBase& self) { return self.surface_roughness.type.value_or("none"); },
+            [](edi::ExperimentBase& self, const std::string& token) { edi::select_surface_roughness(self, token); },
+            "The surface roughness model: none, suortti or pitschke. A model states that the specimen is flat and "
+            "measured in symmetric reflection, and is refused for data that cannot be. For neutron data a and b only "
+            "describe an angular trend.")
         // Positional live view (R12: id -> list position, not a keyed category); the
         // replacement setter stays the population verb until background plane.
         .def_prop_rw(
@@ -5913,6 +5956,7 @@ NB_MODULE(_edi, m) {
                         "unknown TOF _absorption.type '" + tag +
                         "' (the registry spells none or cylinder-hewat)");
                 }
+                edi::require_absorption_choice(*view.experiment, family_token);
                 edi::apply_absorption_family(view.storage(), family_token);
                 return node;
             },
@@ -5972,6 +6016,10 @@ NB_MODULE(_edi, m) {
     // stays out of edi.__all__ (internal, crysta's shape).
     (*g_absorption_registry)["cylinder-lobanov"] = m.attr("CylinderLobanovAbsorption");
     (*g_absorption_registry)["none"] = m.attr("NoAbsorption");
+    g_surface_roughness_registry = new nb::object(nb::dict());
+    (*g_surface_roughness_registry)["suortti"] = m.attr("SuorttiSurfaceRoughness");
+    (*g_surface_roughness_registry)["pitschke"] = m.attr("PitschkeSurfaceRoughness");
+    (*g_surface_roughness_registry)["none"] = m.attr("NoSurfaceRoughness");
 
     // One bank's measured pattern: the axis is MODE-NAMED — construct with exactly one of
     // two_theta / time_of_flight (I13) — and `axis()` is the mode-agnostic accessor. Measured

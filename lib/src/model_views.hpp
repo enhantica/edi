@@ -166,6 +166,30 @@ struct AbsorptionNode {
     std::vector<edi::Parameter*> parameters() const { return storage().parameters(); }
 };
 
+// The surface roughness of an experiment, one class per declared model with that model's two parameters.
+struct SurfaceRoughnessNode {
+    edi::ExperimentBase* experiment;
+    SurfaceRoughnessNode(edi::ExperimentBase* experiment, const char* model) : experiment(experiment) {
+        const std::string type = storage().type.value_or("none");
+        if (type != model) {
+            throw std::invalid_argument("experiment '" + experiment->name.value() + "' declares surface roughness type '" +
+                                        type + "', not '" + model + "'");
+        }
+    }
+    virtual ~SurfaceRoughnessNode() = default;
+    edi::SurfaceRoughnessBase& storage() const { return experiment->surface_roughness; }
+    std::vector<edi::Parameter*> parameters() const { return storage().parameters(); }
+};
+struct NoSurfaceRoughness final : SurfaceRoughnessNode {
+    explicit NoSurfaceRoughness(edi::ExperimentBase* experiment) : SurfaceRoughnessNode(experiment, "none") {}
+};
+struct SuorttiSurfaceRoughness final : SurfaceRoughnessNode {
+    explicit SuorttiSurfaceRoughness(edi::ExperimentBase* experiment) : SurfaceRoughnessNode(experiment, "suortti") {}
+};
+struct PitschkeSurfaceRoughness final : SurfaceRoughnessNode {
+    explicit PitschkeSurfaceRoughness(edi::ExperimentBase* experiment) : SurfaceRoughnessNode(experiment, "pitschke") {}
+};
+
 // A single crystal's reflections (diffraction-lib CwlReflnData / TofReflnData): the measured
 // columns of its `_refln` loop, beside the d, sin(theta)/lambda and F2calc its calculation
 // published, recalculated on a read when they are not current, as the powder reflections are.
