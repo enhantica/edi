@@ -488,6 +488,18 @@ void fillCoverage(Object& coverage,const Object& full,bool unknown,quint64 misse
     coverage["omitted_automatic_captures"]=unknown?missing("capacity"):observed(decimal(missed));
     coverage["extent_unknown"]=full.value("missing_extent_unknown").toBool() || unknown;
 }
+// Writes the outcome of the app-local report into the final receipt.
+void recordPublication(Object& terminal,const FileResult& result,const WriterCompletion& completion) {
+    terminal["disposition"]=QLatin1StringView(result.disposition);terminal["recovery_required"]=result.recovery;
+    if(!result.artifact.isEmpty()) {
+        terminal["artifact"]=observed(result.artifact);
+        if(!terminal.value("complete_evidence").toBool())terminal["disposition"]="saved_incomplete";
+    }else {
+        terminal["artifact"]=missing(completion.outcome.load(std::memory_order_acquire)>=3?"not_observed":"not_present");
+        terminal["error_code"]=observed(QLatin1StringView(result.disposition));
+        auto covered=terminal.value("coverage").toObject();covered["reason"]="storage";terminal["coverage"]=covered;
+    }
+}
 } // namespace
 #endif
 
@@ -635,15 +647,7 @@ QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantW
                     if(!QDir().mkpath(workRoot))throw std::runtime_error("The app-local report destination is unavailable");
                     const auto result=publishFile(workRoot,encoded,hash);
                     workCompletion->publication(result); // Primary outcome is latched before optional mirror work.
-                    terminal["disposition"]=QLatin1StringView(result.disposition);terminal["recovery_required"]=result.recovery;
-                    if(!result.artifact.isEmpty()) {
-                        terminal["artifact"]=observed(result.artifact);
-                        if(!terminal.value("complete_evidence").toBool())terminal["disposition"]="saved_incomplete";
-                    }else {
-                        terminal["artifact"]=missing(workCompletion->outcome.load(std::memory_order_acquire)>=3?"not_observed":"not_present");
-                        terminal["error_code"]=observed(QLatin1StringView(result.disposition));
-                        auto covered=terminal.value("coverage").toObject();covered["reason"]="storage";terminal["coverage"]=covered;
-                    }
+                    recordPublication(terminal,result,*workCompletion);
                     try {
                     Object copyMirror{{"binding",observed(workCompletion->rootIdentity)},{"disposition","not_present"},{"artifact",missing("not_present")}};
                     if(!input->mirror.root.isEmpty()) {
