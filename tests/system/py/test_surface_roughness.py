@@ -515,9 +515,7 @@ def deny_pattern_removal(file):
 
 
 def check_retirement_retries_after_access_returns(root):
-    specimen(root, 'mixed-outcome', route='sequential', alternate=1)
-    scan = root / 'experiments/scan'
-    (scan / 'negative-01.xye').write_bytes((scan / 'negative-02.xye').read_bytes())
+    specimen(root, 'mixed-outcome', route='sequential', alternate=0)
     project = edi.Project.load(root)
     project.analysis.sequential_fit.save_patterns = True
     assert project.fit_sequential().patterns_saved == 2, (
@@ -1220,7 +1218,9 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
 def check_scan_report_without_template(root):
     specimen(root, 'mixed-outcome', route='sequential', alternate=2)
     project = edi.Project.load(root)
-    assert project.fit_sequential().status == edi.FitStatus.NOT_PHYSICAL
+    assert project.fit_sequential().status == edi.FitStatus.NOT_PHYSICAL, (
+        'The authored terminal point installs a historical failed scan fit'
+    )
     project.save()
     point = 'negative-02.xye'
     with (root / 'analysis/results.csv').open(newline='') as stream:

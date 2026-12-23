@@ -103,6 +103,8 @@ for route in ('sequential', 'joint-series'):
     FIT_SPECIMENS[f'legacy-{route}'] = ('legacy-factors', route, False)
 FIT_SPECIMENS['series'] = ('parametric-factors', 'single', False)
 FIT_SPECIMENS['historical-report'] = ('mixed-outcome', 'sequential', 2)
+FIT_SPECIMENS['nonround-joint'] = ('mixed-outcome', 'joint-series', 0)
+FIT_SPECIMENS['retry-retirement'] = ('mixed-outcome', 'sequential', 0)
 
 
 def project_files(name):

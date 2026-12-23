@@ -133,7 +133,9 @@ def check_selector_and_saved_series(folder):
     specimen(independent, 'rounding-hides-line', route='joint')
     banks = edi.Project.load(independent)
     banks.analysis.fitting_mode = 'independent'
-    assert banks.analysis.fit().status == edi.FitStatus.NOT_PHYSICAL
+    assert banks.analysis.fit().status == edi.FitStatus.NOT_PHYSICAL, (
+        'The independent selector fixture has one bank with a real physical failure'
+    )
     banks.save()
     legacy = folder / 'legacy'
     specimen(legacy, 'legacy-factors', route='sequential')
