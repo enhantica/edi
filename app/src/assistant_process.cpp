@@ -140,6 +140,20 @@ bool AssistantProcess::write(const QJsonObject& object) {
     return current();
 }
 
+void AssistantProcess::failAtEnd() {
+    const auto end = assistant_guard_end(exit_code_);
+    if (end.kind == AssistantGuardExit::NotStarted) failWith("The assistant could not be started by the system.");
+    else if (end.kind == AssistantGuardExit::Signal) {
+        exit_detail_ = QString::number(end.number);
+        failWith("The assistant was stopped by the system (signal %1).");
+    } else if (end.kind == AssistantGuardExit::Refused)
+        failWith("The assistant lifetime guard refused to start the assistant.");
+    else if (end.kind == AssistantGuardExit::ExitCode) {
+        exit_detail_ = QString::number(end.number);
+        failWith("The assistant process ended with exit code %1. Unfinished work was interrupted.");
+    } else failWith("The assistant process ended. Unfinished work was interrupted.");
+}
+
 void AssistantProcess::read(QProcess* process, quint64 scope, bool finished) {
     if (!process || process_ != process || generation_ != scope) return;
     // A nested finished notification records only the EOF; the active reader drains the tail.
@@ -191,19 +205,7 @@ void AssistantProcess::read(QProcess* process, quint64 scope, bool finished) {
     }
     if (!current() || !eof_pending_) return;
     eof_pending_ = false;
-    if (!failed_) {
-        const auto end = assistant_guard_end(exit_code_);
-        if (end.kind == AssistantGuardExit::NotStarted) failWith("The assistant could not be started by the system.");
-        else if (end.kind == AssistantGuardExit::Signal) {
-            exit_detail_ = QString::number(end.number);
-            failWith("The assistant was stopped by the system (signal %1).");
-        } else if (end.kind == AssistantGuardExit::Refused)
-            failWith("The assistant lifetime guard refused to start the assistant.");
-        else if (end.kind == AssistantGuardExit::ExitCode) {
-            exit_detail_ = QString::number(end.number);
-            failWith("The assistant process ended with exit code %1. Unfinished work was interrupted.");
-        } else failWith("The assistant process ended. Unfinished work was interrupted.");
-    }
+    if (!failed_) failAtEnd();
     if (!current()) return;
     process_ = nullptr;
     original->deleteLater();

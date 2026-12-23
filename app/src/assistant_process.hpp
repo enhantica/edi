@@ -79,6 +79,8 @@ signals:
     void stderrLine(const QString& line);
 
 private:
+    /// Fail with the cause the exit code names.
+    void failAtEnd();
     void read(QProcess* process, quint64 generation, bool finished = false);
     void readStderr(QProcess* process, quint64 generation, bool finished = false);
     void receive(const QByteArray& line);
