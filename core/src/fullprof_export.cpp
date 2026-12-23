@@ -1480,23 +1480,10 @@ std::vector<const LinkedStructure*> phase_links(const std::vector<Bank>& banks, 
     return links;
 }
 
-void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank>& banks, std::size_t number,
-                 Codes& codes, const fs::path& folder) {
-    // FullProf's profile matching with a constant scale (Jbt=2) is Le Bail; it needs no atoms, and
-    // the atoms a structure has give its first cycle's intensities. FullProf has no Pawley mode.
-    const std::string method = calc_method_token(structure);
-    if (method == "pawley") {
-        unsupported(structure.name.value() + ": FullProf has no Pawley mode");
-    }
-    const bool le_bail = method == "le_bail";
-    require_structure(structure, !le_bail);
-    const bool magnetic = structure_magnetic(structure);
-    // A magnetic Le Bail phase is profile matching over its reflection list, without atoms: their moments have no
-    // place in a Jbt=2 phase, and atoms alone would start every magnetic reflection at zero.
-    const bool listed = le_bail && magnetic;
-    const std::vector<const LinkedStructure*> links = phase_links(banks, structure, magnetic, listed);
-    // Str is one per phase: Stephens strain in every pattern it contributes to, or in none.
-    // So is its quadratic size.
+// Str is one per phase: Stephens strain in every pattern it contributes to, or in none.
+// So is its quadratic size.
+int strain_and_size_flag(const std::vector<Bank>& banks, const Structure& structure,
+                         const std::vector<const LinkedStructure*>& links) {
     std::size_t stephens_patterns = 0, quadratic_patterns = 0, patterns = 0;
     for (std::size_t i = 0; i < banks.size(); ++i) {
         if (!links[i]) continue;
@@ -1513,7 +1500,25 @@ void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank
     }
     const bool stephens = stephens_patterns != 0;
     const bool quadratic = quadratic_patterns != 0;
-    const int str = stephens && quadratic ? -1 : stephens ? 1 : quadratic ? 2 : 0;
+    return stephens && quadratic ? -1 : stephens ? 1 : quadratic ? 2 : 0;
+}
+
+void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank>& banks, std::size_t number,
+                 Codes& codes, const fs::path& folder) {
+    // FullProf's profile matching with a constant scale (Jbt=2) is Le Bail; it needs no atoms, and
+    // the atoms a structure has give its first cycle's intensities. FullProf has no Pawley mode.
+    const std::string method = calc_method_token(structure);
+    if (method == "pawley") {
+        unsupported(structure.name.value() + ": FullProf has no Pawley mode");
+    }
+    const bool le_bail = method == "le_bail";
+    require_structure(structure, !le_bail);
+    const bool magnetic = structure_magnetic(structure);
+    // A magnetic Le Bail phase is profile matching over its reflection list, without atoms: their moments have no
+    // place in a Jbt=2 phase, and atoms alone would start every magnetic reflection at zero.
+    const bool listed = le_bail && magnetic;
+    const std::vector<const LinkedStructure*> links = phase_links(banks, structure, magnetic, listed);
+    const int str = strain_and_size_flag(banks, structure, links);
     for (std::size_t i = 0; listed && i < banks.size(); ++i) {
         if (links[i]) {
             write_reflection_list(folder / std::format("project{}_{}.hkl", number, i + 1), structure, banks[i]);
