@@ -1096,6 +1096,9 @@ scattering_length	Scattering lengths		ruler
 scattering_length.length_fm	b		ruler
 scattering_length.type_symbol	Type		
 scattering_source	Scattering source		atom
+scattering_source.neutron_resonance	Neutron resonances		
+scattering_source.neutron_resonance=calculated	Calculated		
+scattering_source.neutron_resonance=none	None		
 scattering_source.neutron_scattering_length	Neutron scattering lengths		
 scattering_source.neutron_scattering_length=rauch2003ext	Rauch & Waschkowski (2003)		
 scattering_source.neutron_scattering_length=sears1992	Sears (1992)		

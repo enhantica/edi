@@ -249,6 +249,10 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
         out += selector->has_value() ? 'S' : '-';
         if (selector->has_value()) put_text(out, **selector);
     }
+    if (experiment.neutron_resonance) {
+        out += 'N';
+        put_text(out, *experiment.neutron_resonance);
+    }
     out += experiment.peak.type ? 'P' : '-';
     if (experiment.peak.type) put_text(out, *experiment.peak.type);
     // The four typed axes and all seven CW fields are part of the calculation-affecting source

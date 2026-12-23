@@ -185,7 +185,7 @@
   },
   "experiment|group.scattering_source": {
     "title": "Scattering source",
-    "text": "The radiation’s own settings: for neutrons, the table of scattering lengths the calculation uses."
+    "text": "The radiation’s own settings: for neutrons, the table of scattering lengths the calculation uses and whether resonances are calculated."
   },
   "experiment|sideBar.tab.info": {
     "title": "Info tab",

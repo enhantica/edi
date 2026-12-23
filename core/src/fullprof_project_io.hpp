@@ -34,6 +34,8 @@ std::vector<RelationDirection> relation_directions(Project& model, const std::st
                                                    bool symmetry = false,
                                                    const std::set<const Parameter*>& idle = {});
 std::optional<double> fullprof_default_neutron_length(const std::string& type);
+// The same at one wavelength in Å, for a type whose length depends on it the real part there (ADR-0014 rule 9).
+std::optional<double> fullprof_neutron_length_at(const std::string& type, double wavelength);
 std::string fullprof_scattering_type(const std::string& type);
 std::optional<crysta::MagneticRadialCoefficients> fullprof_magnetic_radial(const std::string& label);
 std::string fullprof_signed_operator(const std::string& spatial, const std::string& moment);

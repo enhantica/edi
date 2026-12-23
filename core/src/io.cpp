@@ -1158,7 +1158,7 @@ const std::set<std::string>& known_covered_tags() {
         "_microstructure_strain_coefficient.structure_id", "_microstructure_strain_coefficient.basis_label", "_microstructure_strain_coefficient.value",
         // _scattering_source (the X-ray source selectors;,
         // crysta: the neutron one)
-        "_scattering_source.neutron_scattering_length",
+        "_scattering_source.neutron_scattering_length", "_scattering_source.neutron_resonance",
         "_scattering_source.xray_dispersion", "_scattering_source.xray_form_factor",
         // _fit_parameter (the persisted pre-fit snapshot undo restores from)
         "_fit_parameter.id", "_fit_parameter.start_value", "_fit_parameter.start_uncertainty",
@@ -3134,6 +3134,13 @@ BraggPdExperiment single_crystal_from_block(const Block& block, const std::strin
     if (const std::string* source = block.find("_scattering_source.neutron_scattering_length")) {
         experiment.neutron_scattering_length = *source;
     }
+    if (const std::string* resonance = block.find("_scattering_source.neutron_resonance")) {
+        if (const auto refusal = scattering_source_refusal(RadiationProbeEnum::NEUTRON,
+                                                           ScatteringSourceItem::NEUTRON_RESONANCE, *resonance)) {
+            fail_schema(where, refusal->code, refusal->message);
+        }
+        experiment.neutron_resonance = *resonance;
+    }
     read_description(block, experiment, where);
     // A single crystal's reflection file, linked as a powder pattern's file is (crysta's linked-data ADR).
     read_data_source(block, experiment, where);
@@ -3480,9 +3487,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
     // probe, known values only, kept exactly as written. The rule is edi/selectors.hpp's
     // scattering_source_refusal, shared with the app's selector so the two cannot differ; the
     // order, codes and messages are unchanged.
-    for (const ScatteringSourceItem item :
-         {ScatteringSourceItem::XRAY_FORM_FACTOR, ScatteringSourceItem::XRAY_DISPERSION,
-          ScatteringSourceItem::NEUTRON_SCATTERING_LENGTH}) {
+    for (const ScatteringSourceItem item : kScatteringSourceItems) {
         const std::string* value = block.find(scattering_source_tag(item));
         if (value == nullptr) {
             continue;
@@ -3491,9 +3496,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                 experiment.experiment_type.effective_radiation_probe(), item, *value)) {
             fail_schema(where, refusal->code, refusal->message);
         }
-        (item == ScatteringSourceItem::XRAY_FORM_FACTOR  ? experiment.xray_form_factor
-         : item == ScatteringSourceItem::XRAY_DISPERSION ? experiment.xray_dispersion
-                                                         : experiment.neutron_scattering_length) = *value;
+        scattering_source_field(experiment, item) = *value;
     }
     read_description(block, experiment, where);
     read_data_source(block, experiment, where);  // a path is read by the project's loader
@@ -6240,6 +6243,23 @@ struct PreparedTextEdit {
     const Structure* edited;
 };
 
+// What a project that says nothing about neutron resonances is told when it opens: the atoms whose scattering length
+// follows the wavelength now, so its saved results are out of date. Empty when no experiment has one.
+static std::string undeclared_resonance_note(const Project& project) {
+    std::vector<std::string> types;
+    for (const auto& experiment : project.experiments) {
+        if (experiment->neutron_resonance.has_value()) continue;
+        for (const std::string& type : resonant_atom_types(project, *experiment)) {
+            if (std::ranges::find(types, type) == types.end()) types.push_back(type);
+        }
+    }
+    if (types.empty()) return {};
+    std::string names;
+    for (const std::string& type : types) names += (names.empty() ? "" : ", ") + type;
+    return names + (types.size() == 1 ? ": the scattering length now depends" : ": the scattering lengths now depend") +
+           " on the wavelength. Fit again to update the results.";
+}
+
 static Project load_project_folder(const std::string& directory, const WarningSink& on_warning,
                                    ProjectLoadPolicy policy=ProjectLoadPolicy::Complete, bool assistant_result=false,
                                    const std::string& data_root = {}, const PreparedTextEdit* prepared = nullptr) {
@@ -7503,6 +7523,11 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     }
     for (const std::string& note : clear_unfittable_free(project)) {
         warn("crysta.domain.unfittable_free_ignored: " + note);
+    }
+    // ADR-0014 rule 8: said when the project opens, not again for each edit of its text.
+    if (prepared == nullptr) {
+        const std::string note = undeclared_resonance_note(project);
+        if (!note.empty()) warn(note);
     }
     rename_for_saving(project, on_warning);
     if (relations_hold) {

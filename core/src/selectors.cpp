@@ -64,13 +64,7 @@ bool contains(const std::vector<std::string>& values, const std::string& value) 
 }  // namespace
 
 std::string scattering_source_value(const ExperimentBase& experiment, ScatteringSourceItem item) {
-    const std::optional<std::string>* field = &experiment.neutron_scattering_length;
-    if (item == ScatteringSourceItem::XRAY_FORM_FACTOR) {
-        field = &experiment.xray_form_factor;
-    } else if (item == ScatteringSourceItem::XRAY_DISPERSION) {
-        field = &experiment.xray_dispersion;
-    }
-    return field->value_or(std::string{});
+    return scattering_source_field(experiment, item).value_or(std::string{});
 }
 
 void visit_supported_peak_profiles(BeamModeEnum mode, const std::function<void(const std::string&)>& visitor) {
@@ -470,10 +464,7 @@ void select_scattering_source(ExperimentBase& experiment, ScatteringSourceItem i
     if (const auto refusal = scattering_source_refusal(probe, item, checked)) {
         throw std::invalid_argument(refusal->message);
     }
-    std::optional<std::string>& field =
-        item == ScatteringSourceItem::XRAY_FORM_FACTOR  ? experiment.xray_form_factor
-        : item == ScatteringSourceItem::XRAY_DISPERSION ? experiment.xray_dispersion
-                                                        : experiment.neutron_scattering_length;
+    std::optional<std::string>& field = scattering_source_field(experiment, item);
     if (token.empty()) {
         field.reset();
     } else {

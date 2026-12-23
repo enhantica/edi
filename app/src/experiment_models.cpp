@@ -1077,9 +1077,7 @@ void PrefOrientListModel::remove(int row) {
 namespace {
 
 edi::ScatteringSourceItem item_named(const QString& name) {
-    for (const edi::ScatteringSourceItem item :
-         {edi::ScatteringSourceItem::NEUTRON_SCATTERING_LENGTH, edi::ScatteringSourceItem::XRAY_FORM_FACTOR,
-          edi::ScatteringSourceItem::XRAY_DISPERSION}) {
+    for (const edi::ScatteringSourceItem item : edi::kScatteringSourceItems) {
         if (QString::fromStdString(edi::scattering_source_tag(item)).endsWith(QLatin1Char('.') + name)) {
             return item;
         }

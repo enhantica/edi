@@ -9,7 +9,7 @@ import EasyApplication.Gui.Elements as EaElements
 import edi.app
 
 // `scattering_source` (edi ADR-0014): one selector per item of the experiment's
-// probe — neutron: the scattering-length table; X-ray: the form factor and the dispersion — over its
+// probe — neutron: the scattering-length table and the resonances; X-ray: the form factor and the dispersion — over its
 // known values, an absent item showing its default.
 EaElements.GroupRow {
     id: row

@@ -2218,6 +2218,13 @@
           "items": [
             "neutron_scattering_length"
           ]
+        },
+        {
+          "member": "ExperimentBase::neutron_resonance",
+          "type": "std::optional<std::string>",
+          "items": [
+            "neutron_resonance"
+          ]
         }
       ],
       "owner": "ExperimentBase"
@@ -7497,6 +7504,11 @@
     },
     {
       "member": "ExperimentBase::neutron_scattering_length",
+      "type": "std::optional<std::string>",
+      "category": "_scattering_source"
+    },
+    {
+      "member": "ExperimentBase::neutron_resonance",
       "type": "std::optional<std::string>",
       "category": "_scattering_source"
     },

@@ -5314,7 +5314,11 @@ NB_MODULE(_edi, m) {
                                        "experiment."},
              ScatteringSourceAttribute{"xray_dispersion", edi::ScatteringSourceItem::XRAY_DISPERSION,
                                        "The X-ray anomalous dispersion: cromer-liberman (the default), sasaki1989, "
-                                       "it1992 or none; None on a neutron experiment."}}) {
+                                       "it1992 or none; None on a neutron experiment."},
+             ScatteringSourceAttribute{"neutron_resonance", edi::ScatteringSourceItem::NEUTRON_RESONANCE,
+                                       "Neutron resonances: calculated (the default), the scattering length of Cd, Er, "
+                                       "Eu, Gd, Lu, Pu, Rh, Sm and Yb at each wavelength, or none, the table's constant "
+                                       "real length; None on an X-ray experiment."}}) {
         const edi::ScatteringSourceItem item = source.item;
         experiment.def_prop_rw(
             source.name,
@@ -5323,10 +5327,7 @@ NB_MODULE(_edi, m) {
                 if (std::find(applies.begin(), applies.end(), item) == applies.end()) {
                     return std::nullopt;
                 }
-                const std::optional<std::string>& field =
-                    item == edi::ScatteringSourceItem::XRAY_FORM_FACTOR  ? self.xray_form_factor
-                    : item == edi::ScatteringSourceItem::XRAY_DISPERSION ? self.xray_dispersion
-                                                                         : self.neutron_scattering_length;
+                const std::optional<std::string>& field = edi::scattering_source_field(self, item);
                 return field ? *field : edi::supported_scattering_sources(item).front();
             },
             [item](edi::ExperimentBase& self, const std::optional<std::string>& token) {

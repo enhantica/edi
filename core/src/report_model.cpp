@@ -892,7 +892,8 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
             const std::pair<const char*, const std::optional<std::string>*> sources[] = {
                 {"scattering_source.xray_form_factor", &experiment.xray_form_factor},
                 {"scattering_source.xray_dispersion", &experiment.xray_dispersion},
-                {"scattering_source.neutron_scattering_length", &experiment.neutron_scattering_length}};
+                {"scattering_source.neutron_scattering_length", &experiment.neutron_scattering_length},
+                {"scattering_source.neutron_resonance", &experiment.neutron_resonance}};
             for (const auto& [uid, value] : sources) {
                 if (value->has_value() && !value->value().empty()) {
                     next.rows.push_back({label(uid), option_label(uid, value->value()), ""});

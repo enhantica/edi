@@ -21,13 +21,19 @@
 namespace edi {
 
 // The `_scattering_source` items (edi ADR-0014): which exist depends on the radiation probe.
-enum class ScatteringSourceItem : std::uint8_t { NEUTRON_SCATTERING_LENGTH, XRAY_FORM_FACTOR, XRAY_DISPERSION };
+enum class ScatteringSourceItem : std::uint8_t {
+    NEUTRON_SCATTERING_LENGTH, XRAY_FORM_FACTOR, XRAY_DISPERSION, NEUTRON_RESONANCE
+};
+inline constexpr std::array kScatteringSourceItems{
+    ScatteringSourceItem::XRAY_FORM_FACTOR, ScatteringSourceItem::XRAY_DISPERSION,
+    ScatteringSourceItem::NEUTRON_SCATTERING_LENGTH, ScatteringSourceItem::NEUTRON_RESONANCE};
 
 // The `.edi` tag of a scattering-source item, e.g. "_scattering_source.neutron_scattering_length".
 inline std::string scattering_source_tag(ScatteringSourceItem item) {
     switch (item) {
         case ScatteringSourceItem::XRAY_FORM_FACTOR: return "_scattering_source.xray_form_factor";
         case ScatteringSourceItem::XRAY_DISPERSION: return "_scattering_source.xray_dispersion";
+        case ScatteringSourceItem::NEUTRON_RESONANCE: return "_scattering_source.neutron_resonance";
         case ScatteringSourceItem::NEUTRON_SCATTERING_LENGTH: break;
     }
     return "_scattering_source.neutron_scattering_length";
@@ -38,7 +44,22 @@ inline std::vector<ScatteringSourceItem> scattering_source_items(RadiationProbeE
     if (probe == RadiationProbeEnum::XRAY) {
         return {ScatteringSourceItem::XRAY_FORM_FACTOR, ScatteringSourceItem::XRAY_DISPERSION};
     }
-    return {ScatteringSourceItem::NEUTRON_SCATTERING_LENGTH};
+    return {ScatteringSourceItem::NEUTRON_SCATTERING_LENGTH, ScatteringSourceItem::NEUTRON_RESONANCE};
+}
+
+// The experiment's own field for an item.
+inline std::optional<std::string>& scattering_source_field(ExperimentBase& experiment, ScatteringSourceItem item) {
+    switch (item) {
+        case ScatteringSourceItem::XRAY_FORM_FACTOR: return experiment.xray_form_factor;
+        case ScatteringSourceItem::XRAY_DISPERSION: return experiment.xray_dispersion;
+        case ScatteringSourceItem::NEUTRON_RESONANCE: return experiment.neutron_resonance;
+        case ScatteringSourceItem::NEUTRON_SCATTERING_LENGTH: break;
+    }
+    return experiment.neutron_scattering_length;
+}
+inline const std::optional<std::string>& scattering_source_field(const ExperimentBase& experiment,
+                                                                 ScatteringSourceItem item) {
+    return scattering_source_field(const_cast<ExperimentBase&>(experiment), item);
 }
 
 // The known values of an item, the default first (ADR-0014).
@@ -46,6 +67,7 @@ inline std::vector<std::string> supported_scattering_sources(ScatteringSourceIte
     switch (item) {
         case ScatteringSourceItem::XRAY_FORM_FACTOR: return {"wk1995", "it1992"};
         case ScatteringSourceItem::XRAY_DISPERSION: return {"cromer-liberman", "sasaki1989", "it1992", "none"};
+        case ScatteringSourceItem::NEUTRON_RESONANCE: return {"calculated", "none"};
         case ScatteringSourceItem::NEUTRON_SCATTERING_LENGTH: break;
     }
     return {"rauch2003ext", "sears1992"};
@@ -62,11 +84,14 @@ inline std::optional<ScatteringSourceRefusal> scattering_source_refusal(Radiatio
                                                                         ScatteringSourceItem item,
                                                                         const std::string& value) {
     const std::string tag = scattering_source_tag(item);
-    const bool neutron_item = item == ScatteringSourceItem::NEUTRON_SCATTERING_LENGTH;
+    const bool resonance = item == ScatteringSourceItem::NEUTRON_RESONANCE;
+    const bool neutron_item = resonance || item == ScatteringSourceItem::NEUTRON_SCATTERING_LENGTH;
     if (neutron_item && probe == RadiationProbeEnum::XRAY) {
         return ScatteringSourceRefusal{"neutron-source-on-xray",
-                                       tag + " is declared on an X-ray experiment — the neutron "
-                                             "scattering-length source is neutron only"};
+                                       tag + " is declared on an X-ray experiment — " +
+                                           (resonance ? "neutron resonances are"
+                                                      : "the neutron scattering-length source is") +
+                                           " neutron only"};
     }
     if (!neutron_item && probe != RadiationProbeEnum::XRAY) {
         return ScatteringSourceRefusal{"xray-source-on-non-xray",
@@ -84,12 +109,18 @@ inline std::optional<ScatteringSourceRefusal> scattering_source_refusal(Radiatio
         names += (names.empty() ? "" : " | ") + token;
     }
     return ScatteringSourceRefusal{neutron_item ? "unknown-neutron-source" : "unknown-xray-source",
-                                   tag + " '" + value + "' is not a known source (" + names + ")"};
+                                   tag + " '" + value + "' is not a known " + (resonance ? "value" : "source") +
+                                       " (" + names + ")"};
 }
 
 // The item's value on this experiment: the declared token, or empty when absent (the default,
 // the first known value, applies).
 std::string scattering_source_value(const ExperimentBase& experiment, ScatteringSourceItem item);
+
+// The atom types whose neutron scattering length depends on the wavelength in this experiment (ADR-0014 rule 6): over
+// the enabled structures calculated from their atoms, each type once, whatever the experiment's selector says. Empty
+// for an X-ray experiment and for structures that state their own lengths.
+std::vector<std::string> resonant_atom_types(const Project& project, const ExperimentBase& experiment);
 
 // The peak profiles an experiment of this beam mode can use: the shipped ones in their `.edi` order,
 // then any registered extension for the mode.

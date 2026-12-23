@@ -75,6 +75,7 @@
 #include "crysta/results_publication.hpp"
 #include "crysta/background_estimate.hpp"
 #include "crysta/calc_method.hpp"
+#include "crysta/constants.hpp"
 #include "crysta/constraints.hpp"
 #include "crysta/cell_metric.hpp"
 #include "crysta/cell_symmetry.hpp"
@@ -10705,6 +10706,8 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
     // The declared neutron source, so crysta chooses the table.
     built.neutron_scattering_length = crossed(crysta::TokenField::NeutronScatteringLength, built,
                                               e.neutron_scattering_length.value_or(""));
+    built.neutron_resonance =
+        crossed(crysta::TokenField::NeutronResonance, built, e.neutron_resonance.value_or(""));
     built.unknown_items = unknown_items_of(e);
     // ADR-0054: the description crosses as declared, so a save writes it back.
     built.dimensionality =
@@ -11264,6 +11267,8 @@ crysta::BraggPdExperiment to_crysta_single_crystal(const ExperimentBase& e) {
                                                                       : std::string());
     built.neutron_scattering_length = crossed(crysta::TokenField::NeutronScatteringLength, built,
                                               e.neutron_scattering_length.value_or(""));
+    built.neutron_resonance =
+        crossed(crysta::TokenField::NeutronResonance, built, e.neutron_resonance.value_or(""));
     // ADR-0054: the description crosses as declared, so a save writes it back.
     built.dimensionality =
         crossed(crysta::TokenField::Dimensionality, built, e.experiment_type.dimensionality);
@@ -17728,6 +17733,34 @@ std::optional<double> detail::fullprof_default_neutron_length(const std::string&
     static const auto sears = crysta::neutron_scattering("sears1992");
     const auto found = sears.b_c.find(crysta::ion_element(type));
     return found == sears.b_c.end() ? std::nullopt : std::optional<double>(found->second);
+}
+
+std::vector<std::string> resonant_atom_types(const Project& project, const ExperimentBase& experiment) {
+    std::vector<std::string> types;
+    if (experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY) return types;
+    for (const auto& link : experiment.linked_structures) {
+        if (!link->enabled.get()) continue;
+        const std::string key = datablock_key(link->structure_id.value(), "structure");
+        for (const auto& structure : project.structures) {
+            // One structure is every link's, named or not, as a calculation resolves it.
+            if (project.structures.size() > 1 && datablock_key(structure->name.value(), "structure") != key) continue;
+            if (!structure->scattering_lengths_fm.empty() || extracts_intensities(*structure)) continue;
+            for (const auto& site : structure->atom_sites) {
+                const std::string& type = site->type_symbol.value();
+                if (crysta::has_neutron_resonance(type) && std::ranges::find(types, type) == types.end()) {
+                    types.push_back(type);
+                }
+            }
+        }
+    }
+    return types;
+}
+
+std::optional<double> detail::fullprof_neutron_length_at(const std::string& type, double wavelength) {
+    static const auto sears = crysta::neutron_scattering("sears1992");
+    if (!fullprof_default_neutron_length(type)) return std::nullopt;
+    const double energy = crysta::kNeutronEnergyMevAngstrom2 / (wavelength * wavelength);
+    return crysta::with_neutron_resonance(sears, {{type}, energy, 0.0}).amplitude(type).c;
 }
 
 std::optional<double> detail::import_atomic_mass(const std::string& type_symbol) {

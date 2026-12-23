@@ -18,6 +18,13 @@ On **Experiment → Extra**, expand **Scattering source** and choose the neutron
 - Sears (1992)
 <!-- /gui-options -->
 
+A few atoms absorb neutrons strongly near a resonance, so their scattering length has an imaginary part and depends on the wavelength: Cd, Er, Eu, Gd, Lu, Pu, Rh, Sm and Yb. **Neutron resonances** says what the calculation uses for them:
+
+- **Calculated**, the default, gives the length at the wavelength of each reflection, from the functions of [Von Dreele (2024)](https://doi.org/10.1107/S1600576724005375). They were fitted for 0.4 to 2.8 Å and are also used outside this range. With such an atom in the structure, a constant wavelength cannot be fitted.
+- **None** gives the constant real length of the chosen table, as FullProf does. Use it to compare with FullProf.
+
+Other atoms are not affected. When you open a project saved before this choice existed and it has such an atom, Messages names the atom; fit again to update the results.
+
 <!-- gui-guide:choose-the-experiment-s-reference-table -->
 <div class="gui-viewer" markdown="1">
 

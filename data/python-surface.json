@@ -1124,6 +1124,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "neutron_resonance": {
+     "need": {
+      "by": "deviation",
+      "ref": "D96",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "neutron_scattering_length": {
      "need": {
       "by": "deviation",
@@ -2501,6 +2510,15 @@
      "need": {
       "by": "counterpart",
       "ref": "ExperimentBase.name",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "neutron_resonance": {
+     "need": {
+      "by": "deviation",
+      "ref": "D96",
       "verdict": "keep"
      },
      "reason": "C",
@@ -4896,6 +4914,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "neutron_resonance": {
+     "need": {
+      "by": "deviation",
+      "ref": "D96",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "neutron_scattering_length": {
      "need": {
       "by": "deviation",
@@ -6460,6 +6487,15 @@
      "need": {
       "by": "counterpart",
       "ref": "ExperimentBase.name",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "neutron_resonance": {
+     "need": {
+      "by": "deviation",
+      "ref": "D96",
       "verdict": "keep"
      },
      "reason": "C",
@@ -9413,6 +9449,7 @@
     "microstructure_size_coefficients",
     "microstructure_strain_coefficients",
     "name",
+    "neutron_resonance",
     "neutron_scattering_length",
     "parameters",
     "peak_profile",
@@ -9672,6 +9709,7 @@
     "linked_structure",
     "linked_structures",
     "name",
+    "neutron_resonance",
     "neutron_scattering_length",
     "parameters",
     "special_reflections",
@@ -10075,6 +10113,7 @@
     "linked_structures",
     "load_instrument_file",
     "name",
+    "neutron_resonance",
     "neutron_scattering_length",
     "parameters",
     "peak_profile",
@@ -10337,6 +10376,7 @@
     "linked_structure",
     "linked_structures",
     "name",
+    "neutron_resonance",
     "neutron_scattering_length",
     "parameters",
     "special_reflections",

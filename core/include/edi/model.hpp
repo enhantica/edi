@@ -5007,6 +5007,9 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // ADR-0014: the neutron scattering-length source, same rules; absent serves crysta's default
     // table, rauch2003ext.
     std::optional<std::string> neutron_scattering_length;
+    // ADR-0014: whether a resonant atom's length follows the wavelength (absent and `calculated`) or is the table's
+    // real one (`none`).
+    std::optional<std::string> neutron_resonance;
     PeakBase peak;
     InstrumentBase instrument;
     // The structures (phases) this experiment's pattern sums, one row for a single phase; a new
@@ -7049,8 +7052,8 @@ static_assert(detail::one_entry_per_column(ExperimentTypeCategory::columns, Expe
 struct ScatteringSourceCategory {
     using Owner = ExperimentBase;
     static constexpr const char* name = "_scattering_source";
-    static constexpr auto columns = std::tuple{&ExperimentBase::xray_form_factor, &ExperimentBase::xray_dispersion, &ExperimentBase::neutron_scattering_length};
-    static constexpr std::array items{"xray_form_factor", "xray_dispersion", "neutron_scattering_length"};
+    static constexpr auto columns = std::tuple{&ExperimentBase::xray_form_factor, &ExperimentBase::xray_dispersion, &ExperimentBase::neutron_scattering_length, &ExperimentBase::neutron_resonance};
+    static constexpr std::array items{"xray_form_factor", "xray_dispersion", "neutron_scattering_length", "neutron_resonance"};
 };
 static_assert(detail::one_entry_per_column(ScatteringSourceCategory::columns, ScatteringSourceCategory::items));
 

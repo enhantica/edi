@@ -86,7 +86,7 @@ auto members(Structure& s, Part<Section::Magnetic> /*part*/) {
 auto members(ExperimentBase& e, Part<Section::ExperimentName> /*part*/) { return std::tie(e.name); }
 auto members(ExperimentBase& e, Part<Section::ExperimentSettings> /*part*/) {
     return std::tie(e.experiment_type, e.xray_form_factor, e.xray_dispersion, e.neutron_scattering_length,
-                    e.dataset_weight, e.sin_theta_over_lambda_max);
+                    e.neutron_resonance, e.dataset_weight, e.sin_theta_over_lambda_max);
 }
 auto members(ExperimentBase& e, Part<Section::Peak> /*part*/) { return std::tie(e.peak, e.peak_table); }
 auto members(ExperimentBase& e, Part<Section::Instrument> /*part*/) {
