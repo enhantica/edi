@@ -7233,6 +7233,12 @@ double tableShownGaps(const std::vector<double>& columns) {
     for (const double column : columns) takingColumns += (column < 0 || column > 0.5) ? 1 : 0;
     return std::max(0.0, takingColumns - 1);
 }
+// The widths as a script array.
+QJSValue tableWidthsArray(const PanelUsageFrame& f, const std::vector<double>& values) {
+    auto result = f->newArray(static_cast<uint>(values.size()));
+    for (std::size_t index = 0; index < values.size(); ++index) result.setProperty(static_cast<quint32>(index), values[index]);
+    return result;
+}
 }  // namespace
 QJSValue ApplicationInfo::tableColumnWidths() const {
     const auto f = panelUsageEngine(this);
@@ -7273,11 +7279,6 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
     tableKindFloors(f, columns, numberColumns, leastNumber, types, fallback, numberFloors);
     const bool kindModel = panelUsageRead(f, panelUsageContextRead(f, "columnKinds"), "length").toInt() > 0;
     const double shownGaps = tableShownGaps(columns);
-    const auto asArray = [&](const std::vector<double>& values) {
-        auto result = f->newArray(static_cast<uint>(values.size()));
-        for (std::size_t index = 0; index < values.size(); ++index) result.setProperty(static_cast<quint32>(index), values[index]);
-        return result;
-    };
     if (std::find(columns.cbegin(), columns.cend(), -1.0) == columns.cend()) {
         if (!panelUsageContextRead(f, "spansWidth").toBool()) return columnsValue;
         const auto sizes = assistantContextField(f, "EaStyle", "Sizes");
@@ -7302,7 +7303,7 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
             if (panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar"))) return columnsValue;
             std::vector<double> tight(columns.cbegin(), columns.cend());
             tighten_numbers(tight, numberColumns, room, numberFloors);
-            return asArray(tight);
+            return tableWidthsArray(f, tight);
         }
         if (sharing == 0) return columnsValue;
         const double extra = std::floor((room - used) / sharing);
@@ -7366,7 +7367,7 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
         for (std::size_t index = 0; index < count; ++index) widths[index] = fits[index] ? each : columns[index];
         if (!panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar")))
             tighten_numbers(widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors);
-        return asArray(widths);
+        return tableWidthsArray(f, widths);
     }
     const double margin = fitting > 0 ? std::max(0.0, std::min(padding, (room - texts) / fitting)) : 0;
     // A row too narrow narrows only its text columns, down to a few characters and an ellipsis each; a number, a selector or an icon
@@ -7409,7 +7410,7 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
     // A flexible column at its floor beside fixed numbers too wide for the row: the numbers narrow first.
     if (!panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar")))
         tighten_numbers(widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors, fillerIndex);
-    return asArray(widths);
+    return tableWidthsArray(f, widths);
 }
 // Styles the cells of `rows` (or of the rows the view made) and returns the widths `rows` need, at least `from` (a part
 // of the model measured before); undefined means the table or a row changed meanwhile. Rows passed in are fresh, made
