@@ -1387,6 +1387,36 @@ Dict plot_values(double weight_factor, double low, double high) {
                  {"Yminmax", List{{low, high}}}}};
 }
 
+void conversion_notes(bool series_backgrounds, bool segment_backgrounds,
+                      const std::vector<std::optional<MagneticTables>>& magnetics, program_export::Notes& notes) {
+    if (series_backgrounds) {
+        notes.converted.push_back("A Chebyshev background is GSAS-II's Chebyshev series over the fitted range, the "
+                                  "same curve in GSAS-II's basis.");
+    }
+    if (segment_backgrounds) {
+        notes.converted.push_back("A line-segment background is a fixed background pattern, \"PWDR <pattern> "
+                                  "background\", on the pattern's points: straight between the points and level "
+                                  "beyond the ends. GSAS-II adds it to the calculated pattern and does not fit it.");
+    }
+    notes.converted.push_back("Displacements are written as U in Å², widths in GSAS-II's centidegree units and the "
+                              "scale with the cell volume GSAS-II divides by.");
+    notes.differences.push_back("FCJ asymmetry: GSAS-II's own FCJ profile gives slightly different low-angle peak "
+                                "shapes from EasyDiffraction's.");
+    notes.differences.push_back("Zero shift and sample displacement: GSAS-II applies them at a different stage, so "
+                                "intensities and widths are taken at slightly different angles.");
+    notes.differences.push_back("GSAS-II uses its own scattering factors and neutron scattering lengths.");
+    if (std::ranges::any_of(magnetics, [](const auto& m) { return m.has_value(); })) {
+        notes.converted.push_back("Each magnetic structure is two GSAS-II phases on one cell: the nuclear phase and a "
+                                  "magnetic phase holding the sites with a moment. Their cell, positions, occupancies, "
+                                  "Uiso, scale and widths are tied with equivalences.");
+        notes.differences.push_back("GSAS-II uses its own <j0> magnetic form factors with a Landé g of 2.");
+    }
+    notes.unchecked.push_back("The file was checked against GSAS-II revision 46b3d7b5 only; another GSAS-II may "
+                              "read it differently.");
+    notes.unchecked.push_back("GSAS-II was not run on this file when it was written: open it and calculate once "
+                              "before fitting.");
+}
+
 std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_limits, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with measured powder patterns and at least one structure");
@@ -1675,32 +1705,7 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
     }
     tree.push_back(std::move(phases));
     tree[constraints_at].data = relations.constraints();
-    if (series_backgrounds) {
-        notes.converted.push_back("A Chebyshev background is GSAS-II's Chebyshev series over the fitted range, the "
-                                  "same curve in GSAS-II's basis.");
-    }
-    if (segment_backgrounds) {
-        notes.converted.push_back("A line-segment background is a fixed background pattern, \"PWDR <pattern> "
-                                  "background\", on the pattern's points: straight between the points and level "
-                                  "beyond the ends. GSAS-II adds it to the calculated pattern and does not fit it.");
-    }
-    notes.converted.push_back("Displacements are written as U in Å², widths in GSAS-II's centidegree units and the "
-                              "scale with the cell volume GSAS-II divides by.");
-    notes.differences.push_back("FCJ asymmetry: GSAS-II's own FCJ profile gives slightly different low-angle peak "
-                                "shapes from EasyDiffraction's.");
-    notes.differences.push_back("Zero shift and sample displacement: GSAS-II applies them at a different stage, so "
-                                "intensities and widths are taken at slightly different angles.");
-    notes.differences.push_back("GSAS-II uses its own scattering factors and neutron scattering lengths.");
-    if (std::ranges::any_of(magnetics, [](const auto& m) { return m.has_value(); })) {
-        notes.converted.push_back("Each magnetic structure is two GSAS-II phases on one cell: the nuclear phase and a "
-                                  "magnetic phase holding the sites with a moment. Their cell, positions, occupancies, "
-                                  "Uiso, scale and widths are tied with equivalences.");
-        notes.differences.push_back("GSAS-II uses its own <j0> magnetic form factors with a Landé g of 2.");
-    }
-    notes.unchecked.push_back("The file was checked against GSAS-II revision 46b3d7b5 only; another GSAS-II may "
-                              "read it differently.");
-    notes.unchecked.push_back("GSAS-II was not run on this file when it was written: open it and calculate once "
-                              "before fitting.");
+    conversion_notes(series_backgrounds, segment_backgrounds, magnetics, notes);
     return tree;
 }
 
