@@ -3813,6 +3813,19 @@ struct AssistantViewModel::State {
         const auto actual = current_disclosure();
         return original.input_current() && approved_scope == approved && same_disclosure(approved, actual);
     }
+    Object native_state_object(ProjectViewModel* target, const QJsonArray& calculations, const QJsonArray& interface_groups, const QString& selected_structure_id, const QString& selected_experiment_id) {
+        Object native_state{{"creation_timestamp_utc",QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMdd-HHmmss"))},
+            {"calculating",target && target->calculating()},
+            {"fitting",target && target->fit()->nativeRunning()},{"fit_undo_available",target && target->fitUndoAvailable()},{"show_actions",show_actions},{"calculations",calculations},{"interface_groups",interface_groups}};
+        if(target)native_state["project_modified"]=target->modified();
+        // The Project page's untitled project: its work is unsaved until it is named (save_project, or the user's Create).
+        if(target && result_session())native_state["untitled"]=result_session()->untitled();
+        // Whether fit results, R-factors and a report exist now (an assistant Undo restores the accepted fit's, ADR-0055).
+        if(target)native_state["fit_result_current"]=target->fit()->results()->rowCount()>0;
+        if(!selected_structure_id.isEmpty())native_state["selected_structure_id"]=selected_structure_id;
+        if(!selected_experiment_id.isEmpty())native_state["selected_experiment_id"]=selected_experiment_id;
+        return native_state;
+    }
     void append_native_context(Object& context,ProjectViewModel* target) {
         const auto publication=file_projection();
         const QPointer<ProjectViewModel> original(target);
@@ -3938,16 +3951,7 @@ struct AssistantViewModel::State {
             calculations.append(std::move(row));
         }
         if(!current())throw std::runtime_error("The original calculation read owner changed");
-        Object native_state{{"creation_timestamp_utc",QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMdd-HHmmss"))},
-            {"calculating",target && target->calculating()},
-            {"fitting",target && target->fit()->nativeRunning()},{"fit_undo_available",target && target->fitUndoAvailable()},{"show_actions",show_actions},{"calculations",calculations},{"interface_groups",interface_groups}};
-        if(target)native_state["project_modified"]=target->modified();
-        // The Project page's untitled project: its work is unsaved until it is named (save_project, or the user's Create).
-        if(target && result_session())native_state["untitled"]=result_session()->untitled();
-        // Whether fit results, R-factors and a report exist now (an assistant Undo restores the accepted fit's, ADR-0055).
-        if(target)native_state["fit_result_current"]=target->fit()->results()->rowCount()>0;
-        if(!selected_structure_id.isEmpty())native_state["selected_structure_id"]=selected_structure_id;
-        if(!selected_experiment_id.isEmpty())native_state["selected_experiment_id"]=selected_experiment_id;
+        const Object native_state=native_state_object(target,calculations,interface_groups,selected_structure_id,selected_experiment_id);
         context["native_state"]=native_state;
         generic_measured_size(context);
     }
