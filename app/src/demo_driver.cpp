@@ -10372,6 +10372,7 @@ void DemoDriver::wait_report_then(const std::function<void()>& next, int waited_
                 EDI_UI_TRACE("report-drawn", {});
                 next();
             },
+            // Qt combines these flags in one ConnectionType. NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
             static_cast<Qt::ConnectionType>(Qt::QueuedConnection | Qt::SingleShotConnection));
         window_.update();
         return;
