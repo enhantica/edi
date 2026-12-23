@@ -374,19 +374,15 @@ def skill_route_step(actor, position, target, receipts, *, disabled):
         assert guide_item(actor, target, 'item.enabled') is False, (
             'The disabled-target control must disable the actual existing GUI object'
         )
-    if position in {1, 9}:
-        guide_click(actor, 'experiments.loadData.0', receipts)
-        actor.until(lambda _row: guide_item(actor, target, 'item.visible && item.opened'))
-        receipts.append({'target': target, 'reachable': True, 'opened': True})
-        entry = 'experiments.load.data.text' if position == 1 else 'experiments.load.dataWeb'
-        guide_click(actor, entry, receipts)
-    elif position == 10:
+    if position in {1, 11}:
+        if position == 1:
+            guide_click(actor, 'experiments.loadData.0', receipts)
         actor.until(lambda _row: guide_item(actor, target, 'item.visible && item.opened'))
         assert guide_item(actor, target, 'item.visible && item.opened'), (
-            'The documented web route must open its actual source popup'
+            'The documented load route must open its actual popup'
         )
         receipts.append({'target': target, 'reachable': True, 'opened': True})
-    elif position == 13:
+    elif position == 14:
         actor.until(lambda _row: (guide_item(actor, target, 'item.count') or 0) > 0)
         assert guide_item(actor, target, 'item.visible && item.enabled'), (
             'The documented search must expose actual result rows'
@@ -399,13 +395,13 @@ def skill_route_step(actor, position, target, receipts, *, disabled):
     else:
         before = actor.command('inspect')['ui']['project']
         guide_click(actor, target, receipts)
-        if position in {0, 6}:
+        if position in {0, 7}:
             dialog = 'experiments' if position == 0 else 'structures'
             guide_click(actor, dialog + '.createDialog.create', receipts)
             key = 'backgrounds' if position == 0 else 'structure_rows'
             actor.until(lambda row: len(row['ui']['project'][key]) > len(before[key]))
             receipts[-1]['created'] = key
-        if position == 11:
+        if position == 12:
             actor.command('manual_key', key='escape')
 
 

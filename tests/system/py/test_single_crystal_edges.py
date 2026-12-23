@@ -290,7 +290,7 @@ def test_joint_weights_move_a_genuinely_shared_coefficient(native, tmp_path, wei
             'shared Larson coefficient'
         )
     assert numbers(result, 'chi2')[0] == pytest.approx(chi2, rel=2e-8, abs=1e-12), (
-        'The objective must use dataset weight divided by observation variance for every row'
+        'Each row uses the normalized dataset weight over its variance (ADR-0150)'
     )
 
 

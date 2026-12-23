@@ -25,8 +25,8 @@
   },
   "core/include/edi/background_estimate.hpp": {
     "before": "a4aeb2902b2455a479908be47257e5f10a02a6feb05cb58b70b7c685ff59c9f0",
-    "after": "d64ff09ebaebb516adb6bc950e3cc5ea1c0735161ad5d7bcb92f90f260a7b6cf",
-    "source_commit": "1a6917102219555d15a342a9eef26759294d78c7",
+    "after": "b9cc21841b75bf5cd43a0394f0770d0097758305a426143371bdf814a1c7e1d5",
+    "source_commit": "e6d45c7aceeb54d96449dfe1eaceb63caf7c762f",
     "path": "core/include/edi/background_estimate.hpp"
   }
 }

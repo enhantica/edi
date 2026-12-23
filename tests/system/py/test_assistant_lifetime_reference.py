@@ -7,6 +7,7 @@ import os
 import signal
 import subprocess
 import time
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
@@ -34,7 +35,8 @@ def alive(pid):
         return True
     try:
         state = status.read_text(encoding='utf-8').rsplit(')', 1)[1].split()[0]
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):
+        # Linux can report ESRCH after the signal check if the task exits during this read.
         return False
     return state != 'Z'
 
@@ -84,4 +86,5 @@ def test_killed_app_leaves_no_connected_runtime_descendants(tmp_path, streaming)
             process.wait(timeout=2)
         for pid in descendants:
             if alive(pid):
-                os.kill(pid, signal.SIGTERM)
+                with suppress(ProcessLookupError):
+                    os.kill(pid, signal.SIGTERM)
