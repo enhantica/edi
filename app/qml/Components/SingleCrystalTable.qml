@@ -170,25 +170,21 @@ DataTable {
             text: row.model.l
         }
         NumberLabel {
-            whole: true
             horizontalAlignment: Text.AlignHCenter
             number: table.shown("refln.d_spacing", row.model.dSpacing)
             full: NumberText.plainFull(row.model.dSpacing)
         }
         NumberLabel {
-            whole: true
             horizontalAlignment: Text.AlignHCenter
             number: table.shown("refln.sin_theta_over_lambda", row.model.sinThetaOverLambda)
             full: NumberText.plainFull(row.model.sinThetaOverLambda)
         }
         NumberLabel {
-            whole: true
             horizontalAlignment: Text.AlignHCenter
             number: table.shown("refln.intensity_meas", row.model.intensityMeas)
             full: NumberText.plainFull(row.model.intensityMeas)
         }
         NumberLabel {
-            whole: true
             horizontalAlignment: Text.AlignHCenter
             color: EaStyle.Colors.textSecondary
             basePixelSize: EaStyle.Sizes.textMinorPixelSize
@@ -196,19 +192,16 @@ DataTable {
             full: NumberText.plainFull(row.model.intensityMeasSu)
         }
         NumberLabel {
-            whole: true
             horizontalAlignment: Text.AlignHCenter
             number: table.shown("refln.intensity_calc", row.model.intensityCalc)
             full: NumberText.plainFull(row.model.intensityCalc)
         }
         NumberLabel {
-            whole: true
             horizontalAlignment: Text.AlignHCenter
             number: table.residual(row.model.residual)
             full: NumberText.plainFull(row.model.residual)
         }
         NumberLabel {
-            whole: true
             visible: table.timeOfFlight
             horizontalAlignment: Text.AlignHCenter
             number: table.shown("refln.wavelength", row.model.wavelength)

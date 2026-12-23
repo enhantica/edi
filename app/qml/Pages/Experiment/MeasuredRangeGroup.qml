@@ -176,13 +176,11 @@ Column {
                 font.pixelSize: EaStyle.Sizes.textMinorPixelSize
             }
             NumberLabel {
-                whole: true
                 horizontalAlignment: Text.AlignHCenter
                 number: group.shown("data.intensity_calc", row.model.intensityCalc)
                 full: NumberText.plainFull(row.model.intensityCalc)
             }
             NumberLabel {
-                whole: true
                 horizontalAlignment: Text.AlignHCenter
                 // By the intensities' rule for digits, as every other column of the table, not d's own fixed five
                 // decimals (548.608 beside 4260, not 548.60809).
@@ -190,13 +188,11 @@ Column {
                 full: NumberText.plainFull(row.model.dSpacing)
             }
             NumberLabel {
-                whole: true
                 horizontalAlignment: Text.AlignHCenter
                 number: group.shown("data.intensity_bkg", row.model.intensityBkg)
                 full: NumberText.plainFull(row.model.intensityBkg)
             }
             NumberLabel {
-                whole: true
                 horizontalAlignment: Text.AlignHCenter
                 // The residual, meas − calc, on the measured intensity's scale and in its format.
                 number: group.shown("data.intensity_meas", row.model.residual)
@@ -221,7 +217,6 @@ Column {
                 model: ApplicationInfo.nativeListProjection(2)
                 // A number fitted to its typed column, in full on hover (NumberLabel).
                 delegate: NumberLabel {
-                    whole: true
                     required property var modelData
                     horizontalAlignment: Text.AlignHCenter
                     number: group.shown("pd_calc.component_intensities_net", modelData)

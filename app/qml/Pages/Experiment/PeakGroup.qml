@@ -180,7 +180,6 @@ Column {
             NumberLabel {
                 horizontalAlignment: Text.AlignRight
                 visible: resolutionTable.given.includes(resolutionTable.items[0])
-                whole: true
                 number: resolutionTable.shown(resolutionTable.items[0], tableRow.position)
                 full: NumberText.plainFull(tableRow.position)
             }
