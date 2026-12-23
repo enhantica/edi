@@ -344,13 +344,13 @@ std::optional<EvolutionViewModel::Point> EvolutionViewModel::templatePoint() con
         return std::nullopt;
     }
     const edi::Project& model = template_ != nullptr ? *template_ : *project_;
-    const std::string& file = session_->run().single_file;
+    const std::string file = edi::single_fit_dataset(model);
     const auto place = session_->places().find(file);
     if (place == session_->places().end()) {
         return std::nullopt;
     }
     // Only a single fit gives its dataset a fitted value here: the scan has no result (scanRows).
-    const edi::FitReading fit = edi::start_dataset_fit(model, file, file);
+    const edi::FitReading fit = edi::start_dataset_fit(model, file);
     if (!fit.held() || fit.status != edi::FitStatus::DONE) {
         return std::nullopt;
     }

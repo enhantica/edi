@@ -6532,6 +6532,9 @@ class Project : public detail::ProjectAnchor {
     // The experiment the single fitting mode fits in a project of several: the app's shown one, which is refused when it
     // has no measured data. Empty, or a name no experiment has, is the first with measured data. Never persisted.
     std::string single_fit_experiment;
+    // The scan dataset whose measured pattern a single fit is about to fit, by file name; empty for the project's own
+    // data. The app sets it as each fit starts, and the fit's record carries it. Never persisted by itself.
+    std::string fitted_dataset;
     // Whether the values shown are a fitted scan dataset's, not the ones the fit record is of, and whether that fit
     // ended not physical: Edit::scan_view and series_view put both with the values, and an exported curve or structure
     // asks them. A fit of the project's own values takes them back. Never persisted.

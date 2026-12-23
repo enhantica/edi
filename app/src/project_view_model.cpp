@@ -9218,8 +9218,8 @@ ExperimentListModel::Dataset ProjectViewModel::datasetRow(int index) const {
                               QString::fromStdString(edi::shown_text(
                                   "fit_result.reduced_chi_square", results[static_cast<std::size_t>(index)].reduced_chi_square));
     }
-    if (const edi::FitReading single = edi::start_dataset_fit(
-            scanTemplateOrModel(), files[static_cast<std::size_t>(index)], scan_session_->run().single_file);
+    if (const edi::FitReading single =
+            edi::start_dataset_fit(scanTemplateOrModel(), files[static_cast<std::size_t>(index)]);
         single.held()) {
         dataset.outcome = recorded_outcome(single);
     }
@@ -12747,6 +12747,7 @@ void ProjectViewModel::noteFitStart() {
     fit_start_ = captureRecorded(edi::Footprint::document());
     fit_shown_start_.reset();
     fit_template_before_.reset();
+    project_->fitted_dataset.clear();
     if (!scan_ || projected_dataset_ < 0) return;
     // A series of joint fits has no template file (crysta refuses one), so a point fit never names one.
     if (scan_session_->datasets().joint()) {
@@ -12759,6 +12760,7 @@ void ProjectViewModel::noteFitStart() {
     held.run_file_known = scan_session_->runFile(*project_, held.run_file);
     held.run = scan_session_->run();
     held.pairs_file = scan_session_->datasets().files[static_cast<std::size_t>(projected_dataset_)];
+    project_->fitted_dataset = held.pairs_file;
     const edi::FitResultRecord& record = scanTemplateOrModel().fit_result;
     held.results = record.scan_results;
     for (const auto& row : record.correlations)
@@ -13070,7 +13072,7 @@ void ProjectViewModel::recordOpenedFit() {
     if (scan_) {
         // The scan's own results are not that fit's.
         earlier.fit_result.scan_results = held.fit_result.scan_results;
-        const std::string& fitted = scan_session_->run().single_file;
+        const std::string fitted = edi::single_fit_dataset(held);
         for (const auto& row : held.fit_result.correlations)
             if (!row->file_path.empty() && row->file_path.value() != fitted) earlier.fit_result.correlations.push_back(*row);
     }
@@ -14273,7 +14275,7 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     // template the save adopted.
     if (scan_template_ && scan.shown && !project_->experiments.empty()) {
         const bool shown_single_fit = current_dataset_ >= 0 && current_dataset_ == projected_dataset_ && scan.listing &&
-                                      scan.listing->place(scan_session_->run().single_file) == current_dataset_;
+                                      scan.listing->place(edi::single_fit_dataset(saved)) == current_dataset_;
         if (shown_single_fit) {
             // A single fit's start values belong to the shown fit. A scan-row projection would erase them.
             edi::adopt_values(*project_, staged);
