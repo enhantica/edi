@@ -4864,6 +4864,61 @@ bool ProjectViewModel::linkSeriesFileAsScan(const DatasetsLoad& run) {
                        std::move(held));
 }
 
+// One file in place of the scan the project is.
+bool ProjectViewModel::replaceScanByOneFile(const DatasetsLoad& run) {
+    const auto& self = run.self;
+    auto& attempt = run.attempt;
+    const auto& files = run.files;
+    const int index = run.index;
+    const auto& base = run.base;
+    const auto& source = run.source;
+    const auto& series = run.series;
+    auto& gsas = run.gsas;
+    const auto& refuse = run.refuse;
+    const auto& fileName = run.fileName;
+    const auto& linkSource = run.linkSource;
+    const auto& uniqueName = run.uniqueName;
+    const auto& stage = run.stage;
+    // One file in place of a scan: the template takes its data, as Load data does elsewhere.
+    edi::Project next(base);
+    std::vector<std::size_t> produced;
+    try {
+        attempt.reading(files.front().toLocalFile());
+        const std::string path = files.front().toLocalFile().toStdString();
+        auto read = readDataFile(source, path, path, false);
+        attempt.read();
+        gsas.add(read, fileName(files.front()));
+        if (const QString refusal = linkSource(read, files.front()); !refusal.isEmpty())
+            return refuse(refusal);
+        produced = replace_banked_dataset(next, static_cast<std::size_t>(index), read);
+        if (produced.empty()) {
+            produced.push_back(static_cast<std::size_t>(index));
+            std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held(next.experiments.begin(), next.experiments.end());
+            held[static_cast<std::size_t>(index)] = std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment));
+            for (auto& more : read.more) {
+                uniqueName(more);
+                produced.push_back(held.size());
+                held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(more)));
+            }
+            next.experiments.assign(std::move(held));
+            next.adopt_experiments();
+        }
+        next.fitting_mode = "single";  // a single fit until the user switches (the owner, 2026-12-19)
+    } catch (const std::exception& problem) {
+        return refuse(tr("%1 could not be loaded: %2").arg(fileName(files.front()), QString::fromUtf8(problem.what())));
+    }
+    const std::size_t patterns = series ? series->points() : 1;
+    // Named from what the load produced: a bank's blocks may have become one, so the old position is not it.
+    if (produced.empty() || produced.front() >= next.experiments.size())
+        return refuse(tr("%1 could not be loaded: the data was not placed").arg(fileName(files.front())));
+    const QString loaded = QString::fromStdString(next.experiments[produced.front()]->name.value());
+    return stage(std::move(next), produced, {files.front().toLocalFile().toStdString()},
+                 [this, self, patterns, loaded, name = fileName(files.front())] {
+                     qCInfo(lcApp, "a scan replaced by one dataset");
+                     if (self && patterns > 1) noteFirstPattern(name, patterns, loaded);
+                 }, nullptr);
+}
+
 // The files of one collection entry or web folder linked as a scan.
 bool ProjectViewModel::linkEntryAsScan(const DatasetsLoad& run) {
     const auto& self = run.self;
@@ -5247,46 +5302,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                            .series = series, .gsas = gsas, .taken = taken, .refuse = refuse, .fileName = fileName,
                            .linkSource = linkSource, .uniqueName = uniqueName, .stage = stage, .stageCopied = stageCopied};
     if (series && !firstPattern) return linkSeriesFileAsScan(run);
-    if (replacing && files.size() == 1 && !asScan) {
-        // One file in place of a scan: the template takes its data, as Load data does elsewhere.
-        edi::Project next(base);
-        std::vector<std::size_t> produced;
-        try {
-            attempt.reading(files.front().toLocalFile());
-            const std::string path = files.front().toLocalFile().toStdString();
-            auto read = readDataFile(source, path, path, false);
-            attempt.read();
-            gsas.add(read, fileName(files.front()));
-            if (const QString refusal = linkSource(read, files.front()); !refusal.isEmpty())
-                return refuse(refusal);
-            produced = replace_banked_dataset(next, static_cast<std::size_t>(index), read);
-            if (produced.empty()) {
-                produced.push_back(static_cast<std::size_t>(index));
-                std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held(next.experiments.begin(), next.experiments.end());
-                held[static_cast<std::size_t>(index)] = std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment));
-                for (auto& more : read.more) {
-                    uniqueName(more);
-                    produced.push_back(held.size());
-                    held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(more)));
-                }
-                next.experiments.assign(std::move(held));
-                next.adopt_experiments();
-            }
-            next.fitting_mode = "single";  // a single fit until the user switches (the owner, 2026-12-19)
-        } catch (const std::exception& problem) {
-            return refuse(tr("%1 could not be loaded: %2").arg(fileName(files.front()), QString::fromUtf8(problem.what())));
-        }
-        const std::size_t patterns = series ? series->points() : 1;
-        // Named from what the load produced: a bank's blocks may have become one, so the old position is not it.
-        if (produced.empty() || produced.front() >= next.experiments.size())
-            return refuse(tr("%1 could not be loaded: the data was not placed").arg(fileName(files.front())));
-        const QString loaded = QString::fromStdString(next.experiments[produced.front()]->name.value());
-        return stage(std::move(next), produced, {files.front().toLocalFile().toStdString()},
-                     [this, self, patterns, loaded, name = fileName(files.front())] {
-                         qCInfo(lcApp, "a scan replaced by one dataset");
-                         if (self && patterns > 1) noteFirstPattern(name, patterns, loaded);
-                     }, nullptr);
-    }
+    if (replacing && files.size() == 1 && !asScan) return replaceScanByOneFile(run);
     if (!asScan) {
         // One experiment per file, its setup the selected experiment's, its name the file's (unique in the project).
         std::vector<edi::BraggPdExperiment> batch;

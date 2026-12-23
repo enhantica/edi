@@ -2599,6 +2599,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
                          const QList<CollectionOrigin>& origins, bool joining, bool firstPattern = false);
     struct DatasetsLoad;  // what loadDatasetsNow shares with its routes
     bool linkSeriesFileAsScan(const DatasetsLoad& run);
+    bool replaceScanByOneFile(const DatasetsLoad& run);
     bool linkEntryAsScan(const DatasetsLoad& run);
     bool linkFolderAsScan(const DatasetsLoad& run);
     bool copyFilesAsScan(const DatasetsLoad& run);
