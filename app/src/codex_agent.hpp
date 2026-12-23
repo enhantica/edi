@@ -138,6 +138,7 @@ private:
     bool holdLine(QByteArray& heldWire, const QProcess* process, quint64 epoch);
     bool write(const QJsonObject& envelope, const std::function<bool()>& prepare = {}, bool nonfatalPreflight = false, bool optionalUsage = false,
                void* preparation = nullptr, bool (*handoff)(void*) noexcept = nullptr);
+    void receiveLines(const QProcess* process, quint64 scope); // The whole lines read so far; a receiver may delete this.
     // Reads what the process has printed and receives its whole lines; a receiver may delete this.
     void readRecords(QProcess* process, quint64 scope);
     void failAtEnd(); // Fails with how the runtime's process ended; a receiver may delete this.

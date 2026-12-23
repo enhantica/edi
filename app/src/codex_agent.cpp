@@ -687,6 +687,22 @@ void CodexAgent::resumeDeferredRequests(quint64 originalGeneration) {
         if(found!=server_requests_.end() && found->order==entry.first && found->deferred)return;
     }
 }
+void CodexAgent::receiveLines(const QProcess* process, quint64 scope) {
+    const QPointer<CodexAgent> receiver(this);
+    const QPointer<const QProcess> original(process);
+    const auto current = [&] { return receiver && original && process_ == original.data() && generation_ == scope; };
+    qsizetype newline;
+    while(current() && !failed_ && (newline=incoming_.indexOf('\n'))>=0) {
+        const auto record=incoming_.left(newline);
+        incoming_.remove(0,newline+1);
+        const bool blank=std::all_of(record.cbegin(),record.cend(),[](char c){return c==' ' || c=='\t' || c=='\r' || c=='\n' || c=='\v' || c=='\f';});
+        if (!blank) {
+            ++event_count_; // Observation only; valid work has no event quota.
+            receive(record);
+            if (!current()) return;
+        }
+    }
+}
 void CodexAgent::readRecords(QProcess* process, quint64 scope) {
     const QPointer<CodexAgent> receiver(this);
     const QPointer<QProcess> original(process);
@@ -703,17 +719,7 @@ void CodexAgent::readRecords(QProcess* process, quint64 scope) {
             if(static_cast<quint64>(bytes.size())>requested)throw std::logic_error("Agent read exceeded requested bytes");
             wire_bytes_+=static_cast<quint64>(bytes.size());
             incoming_.append(bytes);
-            qsizetype newline;
-            while(current() && !failed_ && (newline=incoming_.indexOf('\n'))>=0) {
-                const auto record=incoming_.left(newline);
-                incoming_.remove(0,newline+1);
-                const bool blank=std::all_of(record.cbegin(),record.cend(),[](char c){return c==' ' || c=='\t' || c=='\r' || c=='\n' || c=='\v' || c=='\f';});
-                if (!blank) {
-                    ++event_count_; // Observation only; valid work has no event quota.
-                    receive(record);
-                    if (!current()) return;
-                }
-            }
+            receiveLines(process, scope);
         }
     } catch (...) { if (current()) fail("The official agent response could not be retained."); }
 }
