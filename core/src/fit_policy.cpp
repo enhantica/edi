@@ -796,7 +796,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     std::vector<FitFigures> started;
     bool first = true;
     int dof = 0;
-    std::optional<FitOutcome> pooled;
+    std::optional<FitOutcome> ending;
     std::string message;
     for (One& one : fits) {
         if (one.held) {
@@ -884,7 +884,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         const double own_chi = own_figures.residual.value_or(std::numeric_limits<double>::quiet_NaN());
         combined.banks.push_back({fitted.name.value(), result.n_points_fitted, result.rwp, own_chi});
         ended.add(own_figures);
-        pool_outcome(pooled, result, fitted.name.value());
+        pool_outcome(ending, result, fitted.name.value());
         // Each experiment's iterations, numbered on from the previous experiment's, in project order.
         started.push_back(figures_of(result.pre_fit));
         if (result.pre_fit.objective_value) {
@@ -928,7 +928,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
                    (own.reduced_chi_square ? four_digits(*own.reduced_chi_square) : std::string("undefined"));
         record.descent = own.descent;
     }
-    if (pooled) static_cast<FitOutcome&>(combined) = *pooled;
+    if (ending) static_cast<FitOutcome&>(combined) = *ending;
     combined.mode = "independent";
     combined.pre_fit = pooled_record({}, started);
     combined.rwp = ended.rwp();
