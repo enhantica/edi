@@ -341,6 +341,24 @@ double occupancy_share(const Structure& structure, const AtomSite& site, const s
     return static_cast<double>(geometry.site_multiplicity) / geometry.general_multiplicity;
 }
 
+// The atom's six tensor components in U; `unit` is the U of 1 in the site's own type.
+std::vector<Written> tensor_values(const Structure& structure, const std::string& label, const std::string& where,
+                                   double unit, Values& values) {
+    std::vector<Written> adp;
+    const AtomSiteAniso* tensor = nullptr;
+    for (const auto& row : structure.atom_site_aniso) {
+        if (row->id.value() == label) tensor = row.get();
+    }
+    if (tensor == nullptr) unsupported(where + ": the anisotropic displacements are missing");
+    for (const auto& [parameter, what] :
+         {std::pair{&tensor->adp_11, " U11"}, std::pair{&tensor->adp_22, " U22"},
+          std::pair{&tensor->adp_33, " U33"}, std::pair{&tensor->adp_12, " U12"},
+          std::pair{&tensor->adp_13, " U13"}, std::pair{&tensor->adp_23, " U23"}}) {
+        adp.push_back(values.add(*parameter, unit, where + what, 1e-5));
+    }
+    return adp;
+}
+
 Atoms atoms(const Structure& structure, Values& values) {
     const auto name = structure.name.value() + ": ";
     Atoms out;
@@ -377,17 +395,7 @@ Atoms atoms(const Structure& structure, Values& values) {
             adp.push_back(values.add(site->adp_iso, unit, where + " Uiso", 1e-5));
             uiso.emplace(&site->adp_iso, std::pair{label, unit});
         } else {
-            const AtomSiteAniso* tensor = nullptr;
-            for (const auto& row : structure.atom_site_aniso) {
-                if (row->id.value() == label) tensor = row.get();
-            }
-            if (tensor == nullptr) unsupported(where + ": the anisotropic displacements are missing");
-            for (const auto& [parameter, what] :
-                 {std::pair{&tensor->adp_11, " U11"}, std::pair{&tensor->adp_22, " U22"},
-                  std::pair{&tensor->adp_33, " U33"}, std::pair{&tensor->adp_12, " U12"},
-                  std::pair{&tensor->adp_13, " U13"}, std::pair{&tensor->adp_23, " U23"}}) {
-                adp.push_back(values.add(*parameter, unit, where + what, 1e-5));
-            }
+            adp = tensor_values(structure, label, where, unit, values);
         }
         while (adp.size() < 6) adp.push_back({" 0.000000", false});
         for (const auto& one : adp) keys += one.free ? '1' : '0';
