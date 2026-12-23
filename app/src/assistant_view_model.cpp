@@ -20018,6 +20018,22 @@ struct AssistantViewModel::State {
         }
         return Object{};
     }
+    // Takes the remembered model and effort when the catalogue still has them, and says so when it does not.
+    void select_remembered_model(const Object& saved, bool complete, bool& prefer_default) {
+        if (!saved.isEmpty()) {
+            model = remembered_model;
+            const bool supported = remembered_effort.isEmpty() || saved.value("efforts").toArray().contains(remembered_effort);
+            effort = supported ? remembered_effort : QString();
+            restore_choice_pending = !supported;
+            if (!supported && complete)
+                saved_choice_warning = QObject::tr("The saved reasoning effort is unavailable, so the provider default is used. Your setting is kept.");
+        } else {
+            restore_choice_pending = true;
+            prefer_default = true;
+            if (complete)
+                saved_choice_warning = QObject::tr("The saved model is unavailable. Check the model and effort before sending; your setting is kept.");
+        }
+    }
     bool select_from_catalog(const QJsonArray& choices, bool starting_thread = false) {
         const auto projection = file_projection();
         const auto current = [&] {
@@ -20058,19 +20074,7 @@ struct AssistantViewModel::State {
         const bool showing_saved_choice = model == remembered_model && effort == remembered_effort;
         if (!remembered_model.isEmpty() && (restore_choice_pending || showing_saved_choice)) {
             const auto saved = available(remembered_model);
-            if (!saved.isEmpty()) {
-                model = remembered_model;
-                const bool supported = remembered_effort.isEmpty() || saved.value("efforts").toArray().contains(remembered_effort);
-                effort = supported ? remembered_effort : QString();
-                restore_choice_pending = !supported;
-                if (!supported && complete)
-                    saved_choice_warning = QObject::tr("The saved reasoning effort is unavailable, so the provider default is used. Your setting is kept.");
-            } else {
-                restore_choice_pending = true;
-                prefer_default = true;
-                if (complete)
-                    saved_choice_warning = QObject::tr("The saved model is unavailable. Check the model and effort before sending; your setting is kept.");
-            }
+            select_remembered_model(saved, complete, prefer_default);
         }
 #ifndef __EMSCRIPTEN__
         if(starting_thread && generic_resuming && resume_checkpoint) {
