@@ -614,37 +614,10 @@ std::size_t loaded_points(const One& one) {
     return experiment.reflections ? experiment.reflections->size() : experiment.data ? experiment.data->axis().size() : 0;
 }
 
-}  // namespace
-
-// edi ADR-0081: the independent mode without a scan. Each experiment fits alone, as a single fit of a copy holding it
-// and the structures it links, every copy taken before the first fit so all start from the same values. Only when every
-// fit has succeeded is each written back, as fit_measured_experiments writes its copy back, so a refused or cancelled
-// run leaves the project as it was. A structure two experiments link cannot hold two results and is refused by name;
-// joint mode fits such a project.
-//
-// With `only`, the single mode over several experiments: that experiment alone is fitted, the same way. A structure it
-// shares with another experiment takes its result, and the relations of the other experiments are left out.
-FitResultBase fit_experiments_independently(Project& project, const IterationCallback& on_iteration,
-                                            const PreambleCallback& on_start, const CancelCallback& should_cancel,
-                                            std::optional<std::size_t> only, IndependentProgress progress) {
-    const std::string surface = only ? "edi fit" : "edi fit_independent";
-    if (project.experiments.empty()) {
-        throw std::invalid_argument(surface + ": the project has no experiment");
-    }
+// A copy of the project for each experiment of the fit, with its own relations alone.
+void build_copies(std::deque<One>& fits, const Project& project, const std::optional<std::size_t>& only,
+                  const RelationOwners& relations) {
     const auto takes_part = [&only](std::size_t e) { return !only || *only == e; };
-    const std::map<std::string, std::string> owner = structure_owners(project, surface, only);
-    const RelationOwners relations = relation_owners(project, surface, only, owner);
-    std::map<ParameterKey, const ParameterEntry*> by_key;
-    std::vector<ParameterEntry> targets;
-    const auto read_targets = [&](Project& from) {
-        by_key.clear();
-        targets = parameter_entries(from);
-        for (const ParameterEntry& entry : targets) {
-            by_key.emplace(key_of(entry), &entry);
-        }
-    };
-    read_targets(project);
-    std::deque<One> fits;  // each copy built in place, never moved
     for (std::size_t e = 0; e < project.experiments.size(); ++e) {
         if (!takes_part(e)) continue;
         One& one = fits.emplace_back(project, e);
@@ -665,6 +638,39 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         }
         copy.constraints.assign(std::move(own_constraints));
     }
+}
+
+}  // namespace
+
+// edi ADR-0081: the independent mode without a scan. Each experiment fits alone, as a single fit of a copy holding it
+// and the structures it links, every copy taken before the first fit so all start from the same values. Only when every
+// fit has succeeded is each written back, as fit_measured_experiments writes its copy back, so a refused or cancelled
+// run leaves the project as it was. A structure two experiments link cannot hold two results and is refused by name;
+// joint mode fits such a project.
+//
+// With `only`, the single mode over several experiments: that experiment alone is fitted, the same way. A structure it
+// shares with another experiment takes its result, and the relations of the other experiments are left out.
+FitResultBase fit_experiments_independently(Project& project, const IterationCallback& on_iteration,
+                                            const PreambleCallback& on_start, const CancelCallback& should_cancel,
+                                            std::optional<std::size_t> only, IndependentProgress progress) {
+    const std::string surface = only ? "edi fit" : "edi fit_independent";
+    if (project.experiments.empty()) {
+        throw std::invalid_argument(surface + ": the project has no experiment");
+    }
+    const std::map<std::string, std::string> owner = structure_owners(project, surface, only);
+    const RelationOwners relations = relation_owners(project, surface, only, owner);
+    std::map<ParameterKey, const ParameterEntry*> by_key;
+    std::vector<ParameterEntry> targets;
+    const auto read_targets = [&](Project& from) {
+        by_key.clear();
+        targets = parameter_entries(from);
+        for (const ParameterEntry& entry : targets) {
+            by_key.emplace(key_of(entry), &entry);
+        }
+    };
+    read_targets(project);
+    std::deque<One> fits;  // each copy built in place, never moved
+    build_copies(fits, project, only, relations);
     // ADR-0040: an auto background is estimated first, for the fitted experiments alone; one left as it is keeps its
     // points, and its estimate stays due. A fit refused or stopped leaves the project's own rows.
     const auto estimate = [](One& one) {
