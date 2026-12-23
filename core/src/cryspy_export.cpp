@@ -165,16 +165,7 @@ void admit_instrument(const InstrumentBase& instrument, const Refuse& refuse) {
     if (!zero(instrument.setup_polarization_coefficient)) refuse("cryspy has no polarization correction here");
 }
 
-void admit_experiment(const BraggPdExperiment& experiment, const Project& project) {
-    const auto where = "experiment " + experiment.name.value() + ": ";
-    const auto refuse = [&](const std::string& what) { unsupported(where + what); };
-    if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER ||
-        experiment.experiment_type.effective_scattering_type() != ScatteringTypeEnum::BRAGG ||
-        experiment.effective_beam_mode() != BeamModeEnum::CONSTANT_WAVELENGTH ||
-        experiment.experiment_type.effective_radiation_probe() != RadiationProbeEnum::NEUTRON) {
-        refuse("the cryspy export writes constant-wavelength neutron powder diffraction only");
-    }
-    admit_instrument(experiment.instrument, refuse);
+void admit_sample(const BraggPdExperiment& experiment, const Refuse& refuse) {
     if (experiment.absorption.type.value_or("none") != "none" || !zero(experiment.absorption.mu_r) ||
         !zero(experiment.absorption.abscor1)) {
         refuse("cryspy has no absorption correction");
@@ -190,6 +181,19 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
         }
     }
     if (experiment.extinction.type.value_or("none") != "none") refuse("cryspy's powder experiment has no extinction");
+}
+
+void admit_experiment(const BraggPdExperiment& experiment, const Project& project) {
+    const auto where = "experiment " + experiment.name.value() + ": ";
+    const auto refuse = [&](const std::string& what) { unsupported(where + what); };
+    if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER ||
+        experiment.experiment_type.effective_scattering_type() != ScatteringTypeEnum::BRAGG ||
+        experiment.effective_beam_mode() != BeamModeEnum::CONSTANT_WAVELENGTH ||
+        experiment.experiment_type.effective_radiation_probe() != RadiationProbeEnum::NEUTRON) {
+        refuse("the cryspy export writes constant-wavelength neutron powder diffraction only");
+    }
+    admit_instrument(experiment.instrument, refuse);
+    admit_sample(experiment, refuse);
     if (project.experiments.size() > 1 && experiment.dataset_weight != 1.0) {
         refuse("cryspy weighs every experiment of a joint fit equally");
     }
