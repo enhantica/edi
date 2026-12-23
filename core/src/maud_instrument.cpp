@@ -154,6 +154,7 @@ struct MaudBlockReader {
     void finish_block(std::size_t end, std::string_view boundary);
     void close_object(std::size_t i);
     void open_object(std::size_t i);
+    bool custom_object_marker(std::size_t i);
     std::vector<MaudBlock> read();
 };
 
@@ -287,24 +288,29 @@ void MaudBlockReader::open_object(std::size_t i) {
     if (inside) out.back().marked = true;
 }
 
+// Whether the line opens or closes a custom object, which sets what is skipped.
+bool MaudBlockReader::custom_object_marker(std::size_t i) {
+    if (line_starts(file, i, "#custom_object_")) {
+        close_loop();
+        close_item();
+        skipping = marker_rest(file, i, "#custom_object_") != "intensity_data";
+        return true;
+    }
+    if (line_starts(file, i, "#end_custom_object_")) {
+        if (!skipping) {
+            close_loop();
+            close_item();
+        }
+        skipping = false;
+        return true;
+    }
+    return false;
+}
+
 std::vector<MaudBlock> MaudBlockReader::read() {
     auto& out = block.instruments;
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
-        if (line_starts(file, i, "#custom_object_")) {
-            close_loop();
-            close_item();
-            skipping = marker_rest(file, i, "#custom_object_") != "intensity_data";
-            continue;
-        }
-        if (line_starts(file, i, "#end_custom_object_")) {
-            if (!skipping) {
-                close_loop();
-                close_item();
-            }
-            skipping = false;
-            continue;
-        }
-        if (skipping) continue;
+        if (custom_object_marker(i) || skipping) continue;
         if (line_starts(file, i, "#end_subordinateObject_")) {
             close_object(i);
             continue;
