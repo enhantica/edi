@@ -1397,6 +1397,43 @@ QString PatternChartController::styledTitle(const edi::AxisDescription& axis,
     return text;
 }
 
+// The frame first (ADR-0102 rule 5): the panes the chart shows and the tick series it needs are published before
+// any series takes its points, so a frame never shows the data without its Bragg rows or residual axes. Within one
+// experiment a pane stays while a dataset's calculation is still to come (the next dataset of a scan), so the
+// layout does not move when the calculation arrives.
+bool PatternChartController::publishPanes(const std::vector<edi::SeriesStyle>& table, const edi::PatternSeries* measured,
+                                          const edi::PatternSeries* calculated, const edi::PatternSeries* residual,
+                                          int rows, int shown_rows) {
+    // The series' colours come from the same table as the legend and the row labels, so they change whenever the
+    // drawing does: another experiment or project, a structure added, a palette. More structures than tick series:
+    // the chart makes the rest, each handed over in turn.
+    QList<QColor> bragg_colours;
+    for (const edi::SeriesStyle& style : table) {
+        if (style.key.starts_with("bragg.")) {
+            bragg_colours.append(style_colour(table, style.key, dark_));
+        }
+    }
+    publish(bragg_colors_, bragg_colours, &PatternChartController::braggColorsChanged);
+    double bragg_height = 0.0;
+    for (const edi::PaneLayout& pane : shown_.layout) {
+        if (pane.pane == edi::Pane::Bragg) {
+            bragg_height = pane.fixed_px;
+        }
+    }
+    // A pane whose every series is hidden goes with them: the tick rows when all are hidden, the residual's pane when
+    // it is.
+    const bool pending = !report_ && keeps_panes_ && measured != nullptr && calculated == nullptr;
+    const int rows_now = shown_rows > 0 ? rows : 0;
+    publish(bragg_rows_, pending && rows_now == 0 ? bragg_rows_ : rows_now, &PatternChartController::braggRowsChanged);
+    publish(bragg_height_, pending && bragg_height == 0.0 ? bragg_height_ : bragg_height,
+            &PatternChartController::braggHeightChanged);
+    publish(has_residual_, (residual != nullptr && !hiddenId(residual->id)) || (pending && has_residual_),
+            &PatternChartController::hasResidualChanged);
+    publish(has_data_, measured != nullptr || calculated != nullptr, &PatternChartController::hasDataChanged);
+    keeps_panes_ = true;
+    return pending;
+}
+
 void PatternChartController::refresh() {
     dirty_ = false;
     // The first drawing waits for the chart's layout: its axes, panes, legend and titles change the plot's size, and
@@ -1466,37 +1503,7 @@ void PatternChartController::refresh() {
     publish(y_tick_, y_step, &PatternChartController::yTickIntervalChanged);
     publish(y_anchor_, y_anchor, &PatternChartController::yTickAnchorChanged);
 
-    // The frame first (ADR-0102 rule 5): the panes the chart shows and the tick series it needs are published before
-    // any series takes its points, so a frame never shows the data without its Bragg rows or residual axes. Within one
-    // experiment a pane stays while a dataset's calculation is still to come (the next dataset of a scan), so the
-    // layout does not move when the calculation arrives.
-    // The series' colours come from the same table as the legend and the row labels, so they change whenever the
-    // drawing does: another experiment or project, a structure added, a palette. More structures than tick series:
-    // the chart makes the rest, each handed over in turn.
-    QList<QColor> bragg_colours;
-    for (const edi::SeriesStyle& style : table) {
-        if (style.key.starts_with("bragg.")) {
-            bragg_colours.append(colour_of(style.key));
-        }
-    }
-    publish(bragg_colors_, bragg_colours, &PatternChartController::braggColorsChanged);
-    double bragg_height = 0.0;
-    for (const edi::PaneLayout& pane : shown_.layout) {
-        if (pane.pane == edi::Pane::Bragg) {
-            bragg_height = pane.fixed_px;
-        }
-    }
-    // A pane whose every series is hidden goes with them: the tick rows when all are hidden, the residual's pane when
-    // it is.
-    const bool pending = !report_ && keeps_panes_ && measured != nullptr && calculated == nullptr;
-    const int rows_now = shown_rows > 0 ? rows : 0;
-    publish(bragg_rows_, pending && rows_now == 0 ? bragg_rows_ : rows_now, &PatternChartController::braggRowsChanged);
-    publish(bragg_height_, pending && bragg_height == 0.0 ? bragg_height_ : bragg_height,
-            &PatternChartController::braggHeightChanged);
-    publish(has_residual_, (residual != nullptr && !hiddenId(residual->id)) || (pending && has_residual_),
-            &PatternChartController::hasResidualChanged);
-    publish(has_data_, measured != nullptr || calculated != nullptr, &PatternChartController::hasDataChanged);
-    keeps_panes_ = true;
+    const bool pending = publishPanes(table, measured, calculated, residual, rows, shown_rows);
     // While a value is dragged a filled area waits for the release and a series whose points a step does not change is
     // left alone: Qt Graphs triangulates an area each time it is set, the largest part of a step (edi ADR-0070).
     const Fills fills = fillsOf(shown_, held, clear_fills);

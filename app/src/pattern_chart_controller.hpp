@@ -445,6 +445,9 @@ class PatternChartController : public QObject {
     void presentShown();   // what the chart shows now (shown_), a hidden series without its points
     double axisStep(double low, double high, bool horizontal) const;
     QString styledTitle(const edi::AxisDescription& axis, const std::vector<edi::SeriesStyle>& table) const;
+    // Whether the panes stay for a calculation still to come.
+    bool publishPanes(const std::vector<edi::SeriesStyle>& table, const edi::PatternSeries* measured,
+                      const edi::PatternSeries* calculated, const edi::PatternSeries* residual, int rows, int shown_rows);
     edi::PatternView view() const;
     // The view moves to these ranges (unset: fitted) over `animationDuration`. Each frame is an ordinary
     // refresh at that frame's ranges — the pattern presented and decimated for them — so no point of a frame's
