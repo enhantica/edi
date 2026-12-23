@@ -2116,6 +2116,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The scan's result files are not those edi read: they are read again, and what was asked is refused with this.
     QString refuseChangedResults(const QString& refusal);
     std::optional<EditCalculation> edit_calculation_;
+    // Ends a change that Undo took back while its calculation was still due.
+    void endDueCalculation(const EditCalculation& due);
     // A change whose calculation refused, until its queued reversal runs or the user's Undo takes it back first.
     std::optional<EditCalculation> refused_edit_;
     std::uint64_t refused_serial_ = 0;

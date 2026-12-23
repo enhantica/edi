@@ -13545,6 +13545,19 @@ bool ProjectViewModel::undoFitStep(const StepExtra* extra, bool whole_trial, boo
     return true;
 }
 
+void ProjectViewModel::endDueCalculation(const EditCalculation& due) {
+    const QPointer<ProjectViewModel> self(this);
+    if (due.copy) due.copy->copy.release();
+    QMetaObject::invokeMethod(
+        this, [self, ended = due] { if (self) self->settleEdits(ended, tr("The change was undone")); },
+        Qt::QueuedConnection);
+    // The change before it is still undecided: the calculation of the project put back decides it.
+    if (due.earlier && !edit_calculation_) {
+        edit_calculation_ = *due.earlier;
+        edit_calculation_->generation = preview_->newest_request();
+    }
+}
+
 void ProjectViewModel::undo() {
     const PublicationScope publication(*this);
     if (fit_undo_invoking_) return; // A completed/retired prearm never becomes a nested manual Undo.
@@ -13633,15 +13646,7 @@ void ProjectViewModel::undo() {
     // That change went back: its loads end here, not loaded, and a copied folder goes with them, so the calculation
     // of the project put back answers none of them.
     if (due && undone && newestStep() != going) {
-        if (due->copy) due->copy->copy.release();
-        QMetaObject::invokeMethod(
-            this, [self, ended = *due] { if (self) self->settleEdits(ended, tr("The change was undone")); },
-            Qt::QueuedConnection);
-        // The change before it is still undecided: the calculation of the project put back decides it.
-        if (due->earlier && !edit_calculation_) {
-            edit_calculation_ = *due->earlier;
-            edit_calculation_->generation = preview_->newest_request();
-        }
+        endDueCalculation(*due);
         due.reset();
     }
     syncUndo();
