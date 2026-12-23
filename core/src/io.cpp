@@ -2382,6 +2382,41 @@ void check_background_declared_once(const Block& block, const std::string& where
     }
 }
 
+// `has_other_fields`: the block holds an item of the polynomial or Chebyshev background.
+void check_line_segment_background(const Block& block, bool has_other_fields, const std::string& where) {
+    if (has_other_fields) {
+        fail_domain(where, "background-fields-of-other-type",
+                    "line-segment background cannot contain polynomial or Chebyshev fields");
+    }
+    // A supported line-segment body is exactly one loop declaring BOTH required columns. The
+    // decoder reads the background from `loop_with("_background.position")` and pairs each row
+    // with `_background.intensity` in that same loop, so a one-sided, scalar, or split-loop
+    // body would otherwise be silently decoded as an empty background — a partial plausible
+    // model. Reject those here so a malformed line-segment body fails closed.
+    if (block.find("_background.position") != nullptr ||
+        block.find("_background.intensity") != nullptr) {
+        fail_schema(where, "background-not-a-loop",
+                    "line-segment background must be a loop, not scalar "
+                    "_background.position/_background.intensity items");
+    }
+    const Loop* position_loop = block.loop_with("_background.position");
+    const Loop* intensity_loop = block.loop_with("_background.intensity");
+    // No point loop at all is an empty background, as crysta writes and reads one.
+    if (position_loop == nullptr && intensity_loop == nullptr) {
+        return;
+    }
+    if (position_loop == nullptr || intensity_loop == nullptr) {
+        fail_schema(where, "background-loop-incomplete",
+                    "line-segment background requires a loop declaring both "
+                    "_background.position and _background.intensity");
+    }
+    if (position_loop != intensity_loop) {
+        fail_schema(where, "background-columns-split",
+                    "line-segment background _background.position and "
+                    "_background.intensity must share one loop");
+    }
+}
+
 // Enforce the .edi implementation selectors before decoding an experiment body — the per-family
 // tag registry, generalising the hard-coded JvD/Lorentz check: required / forbidden tag sets are
 // per experiment family, a family crossing is a hard error naming both tags, and one background
@@ -2416,37 +2451,7 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
         return;
     }
     if (*background_type == "line-segment") {
-        if (has_chebyshev_fields || has_origin || has_domain) {
-            fail_domain(where, "background-fields-of-other-type",
-                        "line-segment background cannot contain polynomial or Chebyshev fields");
-        }
-        // A supported line-segment body is exactly one loop declaring BOTH required columns. The
-        // decoder reads the background from `loop_with("_background.position")` and pairs each row
-        // with `_background.intensity` in that same loop, so a one-sided, scalar, or split-loop
-        // body would otherwise be silently decoded as an empty background — a partial plausible
-        // model. Reject those here so a malformed line-segment body fails closed.
-        if (block.find("_background.position") != nullptr ||
-            block.find("_background.intensity") != nullptr) {
-            fail_schema(where, "background-not-a-loop",
-                        "line-segment background must be a loop, not scalar "
-                        "_background.position/_background.intensity items");
-        }
-        const Loop* position_loop = block.loop_with("_background.position");
-        const Loop* intensity_loop = block.loop_with("_background.intensity");
-        // No point loop at all is an empty background, as crysta writes and reads one.
-        if (position_loop == nullptr && intensity_loop == nullptr) {
-            return;
-        }
-        if (position_loop == nullptr || intensity_loop == nullptr) {
-            fail_schema(where, "background-loop-incomplete",
-                        "line-segment background requires a loop declaring both "
-                        "_background.position and _background.intensity");
-        }
-        if (position_loop != intensity_loop) {
-            fail_schema(where, "background-columns-split",
-                        "line-segment background _background.position and "
-                        "_background.intensity must share one loop");
-        }
+        check_line_segment_background(block, has_chebyshev_fields || has_origin || has_domain, where);
     } else if (*background_type == "chebyshev" || *background_type == "polynomial") {
         // A term loop declaring both columns, and only this type's constants — the polynomial its
         // origin, the Chebyshev series its domain.
