@@ -263,6 +263,35 @@ struct OpenAiStream::State {
         try { positions.emplace(output_index, id); }
         catch (...) { items.erase(added); throw; }
     }
+    bool declare_call(const J& original, const std::string& id, const Item& held, bool known, bool done) {
+        const auto call_id = identifier(original, "call_id"), name = identifier(original, "name");
+        if (has(original, "namespace") && string(original, "namespace") != "edi") refuse("invalid_argument", "Unknown provider tool namespace");
+        auto found = calls.find(id);
+        if (found == calls.end()) {
+            for (const auto& entry : calls) if (entry.second.id == call_id) refuse("invalid_argument", "Provider call ID reused by another item");
+            calls.emplace(id, Call{call_id, name, {}});
+        } else if (found->second.id != call_id || found->second.name != name) refuse("invalid_argument", "Provider tool identity changed");
+        auto& call = calls.at(id);
+        const bool declared_before = known && has(held.original, "arguments");
+        const bool preserve_declaration = !done && declared_before;
+        if (!done && has(original, "arguments")) {
+            const auto& declared = original.at("arguments").string("arguments");
+            if (declared_before) {
+                // held.original is the actual prior declaration, not tool()'s
+                // canonically equivalent but potentially respelled final buffer.
+                if (held.original.at("arguments").string("arguments") != declared)
+                    refuse("invalid_argument", "Initial tool arguments changed");
+            } else {
+                if (call.arguments_done) refuse("invalid_argument", "New tool declaration after argument completion");
+                if (!call.deltas) {
+                    retained();
+                    call.arguments = declared;
+                }
+            }
+        }
+        if (done && semantic_complete(original)) tool(call, string(original, "arguments", true), held.original);
+        return preserve_declaration;
+    }
     void item(const J& original, bool done, std::uint64_t output_index) {
         const auto id = identifier(original, "id"); const auto type = string(original, "type");
         if (done) finalized_known_shape(original);
@@ -278,32 +307,7 @@ struct OpenAiStream::State {
         }
         bool preserve_declaration = false;
         if (type == "function_call") {
-            const auto call_id = identifier(original, "call_id"), name = identifier(original, "name");
-            if (has(original, "namespace") && string(original, "namespace") != "edi") refuse("invalid_argument", "Unknown provider tool namespace");
-            auto found = calls.find(id);
-            if (found == calls.end()) {
-                for (const auto& entry : calls) if (entry.second.id == call_id) refuse("invalid_argument", "Provider call ID reused by another item");
-                calls.emplace(id, Call{call_id, name, {}});
-            } else if (found->second.id != call_id || found->second.name != name) refuse("invalid_argument", "Provider tool identity changed");
-            auto& call = calls.at(id);
-            const bool declared_before = prior != items.end() && has(held.original, "arguments");
-            preserve_declaration = !done && declared_before;
-            if (!done && has(original, "arguments")) {
-                const auto& declared = original.at("arguments").string("arguments");
-                if (declared_before) {
-                    // held.original is the actual prior declaration, not tool()'s
-                    // canonically equivalent but potentially respelled final buffer.
-                    if (held.original.at("arguments").string("arguments") != declared)
-                        refuse("invalid_argument", "Initial tool arguments changed");
-                } else {
-                    if (call.arguments_done) refuse("invalid_argument", "New tool declaration after argument completion");
-                    if (!call.deltas) {
-                        retained();
-                        call.arguments = declared;
-                    }
-                }
-            }
-            if (done && semantic_complete(original)) tool(call, string(original, "arguments", true), held.original);
+            preserve_declaration = declare_call(original, id, held, prior != items.end(), done);
         }
         // Live content identities start only through content_part.added.
         // A complete item snapshot may introduce completed parts without deltas.
