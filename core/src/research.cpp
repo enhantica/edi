@@ -496,16 +496,22 @@ bool private_address(std::string_view address) {
     return !groups || private_ipv6(*groups);
 }
 
+namespace {
+
+// Moves past the closing tag of an element, or to the end of the page when it has none.
+void skip_element(std::string_view html, const std::string& lower_html, std::string_view name, std::size_t& at) {
+    const auto close = lower_html.find("</" + std::string(name), at);
+    at = close == std::string::npos ? html.size() : lower_html.find('>', close);
+    at = at == std::string::npos ? html.size() : at + 1;
+}
+
+}  // namespace
+
 std::string text_from_html(std::string_view html) {
     std::string out;
     out.reserve(html.size() / 2);
     const auto lower_html = lower(html);
     std::size_t at = 0;
-    const auto skip_element = [&](std::string_view name) {
-        const auto close = lower_html.find("</" + std::string(name), at);
-        at = close == std::string::npos ? html.size() : lower_html.find('>', close);
-        at = at == std::string::npos ? html.size() : at + 1;
-    };
     while (at < html.size()) {
         if (html.compare(at, 4, "<!--") == 0) {
             const auto end = html.find("-->", at + 4);
@@ -519,7 +525,7 @@ std::string text_from_html(std::string_view html) {
             const auto name = tag.substr(0, tag.find_first_of(" \t\r\n/>"));
             at = end + 1;
             if (name == "script" || name == "style" || name == "noscript" || name == "template" || name == "svg") {
-                skip_element(name);
+                skip_element(html, lower_html, name, at);
                 continue;
             }
             static const std::set<std::string, std::less<>> blocks = {
