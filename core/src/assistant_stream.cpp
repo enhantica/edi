@@ -255,17 +255,20 @@ struct OpenAiStream::State {
         // or an added/partial item. Complete calls were validated by item()/tool().
         return held.done && (type == "message" || type == "reasoning" || type == "function_call") && semantic_complete(held.original);
     }
+    void add_item(const J& original, const std::string& id, std::uint64_t output_index) {
+        const auto position = positions.find(output_index);
+        if (position != positions.end() && position->second != id)
+            refuse("invalid_argument", "Provider output position already belongs to another item");
+        const auto added = items.emplace(id, Item{original, false, output_index, {}}).first;
+        try { positions.emplace(output_index, id); }
+        catch (...) { items.erase(added); throw; }
+    }
     void item(const J& original, bool done, std::uint64_t output_index) {
         const auto id = identifier(original, "id"); const auto type = string(original, "type");
         if (done) finalized_known_shape(original);
         const auto prior = items.find(id);
         if (prior == items.end()) {
-            const auto position = positions.find(output_index);
-            if (position != positions.end() && position->second != id)
-                refuse("invalid_argument", "Provider output position already belongs to another item");
-            const auto added = items.emplace(id, Item{original, false, output_index, {}}).first;
-            try { positions.emplace(output_index, id); }
-            catch (...) { items.erase(added); throw; }
+            add_item(original, id, output_index);
         } else if (string(prior->second.original, "type") != type) refuse("invalid_argument", "Provider item type changed");
         auto& held = items.at(id);
         if (held.index != output_index) refuse("invalid_argument", "Provider output index changed");
