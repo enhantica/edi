@@ -829,13 +829,15 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
     return bank;
 }
 
+// A directive is any record edi reads but the title and the D-spacing heading: a keyed width row or IRFTYPE on
+// the first line is the file's, never its title.
+bool is_directive(const Record& record) {
+    return number_labels().contains(record.label) ||
+           (text_labels().contains(record.label) && !record.is("title") && !record.is("d-spacing"));
+}
 
-}  // namespace
-
-InstrumentFile read_irf(const std::string& path, int res) {
-    Source file(path);
-    file.grammar = Grammar::fortran;  // FullProf's integer fields; every record's numbers are read by records_of
-    std::vector<Record> records = records_of(file);
+// Drops the records that are not the file's: what follows its last END, and its title.
+void drop_text_around(std::vector<Record>& records) {
     // Nothing after the last END is the file's (a file of banks may end each with one).
     for (std::size_t r = records.size(); r-- > 0;) {
         if (records[r].is("end")) {
@@ -843,31 +845,37 @@ InstrumentFile read_irf(const std::string& path, int res) {
             break;
         }
     }
-    // A directive is any record edi reads but the title and the D-spacing heading: a keyed width row or IRFTYPE on
-    // the first line is the file's, never its title.
-    const auto directive = [](const Record& record) {
-        return number_labels().contains(record.label) ||
-               (text_labels().contains(record.label) && !record.is("title") && !record.is("d-spacing"));
-    };
     // The first line is the file's title unless it is already a directive or a row (FullProf's own files title it).
     if (!records.empty() && records.front().line == 0 &&
-        (records.front().label.empty() ? !records.front().values.error.empty() : !directive(records.front()))) {
+        (records.front().label.empty() ? !records.front().values.error.empty() : !is_directive(records.front()))) {
         records.erase(records.begin());
     }
-    // The file's Res note is in its heading, before its first directive or row: a note inside a bank is that bank's
-    // comment, never the file's.
+}
+
+// The file's Res note is in its heading, before its first directive or row: a note inside a bank is that bank's
+// comment, never the file's.
+std::string heading_text(const Source& file, const std::vector<Record>& records) {
     std::string text;
-    {
-        const std::size_t heading_end = [&] {
-            for (const Record& record : records) {
-                if (record.line > 0 && (record.label.empty() || directive(record))) {
-                    return record.line;
-                }
+    const std::size_t heading_end = [&] {
+        for (const Record& record : records) {
+            if (record.line > 0 && (record.label.empty() || is_directive(record))) {
+                return record.line;
             }
-            return file.lines.size();
-        }();
-        for (std::size_t i = 0; i < heading_end; ++i) text += file.lines[i] + "\n";
-    }
+        }
+        return file.lines.size();
+    }();
+    for (std::size_t i = 0; i < heading_end; ++i) text += file.lines[i] + "\n";
+    return text;
+}
+
+}  // namespace
+
+InstrumentFile read_irf(const std::string& path, int res) {
+    Source file(path);
+    file.grammar = Grammar::fortran;  // FullProf's integer fields; every record's numbers are read by records_of
+    std::vector<Record> records = records_of(file);
+    drop_text_around(records);
+    const std::string text = heading_text(file, records);
     if (res == 0) res = res_note(text, path);
     // A Res the caller or the file's note states holds for every bank; otherwise each TOF bank's own lines say
     // whether it is Res=6, so one bank never decides how its siblings are read.
