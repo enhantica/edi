@@ -9194,6 +9194,29 @@ struct NumberSyntax {
         const auto prefix = add(call(padded, "slice", {QJSValue(0), QJSValue(-3)}), dot);
         return add(prefix, call(padded, "slice", {QJSValue(-3)}));
     }
+    QJSValue opDecimal(const QJSValue& value) {
+        const auto expression = numberRegex(f, R"(^([+-]?)(\d*)(?:\.(\d*))?$)");
+        const auto parts = call(expression, "exec", {numberString(f, value)});
+        if (!panelUsageTruth(parts) || (textIndex(f, parts, QJSValue(2)).strictlyEquals(empty)
+            && tableNullish(textIndex(f, parts, QJSValue(3)), empty).strictlyEquals(empty))) return consentNull();
+        const auto whole = call(textIndex(f, parts, QJSValue(2)), "replace", {numberRegex(f, "^0+"), empty});
+        const auto fraction = tableNullish(textIndex(f, parts, QJSValue(3)), empty);
+        if (!whole.strictlyEquals(empty)) {
+            auto result = panelUsageLiteral(f); panelUsageWrite(f, result.value, "sign", textIndex(f, parts, QJSValue(1)));
+            panelUsageWrite(f, result.value, "digits", add(whole, fraction));
+            panelUsageWrite(f, result.value, "power", sub(read(whole, "length"), QJSValue(1)));
+            panelUsageWrite(f, result.value, "whole", QJSValue(textIndex(f, parts, QJSValue(3)).isUndefined()));
+            return panelUsageComplete(f, result);
+        } else {
+            const auto first = call(fraction, "search", {numberRegex(f, "[1-9]")});
+            if (relation(first, QJSValue(0), 0)) return consentNull();
+            auto result = panelUsageLiteral(f); panelUsageWrite(f, result.value, "sign", textIndex(f, parts, QJSValue(1)));
+            panelUsageWrite(f, result.value, "digits", call(fraction, "slice", {first}));
+            panelUsageWrite(f, result.value, "power", numberNegate(f, add(first, QJSValue(1))));
+            panelUsageWrite(f, result.value, "whole", QJSValue(false));
+            return panelUsageComplete(f, result);
+        }
+    }
 };
 } // namespace
 
@@ -9311,29 +9334,7 @@ QJSValue ApplicationInfo::numberPresentationRaw(NumberOperation operation, const
         if (!read(second, "power").strictlyEquals(QJSValue(0))) return QJSValue(text.toString() + powerOfTen(read(second, "power").toInt()));
         return text;
     }
-    if (operation == NumberDecimal) {
-        const auto expression = numberRegex(f, R"(^([+-]?)(\d*)(?:\.(\d*))?$)");
-        const auto parts = call(expression, "exec", {numberString(f, value)});
-        if (!panelUsageTruth(parts) || (textIndex(f, parts, QJSValue(2)).strictlyEquals(empty)
-            && tableNullish(textIndex(f, parts, QJSValue(3)), empty).strictlyEquals(empty))) return consentNull();
-        const auto whole = call(textIndex(f, parts, QJSValue(2)), "replace", {numberRegex(f, "^0+"), empty});
-        const auto fraction = tableNullish(textIndex(f, parts, QJSValue(3)), empty);
-        if (!whole.strictlyEquals(empty)) {
-            auto result = panelUsageLiteral(f); panelUsageWrite(f, result.value, "sign", textIndex(f, parts, QJSValue(1)));
-            panelUsageWrite(f, result.value, "digits", add(whole, fraction));
-            panelUsageWrite(f, result.value, "power", sub(read(whole, "length"), QJSValue(1)));
-            panelUsageWrite(f, result.value, "whole", QJSValue(textIndex(f, parts, QJSValue(3)).isUndefined()));
-            return panelUsageComplete(f, result);
-        } else {
-            const auto first = call(fraction, "search", {numberRegex(f, "[1-9]")});
-            if (relation(first, QJSValue(0), 0)) return consentNull();
-            auto result = panelUsageLiteral(f); panelUsageWrite(f, result.value, "sign", textIndex(f, parts, QJSValue(1)));
-            panelUsageWrite(f, result.value, "digits", call(fraction, "slice", {first}));
-            panelUsageWrite(f, result.value, "power", numberNegate(f, add(first, QJSValue(1))));
-            panelUsageWrite(f, result.value, "whole", QJSValue(false));
-            return panelUsageComplete(f, result);
-        }
-    }
+    if (operation == NumberDecimal) return syntax.opDecimal(value);
     if (operation == NumberCompact) {
         const auto number = named("decimal", {value}); if (number.isNull()) return numberString(f, value);
         auto digits = read(number, "digits");
