@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
-import QtQuick.Templates as T
 import QtQuick.Controls
 import QtQml.Models
 
@@ -462,8 +461,6 @@ EaComponents.ListView {
             id: copyMenu
             property string value: ""
             property string whole: ""
-            // Above the dialog the table is in.
-            onAboutToShow: z = AppState.popupLevel(parent, T.Overlay.overlay)
             onClosed: destroy()
             EaElements.MenuItem {
                 objectName: "table.copyValue"
