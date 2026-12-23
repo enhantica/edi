@@ -388,6 +388,36 @@ def test_topas_ordinary_export_matches_the_hand_calibration_and_background(tmp_p
     )
 
 
+@pytest.mark.parametrize('background', ['bkg', 'fit_obj'], ids=['chebyshev', 'line-segment'])
+def test_topas_notes_name_the_statements_the_job_uses(tmp_path, background):
+    if background == 'bkg':
+        source = powder.write_project(tmp_path / 'source')
+    else:
+        source = topas_readback.ordinary_source(tmp_path)
+    job = surface.export(source, tmp_path / 'topas', PROGRAM, MAIN)
+    assert re.search(rf'(?m)^\s*{background}\b', job.read_text()), (
+        'The job writes the background of this project with its own TOPAS statement'
+    )
+    notes = (job.parent / 'export_notes.txt').read_text(encoding='utf-8')
+    headings = r'(?m)^(?:Converted|Calculated differently in TOPAS|Not checked):\n'
+    sections = [
+        [line for line in section.splitlines() if line]
+        for section in re.split(headings, notes)[1:]
+    ]
+    # One word of each note: the data, the peak, the background, the scale and the followers.
+    expected = [
+        ['.xye', 'pv_fwhm', background, 'LP_Factor', 'equation'],
+        ['convolution_step', 'lh 1e-06', 'scattering factors'],
+        ['TOPAS'],
+    ]
+    assert [len(section) for section in sections] == [len(words) for words in expected], (
+        'Each section of the notes has one line per conversion, difference and missing check'
+    )
+    for section, words in zip(sections, expected, strict=True):
+        for line, word in zip(section, words, strict=True):
+            assert word in line, 'The note names the TOPAS statement or the topic: ' + word
+
+
 def test_topas_writes_beta_as_u_and_keeps_free_tensor_directions(tmp_path):
     source = powder.beta_source(tmp_path / 'source')
     text = surface.export(source, tmp_path / 'topas', PROGRAM, MAIN).read_text()
