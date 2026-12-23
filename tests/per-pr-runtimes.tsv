@@ -268,12 +268,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352419
+# inventory_python = 352454
 # inventory_cpp = 261
 # inventory_measured = 223639
-# inventory_unmeasured = 129041
+# inventory_unmeasured = 129076
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40402
+# inventory_pr_python = 40437
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -238194,6 +238194,41 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.p
 0.010	tests/integration/py/test_loaded_correlation_cache.py::test_loaded_numeric_cache_tracks_current_rows_and_recorded_coefficient_writes[second-coefficient-write-rows]
 0.010	tests/integration/py/test_loaded_correlation_cache.py::test_loaded_numeric_cache_tracks_current_rows_and_recorded_coefficient_writes[tail-alias-replace-record]
 0.010	tests/integration/py/test_loaded_correlation_cache.py::test_loaded_numeric_cache_tracks_current_rows_and_recorded_coefficient_writes[tail-alias-replace-rows]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[chi-square-tolerance]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[constraint-flag]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[correlation-above-one]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[max-iterations]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[moments-near-zero]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[older-stop-rule]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[result-bank-name]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[result-bank-points]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[result-count]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[result-flag]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[result-phase-name]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[result-phase-twice]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[scan-flag]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[scan-without-folder]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[shift-tolerance]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[two-stop-rule-items]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_said_before_a_project_record_fault
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_constraint_without_an_id_is_refused_with_its_code[no-alias]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_constraint_without_an_id_is_refused_with_its_code[one-alias-twice]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_linked_file_that_changed_is_left_out_with_a_warning
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_missing_experiments_are_said_after_an_analysis_fault
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_fault_is_refused_by_name[newer-version]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_fault_is_refused_by_name[no-version]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_fault_is_refused_by_name[not-utf-8]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_fault_is_refused_by_name[quote-inside-quotes]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_fault_is_refused_by_name[single-quotes]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_fault_is_refused_by_name[su-rule]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_fault_is_refused_by_name[text-field-for-a-word]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_link_that_leads_nowhere_is_refused[dangling]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_link_that_leads_nowhere_is_refused[loop]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_that_is_a_folder_is_refused
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_scan_declaration_fault_is_a_plain_value_error[parallel-fits]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_scan_declaration_fault_is_a_plain_value_error[two-file-patterns]
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_time_of_flight_single_crystal_ignores_instrument_items
+UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_two_structure_files_with_one_name_are_refused
 0.000	tests/integration/py/test_locked_gui_fixture.py::test_locked_consumer_stages_only_a_missing_app_gui_prerequisite[cold-app]
 0.000	tests/integration/py/test_locked_gui_fixture.py::test_locked_consumer_stages_only_a_missing_app_gui_prerequisite[core]
 0.000	tests/integration/py/test_locked_gui_fixture.py::test_locked_consumer_stages_only_a_missing_app_gui_prerequisite[explicit-app]
