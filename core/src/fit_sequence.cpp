@@ -1287,18 +1287,17 @@ struct FitSequenceRun::State {
     FitSequenceReport restore(const std::string& status, const std::string& reason);
     std::function<FitSequenceReport(const std::string&, const std::string&)> finish;
     void record(const FitSequenceStageOutcome& outcome);
-    std::function<void(std::unique_ptr<Project>, FitOutcome, Covariance, const std::vector<std::string>&,
-                       const std::string&)>
-        adopt;
+    void adopt(std::unique_ptr<Project> candidate, FitOutcome fit, Covariance covariance,
+               const std::vector<std::string>& released, const std::string& stage);
     std::function<FitSequenceReport(const std::string&, FitSequenceStageOutcome&)> fell_back;
-    std::function<void(Project&)> report_counts;  // tells the caller what the next fit frees and holds
+    void report_counts(Project& candidate);  // tells the caller what the next fit frees and holds
     void count_iterations(const FitResultBase& result);
     bool cancelled();
     std::function<std::string(const FitSequenceStage&, const std::vector<std::string>&, FitOutcome&, Covariance&,
                               std::unique_ptr<Project>&, FitSequenceStageOutcome&, std::vector<std::string>&)>
         attempt;
-    std::function<void(const std::vector<std::string>&, const std::vector<std::string>&, FitSequenceStageOutcome&)>
-        tried_independents;
+    void tried_independents(const std::vector<std::string>& group, const std::vector<std::string>& tied,
+                            FitSequenceStageOutcome& outcome);
     double prior_chi_square();
     static bool strong_pair(const Covariance& covariance);
     std::function<FitSequenceStageOutcome(const std::string&, const std::vector<std::string>&)> final_attempt;
@@ -1482,45 +1481,11 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
 
     for (auto& entry : parameter_entries(*accepted)) path_of[edi_name_of(entry)] = entry.path;
 
-    adopt = [this](std::unique_ptr<Project> candidate, FitOutcome fit, Covariance covariance,
-                           const std::vector<std::string>& released, const std::string& stage) {
-        for (const auto& path : released) released_in.emplace(path, stage);
-        accepted_free.insert(released.begin(), released.end());
-        accepted_population = std::move(covariance.population);
-        accepted_wss = fit.wss;
-        accepted_result = std::move(fit.result);
-        write_record = std::move(fit.write_record);
-        accepted = std::move(candidate);
-        any_accepted = true;
-    };
     fell_back = [this](const std::string& reason, FitSequenceStageOutcome& outcome) {
         outcome.status = "handed_back";
         outcome.reason = reason;
         record(outcome);
         return finish("handed_back", outcome.reason);
-    };
-    report_counts = [this](Project& candidate) {
-        if (!callbacks->on_counts) return;
-        refresh_fittability(candidate);  // a relation the stage added makes its target a dependent
-        const auto experiments = fitted_experiments(candidate);
-        const auto hidden = candidate.hidden_parameters();
-        FitSequenceCounts counts;
-        for (const auto& entry : parameter_entries(candidate)) {
-            if (!entry.parameter || entry.parameter->fit_blocker != FitBlocker::None || entry.parameter->fit_method_idle ||
-                !in_scope(candidate, entry, experiments) ||
-                std::find(hidden.begin(), hidden.end(), entry.parameter) != hidden.end())
-                continue;
-            ++(entry.parameter->free ? counts.free : counts.fixed);
-        }
-        callbacks->on_counts(counts);
-    };
-    // Tried keeps every direction an attempt of this stage freed as its own parameter, in the stage's order; a
-    // tied peer that a later attempt makes independent joins it, one dropped earlier stays in it.
-    tried_independents = [this](const std::vector<std::string>& group, const std::vector<std::string>& tied,
-                                FitSequenceStageOutcome& outcome) {
-        for (const auto& path : group)
-            if (!contains(tied, path) && !contains(stage_independents, path)) stage_independents.push_back(path);
-        outcome.tried = fit_sequence_rules::tried_directions(stage_tried_initial, stage_independents);
     };
     attempt = [this](const FitSequenceStage& stage, const std::vector<std::string>& group,
                              FitOutcome& fitted, Covariance& covariance, std::unique_ptr<Project>& candidate,
@@ -1955,6 +1920,34 @@ void FitSequenceRun::State::record(const FitSequenceStageOutcome& outcome) {
     if (callbacks->on_stage) callbacks->on_stage(outcome);
 }
 
+void FitSequenceRun::State::adopt(std::unique_ptr<Project> candidate, FitOutcome fit, Covariance covariance,
+                                  const std::vector<std::string>& released, const std::string& stage) {
+    for (const auto& path : released) released_in.emplace(path, stage);
+    accepted_free.insert(released.begin(), released.end());
+    accepted_population = std::move(covariance.population);
+    accepted_wss = fit.wss;
+    accepted_result = std::move(fit.result);
+    write_record = std::move(fit.write_record);
+    accepted = std::move(candidate);
+    any_accepted = true;
+}
+
+void FitSequenceRun::State::report_counts(Project& candidate) {
+    if (!callbacks->on_counts) return;
+    refresh_fittability(candidate);  // a relation the stage added makes its target a dependent
+    const auto experiments = fitted_experiments(candidate);
+    const auto hidden = candidate.hidden_parameters();
+    FitSequenceCounts counts;
+    for (const auto& entry : parameter_entries(candidate)) {
+        if (!entry.parameter || entry.parameter->fit_blocker != FitBlocker::None || entry.parameter->fit_method_idle ||
+            !in_scope(candidate, entry, experiments) ||
+            std::find(hidden.begin(), hidden.end(), entry.parameter) != hidden.end())
+            continue;
+        ++(entry.parameter->free ? counts.free : counts.fixed);
+    }
+    callbacks->on_counts(counts);
+}
+
 void FitSequenceRun::State::count_iterations(const FitResultBase& result) {
     iterations += result.iterations;
     probe_iterations += result.multistart_probe_iterations;
@@ -1962,6 +1955,16 @@ void FitSequenceRun::State::count_iterations(const FitResultBase& result) {
 
 bool FitSequenceRun::State::cancelled() {
     return callbacks->should_cancel && callbacks->should_cancel();
+}
+
+// Tried keeps every direction an attempt of this stage freed as its own parameter, in the stage's order; a
+// tied peer that a later attempt makes independent joins it, one dropped earlier stays in it.
+void FitSequenceRun::State::tried_independents(const std::vector<std::string>& group,
+                                               const std::vector<std::string>& tied,
+                                               FitSequenceStageOutcome& outcome) {
+    for (const auto& path : group)
+        if (!contains(tied, path) && !contains(stage_independents, path)) stage_independents.push_back(path);
+    outcome.tried = fit_sequence_rules::tried_directions(stage_tried_initial, stage_independents);
 }
 
 double FitSequenceRun::State::prior_chi_square() {
