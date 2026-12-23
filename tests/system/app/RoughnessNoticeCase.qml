@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
@@ -191,8 +192,10 @@ TestCase {
                "The fitted status names whose numbers they are and says they are unchecked");
         const status = findChild(window, "statusBar.fit.outcome");
         verify(status && status.visible, "The reopened project displays the saved outcome");
-        verify((status.valueText + " " + status.meaning).includes(qualification),
-               "The status bar communicates the historical qualification to the user");
+        compare(status.valueText, "Success, not checked",
+                "The visible historical outcome qualifies the successful fit");
+        verify(status.ToolTip.text.includes(qualification),
+               "The status-bar tooltip names the dataset and qualifies its saved values");
     }
 
     function verify_no_fit(names, message) {
