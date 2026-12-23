@@ -1463,6 +1463,40 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
             !status("streaming") || !continue_turn()) return output_refusal();
         return success();
     }
+    Reply user_answer(const J& command) {
+        shape(command, {"schema", "type", "question_id", "answer"});
+        const auto question_id = string(command, "question_id"); const auto answer = string(command, "answer");
+        if (const auto old = answers.find(question_id); old != answers.end()) {
+            if (old->second.first != answer) refuse("invalid_argument", "This question was already answered differently");
+            return old->second.second;
+        }
+        if (!pending_answer.empty()) {
+            if (pending_answer.key() != question_id || pending_answer.mapped().first != answer)
+                refuse("invalid_argument", "This question already has a pending different answer");
+            Reply result = pending_answer.mapped().second;
+            user_scope_committed = true;
+            if (!finish_question(result)) return output_refusal();
+            if (!continue_turn()) return output_refusal();
+            return result;
+        }
+        if (question.empty() || question_id != question) refuse("invalid_argument", "No matching live question");
+        if (answer.size() > Limits::question_answer_bytes) refuse("resource_exhausted", "Question answer exceeds limit");
+        bool listed = false;
+        for (const auto& option : question_record.at("options").array("options")) if (string(option, "id") == answer) listed = true;
+        if (!listed && (!question_record.at("allow_free_text").boolean("allow_free_text") || answer.find_first_not_of(" \t\r\n") == std::string::npos))
+            refuse("invalid_argument", "Choose an offered option or provide permitted free text");
+        if (string(question_record, "connection_id") != connection || string(question_record, "project_id", true) != version.project_id || detail::revision(question_record) != version.revision)
+            refuse("invalid_argument", "Question scope changed");
+        auto result = success(O{{"question_id", question}, {"answer", answer}, {"selected_option_id", listed ? J(answer) : J(nullptr)}});
+
+        AnswerMap staged; staged.emplace(question, std::make_pair(answer, result));
+        user_scope_committed = true;
+        pending_answer = staged.extract(question);
+        if (!finish_question(result)) return output_refusal();
+        if (!safe_emit("question_answered", [&] { return O{{"question_id", question_id}, {"answer", answer}}; })) return output_refusal();
+        if (!continue_turn()) return output_refusal();
+        return result;
+    }
     Reply user(const J& command) {
         output_failure = OutputFailure::none;
         envelope(command); const auto type = string(command, "type");
@@ -1476,40 +1510,7 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
             return stop() ? success() : output_refusal();
         }
         if (type == "approve_plan") return user_approve_plan(command);
-        if (type == "answer") {
-            shape(command, {"schema", "type", "question_id", "answer"});
-            const auto question_id = string(command, "question_id"); const auto answer = string(command, "answer");
-            if (const auto old = answers.find(question_id); old != answers.end()) {
-                if (old->second.first != answer) refuse("invalid_argument", "This question was already answered differently");
-                return old->second.second;
-            }
-            if (!pending_answer.empty()) {
-                if (pending_answer.key() != question_id || pending_answer.mapped().first != answer)
-                    refuse("invalid_argument", "This question already has a pending different answer");
-                Reply result = pending_answer.mapped().second;
-                user_scope_committed = true;
-                if (!finish_question(result)) return output_refusal();
-                if (!continue_turn()) return output_refusal();
-                return result;
-            }
-            if (question.empty() || question_id != question) refuse("invalid_argument", "No matching live question");
-            if (answer.size() > Limits::question_answer_bytes) refuse("resource_exhausted", "Question answer exceeds limit");
-            bool listed = false;
-            for (const auto& option : question_record.at("options").array("options")) if (string(option, "id") == answer) listed = true;
-            if (!listed && (!question_record.at("allow_free_text").boolean("allow_free_text") || answer.find_first_not_of(" \t\r\n") == std::string::npos))
-                refuse("invalid_argument", "Choose an offered option or provide permitted free text");
-            if (string(question_record, "connection_id") != connection || string(question_record, "project_id", true) != version.project_id || detail::revision(question_record) != version.revision)
-                refuse("invalid_argument", "Question scope changed");
-            auto result = success(O{{"question_id", question}, {"answer", answer}, {"selected_option_id", listed ? J(answer) : J(nullptr)}});
-
-            AnswerMap staged; staged.emplace(question, std::make_pair(answer, result));
-            user_scope_committed = true;
-            pending_answer = staged.extract(question);
-            if (!finish_question(result)) return output_refusal();
-            if (!safe_emit("question_answered", [&] { return O{{"question_id", question_id}, {"answer", answer}}; })) return output_refusal();
-            if (!continue_turn()) return output_refusal();
-            return result;
-        }
+        if (type == "answer") return user_answer(command);
         if (type != "message") refuse("invalid_argument", "Unknown user command");
         shape(command, {"schema", "type", "text", "connection_id", "model"}, {"effort", "attachments"});
         if (!ready || string(command, "connection_id") != connection) refuse("connection_required", "Connect a provider first");
