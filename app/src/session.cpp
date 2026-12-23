@@ -2603,14 +2603,7 @@ void Session::untitledSaved(const std::shared_ptr<UntitledOperation>& op, bool a
     setLastError({});
     if (!current()) return;
     if (!op->destination.path.isEmpty()) {
-        emit projectLocationChanged();
-        if (!current()) return;
-        emit needsSaveAsChanged();
-        if (!current()) return;
-        emit locationTextChanged();
-        if (!current()) return;
-        emit projectDirectoryUsed(op->destination.path);
-        if (!current()) return;
+        if (!announcePlace(op->destination.path, current)) return;
         if (adopted) noteLocalProjectSaved(op->destination.path);
         if (!current()) return;
     }
