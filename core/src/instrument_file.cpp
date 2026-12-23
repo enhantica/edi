@@ -894,6 +894,16 @@ BlockKinds block_kinds(const CifDocument& doc) {
     return kinds;
 }
 
+// Every block of a file of MAUD blocks frames and has a code of its own.
+void check_maud_blocks(const CifDocument& doc, const std::map<std::string, int>& code_count, const std::string& path) {
+    for (const CifBlock& block : doc.blocks) {
+        if (!block.error.empty()) throw IoError(block.error);
+        if (code_count.at(unicode_text::caseless(block.code)) > 1) {
+            throw IoError(path + ": the data block code " + block.code + " is given twice (codes ignore case)");
+        }
+    }
+}
+
 // A CIF with an instrument block: each data block describing an instrument a bank, read as an experiment of which
 // only the instrument part is taken. A block that does not state the whole resolution, or does not read as one, is
 // refused when chosen; one that does not parse refuses the file only when it is the file's only bank.
@@ -909,12 +919,7 @@ InstrumentFile read_cif(const std::string& path) {
     // MAUD exports its instrument as CIF-like text of its own, its instruments counted over the whole file. It is
     // still a CIF, framed as any other: a block that does not frame, or a code given twice, refuses it.
     if (kinds.native == 0 && is_maud_instrument(doc.framed)) {
-        for (const CifBlock& block : doc.blocks) {
-            if (!block.error.empty()) throw IoError(block.error);
-            if (code_count[unicode_text::caseless(block.code)] > 1) {
-                throw IoError(path + ": the data block code " + block.code + " is given twice (codes ignore case)");
-            }
-        }
+        check_maud_blocks(doc, code_count, path);
         return read_maud_text(path, doc.framed);
     }
     InstrumentFile file;
