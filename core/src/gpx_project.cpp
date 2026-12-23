@@ -654,6 +654,29 @@ struct ReadConstraints {
     std::vector<Term> holds;
 };
 
+// A site's row in `phase` by its random id.
+const Sequence& constraint_site(const Records& record, Id phase, std::int64_t identifier) {
+    for (const auto atom : record.sequence(record.field(phase, "Atoms"))) {
+        const auto& fields = record.sequence(atom);
+        const auto* key = std::get_if<std::int64_t>(&record.value(fields.back()));
+        if (key && *key == identifier) return fields;
+    }
+    refuse("unresolved GSAS-II constraint site");
+}
+
+// The label of the site `atom` a term names; `out` is out of the fit when the site has the other displacement model.
+json::Value read_term_site(const Records& record, Id phase_record, std::int64_t atom, const std::string& name,
+                           Term& out) {
+    const auto& fields = constraint_site(record, phase_record, atom);
+    json::Value label = std::string(record.text(fields[0]));
+    // The Atoms grid switches a site between isotropic and anisotropic displacement and keeps the
+    // other model's values; GSAS-II's fit has only the selected model's (GSASIIstrIO.GetPhaseData).
+    const auto& model = record.text(fields.at(out.magnetic != nullptr ? 12 : 9));
+    if (name == "AUiso") out.active = model == "I";
+    if (name.size() == 4 && name.starts_with("AU")) out.active = model == "A";
+    return label;
+}
+
 ReadConstraints read_constraints(const Records& record, Id input, const std::vector<Id>& phases,
                                  const std::vector<MagneticPhase>& magnetics, const std::vector<Id>& histograms,
                                  const std::vector<std::string>& histogram_names,
@@ -680,15 +703,6 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
         if (found != model.end()) return found->second;
         model.emplace_back(key, Array{});
         return model.back().second;
-    };
-    // A site's row in `phase` by its random id.
-    const auto site = [&](Id phase, std::int64_t identifier) -> const Sequence& {
-        for (const auto atom : record.sequence(record.field(phase, "Atoms"))) {
-            const auto& fields = record.sequence(atom);
-            const auto* key = std::get_if<std::int64_t>(&record.value(fields.back()));
-            if (key && *key == identifier) return fields;
-        }
-        refuse("unresolved GSAS-II constraint site");
     };
     const auto resolve = [&](Id term_id) {
         const auto& term = record.sequence(term_id);
@@ -729,13 +743,7 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
                 require(!out.moment, "GSAS-II constraint names a moment of a nuclear phase");
             }
             if (atom) {
-                const auto& fields = site(phase_record, *atom);
-                label = std::string(record.text(fields[0]));
-                // The Atoms grid switches a site between isotropic and anisotropic displacement and keeps the
-                // other model's values; GSAS-II's fit has only the selected model's (GSASIIstrIO.GetPhaseData).
-                const auto& model = record.text(fields.at(out.magnetic != nullptr ? 12 : 9));
-                if (name == "AUiso") out.active = model == "I";
-                if (name.size() == 4 && name.starts_with("AU")) out.active = model == "A";
+                label = read_term_site(record, phase_record, *atom, name, out);
             }
         } else {
             require(!atom, "GSAS-II constraint names a site without its phase");
