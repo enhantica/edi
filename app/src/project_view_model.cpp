@@ -6763,6 +6763,24 @@ void ProjectViewModel::linkRead(ReadOutcome& outcome, const DataReadOrder& wante
     }
 }
 
+// Copies the files of a new scan into its folder, until one cannot be copied: why is in `copy_error`.
+void ProjectViewModel::copyNewScan(std::optional<PreparedScan>& scan, const QStringList& copies, const QString& into,
+                                   const std::vector<DataReadOrder>& reads,
+                                   const std::shared_ptr<std::atomic<bool>>& cancelled, QString& copy_error) {
+    for (const QString& file : copies) {
+        if (cancelled->load()) break;
+        try {
+            const std::string path = file.toStdString();
+            const edi::BeamModeEnum beam_mode = reads.front().kind.beam_mode;
+            scan->names.append(QString::fromStdString(edi::copy_scan_file(path, into.toStdString(), beam_mode)));
+            scan->bin_counts = scan->bin_counts || divides_bin_counts(path, beam_mode);
+        } catch (const std::exception& problem) {
+            copy_error = QString::fromUtf8(problem.what());
+            break;
+        }
+    }
+}
+
 bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     dropDataLoad();  // a newer load replaces the one still reading, which settles as not loaded
     const QPointer<ProjectViewModel> alive(this);
@@ -6808,18 +6826,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
         std::map<std::string, ReadOutcome> outcomes;
         QString copy_error;
         const bool gsas = scan && edi::is_gsas_data_file(reads.front().reader);
-        for (const QString& file : copies) {
-            if (cancelled->load()) break;
-            try {
-                const std::string path = file.toStdString();
-                const edi::BeamModeEnum beam_mode = reads.front().kind.beam_mode;
-                scan->names.append(QString::fromStdString(edi::copy_scan_file(path, into.toStdString(), beam_mode)));
-                scan->bin_counts = scan->bin_counts || divides_bin_counts(path, beam_mode);
-            } catch (const std::exception& problem) {
-                copy_error = QString::fromUtf8(problem.what());
-                break;
-            }
-        }
+        copyNewScan(scan, copies, into, reads, cancelled, copy_error);
         // A file the scan cannot read is named before the popup asks anything.
         if (copy_error.isEmpty()) {
             try {

@@ -2605,6 +2605,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
                             const std::shared_ptr<std::atomic<bool>>& cancelled);
     static void linkRead(ReadOutcome& outcome, const DataReadOrder& wanted, const std::optional<CollectionOrigin>& link,
                          const std::shared_ptr<std::atomic<bool>>& cancelled);
+    static void copyNewScan(std::optional<PreparedScan>& scan, const QStringList& copies, const QString& into,
+                            const std::vector<DataReadOrder>& reads,
+                            const std::shared_ptr<std::atomic<bool>>& cancelled, QString& copy_error);
     bool startDataLoad(DataLoadOrder order);
     static LoadChoices choicesFrom(const PendingLoad& pending, const LoadAnswer& answer);
     void finishDataLoad(int id, std::map<std::string, ReadOutcome> outcomes, const QString& copy_error);
