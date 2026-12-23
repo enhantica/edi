@@ -90,6 +90,7 @@ private:
     void processOwnerReleased(quint64) noexcept;
     void maybeOwnersReleased() noexcept;
     void resetRun(); // Clears what an earlier process left: its failure, buffers, requests and counts.
+    void watchEnd(QProcess* process, quint64 scope); // Connects the process error and the end of the process.
     bool startWith(const QString& executable, const QString& workspace, const QProcessEnvironment* environment);
     using Limits = edi::assistant::Limits;
     QProcess* process_ = nullptr;

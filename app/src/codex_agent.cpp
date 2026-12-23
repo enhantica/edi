@@ -420,6 +420,24 @@ void CodexAgent::resetRun() {
     pending_sizes_.clear(); pending_deadlines_.clear(); server_sizes_.clear();
     pending_bytes_ = 0; wire_bytes_ = 0; event_count_ = 0;
 }
+void CodexAgent::watchEnd(QProcess* process, quint64 scope) {
+    const QPointer<QProcess> prepared(process);
+    connect(process, &QProcess::errorOccurred, this, [this, original = prepared, scope](QProcess::ProcessError error) {
+        if (!original || process_ != original.data() || generation_ != scope || failed_) return;
+        // A write fails when the guard has already exited; its exit code, read at finished, says why. The
+        // operation deadline still ends a write that fails while the guard runs.
+        if (error == QProcess::WriteError) return;
+        // Name what went wrong: the guard could not start, crashed, or stopped reading before the runtime's answer.
+        const auto kind = assistant_process_error_kind(error);
+        try { exit_detail_ = QString::fromLatin1(kind) + QStringLiteral(": ") + original->errorString(); } catch (...) {}
+        fail("The official agent process could not continue (%1).");
+    });
+    connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
+            [this, original = prepared, scope](int code, QProcess::ExitStatus status) {
+        if (original && process_ == original.data() && generation_ == scope) exit_code_ = status == QProcess::NormalExit ? code : -1;
+        if (original) read(original.data(), scope, true);
+    });
+}
 bool CodexAgent::startWith(const QString& executable, const QString& workspace, const QProcessEnvironment* environment) {
     if ((release_owner_ && process_owner_alive_) || process_ || retired_process_ || active_frames_ || reading_ || executable.isEmpty() || !QFileInfo(workspace).isAbsolute() || !QFileInfo(workspace).isDir())
         return false;
@@ -499,21 +517,7 @@ bool CodexAgent::startWith(const QString& executable, const QString& workspace, 
             // Never put raw runtime stderr (which may contain user data) in a
             // provider failure card or credential log.
         });
-        connect(process, &QProcess::errorOccurred, this, [this, original = prepared, scope](QProcess::ProcessError error) {
-            if (!original || process_ != original.data() || generation_ != scope || failed_) return;
-            // A write fails when the guard has already exited; its exit code, read at finished, says why. The
-            // operation deadline still ends a write that fails while the guard runs.
-            if (error == QProcess::WriteError) return;
-            // Name what went wrong: the guard could not start, crashed, or stopped reading before the runtime's answer.
-            const auto kind = assistant_process_error_kind(error);
-            try { exit_detail_ = QString::fromLatin1(kind) + QStringLiteral(": ") + original->errorString(); } catch (...) {}
-            fail("The official agent process could not continue (%1).");
-        });
-        connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
-                [this, original = prepared, scope](int code, QProcess::ExitStatus status) {
-            if (original && process_ == original.data() && generation_ == scope) exit_code_ = status == QProcess::NormalExit ? code : -1;
-            if (original) read(original.data(), scope, true);
-        });
+        watchEnd(process, scope);
         beginOperation(Limits::http_json_ms, 0);
         if (!current() || !prepared || failed_) return false;
         prepared->start();
