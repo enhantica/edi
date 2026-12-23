@@ -9168,6 +9168,32 @@ struct NumberSyntax {
         }
         return add(sign, rest);
     }
+    QJSValue opSharedExponent(const QJSValue& value, const QJSValue& second) {
+        const auto shift = sub(named("exponentOf", {call(value, "toExponential")}), second); QJSValue thousandths;
+        if (relation(add(shift, QJSValue(3)), QJSValue(0), 0)) {
+            const auto rounded = numberMath(f, "round", [&] {
+                const auto exponential = call(value, "toExponential");
+                const auto parts = call(exponential, "split", {e});
+                const auto mantissa = named("Number", {textIndex(f, parts, QJSValue(0))});
+                return QJSValueList{mul(mantissa, numberPower(f, [&] { return add(shift, QJSValue(3)); }))};
+            });
+            thousandths = numberString(f, rounded);
+        } else {
+            const auto count = numberMath(f, "min", [&] { return QJSValueList{add(shift, QJSValue(3)), QJSValue(14)}; });
+            const auto text = call(value, "toExponential", {count});
+            const auto at = call(text, "indexOf", {e});
+            const auto digits = call(call(text, "slice", {QJSValue(0), at}), "replace", {dot, empty});
+            const auto padding = numberMath(f, "max", [&] {
+                const auto exponent = named("exponentOf", {text});
+                const auto first = sub(exponent, sub(second, QJSValue(3)));
+                return QJSValueList{QJSValue(0), sub(first, sub(read(digits, "length"), QJSValue(1)))};
+            });
+            thousandths = add(digits, call(zeroText, "repeat", {padding}));
+        }
+        const auto padded = call(thousandths, "padStart", {QJSValue(4), zeroText});
+        const auto prefix = add(call(padded, "slice", {QJSValue(0), QJSValue(-3)}), dot);
+        return add(prefix, call(padded, "slice", {QJSValue(-3)}));
+    }
 };
 } // namespace
 
@@ -9227,32 +9253,7 @@ QJSValue ApplicationInfo::numberPresentationRaw(NumberOperation operation, const
         const auto plain = numberString(f, named("Number", {call(value, "toPrecision", {QJSValue(1)})}));
         return relation(read(plain, "length"), room, 3) ? plain : named("exponent", {value, QJSValue(1)});
     }
-    if (operation == NumberSharedExponent) {
-        const auto shift = sub(named("exponentOf", {call(value, "toExponential")}), second); QJSValue thousandths;
-        if (relation(add(shift, QJSValue(3)), QJSValue(0), 0)) {
-            const auto rounded = numberMath(f, "round", [&] {
-                const auto exponential = call(value, "toExponential");
-                const auto parts = call(exponential, "split", {e});
-                const auto mantissa = named("Number", {textIndex(f, parts, QJSValue(0))});
-                return QJSValueList{mul(mantissa, numberPower(f, [&] { return add(shift, QJSValue(3)); }))};
-            });
-            thousandths = numberString(f, rounded);
-        } else {
-            const auto count = numberMath(f, "min", [&] { return QJSValueList{add(shift, QJSValue(3)), QJSValue(14)}; });
-            const auto text = call(value, "toExponential", {count});
-            const auto at = call(text, "indexOf", {e});
-            const auto digits = call(call(text, "slice", {QJSValue(0), at}), "replace", {dot, empty});
-            const auto padding = numberMath(f, "max", [&] {
-                const auto exponent = named("exponentOf", {text});
-                const auto first = sub(exponent, sub(second, QJSValue(3)));
-                return QJSValueList{QJSValue(0), sub(first, sub(read(digits, "length"), QJSValue(1)))};
-            });
-            thousandths = add(digits, call(zeroText, "repeat", {padding}));
-        }
-        const auto padded = call(thousandths, "padStart", {QJSValue(4), zeroText});
-        const auto prefix = add(call(padded, "slice", {QJSValue(0), QJSValue(-3)}), dot);
-        return add(prefix, call(padded, "slice", {QJSValue(-3)}));
-    }
+    if (operation == NumberSharedExponent) return syntax.opSharedExponent(value, second);
     if (operation == NumberPlain) return named("rounded", {value, QJSValue(0), second});
     if (operation == NumberAxisFormat) {
         QJSValue largest(0);
