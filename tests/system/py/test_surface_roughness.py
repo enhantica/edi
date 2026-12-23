@@ -118,9 +118,8 @@ def test_background_calculates_without_a_contributing_phase(tmp_path, contributi
     specimen(root, 'smooth')
     loaded = edi.Project.load(root)
     experiment = loaded.experiments['bank']
-    # The first cubic reflection has sin(theta)=1.6/(2*5.8), below a,
-    # and thus would have a negative factor at these settings.
-    coefficient(loaded).value = 0.20
+    # The held b is zero. A painted reflection would encounter a singular normaliser.
+    coefficient(loaded).value = 1
     link = experiment.linked_structures['alpha']
     if contribution == 'zero_scale':
         link.scale.value = 0
