@@ -328,6 +328,11 @@ std::string trace_name(const ReportPattern& report, const PatternSeries& series,
     if (series.kind == SeriesKind::Residual && !report.presentation.y_residual.segments.empty()) name = browser_colour("Residual (", style) + browser_axis_title(report.presentation.y_residual, styles) + browser_colour(")", style);
     return name;
 }
+Object trace_line(const SeriesStyle* style) {
+    Object line{{"dash", style_marked(style, "dash") ? "dash" : "solid"}};
+    if (style) { line.emplace_back("color", style->light); line.emplace_back("width", style->width_px); }
+    return line;
+}
 Value browser_trace(const ReportPattern& report, const PatternSeries& series, std::size_t index, const std::vector<SeriesStyle>& styles) {
     const auto* style = browser_style(styles, series.style);
     std::string name = trace_name(report, series, style, styles);
@@ -341,8 +346,7 @@ Value browser_trace(const ReportPattern& report, const PatternSeries& series, st
     if (filled) {
         for (const double low : series.bar_low) back.emplace_back(chart_number(low));
     }
-    Object line{{"dash", style_marked(style, "dash") ? "dash" : "solid"}};
-    if (style) { line.emplace_back("color", style->light); line.emplace_back("width", style->width_px); }
+    Object line = trace_line(style);
     const char* pane = series.pane == Pane::Bragg ? "y2" : series.pane == Pane::Residual ? "y3" : "y";
     Object trace{{"type", "scatter"}, {"name", name}, {"x", std::move(x)}, {"y", std::move(y)}, {"xaxis", "x"}, {"yaxis", pane},
         {"mode", style_marked(style, "markers") ? "lines+markers" : "lines"}, {"connectgaps", false}, {"opacity", style && std::isfinite(style->opacity) ? style->opacity : 1.0}, {"line", std::move(line)}, {"hovertemplate", "%{x}, %{y}<extra>%{fullData.name}</extra>"}};
