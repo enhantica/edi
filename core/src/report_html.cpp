@@ -155,7 +155,7 @@ table.correlations td {
 /* A figure is spaced as a table is; a structure view is also framed as one, a chart has no border round it (the
    owner, 2026-10-13 and 2026-10-14). */
 .figure { margin: 1.55pt 0 9.5pt; }
-.pattern-figure { position: relative; width: 100%; height: 440px; }
+.pattern-figure, .comparison-figure { position: relative; width: 100%; height: 440px; }
 /* A scan's evolution: one chart per parameter, one to a row, its height to its width the app's Evolution tab's (the
    owner, 2026-10-14). */
 .evolution-figure { aspect-ratio: 100 / 105; min-width: 0; box-sizing: border-box; overflow: hidden; }
@@ -625,6 +625,9 @@ public:
             case ReportViewKind::Parameters:
                 parameters(part.parameters);
                 break;
+            case ReportViewKind::Comparison:
+                comparison(part);
+                break;
             case ReportViewKind::Relations:
                 if (model_.relations.empty()) {
                     note("No aliases or constraints");
@@ -640,6 +643,58 @@ public:
 
 private:
     bool document() const { return figure_width_.has_value(); }
+
+    // A comparison view's figure: the experiment's chart styles from the model, the two patterns and their difference
+    // in the figure's data, as JSON.
+    void comparison(const ReportView& part) {
+        if (part.index >= model_.experiments.size()) {
+            throw std::invalid_argument("report view: no experiment " + whole(part.index));
+        }
+        const ReportComparison* data = part.comparison ? &*part.comparison : nullptr;
+        if (data == nullptr || data->x.empty() || data->reference.size() != data->x.size() ||
+            data->candidate.size() != data->x.size()) {
+            throw std::invalid_argument("report view: a comparison needs x, reference and candidate of one length");
+        }
+        if (!charts()) {
+            note("The charts are left out of this report");
+            return;
+        }
+        const auto number = [](double value) { return std::isfinite(value) ? shortest(value) : std::string("null"); };
+        const auto values = [&number](const std::vector<double>& column) {
+            std::string out = "[";
+            for (std::size_t i = 0; i < column.size(); ++i) {
+                out += (i > 0 ? "," : "") + number(column[i]);
+            }
+            return out + "]";
+        };
+        std::vector<double> difference(data->x.size());
+        for (std::size_t i = 0; i < difference.size(); ++i) {
+            difference[i] = data->candidate[i] - data->reference[i];
+        }
+        const std::string json = "{\"x\":" + values(data->x) + ",\"reference\":{\"name\":" +
+                                 json_text(data->reference_label) + ",\"y\":" + values(data->reference) +
+                                 "},\"candidate\":{\"name\":" + json_text(data->candidate_label) +
+                                 ",\"y\":" + values(data->candidate) +
+                                 "},\"difference\":{\"name\":\"Difference\",\"y\":" + values(difference) + "}}";
+        out_ += "<div class=\"figure comparison-figure\" data-index=\"" + whole(part.index) + "\" data-comparison=\"" +
+                escaped(json) + "\"></div>\n";
+    }
+
+    // Text as a JSON string.
+    static std::string json_text(std::string_view text) {
+        std::string out = "\"";
+        for (const char c : text) {
+            if (c == '"' || c == '\\') {
+                out += '\\';
+                out += c;
+            } else if (static_cast<unsigned char>(c) < 0x20) {
+                out += ' ';
+            } else {
+                out += c;
+            }
+        }
+        return out + "\"";
+    }
 
     static std::string shortest(double value) {
         std::array<char, 32> buffer{};
@@ -1300,7 +1355,8 @@ std::string report_view_html(const ReportModel& model, const ReportView& view, c
     // reads as a report without those figures.
     ReportModel part = model;
     for (std::size_t i = 0; i < part.experiments.size(); ++i) {
-        if (view.kind != ReportViewKind::Pattern || i != view.index) {
+        const bool charted = view.kind == ReportViewKind::Pattern || view.kind == ReportViewKind::Comparison;
+        if (!charted || i != view.index) {
             part.experiments[i].pattern = ReportPattern{};
             part.experiments[i].single_crystal.reset();
         }

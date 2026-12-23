@@ -1,6 +1,6 @@
 """Saved CLI constraints and the executing external-reference notebook."""
 
-import ast
+import math
 import re
 import runpy
 import subprocess
@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 import yaml
+
+from tests.fixtures.public_verification import run_verification_notebook
 
 ROOT = Path(__file__).resolve().parents[3]
 MATERIALIZE = runpy.run_path(str(ROOT / 'tests/fixtures/constraint_expressions/project.py'))[
@@ -45,26 +47,24 @@ def test_cosio_scan_projects_restore_the_constraint_and_execute(case):
 
 def test_tied_biso_notebook_executes_its_fullprof_comparison_and_fit():
     page = ROOT / 'docs/dev/verification/pd-neut-cwl_cosio-d20_biso-tied.py'
-    assert page.is_file(), 'the tied-Biso verification notebook must be delivered'
-    tree = ast.parse(page.read_text())
-    calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)]
-    names = [ast.unparse(call.func) for call in calls]
-    assert any(name.endswith('assert_patterns_agree') for name in names), (
-        'the page must compare the fixed twin with its independent FullProf profile'
+    converged, parameters = run_verification_notebook(
+        page,
+        ROOT,
+        '',
+        '('
+        'result.converged, [(p.value, p.uncertainty, p.user_constrained) '
+        'for p in (biso_co1, biso_co2)])',
     )
-    assert any(name.endswith('constraints.create') for name in names), (
-        'the page must declare the live constraint through the public API'
+    assert converged, 'The CoSiO contributor notebook must execute a converged tied fit'
+    leader, dependent = parameters
+    assert dependent[2] and dependent[0] == leader[0], (
+        'The fitted Co2 Biso is constrained and follows the fitted Co1 Biso'
     )
-    assert any(name.endswith('.fit') for name in names), 'the page must execute a constrained fit'
-    assert '0.67350078' in page.read_text(), (
-        'the page must retain the independently fitted FullProf Biso reference'
-    )
-    assert list(
-        (ROOT / 'knowledge/verification/fullprof/pd-neut-cwl_cosio-d20_biso-tied').glob('*.prf')
-    ), 'the notebook must consume a committed FullProf profile'
-    assert page.stem in (ROOT / 'docs/dev/verification/index.md').read_text(), (
-        'the notebook must remain in the verification collection'
-    )
+    # FullProf's saved result and the original combined-uncertainty bound (edi e0d36cdd4).
+    for value, uncertainty, _ in parameters:
+        assert abs(value - 0.67350078) <= 5 * math.hypot(0.10028064, uncertainty), (
+            'The fitted CoSiO Biso stays within the saved FullProf combined uncertainty'
+        )
 
 
 def test_cli_warns_and_ignores_a_loaded_dependent_free_flag(tmp_path):

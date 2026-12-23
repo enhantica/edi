@@ -6553,7 +6553,10 @@ NB_MODULE(_edi, m) {
     m.def(
         "_report_view_html",
         [](const edi::ReportModel& model, const std::filesystem::path& data_dir, bool offline, const std::string& kind,
-           std::size_t index, std::optional<double> x_min, std::optional<double> x_max, const std::string& parameters) {
+           std::size_t index, std::optional<double> x_min, std::optional<double> x_max, const std::string& parameters,
+           std::optional<std::vector<double>> x, std::optional<std::vector<double>> reference,
+           std::optional<std::vector<double>> candidate, const std::string& reference_label,
+           const std::string& candidate_label) {
             static const std::map<std::string, edi::ReportViewKind> kinds{
                 {"pattern", edi::ReportViewKind::Pattern},
                 {"structure", edi::ReportViewKind::Structure},
@@ -6561,7 +6564,8 @@ NB_MODULE(_edi, m) {
                 {"correlations", edi::ReportViewKind::Correlations},
                 {"evolution", edi::ReportViewKind::Evolution},
                 {"parameters", edi::ReportViewKind::Parameters},
-                {"relations", edi::ReportViewKind::Relations}};
+                {"relations", edi::ReportViewKind::Relations},
+                {"comparison", edi::ReportViewKind::Comparison}};
             static const std::map<std::string, edi::ReportParameterSet> sets{
                 {"free", edi::ReportParameterSet::Free},
                 {"fittable", edi::ReportParameterSet::Fittable},
@@ -6578,11 +6582,18 @@ NB_MODULE(_edi, m) {
             view.x_min = x_min;
             view.x_max = x_max;
             view.parameters = found_set->second;
+            if (x || reference || candidate) {
+                view.comparison = edi::ReportComparison{x.value_or(std::vector<double>{}),
+                                                        reference.value_or(std::vector<double>{}),
+                                                        candidate.value_or(std::vector<double>{}), reference_label,
+                                                        candidate_label};
+            }
             return edi::report_view_html(model, view,
                                          offline ? edi::read_report_libraries(data_dir) : edi::ReportLibraries{});
         },
         "model"_a, "data_dir"_a, "offline"_a, "kind"_a, "index"_a = 0, "x_min"_a = nb::none(), "x_max"_a = nb::none(),
-        "parameters"_a = "free");
+        "parameters"_a = "free", "x"_a = nb::none(), "reference"_a = nb::none(), "candidate"_a = nb::none(),
+        "reference_label"_a = "Reference", "candidate_label"_a = "EasyDiffraction");
     nb::class_<edi::ReportModel>(m, "ReportModel")
         .def("to_json", [](const edi::ReportModel& self) { return edi::report_to_json(self); },
              "The model as JSON (every field; doubles in their shortest round-trip form).")

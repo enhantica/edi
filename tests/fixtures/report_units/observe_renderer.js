@@ -4,7 +4,7 @@ const path = require('path');
 const {pathToFileURL} = require('url');
 const vm = require('vm');
 const [sourcePath, modelPath] = process.argv.slice(2);
-const model = JSON.parse(fs.readFileSync(modelPath, 'utf8'));
+const {model, figures} = JSON.parse(fs.readFileSync(modelPath, 'utf8'));
 const records = {plots: [], quaternions: [], matrices: [], cameras: [], geometries: [], rendered: []};
 const cameras = [];
 const elements = [];
@@ -12,7 +12,7 @@ records.axisClicks = [];
 const events = [];
 let math;
 function element(id) {
-    const node = {id, listeners: {}, dataset: new Proxy({}, {get: () => '0'}), style: {}, children: [],
+    const node = {id, listeners: {}, dataset: {}, style: {}, children: [],
         classList: {add() {}, remove() {}},
         clientWidth: 800, clientHeight: 600, offsetWidth: 800, offsetHeight: 600,
         textContent: id === 'edi-report-model' ? JSON.stringify(model) : '',
@@ -20,8 +20,7 @@ function element(id) {
         append(...items) { this.children.push(...items); },
         appendChild(child) { this.children.push(child); },
         replaceChildren(...items) { this.children = [...items]; },
-        addEventListener(name, action) { this.listeners[name] = action; }, querySelector: selector => element(selector),
-        querySelectorAll: selector => [element(selector)],
+        addEventListener(name, action) { this.listeners[name] = action; },
         getBoundingClientRect: () => ({width: 800, height: 600})};
     elements.push(node);
     return node;
@@ -82,9 +81,22 @@ class Renderer {
             };
         }
     }
+    const reportFigures = figures.map(attributes => {
+        const node = element(attributes.id);
+        for (const [name, value] of Object.entries(attributes)) {
+            if (name.startsWith('data-')) {
+                const key = name.slice(5).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+                node.dataset[key] = value;
+            }
+        }
+        return {classes: attributes.class.split(/\s+/), node};
+    });
     const document = {readyState: 'complete', body: element('body'),
-        getElementById: id => element(id), querySelector: selector => element(selector.replace(/^#/, '')),
-        querySelectorAll: selector => [element(selector)], createElement: tag => element(tag),
+        getElementById: id => id === 'edi-report-model' ? element(id) : null,
+        querySelectorAll: selector => reportFigures
+            .filter(figure => selector.startsWith('.') && figure.classes.includes(selector.slice(1)))
+            .map(figure => figure.node),
+        createElement: tag => element(tag),
         addEventListener: (_, action) => events.push(action)};
     const plots = new Map();
     const draw = (...args) => { records.plots.push(args); plots.set(args[0], args); return Promise.resolve(); };
