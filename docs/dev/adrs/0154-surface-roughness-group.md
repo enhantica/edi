@@ -43,6 +43,16 @@ succeed, and why. edi carries that as its own status, `NOT_PHYSICAL`: **Not phys
 scan table and the reports, and `success` False in the project file and in Python. The values are kept, so the user can
 look at the fit and change it. A calculation without a fit shows crysta's warning.
 
+A scan is judged by one of its datasets: the first that is not physical, else the first that failed otherwise, else the
+last. The saved fit result of a failed scan, the machine report (`x-edi.where`) and `scan_outcome` in Python give that
+dataset's fit whole, with its name: how it ended, its agreement and its values. The other fields of the Python result
+are the last dataset's.
+
+A curve calculated with a negative factor is not written to a CSV file, and a structure from such a fit not to a CIF
+file. Both are refused with the reason, because neither file has a place for it that other programs would read. Saving
+all datasets leaves out only those concerned and names them. The CIF report of the whole project has the fit's status
+and is written as before.
+
 ## Alternatives considered
 
 - A geometry item that switches the correction on: one more item to keep right, and nothing else reads it.

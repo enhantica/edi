@@ -9599,6 +9599,22 @@ std::string cif_report_text(const Project& model) {
 }
 
 std::string cif_structure_text(const Project& model, std::size_t index) {
+    // The file has no place for the fit's outcome, so values of a fit that describes no specimen are refused: the held
+    // fit's, and those shown now, which may be a scan's dataset. A scan's own record is of one dataset, not of these.
+    const std::string& name = model.structures[index]->name.value();
+    bool negative =
+        model.fit_result.exit_reason == "not_physical" && !is_scan_fitting_mode(effective_fitting_mode(model));
+    for (const auto& experiment : model.experiments) {
+        const auto& links = experiment->linked_structures;
+        negative = negative || (experiment->data && experiment->data->negative_roughness &&
+                                std::any_of(links.begin(), links.end(), [&](const auto& link) {
+                                    return link->enabled.get() && link->structure_id.value() == name;
+                                }));
+    }
+    if (negative)
+        throw std::invalid_argument(
+            "The structure's values are not physical: their fit has a negative surface roughness factor. "
+            "Correct the surface roughness, fit again and save");
     Project bare;
     bare.metadata = model.metadata;
     bare.structures.clear();
@@ -14026,6 +14042,7 @@ void Project::publish_calculation(DueEstimates due) {
         columns.component_intensities_nuclear = shared_column(computed.component_intensities_nuclear);
         columns.component_order = shared_column(computed.component_order);
         columns.residual = shared_column(crysta::residual(engine.experiments[index]));
+        columns.negative_roughness = computed.negative_roughness;
         data.push_back(std::move(columns));
 
         const crysta::ComputedRefln& refln = units.refln();
@@ -14069,6 +14086,7 @@ void Project::publish_calculation(DueEstimates due) {
         target.component_intensities_magnetic = std::move(data[index].component_intensities_magnetic);
         target.component_intensities_nuclear = std::move(data[index].component_intensities_nuclear);
         target.component_order = std::move(data[index].component_order);
+        target.negative_roughness = data[index].negative_roughness;
         target.residual = std::move(data[index].residual);
         bank.refln = std::move(reflections[index]);
         bank.computed_source = std::move(sources[index]);
@@ -14372,6 +14390,7 @@ CalculationResult stage_computed(const Project& calculated, WorkStamps stamps, s
             columns.component_intensities_magnetic = computed.component_intensities_magnetic;
             columns.component_intensities_nuclear = computed.component_intensities_nuclear;
             columns.component_order = computed.component_order;
+            columns.negative_roughness = computed.negative_roughness;
             columns.residual = computed.residual;
         }
         result.data.push_back(std::move(columns));
@@ -14521,6 +14540,7 @@ PublishOutcome publish(Project& live, CalculationResult&& result) {
         target.component_intensities_magnetic = std::move(result.data[index].component_intensities_magnetic);
         target.component_intensities_nuclear = std::move(result.data[index].component_intensities_nuclear);
         target.component_order = std::move(result.data[index].component_order);
+        target.negative_roughness = result.data[index].negative_roughness;
         target.residual = std::move(result.data[index].residual);
         bank.refln = std::move(result.refln[index]);
         bank.computed_source = std::move(sources[index]);
@@ -15996,6 +16016,7 @@ PatternSource fitted_scan_pattern(const Project& model, const crysta::Project& f
                                       view.refln.f_m_perp_squared_calc.values());
     // Each structure's curve, which crysta's snapshot leaves out, from the fit's own computed columns.
     const crysta::ComputedData& computed = engine.computed().data();
+    source.negative_roughness = computed.negative_roughness;
     source.components = structure_components(computed.component_order.values(), computed.component_intensities_net.values(),
                                              view.data.axis.size(), names, computed.component_intensities_magnetic.values(),
                                              computed.component_intensities_nuclear.values());

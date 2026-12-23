@@ -8484,6 +8484,7 @@ void calculation_fields(Project& project, const Project& other, Visit&& visit) {
             visit(data.component_intensities_nuclear, from.component_intensities_nuclear);
             visit(data.component_order, from.component_order);
             visit(data.residual, from.residual);
+            visit(data.negative_roughness, from.negative_roughness);
         }
         if (experiment.reflections.has_value() && same.reflections.has_value()) {
             ReflnDataBase& reflections = *experiment.reflections;

@@ -4030,6 +4030,9 @@ struct PdDataBase {
     // the excluded ones, empty for a calculation-only experiment. Published with the columns
     // above; never saved, and not a Python member.
     ComputedColumn<double> residual;
+    // A reflection of the calculated pattern has a negative surface roughness factor: the curve is no specimen's
+    // pattern, and no file takes it (pattern_csv).
+    bool negative_roughness = false;
     // This data node's identity as a calculation input, and, for a data object handed out by the
     // Python `data` getter, the experiment node it came from.
     detail::Epoch epoch;
@@ -4064,6 +4067,7 @@ struct PdDataBase {
         component_intensities_nuclear.clear();
         component_order.clear();
         residual.clear();
+        negative_roughness = false;
     }
 
     // The engaged axis — fails closed on none-or-both (I13), so no caller can read an

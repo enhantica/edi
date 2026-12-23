@@ -125,13 +125,14 @@ void write_pattern_file(const std::string& root, const std::string& folder, cons
 
 /// Saves the patterns of a running sequential scan fit into `analysis/patterns` of the project at `root`, each file's
 /// pattern as its fit left it (`fitted`), each file replaced whole. A file that cannot be made or written never stops
-/// the fit: the first reason is kept in `problem`.
+/// the fit: the first reason is kept in `problem`. So is each pattern that is refused, with its dataset; the others are
+/// saved.
 class FittedPatternFiles {
    public:
     FittedPatternFiles(const Project& scan, std::string root);
     void fitted(const std::string& dataset, const std::vector<PatternSource>& patterns);
     std::size_t files() const { return written_.size(); }
-    const std::string& problem() const { return problem_; }
+    std::string problem() const;
 
    private:
     void write(const std::string& name, const std::string& text);
@@ -140,7 +141,8 @@ class FittedPatternFiles {
     std::vector<std::vector<std::string>> names_;
     std::unordered_map<std::string, std::size_t> places_;
     std::set<std::string> written_;
-    std::string problem_;
+    std::string problem_;  // a file could not be written
+    std::string refused_;  // patterns that no file takes
 };
 
 }  // namespace edi

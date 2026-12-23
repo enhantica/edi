@@ -784,6 +784,7 @@ PatternSource capture_pattern(const Project& project, std::size_t experiment_ind
     const auto shared = [](const ComputedColumn<double>& column) -> PatternSource::Column {
         return column.empty() ? nullptr : column.buffer();
     };
+    source.negative_roughness = data.negative_roughness;
     source.calc = shared(data.intensity_calc);
     source.bkg = shared(data.intensity_bkg);
     source.resid = shared(data.residual);

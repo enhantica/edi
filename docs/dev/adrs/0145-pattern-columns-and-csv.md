@@ -52,7 +52,8 @@ join three places to know what a number is.
    value. The calculated, background and per-structure intensities have as many decimals as the measured intensities of
    that file, at least two (decision of 2026-12-19); where nothing was measured they keep every digit. A value that is
    not there, as the calculated intensity of an excluded point, is an empty cell. A single crystal's CSV lists its
-   reflections instead.
+   reflections instead. A curve with a negative surface roughness factor is refused
+   ([0154](0154-surface-roughness-group.md)).
 4. A file is named as the app names the dataset, without its extension. Characters a file name cannot hold become `_`,
    and a repeated name gets `_2`, `_3`. A joint series adds the experiment's name.
 5. `_sequential_fit.save_patterns`, off by default, saves each pattern as its fit ends, in `analysis/patterns`, from

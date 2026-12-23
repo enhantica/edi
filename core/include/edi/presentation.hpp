@@ -81,6 +81,7 @@ struct PatternSource {
     Column refln_calc;
     std::size_t experiment_place = 0;  // the experiment's place in the project's list: its colour
     bool current = false;              // the computed columns describe the model now
+    bool negative_roughness = false;   // the calculated curve is no specimen's pattern (PdDataBase)
     bool d_available = false;          // a current d column, so the pattern can be shown on the d axis
     bool single_crystal = false;       // reflections, not a powder pattern: the error bars count in the main y range
 };

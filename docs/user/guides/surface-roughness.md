@@ -69,6 +69,8 @@ fit that did not converge, or with values outside the ranges, says nothing.
   values of that fit either: the scale, B iso and the intensities of a Pawley fit were fitted together with a and b, and
   an intensity beside such a peak can be far off. Set a and b back to 0 and fit as above, or fix one of them at another
   value.
+- While the factor is negative at a peak, the pattern cannot be saved as CSV, nor the structure of such a fit as
+  CIF. Correct a and b, fit again and save.
 - Pitschke's loss is largest at s = 2b and shrinks again below that angle. A message says so when the pattern has peaks
   there. Below s = b the authors call the formula empirical: a and b have no geometrical meaning for such peaks.
 

@@ -220,6 +220,11 @@ std::vector<std::string> experiment_names(const Project& project, const ScanData
 
 std::string pattern_csv(const PatternSource& source, std::string_view axis) {
     if (!source.x || source.x->empty()) return {};
+    // A file is read by programs that know no mark, so such a curve is refused, not marked.
+    if (source.calc && source.negative_roughness)
+        throw std::invalid_argument(
+            "The calculated pattern is not physical: a reflection has a negative surface roughness factor. "
+            "Correct the surface roughness and save again");
     const std::size_t rows = source.x->size();
     std::vector<CsvColumn> columns;
     const auto add = [&](std::string name, const PatternSource::Column& values, bool calculated = false) {
@@ -596,9 +601,13 @@ void FittedPatternFiles::fitted(const std::string& dataset, const std::vector<Pa
         try {
             write(names[e], pattern_csv(patterns[e], axes_[e]));
         } catch (const std::exception& refusal) {
-            if (problem_.empty()) problem_ = dataset + ": " + refusal.what();
+            refused_ += (refused_.empty() ? "" : "; ") + dataset + ": " + refusal.what();
         }
     }
+}
+
+std::string FittedPatternFiles::problem() const {
+    return problem_.empty() || refused_.empty() ? problem_ + refused_ : problem_ + "; " + refused_;
 }
 
 }  // namespace edi
