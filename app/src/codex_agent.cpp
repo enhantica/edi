@@ -767,6 +767,21 @@ void CodexAgent::receiveMethod(const QJsonObject& envelope) {
         emit serverRequest(id, method, params);
     } else emit event(method, params);
 }
+void CodexAgent::receiveReply(const QJsonObject& envelope) {
+    const auto idValue = envelope.value(QStringLiteral("id"));
+    if (idValue.isString() && optional_usage_ids_.contains(idValue.toString()) && !pending_.contains(idValue.toString())) {
+        if (envelope.contains("result") == envelope.contains("error")) { fail("The official agent late optional reply is malformed."); return; }
+        optional_usage_ids_.remove(idValue.toString()); return; // Exact late optional reply, no inference effect.
+    }
+    if (!idValue.isString() || !pending_.contains(idValue.toString()) ||
+        (envelope.contains(QStringLiteral("result")) == envelope.contains(QStringLiteral("error")))) {
+        fail("The official agent reply does not match an outstanding request."); return;
+    }
+    const auto id = idValue.toString(); const auto method = pending_.take(id);
+    pending_deadlines_.remove(id); pending_bytes_ -= pending_sizes_.take(id);
+    optional_usage_ids_.remove(id);
+    emit response(id, method, envelope);
+}
 namespace {
 // Whether the objects and lists of a line lie deeper inside each other than the limit; brackets in a text do not count.
 bool nestedTooDeep(const QByteArray& record) {
@@ -798,19 +813,7 @@ void CodexAgent::receive(const QByteArray& record) {
     }
     const auto envelope = document.object();
     if (envelope.contains(QStringLiteral("method"))) { receiveMethod(envelope); return; }
-    const auto idValue = envelope.value(QStringLiteral("id"));
-    if (idValue.isString() && optional_usage_ids_.contains(idValue.toString()) && !pending_.contains(idValue.toString())) {
-        if (envelope.contains("result") == envelope.contains("error")) { fail("The official agent late optional reply is malformed."); return; }
-        optional_usage_ids_.remove(idValue.toString()); return; // Exact late optional reply, no inference effect.
-    }
-    if (!idValue.isString() || !pending_.contains(idValue.toString()) ||
-        (envelope.contains(QStringLiteral("result")) == envelope.contains(QStringLiteral("error")))) {
-        fail("The official agent reply does not match an outstanding request."); return;
-    }
-    const auto id = idValue.toString(); const auto method = pending_.take(id);
-    pending_deadlines_.remove(id); pending_bytes_ -= pending_sizes_.take(id);
-    optional_usage_ids_.remove(id);
-    emit response(id, method, envelope);
+    receiveReply(envelope);
 }
 void CodexAgent::fail(const char* explanation, FailureKind kind) noexcept {
     if (failed_) return;

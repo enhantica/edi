@@ -140,6 +140,7 @@ private:
                void* preparation = nullptr, bool (*handoff)(void*) noexcept = nullptr);
     void read(QProcess* process, quint64 generation, bool finished = false);
     void receiveMethod(const QJsonObject& envelope); // A request to edi or an event; a receiver may delete this.
+    void receiveReply(const QJsonObject& envelope); // The answer to a request of edi; a receiver may delete this.
     void receive(const QByteArray& record);
     void fail(const char* explanation, FailureKind kind = FailureKind::Other) noexcept;
     void checkDeadline();
