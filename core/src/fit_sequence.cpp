@@ -146,7 +146,7 @@ std::string peak_stage_of(const std::string& name) {
     return {};
 }
 
-// The stage of a parameter only a powder pattern has: its cell, background, instrument and peak shape.
+// The stage of a parameter that only a powder fit frees: the cell, background, instrument and peak shape.
 std::string powder_stage_of(bool xray, const ParameterEntry& entry) {
     const auto item = item_of(entry);
     const auto& category = entry.category;
