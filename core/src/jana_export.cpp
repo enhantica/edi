@@ -211,7 +211,9 @@ std::string symmetry_text(Structure& structure) {
     for (std::string part; spaced >> part;) symbols.push_back(part);
     if (setting->it_number >= 3 && setting->it_number <= 15 && symbols.size() == 4) {
         if (symbols[1] != "1" || symbols[3] != "1") refuse_setting("the unique axis must be b");
-        symbols = std::vector<std::string>{symbols.at(0), symbols.at(2)};
+        // The short form leaves out both 1s.
+        symbols.pop_back();
+        symbols.erase(symbols.begin() + 1);
     }
     std::string symbol;
     for (const auto& part : symbols) symbol += part;
