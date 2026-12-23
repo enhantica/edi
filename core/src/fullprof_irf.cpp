@@ -303,6 +303,23 @@ void settle_cw_probe(const Source& file, const std::optional<Row>& wave, std::op
     if (doublet || polarization) probe = "xray";
 }
 
+void check_cw_complete(const Source& file, int res, const std::optional<Row>& widths, const std::optional<Row>& second,
+                       const std::optional<std::size_t>& count, const std::vector<Row>& table) {
+    if (res != 4 && second && !widths) {
+        file.fail("UVWXYZ2 gives the second wavelength's widths, and nothing gives the first's",
+                  file.lines.empty() ? 0 : file.lines.size() - 1);
+    }
+    if (second && widths && *second != *widths) {
+        file.fail("a second wavelength with its own width law is not read", file.lines.empty() ? 0 : file.lines.size() - 1);
+    }
+    if (res == 4 && (!count || table.size() != *count)) {
+        file.fail("the Res=4 table holds " + std::to_string(table.size()) + " rows, not its stated " +
+                      std::to_string(count.value_or(0)),
+                  file.lines.empty() ? 0 : file.lines.size() - 1);
+    }
+    if (res != 4 && !widths) file.fail("no U V W X Y Z row", file.lines.empty() ? 0 : file.lines.size() - 1);
+}
+
 Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
     Bank bank;
     // The first wavelength's widths and the second's: CrysFML's UVWXYZ (or UVWXYZ1) sets both, UVWXYZ2 the second
@@ -441,19 +458,7 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
         if (second || (widths && keyed_rows)) file.fail("a width row is given twice", i);
         (widths ? second : widths) = values;
     }
-    if (res != 4 && second && !widths) {
-        file.fail("UVWXYZ2 gives the second wavelength's widths, and nothing gives the first's",
-                  file.lines.empty() ? 0 : file.lines.size() - 1);
-    }
-    if (second && widths && *second != *widths) {
-        file.fail("a second wavelength with its own width law is not read", file.lines.empty() ? 0 : file.lines.size() - 1);
-    }
-    if (res == 4 && (!count || table.size() != *count)) {
-        file.fail("the Res=4 table holds " + std::to_string(table.size()) + " rows, not its stated " +
-                      std::to_string(count.value_or(0)),
-                  file.lines.empty() ? 0 : file.lines.size() - 1);
-    }
-    if (res != 4 && !widths) file.fail("no U V W X Y Z row", file.lines.empty() ? 0 : file.lines.size() - 1);
+    check_cw_complete(file, res, widths, second, count, table);
 
     settle_cw_probe(file, wave, probe, polarization);
     write_cw_bank(bank, res, probe, wave, asym, widths, polarization, table);
