@@ -1182,3 +1182,49 @@ def test_cw_irf_keyed_row_of_res_2_is_scaled_to_degrees(tmp_path):
     assert profile.broad_lorentz_x.value == pytest.approx(0.02)
     assert profile.broad_lorentz_y.value == pytest.approx(0.014)
     assert profile.broad_lorentz_z.value == pytest.approx(0.031)
+
+
+# FullProf's Cthm stands for a monochromator on characteristic radiation, K = 0.5, so K = 0.53 has
+# no place. With K = 0.5 it is cos^2 of the monochromator angle: 0 at 90 degrees, which FullProf
+# reads as no polarization. The message texts are pins of today's output.
+@pytest.mark.parametrize(
+    ('coefficient', 'monochromator', 'message'),
+    [
+        (0.53, 0, 'only characteristic X-ray polarization is representable'),
+        (0.5, 90, 'ambiguous zero Cthm polarization'),
+    ],
+)
+def test_fullprof_export_refuses_a_polarization_it_cannot_write(
+    tmp_path, coefficient, monochromator, message
+):
+    fields = native.CW_LAW | {
+        '_scattering_source.xray_form_factor': 'it1992',
+        '_scattering_source.xray_dispersion': 'sasaki1989',
+        '_instrument.setup_polarization_coefficient': coefficient,
+        '_instrument.setup_monochromator_twotheta': monochromator,
+        native.RATIO: 0,
+        native.SECOND: 0,
+    }
+    project = _initial_project(native.cif_text(fields, {}), tof=False)
+    start, output = tmp_path / 'start', tmp_path / 'output'
+    project.save_as(str(start))
+    result = _export(start, output)
+    assert result.returncode != 0
+    assert message in result.stderr
+    assert not output.exists()
+
+
+# A .pcr names its resolution file as one unquoted word, so a name with a blank becomes a numbered
+# one. Both names are pins of today's output.
+@pytest.mark.parametrize(
+    ('name', 'written'), [('bank.irf', 'bank.irf'), ('my bank.irf', 'pattern_1.irf')]
+)
+def test_paired_irf_keeps_a_portable_name_or_takes_a_numbered_one(tmp_path, name, written):
+    project = _cw_project()
+    source = _source(tmp_path / name, 1, 'WAVE 1.04 1.12 0\n')
+    project.experiment.load_instrument_file(str(source))
+    start, output = tmp_path / 'start', tmp_path / 'output'
+    project.save_as(str(start))
+    result = _export(start, output)
+    assert result.returncode == 0, result.stderr
+    assert [path.name for path in output.glob('*.irf')] == [written]

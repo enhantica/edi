@@ -290,22 +290,8 @@ bool portable_irf_name(std::string_view name) {
              stem.back() >= '0' && stem.back() <= '9');
 }
 
-Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
-    const auto prefix = experiment.name.value() + ": ";
-    check_instrument_readable(experiment, experiment.name.value());
-    if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER ||
-        !experiment.data || experiment.experiment_type.effective_scattering_type() != ScatteringTypeEnum::BRAGG) {
-        unsupported(prefix + "requires a nuclear powder pattern with an observation or calculation grid");
-    }
-    const bool tof = experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
-    const bool xray = experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
-    if (xray && (tof || experiment.xray_form_factor.value_or("") != "it1992" ||
-                experiment.xray_dispersion.value_or("") != "sasaki1989")) {
-        unsupported(prefix + "X-ray scattering tables differ from this FullProf export");
-    }
-    if (!xray && experiment.neutron_scattering_length.value_or("sears1992") != "sears1992") {
-        unsupported(prefix + "neutron scattering table differs from FullProf's Sears table");
-    }
+void check_export_grid(BraggPdExperiment& experiment, const std::string& prefix) {
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): bank_for tested the data
     const auto& data = *experiment.data;
     const auto& x = data.axis();
     const bool simulation = experiment.calculation_only;
@@ -322,7 +308,9 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
             unsupported(prefix + "requires increasing coordinates and finite measurements with positive sigma");
         }
     }
+}
 
+int fullprof_npr(BraggPdExperiment& experiment, const std::string& prefix, bool tof) {
     const auto peak = experiment.peak.type.value_or(tof ? "tof_jorgensen" : "cwl_tch_pseudo_voigt");
     int npr = 0;
     if (tof) {
@@ -345,20 +333,13 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
     } else if (peak != "cwl_gaussian") {
         unsupported(prefix + "peak profile " + peak);
     }
-    const int job = simulation ? (tof ? -3 : xray ? 2 : 3) : (tof ? -1 : xray ? 0 : 1);
-    Bank bank{&experiment, "pattern_" + std::to_string(index) + ".dat", job, npr, 0,
-              !experiment.preferred_orientation.empty()};
-    bank.range_min = x.front();
-    bank.range_max = x.back();
-    bank.step = (x.back() - x.front()) / static_cast<double>(x.size() - 1);
-    if (simulation) {
-        for (std::size_t i = 1; i < x.size(); ++i) {
-            const double requested = x.front() + bank.step * static_cast<double>(i);
-            if (std::abs(x[i] - requested) > bank.step * 1.e-6) {
-                unsupported(prefix + "FullProf calculations require a regular grid");
-            }
-        }
-    }
+    return npr;
+}
+
+void set_background(BraggPdExperiment& experiment, const std::string& prefix, Bank& bank) {
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): bank_for tested the data
+    const auto& data = *experiment.data;
+    const auto& x = data.axis();
     if (experiment.background_type == "line-segment") {
         if (experiment.background.size() >= 2) {
             bank.nba = static_cast<int>(experiment.background.size());
@@ -384,7 +365,9 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
         // a Bkpos of 0 does not read back (a polynomial needs a non-zero origin).
         bank.origin = 0.5 * (x.front() + x.back());
     }
+}
 
+void set_polarization(BraggPdExperiment& experiment, const std::string& prefix, bool xray, Bank& bank) {
     const auto& instrument = experiment.instrument;
     if (xray && value(instrument.setup_polarization_coefficient) != 0.) {
         if (value(instrument.setup_polarization_coefficient) != 0.5) {
@@ -397,6 +380,11 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
         }
         bank.intensity_scale = 0.5;
     }
+}
+
+void check_absorption_and_wavelength(BraggPdExperiment& experiment, const std::string& prefix, bool tof,
+                                     bool xray) {
+    const auto& instrument = experiment.instrument;
     const auto absorption = experiment.absorption.type.value_or("none");
     if (absorption != "none" && absorption != (tof ? "cylinder" : "cylinder-hewat")) {
         unsupported(prefix + "absorption model " + absorption);
@@ -412,6 +400,11 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
             unsupported(prefix + "a neutron pattern has one wavelength");
         }
     }
+}
+
+void set_resolution_file(BraggPdExperiment& experiment, const std::string& prefix, std::size_t index,
+                         bool tof, int npr, Bank& bank) {
+    const auto& instrument = experiment.instrument;
     const auto& profile = experiment.peak;
     const bool table = profile.resolution_kind == "table";
     const bool g2 = profile.gauss_law == "two_theta", l2 = profile.lorentz_law == "two_theta";
@@ -449,6 +442,10 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
         const std::string& own = experiment.instrument_file_name;
         bank.resolution_file = portable_irf_name(own) ? own : "pattern_" + std::to_string(index) + ".irf";
     }
+}
+
+void set_wavelength_owner(BraggPdExperiment& experiment, const std::string& prefix, bool tof, Bank& bank) {
+    const auto& instrument = experiment.instrument;
     if (!tof && bank.res >= 1 && bank.res <= 3) {
         bank.irf_owns_wavelength = bank.from_file("_instrument.setup_wavelength");
         const bool doublet = detail::fullprof_doublet(value(instrument.setup_wavelength),
@@ -459,6 +456,50 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
             unsupported(prefix + "FullProf requires one owner for both wavelengths and their intensity ratio");
         }
     }
+}
+
+Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
+    const auto prefix = experiment.name.value() + ": ";
+    check_instrument_readable(experiment, experiment.name.value());
+    if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER ||
+        !experiment.data || experiment.experiment_type.effective_scattering_type() != ScatteringTypeEnum::BRAGG) {
+        unsupported(prefix + "requires a nuclear powder pattern with an observation or calculation grid");
+    }
+    const bool tof = experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+    const bool xray = experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
+    if (xray && (tof || experiment.xray_form_factor.value_or("") != "it1992" ||
+                experiment.xray_dispersion.value_or("") != "sasaki1989")) {
+        unsupported(prefix + "X-ray scattering tables differ from this FullProf export");
+    }
+    if (!xray && experiment.neutron_scattering_length.value_or("sears1992") != "sears1992") {
+        unsupported(prefix + "neutron scattering table differs from FullProf's Sears table");
+    }
+    const auto& data = *experiment.data;
+    const auto& x = data.axis();
+    const bool simulation = experiment.calculation_only;
+    check_export_grid(experiment, prefix);
+
+    const int npr = fullprof_npr(experiment, prefix, tof);
+    const int job = simulation ? (tof ? -3 : xray ? 2 : 3) : (tof ? -1 : xray ? 0 : 1);
+    Bank bank{&experiment, "pattern_" + std::to_string(index) + ".dat", job, npr, 0,
+              !experiment.preferred_orientation.empty()};
+    bank.range_min = x.front();
+    bank.range_max = x.back();
+    bank.step = (x.back() - x.front()) / static_cast<double>(x.size() - 1);
+    if (simulation) {
+        for (std::size_t i = 1; i < x.size(); ++i) {
+            const double requested = x.front() + bank.step * static_cast<double>(i);
+            if (std::abs(x[i] - requested) > bank.step * 1.e-6) {
+                unsupported(prefix + "FullProf calculations require a regular grid");
+            }
+        }
+    }
+    set_background(experiment, prefix, bank);
+
+    set_polarization(experiment, prefix, xray, bank);
+    check_absorption_and_wavelength(experiment, prefix, tof, xray);
+    set_resolution_file(experiment, prefix, index, tof, npr, bank);
+    set_wavelength_owner(experiment, prefix, tof, bank);
     return bank;
 }
 
