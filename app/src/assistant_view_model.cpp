@@ -13521,6 +13521,18 @@ struct AssistantViewModel::State {
         }
         return false;
     }
+    // After the shown cue on a control of the structure or experiment: makes the edit itself, or refuses the step.
+    void structure_cue_finished(const std::shared_ptr<NativeCreateWidget>& run,const QPointer<QQuickItem>& target,qsizetype cue_step,
+                                bool delivered,const QString& message,ControlCause cause) {
+        if(!run->receiver || run->receiver->state_.get()!=this || !create_widget_owned(run))return;
+        if(selection_action(run) && run->selection_entered)return;
+        if(run->receiver && run->receiver->state_.get()==this && run->step==cue_step)control_failure(run, delivered ? ControlCause::None : cause);
+        try {
+            if(!delivered || !target || !structure_control_current(run,target)) {if(delivered)control_failure(run,ControlCause::Commit);create_widget_refuse(run,message.isEmpty()?widget_outcome_error:message,false,"structure-cue",int(delivered),int(bool(target)));return;}
+            if(run->individual_tool=="edit_experiment")experiment_normal(run);else structure_normal(run);
+            if(run->receiver && run->receiver->state_.get()==this && create_widget_owned(run))create_widget_end(run);
+        } catch(...) {if(run->receiver && run->receiver->state_.get()==this && create_widget_owned(run))create_widget_refuse(run,widget_caught(),false,"structure-cue-catch");}
+    }
     void structure_cue(const std::shared_ptr<NativeCreateWidget>& run,const NativeCreateWidget::Input& step) {
         // Stack-only original scope; no new retained callback/diagnostic state.
         const auto original_receiver=run->receiver;
@@ -13549,14 +13561,7 @@ struct AssistantViewModel::State {
         auto prepare=[] {return true;};auto finish=[] {};
         const auto cue_step=run->step;
         auto completed=[this,run,target,cue_step](bool delivered,const QString& message, ControlCause cause) {
-            if(!run->receiver || run->receiver->state_.get()!=this || !create_widget_owned(run))return;
-            if(selection_action(run) && run->selection_entered)return;
-            if(run->receiver && run->receiver->state_.get()==this && run->step==cue_step)control_failure(run, delivered ? ControlCause::None : cause);
-            try {
-                if(!delivered || !target || !structure_control_current(run,target)) {if(delivered)control_failure(run,ControlCause::Commit);create_widget_refuse(run,message.isEmpty()?widget_outcome_error:message,false,"structure-cue",int(delivered),int(bool(target)));return;}
-                if(run->individual_tool=="edit_experiment")experiment_normal(run);else structure_normal(run);
-                if(run->receiver && run->receiver->state_.get()==this && create_widget_owned(run))create_widget_end(run);
-            } catch(...) {if(run->receiver && run->receiver->state_.get()==this && create_widget_owned(run))create_widget_refuse(run,widget_caught(),false,"structure-cue-catch");}
+            structure_cue_finished(run,target,cue_step,delivered,message,cause);
         };
 
         cue.current=std::move(current);cue.prepareCommit=std::move(prepare);
