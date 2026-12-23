@@ -642,6 +642,27 @@ std::string model_text(Structure& structure, const Atoms& held) {
     return m50;
 }
 
+void add_notes(const Values& values, program_export::Notes& notes) {
+    notes.converted.push_back("The scale is written as 1 and free: how Jana's scale relates to EasyDiffraction's is not "
+                              "known. Refine the scale first, alone.");
+    notes.converted.push_back("The zero is Jana's shift in 0.01°. The Gaussian widths are variances in (0.01°)², "
+                              "U, V and W times 10⁴/(8 ln 2); the Lorentzian 1/cos θ width is LX and the tan θ width LY, "
+                              "in 0.01°. The phase's size and strain widths are added to the instrument's.");
+    notes.converted.push_back("An atom's ai is its occupancy times its site's multiplicity over the general position's. "
+                              "Displacements are written as U.");
+    notes.converted.push_back("Values are rounded to Jana's 9 columns: 7 digits and 6 decimals, or more where a "
+                              "coefficient needs them.");
+    if (values.symmetry_ties()) {
+        notes.converted.push_back("Of values symmetry ties together only the independent one is marked free.");
+        notes.unchecked.push_back("That Jana2020 moves the values symmetry ties together with the free one.");
+    }
+    notes.differences.push_back("Jana uses its own neutron scattering lengths.");
+    notes.unchecked.push_back("The profile and scale are unchecked: no calculation with Jana2020 has been compared with "
+                              "EasyDiffraction's.");
+    notes.unchecked.push_back("The lpfactor 3 in project.m90, written as Jana writes it for neutrons, and the symmetry "
+                              "code Jana puts after the space group's number, which is left out.");
+}
+
 Job build(Project& project, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with one measured powder pattern and one structure");
@@ -688,24 +709,7 @@ Job build(Project& project, program_export::Notes& notes) {
               points;
     values.require_placed(project);
 
-    notes.converted.push_back("The scale is written as 1 and free: how Jana's scale relates to EasyDiffraction's is not "
-                              "known. Refine the scale first, alone.");
-    notes.converted.push_back("The zero is Jana's shift in 0.01°. The Gaussian widths are variances in (0.01°)², "
-                              "U, V and W times 10⁴/(8 ln 2); the Lorentzian 1/cos θ width is LX and the tan θ width LY, "
-                              "in 0.01°. The phase's size and strain widths are added to the instrument's.");
-    notes.converted.push_back("An atom's ai is its occupancy times its site's multiplicity over the general position's. "
-                              "Displacements are written as U.");
-    notes.converted.push_back("Values are rounded to Jana's 9 columns: 7 digits and 6 decimals, or more where a "
-                              "coefficient needs them.");
-    if (values.symmetry_ties()) {
-        notes.converted.push_back("Of values symmetry ties together only the independent one is marked free.");
-        notes.unchecked.push_back("That Jana2020 moves the values symmetry ties together with the free one.");
-    }
-    notes.differences.push_back("Jana uses its own neutron scattering lengths.");
-    notes.unchecked.push_back("The profile and scale are unchecked: no calculation with Jana2020 has been compared with "
-                              "EasyDiffraction's.");
-    notes.unchecked.push_back("The lpfactor 3 in project.m90, written as Jana writes it for neutrons, and the symmetry "
-                              "code Jana puts after the space group's number, which is left out.");
+    add_notes(values, notes);
     return job;
 }
 
