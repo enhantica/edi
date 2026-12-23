@@ -199,6 +199,19 @@ void read_files(const json::Value& item, Entry& entry) {
     }
 }
 
+// The six cell values of `entry`, when the index gives them.
+void read_cell(const json::Value& item, Entry& entry) {
+    const json::Value& cell = item.get("cell");
+    if (!cell.is_null()) {
+        for (const json::Value& number : cell.array("cell")) {
+            const double value = number.number("cell");
+            if (!std::isfinite(value)) throw std::invalid_argument("entry " + entry.id + " has a cell value that is not a number");
+            entry.cell.push_back(value);
+        }
+        if (entry.cell.size() != 6) throw std::invalid_argument("entry " + entry.id + " has a cell without six values");
+    }
+}
+
 }  // namespace
 
 Index parse_index(const std::string& text) {
@@ -256,15 +269,7 @@ Index parse_index(const std::string& text) {
         const json::Value& structures = item.get("structures");
         if (!structures.is_null())
             for (const json::Value& id : structures.array("structures")) entry.structures.push_back(id.string("structures"));
-        const json::Value& cell = item.get("cell");
-        if (!cell.is_null()) {
-            for (const json::Value& number : cell.array("cell")) {
-                const double value = number.number("cell");
-                if (!std::isfinite(value)) throw std::invalid_argument("entry " + entry.id + " has a cell value that is not a number");
-                entry.cell.push_back(value);
-            }
-            if (entry.cell.size() != 6) throw std::invalid_argument("entry " + entry.id + " has a cell without six values");
-        }
+        read_cell(item, entry);
         read_files(item, entry);
         index.entries.push_back(std::move(entry));
     }
