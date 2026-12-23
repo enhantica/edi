@@ -2269,16 +2269,7 @@ ResolvedExperimentKind resolve_experiment_kind(const Block& block, const std::st
             row->mode, beam != nullptr};
 }
 
-// Enforce the .edi implementation selectors before decoding an experiment body — the per-family
-// tag registry, generalising the hard-coded JvD/Lorentz check: required / forbidden tag sets are
-// per experiment family, a family crossing is a hard error naming both tags, and one background
-// implementation (line-segment) is shared by both families. An unknown or reserved
-// `_peak_profile.function` was already refused by resolve_experiment_kind; a selector/body mismatch here fails
-// closed rather than returning a plausible model — the packet's fail-closed format-detection
-// contract and diffraction-lib's edi/serialize.py `_validate_selector_body_consistency` shape,
-// restricted to the implementations edi-core reads.
-void validate_experiment_selectors(const Block& block, const std::string& peak_type,
-                                   BeamModeEnum mode, const std::string& where) {
+void refuse_one_row_items_in_loops(const Block& block, const std::string& where) {
     // An item of a one-row category (a peak coefficient, an instrument value) is one value. Written as a loop column it
     // would be dropped on read, and a declaration would vanish before the rules below see it.
     for (const Loop& loop : block.loops) {
@@ -2290,138 +2281,246 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
             }
         }
     }
-    // Family crossings, both directions: a tag of the OTHER family on this block is a hard error
-    // naming both the tag and the selector it contradicts (verified to mirror crysta's b9aee906
-    // loader, whose forbidden set is the full other family — size_g/strain_g included).
-    const auto forbid_family = [&](const char* tag, const char* other_family) {
-        if (block_has_tag(block, tag)) {
-            fail_domain(where, "tag-of-other-family",
-                        std::string("tag ") + tag + " belongs to the " + other_family +
-                            " family and cannot appear with _peak_profile.function '" + peak_type + "'");
+}
+
+// Family crossings, both directions: a tag of the OTHER family on this block is a hard error
+// naming both the tag and the selector it contradicts (verified to mirror crysta's b9aee906
+// loader, whose forbidden set is the full other family — size_g/strain_g included).
+void refuse_other_family_tag(const Block& block, const char* tag, const char* other_family,
+                             const std::string& peak_type, const std::string& where) {
+    if (block_has_tag(block, tag)) {
+        fail_domain(where, "tag-of-other-family",
+                    std::string("tag ") + tag + " belongs to the " + other_family +
+                        " family and cannot appear with _peak_profile.function '" + peak_type + "'");
+    }
+}
+
+void check_cwl_tags(const Block& block, const std::string& peak_type, const std::string& where) {
+    for (const char* tag : kTofFamilyTags) {
+        refuse_other_family_tag(block, tag, "time-of-flight", peak_type, where);
+    }
+    // Every CW profile requires U, V, W and the two `_instrument` CW scalars, the TCH pair X
+    // and Y too — the same requires-idiom as the JvD Lorentzian block below. A `_peak`
+    // parameter of another CW profile is refused by name with the type: each profile carries
+    // only its own parameters.
+    const CwlProfileSlots slots = cwl_profile_slots(peak_type);
+    for (const char* tag : kCwlPeakTags) {
+        if (!block_has_tag(block, tag)) {
+            fail_schema(where, "missing-family-tag",
+                        "_peak_profile.function '" + peak_type + "' requires " + tag);
         }
-    };
-    if (mode == BeamModeEnum::CONSTANT_WAVELENGTH) {
-        for (const char* tag : kTofFamilyTags) {
-            forbid_family(tag, "time-of-flight");
+    }
+    for (const char* tag : kCwlLorentzTags) {
+        if (slots.lorentz_xy && !block_has_tag(block, tag)) {
+            fail_schema(where, "missing-family-tag",
+                        "_peak_profile.function '" + peak_type + "' requires " + tag);
         }
-        // Every CW profile requires U, V, W and the two `_instrument` CW scalars, the TCH pair X
-        // and Y too — the same requires-idiom as the JvD Lorentzian block below. A `_peak`
-        // parameter of another CW profile is refused by name with the type: each profile carries
-        // only its own parameters.
-        const CwlProfileSlots slots = cwl_profile_slots(peak_type);
-        for (const char* tag : kCwlPeakTags) {
-            if (!block_has_tag(block, tag)) {
-                fail_schema(where, "missing-family-tag",
-                            "_peak_profile.function '" + peak_type + "' requires " + tag);
-            }
-        }
-        for (const char* tag : kCwlLorentzTags) {
-            if (slots.lorentz_xy && !block_has_tag(block, tag)) {
-                fail_schema(where, "missing-family-tag",
-                            "_peak_profile.function '" + peak_type + "' requires " + tag);
-            }
-        }
-        const auto forbid_profile = [&](const char* tag, bool carried) {
-            if (!carried && block_has_tag(block, tag)) {
-                fail_domain(where, "tag-of-other-profile",
-                            std::string("tag ") + tag + " is not a parameter of _peak_profile.function '" +
-                                peak_type + "': each profile carries only its own parameters");
-            }
-        };
-        for (const char* tag : kCwlLorentzTags) {
-            forbid_profile(tag, slots.lorentz_xy);
-        }
-        forbid_profile("_instrument_profile.broad_lorentz_z", slots.lorentz_xy);
-        for (const char* tag : {"_peak_profile.mixing_eta_0", "_peak_profile.mixing_eta_1"}) {
-            forbid_profile(tag, slots.mixing_eta);
-        }
-        for (const char* tag : {"_instrument_profile.asym_fcj_sl", "_instrument_profile.asym_fcj_dl"}) {
-            forbid_profile(tag, slots.fcj);
-        }
-        for (const char* tag : {"_instrument_profile.asym_bb_a0", "_instrument_profile.asym_bb_b0", "_instrument_profile.asym_bb_a1",
-                                "_instrument_profile.asym_bb_b1", "_instrument_profile.asym_bb_limit"}) {
-            forbid_profile(tag, slots.beba);
-        }
-        for (const char* tag : kCwlInstrumentTags) {
-            if (!block_has_tag(block, tag)) {
-                fail_schema(where, "missing-family-tag",
-                            "_peak_profile.function '" + peak_type + "' requires " + tag);
-            }
-        }
-    } else {
-        for (const char* tag : kCwlFamilyTags) {
-            forbid_family(tag, "constant-wavelength");
-        }
-        // Selector/body consistency for the Lorentzian block: the JvD and Ikeda-Carpenter selectors
-        // require every coefficient. A plain-jorgensen block may CARRY the Lorentz tags — the canonical
-        // writer emits the TOF instrument block for either profile — and the engine simply
-        // does not evaluate the channel on a jorgensen profile (a bracketed Lorentz coefficient
-        // on a jorgensen fit is still refused by crysta's own free-set builder, which is the
-        // guard that matters).
-        for (const char* tag : kLorentzTags) {
-            if ((peak_type == kPeakJvd || peak_type == kPeakTofIkedaCarpenter) &&
-                !block_has_tag(block, tag)) {
-                fail_schema(where, "missing-family-tag",
-                            "_peak_profile.function '" + peak_type + "' requires " + tag);
-            }
-        }
-        // Ikeda-Carpenter carries kappa where the back-to-back types carry beta_1: each is refused by name on the other's types, as crysta's loader does.
-        const bool ikeda_carpenter = peak_type == kPeakTofIkedaCarpenter;
-        const char* const foreign = ikeda_carpenter ? "_instrument_profile.decay_beta_1" : "_instrument_profile.storage_kappa";
-        if (block_has_tag(block, foreign)) {
+    }
+    const auto forbid_profile = [&](const char* tag, bool carried) {
+        if (!carried && block_has_tag(block, tag)) {
             fail_domain(where, "tag-of-other-profile",
-                        std::string("tag ") + foreign + " is not a parameter of _peak_profile.function '" +
+                        std::string("tag ") + tag + " is not a parameter of _peak_profile.function '" +
                             peak_type + "': each profile carries only its own parameters");
         }
-        if (ikeda_carpenter && !block_has_tag(block, "_instrument_profile.storage_kappa")) {
+    };
+    for (const char* tag : kCwlLorentzTags) {
+        forbid_profile(tag, slots.lorentz_xy);
+    }
+    forbid_profile("_instrument_profile.broad_lorentz_z", slots.lorentz_xy);
+    for (const char* tag : {"_peak_profile.mixing_eta_0", "_peak_profile.mixing_eta_1"}) {
+        forbid_profile(tag, slots.mixing_eta);
+    }
+    for (const char* tag : {"_instrument_profile.asym_fcj_sl", "_instrument_profile.asym_fcj_dl"}) {
+        forbid_profile(tag, slots.fcj);
+    }
+    for (const char* tag : {"_instrument_profile.asym_bb_a0", "_instrument_profile.asym_bb_b0", "_instrument_profile.asym_bb_a1",
+                            "_instrument_profile.asym_bb_b1", "_instrument_profile.asym_bb_limit"}) {
+        forbid_profile(tag, slots.beba);
+    }
+    for (const char* tag : kCwlInstrumentTags) {
+        if (!block_has_tag(block, tag)) {
             fail_schema(where, "missing-family-tag",
-                        "_peak_profile.function '" + peak_type + "' requires _instrument_profile.storage_kappa");
+                        "_peak_profile.function '" + peak_type + "' requires " + tag);
         }
+    }
+}
+
+void check_tof_tags(const Block& block, const std::string& peak_type, const std::string& where) {
+    for (const char* tag : kCwlFamilyTags) {
+        refuse_other_family_tag(block, tag, "constant-wavelength", peak_type, where);
+    }
+    // Selector/body consistency for the Lorentzian block: the JvD and Ikeda-Carpenter selectors
+    // require every coefficient. A plain-jorgensen block may CARRY the Lorentz tags — the canonical
+    // writer emits the TOF instrument block for either profile — and the engine simply
+    // does not evaluate the channel on a jorgensen profile (a bracketed Lorentz coefficient
+    // on a jorgensen fit is still refused by crysta's own free-set builder, which is the
+    // guard that matters).
+    for (const char* tag : kLorentzTags) {
+        if ((peak_type == kPeakJvd || peak_type == kPeakTofIkedaCarpenter) &&
+            !block_has_tag(block, tag)) {
+            fail_schema(where, "missing-family-tag",
+                        "_peak_profile.function '" + peak_type + "' requires " + tag);
+        }
+    }
+    // Ikeda-Carpenter carries kappa where the back-to-back types carry beta_1: each is refused by name on the other's types, as crysta's loader does.
+    const bool ikeda_carpenter = peak_type == kPeakTofIkedaCarpenter;
+    const char* const foreign = ikeda_carpenter ? "_instrument_profile.decay_beta_1" : "_instrument_profile.storage_kappa";
+    if (block_has_tag(block, foreign)) {
+        fail_domain(where, "tag-of-other-profile",
+                    std::string("tag ") + foreign + " is not a parameter of _peak_profile.function '" +
+                        peak_type + "': each profile carries only its own parameters");
+    }
+    if (ikeda_carpenter && !block_has_tag(block, "_instrument_profile.storage_kappa")) {
+        fail_schema(where, "missing-family-tag",
+                    "_peak_profile.function '" + peak_type + "' requires _instrument_profile.storage_kappa");
+    }
+}
+
+// Every occurrence, not the first a lookup returns. Each scalar of the background
+// declaration appears at most once and never as a loop column; a row loop names a column at
+// most once; there is at most one point loop and one term loop.
+void check_background_declared_once(const Block& block, const std::string& where) {
+    const char* const scalars[] = {"_background.type", "_background.origin", "_background.x_min",
+                                   "_background.x_max"};
+    for (const char* scalar : scalars) {
+        const auto count = std::count_if(block.items.begin(), block.items.end(),
+                                         [scalar](const auto& item) { return item.first == scalar; });
+        if (count > 1) {
+            fail_schema(where, "background-declared-twice",
+                        std::string(scalar) + " is declared " + std::to_string(count) + " times");
+        }
+    }
+    int point_loops = 0;
+    int term_loops = 0;
+    for (const Loop& loop : block.loops) {
+        for (const char* scalar : scalars) {
+            if (loop.column(scalar) >= 0) {
+                fail_schema(where, "background-scalar-in-loop",
+                            std::string(scalar) + " is a scalar item, not a loop column");
+            }
+        }
+        for (const char* column : {"_background.id", "_background.position", "_background.intensity",
+                                   "_background.order", "_background.coef"}) {
+            if (std::count(loop.tags.begin(), loop.tags.end(), column) > 1) {
+                fail_schema(where, "background-column-twice",
+                            std::string("a background loop names ") + column + " twice");
+            }
+        }
+        point_loops += loop.column("_background.position") >= 0 ||
+                               loop.column("_background.intensity") >= 0
+                           ? 1
+                           : 0;
+        term_loops +=
+            loop.column("_background.order") >= 0 || loop.column("_background.coef") >= 0 ? 1 : 0;
+    }
+    if (point_loops > 1 || term_loops > 1) {
+        fail_schema(where, "background-loop-twice",
+                    std::string("the background ") + (point_loops > 1 ? "points" : "terms") +
+                        " are declared in more than one loop");
+    }
+}
+
+// `has_other_fields`: the block holds an item of the polynomial or Chebyshev background.
+void check_line_segment_background(const Block& block, bool has_other_fields,
+                                   const std::string& where) {
+    if (has_other_fields) {
+        fail_domain(where, "background-fields-of-other-type",
+                    "line-segment background cannot contain polynomial or Chebyshev fields");
+    }
+    // A supported line-segment body is exactly one loop declaring BOTH required columns. The
+    // decoder reads the background from `loop_with("_background.position")` and pairs each row
+    // with `_background.intensity` in that same loop, so a one-sided, scalar, or split-loop
+    // body would otherwise be silently decoded as an empty background — a partial plausible
+    // model. Reject those here so a malformed line-segment body fails closed.
+    if (block.find("_background.position") != nullptr ||
+        block.find("_background.intensity") != nullptr) {
+        fail_schema(where, "background-not-a-loop",
+                    "line-segment background must be a loop, not scalar "
+                    "_background.position/_background.intensity items");
+    }
+    const Loop* position_loop = block.loop_with("_background.position");
+    const Loop* intensity_loop = block.loop_with("_background.intensity");
+    // No point loop at all is an empty background, as crysta writes and reads one.
+    if (position_loop == nullptr && intensity_loop == nullptr) {
+        return;
+    }
+    if (position_loop == nullptr || intensity_loop == nullptr) {
+        fail_schema(where, "background-loop-incomplete",
+                    "line-segment background requires a loop declaring both "
+                    "_background.position and _background.intensity");
+    }
+    if (position_loop != intensity_loop) {
+        fail_schema(where, "background-columns-split",
+                    "line-segment background _background.position and "
+                    "_background.intensity must share one loop");
+    }
+}
+
+void check_background_terms(const Block& block, const std::string& background_type,
+                            bool has_line_segment_fields, bool has_origin, bool has_domain,
+                            const std::string& where) {
+    // A term loop declaring both columns, and only this type's constants — the polynomial its
+    // origin, the Chebyshev series its domain.
+    const bool polynomial = background_type == "polynomial";
+    if (has_line_segment_fields) {
+        fail_domain(where, "background-fields-of-other-type",
+                    background_type + " background cannot contain line-segment fields");
+    }
+    if (block.find("_background.order") != nullptr || block.find("_background.coef") != nullptr) {
+        fail_schema(where, "background-not-a-loop",
+                    background_type + " background must be a loop, not scalar "
+                                      "_background.order/_background.coef items");
+    }
+    const Loop* order_loop = block.loop_with("_background.order");
+    const Loop* coef_loop = block.loop_with("_background.coef");
+    if (order_loop == nullptr || coef_loop == nullptr) {
+        fail_schema(where, "background-loop-incomplete",
+                    background_type + " background requires a loop declaring both "
+                                      "_background.order and _background.coef");
+    }
+    if (order_loop != coef_loop) {
+        fail_schema(where, "background-columns-split",
+                    background_type + " background _background.order and _background.coef "
+                                      "must share one loop");
+    }
+    if (polynomial ? has_domain : has_origin) {
+        fail_domain(where, "background-fields-of-other-type",
+                    polynomial ? "polynomial background cannot declare the Chebyshev domain "
+                                 "_background.x_min/_background.x_max"
+                               : "chebyshev background cannot declare the polynomial "
+                                 "_background.origin");
+    }
+    // An automatic estimate derives an absent origin or domain end from the data on its first
+    // calculation (ADR-0040), so only a manual background must declare them.
+    const std::string* estimate_mode = block.find("_background_estimate.mode");
+    const bool derived = estimate_mode != nullptr && *estimate_mode == "auto";
+    const char* const required[] = {"_background.origin", "_background.x_min", "_background.x_max"};
+    for (const char* tag : polynomial ? std::span(required, 1) : std::span(required + 1, 2)) {
+        if (!derived && block.find(tag) == nullptr) {
+            fail_schema(where, "missing-background-constant",
+                        background_type + " background requires " + tag);
+        }
+    }
+}
+
+// Enforce the .edi implementation selectors before decoding an experiment body — the per-family
+// tag registry, generalising the hard-coded JvD/Lorentz check: required / forbidden tag sets are
+// per experiment family, a family crossing is a hard error naming both tags, and one background
+// implementation (line-segment) is shared by both families. An unknown or reserved
+// `_peak_profile.function` was already refused by resolve_experiment_kind; a selector/body mismatch here fails
+// closed rather than returning a plausible model — the packet's fail-closed format-detection
+// contract and diffraction-lib's edi/serialize.py `_validate_selector_body_consistency` shape,
+// restricted to the implementations edi-core reads.
+void validate_experiment_selectors(const Block& block, const std::string& peak_type,
+                                   BeamModeEnum mode, const std::string& where) {
+    refuse_one_row_items_in_loops(block, where);
+    if (mode == BeamModeEnum::CONSTANT_WAVELENGTH) {
+        check_cwl_tags(block, peak_type, where);
+    } else {
+        check_tof_tags(block, peak_type, where);
     }
 
-    // Every occurrence, not the first a lookup returns. Each scalar of the background
-    // declaration appears at most once and never as a loop column; a row loop names a column at
-    // most once; there is at most one point loop and one term loop.
-    {
-        const char* const scalars[] = {"_background.type", "_background.origin", "_background.x_min",
-                                       "_background.x_max"};
-        for (const char* scalar : scalars) {
-            const auto count = std::count_if(block.items.begin(), block.items.end(),
-                                             [scalar](const auto& item) { return item.first == scalar; });
-            if (count > 1) {
-                fail_schema(where, "background-declared-twice",
-                            std::string(scalar) + " is declared " + std::to_string(count) + " times");
-            }
-        }
-        int point_loops = 0;
-        int term_loops = 0;
-        for (const Loop& loop : block.loops) {
-            for (const char* scalar : scalars) {
-                if (loop.column(scalar) >= 0) {
-                    fail_schema(where, "background-scalar-in-loop",
-                                std::string(scalar) + " is a scalar item, not a loop column");
-                }
-            }
-            for (const char* column : {"_background.id", "_background.position", "_background.intensity",
-                                       "_background.order", "_background.coef"}) {
-                if (std::count(loop.tags.begin(), loop.tags.end(), column) > 1) {
-                    fail_schema(where, "background-column-twice",
-                                std::string("a background loop names ") + column + " twice");
-                }
-            }
-            point_loops += loop.column("_background.position") >= 0 ||
-                                   loop.column("_background.intensity") >= 0
-                               ? 1
-                               : 0;
-            term_loops +=
-                loop.column("_background.order") >= 0 || loop.column("_background.coef") >= 0 ? 1 : 0;
-        }
-        if (point_loops > 1 || term_loops > 1) {
-            fail_schema(where, "background-loop-twice",
-                        std::string("the background ") + (point_loops > 1 ? "points" : "terms") +
-                            " are declared in more than one loop");
-        }
-    }
+    check_background_declared_once(block, where);
     const std::string* background_type = block.find("_background.type");
     const bool has_line_segment_fields =
         block_has_tag(block, "_background.position") || block_has_tag(block, "_background.intensity");
@@ -2438,80 +2537,10 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
         return;
     }
     if (*background_type == "line-segment") {
-        if (has_chebyshev_fields || has_origin || has_domain) {
-            fail_domain(where, "background-fields-of-other-type",
-                        "line-segment background cannot contain polynomial or Chebyshev fields");
-        }
-        // A supported line-segment body is exactly one loop declaring BOTH required columns. The
-        // decoder reads the background from `loop_with("_background.position")` and pairs each row
-        // with `_background.intensity` in that same loop, so a one-sided, scalar, or split-loop
-        // body would otherwise be silently decoded as an empty background — a partial plausible
-        // model. Reject those here so a malformed line-segment body fails closed.
-        if (block.find("_background.position") != nullptr ||
-            block.find("_background.intensity") != nullptr) {
-            fail_schema(where, "background-not-a-loop",
-                        "line-segment background must be a loop, not scalar "
-                        "_background.position/_background.intensity items");
-        }
-        const Loop* position_loop = block.loop_with("_background.position");
-        const Loop* intensity_loop = block.loop_with("_background.intensity");
-        // No point loop at all is an empty background, as crysta writes and reads one.
-        if (position_loop == nullptr && intensity_loop == nullptr) {
-            return;
-        }
-        if (position_loop == nullptr || intensity_loop == nullptr) {
-            fail_schema(where, "background-loop-incomplete",
-                        "line-segment background requires a loop declaring both "
-                        "_background.position and _background.intensity");
-        }
-        if (position_loop != intensity_loop) {
-            fail_schema(where, "background-columns-split",
-                        "line-segment background _background.position and "
-                        "_background.intensity must share one loop");
-        }
+        check_line_segment_background(block, has_chebyshev_fields || has_origin || has_domain, where);
     } else if (*background_type == "chebyshev" || *background_type == "polynomial") {
-        // A term loop declaring both columns, and only this type's constants — the polynomial its
-        // origin, the Chebyshev series its domain.
-        const bool polynomial = *background_type == "polynomial";
-        if (has_line_segment_fields) {
-            fail_domain(where, "background-fields-of-other-type",
-                        *background_type + " background cannot contain line-segment fields");
-        }
-        if (block.find("_background.order") != nullptr || block.find("_background.coef") != nullptr) {
-            fail_schema(where, "background-not-a-loop",
-                        *background_type + " background must be a loop, not scalar "
-                                           "_background.order/_background.coef items");
-        }
-        const Loop* order_loop = block.loop_with("_background.order");
-        const Loop* coef_loop = block.loop_with("_background.coef");
-        if (order_loop == nullptr || coef_loop == nullptr) {
-            fail_schema(where, "background-loop-incomplete",
-                        *background_type + " background requires a loop declaring both "
-                                           "_background.order and _background.coef");
-        }
-        if (order_loop != coef_loop) {
-            fail_schema(where, "background-columns-split",
-                        *background_type + " background _background.order and _background.coef "
-                                           "must share one loop");
-        }
-        if (polynomial ? has_domain : has_origin) {
-            fail_domain(where, "background-fields-of-other-type",
-                        polynomial ? "polynomial background cannot declare the Chebyshev domain "
-                                     "_background.x_min/_background.x_max"
-                                   : "chebyshev background cannot declare the polynomial "
-                                     "_background.origin");
-        }
-        // An automatic estimate derives an absent origin or domain end from the data on its first
-        // calculation (ADR-0040), so only a manual background must declare them.
-        const std::string* estimate_mode = block.find("_background_estimate.mode");
-        const bool derived = estimate_mode != nullptr && *estimate_mode == "auto";
-        const char* const required[] = {"_background.origin", "_background.x_min", "_background.x_max"};
-        for (const char* tag : polynomial ? std::span(required, 1) : std::span(required + 1, 2)) {
-            if (!derived && block.find(tag) == nullptr) {
-                fail_schema(where, "missing-background-constant",
-                            *background_type + " background requires " + tag);
-            }
-        }
+        check_background_terms(block, *background_type, has_line_segment_fields, has_origin, has_domain,
+                               where);
     } else {
         fail_schema(where, "unknown-background-type",
                     "unknown _background.type selector '" + *background_type + "'");
