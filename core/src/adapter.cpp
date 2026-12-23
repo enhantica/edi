@@ -6471,6 +6471,20 @@ ReflnDataBase reflection_rows(const crysta::ReflectionFile& file, std::optional<
     rows.wavelength = std::move(wavelength);
     return rows;
 }
+
+// The file's stem, with anything a datablock name cannot hold made an underscore; a stem the save would
+// still refuse (a reserved device name) leaves the name as it was.
+void name_after_file(BraggPdExperiment& experiment, const std::string& source_path) {
+    std::string stem = std::filesystem::path(source_path).stem().string();
+    for (char& character : stem) {
+        const bool keep = (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
+                          (character >= '0' && character <= '9') || character == '_' || character == '-';
+        character = keep ? character : '_';
+    }
+    if (persistable_name(stem)) {
+        experiment.name = stem;
+    }
+}
 }  // namespace
 
 PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name,
@@ -6502,15 +6516,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         }
         load.experiment.data_file = load.file_name;
         if (take_file_name) {
-            std::string stem = std::filesystem::path(source_path).stem().string();
-            for (char& character : stem) {
-                const bool keep = (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
-                                  (character >= '0' && character <= '9') || character == '_' || character == '-';
-                character = keep ? character : '_';
-            }
-            if (persistable_name(stem)) {
-                load.experiment.name = stem;
-            }
+            name_after_file(load.experiment, source_path);
         }
         if (split) {
             const std::string base = load.experiment.name.value();
@@ -6617,17 +6623,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     };
     take(load.experiment, rows);
     if (take_file_name) {
-        // The file's stem, with anything a datablock name cannot hold made an underscore; a stem the save would
-        // still refuse (a reserved device name) leaves the name as it was.
-        std::string stem = std::filesystem::path(source_path).stem().string();
-        for (char& character : stem) {
-            const bool keep = (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
-                              (character >= '0' && character <= '9') || character == '_' || character == '-';
-            character = keep ? character : '_';
-        }
-        if (persistable_name(stem)) {
-            load.experiment.name = stem;
-        }
+        name_after_file(load.experiment, source_path);
     }
     if (!rows.banks.empty()) {
         // Keep the dataset name alongside the bank blocks so the project can group them (ADR-0134).
