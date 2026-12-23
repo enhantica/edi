@@ -1019,24 +1019,22 @@ double ScanLayer::valueAt(int dataset, double x) const {
     // loaded (a click still selects it by its place).
     if (!drawsDataset(dataset)) return kNaN;
     if (!(x_max_ > x_min_) || width() <= 0.0 || x < x_min_ || x > x_max_) return kNaN;
-    const edi::ScanLine drawn = drawn_line(model_->patterns()[static_cast<std::size_t>(dataset)], included_only_, subtract_background_);
-    const auto columns = static_cast<std::size_t>(reductionKey().columns);
-    const double pixel = (x_max_ - x_min_) / static_cast<double>(columns);
-    // The Map's pixel column, by the values that colour it.
     if (mode_ == QLatin1String("map")) {
-        return static_cast<double>(edi::scan_pixel_values(drawn.x, drawn.intensity, x_min_, x_max_,
-                                                          columns)[std::min(columns - 1, static_cast<std::size_t>((x - x_min_) / pixel))]);
+        // The pixel column's value, by the function that colours it.
+        const edi::ScanLine drawn = drawn_line(model_->patterns()[static_cast<std::size_t>(dataset)], included_only_, subtract_background_);
+        const auto columns = static_cast<std::size_t>(reductionKey().columns);
+        const auto column = static_cast<std::size_t>((x - x_min_) / (x_max_ - x_min_) * static_cast<double>(columns));
+        return static_cast<double>(edi::scan_pixel_values(drawn.x, drawn.intensity, x_min_, x_max_, columns)[std::min(columns - 1, column)]);
     }
-    // The Stacked line as it is traced, straight on the y scale shown; its ends reach over half a pixel (reduce()).
-    const edi::YScale scale = scale_of(scale_);
-    edi::ScanTrace trace = edi::scan_polyline(drawn.x, drawn.intensity, x_min_, x_max_, columns);
-    edi::ScanLine line{std::move(trace.x), {}};
-    line.intensity.reserve(line.x.size());
-    for (std::size_t k = 0; k < line.x.size(); ++k) {
-        const std::size_t point = trace.point[k];
-        line.intensity.push_back(point < drawn.intensity.size() ? edi::to_display(drawn.intensity[point], scale) : kNaN);
-    }
-    return edi::from_display(edi::scan_line_value(line, x, pixel / 2.0), scale);
+    // The Stacked line's own segments as reduce() made them for the painter, on the y scale shown.
+    if (static_cast<std::size_t>(dataset) >= reductions_.size()) return kNaN;
+    const Reduction& reduction = reductions_[static_cast<std::size_t>(dataset)];
+    const double at = static_cast<double>(static_cast<float>((x - x_min_) / (x_max_ - x_min_) * width()));
+    const auto on = [&](const std::vector<float>& xs, const std::vector<float>& vs) {
+        return edi::scan_line_value({{xs.begin(), xs.end()}, {vs.begin(), vs.end()}}, at);
+    };
+    const double shown = on(reduction.x, reduction.v);
+    return edi::from_display(std::isfinite(shown) ? shown : on(reduction.excluded_x, reduction.excluded_v), scale_of(scale_));
 }
 
 double ScanLayer::curveAt(int dataset, double x) const {

@@ -67,9 +67,8 @@ struct ScanLine {
 /// point is on the line, each at its own place.
 ScanLine scan_line(std::span<const double> x, std::span<const double> intensity, std::span<const char> out,
                    std::span<const char> breaks, bool included_only);
-/// The line's intensity at `at`: between two joined points, or at a point within `reach` of it, the nearest. NaN in a gap
-/// and beyond the line's ends.
-double scan_line_value(const ScanLine& line, double at, double reach);
+/// The line's intensity at `at`: at a point or between two joined ones. NaN in a gap and beyond the line's ends.
+double scan_line_value(const ScanLine& line, double at);
 
 /// What the Stacked view draws of one pattern over [x_min, x_max] at `columns` pixel columns, always from the measured
 /// points (never from a reduction made for another range): while the range holds no more points than columns, the

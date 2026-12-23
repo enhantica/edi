@@ -269,49 +269,44 @@ std::string copy_gsas_point(const std::string& from, const std::string& director
 }
 
 bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& before) {
-    // The rule is ADR-0135's point 8. FullProf's positions are the bins' lower edges and the other files' are the edges or
-    // the centres (ADR-0096, ADR-0136), so the new grid is the old one or stands half a bin above it.
+    // ADR-0135, point 8: only two files that clearly describe the same bins tell the unit.
     constexpr double fullprof = 1000., rounding = .1;  // the second of a bin's width
     if (!experiment.data || !before.time_of_flight.get() || !experiment.data->time_of_flight.get()) return false;
-    struct Grid {
-        const std::vector<double>&x, &y;
-        std::vector<PointExclusion> rows;
-        std::size_t size;
-        double width(std::size_t i) const { return i + 1 < size ? x[i + 1] - x[i] : x[i] - x[i - 1]; }
-        bool measured(std::size_t i) const { return !rows[i].unmeasured && y[i] > 0.; }
-    };
-    const auto grid = [](const PdDataBase& data) {
-        const std::vector<double>&x = *data.time_of_flight.get(), &y = data.intensity_meas.get();
-        return Grid{x, y, point_exclusions(x, data.intensity_meas_su.get()), std::min(x.size(), y.size())};
-    };
-    const Grid held = grid(before), loaded = grid(*experiment.data);
-    if (held.size < 2 || loaded.size < 2) return false;
-    // The same bins in both files, measured or not, each once.
-    const auto pairs_at = [&](double offset) {
+    const std::vector<double>&old_x = *before.time_of_flight.get(), &new_x = *experiment.data->time_of_flight.get();
+    const std::vector<double>&old_y = before.intensity_meas.get(), &new_y = experiment.data->intensity_meas.get();
+    const std::size_t olds = std::min(old_x.size(), old_y.size()), news = std::min(new_x.size(), new_y.size());
+    if (olds < 2 || news < 2) return false;
+    const auto width = [&](std::size_t i) { return i + 1 < olds ? old_x[i + 1] - old_x[i] : old_x[i] - old_x[i - 1]; };
+    // The rows of the range both cover, one to one from its first, so their widths are equal too; none when one row of
+    // either is not where the other has it. The new positions are the old ones, or the centres of bins given by their
+    // lower edges.
+    const auto same_bins = [&](double offset) {
         std::vector<std::pair<std::size_t, std::size_t>> pairs;
-        for (std::size_t i = 0, j = 0; i < held.size && j < loaded.size;) {
-            const double width = held.width(i), room = rounding * std::min(width, loaded.width(j));
-            const double apart = loaded.x[j] - (held.x[i] + offset * width);
-            if (std::abs(apart) <= room && std::abs(loaded.width(j) - width) <= 2. * room) pairs.emplace_back(i++, j++);
-            else if (apart < 0.) ++j;
-            else ++i;
+        const auto apart = [&](std::size_t i, std::size_t j) { return new_x[j] - old_x[i] - offset * width(i); };
+        std::size_t i = 0, j = 0;
+        while (i < olds && apart(i, 0) > rounding * width(i)) ++i;
+        while (i == 0 && j < news && apart(0, j) < -rounding * width(0)) ++j;
+        for (; i < olds && j < news; ++i, ++j) {
+            if (!(std::abs(apart(i, j)) <= rounding * width(i))) return decltype(pairs){};
+            pairs.emplace_back(i, j);
         }
         return pairs;
     };
-    const auto edges = pairs_at(0.), centres = pairs_at(.5);
-    std::ptrdiff_t both = 0, thousands = 0;
-    for (const auto& [i, j] : centres.size() > edges.size() ? centres : edges) {
-        if (!held.measured(i) || !loaded.measured(j)) continue;
-        ++both;
-        if (std::abs(std::log10(held.y[i] / loaded.y[j] / fullprof)) <= .5) ++thousands;
+    const auto edges = same_bins(0.), centres = same_bins(.5);
+    if (edges.empty() == centres.empty()) return false;
+    const std::vector<PointExclusion> old_rows = point_exclusions(old_x, before.intensity_meas_su.get()),
+                                      new_rows = point_exclusions(new_x, experiment.data->intensity_meas_su.get());
+    std::ptrdiff_t measured = 0, thousands = 0, others = 0;
+    for (const auto& [i, j] : edges.empty() ? centres : edges) {
+        if (old_rows[i].unmeasured || new_rows[j].unmeasured) continue;
+        ++measured;
+        if (!(old_y[i] > 0.) || !(new_y[j] > 0.)) continue;
+        const double off = std::abs(std::log10(old_y[i] / new_y[j] / fullprof));
+        if (off <= .5) ++thousands;
+        if (off > 1.5) ++others;  // nearer to another power of 1000
     }
-    const auto live = [](const Grid& file) {
-        std::ptrdiff_t count = 0;
-        for (std::size_t i = 0; i < file.size; ++i) count += file.measured(i) ? 1 : 0;
-        return count;
-    };
-    // Enough pairs, and three in four agree: counts scatter and a peak can move.
-    if (both < 2 || 2 * both < std::min(live(held), live(loaded)) || 4 * thousands < 3 * both) return false;
+    // Counts near zero scatter to any ratio, so one bin in a hundred may point elsewhere.
+    if (thousands < 2 || 2 * thousands < measured || 100 * others > measured) return false;
     const auto divide = [](Parameter& parameter) {
         parameter.value = parameter.value.get() / fullprof;
         if (const auto su = parameter.uncertainty.get()) parameter.uncertainty = *su / fullprof;

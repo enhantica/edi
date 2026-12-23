@@ -168,24 +168,17 @@ ScanLine scan_line(std::span<const double> x, std::span<const double> intensity,
     return line;
 }
 
-double scan_line_value(const ScanLine& line, double at, double reach) {
-    constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
-    if (!std::isfinite(at)) return kNaN;
-    double nearest = kNaN, distance = reach;
+double scan_line_value(const ScanLine& line, double at) {
     for (std::size_t i = 0; i < line.x.size(); ++i) {
         const double xa = line.x[i], ya = line.intensity[i];
         if (!std::isfinite(xa) || !std::isfinite(ya)) continue;
-        if (i + 1 < line.x.size()) {
-            const double xb = line.x[i + 1], yb = line.intensity[i + 1];
-            if (std::isfinite(xb) && std::isfinite(yb) && at >= std::min(xa, xb) && at <= std::max(xa, xb))
-                return xb == xa ? ya : ya + (yb - ya) * (at - xa) / (xb - xa);
-        }
-        if (std::abs(xa - at) <= distance) {
-            distance = std::abs(xa - at);
-            nearest = ya;
-        }
+        if (xa == at) return ya;
+        if (i + 1 == line.x.size()) break;
+        const double xb = line.x[i + 1], yb = line.intensity[i + 1];
+        if (std::isfinite(xb) && std::isfinite(yb) && at > std::min(xa, xb) && at < std::max(xa, xb))
+            return ya + (yb - ya) * (at - xa) / (xb - xa);
     }
-    return nearest;
+    return std::numeric_limits<double>::quiet_NaN();
 }
 
 ScanTrace scan_trace(std::span<const double> x, std::span<const double> intensity, double x_min, double x_max,

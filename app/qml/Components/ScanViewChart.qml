@@ -420,8 +420,11 @@ Item {
 
             property point start
 
-            // The dataset under the pointer, named while it hovers (the owner, 2026-10-24); -1 for none.
-            property int hovered: -1
+            // The dataset under the pointer, named while it hovers (the owner, 2026-10-24); -1 for none. Looked up again
+            // when the drawing changes under a pointer that stays.
+            readonly property real atX: axisX.min + mouseX / width * (axisX.max - axisX.min)
+            readonly property real atY: axisY.max - mouseY / height * (axisY.max - axisY.min)
+            readonly property int hovered: containsMouse && layer.drawnRevision >= 0 ? layer.datasetNear(atX, atY) : -1
 
             objectName: "scanView." + chart.mode + ".pointer"
             anchors.fill: parent
@@ -431,7 +434,6 @@ Item {
             onWheel: wheel => ApplicationInfo.scanPointer(wheel, 0)
             hoverEnabled: true
             cursorShape: Qt.CrossCursor
-            onExited: hovered = -1
             onPressed: mouse => ApplicationInfo.scanPointer(mouse, 1)
             onPositionChanged: mouse => ApplicationInfo.scanPointer(mouse, 2)
             onReleased: mouse => ApplicationInfo.scanPointer(mouse, 3)
@@ -444,9 +446,8 @@ Item {
                 id: hoverTip
 
                 readonly property int dataset: pointer.hovered
-                readonly property real atX: axisX.min + pointer.mouseX / pointer.width * (axisX.max - axisX.min)
-                readonly property real value: dataset >= 0 && layer.drawnRevision >= 0 ? layer.valueAt(dataset, atX) : NaN
-                readonly property real curve: chart.mode === "stacked" && layer.drawnRevision >= 0 && !isNaN(value) ? layer.curveAt(dataset, atX) : NaN
+                readonly property real value: dataset >= 0 && layer.drawnRevision >= 0 ? layer.valueAt(dataset, pointer.atX) : NaN
+                readonly property real curve: chart.mode === "stacked" && layer.drawnRevision >= 0 && !isNaN(value) ? layer.curveAt(dataset, pointer.atX) : NaN
                 readonly property real anchorY: isNaN(curve) ? pointer.mouseY : Math.max(0, Math.min(pointer.height, (axisY.max - curve) / (axisY.max - axisY.min) * pointer.height))
 
                 objectName: "scanView." + chart.mode + ".hover"

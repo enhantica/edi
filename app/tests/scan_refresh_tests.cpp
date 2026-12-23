@@ -466,18 +466,18 @@ class ScanRefreshTests : public QObject {
         const std::vector<double> x{1, 2, 3, 5, 6}, y{10, 20, 900, 40, 60};
         const std::vector<char> out{0, 0, 1, 0, 0}, breaks{0, 0, 0, 1, 0};
         const edi::ScanLine included = edi::scan_line(x, y, out, breaks, true);
-        QCOMPARE(edi::scan_line_value(included, 1.5, 0.1), 15.0);
-        QCOMPARE(edi::scan_line_value(included, 2.0, 0.0), 20.0);
-        QCOMPARE(edi::scan_line_value(included, 2.05, 0.1), 20.0);
-        QVERIFY(std::isnan(edi::scan_line_value(included, 3.5, 0.1)));
-        QCOMPARE(edi::scan_line_value(included, 5.0, 0.0), 40.0);
-        QVERIFY(std::isnan(edi::scan_line_value(included, 6.5, 0.1)));
+        QCOMPARE(edi::scan_line_value(included, 1.5), 15.0);
+        QCOMPARE(edi::scan_line_value(included, 2.0), 20.0);
+        QVERIFY(std::isnan(edi::scan_line_value(included, 2.05)));
+        QVERIFY(std::isnan(edi::scan_line_value(included, 3.5)));
+        QCOMPARE(edi::scan_line_value(included, 5.0), 40.0);
+        QVERIFY(std::isnan(edi::scan_line_value(included, 6.5)));
         const edi::ScanLine whole = edi::scan_line(x, y, out, breaks, false);
-        QCOMPARE(edi::scan_line_value(whole, 4.0, 0.1), 470.0);
+        QCOMPARE(edi::scan_line_value(whole, 4.0), 470.0);
         // A point alone between two breaks.
         const edi::ScanLine lone = edi::scan_line(x, y, {}, std::vector<char>{0, 1, 1, 1, 0}, true);
-        QCOMPARE(edi::scan_line_value(lone, 2.05, 0.1), 20.0);
-        QVERIFY(std::isnan(edi::scan_line_value(lone, 2.5, 0.1)));
+        QCOMPARE(edi::scan_line_value(lone, 2.0), 20.0);
+        QVERIFY(std::isnan(edi::scan_line_value(lone, 2.5)));
     }
 
     // Counts beside an uncertainty of zero neither change the unit of the scale and background nor hide a change of it.
@@ -525,8 +525,14 @@ class ScanRefreshTests : public QObject {
         QVERIFY(follows(per_ms, all, per_us, all, scale, 1000.4));
         QVERIFY(follows({1000, 1.0e7, 1000}, {1, 1, 1}, {1, 1.0e4, 1}, {1, 1, 1}, scale, 1505));
         // Too few channels in both, or positions of another binning, tell nothing.
-        QVERIFY(!follows(per_ms, all, per_us, all, scale, 4000));
+        QVERIFY(!follows(per_ms, all, per_us, all, scale, 5000));
+        QVERIFY(!follows(per_ms, all, per_us, all, scale, 1000, 2000));
         QVERIFY(!follows(per_ms, all, per_us, all, scale, 1300, 40));
+        // Measured zeros are observations too, and bins that show another unit speak against the change.
+        const std::vector<double> six(6, 1.0);
+        QVERIFY(!follows({1000, 1000, 0, 0, 0, 0}, six, {1, 1, 10000, 10000, 10000, 10000}, six, scale));
+        QVERIFY(!follows({1000, 1000, 1000, 1000, 1, 1}, six, {1, 1, 1, 1, 1, 1}, six, scale));
+        QVERIFY(follows({1000, 1000, 1000, 1000, 0, 0}, six, {1, 1, 1, 1, 1, 1}, six, scale));
         // A peak in one of the patterns alone is no evidence, however the areas compare.
         QVERIFY(!follows({7997, 1, 1, 1}, {1, 1, 1, 1}, {1, 1, 1}, {1, 1, 1}, scale, 1500));
         // One measured channel is one piece of evidence, and its neighbours do not stand for a channel that is dead.
