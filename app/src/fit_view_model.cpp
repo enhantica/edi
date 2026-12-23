@@ -617,12 +617,12 @@ void FitViewModel::showRecord() {
     if (!fit.held()) {
         return;
     }
+    record_note_ = fit.of == edi::FitReading::Of::dataset
+                       ? tr(" (%1, not checked on the saved values)").arg(QString::fromStdString(fit.where))
+                       : QString();
     // A reopened project knows its last fit's χ², not the one before it. A scan's numbers are its datasets'.
     setProgress(fit.iterations ? QString::number(*fit.iterations) : QString(), chi(fit.reduced_chi_square),
-                status_text(shown_status(fit)) +
-                    (fit.of == edi::FitReading::Of::dataset ? tr(" (%1, not checked on the saved values)").arg(QString::fromStdString(fit.where))
-                                                            : QString()),
-                recorded_outcome(fit));
+                status_text(shown_status(fit)) + record_note_, recorded_outcome(fit));
     setElapsed(fit.fitting_time ? duration(*fit.fitting_time) : QString());
     results_->setRecord(project_);
 }
