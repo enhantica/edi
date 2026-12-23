@@ -12,6 +12,8 @@ crysta additionally refuses it together with the structure's
 `_scattering_length` map (ADR-0067 §6). The edi FullProf verification pages declare `sears1992` in the
 experiment's `.edi` text instead of a hand-copied `scattering_lengths_fm` map.
 
+**Amended 2026-12-23:** the category gains `_scattering_source.neutron_resonance` (rules 6 to 9 below).
+
 ## Context
 
 crysta owns the physics and the `.edi` format of the X-ray scattering sources: crysta
@@ -37,6 +39,32 @@ engines, measured differences), the defaults and the wavelength lookup. edi dele
    in the experiment's `.edi` text, which reaches the loader rule above. A Python member follows when
    diffraction-lib defines the category, and the crysta-py ⊆ edi-py rule (ADR-0011) then applies to both
    products together.
+
+6. **Resonant neutron lengths.** On a neutron experiment, powder or single crystal, edi reads and writes
+   `_scattering_source.neutron_resonance` under rules 1 to 4: `calculated` (the default when omitted, also in a project
+   saved before the item existed) or `none`. For Cd, Er, Eu, Gd, Lu, Pu, Rh, Sm, Yb and their resonant isotopes
+   `calculated` gives the complex length at each reflection's wavelength, from the functions of R. B. Von Dreele,
+   J. Appl. Cryst. 57 (2024) 1154; `none` gives the real length of the selected table. crysta owns the functions, their
+   coverage and what happens outside their fitted range of 0.4 to 2.8 Å (they are evaluated there too).
+7. **Where it shows.** The selector stands beside the neutron table on the Experiment page's Extra tab, in reports and in
+   the text of the experiment, and in Python as `experiment.neutron_resonance`. A structure that states its own
+   lengths keeps them as given, whatever the selector says; declaring `calculated` beside them is refused by crysta.
+8. **Opening a project.** When an experiment does not declare the item and a structure it calculates from atoms holds a
+   resonant one, the loader reports it once for the project: "Gd: the scattering length now depends on the wavelength.
+   Fit again to update the results." It goes where the loader's other notes go: Messages, or stderr on the command
+   line. A Le Bail or Pawley structure, a structure with its own lengths and a project without such an atom say nothing.
+9. **Other programs.** An import declares the item only when the project holds a resonant atom. GSAS and
+   GSAS-II use the same functions, so their projects declare `calculated`; FullProf, cryspy, TOPAS, MAUD and Jana hold one
+   constant length, so theirs declare `none` and calculate as the program did. An export writes what the program can hold and says in
+   `export_notes.txt` where the pattern will differ:
+
+   | program | what the export holds under `calculated` |
+   | --- | --- |
+   | FullProf, constant wavelength | the real part at the wavelength, as a user length; the imaginary part is left out |
+   | FullProf, time of flight | the table's constant length |
+   | cryspy, Jana2020, TOPAS | the program's own constant length |
+   | GSAS-II | its own function: the same for Sm, Eu, Gd, Er and Yb, another constant part for Rh, Cd and Pu, a constant for Lu |
+   | MAUD | nothing to say: the export takes X-ray patterns only |
 
 ## Consequences
 
