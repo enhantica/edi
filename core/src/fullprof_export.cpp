@@ -381,7 +381,7 @@ void set_polarization(BraggPdExperiment& experiment, const std::string& prefix, 
 }
 
 void check_absorption_and_wavelength(BraggPdExperiment& experiment, const std::string& prefix, bool tof,
-                                      bool xray) {
+                                     bool xray) {
     const auto& instrument = experiment.instrument;
     const auto absorption = experiment.absorption.type.value_or("none");
     if (absorption != "none" && absorption != (tof ? "cylinder" : "cylinder-hewat")) {
