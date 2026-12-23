@@ -16099,6 +16099,46 @@ std::optional<ScanPreamble> scan_start_facts(const Project& project, const cryst
     }
     return std::nullopt;
 }
+
+// Takes the start values a scan used out of the project when the run ends, however it ends.
+struct ReturnStarts {
+    ReturnStarts(Project& model_in, const crysta::Project& engine_in)
+        : model(model_in), engine(engine_in), before(engine_in.sequential_fit.starts.to_vector()) {}
+    ReturnStarts(const ReturnStarts&) = delete;
+    ReturnStarts& operator=(const ReturnStarts&) = delete;
+    ReturnStarts(ReturnStarts&&) = delete;
+    ReturnStarts& operator=(ReturnStarts&&) = delete;
+    Project& model;                // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members): one call's guard
+    const crysta::Project& engine;  // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members): as above
+    std::vector<crysta::ParametricStart> before;
+    ~ReturnStarts() {
+        // Exactly the edits the run used: those it was given that its copy no longer holds, by each edit's own
+        // number, so an edit made since the run took its copy is kept, even with the same value. Found by search,
+        // with nothing allocated, so the consumption cannot fail here.
+        const auto still_left = [this](std::uint64_t serial) {
+            return std::any_of(engine.sequential_fit.starts.begin(), engine.sequential_fit.starts.end(),
+                               [serial](const crysta::ParametricStart& start) { return start.serial.get() == serial; });
+        };
+        const auto used = [this, &still_left](std::uint64_t serial) {
+            return std::any_of(before.begin(), before.end(), [serial](const crysta::ParametricStart& start) {
+                       return start.serial.get() == serial;
+                   }) &&
+                   !still_left(serial);
+        };
+        auto& starts = model.sequential_fit.starts;
+        // The commit, which cannot fail: each used edit is marked consumed, so no later fit takes it whatever
+        // happens to its removal. Then the removal, which may need memory.
+        for (std::size_t i = starts.size(); i-- > 0;) {
+            if (used(starts[i]->serial)) starts[i]->serial = kConsumedFitStart;
+        }
+        try {
+            for (std::size_t i = starts.size(); i-- > 0;) {
+                if (starts[i]->serial == kConsumedFitStart) starts.erase_at(i);
+            }
+        } catch (...) {  // NOLINT(bugprone-empty-catch): a destructor cannot throw; a marked edit stays out of every fit
+        }
+    }
+};
 }  // namespace
 
 FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
@@ -16316,44 +16356,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // The one Fit entry of a scan (app, Python and CLI alike): crysta's drivers use each point's pending starts and
         // remove them from their copy as the point's row is written. Whatever this run leaves pending comes back to
         // this project, however the run ends.
-        struct ReturnStarts {
-            ReturnStarts(Project& model_in, const crysta::Project& engine_in)
-                : model(model_in), engine(engine_in), before(engine_in.sequential_fit.starts.to_vector()) {}
-            ReturnStarts(const ReturnStarts&) = delete;
-            ReturnStarts& operator=(const ReturnStarts&) = delete;
-            ReturnStarts(ReturnStarts&&) = delete;
-            ReturnStarts& operator=(ReturnStarts&&) = delete;
-            Project& model;                // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members): one call's guard
-            const crysta::Project& engine;  // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members): as above
-            std::vector<crysta::ParametricStart> before;
-            ~ReturnStarts() {
-                // Exactly the edits the run used: those it was given that its copy no longer holds, by each edit's own
-                // number, so an edit made since the run took its copy is kept, even with the same value. Found by search,
-                // with nothing allocated, so the consumption cannot fail here.
-                const auto still_left = [this](std::uint64_t serial) {
-                    return std::any_of(engine.sequential_fit.starts.begin(), engine.sequential_fit.starts.end(),
-                                       [serial](const crysta::ParametricStart& start) { return start.serial.get() == serial; });
-                };
-                const auto used = [this, &still_left](std::uint64_t serial) {
-                    return std::any_of(before.begin(), before.end(), [serial](const crysta::ParametricStart& start) {
-                               return start.serial.get() == serial;
-                           }) &&
-                           !still_left(serial);
-                };
-                auto& starts = model.sequential_fit.starts;
-                // The commit, which cannot fail: each used edit is marked consumed, so no later fit takes it whatever
-                // happens to its removal. Then the removal, which may need memory.
-                for (std::size_t i = starts.size(); i-- > 0;) {
-                    if (used(starts[i]->serial)) starts[i]->serial = kConsumedFitStart;
-                }
-                try {
-                    for (std::size_t i = starts.size(); i-- > 0;) {
-                        if (starts[i]->serial == kConsumedFitStart) starts.erase_at(i);
-                    }
-                } catch (...) {  // NOLINT(bugprone-empty-catch): a destructor cannot throw; a marked edit stays out of every fit
-                }
-            }
-        } return_starts{*this, cproject};
+        const ReturnStarts return_starts(*this, cproject);
         const crysta::FitResultBase result = crysta::fit_project(
             cproject, engine_callback, should_cancel, crysta::FileCompleteCallback{}, engine_file_fitted,
             engine_file_result);
