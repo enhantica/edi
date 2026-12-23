@@ -6,6 +6,7 @@ import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "SaveOutcome.js" as SaveOutcome
 import "UiInteraction.js" as Ui
+import "SaveOutcome.js" as SaveOutcome
 
 TestCase {
     id: test
@@ -315,7 +316,8 @@ TestCase {
                   2000, "The policy workflow must use the real app calculation");
         choose(control, chosen);
         const destination = Probe.scratchProjectUrl();
-        SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination), "An actual calculated-peaks selection must save");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination),
+                               "An actual calculated-peaks selection must save");
         const stored = SettingsProof.text(destination, "experiments/bank.edi");
         const tokens = stored.match(/^_background_estimate\.use_model\s+(\S+)/gm) || [];
         compare(tokens.length, 1, "Every app save must write exactly one calculated-peaks policy");
@@ -518,7 +520,8 @@ TestCase {
         compare(Probe.rows(Session.project.currentExperiment.backgroundTerms).length, 2,
                 "The actual Estimate action must stop a known cubic exactly at its two-term cap");
         const destination = Probe.scratchProjectUrl();
-        SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination), "Estimated capped series must save through the actual app");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination),
+                               "Estimated capped series must save through the actual app");
         compare(savedSettings(destination).max_terms, 2, "The app action must preserve the saved term cap");
         const coefficients = savedTerms(destination);
         const estimated = estimatedTerms();
