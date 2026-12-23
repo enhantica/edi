@@ -16978,6 +16978,25 @@ struct AssistantViewModel::State {
             if (completed && !generic_final_status(type, item.value("status"))) throw std::runtime_error("Agent tool final item is not settled");
         }
     }
+    bool generic_item_is_new(const Object& item, const Object& old, const QString& id, const QString& type, bool completed, bool snapshot) {
+        if (generic_final_items.contains(id)) {
+            if (completed || snapshot) {
+                if (type == "reasoning") {
+                    // Only this already-final, unconsumed private body has
+                    // no app equality authority. ID/type/final remain exact.
+                    generic_measured_size(item);
+                    return false;
+                }
+                if (old == item) return false;
+            }
+            throw std::runtime_error("An agent item changed after finalization");
+        }
+        if (!completed && !snapshot && !old.isEmpty()) {
+            if (old == item) return false;
+            throw std::runtime_error("A repeated agent item declaration changed");
+        }
+        return true;
+    }
     bool generic_item(const Object& item, bool completed, bool snapshot, EventFailure& diagnostic) {
         const auto publication = file_projection();
         const char*& stage = diagnostic.stage;
@@ -16992,22 +17011,7 @@ struct AssistantViewModel::State {
 
             const auto old = generic_item_snapshot(id);
             if (!old.isEmpty() && old.value("type") != type) throw std::runtime_error("Agent item type changed");
-            if (generic_final_items.contains(id)) {
-                if (completed || snapshot) {
-                    if (type == "reasoning") {
-                        // Only this already-final, unconsumed private body has
-                        // no app equality authority. ID/type/final remain exact.
-                        generic_measured_size(item);
-                        return false;
-                    }
-                    if (old == item) return false;
-                }
-                throw std::runtime_error("An agent item changed after finalization");
-            }
-            if (!completed && !snapshot && !old.isEmpty()) {
-                if (old == item) return false;
-                throw std::runtime_error("A repeated agent item declaration changed");
-            }
+            if (!generic_item_is_new(item, old, id, type, completed, snapshot)) return false;
             generic_item_validate(item, old, id, type, completed, record);
             stage = "ITEM_SIZE";
             const auto oldBytes = old.isEmpty() ? 0 : generic_measured_size(old);
