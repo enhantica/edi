@@ -344,6 +344,12 @@ LinkLines link_lines(const std::vector<std::string>& lines, std::size_t block, s
     return {link, digest, remote};
 }
 
+// The SHA-256 of the file at `path`, or empty when no regular file is there.
+std::string regular_file_sha256(const std::string& path) {
+    std::error_code error;
+    return fs::is_regular_file(path, error) ? online::file_sha256(path) : std::string();
+}
+
 // The text files of `folder` whose links `rule` changes, each with its new text. Only items declared on a line of
 // their own are read, never a line inside a ';' text field such as a description (ADR-0069).
 // `held`: the SHA-256 the open project holds for each linked file, by the file's absolute place, used where the text
@@ -378,16 +384,12 @@ std::map<std::string, std::string> relinked_members(const fs::path& folder, cons
                 } else if (portable_relative(written)) {
                     place = crysta::relink_sequential_data_dir(from, written, to);
                 }
-                const auto content = [](const std::string& path) {
-                    std::error_code error;
-                    return fs::is_regular_file(path, error) ? online::file_sha256(path) : std::string();
-                };
                 if (file && rule == LinkRule::write) {
                     // The file's SHA-256 as it is now, a series' HDF5 file too, so an archive opened later uses it
                     // only while it is the same. A digest already recorded is never replaced: a file that no longer
                     // matches it is written as not found.
                     const std::string reached = linked_data_file(from, written);
-                    const std::string now = content(reached);
+                    const std::string now = regular_file_sha256(reached);
                     std::optional<std::string> kept = recorded;
                     if (!kept) {
                         const auto found = held.find(fs::path(reached).lexically_normal().string());
@@ -410,7 +412,7 @@ std::map<std::string, std::string> relinked_members(const fs::path& folder, cons
                     // where nothing is keeps its link, which then names what is missing.
                     const std::string reached = linked_data_file(to, place);
                     std::error_code error;
-                    if (fs::exists(reached, error) && (!file || !recorded || content(reached) != *recorded))
+                    if (fs::exists(reached, error) && (!file || !recorded || regular_file_sha256(reached) != *recorded))
                         place = unfollowed(written);
                 }
                 if (place != written) {
