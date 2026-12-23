@@ -267,16 +267,21 @@ def check_signed_scan(root):
         'The signed fit has no unqualified calculated CSV on disk'
     )
     check_previous_pass_pattern(root.parent / 'previous-pass', root)
-    check_previous_pass_pattern(root.parent / 'blocked-removal', root, blocked=True)
+    check_previous_pass_pattern(root.parent / 'blocked-removal', root, obstruction='nonempty')
+    check_previous_pass_pattern(root.parent / 'empty-directory', root, obstruction='empty')
+    check_previous_pass_pattern(root.parent / 'refused-fit-row', root, refused_fit=True)
 
 
-def check_previous_pass_pattern(root, signed_source, *, blocked=False):
+def check_previous_pass_pattern(root, signed_source, *, obstruction=None, refused_fit=False):
     specimen(root, 'mixed-outcome', route='sequential', alternate=1)
     scan = root / 'experiments/scan'
     first = scan / 'negative-01.xye'
     second_pattern = scan / 'negative-02.xye'
     first.write_bytes(second_pattern.read_bytes())
     project = edi.Project.load(root)
+    if refused_fit:
+        project.experiments['bank'].excluded_regions = [(75, 82)]
+        project.save()
     project.analysis.sequential_fit.save_patterns = True
     good_pass = project.fit()
     assert good_pass.patterns_saved == 2, 'The earlier pass wrote both physical points'
@@ -288,12 +293,12 @@ def check_previous_pass_pattern(root, signed_source, *, blocked=False):
     unrelated.parent.mkdir(exist_ok=True)
     original = earlier.read_bytes()
     unrelated.write_bytes(original)
-    if blocked:
+    if obstruction:
         earlier.unlink()
         earlier.mkdir()
-        (earlier / 'obstruction.txt').write_text('A nonempty directory blocks removal.\n')
-    relative = 'experiments/scan/negative-02.xye'
-    (root / relative).write_bytes((signed_source / relative).read_bytes())
+        if obstruction == 'nonempty':
+            (earlier / 'obstruction.txt').write_text('A nonempty directory blocks removal.\n')
+    replace_scan_observations(root, signed_source, refused_fit)
     with (root / 'analysis/results.csv').open() as stream:
         (second,) = [
             next(iter(row.values()))
@@ -304,27 +309,61 @@ def check_previous_pass_pattern(root, signed_source, *, blocked=False):
     replacement = edi.Project.load(root)
     replacement.analysis.sequential_fit.save_patterns = True
     result = replacement.fit()
-    assert second in result.patterns_problem, 'The new pass identifies the refused dataset by name'
-    assert PHYSICAL_REASON.search(result.patterns_problem), (
-        'The refused curve gives its physical cause'
-    )
+    if refused_fit:
+        check_refused_scan_row(root, second)
+    else:
+        assert second in result.patterns_problem, (
+            'The new pass identifies the refused dataset by name'
+        )
+        assert PHYSICAL_REASON.search(result.patterns_problem), (
+            'The refused curve gives its physical cause'
+        )
     assert unrelated.read_bytes() == original, (
         'Publication never removes or changes an unrelated file with the same basename'
     )
     assert other.read_bytes() == other_bytes, (
         'Refusing the new second point keeps the managed pattern of the retained first point'
     )
-    if blocked:
-        assert (earlier / 'obstruction.txt').is_file(), (
-            'Removal never recurses into an obstruction'
-        )
-        assert re.search(r'remov|delet|unlink', result.patterns_problem, re.IGNORECASE), (
-            'The refused point also reports that its managed artifact could not be removed'
+    if obstruction:
+        assert earlier.is_dir(), 'A same-name folder is never the managed CSV to remove'
+        if obstruction == 'nonempty':
+            assert (earlier / 'obstruction.txt').is_file(), (
+                'Removal never recurses into an obstruction'
+            )
+        assert re.search(r'remov|delet|unlink|director', result.patterns_problem, re.IGNORECASE), (
+            'The refused point reports why its earlier CSV path is unavailable'
         )
     else:
         assert not earlier.exists(), (
             'The canonical current-pass filename cannot deliver an earlier pass after refusal'
         )
+
+
+def replace_scan_observations(root, signed_source, refused_fit):
+    relative = 'experiments/scan/negative-02.xye'
+    if refused_fit:
+        samples = np.loadtxt(root / relative)
+        samples[:, 0] += 20
+        assert np.min(samples[:, 0]) > 75, 'The replacement starts inside the exclusion'
+        assert np.max(samples[:, 0]) < 82, 'Every replacement observation is excluded'
+        np.savetxt(root / relative, samples, fmt='%.12g')
+    else:
+        (root / relative).write_bytes((signed_source / relative).read_bytes())
+
+
+def check_refused_scan_row(root, identity):
+    with (root / 'analysis/results.csv').open() as stream:
+        (row,) = [row for row in csv.DictReader(stream) if next(iter(row.values())) == identity]
+    assert row['fit_result.termination'] == 'refused', (
+        'The fully masked point records a solver refusal before any fitted curve is available'
+    )
+    with (root / 'analysis/scan-notes.csv').open() as stream:
+        reasons = [
+            row['refusal'] for row in csv.DictReader(stream) if identity in row['file_path']
+        ]
+    assert any('exclu' in reason.lower() for reason in reasons), (
+        'The refused result gives the independently arranged exclusion as its cause'
+    )
 
 
 def test_python_reports_fit_completion_and_reopen(tmp_path, capfd):
