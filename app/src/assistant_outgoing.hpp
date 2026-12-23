@@ -164,10 +164,14 @@ inline quint64 scalar_size(const QJsonValue& value) {
 // Size/validation borrow the immutable JSON string views. Materializing a
 // projected JSON object has its own admitted payload storage.
 inline QJsonValue walk(const QJsonValue& value, Role role, quint64& size, bool materialize);
+// A null selected text and a null refusal word are never sent; any other member may be null.
+inline void refuse_required_null(const Field& field) {
+    if(field.type==Type::Object && field.child==Role::SelectedText)throw std::invalid_argument("Selected text is unavailable");
+    if(field.type==Type::RecipeGuidance || field.type==Type::FitReason || field.type==Type::RecipeField || field.type==Type::RecipeReason || field.type==Type::ActionError || field.type==Type::ActionField)throw std::invalid_argument("Outgoing recipe refusal is unavailable");
+}
 inline QJsonValue field_value(const QJsonValue& value,const Field& field,quint64& size,bool materialize) {
     if(value.isNull()) {
-        if(field.type==Type::Object && field.child==Role::SelectedText)throw std::invalid_argument("Selected text is unavailable");
-        if(field.type==Type::RecipeGuidance || field.type==Type::FitReason || field.type==Type::RecipeField || field.type==Type::RecipeReason || field.type==Type::ActionError || field.type==Type::ActionField)throw std::invalid_argument("Outgoing recipe refusal is unavailable");
+        refuse_required_null(field);
         add(size,4);return QJsonValue(QJsonValue::Null);
     }
     switch(field.type) {
