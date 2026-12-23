@@ -4278,23 +4278,9 @@ void read_active_job(const PCR& pcr, Pattern& pattern, const Row& job, std::size
     }
 }
 
-std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std::size_t>& phases,
-                                         bool multi, bool integrated,
-                                         Project& project, Refinement& refine) {
-    const auto end = phases.front();
-    const auto job_header = pcr.require("job ", 0, end);
-    const auto output_header = pcr.require("ipr ", job_header, end);
-    const auto ncy = pcr.require("ncy ", output_header, end);
-    const auto cycles = integer(pcr.after(ncy, end, 1)[0], pcr.path.string());
-    if (cycles > 0) {
-        project.minimizer_max_iterations = cycles;
-    }
-    auto patterns = declared_patterns(pcr, job_header, multi);
-    if (std::ranges::count(patterns, true, &Pattern::enabled) > 1) {
-        project.fitting_mode = "joint";
-    }
-    auto job_line = job_header;
-    auto output_line = output_header;
+// The job and output rows of every pattern. The two line numbers end at the last pattern's rows.
+void read_job_rows(const PCR& pcr, std::vector<Pattern>& patterns, std::size_t output_header, std::size_t ncy,
+                   bool multi, bool integrated, std::size_t& job_line, std::size_t& output_line) {
     for (auto& pattern : patterns) {
         job_line = pcr.next(job_line + 1, output_header);
         const auto job = pcr.row(job_line, multi ? 12 : 19);
@@ -4319,6 +4305,26 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
             pcr.fail("Unsupported FullProf anomalous-scattering input", job_line);
         }
     }
+}
+
+std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std::size_t>& phases,
+                                         bool multi, bool integrated,
+                                         Project& project, Refinement& refine) {
+    const auto end = phases.front();
+    const auto job_header = pcr.require("job ", 0, end);
+    const auto output_header = pcr.require("ipr ", job_header, end);
+    const auto ncy = pcr.require("ncy ", output_header, end);
+    const auto cycles = integer(pcr.after(ncy, end, 1)[0], pcr.path.string());
+    if (cycles > 0) {
+        project.minimizer_max_iterations = cycles;
+    }
+    auto patterns = declared_patterns(pcr, job_header, multi);
+    if (std::ranges::count(patterns, true, &Pattern::enabled) > 1) {
+        project.fitting_mode = "joint";
+    }
+    auto job_line = job_header;
+    auto output_line = output_header;
+    read_job_rows(pcr, patterns, output_header, ncy, multi, integrated, job_line, output_line);
     if (multi) {
         resolve_pattern_profiles(pcr, phases, patterns, true);
         auto file = pcr.require("file names of data", job_line, output_header);
