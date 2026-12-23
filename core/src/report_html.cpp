@@ -1149,6 +1149,20 @@ private:
         out_ += "</td>";
     }
 
+    // Marks the cell written from `at` on red, `reasons` in its title.
+    void mark_su(std::size_t at, const std::string& reasons) {
+        const std::size_t open = out_.find("<td", at);
+        if (open != std::string::npos) {
+            out_.insert(open + 3, " title=\"" + escaped(reasons) + "\"");
+            const std::size_t quote = out_.find("class=\"", open);
+            if (quote != std::string::npos && quote < out_.find('>', open)) {
+                out_.insert(quote + 7, "su-flag ");
+            } else {
+                out_.insert(open + 3, " class=\"su-flag\"");
+            }
+        }
+    }
+
     void table(const ReportTable& data) {
         if (data.rows.empty()) {
             return;
@@ -1186,16 +1200,7 @@ private:
                     cell(text, columns[i]);
                     // A poorly determined or strongly correlated parameter's s.u., red, its reasons in the title.
                     if (i == su_column_ && r < su_reasons_.size() && !su_reasons_[r].empty()) {
-                        const std::size_t open = out_.find("<td", at);
-                        if (open != std::string::npos) {
-                            out_.insert(open + 3, " title=\"" + escaped(su_reasons_[r]) + "\"");
-                            const std::size_t quote = out_.find("class=\"", open);
-                            if (quote != std::string::npos && quote < out_.find('>', open)) {
-                                out_.insert(quote + 7, "su-flag ");
-                            } else {
-                                out_.insert(open + 3, " class=\"su-flag\"");
-                            }
-                        }
+                        mark_su(at, su_reasons_[r]);
                     }
                 }
             }
