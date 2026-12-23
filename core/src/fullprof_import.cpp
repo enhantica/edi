@@ -3424,6 +3424,27 @@ void cw_phase_profile(const PCR& pcr, Pattern& pattern, const std::shared_ptr<Li
     }
 }
 
+struct PendingMoment {
+    std::shared_ptr<AtomSite> site;
+    MagneticType type;
+    std::optional<NativeMagneticType> native;
+    CodedRow observation;
+    bool spherical = false;
+    std::size_t line = 0;
+};
+
+// What the atom rows of a phase leave for its moments, occupancies and modes.
+struct PhaseAtoms {
+    std::vector<PendingMoment> moments;
+    std::map<std::string, std::set<std::string>> external_ions;
+    std::vector<std::pair<std::shared_ptr<AtomSite>, Coded>> occupancies;
+    double nominal_mass = 0.;
+    bool mass_known = true;
+    double largest_site = 0.;
+    std::map<std::array<long, 3>, double> orbit_occupancies;
+    std::map<std::string, std::array<int, 9>> site_rotations;  // a site moved to its Wyckoff representative
+};
+
 void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& patterns,
                      Refinement& refine, std::size_t start, std::size_t end, bool multi,
                      std::size_t ordinal, std::vector<ReflectionList>& lists) {
@@ -3663,23 +3684,16 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         }
         held_intensities(pcr, phase_file(i), *structure, patterns[i], phase);
     }
-    struct PendingMoment {
-        std::shared_ptr<AtomSite> site;
-        MagneticType type;
-        std::optional<NativeMagneticType> native;
-        CodedRow observation;
-        bool spherical = false;
-        std::size_t line = 0;
-    };
-    std::vector<PendingMoment> moments;
-    std::map<std::string, std::set<std::string>> external_ions;
+    PhaseAtoms atoms;
+    auto& moments = atoms.moments;
+    auto& external_ions = atoms.external_ions;
     auto atom_line = atom_header;
-    std::vector<std::pair<std::shared_ptr<AtomSite>, Coded>> occupancies;
-    double nominal_mass = 0.;
-    bool mass_known = true;
-    double largest_site = 0.;
-    std::map<std::array<long, 3>, double> orbit_occupancies;
-    std::map<std::string, std::array<int, 9>> site_rotations;  // a site moved to its Wyckoff representative
+    auto& occupancies = atoms.occupancies;
+    auto& nominal_mass = atoms.nominal_mass;
+    auto& mass_known = atoms.mass_known;
+    auto& largest_site = atoms.largest_site;
+    auto& orbit_occupancies = atoms.orbit_occupancies;
+    auto& site_rotations = atoms.site_rotations;
     for (int i = 0; i < count; ++i) {
         atom_line = pcr.next(atom_line + 1, first_cell);
         const auto atom_source = atom_line;
