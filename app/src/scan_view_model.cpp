@@ -937,6 +937,21 @@ int shared_decimals(const std::vector<double>& values) {
 }
 }  // namespace
 
+QString ScanViewModel::rowLabel(std::size_t i, bool by_value, int decimals, const QString& unit) const {
+    if (by_value) {
+        const QString value = std::isfinite(values_[i]) ? QString::number(values_[i], 'f', decimals)
+                              : i < value_texts_.size()  ? value_texts_[i]
+                                                         : QString();
+        return unit.isEmpty() ? value : value + QLatin1Char(' ') + unit;
+    } else if (joint_) {
+        return static_cast<qsizetype>(i) < row_labels_.size() ? row_labels_[static_cast<qsizetype>(i)] : QString();
+    } else if (rows_by_bank_ && series_) {
+        return static_cast<qsizetype>(i) < series_experiments_.size() ? series_experiments_[static_cast<qsizetype>(i)] : QString();
+    } else {
+        return i < files_.size() ? QFileInfo(QString::fromStdString(files_[i])).fileName() : QString();
+    }
+}
+
 void ScanViewModel::placeRows() {
     // By value once every dataset has one; until then, and without an extract rule (a joint fit has none), by place.
     const bool by_value = has_values_ && !rows_by_index_ && values_known_ == count() &&
@@ -965,18 +980,7 @@ void ScanViewModel::placeRows() {
     const int decimals = by_value ? shared_decimals(values_) : 0;
     QStringList texts;
     for (std::size_t i = 0; i < patterns_.size(); ++i) {
-        if (by_value) {
-            const QString value = std::isfinite(values_[i]) ? QString::number(values_[i], 'f', decimals)
-                                  : i < value_texts_.size()  ? value_texts_[i]
-                                                             : QString();
-            texts.append(unit.isEmpty() ? value : value + QLatin1Char(' ') + unit);
-        } else if (joint_) {
-            texts.append(static_cast<qsizetype>(i) < row_labels_.size() ? row_labels_[static_cast<qsizetype>(i)] : QString());
-        } else if (rows_by_bank_ && series_) {
-            texts.append(static_cast<qsizetype>(i) < series_experiments_.size() ? series_experiments_[static_cast<qsizetype>(i)] : QString());
-        } else {
-            texts.append(i < files_.size() ? QFileInfo(QString::fromStdString(files_[i])).fileName() : QString());
-        }
+        texts.append(rowLabel(i, by_value, decimals, unit));
     }
     const bool changed = texts != row_texts_;
     if (changed) {
