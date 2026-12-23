@@ -661,6 +661,18 @@ bool odd_quotes(const std::string& raw, const std::string& quote) {
     return count % 2 == 1;
 }
 
+// What only the end of the file shows: a multi-line item still open, items before the first header, or no items.
+void check_file_end(const Source& file, std::vector<std::pair<Items, std::size_t>>& sections, const std::vector<std::string>& names,
+                    bool banked, const std::string& open_quote) {
+    if (!open_quote.empty()) {
+        if (!banked) file.fail("a multi-line item does not close", file.lines.size() - 1);
+        if (sections.back().first.error.empty())
+            sections.back().first.error = file.path + ": a multi-line item does not close";
+    }
+    if (banked && !names.empty() && names.front().empty()) file.fail("an item outside a #Bank section", 0);
+    if (sections.empty()) file.fail("the file holds no items", 0);
+}
+
 // A Bank item, when given, is a bank number. In a file without sections it names the file's one bank. In a section
 // the header names the bank, as GSAS-II selects it: WriteInstprm writes its bank argument there and the
 // instrument's own Bank value as an item, so the two may differ.
@@ -752,13 +764,7 @@ InstrumentFile read_instprm(const std::string& path) {
         }
         if (const auto refusal = add_line_items(items, raw, i)) refuse(*refusal);
     }
-    if (!open_quote.empty()) {
-        if (!banked) file.fail("a multi-line item does not close", file.lines.size() - 1);
-        if (sections.back().first.error.empty())
-            sections.back().first.error = file.path + ": a multi-line item does not close";
-    }
-    if (banked && !names.empty() && names.front().empty()) file.fail("an item outside a #Bank section", 0);
-    if (sections.empty()) file.fail("the file holds no items", 0);
+    check_file_end(file, sections, names, banked, open_quote);
     read_bank_items(file, sections, names, banked);
     type_sections(file, sections, banked);
     std::vector<Bank> banks;
