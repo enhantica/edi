@@ -38,7 +38,8 @@ TEST_CASE("A loaded pattern is named after its file with the characters a saved 
 
     // A saved name holds ASCII letters, digits, '_' and '-', so each space and bracket becomes '_'.
     const auto renamed = edi::experiment_with_plain_data(original, file, "my scan (1).xye", true);
-    CHECK_MESSAGE(renamed.experiment.name.value() == "my_scan__1_", "Each character a saved name cannot hold becomes '_'");
+    CHECK_MESSAGE(renamed.experiment.name.value() == "my_scan__1_",
+                  "Each character a saved name cannot hold becomes '_'");
     CHECK_MESSAGE(renamed.file_name == "my scan (1).xye", "The file keeps its own name");
     CHECK_MESSAGE((renamed.experiment.instrument.name.empty() && renamed.experiment.instrument.facility.empty()),
                   "New data does not take over the instrument and facility of the old data (ADR-0054)");
@@ -55,7 +56,8 @@ TEST_CASE("A loaded pattern is named after its file with the characters a saved 
     CHECK_MESSAGE(reserved.experiment.name.value() == "before", "A name no file can have leaves the experiment's name");
 
     const auto kept = edi::experiment_with_plain_data(original, file, "other.xye", false);
-    CHECK_MESSAGE(kept.experiment.name.value() == "before", "The experiment keeps its name when the file's is not wanted");
+    CHECK_MESSAGE(kept.experiment.name.value() == "before",
+                  "The experiment keeps its name when the file's is not wanted");
 }
 
 TEST_CASE("A reflection file of several datasets gives each its own rows and name") {
@@ -74,7 +76,8 @@ TEST_CASE("A reflection file of several datasets gives each its own rows and nam
 
     const auto loaded = edi::experiment_with_plain_data(original, file, true);
     CHECK_MESSAGE(loaded.points == 4, "The file holds four weighted reflections");
-    CHECK_MESSAGE((loaded.dataset_codes == std::vector<std::int32_t>{2, 4, 7}), "The datasets come in the order of their codes");
+    CHECK_MESSAGE((loaded.dataset_codes == std::vector<std::int32_t>{2, 4, 7}),
+                  "The datasets come in the order of their codes");
     REQUIRE_MESSAGE(loaded.more.size() == 2, "Each further dataset becomes one more experiment");
     const std::vector<const edi::BraggPdExperiment*> datasets{&loaded.experiment, &loaded.more[0], &loaded.more[1]};
     const std::vector<std::string> names{"sample_2", "sample_4", "sample_7"};

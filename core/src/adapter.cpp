@@ -16033,7 +16033,8 @@ const std::string& scan_working_root(const Project& project) {
 // of joint fits, which `built` holds.
 crysta::Project scan_engine_project(Project& project, BuiltExperiments& built) {
     const bool phases =
-        project.structures.size() > 1 || std::any_of(project.experiments.begin(), project.experiments.end(), [](const auto& experiment) {
+        project.structures.size() > 1 ||
+        std::any_of(project.experiments.begin(), project.experiments.end(), [](const auto& experiment) {
             return experiment->linked_structures.size() != 1 || !experiment->linked_structure().enabled.get();
         });
     if (project.sequential_fit.joint()) {
@@ -16146,8 +16147,9 @@ std::vector<detail::RefinedValue> refined_scan_values(Project& project, const cr
     refined.reserve(result.values.size());
     for (const auto& [label, value] : result.values) {
         std::optional<detail::ResolvedParameter> resolved =
-            project.sequential_fit.joint() ? detail::resolve_joint_project_label(project, label)
-                  : detail::resolve_project_label(project, project.experiment(), label);
+            project.sequential_fit.joint()
+                ? detail::resolve_joint_project_label(project, label)
+                : detail::resolve_project_label(project, project.experiment(), label);
         if (!resolved) {
             // The scan's results are published by now and are the fit's: a label edi cannot place is left out
             // of the values it reports, said as a warning, never an error that would drop the published fit.
