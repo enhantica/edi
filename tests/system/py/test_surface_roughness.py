@@ -3,13 +3,11 @@
 import csv
 import json
 import math
-import os
 import re
 import shutil
 import subprocess
 import sys
 import warnings
-from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
 
@@ -19,7 +17,6 @@ import numpy as np
 import pytest
 
 from tests.fixtures.online_links.hdf5 import h5dump
-from tests.fixtures.read_access import deny_windows_replacement
 from tests.fixtures.surface_roughness.project import (
     PHYSICAL_REASON,
     alter_pattern_input,
@@ -310,25 +307,6 @@ def check_signed_refit_with_patterns_off(root):
     assert second.read_bytes() == retained, 'The other fitted point keeps its own earlier CSV'
 
 
-@contextmanager
-def deny_pattern_removal(file):
-    if os.name == 'nt':
-        with deny_windows_replacement(file):
-            with pytest.raises(PermissionError):
-                file.unlink()
-            yield
-        return
-    folder = file.parent
-    mode = folder.stat().st_mode
-    folder.chmod(mode & ~0o222)
-    try:
-        with pytest.raises(PermissionError):
-            file.unlink()
-        yield
-    finally:
-        folder.chmod(mode)
-
-
 def check_machine_names_refused_pattern_removal(root, command, prefix):
     pattern_specimen(root)
     project = edi.Project.load(root)
@@ -340,20 +318,26 @@ def check_machine_names_refused_pattern_removal(root, command, prefix):
     identity = 'experiments/scan/negative-01.xye'
     alter_pattern_input(root, 'signed-first')
     remove_result_point(root, identity)
-    register_pattern_checkpoint(root, (first, second), stage='signed-first')
-    with deny_pattern_removal(first):
-        result = command(
-            'fit', '--report', 'machine', '--verbosity', 'full', project=root, prefix=prefix
-        )
+    # Obstruct only the old pattern path. Both CLI routes can still copy their
+    # writable project to staging and reach the pattern writer.
+    first.unlink()
+    first.mkdir()
+    witness = first / 'earlier.csv'
+    witness.write_bytes(original)
+    with pytest.raises(OSError, match=re.escape(first.name)):
+        first.rmdir()
+    register_pattern_checkpoint(root, (witness, second), stage='signed-first')
+    result = command(
+        'fit', '--report', 'machine', '--verbosity', 'full', project=root, prefix=prefix
+    )
     fields = dict(line.split('=', 1) for line in result.stdout.splitlines() if '=' in line)
     assert fields.get('status') == 'not_physical', 'The resumed scan reports the actual signed fit'
     problem = fields.get('x-edi.patterns_problem', '')
     assert first.name in problem and 'could not be removed' in problem, (
         'The machine record names the earlier CSV and the removal refusal'
     )
-    assert first.read_bytes() == original and second.read_bytes() == retained, (
-        'The earlier CSV and the CSV of the other point both survive the real removal refusal'
-    )
+    assert witness.read_bytes() == original, 'The refused path preserves its earlier CSV bytes'
+    assert second.read_bytes() == retained, 'The other fitted point keeps its own earlier CSV'
 
 
 def notes_only_scan(root, *, missing=False, keep_rows=False):
@@ -730,7 +714,7 @@ def test_cli_reports_fit_completion_and_reopen(tmp_path):
 
     for label, prefix in [('module', module), ('standalone', standalone_command())]:
         check_machine_names_refused_pattern_removal(
-            tmp_path / 'pattern-refusal' / label / 'signed-patterns-off', command, prefix
+            tmp_path / 'pattern-refusal' / f'signed-patterns-off-{label}', command, prefix
         )
 
 
@@ -818,7 +802,7 @@ def saved_measurements(text):
 
 
 def check_program_export_keeps_failed_fit_refusal(folder):
-    source, control = folder / 'failed', folder / 'ordinary'
+    source, control = folder / 'other-program-failed', folder / 'ordinary'
     for root in (source, control):
         specimen(root, 'signed')
         project = edi.Project.load(root)
@@ -826,24 +810,36 @@ def check_program_export_keeps_failed_fit_refusal(folder):
             assert project.fit().status == edi.FitStatus.NOT_PHYSICAL
         project.experiments['bank'].surface_roughness_type = 'none'
         project.save()
-        # The comparison requires a profile that every selected exporter supports.
+        # Zero Lorentzian widths retain the Gaussian curves while supplying a
+        # complete TCH profile accepted by all three exporters.
         bank = root / 'experiments/bank.edi'
         text = bank.read_text()
         assert text.count('_peak_profile.function cwl_gaussian') == 1
-        bank.write_text(
-            text.replace(
-                '_peak_profile.function cwl_gaussian',
-                '_peak_profile.function cwl_tch_pseudo_voigt',
-            )
+        text = text.replace(
+            '_peak_profile.function cwl_gaussian\n',
+            '_peak_profile.function cwl_tch_pseudo_voigt\n'
+            '_instrument_profile.broad_lorentz_x 0\n'
+            '_instrument_profile.broad_lorentz_y 0\n',
         )
+        # Jana2020 admits a free unit scale and a held background.
+        text, scales = re.subn(r'(?m)^alpha 1(?= )', 'alpha 1()', text)
+        text, backgrounds = re.subn(r'(?m)^(constant [^ ]+ [0-9.e+-]+)\([^)]*\)$', r'\1', text)
+        assert (scales, backgrounds) == (1, 1), 'The Jana2020 export control has admissible flags'
+        bank.write_text(text)
+        # Cryspy cannot represent the synthetic custom scattering table.
+        structure = root / 'structures/alpha.edi'
+        text = structure.read_text()
+        custom = '\nloop_\n_scattering_length.type_symbol\n_scattering_length.length_fm\nNi 10\n'
+        assert text.count(custom) == 1, 'The same custom table is present in both export fixtures'
+        structure.write_text(text.replace(custom, '\n'))
     check_saved_signed_fit(source)
     prefix = standalone_command()
-    for program in ('fullprof', 'jana', 'cryspy'):
+    for program, options in [('FullProf', ['--fixed']), ('Jana2020', []), ('cryspy', ['--fixed'])]:
         okay = folder / f'{program}-ordinary'
         refused = folder / f'{program}-refused'
         for root, output in [(control, okay), (source, refused)]:
             run = subprocess.run(
-                [*prefix, 'export', program, str(root), str(output), '--fixed'],
+                [*prefix, 'export', program, str(root), str(output), *options],
                 capture_output=True,
                 text=True,
                 timeout=30,
@@ -1155,10 +1151,17 @@ def check_series_parameter_scope(root):
 
 
 def series_background_label(fields):
-    labels = [
-        key for key in fields if re.fullmatch(r'param\.(?:bank\.)?background\[0\]\.value', key)
+    owner = Path(fields['x-edi.values_of']).name
+    prefixes = [
+        match[1]
+        for key, file in fields.items()
+        if (match := re.fullmatch(r'(point\.\d+)\.file', key)) and file == owner
     ]
-    assert len(labels) == 1, 'The series reports exactly one indexed background coefficient'
+    assert len(prefixes) == 1, 'Exactly one indexed series record names the values owner'
+    (prefix,) = prefixes
+    coefficient = rf'{re.escape(prefix)}\.param\.(?:[\w-]+\.)?background\[0\]\.value'
+    labels = [key for key in fields if re.fullmatch(coefficient, key)]
+    assert len(labels) == 1, 'The values owner reports exactly one indexed background coefficient'
     return labels[0]
 
 

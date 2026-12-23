@@ -110,6 +110,10 @@ FIT_SPECIMENS['signed-patterns-off'] = ('mixed-outcome', 'sequential', 0)
 FIT_SPECIMENS['nonround-joint'] = ('mixed-outcome', 'joint-series', 0)
 NOTE_WITNESSES = {'noted-missing-companion', 'capitalised-companion-note'}
 PATTERN_RUNS = NOTE_WITNESSES | {'signed-scan', 'nonround-joint', 'signed-patterns-off'}
+for command in ('module', 'standalone'):
+    name = f'signed-patterns-off-{command}'
+    FIT_SPECIMENS[name] = FIT_SPECIMENS['signed-patterns-off']
+    PATTERN_RUNS.add(name)
 for folder in NOTE_WITNESSES:
     FIT_SPECIMENS[folder] = ('mixed-outcome', 'joint-series', 1)
 FIT_SPECIMENS.update({
@@ -117,6 +121,7 @@ FIT_SPECIMENS.update({
     'joint': ('rounding-hides-line', 'joint', False),
     'dataset-then-project': ('mixed-outcome', 'sequential', 0),
     'ordinary': ('rounding-hides-line', 'single', False),
+    'other-program-failed': ('signed', 'single', False),
     'fit-then-declare-scan': ('rounding-hides-line', 'single', False),
     'refused-single': ('rounding-sign', 'single', False),
     'refused-joint': ('rounding-sign', 'joint', False),
