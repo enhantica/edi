@@ -807,6 +807,48 @@ void add_cell_edges(StructureScene& scene) {
     }
 }
 
+// The moment of each magnetic row that names a drawn position. `n` rows are read; `atom_of_row` gives each one's atom.
+void add_moments(StructureScene& scene, const SceneSource& source, const SceneOptions& options, std::size_t n,
+                 const std::vector<std::size_t>& atom_of_row) {
+    std::map<std::pair<std::string, std::string>, std::size_t> row_of;
+    for (std::size_t row = 0; row != n; ++row) {
+        row_of.emplace(std::make_pair((*source.atom_site_id)[row],
+                                      column_value(source.site_symmetry, row, std::string())),
+                       row);
+    }
+    std::array<double, 3> length{};
+    for (std::size_t k = 0; k != 3; ++k) {
+        length[k] = norm(scene.cell_basis[k]);
+    }
+    const std::size_t count = std::min({column_size(source.moment_site_id), column_size(source.moment_symmetry),
+                                        column_size(source.moment_x), column_size(source.moment_y),
+                                        column_size(source.moment_z)});
+    for (std::size_t i = 0; i != count; ++i) {
+        const auto found = row_of.find({(*source.moment_site_id)[i], (*source.moment_symmetry)[i]});
+        if (found == row_of.end()) {
+            continue;
+        }
+        const std::size_t atom = atom_of_row[found->second];
+        // The moments have their own switch: hiding the atoms keeps them, and an asymmetric unit narrows them
+        // as it narrows the atoms.
+        const bool narrowed =
+            options.atoms == AtomSubset::AsymmetricUnit || options.atoms == AtomSubset::AsymmetricMagnetic;
+        if (narrowed && !scene.atoms[atom].drawn) {
+            continue;
+        }
+        const double components[3] = {(*source.moment_x)[i], (*source.moment_y)[i], (*source.moment_z)[i]};
+        Vec3 vector{0.0, 0.0, 0.0};
+        for (std::size_t k = 0; k != 3; ++k) {
+            if (length[k] > 0.0) {
+                vector = add(vector, mul(scene.cell_basis[k], components[k] / length[k]));
+            }
+        }
+        scene.moments.push_back({atom, scene.atoms[atom].centre, mul(vector, options.moment_scale)});
+        scene.moment_colours = options.moment_colours;
+        scene.moment_view = options.moment_view;
+    }
+}
+
 }  // namespace
 
 StructureScene present_structure(const SceneSource& source, const SceneOptions& options) {
@@ -1248,43 +1290,7 @@ StructureScene present_structure(const SceneSource& source, const SceneOptions& 
     }
     // Each magnetic row's moment, M = A D^-1 m with m along the unit cell axes (D = diag(a, b, c)).
     if (options.moments && column_size(source.moment_site_id) != 0) {
-        std::map<std::pair<std::string, std::string>, std::size_t> row_of;
-        for (std::size_t row = 0; row != n; ++row) {
-            row_of.emplace(std::make_pair((*source.atom_site_id)[row],
-                                          column_value(source.site_symmetry, row, std::string())),
-                           row);
-        }
-        std::array<double, 3> length{};
-        for (std::size_t k = 0; k != 3; ++k) {
-            length[k] = norm(scene.cell_basis[k]);
-        }
-        const std::size_t count = std::min({column_size(source.moment_site_id), column_size(source.moment_symmetry),
-                                            column_size(source.moment_x), column_size(source.moment_y),
-                                            column_size(source.moment_z)});
-        for (std::size_t i = 0; i != count; ++i) {
-            const auto found = row_of.find({(*source.moment_site_id)[i], (*source.moment_symmetry)[i]});
-            if (found == row_of.end()) {
-                continue;
-            }
-            const std::size_t atom = atom_of_row[found->second];
-            // The moments have their own switch: hiding the atoms keeps them, and an asymmetric unit narrows them
-            // as it narrows the atoms.
-            const bool narrowed =
-                options.atoms == AtomSubset::AsymmetricUnit || options.atoms == AtomSubset::AsymmetricMagnetic;
-            if (narrowed && !scene.atoms[atom].drawn) {
-                continue;
-            }
-            const double components[3] = {(*source.moment_x)[i], (*source.moment_y)[i], (*source.moment_z)[i]};
-            Vec3 vector{0.0, 0.0, 0.0};
-            for (std::size_t k = 0; k != 3; ++k) {
-                if (length[k] > 0.0) {
-                    vector = add(vector, mul(scene.cell_basis[k], components[k] / length[k]));
-                }
-            }
-            scene.moments.push_back({atom, scene.atoms[atom].centre, mul(vector, options.moment_scale)});
-            scene.moment_colours = options.moment_colours;
-            scene.moment_view = options.moment_view;
-        }
+        add_moments(scene, source, options, n, atom_of_row);
     }
     if (options.labels) {
         for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
