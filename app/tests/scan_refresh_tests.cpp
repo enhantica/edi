@@ -3,6 +3,7 @@
 
 // Qt defines slots as a macro.
 #include <QCoreApplication>
+#include <QFile>
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
 #include <algorithm>
@@ -27,6 +28,7 @@
 #include "edi/linked_data.hpp"
 #include "edi/io.hpp"
 #include "edi/online_link.hpp"
+#include "edi/project_import.hpp"
 #include "edi/scan.hpp"
 #include "edi/scan_demand.hpp"
 #include "edi/scan_views.hpp"
@@ -623,6 +625,54 @@ class ScanRefreshTests : public QObject {
         const auto padded = loaded(file("padded.xye", "12010 0 0\n12010 5 2\n12010 9 1\n"));
         QCOMPARE(data_of(padded).intensity_meas.get().at(10), 5.0);
         QCOMPARE(data_of(padded).intensity_meas_su.get().at(10), 2.0);
+    }
+
+    // A FullProf data file can give a point the uncertainty 0 beside points without any. The point was not measured, so
+    // its count is in no area, also when the PCR excludes it and when the project was saved and opened again.
+    void fullprofZeroUncertaintyKeepsTheScale() {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const std::string root = folder.path().toStdString();
+        QFile source(EDI_SOURCE_DIR "/knowledge/verification/fullprof/pd-neut-tof_si-sepd/fixed.pcr");
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        const auto imported = [&](QString pcr, const QString& exclusion, bool zeros_only) {
+            const auto change = [&pcr](const QString& from, const QString& to) {
+                if (pcr.count(from) != 1) throw std::logic_error("the PCR changed: " + from.toStdString());
+                pcr.replace(from, to);
+            };
+            change("2000.0000 5.0009 29995.0000", "12000.0 1.0 12020.0");
+            if (!exclusion.isEmpty()) {
+                change("  -1   9   1  14   0 ", "  -1   9   1  14   1 ");
+                change("0 !Number of refined parameters", "! Excluded regions\n" + exclusion + "\n0 !Number of refined parameters");
+            }
+            std::ofstream(root + "/run.pcr") << pcr.toStdString();
+            std::ofstream out(root + "/run.dat");
+            for (int x = 12000; x <= 12020; ++x) out << x << (x == 12010 ? " 19981 0\n" : zeros_only ? " 1 0\n" : " 1\n");
+            out.close();
+            return edi::import_project(root + "/run.pcr");
+        };
+        const QString pcr = QString::fromLatin1(source.readAll());
+        std::ofstream next_file(root + "/next.xye");
+        for (int x = 12000; x <= 12020; ++x) next_file << x << " 1 1\n";
+        next_file.close();
+        const auto check = [&](const edi::BraggPdExperiment& held) {
+            QCOMPARE(data_of(held).intensity_meas.get().at(10), 19981.0);
+            QCOMPARE(data_of(held).intensity_meas_su.get().at(10), 0.0);
+            QVERIFY(edi::point_exclusions(held).at(10).unmeasured);
+            auto next = edi::experiment_with_plain_data(held, root + "/next.xye", false).experiment;
+            const double scale = next.linked_structures.front()->scale.value.get();
+            QVERIFY(!edi::follow_intensity_unit(next, data_of(held)));
+            QCOMPARE(next.linked_structures.front()->scale.value.get(), scale);
+        };
+        for (const char* exclusion : {"", "12009.75 12010.25"}) {
+            auto project = imported(pcr, exclusion, false);
+            check(*project.experiments.front());
+            const std::string saved = root + (*exclusion == '\0' ? "/open" : "/excluded");
+            edi::save_project_as(project, saved);
+            check(*edi::load_project(saved, edi::ProjectLoadMode::Construction).experiments.front());
+        }
+        QVERIFY_THROWS_EXCEPTION(std::exception, imported(pcr, "12009.75 12010.25", true));
+        QVERIFY_THROWS_EXCEPTION(std::exception, imported(pcr, "11000 13000", true));
     }
 
    private:
