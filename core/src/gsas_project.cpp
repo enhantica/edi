@@ -25,6 +25,7 @@
 #include "gpx_project.hpp"
 #include "gpx_records.hpp"
 #include "import_symmetry.hpp"
+#include "joined_text.hpp"
 
 namespace edi {
 namespace {
@@ -1184,10 +1185,10 @@ void apply_relations(Project& project, const Value& relations, const json::Array
             ParameterConstraint row;
             row.id = target;
             if (follower.shift) {
-                row.expression = target + " = " + number(follower.parameter->value.get()) + " + " + number(slope) +
-                                 " * (" + source + " - (" + number(first.parameter->value.get()) + "))";
+                row.expression = detail::joined({target, " = ", number(follower.parameter->value.get()), " + ", number(slope),
+                    " * (", source, " - (", number(first.parameter->value.get()), "))"});
             } else {
-                row.expression = target + " = " + number(slope) + " * " + source;
+                row.expression = detail::joined({target, " = ", number(slope), " * ", source});
                 follower.parameter->value = slope * first.parameter->value.get();
             }
             follower.parameter->free = false;

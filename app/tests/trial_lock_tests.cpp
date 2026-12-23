@@ -50,6 +50,7 @@
 #include "pattern_model.hpp"
 #include "project_view_model.hpp"
 #include "load_wait.hpp"
+#include "measured_data.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/data_load.hpp"
 #include "session.hpp"
@@ -507,6 +508,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
         const auto ids = [](const std::vector<edi::History::Step>& steps) {
             std::vector<edi::History::Id> all;
+            all.reserve(steps.size());
             for (const edi::History::Step& step : steps) all.push_back(step.id);
             return all;
         };
@@ -995,7 +997,7 @@ private slots:
         const std::size_t steps = project.history_.undo_steps().size();
         QCOMPARE(project.history_.redo_steps().size(), std::size_t(1));
         const auto revision = project.history_.revision();
-        const std::size_t points = project.project().experiments[0]->data->axis().size();
+        const std::size_t points = data_of(*project.project().experiments[0]).axis().size();
 
         QSignalSpy settled(&project, &ProjectViewModel::dataLoadSettled);
         const bool loaded = wait_for_load_answered(project, project.loadData(0, QUrl::fromLocalFile(whole)));
@@ -1003,7 +1005,7 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(settled.size(), 1, 60000);
         QCoreApplication::processEvents();
         QCOMPARE(settled.at(0).at(1).toBool(), !refusing);
-        const std::size_t after = project.project().experiments[0]->data->axis().size();
+        const std::size_t after = data_of(*project.project().experiments[0]).axis().size();
         QVERIFY(project.one_ways_.empty());
         if (refusing) {
             QCOMPARE(after, points);
@@ -1020,12 +1022,12 @@ private slots:
         project.undo();
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 60000);
         QCOMPARE(project.title(), title);
-        QCOMPARE(project.project().experiments[0]->data->axis().size(), after);
+        QCOMPARE(data_of(*project.project().experiments[0]).axis().size(), after);
         while (project.canUndo()) {
             project.undo();
             QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 60000);
         }
-        QCOMPARE(project.project().experiments[0]->data->axis().size(), after);
+        QCOMPARE(data_of(*project.project().experiments[0]).axis().size(), after);
         QVERIFY(project.modified());
     }
     // Edits made while measured data still wait for their calculation go back with them, newest first, and the load
@@ -1082,7 +1084,7 @@ private slots:
         const auto settings = [](const edi::Project& each) {
             QStringList view;
             for (const auto& [name, value] : each.structure_view.get())
-                view << QString::fromStdString(name + "=" + value);
+                view << QString::fromStdString(name) + QLatin1Char('=') + QString::fromStdString(value);
             const auto sigma = each.experiments[0]->reflns_threshold_sigma;
             return QStringList{each.evolution_error_bars.value_or(true) ? QStringLiteral("bars") : QStringLiteral("no bars"),
                                sigma ? QString::number(*sigma) : QStringLiteral("none"), view.join(QLatin1Char(' '))};
@@ -1183,7 +1185,7 @@ private slots:
                 QStringList written = settings(saved), made = settings(project.project());
                 written[1] = made[1] = {};
                 QCOMPARE(written, made);
-                QCOMPARE(saved.experiments[0]->data->axis().size(), points());
+                QCOMPARE(data_of(*saved.experiments[0]).axis().size(), points());
             }
             return;
         }
@@ -1197,7 +1199,7 @@ private slots:
         if (later >= 3) {  // was: saved at once, with the refused data, and modified after they went back
             QTRY_VERIFY_WITH_TIMEOUT(!project.modified(), 60000);
             const edi::Project saved = edi::load_project(dir.path().toStdString());
-            QCOMPARE(saved.experiments[0]->data->axis().size(), before);
+            QCOMPARE(data_of(*saved.experiments[0]).axis().size(), before);
             QCOMPARE(settings(saved), chosen);
             QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
         } else {
@@ -1228,7 +1230,7 @@ private slots:
         for (const edi::NamedSlot& slot : edi::named_slots(*project.assistantProject()))
             if (slot.parameter == &project.project().experiments[0]->linked_structures[0]->scale)
                 scale = project.parameterNamed(QString::fromStdString(slot.unique_name));
-        QVERIFY(scale);
+        if (scale == nullptr) QFAIL("the project has no scale row");
         const double value = scale->value() * 2;
         scale->setValue(value);
         QVERIFY(project.editUndecided());
@@ -1330,7 +1332,7 @@ private slots:
         for (const bool held : {false, true}) {
             const QPointer<ProjectViewModel> before(session.project());
             session.pickWebProject(QStringLiteral("folder"), picked);
-            const QString root = staged;
+            const QString& root = staged;
             QVERIFY(QDir(root).exists());
             if (held) {
                 answer(chosen);
@@ -1879,7 +1881,7 @@ private slots:
             ids.append(entry->id());
             QFile file(entry->project() + QStringLiteral("/project.edi"));
             QVERIFY(file.open(QIODevice::ReadWrite));
-            QVERIFY(file.setFileTime(QDateTime::currentDateTime().addSecs(60 * i), QFileDevice::FileModificationTime));
+            QVERIFY(file.setFileTime(QDateTime::currentDateTime().addSecs(qint64{60} * i), QFileDevice::FileModificationTime));
         }  // a stop: all three are left for the next start
 
         QQmlApplicationEngine engine;
@@ -1892,16 +1894,16 @@ private slots:
         QScopedPointer<QObject> window(component.create());
         QVERIFY2(window, qPrintable(component.errorString()));
         window->setProperty("visible", true);
-        QObject* dialog = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((dialog = window->findChild<QObject*>(QStringLiteral("recovery"))) != nullptr, 30000);
+        const auto recovery = [&window] { return window->findChild<QObject*>(QStringLiteral("recovery")); };
+        QTRY_VERIFY_WITH_TIMEOUT(recovery() != nullptr, 30000);
+        QObject* const dialog = recovery();
         // The newest copy is asked first, and opened.
         QTRY_VERIFY_WITH_TIMEOUT(dialog->property("opened").toBool() &&
                                      dialog->property("offerId").toString() == ids.at(2),
                                  30000);
-        QObject* open = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((open = dialog->findChild<QObject*>(QStringLiteral("recovery.open"))) != nullptr &&
-                                     open->property("visible").toBool(),
-                                 30000);
+        const auto opener = [dialog] { return dialog->findChild<QObject*>(QStringLiteral("recovery.open")); };
+        QTRY_VERIFY_WITH_TIMEOUT(opener() != nullptr && opener()->property("visible").toBool(), 30000);
+        QObject* const open = opener();
         QVERIFY(QMetaObject::invokeMethod(open, "click"));
         QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("opened").toBool(), 30000);
         QTRY_VERIFY_WITH_TIMEOUT(session->recoveryOffers().isEmpty(), 30000);
@@ -2159,7 +2161,7 @@ private slots:
         // A browser download says it was saved only by how its save chooser ended: written, or cancelled there.
         live = true;
         WebStorageAnswer chooser;
-        storage.saver_ = [&](const QByteArray& data, const QString& name, WebStorage::Answer answer) {
+        storage.saver_ = [&](const QByteArray& data, const QString& name, const WebStorage::Answer& answer) {
             QCOMPARE(data, QByteArray("bytes"));
             QCOMPARE(name, QStringLiteral("file.zip"));
             answer(chooser);
@@ -2216,7 +2218,7 @@ private slots:
         WebStorage::Answer pick;
         WebStorage& storage = *WebStorage::instance();
         storage.picker_ = [&](WebStorage::Answer answer) { ++asked; pick = std::move(answer); };
-        storage.writer_ = [&](const QString& folder, WebStorage::Answer answer) {
+        storage.writer_ = [&](const QString& folder, const WebStorage::Answer& answer) {
             ++written;
             std::filesystem::copy(folder.toStdString(), target.toStdString(), std::filesystem::copy_options::recursive);
             WebStorageAnswer done;
@@ -2284,7 +2286,7 @@ private slots:
         const std::string file = edi::experiment_file(project.project(), project.project().experiments.front()->name);
         QStringList lines = QString::fromStdString(project.savedFile(file)).split(QLatin1Char('\n'));
         // The last measured point again at 120 degrees, where the widths have no value.
-        const double last = project.project().experiments[0]->data->axis().back();
+        const double last = data_of(*project.project().experiments[0]).axis().back();
         int at = -1;
         for (int i = 0; i < lines.size(); ++i) {
             const QStringList cells = lines[i].simplified().split(QLatin1Char(' '));
@@ -2302,21 +2304,21 @@ private slots:
         engine.globalObject().setProperty(QStringLiteral("told"), engine.newArray());
         const QJSValue hears = engine.evaluate(QStringLiteral("(function(outcome) { told.push(outcome); })"));
         const auto told = [&] { return engine.globalObject().property(QStringLiteral("told")).toVariant().toStringList(); };
-        const std::size_t before = project.project().experiments[0]->data->axis().size();
+        const std::size_t before = data_of(*project.project().experiments[0]).axis().size();
         const auto revision = project.history_.revision();
         QSignalSpy asked(&project, &ProjectViewModel::oneWayAsked);
         const QString waits = project.applyText(QString::fromStdString(file), text);
         QVERIFY2(project.textApplyAsked(), qPrintable(waits));
         project.whenTextSettled(hears);
         project.answerOneWay(asked.last().at(0).toInt(), true);
-        QCOMPARE(project.project().experiments[0]->data->axis().size(), before + 1);
+        QCOMPARE(data_of(*project.project().experiments[0]).axis().size(), before + 1);
         QVERIFY(project.textApplyAsked());
         QVERIFY(told().isEmpty());  // not before the calculation decides
         QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
         QTRY_COMPARE_WITH_TIMEOUT(told().size(), 1, 60000);
         QVERIFY(!told().first().isEmpty());
         QVERIFY(!project.textApplyAsked());
-        QCOMPARE(project.project().experiments[0]->data->axis().size(), before);
+        QCOMPARE(data_of(*project.project().experiments[0]).axis().size(), before);
         QCOMPARE(project.history_.revision(), revision);
     }
     // Edits whose calculations are all still due hold no more than the history itself may, each held step once.
@@ -2340,6 +2342,7 @@ private slots:
             };
             const auto ids = [](const std::vector<edi::History::Step>& steps) {
                 std::vector<edi::History::Id> out;
+                out.reserve(steps.size());
                 for (const auto& step : steps) out.push_back(step.id);
                 return out;
             };

@@ -15,6 +15,7 @@
 #include "crysta/symmetry.hpp"
 #include "crysta/tokens.hpp"
 #include "miniz.h"
+#include "joined_text.hpp"
 
 #include <algorithm>
 #include <array>
@@ -108,7 +109,7 @@ Object pickled(const json::Value& value) {
     return out;
 }
 
-Array float_array(const json::Value& value, std::vector<std::size_t> shape) {
+Array float_array(const json::Value& value, const std::vector<std::size_t>& shape) {
     Array out{"f8", shape, {}, std::nullopt};
     const auto add = [&](const json::Value& row) {
         for (const auto& v : row.array("GSAS-II table row")) out.values.push_back(v.number("GSAS-II table value"));
@@ -357,7 +358,7 @@ PhaseTables gsas_tables(const Structure& structure) {
                                                  : std::tolower(static_cast<unsigned char>(symbol[i])));
         }
         const auto& info = elements.get(symbol);
-        if (info.is_null()) unsupported(name + site->id.value() + ": GSAS-II has no element " + symbol);
+        if (info.is_null()) unsupported(detail::joined({name, site->id.value(), ": GSAS-II has no element ", symbol}));
         out.symbols.push_back(info.at("Symbol").string("element symbol"));
     }
     return out;
@@ -404,10 +405,10 @@ public:
     void held(const Parameter& target) { held_.insert(&target); }
     void add(const std::string& group, List row) { rows_[group].items.emplace_back(std::move(row)); }
     // Two values GSAS-II keeps apart and edi holds as one: an equivalence with factor 1.
-    void same(const std::string& group, Object phase_a, Object phase_b, Object histogram, const std::string& name,
+    void same(const std::string& group, Object phase_a, Object phase_b, const Object& histogram, const std::string& name,
               Object atom_a, Object atom_b) {
-        add(group, List{{List{{1., variable_of({phase_a, histogram, name, atom_a, 1., false, ""})}},
-                         List{{1., variable_of({phase_b, histogram, name, atom_b, 1., false, ""})}}, nullptr, nullptr,
+        add(group, List{{List{{1., variable_of({std::move(phase_a), histogram, name, std::move(atom_a), 1., false, ""})}},
+                         List{{1., variable_of({std::move(phase_b), histogram, name, std::move(atom_b), 1., false, ""})}}, nullptr, nullptr,
                          "e"}});
     }
     // A second GSAS-II value for `p`, in phase `phase` on atom `atom`, as a magnetic phase repeats a nuclear site's
@@ -418,7 +419,7 @@ public:
     // A value GSAS-II would refine and edi holds fixed.
     void hold(Object phase, const std::string& name, Object atom) {
         add("Phase",
-            List{{List{{1., variable_of({phase, nullptr, name, atom, 1., false, ""})}}, nullptr, nullptr, "h"}});
+            List{{List{{1., variable_of({std::move(phase), nullptr, name, std::move(atom), 1., false, ""})}}, nullptr, nullptr, "h"}});
     }
 
     // GSAS-II's Constraints record. A tie is an equivalence, which sets the follower from its source without an
@@ -798,7 +799,8 @@ Dict phase_histogram(const BraggPdExperiment& experiment, const Structure& struc
             {{"size", row->size_model.value()}, {"strain", row->strain_model.value()}}};
         for (const auto& [kind, model] : models) {
             if (model != "none" && model != "isotropic") {
-                unsupported(where + "anisotropic " + kind + " broadening (" + model + ") is not written to GSAS-II");
+                unsupported(detail::joined({where, "anisotropic ", kind, " broadening (", model,
+                    ") is not written to GSAS-II"}));
             }
         }
         if (relations.moves(row->size_mixing) || relations.moves(row->strain_mixing)) {

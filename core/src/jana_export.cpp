@@ -30,6 +30,7 @@
 #include "jana_laws.hpp"
 #include "number_token.hpp"
 #include "program_export.hpp"
+#include "joined_text.hpp"
 
 namespace edi {
 namespace {
@@ -250,7 +251,7 @@ std::string symmetry_text(Structure& structure) {
                 at = end;
             }
             if (axes.starts_with('+')) axes.erase(0, 1);
-            line += " " + axes + shift;
+            line += detail::joined({" ", axes, shift});
             shifted += shift.empty() ? 0U : 1U;
             rotation += axes + ",";
             component.clear();
@@ -311,7 +312,7 @@ Atoms atoms(const Structure& structure, Values& values) {
         const std::string kind = site->adp_type.value();
         const bool isotropic = kind == "Uiso" || kind == "Biso";
         if (!isotropic && kind != "Uani" && kind != "Bani") {
-            unsupported(where + ": displacement type " + kind + " is not written to Jana2020");
+            unsupported(detail::joined({where, ": displacement type ", kind, " is not written to Jana2020"}));
         }
         const double unit = kind == "Uiso" || kind == "Uani" ? 1. : 1. / kB;
 
@@ -502,7 +503,8 @@ std::string profile_text(const BraggPdExperiment& experiment, const Structure& s
         for (const auto& [model, kind] : {std::pair{row->size_model.value(), "size"},
                                           std::pair{row->strain_model.value(), "strain"}}) {
             if (model != "none" && model != "isotropic") {
-                unsupported(name + "anisotropic " + kind + " broadening (" + model + ") is not written to Jana2020");
+                unsupported(detail::joined({name, "anisotropic ", kind, " broadening (", model,
+                    ") is not written to Jana2020"}));
             }
         }
         if (values.engaged(row->broad_gauss_size)) {
@@ -569,6 +571,7 @@ Job build(Project& project, program_export::Notes& notes) {
     }
     values.cover(link.scale);
 
+    if (!experiment.data) unsupported(name + "it has no measured pattern");
     const auto& data = *experiment.data;
     const auto& x = data.axis();
     const auto& y = data.intensity_meas.get();
