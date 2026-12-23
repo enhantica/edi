@@ -1434,9 +1434,15 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                    QStringList{structure, basic, "expand:group.atom_site_aniso", "atomSiteAdp.type.5", "choose:Uani", "wait-settled",
                                                "atomSiteAdp.ani12.5", "key:Ctrl+A", "type:0.5", "key:Return", "key:Escape", "wait-settled",
                                                "hover:atomSiteAdp.ani12.5"});
+        // The unit cell's edges; then a marked cell in the narrowest window, whose one click opens its parameter.
+        both("3b-cell-edges", {"key:Escape", "mainArea.tab.structure", "wait-settled"});
+        steps_.push_back({"both-themes-3c-narrow-marked", {"theme:light", "resize:360x640", "wait-settled", "uncover:atomSiteAdp.ani12.5", "wait-settled"}});
+        steps_.push_back({"both-themes-3d-narrow-opened", {"atomSiteAdp.iso.5", "wait-settled"}});
+        steps_.push_back({"both-themes-3e-wide-again", {"key:Escape", "resize:1280x800", "wait-settled"}});
         if (!project.isEmpty())
             both("4-stacked", {"open-project:" + project, "wait-settled", analysis, basic, "mainArea.tab.stacked",
-                               "scanView.stacked.toolbar.xaxis", "choose:x: d-spacing", "wait-settled"});
+                               "scanView.stacked.toolbar.xaxis", "choose:x: d-spacing", "wait-settled",
+                               "scanView.stacked.toolbar.spacing", "choose:Wide", "wait-scan:stacked", "wait-settled"});
     }
     // What opens from a dialog is above it: each entry of Create experiment's load menus takes a press of the pointer,
     // in both themes and in the narrowest window, and a control's tooltip shows whole over its dialog. Run only when
