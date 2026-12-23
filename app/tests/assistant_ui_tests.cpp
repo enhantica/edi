@@ -5953,7 +5953,8 @@ private slots:
 
     // After an accepted fit, a trial that cannot be fitted is taken back by a click on the app bar's Undo: the accepted
     // values and free flags are on the project again before the assistant is told, and no fit follows by itself.
-    // An Undo that is covered when the pointer presses takes nothing back; undo_fit then does, by its click.
+    // When Undo stays covered beyond its allowed wait, the automatic click takes nothing back. The next tool,
+    // undo_fit, then restores the accepted fit by clicking Undo.
     void failedFitGoesBackByAClickOnUndo_data() {
         QTest::addColumn<bool>("covered");
         QTest::newRow("Undo clicked") << false;
@@ -6017,7 +6018,8 @@ private slots:
                     cover->setPosition(box.topLeft());
                     cover->setSize(box.size());
                     cover->setZ(1e6);
-                    QTimer::singleShot(200, cover, [&, cover, model = session.project()] {
+                    // Outlast the five-second wait, then let the following undo_fit reach the original button.
+                    QTimer::singleShot(7000, Qt::PreciseTimer, cover, [&, cover, model = session.project()] {
                         whileCovered = state(*model->assistantProject());
                         delete cover;
                     });
@@ -6456,25 +6458,38 @@ private slots:
         QTest::newRow("another value") << "another";
         QTest::newRow("fitted value") << "fitted";
         QTest::newRow("stop") << "";
+        QTest::newRow("refusal dialog pauses playback") << "wait";
     }
     void visibleFitSequenceKeepsUndoAndRelationsUntilItEnds() {
         QFETCH(QString, change);
+        const bool waitForRefusal = change == "wait";
         QTemporaryDir storage;
         QVERIFY(storage.isValid());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
                                            {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        const QString project = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        const QString receipt = storage.filePath("held");
         QStringList before, after, undone, again, relationRefusalFailures;
         QString name = "lbco.cell.length_a", refusal;
         double typed = 3.8912, left = 0, restored = 0;
         bool edited = false, aside = true;
+        bool stayedPaused = false;
+        qsizetype pressesBeforeDialog = -1;
+        std::unique_ptr<QSignalSpy> presses;
         QObject observer;
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* model = session.project();
             unfreeAll(*model);
             if (QTest::currentTestFailed()) return;
             before = stagedState(*model->assistantProject());
+            if (waitForRefusal) {
+                auto* fitButton = namedItem(window.contentItem(), "statusBar.fit.button");
+                QVERIFY2(fitButton, "Observe the Fit control before and after the refusal dialog");
+                presses = std::make_unique<QSignalSpy>(fitButton, SIGNAL(clicked()));
+                QVERIFY2(presses->isValid(), "Count genuine Fit presses through the refusal pause");
+            }
             const auto rules = model->assistantProject()->constraints.size();
             auto* fit = model->fit();
             connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit, model, rules] {
@@ -6482,6 +6497,31 @@ private slots:
                 if (model->assistantProject()->constraints.size() <= rules) return;
                 edited = true;
                 QTimer::singleShot(0, &observer, [&, model] {
+                    if (waitForRefusal) {
+                        const auto held = stagedState(*model->assistantProject());
+                        pressesBeforeDialog = presses->size();
+                        const auto newest = static_cast<int>(model->assistantProject()->constraints.size()) - 1;
+                        QSignalSpy notices(model, &edi_app::ProjectViewModel::refused);
+                        model->analysis()->constraints()->setEnabled(newest, false);
+                        const QPointer<QObject> popup = window.findChild<QObject*>("refusal.dialog");
+                        auto* label = namedItem(window.contentItem(), "refusal.dialog.message");
+                        if (notices.size() != 1 || !popup || !popup->property("visible").toBool() ||
+                            !label || !label->isVisible() || !label->property("text").toString().contains("Stop")) {
+                            relationRefusalFailures.append("The constraint refusal must open one dialog naming Stop");
+                            return;
+                        }
+                        if (stagedState(*model->assistantProject()) != held)
+                            relationRefusalFailures.append("The refused constraint must leave the live project unchanged");
+                        // Keep the real dialog open past an ordinary control's deadline, with no user edit or Stop.
+                        QTimer::singleShot(10000, Qt::PreciseTimer, &window, [&, popup, model, held] {
+                            stayedPaused = popup && popup->property("visible").toBool() && model->fitHoldsProject() &&
+                                          !model->fit()->running() && presses->size() == pressesBeforeDialog &&
+                                          stagedState(*model->assistantProject()) == held &&
+                                          fileText(receipt + ".results").isEmpty();
+                            if (popup) QMetaObject::invokeMethod(popup, "close");
+                        });
+                        return;
+                    }
                     aside = session.setProjectAside();
                     refusal = session.lastError();
                     QVERIFY(session.project() == model && !session.hasProjectSetAside());
@@ -6530,7 +6570,7 @@ private slots:
             QVERIFY2(model->undoBlocked().isEmpty(), qPrintable(model->undoBlocked()));
             after = stagedState(*model->assistantProject());
             left = model->parameterNamed(name)->value();
-            if (change.isEmpty()) return;
+            if (change.isEmpty() || waitForRefusal) return;
             model->undo();
             QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
             undone = stagedState(*model->assistantProject());
@@ -6541,11 +6581,34 @@ private slots:
             restored = model->parameterNamed(name)->value();
         };
         QList<QJsonObject> out;
-        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"), storage.filePath("held"),
-                    tools, true, out, watch, settled, 300000);
+        toolAnswers(project, receipt, tools, true, out, watch, settled, 300000);
         if (QTest::currentTestFailed()) return;
         QVERIFY(edited);
         QVERIFY2(relationRefusalFailures.isEmpty(), qPrintable(relationRefusalFailures.join('\n')));
+        if (waitForRefusal) {
+            QCOMPARE(out.size(), 1);
+            QVERIFY2(out.front().value("status").toString() == "done" && out.front().value("adopted").toBool(),
+                     QJsonDocument(out.front()).toJson(QJsonDocument::Compact).constData());
+            QVERIFY2(stayedPaused, "The open refusal must preserve the live fit without a press, rollback or answer");
+            QVERIFY2(pressesBeforeDialog > 0 && presses->size() > pressesBeforeDialog,
+                     "After the message closes, playback must continue through its next Fit press");
+            QStringList uninterrupted;
+            QList<QJsonObject> uninterruptedAnswer;
+            toolAnswers(project, storage.filePath("uninterrupted"), tools, true, uninterruptedAnswer,
+                        [](QQuickWindow&, edi_app::Session& session) { unfreeAll(*session.project()); },
+                        [&](QQuickWindow&, edi_app::Session& session) {
+                            auto* model = session.project();
+                            QTRY_VERIFY_WITH_TIMEOUT(!model->fitHoldsProject() && !model->calculating(), 30000);
+                            uninterrupted = stagedState(*model->assistantProject());
+                        }, 300000);
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(uninterruptedAnswer.size(), 1);
+            QVERIFY2(uninterruptedAnswer.front().value("status").toString() == "done" &&
+                         uninterruptedAnswer.front().value("adopted").toBool(),
+                     "The same project and shown fit must succeed without a refusal");
+            QVERIFY2(after == uninterrupted, qPrintable(stagedDifference(uninterrupted, after)));
+            return;
+        }
         QVERIFY(!aside);
         QVERIFY2(refusal.contains("standard fit"), qPrintable(refusal));
         if (change.isEmpty()) {
