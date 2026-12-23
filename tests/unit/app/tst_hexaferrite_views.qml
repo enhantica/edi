@@ -292,10 +292,10 @@ TestCase {
                 const redirected = firstPublications.find(batch => batch.banks.some(name => name !== "sxrd"));
                 compare(redirected.banks.filter(name => name !== "sxrd"), [priority],
                         "After the viewport jump the new target gets priority over earlier offscreen banks");
-            }
-            else
+            } else {
                 compare(firstPublications[0].banks, [priority],
                         "The last visible bank publishes before any earlier bank from the preceding generation");
+            }
             compare(state.banks, [priority], "The visible bank gets a separate early publication");
             for (const name of names.filter(name => name !== priority && (!data.jump || name !== "sxrd")))
                 compare(state.old[name], oldTypes[name],
@@ -306,9 +306,16 @@ TestCase {
             tryVerify(() => (slot = Render.descendants(heading.parent).find(item => item.modelData?.id === "data")),
                       15000, "The in-place update installs the actual Data slot for the requested bank");
             preview.contentY = slot.mapToItem(preview.contentItem, 0, 0).y;
-            tryVerify(() => slot.item && Ui.rendered(slot.item) &&
-                      Render.texts(slot.item).some(text => /\bData\b/.test(text.text)), 15000,
-                      "The requested bank paints its newly added Data heading and table in the real preview");
+            // These counts come from the measured loops in the committed tutorial ZIP.
+            const expectedPoints = priority === "sxrd" ? "147500" : "9951";
+            tryVerify(() => {
+                if (!slot.item || !Ui.rendered(slot.item))
+                    return false;
+                const text = Render.texts(slot.item).filter(Ui.rendered).map(item =>
+                    item.text.replace(/[,\s\u2060]+/g, ""));
+                return text.some(token => /\bData$/.test(token) || /\.Data$/.test(token)) &&
+                    text.includes("Points") && text.includes(expectedPoints);
+            }, 15000, "The requested bank paints the Data heading and the authored point count in the real preview");
             tryVerify(() => names.every(name => dataCategory(
                 report.model.experiments.find(record => record.id === name))), 30000,
                       "The remaining banks eventually publish their measured data too");
