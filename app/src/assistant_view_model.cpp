@@ -8114,6 +8114,7 @@ struct AssistantViewModel::State {
     template <typename Owns>
     void native_estimate_name_points(const NativeCall& original, const QPointer<AssistantViewModel>& receiver,
                                      const QPointer<ProjectViewModel>& target, const ProjectViewModel::EditOutcome& result, const Owns& owns) {
+        if(!native_call)return;
         bool names_complete=false;bool names_applied=false;
         QString naming_message=QObject::tr("Estimate completed; Id from position was not confirmed");
         try {
