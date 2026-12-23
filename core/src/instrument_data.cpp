@@ -45,11 +45,15 @@ pugi::xml_document parsed_xml(const std::string& text, const std::string& where)
     return document;
 }
 
-double field_number(std::string_view text, const std::string& where) {
+std::string field_text(std::string_view text) {
     const auto start = text.find_first_not_of(" \t\r\n");
     if (start != std::string_view::npos) text = text.substr(start, text.find_last_not_of(" \t\r\n") - start + 1);
+    return std::string(text);
+}
+
+double field_number(std::string_view text, const std::string& where) {
     double value = 0.0;
-    const std::string token(text);
+    const std::string token = field_text(text);
     if (read_number(token, value) != NumberToken::ok) throw IoError(where + ": '" + token + "' is not a number");
     return value;
 }

@@ -399,6 +399,26 @@
    "file": "core/src/gsas_project.cpp",
    "match": "const auto number = [](double v) { return std::format(\"{:.17g}\", v); };",
    "reason": "a GSAS-II relation's numbers turned into project text at full precision, so nothing is lost; not a displayed value"
+  },
+  {
+   "file": "app/qml/Components/AtomTypeDialog.qml",
+   "match": "String(Number(Number(x).toPrecision(3)))",
+   "reason": "an isotope's abundance and cross sections in the picker's reference table, constants with no item"
+  },
+  {
+   "file": "app/qml/Components/AtomTypeDialog.qml",
+   "match": "real.toFixed(2)",
+   "reason": "a tabulated scattering length in the picker's reference table, a constant with no item"
+  },
+  {
+   "file": "app/src/pattern_model.cpp",
+   "match": "QString::number(axis[other], 'g', digits)",
+   "reason": "finds how many digits keep two neighbouring positions apart (ADR-0017), not shown"
+  },
+  {
+   "file": "app/src/pattern_model.cpp",
+   "match": "return QString::number(value, 'g', digits);",
+   "reason": "a converted or generated position's own digits, which the data table keeps whole (ADR-0017)"
   }
  ],
  "names": [

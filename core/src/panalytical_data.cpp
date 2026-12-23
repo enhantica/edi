@@ -12,12 +12,13 @@ namespace {
 
 constexpr std::string_view kNamespace = "http://www.xrdml.com/XRDMeasurement/";
 
-std::vector<double> number_list(const pugi::xml_node& node, const std::string& where) {
+std::vector<double> number_list(const pugi::xml_node& node, const std::string& where, std::vector<std::string>* texts = nullptr) {
     std::vector<double> values;
     const std::string_view text = node.child_value();
     for (std::size_t from = text.find_first_not_of(" \t\r\n"); from != std::string_view::npos;) {
         const std::size_t to = text.find_first_of(" \t\r\n", from);
         values.push_back(field_number(text.substr(from, to - from), where));
+        if (texts != nullptr) texts->emplace_back(text.substr(from, to - from));
         from = to == std::string_view::npos ? to : text.find_first_not_of(" \t\r\n", to);
     }
     return values;
@@ -59,8 +60,9 @@ InstrumentScan read_scan(const pugi::xml_node& scan, int major, const std::strin
         if (std::string_view(each.attribute("axis").value()) == "2Theta") positions = each;
     if (!positions) throw IoError(where + " gives no 2Theta positions");
     std::vector<double> x;
+    std::vector<std::string> x_text;
     if (const pugi::xml_node list = positions.child("listPositions")) {
-        x = number_list(list, where + " listPositions");
+        x = number_list(list, where + " listPositions", &x_text);
         if (x.size() != count)
             throw IoError(where + " gives " + std::to_string(x.size()) + " positions for " + std::to_string(count) + " " + tag);
     } else {
@@ -73,6 +75,7 @@ InstrumentScan read_scan(const pugi::xml_node& scan, int major, const std::strin
         per_point(points, "commonBeamAttenuationFactor", "beamAttenuationFactors", count, where).value_or(std::vector<double>(count, 1.0));
     const std::optional<std::vector<double>> times = per_point(points, "commonCountingTime", "countingTimes", count, where);
     InstrumentScan read;
+    read.x_text = std::move(x_text);  // every point is kept, in order
     for (std::size_t i = 0; i < count; ++i) {
         const double a = factors[i];
         if (!(a > 0.0)) throw IoError(where + " has a beam attenuation factor that is not positive");

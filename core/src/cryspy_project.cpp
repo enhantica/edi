@@ -471,6 +471,7 @@ BraggPdExperiment powder(const Block& block, const std::vector<Structure>& struc
         refuse("cryspy experiment '" + block.name + "' needs measured intensities with their sigmas");
     }
     std::vector<double> grid, counts, sigmas;
+    std::vector<std::string> spelled;
     double previous = -1.;
     for (std::size_t row = 0; row < measured->rows(); ++row) {
         const double angle = number(measured->at(row, angle_column), "measured 2theta").value.get();
@@ -480,6 +481,7 @@ BraggPdExperiment powder(const Block& block, const std::vector<Structure>& struc
         }
         previous = angle;
         grid.push_back(angle);
+        spelled.emplace_back(measured->at(row, angle_column));
         counts.push_back(number(measured->at(row, *intensity), "measured intensity").value.get());
         sigmas.push_back(s);
     }
@@ -514,6 +516,7 @@ BraggPdExperiment powder(const Block& block, const std::vector<Structure>& struc
     }
     PdDataBase observations;
     observations.two_theta = std::move(grid);
+    observations.axis_text = std::make_shared<const std::vector<std::string>>(std::move(spelled));
     observations.intensity_meas = std::move(counts);
     observations.intensity_meas_su = std::move(sigmas);
     experiment.data = std::move(observations);

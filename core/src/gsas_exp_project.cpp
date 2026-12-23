@@ -470,6 +470,7 @@ void measured_data(const Exp& exp, const Histogram& histogram, BraggPdExperiment
     PdDataBase observations;
     if (tof) observations.time_of_flight = pattern->x;
     else observations.two_theta = pattern->x;
+    if (!pattern->x_text.empty()) observations.axis_text = std::make_shared<const std::vector<std::string>>(pattern->x_text);
     observations.intensity_meas = pattern->y;
     observations.intensity_meas_su = pattern->sigma;
     experiment.data = std::move(observations);

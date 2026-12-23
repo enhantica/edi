@@ -6214,11 +6214,13 @@ namespace {
 
 // A NeXus pattern's rows taken as crysta's plain-data reader takes a file's (ADR-0130): a non-finite row skipped,
 // y <= 0 dropped, a missing sigma sqrt(max(y, 1)), a sigma below 1e-4 made 1 unless `keep_sigma`, a repeated x keeping
-// its first row, then sorted by x.
-PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bool keep_sigma = false) {
+// its first row, then sorted by x. `x_text`, when given, is each x as the file writes it.
+PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bool keep_sigma = false,
+                            const std::vector<std::string>& x_text = {}) {
     struct Row {
         double x, y, sigma;
         bool derived;
+        std::size_t line = 0;
     };
     PlainDataRows out;
     std::vector<Row> kept;
@@ -6240,8 +6242,8 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
             ++out.duplicates;
             continue;
         }
-        kept.push_back(supplied ? Row{x, y, given < 1e-4 && !keep_sigma ? 1.0 : given, false}
-                                : Row{x, y, std::sqrt(std::max(y, 1.0)), true});
+        kept.push_back(supplied ? Row{x, y, given < 1e-4 && !keep_sigma ? 1.0 : given, false, i}
+                                : Row{x, y, std::sqrt(std::max(y, 1.0)), true, i});
     }
     if (kept.empty()) throw IoError(path + " holds no data rows");
     std::vector<std::size_t> order(kept.size());
@@ -6254,6 +6256,7 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
         out.x.push_back(row.x);
         out.y.push_back(row.y);
         out.sigma.push_back(row.sigma);
+        if (row.line < x_text.size()) out.x_text.push_back(x_text[row.line]);
     }
     return out;
 }
@@ -6334,7 +6337,7 @@ PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
     const auto rows_of = [several, &where](GsasPattern& pattern) {
         const std::string bank = "bank" + std::to_string(pattern.bank.number);
         PlainDataRows read = plain_rows_of({std::move(pattern.x), std::move(pattern.y), std::move(pattern.sigma)},
-                                           several ? where + ": " + bank : where, true);
+                                           several ? where + ": " + bank : where, true, pattern.x_text);
         read.unweighted = pattern.unweighted;
         read.preset.twotheta_bank = pattern.bank.twotheta;
         read.preset.d_to_tof_linear = pattern.bank.d_to_tof_linear;
@@ -6354,7 +6357,7 @@ PlainDataRows read_instrument_pattern(InstrumentData file, const std::string& wh
     const auto rows_of = [&](InstrumentScan& scan) {
         const std::string label = "scan" + std::to_string(++number);
         PlainDataRows read = plain_rows_of({std::move(scan.x), std::move(scan.y), std::move(scan.sigma)},
-                                           several ? where + ": " + label : where, true);
+                                           several ? where + ": " + label : where, true, scan.x_text);
         const bool own = scan.wavelength.has_value();
         read.preset.wavelength = own ? scan.wavelength : file.header.wavelength;
         read.preset.wavelength_2 = own ? scan.wavelength_2 : file.header.wavelength_2;
@@ -6417,7 +6420,8 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
                       std::to_string(rows.x[static_cast<std::size_t>(small - rows.sigma.begin())]) +
                       ", which a scan cannot read. Load the files as separate experiments.");
     // Written in series_files.cpp: this file reads a fit's results.csv, which only crysta writes.
-    detail::write_plain_copy(target.string(), header, comments, rows.x, rows.y, rows.sigma, name);
+    detail::write_plain_copy(target.string(), header, comments, rows.x, rows.y, rows.sigma, name,
+                             rows.x_text);
     return copied;
 }
 
@@ -9228,8 +9232,10 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
             // units (ADR-0073 §6), and a project built for a save has none, so the file keeps
             // today's bytes.
             const PdDataBase& pattern = *measured;
+            // The positions keep their file's spelling.
             built.data = crysta::PdDataBase(pattern.axis(), pattern.intensity_meas.get(),
-                                            pattern.intensity_meas_su.get());
+                                            pattern.intensity_meas_su.get(),
+                                            pattern.axis_text ? *pattern.axis_text : std::vector<std::string>());
         }
         // The persisted ABSCOR1 follows the FAMILY, not key presence — a typed family's
         // parameters exist iff the type says so. Under "cylinder" the loader has already

@@ -155,6 +155,7 @@ GsasColumns gsas_free_columns(const GsasBankRecords& bank, bool with_sigma, cons
             throw IoError(where + ": expected GSAS " + (with_sigma ? "X Y sigma" : "X Y") + " rows, found '" +
                           std::string(trimmed(line).substr(0, 60)) + "'");
         columns.x.push_back(number(words[0], where));
+        columns.x_text.emplace_back(words[0]);
         columns.y.push_back(number(words[1], where));
         if (with_sigma) columns.sigma.push_back(number(words[2], where));
     }
@@ -541,7 +542,7 @@ void to_time_of_flight(Bank& bank, bool mantid, bool multiplied) {
     // The format holds the counts of each bin, so every file is divided by the widths, whether or not Mantid says that it
     // multiplied by them.
     if (centres) {
-        widths = widths_of_centres(bank, x);
+        widths = widths_of_centres(bank, x);  // the x stay as written, but for ALT's
     } else {
         if (widths.empty()) {
             // Starts: the last record only closes the bin before it.
@@ -558,6 +559,7 @@ void to_time_of_flight(Bank& bank, bool mantid, bool multiplied) {
             for (auto* column : {&points.x, &points.y, &points.sigma}) column->pop_back();
         }
         for (std::size_t i = 0; i < x.size(); ++i) x[i] += 0.5 * widths[i];
+        points.x_text.clear();
     }
     for (std::size_t i = 0; i < x.size(); ++i) {
         points.y[i] /= widths[i];
@@ -576,6 +578,7 @@ void to_two_theta(Bank& bank) {
         return;
     }
     // Hundredths of a degree, for ALT in 1/32 of that.
+    bank.points.x_text.clear();
     for (double& value : x) value /= bank.records.type == "ALT" ? 3200. : 100.;
 }
 
@@ -621,6 +624,7 @@ GsasData read_gsas_data(const std::string& path, BeamModeEnum beam_mode, const s
             pattern.x.push_back(points.x[i]);
             pattern.y.push_back(points.y[i]);
             pattern.sigma.push_back(points.sigma[i]);
+            if (!points.x_text.empty()) pattern.x_text.push_back(points.x_text[i]);
         }
         data.patterns.push_back(std::move(pattern));
     }

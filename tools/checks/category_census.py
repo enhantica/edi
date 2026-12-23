@@ -190,6 +190,9 @@ NOT_STORAGE = {
     'Structure::geometry_source': 'what the stored geometry was computed from',
     'ExperimentBase::computed_source': 'what the computed categories were computed from',
     'ExperimentBase::carried_calculation': 'whether its file held calculated results',
+    'PdDataBase::axis_text': (
+        'how the file read spells each position; the axis column has the values (ADR-0017)'
+    ),
     'ExperimentBase::description_chosen': 'whether the user may choose its description (ADR-0054)',
     'ExperimentBase::pending_axis': "a NeXus axis held until the load's answers convert it",
     'ExperimentBase::admission': 'the reflections its last fit admitted, never saved',

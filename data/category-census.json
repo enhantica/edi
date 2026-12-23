@@ -6148,6 +6148,11 @@
       "category": "_data"
     },
     {
+      "member": "PdDataBase::axis_text",
+      "type": "std::shared_ptr<const std::vector<std::string>>",
+      "not_storage": "how the file read spells each position; the axis column has the values (ADR-0017)"
+    },
+    {
       "member": "PdDataBase::d_spacing",
       "type": "ComputedColumn<double>",
       "category": "_data"

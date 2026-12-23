@@ -108,6 +108,8 @@ class Archive {
 bool is_zip(std::string_view head);
 pugi::xml_document parsed_xml(const std::string& text, const std::string& where);
 // A number written in an XML or text field, blanks around it allowed.
+// The field without the whitespace around it.
+std::string field_text(std::string_view text);
 double field_number(std::string_view text, const std::string& where);
 // Kα1, and Kα2 with its ratio; a ratio of 0 or no Kα2 says the beam has one wavelength.
 // For the file's header or for one scan.

@@ -233,7 +233,7 @@ namespace detail {
 
 void write_plain_copy(const std::string& path, const GsasHeader& header, const std::vector<std::string>& comments,
                       const std::vector<double>& x, const std::vector<double>& y, const std::vector<double>& sigma,
-                      const std::string& name) {
+                      const std::string& name, const std::vector<std::string>& x_text) {
     std::ostringstream text;
     text.imbue(std::locale::classic());
     text.precision(std::numeric_limits<double>::max_digits10);
@@ -249,7 +249,12 @@ void write_plain_copy(const std::string& path, const GsasHeader& header, const s
     };
     plain("TEMP ", header.temperature);
     plain("# detector_twotheta=", header.banks.front().twotheta);
-    for (std::size_t i = 0; i < x.size(); ++i) text << x[i] << ' ' << y[i] << ' ' << sigma[i] << '\n';
+    const bool spelled = x_text.size() == x.size();
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        if (spelled) text << x_text[i];
+        else text << x[i];
+        text << ' ' << y[i] << ' ' << sigma[i] << '\n';
+    }
     std::ofstream out(path, std::ios::binary);
     out << text.str();
     out.close();

@@ -4026,7 +4026,7 @@ struct PdDataBase {
     detail::Written<std::optional<std::vector<double>>> time_of_flight;
     detail::Written<std::vector<double>> intensity_meas;
     detail::Written<std::vector<double>> intensity_meas_su;
-    // Each axis value as the file read writes it ("10.0500"), for display only: none for a computed axis. A value changed
+    // Each axis value as the file read writes it ("10.0500"), shown and saved as it is: none for a computed axis. A value changed
     // since no longer matches its text, so a reader compares the two. Shared by the copies of the data.
     std::shared_ptr<const std::vector<std::string>> axis_text;
     // diffraction-lib's computed `_data` columns on the engaged axis: crysta's published units,

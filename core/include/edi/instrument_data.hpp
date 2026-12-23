@@ -23,6 +23,7 @@ struct InstrumentScan {
     std::vector<double> x;
     std::vector<double> y;
     std::vector<double> sigma;
+    std::vector<std::string> x_text;  ///< each x as the file writes it; none when x is converted or generated
     std::optional<double> counting_time;  ///< seconds per point, when every point has the same
     std::optional<double> temperature;    ///< K
     /// The scan's own wavelengths, when the file gives each scan its own (the measurements of an XRDML file). Else the

@@ -40,6 +40,7 @@ struct GsasPattern {
     std::vector<double> x;
     std::vector<double> y;
     std::vector<double> sigma;
+    std::vector<std::string> x_text;  ///< each x as the file writes it; none when x is converted or generated
     std::size_t unweighted = 0;  ///< points left out: a positive intensity with no uncertainty
 };
 

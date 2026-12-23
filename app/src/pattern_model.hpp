@@ -12,8 +12,8 @@
 
 namespace edi_app {
 
-// A measured point's position as its file writes it, trailing zeros included; up to twelve digits of one no text file
-// gives (read from a binary file, or converted), past which it has only arithmetic noise.
+// A measured point's position as its file writes it, trailing zeros included. One no text file gives (converted, generated,
+// or read from a binary file) has twelve digits, and as many more as keep it apart from the points beside it.
 QString position_text(const edi::PdDataBase& data, std::size_t row);
 
 // The experiment's measured range: the data axis summarised, the step the nominal (max - min) / (n - 1)
@@ -31,6 +31,9 @@ class RangeViewModel : public QObject {
     Q_PROPERTY(int points READ points NOTIFY pointsChanged)
     // The longest text of its positions as the data table writes them (position_text), so the column holds them all.
     Q_PROPERTY(QString longestPosition READ longestPosition NOTIFY longestPositionChanged)
+    // The longest text of its measured intensities, and of their s.u., in the six digits a cell shows.
+    Q_PROPERTY(QString longestIntensity READ longestIntensity NOTIFY longestIntensityChanged)
+    Q_PROPERTY(QString longestUncertainty READ longestUncertainty NOTIFY longestUncertaintyChanged)
 
    public:
     RangeViewModel(const edi::ExperimentBase& experiment, QObject* parent);
@@ -41,6 +44,8 @@ class RangeViewModel : public QObject {
     double stepMaximum() const { return step_maximum_; }
     int points() const { return points_; }
     QString longestPosition() const { return longest_position_; }
+    QString longestIntensity() const { return longest_intensity_; }
+    QString longestUncertainty() const { return longest_uncertainty_; }
     void sync();
 
    signals:
@@ -51,12 +56,16 @@ class RangeViewModel : public QObject {
     void stepMaximumChanged();
     void pointsChanged();
     void longestPositionChanged();
+    void longestIntensityChanged();
+    void longestUncertaintyChanged();
 
    private:
     const edi::ExperimentBase& experiment_;
     double minimum_ = 0.0, maximum_ = 0.0, step_ = 0.0, step_minimum_ = 0.0, step_maximum_ = 0.0;
     int points_ = 0;
     QString longest_position_;
+    QString longest_intensity_;
+    QString longest_uncertainty_;
 };
 
 // The experiment's pattern: the data axis and intensities exactly as the core holds them, the

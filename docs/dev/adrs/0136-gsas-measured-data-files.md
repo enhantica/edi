@@ -35,7 +35,8 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
 3. **Uncertainty.** `STD` holds the mean of `n` counters, so its uncertainty is √(y/n); `FXY` takes √y; the others give it.
 4. **Bin centres.** edi's time of flight is the centre of the bin. `CONS` positions are starts. In `RALF` and `SLOG` the first x
    is compared with the start and first width in the `BANK` record, within their rounding. Mantid writes centres. A file
-   that fits neither reading, or both without Mantid's mark, is refused.
+   that fits neither reading, or both without Mantid's mark, is refused. Centres in `FXY` and `FXYE` records are the
+   positions edi keeps, so they stay spelled as the file has them (ADR-0017), in a scan's copy too.
 5. **Bin widths.** The step for `CONS`. Starts are taken as written: a width is the distance to the next start, and the last
    record only closes the bin before it. The `BANK` record's first width is a summary of the data, and the x are the data
    (GSAS-II reads the x alone): a first width that contradicts the record by more than their rounding and 5 % of the

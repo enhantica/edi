@@ -267,6 +267,7 @@ BrukerScan read_brml_scan(const pugi::xml_document& document, const std::string&
         scan.x.push_back(x);
         scan.y.push_back(y);
         scan.sigma.push_back(factor * std::sqrt(std::round(counts)));
+        scan.x_text.push_back(field_text(fields[*columns.two_theta]));
         if (columns.time) times.push_back(time);
     }
     if (static_cast<double>(scan.x.size()) != declared)

@@ -92,9 +92,12 @@ Column {
         // structure; each as wide as its content, the spare at the right end.
         // The status column is as wide as its header, never cut ("short", not a fixed icon width).
         columnKinds: ["index", "number", "number", "number", "number", "number", "number", "number", "short"].concat(componentNames.map(() => "number"))
-        // The position keeps every digit its file writes, so two neighbouring points never look alike (ADR-0017).
+        // The position keeps every digit its file writes, so two neighbouring points never look alike, and a measured
+        // intensity and its s.u. their six (ADR-0017).
         columnSamples: ({
-                1: group.range ? group.range.longestPosition : ""
+                1: group.range ? group.range.longestPosition : "",
+                2: group.range ? group.range.longestIntensity : "",
+                3: group.range ? group.range.longestUncertainty : ""
             })
 
         header: EaComponents.ListViewHeader {
