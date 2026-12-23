@@ -7058,8 +7058,10 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                     const std::string fitted =
                         loop_cell(*fit_rows, row, "_fit_parameter.fitted", analysis_file.string());
                     if (fitted != "true" && fitted != "false") {
-                        throw IoError("analysis.edi: _fit_parameter row '" + id + "' has fitted '" + fitted +
-                                      "', neither true nor false: " + analysis_file.string());
+                        std::string refusal = "analysis.edi: _fit_parameter row '";
+                        refusal.append(id).append("' has fitted '").append(fitted);
+                        refusal.append("', neither true nor false: ").append(analysis_file.string());
+                        throw IoError(refusal);
                     }
                     slot->second->fitted = fitted == "true";
                 }

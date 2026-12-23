@@ -588,6 +588,7 @@ std::string machine_report(const Project& /*project*/, const FitResultBase& outc
     report.uncertainty = outcome.engine_uncertainty;
     // A parametric series lists every point's own parameters under its point and counts them all, as crysta does.
     std::vector<crysta::FitResultBase::SeriesPoint> points;
+    points.reserve(outcome.series_points.size());
     for (const SeriesPointResult& point : outcome.series_points) {
         points.push_back({point.point, point.engine_values, point.engine_uncertainty, point.engine_undetermined_columns,
                           point.rank_deficiency, point.engine_zero_jacobian_columns});
@@ -1244,6 +1245,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         return found == map.end() ? std::nullopt : std::optional<double>(found->second);
     };
     std::vector<RowInput> inputs;
+    inputs.reserve(outcome.values.size());
     // std::map iterates sorted by identity path, which is the stable display order.
     for (const auto& [path, value] : outcome.values) {
         inputs.push_back({path, path, value, su_in(outcome.start, path), su_in(outcome.uncertainty, path),
