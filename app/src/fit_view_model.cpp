@@ -2383,6 +2383,59 @@ void FitViewModel::presentUnadopted(const edi::FitReport& report, bool automatic
     }
 }
 
+void FitViewModel::presentAdopted(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt,
+                                  double waited) {
+    // The table, the χ², the chart and the texts all come from this one result, in this one step.
+    owner_.publishFit(submitted_single_joint_ && attempt != 0);
+    if (owner_.retired_) return;
+    if (submitted_single_joint_) {
+        undo_target_ = starting_.attempt == attempt ? starting_ : UndoTarget{};
+        replaced_backgrounds_.clear();
+        if (undo_target_.before) {
+            for (const auto& before : undo_target_.before->experiments)
+                for (const auto& now : project_.experiments)
+                    if (now->name.value() == before->name.value() && estimated_again(*before, *now))
+                        replaced_backgrounds_.push_back({now->name.value(), earlier_background(*before),
+                                                         edi::background_estimate_basis(*now)});
+        }
+        // A fit stopped part way is not accepted: a candidate it ends goes back to the accepted state.
+        if (report.status != edi::FitStatus::CANCELLED) pending_accept_ = std::make_shared<const edi::Project>(project_);
+    }
+    if (!report.result) return;
+    const edi::FitResultBase& result = *report.result;
+    // The trial steps the solver took before its counted iterations are steps too (crysta's descent probes).
+    const QString steps = result.multistart_probe_iterations > 0
+                              ? tr("%1 + %2 trial").arg(result.iterations).arg(result.multistart_probe_iterations)
+                              : QString::number(result.iterations);
+    // A staged fit handed back keeps its last accepted stage, which the status bar must not call a success.
+    const bool handed_back = report.sequence && report.sequence->status == "handed_back";
+    // A sequence's before is its own start, which it reported once; its result's pre-fit is its last stage's.
+    const double before = report.sequence && std::isfinite(chi_before_) ? chi_before_ : result.pre_fit.reduced_chi_square;
+    setProgress(steps, QStringLiteral("%1 → %2").arg(chi(before), chi(result.reduced_chi_square)),
+                handed_back ? handed_back_text(*report.sequence)
+                            : status_text(shown_status(report.status, result.stopping_rule)),
+                handed_back ? QStringLiteral("handedBack")
+                            : outcome_key(shown_status(report.status, result.stopping_rule)));
+    if (owner_.retired_) return;
+    // This session saw the whole wait, so it shows it; a reopened project shows its stored fitting time.
+    setElapsed(duration(waited));
+    if (owner_.retired_) return;
+    if (handed_back) {
+        results_->setRecord(project_, QStringLiteral("handedBack"), handed_back_text(*report.sequence));
+    } else {
+        results_->setRecord(project_);
+    }
+    if (owner_.retired_) return;
+    sync();
+    if (owner_.retired_) return;
+    finished_attempt_ = attempt;
+    const auto finish_identity = qScopeGuard([this, attempt] { if (finished_attempt_ == attempt) finished_attempt_ = 0; });
+    emit finished();
+    if (owner_.retired_) return;
+    if (automatic_results) emit automaticResultsRequested();
+    if (owner_.retired_) return;
+}
+
 void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt) {
     // The wait ends as the results arrive: the value shown is taken now, not after they are presented.
     const double waited = static_cast<double>(clock_.elapsed()) / 1000.0;
@@ -2411,55 +2464,7 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
     setRunning(false);
     if (owner_.retired_) return;
     if (report.adopted()) {
-        // The table, the χ², the chart and the texts all come from this one result, in this one step.
-        owner_.publishFit(submitted_single_joint_ && attempt != 0);
-        if (owner_.retired_) return;
-        if (submitted_single_joint_) {
-            undo_target_ = starting_.attempt == attempt ? starting_ : UndoTarget{};
-            replaced_backgrounds_.clear();
-            if (undo_target_.before) {
-                for (const auto& before : undo_target_.before->experiments)
-                    for (const auto& now : project_.experiments)
-                        if (now->name.value() == before->name.value() && estimated_again(*before, *now))
-                            replaced_backgrounds_.push_back({now->name.value(), earlier_background(*before),
-                                                             edi::background_estimate_basis(*now)});
-            }
-            // A fit stopped part way is not accepted: a candidate it ends goes back to the accepted state.
-            if (report.status != edi::FitStatus::CANCELLED) pending_accept_ = std::make_shared<const edi::Project>(project_);
-        }
-        if (!report.result) return;
-        const edi::FitResultBase& result = *report.result;
-        // The trial steps the solver took before its counted iterations are steps too (crysta's descent probes).
-        const QString steps = result.multistart_probe_iterations > 0
-                                  ? tr("%1 + %2 trial").arg(result.iterations).arg(result.multistart_probe_iterations)
-                                  : QString::number(result.iterations);
-        // A staged fit handed back keeps its last accepted stage, which the status bar must not call a success.
-        const bool handed_back = report.sequence && report.sequence->status == "handed_back";
-        // A sequence's before is its own start, which it reported once; its result's pre-fit is its last stage's.
-        const double before = report.sequence && std::isfinite(chi_before_) ? chi_before_ : result.pre_fit.reduced_chi_square;
-        setProgress(steps, QStringLiteral("%1 → %2").arg(chi(before), chi(result.reduced_chi_square)),
-                    handed_back ? handed_back_text(*report.sequence)
-                                : status_text(shown_status(report.status, result.stopping_rule)),
-                    handed_back ? QStringLiteral("handedBack")
-                                : outcome_key(shown_status(report.status, result.stopping_rule)));
-        if (owner_.retired_) return;
-        // This session saw the whole wait, so it shows it; a reopened project shows its stored fitting time.
-        setElapsed(duration(waited));
-        if (owner_.retired_) return;
-        if (handed_back) {
-            results_->setRecord(project_, QStringLiteral("handedBack"), handed_back_text(*report.sequence));
-        } else {
-            results_->setRecord(project_);
-        }
-        if (owner_.retired_) return;
-        sync();
-        if (owner_.retired_) return;
-        finished_attempt_ = attempt;
-        const auto finish_identity = qScopeGuard([this, attempt] { if (finished_attempt_ == attempt) finished_attempt_ = 0; });
-        emit finished();
-        if (owner_.retired_) return;
-        if (automatic_results) emit automaticResultsRequested();
-        if (owner_.retired_) return;
+        presentAdopted(report, automatic_results, attempt, waited);
         return;
     }
     presentUnadopted(report, automatic_results, waited);
