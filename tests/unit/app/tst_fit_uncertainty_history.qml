@@ -149,11 +149,10 @@ TestCase {
         const parts = token.match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)(?:\((\d*)\))?$/);
         verify(parts !== null, "The saved background row has a numerical value and an optional IUCr s.u.");
         const value = Number(parts[1]);
-        if (!parts[2])
-            return {token, value, uncertainty: null};
         const decimal = parts[1].toLowerCase().split("e");
         const places = (decimal[0].split(".")[1] ?? "").length;
-        return {token, value, uncertainty: Number(parts[2]) * 10 ** (Number(decimal[1] ?? 0) - places)};
+        const unit = 10 ** (Number(decimal[1] ?? 0) - places);
+        return {token, value, unit, uncertainty: parts[2] ? Number(parts[2]) * unit : null};
     }
 
     function diskState(folder, joint, key = 1) {
@@ -170,16 +169,16 @@ TestCase {
         return match ? {uncertainty: match[2] === "." ? null : Number(match[2])} : null;
     }
 
-    function equalNumber(actual, expected, message) {
-        verify(Number.isFinite(actual) && Math.abs(actual - expected) <= 1e-10 * Math.max(1, Math.abs(expected)),
+    function equalNumber(actual, expected, message, rounding = 0) {
+        verify(Number.isFinite(actual) && Math.abs(actual - expected) <= rounding + 1e-10 * Math.max(1, Math.abs(expected)),
                message + " (expected " + expected + ", got " + actual + ")");
     }
 
-    function equalUncertainty(actual, expected, message) {
+    function equalUncertainty(actual, expected, message, rounding = 0) {
         if (expected === null)
             compare(actual, null, message);
         else
-            equalNumber(actual, expected, message);
+            equalNumber(actual, expected, message, rounding);
     }
 
     function displayedNumber(text) {
@@ -189,7 +188,7 @@ TestCase {
             .replace(/−/g, "-"));
     }
 
-    function checkShown(project, saved, joint, when, lead = "background.coef.0") {
+    function checkShown(project, saved, joint, when, lead = "background.coef.0", currentFit = false) {
         const fields = [["dependent", 0, "background.coef.2"]];
         if (saved.leader)
             fields.push(["leader", 0, lead]);
@@ -198,11 +197,16 @@ TestCase {
         for (const [name, bank, field] of fields) {
             const cell = bankCell(project, bank, field);
             const expected = saved[name];
+            // ADR-0092 writes the dependent's central value at the s.u.'s decimal
+            // place. The live relation can show more digits before Undo is used.
+            const rounding = currentFit && name === "dependent" && expected.uncertainty !== null ? expected.unit / 2 : 0;
             verify(cell.text.length > 0, "The addressed coefficient is visibly rendered " + when + ": " + name);
-            equalNumber(cell.item.value, expected.value, "The displayed coefficient has the saved value " + when + ": " + name);
+            equalNumber(cell.item.value, expected.value,
+                        "The displayed coefficient has the saved value " + when + ": " + name, rounding);
             const popup = Ui.parameterPopup(test, cell);
             const editor = Ui.parameterValue(test, cell, popup);
-            equalNumber(Number(editor.text), expected.value, "The real full-value popup follows the saved coefficient " + when);
+            equalNumber(Number(editor.text), expected.value,
+                        "The real full-value popup follows the saved coefficient " + when, rounding);
             const su = Ui.parameterPopupItem(test, cell, popup, "su");
             verify(su && Ui.rendered(su), "The real value popup renders its uncertainty field " + when);
             compare(su.text.length > 0, expected.uncertainty !== null,
@@ -211,7 +215,7 @@ TestCase {
                 equalNumber(displayedNumber(su.fullText), expected.uncertainty,
                             "The actual displayed s.u. field reads the saved uncertainty " + when + ": " + name);
             equalUncertainty(cell.item.hasUncertainty ? cell.item.uncertainty : null, expected.uncertainty,
-                             "The displayed coefficient has its own saved uncertainty " + when + ": " + name);
+                             "The displayed coefficient has its own saved uncertainty " + when + ": " + name, rounding);
             popup.close();
             tryCompare(popup, "visible", false, 2000, "The value popup closes before switching the shown bank");
         }
@@ -278,7 +282,7 @@ TestCase {
         }
         Session.closeProject();
         project = open(folder);
-        checkShown(project, second, true, "after reopening the second fit", lead);
+        checkShown(project, second, true, "after reopening the second fit", lead, true);
         verify(project.canUndo, "The reopened ordinary fit exposes its actual Undo step");
         project.undo();
         checkShown(project, first, true, "after Undo restores the first fit", lead);
