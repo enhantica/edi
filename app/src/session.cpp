@@ -617,10 +617,7 @@ bool Session::openProjectAt(const QUrl& location, const QString& example) {
             target->workIn(QString::fromStdString(target->project().scan_data_root));
             if(!current())return false;
             archive_location_ = given.absoluteFilePath();
-            emit projectLocationChanged();if(!current())return false;
-            emit needsSaveAsChanged();if(!current())return false;
-            emit locationTextChanged();if(!current())return false;
-            emit projectDirectoryUsed(archive_location_);if(!current())return false;
+            if(!announcePlace(archive_location_,current))return false;
         } else {
             setOpenedArchive(given.fileName());
         }
@@ -1421,14 +1418,7 @@ bool Session::saveOwnFolder(const SaveOperation& operation, const QUrl& director
     leaveTemporaryOrigin();
     if (!current()) return false;
     releaseTemporaryFolder();
-    emit projectLocationChanged();
-    if (!current()) return false;
-    emit needsSaveAsChanged();
-    if (!current()) return false;
-    emit locationTextChanged();
-    if (!current()) return false;
-    emit projectDirectoryUsed(folder);
-    if (!current()) return false;
+    if (!announcePlace(folder, current)) return false;
     noteLocalProjectSaved(folder);
     if (!current()) return false;
     qCInfo(lcApp, "project saved");
@@ -1457,6 +1447,48 @@ bool Session::saveProjectAsNow(const QUrl& destination,bool zip,bool copy,bool n
         follow([&] { return saveProjectAsFreshWith(answered,destination,zip,copy,notify,nullptr,replace); });},
         [this,destination,zip,copy,notify,replace]{return saveProjectAsFresh(destination,zip,copy,notify,replace);});
     return operation && saveProjectAsFreshWith(*operation,destination,zip,copy,notify,nullptr,replace);
+}
+
+bool Session::linkedDataMoves(const Staged& staged, const QString& where) {
+    // What the stage declares must read the same from the destination, before anything is published: nothing
+    // is rewritten after the folder is in place.
+    // Each declaration as staged must name the same file read from the destination. Compared as files, not
+    // as text: untitled work has no folder of its own, so its declarations are absolute until written.
+    const auto stage=staged.folder.toStdString(),placedAt=where.toStdString();
+    // Data inside the stage (included) moves with the folder.
+    const auto inside=QDir::cleanPath(staged.folder)+QLatin1Char('/');
+    const auto differs=[&](const std::string& declared) {
+        if(declared.empty())return false;
+        const auto file=edi::linked_data_file(stage,declared);
+        return !QDir::cleanPath(QString::fromStdString(file)).startsWith(inside) &&
+            file!=edi::linked_data_file(placedAt,declared);
+    };
+    bool moved=differs(staged.project->sequential_fit.data_dir);
+    for(const auto& experiment:staged.project->experiments)
+        moved=moved || differs(experiment->data_path);
+    return moved;
+}
+
+bool Session::announcePlace(const QString& where, const std::function<bool()>& current) {
+    emit projectLocationChanged();if(!current())return false;
+    emit needsSaveAsChanged();if(!current())return false;
+    emit locationTextChanged();if(!current())return false;
+    emit projectDirectoryUsed(where);if(!current())return false;
+    return true;
+}
+
+bool Session::adoptFresh(ProjectViewModel* target, const Staged& staged, const QString& where, bool zip,
+                         const std::function<bool()>& current) {
+    target->takeStaged(zip?staged.folder:where,*staged.project,staged.scan);
+    if(!current())return false;
+    leaveTemporaryOrigin();if(!current())return false;
+    if(zip) {
+        releaseTemporaryFolder();if(!current())return false;
+        temporary_folder_=staged.root;archive_location_=where;
+    }else {
+        archive_location_.clear();releaseTemporaryFolder();if(!current())return false;
+    }
+    return true;
 }
 
 bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& destination,bool zip,bool copy,
@@ -1521,23 +1553,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
             edi::detail::write_project_archive_fresh(staged.folder.toStdString(),where.toStdString(),*staged.project);
             if(!copy)moveZipStageToTemporary(staged);
         } else {
-            // What the stage declares must read the same from the destination, before anything is published: nothing
-            // is rewritten after the folder is in place.
-            // Each declaration as staged must name the same file read from the destination. Compared as files, not
-            // as text: untitled work has no folder of its own, so its declarations are absolute until written.
-            const auto stage=staged.folder.toStdString(),placedAt=where.toStdString();
-            // Data inside the stage (included) moves with the folder.
-            const auto inside=QDir::cleanPath(staged.folder)+QLatin1Char('/');
-            const auto differs=[&](const std::string& declared) {
-                if(declared.empty())return false;
-                const auto file=edi::linked_data_file(stage,declared);
-                return !QDir::cleanPath(QString::fromStdString(file)).startsWith(inside) &&
-                    file!=edi::linked_data_file(placedAt,declared);
-            };
-            bool moved=differs(staged.project->sequential_fit.data_dir);
-            for(const auto& experiment:staged.project->experiments)
-                moved=moved || differs(experiment->data_path);
-            if(moved) {
+            if(linkedDataMoves(staged,where)) {
                 setLastError(tr("The project's linked data could not be declared for %1: nothing was written").arg(where));
                 return false;
             }
@@ -1553,24 +1569,13 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     }catch(const std::exception& refusal) {if(current())setLastError(QString::fromUtf8(refusal.what()));return false;}
     if(!current())return false; // The file commit is real; never decorate a successor.
     if(copy){setLastError({});return current();}
-    target->takeStaged(zip?staged.folder:where,*staged.project,staged.scan);
-    if(!current())return false;
-    leaveTemporaryOrigin();if(!current())return false;
-    if(zip) {
-        releaseTemporaryFolder();if(!current())return false;
-        temporary_folder_=staged.root;archive_location_=where;
-    }else {
-        archive_location_.clear();releaseTemporaryFolder();if(!current())return false;
-    }
+    if(!adoptFresh(target.data(),staged,where,zip,current))return false;
     setLastError({});if(!current())return false;
     // An untitled operation names the project itself once this returns (ADR-0100); untitled work reaches this only
     // through one (saveUntitledAs).
     if(untitled)return current();
     if(notify) {
-        emit projectLocationChanged();if(!current())return false;
-        emit needsSaveAsChanged();if(!current())return false;
-        emit locationTextChanged();if(!current())return false;
-        emit projectDirectoryUsed(where);if(!current())return false;
+        if(!announcePlace(where,current))return false;
         noteLocalProjectSaved(where);
     }
     return current();
@@ -2604,14 +2609,7 @@ void Session::untitledSaved(const std::shared_ptr<UntitledOperation>& op, bool a
     setLastError({});
     if (!current()) return;
     if (!op->destination.path.isEmpty()) {
-        emit projectLocationChanged();
-        if (!current()) return;
-        emit needsSaveAsChanged();
-        if (!current()) return;
-        emit locationTextChanged();
-        if (!current()) return;
-        emit projectDirectoryUsed(op->destination.path);
-        if (!current()) return;
+        if (!announcePlace(op->destination.path, current)) return;
         if (adopted) noteLocalProjectSaved(op->destination.path);
         if (!current()) return;
     }
@@ -2630,6 +2628,70 @@ void Session::untitledSaved(const std::shared_ptr<UntitledOperation>& op, bool a
         continuation();
 }
 
+bool Session::nameUntitledByCreate(const QString& name, const QString& description, const QString& location,
+                                   const QString& title, const QString& authors, ProjectCreationOutcome* outcome,
+                                   bool replace, quint64 untitledId, const QString& webFolder) {
+    const QPointer<Session> receiver(this);
+    // Through the untitled operation its dialog carries (ADR-0100), and only that one: an answer for an operation
+    // that gave way does nothing. A Create that came without one (a script's) opens an operation of its own, never
+    // takes over one another request opened, and its call is its own Replace confirmation.
+    if (outcome) { outcome->owner = project_; outcome->has_owner = true; outcome->replacement = replacement_generation_; }
+    quint64 id = untitledId;
+    if (id == 0) {
+        id = beginUntitled(QStringLiteral("manual-create"), QStringLiteral("direct"));
+        if (receiver && id != 0 && replace) approveUntitledReplace(id, QFileInfo(location).absoluteFilePath());
+        if (!receiver) return false;
+    }
+    const bool own = id != 0 && id == untitledOperationId();
+    const QPointer<ProjectViewModel> project(project_);
+    const bool accepted = own && acceptUntitled(id, name, description, location, title, authors, replace, webFolder);
+    if (!receiver) return false;
+    const bool saved = accepted && !untitled_;
+    if (outcome) { outcome->error = accepted || !own ? QString{} : last_error_; outcome->saved = saved; outcome->path = project ? project->path() : QString{}; }
+    return accepted;
+}
+
+ProjectViewModel* Session::buildEmptyProject(const QString& name, const QString& description, const QString& suRule,
+                                             const QString& title, const QString& authors, bool reportLibraries,
+                                             ProjectCreationOutcome* outcome) {
+    const QPointer<Session> receiver(this);
+    ProjectViewModel* created = nullptr;
+    try {
+        edi::Project project = edi::empty_project(name.toStdString(), description.toStdString());
+        project.metadata.title = title.toStdString();
+        project.metadata.authors = authors.toStdString();
+        if (suRule == QStringLiteral("iucr_19") || suRule == QStringLiteral("iucr_99")) {
+            project.su_rule = suRule.toStdString();
+        }
+        project.report_html_offline = reportLibraries;
+        created = new ProjectViewModel(std::move(project), this, colour_scheme_);
+    } catch (const std::exception& refusal) {
+        const auto failure = QString::fromUtf8(refusal.what());
+        if (outcome) outcome->error = failure;
+        if (receiver) setLastError(failure);
+        return nullptr;
+    }
+    return created;
+}
+
+bool Session::saveCreatedAt(const QString& location, bool replace, const std::function<bool()>& current) {
+    const QFileInfo existing(location);
+    const bool replacing = replace && (existing.exists() || existing.isSymLink());
+    bool saved = false;
+    if (!replacing) saved = saveProjectAsFresh(QUrl::fromLocalFile(location),false,false,false);
+    else if (!existing.isDir() || !QFileInfo::exists(existing.absoluteFilePath() + QStringLiteral("/project.edi")))
+        setLastError(tr("%1 exists and is not a project folder; nothing was replaced.").arg(existing.absoluteFilePath()));
+    else {
+        // Nothing of the old project survives (the owner, 2026-11-04): the new one is staged whole, then swapped for the
+        // old folder under the folder-swap journal (ADR-0137, publishStaged), which removes the old one only once the
+        // new one is in place. A refused save never touches it, and a stop at any point puts it back.
+        saved = saveProjectAsFresh(QUrl::fromLocalFile(existing.absoluteFilePath()), false, false, false, true);
+        if (!saved && current())
+            setLastError(tr("The project %1 could not be replaced: %2").arg(existing.fileName(), last_error_));
+    }
+    return saved;
+}
+
 bool Session::createProjectImpl(const QString& name, const QString& description, const QString& location,
                             const QString& suRule, const QString& title, const QString& authors,
                             bool reportLibraries, const QString& assistantIntent, ProjectCreationOutcome* outcome, bool replace,
@@ -2646,41 +2708,10 @@ bool Session::createProjectImpl(const QString& name, const QString& description,
     // An answer for an untitled operation is that operation's only: once the project is named (or another one is
     // open) it does nothing, never an ordinary Create in its place.
     if (untitledId != 0 && !naming) return false;
-    if (naming) {
-        // Through the untitled operation its dialog carries (ADR-0100), and only that one: an answer for an operation
-        // that gave way does nothing. A Create that came without one (a script's) opens an operation of its own, never
-        // takes over one another request opened, and its call is its own Replace confirmation.
-        if (outcome) { outcome->owner = project_; outcome->has_owner = true; outcome->replacement = replacement_generation_; }
-        quint64 id = untitledId;
-        if (id == 0) {
-            id = beginUntitled(QStringLiteral("manual-create"), QStringLiteral("direct"));
-            if (receiver && id != 0 && replace) approveUntitledReplace(id, QFileInfo(location).absoluteFilePath());
-            if (!receiver) return false;
-        }
-        const bool own = id != 0 && id == untitledOperationId();
-        const QPointer<ProjectViewModel> project(project_);
-        const bool accepted = own && acceptUntitled(id, name, description, location, title, authors, replace, webFolder);
-        if (!receiver) return false;
-        const bool saved = accepted && !untitled_;
-        if (outcome) { outcome->error = accepted || !own ? QString{} : last_error_; outcome->saved = saved; outcome->path = project ? project->path() : QString{}; }
-        return accepted;
-    }
-    ProjectViewModel* created = nullptr;
-    try {
-        edi::Project project = edi::empty_project(name.toStdString(), description.toStdString());
-        project.metadata.title = title.toStdString();
-        project.metadata.authors = authors.toStdString();
-        if (suRule == QStringLiteral("iucr_19") || suRule == QStringLiteral("iucr_99")) {
-            project.su_rule = suRule.toStdString();
-        }
-        project.report_html_offline = reportLibraries;
-        created = new ProjectViewModel(std::move(project), this, colour_scheme_);
-    } catch (const std::exception& refusal) {
-        const auto failure = QString::fromUtf8(refusal.what());
-        if (outcome) outcome->error = failure;
-        if (receiver) setLastError(failure);
-        return false;
-    }
+    if (naming)
+        return nameUntitledByCreate(name, description, location, title, authors, outcome, replace, untitledId, webFolder);
+    ProjectViewModel* created = buildEmptyProject(name, description, suRule, title, authors, reportLibraries, outcome);
+    if (!created) return false;
     const QPointer<ProjectViewModel> originalCreated(created);
     const bool assistantCreation = !assistantIntent.isEmpty();
 #if EDI_APP_ASSISTANT
@@ -2718,20 +2749,7 @@ bool Session::createProjectImpl(const QString& name, const QString& description,
     // Over a project folder already at the location, once the user chose Replace: the ordinary save writes into
     // it, so a refused write leaves the old project as it was (the owner, 2026-11-04).
     if (replace && !settleDestination(location)) return false;
-    const QFileInfo existing(location);
-    const bool replacing = replace && (existing.exists() || existing.isSymLink());
-    bool saved = false;
-    if (!replacing) saved = saveProjectAsFresh(QUrl::fromLocalFile(location),false,false,false);
-    else if (!existing.isDir() || !QFileInfo::exists(existing.absoluteFilePath() + QStringLiteral("/project.edi")))
-        setLastError(tr("%1 exists and is not a project folder; nothing was replaced.").arg(existing.absoluteFilePath()));
-    else {
-        // Nothing of the old project survives (the owner, 2026-11-04): the new one is staged whole, then swapped for the
-        // old folder under the folder-swap journal (ADR-0137, publishStaged), which removes the old one only once the
-        // new one is in place. A refused save never touches it, and a stop at any point puts it back.
-        saved = saveProjectAsFresh(QUrl::fromLocalFile(existing.absoluteFilePath()), false, false, false, true);
-        if (!saved && current())
-            setLastError(tr("The project %1 could not be replaced: %2").arg(existing.fileName(), last_error_));
-    }
+    const bool saved = saveCreatedAt(location, replace, current);
     const QString error=current()?(saved?QString{}:last_error_):QStringLiteral("The original Create save owner changed");
     if (outcome) { outcome->error = error; outcome->saved = error.isEmpty(); outcome->path = originalCreated ? originalCreated->path() : QString{}; }
     if (!current()) return false;
@@ -3181,6 +3199,115 @@ void Session::setOpenedArchive(const QString& name) {
     }
 }
 
+void Session::connectOpenProject() {
+    if (project_ != nullptr) {
+        // Collection-linked data is fetched through the collections the app reads (edi ADR-0069); data linked to a web
+        // address from that address (ADR-0130). The project checks the bytes against the link's digest.
+        project_->setCollectionFetcher([this, examples = QPointer<CollectionExamples>(collection_examples_)](
+                                           const QString& id, const QString& member, std::uint64_t limit,
+                                           const std::function<void(const QByteArray&, const QString&)>& done) {
+            if (id.startsWith(QLatin1String("https://")) || id.startsWith(QLatin1String("http://"))) {
+                edi_app::fetch_url(this, link_network_, QUrl(id), limit,
+                                   [done](const QByteArray& bytes, const QString& error, bool) { done(bytes, error); });
+                return;
+            }
+            if (examples.isNull()) {
+                done({}, tr("The data collections are not available"));
+                return;
+            }
+            examples->whenRead(id, [examples, id, member, limit, done] {
+                if (examples.isNull()) return done({}, tr("The data collections are not available"));
+                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
+                // The experiment's own file by its name, within what its link records.
+                examples->fetchBytes(id, done, {}, CollectionExamples::Wanted{member, limit});
+            });
+        });
+        // Where a collection file is read by range from (ADR-0130): its web address, or none for a folder source.
+        project_->setCollectionAddresser([examples = QPointer<CollectionExamples>(collection_examples_)](
+                                             const QString& id, const QString& member,
+                                             const std::function<void(const QString&, const QString&)>& done) {
+            if (examples.isNull()) return done({}, tr("The data collections are not available"));
+            examples->whenRead(id, [examples, id, member, done] {
+                if (examples.isNull()) return done({}, tr("The data collections are not available"));
+                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
+                examples->addressOf(id, member, done);
+            });
+        });
+        // A linked scan's files come from the same collections (ADR-0130).
+        project_->setScanFilesFetcher([examples = QPointer<CollectionExamples>(collection_examples_)](
+                                          const QString& id,
+                                          const std::function<void(std::shared_ptr<const ScanFiles>, const QString&)>& done) {
+            if (examples.isNull()) return done({}, tr("The data collections are not available"));
+            // A folder linked by its web address is listed from there; a collection entry from the collections.
+            if (id.startsWith(QStringLiteral("https://")) || id.startsWith(QStringLiteral("http://")))
+                return examples->fetchWebFiles(id, done);
+            examples->whenRead(id, [examples, id, done] {
+                if (examples.isNull()) return done({}, tr("The data collections are not available"));
+                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
+                examples->fetchFiles(id, done);
+            });
+        });
+        // Read on demand: the list first, each file when it is needed (the owner, 2026-12-09).
+        project_->setScanListFetcher([examples = QPointer<CollectionExamples>(collection_examples_)](
+                                         const QString& id,
+                                         const std::function<void(std::shared_ptr<const ScanFiles>, const QString&)>& done) {
+            if (examples.isNull()) return done({}, tr("The data collections are not available"));
+            // A folder at a web address lists only by reading it: its files come with the list.
+            if (id.startsWith(QStringLiteral("https://")) || id.startsWith(QStringLiteral("http://")))
+                return examples->fetchWebFiles(id, done);
+            examples->whenRead(id, [examples, id, done] {
+                if (examples.isNull()) return done({}, tr("The data collections are not available"));
+                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
+                examples->listFiles(id, done);
+            });
+        });
+        project_->setScanMemberFetcher([examples = QPointer<CollectionExamples>(collection_examples_)](
+                                           const QString& id, const QString& name, const QString& sha256,
+                                           const std::function<void(const QByteArray&, const QString&, bool)>& done) {
+            if (examples.isNull()) return done({}, tr("The data collections are not available"), false);
+            examples->fetchMember(id, name, sha256, done);
+        });
+        // A linked scan opens with its list and its template file, the rest downloaded as it is needed.
+        project_->prepareLinkedScan();
+        connect(project_, &ProjectViewModel::projectEdited, this, [this] {
+            auto* source=qobject_cast<ProjectViewModel*>(sender());
+            if(source!=project_ || assistantSaveNotified(source))return;
+            retireAssistantIntent();
+        });
+        connect(project_, &ProjectViewModel::refused, this, &Session::setLastError);
+        connect(project_, &ProjectViewModel::recalculated, this, &Session::syncCalculationMessages);
+        // A load's account: each one listed as its own message.
+        connect(project_, &ProjectViewModel::message, this, [this](const QString& text) {
+            warnings_->post(QStringLiteral("project:%1").arg(++project_messages_), text, QStringLiteral("warning"));
+        });
+        connect(project_, &ProjectViewModel::information, this, [this](const QString& text) {
+            warnings_->post(QStringLiteral("project:%1").arg(++project_messages_), text, QStringLiteral("information"));
+        });
+        // The file warnings of a Text-tab state the project took (an accepted apply, or its undo). The edited file was
+        // read again, so its earlier warnings, from the open or an apply, give way to what this read reported. Another
+        // file's warnings are listed once (not again when the open listed them) and leave when an apply no longer
+        // reports them; another file's warnings from the open stay until that file is edited.
+        connect(project_, &ProjectViewModel::fileWarnings, this,
+                [this](const QString& edited, const QStringList& files, const QStringList& texts) {
+                    const QString load = QStringLiteral("load-file:");
+                    const QString prefix = QStringLiteral("text-apply:");
+                    for (const QString& key : warnings_->keys(WarningListModel::fileKey(load, edited, {})))
+                        warnings_->withdraw(key);
+                    QStringList reported;
+                    for (qsizetype i = 0; i < files.size() && i < texts.size(); ++i) {
+                        const QString key = WarningListModel::fileKey(prefix, files[i], texts[i]);
+                        reported.append(key);
+                        if (!warnings_->lists(key) && !warnings_->lists(WarningListModel::fileKey(load, files[i], texts[i]))) {
+                            warnings_->post(key, texts[i], QStringLiteral("warning"));
+                        }
+                    }
+                    for (const QString& key : warnings_->keys(prefix)) {
+                        if (!reported.contains(key)) warnings_->withdraw(key);
+                    }
+                });
+    }
+}
+
 bool Session::replaceProject(ProjectViewModel* project, const QStringList& warnings, const QString& example, bool nativePrepared, bool* committed, quint64* committedReplacement, [[maybe_unused]] bool ordinaryEmptyCreate, const QString& openedFrom, [[maybe_unused]] const std::shared_ptr<SessionResetInputs>& resetInputs, const QStringList& warningSources) {
     // A save holding the open project finishes first (edi ADR-0069): nothing replaces or closes it meanwhile.
     if (const QString refusal = replacementRefusal(); !refusal.isEmpty()) {
@@ -3301,112 +3428,7 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     }
     warnings_->setMessages(warnings, warningSources);
     if(!current() || project_!=target)return false;
-    if (project_ != nullptr) {
-        // Collection-linked data is fetched through the collections the app reads (edi ADR-0069); data linked to a web
-        // address from that address (ADR-0130). The project checks the bytes against the link's digest.
-        project_->setCollectionFetcher([this, examples = QPointer<CollectionExamples>(collection_examples_)](
-                                           const QString& id, const QString& member, std::uint64_t limit,
-                                           const std::function<void(const QByteArray&, const QString&)>& done) {
-            if (id.startsWith(QLatin1String("https://")) || id.startsWith(QLatin1String("http://"))) {
-                edi_app::fetch_url(this, link_network_, QUrl(id), limit,
-                                   [done](const QByteArray& bytes, const QString& error, bool) { done(bytes, error); });
-                return;
-            }
-            if (examples.isNull()) {
-                done({}, tr("The data collections are not available"));
-                return;
-            }
-            examples->whenRead(id, [examples, id, member, limit, done] {
-                if (examples.isNull()) return done({}, tr("The data collections are not available"));
-                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
-                // The experiment's own file by its name, within what its link records.
-                examples->fetchBytes(id, done, {}, CollectionExamples::Wanted{member, limit});
-            });
-        });
-        // Where a collection file is read by range from (ADR-0130): its web address, or none for a folder source.
-        project_->setCollectionAddresser([examples = QPointer<CollectionExamples>(collection_examples_)](
-                                             const QString& id, const QString& member,
-                                             const std::function<void(const QString&, const QString&)>& done) {
-            if (examples.isNull()) return done({}, tr("The data collections are not available"));
-            examples->whenRead(id, [examples, id, member, done] {
-                if (examples.isNull()) return done({}, tr("The data collections are not available"));
-                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
-                examples->addressOf(id, member, done);
-            });
-        });
-        // A linked scan's files come from the same collections (ADR-0130).
-        project_->setScanFilesFetcher([examples = QPointer<CollectionExamples>(collection_examples_)](
-                                          const QString& id,
-                                          const std::function<void(std::shared_ptr<const ScanFiles>, const QString&)>& done) {
-            if (examples.isNull()) return done({}, tr("The data collections are not available"));
-            // A folder linked by its web address is listed from there; a collection entry from the collections.
-            if (id.startsWith(QStringLiteral("https://")) || id.startsWith(QStringLiteral("http://")))
-                return examples->fetchWebFiles(id, done);
-            examples->whenRead(id, [examples, id, done] {
-                if (examples.isNull()) return done({}, tr("The data collections are not available"));
-                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
-                examples->fetchFiles(id, done);
-            });
-        });
-        // Read on demand: the list first, each file when it is needed (the owner, 2026-12-09).
-        project_->setScanListFetcher([examples = QPointer<CollectionExamples>(collection_examples_)](
-                                         const QString& id,
-                                         const std::function<void(std::shared_ptr<const ScanFiles>, const QString&)>& done) {
-            if (examples.isNull()) return done({}, tr("The data collections are not available"));
-            // A folder at a web address lists only by reading it: its files come with the list.
-            if (id.startsWith(QStringLiteral("https://")) || id.startsWith(QStringLiteral("http://")))
-                return examples->fetchWebFiles(id, done);
-            examples->whenRead(id, [examples, id, done] {
-                if (examples.isNull()) return done({}, tr("The data collections are not available"));
-                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
-                examples->listFiles(id, done);
-            });
-        });
-        project_->setScanMemberFetcher([examples = QPointer<CollectionExamples>(collection_examples_)](
-                                           const QString& id, const QString& name, const QString& sha256,
-                                           const std::function<void(const QByteArray&, const QString&, bool)>& done) {
-            if (examples.isNull()) return done({}, tr("The data collections are not available"), false);
-            examples->fetchMember(id, name, sha256, done);
-        });
-        // A linked scan opens with its list and its template file, the rest downloaded as it is needed.
-        project_->prepareLinkedScan();
-        connect(project_, &ProjectViewModel::projectEdited, this, [this] {
-            auto* source=qobject_cast<ProjectViewModel*>(sender());
-            if(source!=project_ || assistantSaveNotified(source))return;
-            retireAssistantIntent();
-        });
-        connect(project_, &ProjectViewModel::refused, this, &Session::setLastError);
-        connect(project_, &ProjectViewModel::recalculated, this, &Session::syncCalculationMessages);
-        // A load's account: each one listed as its own message.
-        connect(project_, &ProjectViewModel::message, this, [this](const QString& text) {
-            warnings_->post(QStringLiteral("project:%1").arg(++project_messages_), text, QStringLiteral("warning"));
-        });
-        connect(project_, &ProjectViewModel::information, this, [this](const QString& text) {
-            warnings_->post(QStringLiteral("project:%1").arg(++project_messages_), text, QStringLiteral("information"));
-        });
-        // The file warnings of a Text-tab state the project took (an accepted apply, or its undo). The edited file was
-        // read again, so its earlier warnings, from the open or an apply, give way to what this read reported. Another
-        // file's warnings are listed once (not again when the open listed them) and leave when an apply no longer
-        // reports them; another file's warnings from the open stay until that file is edited.
-        connect(project_, &ProjectViewModel::fileWarnings, this,
-                [this](const QString& edited, const QStringList& files, const QStringList& texts) {
-                    const QString load = QStringLiteral("load-file:");
-                    const QString prefix = QStringLiteral("text-apply:");
-                    for (const QString& key : warnings_->keys(WarningListModel::fileKey(load, edited, {})))
-                        warnings_->withdraw(key);
-                    QStringList reported;
-                    for (qsizetype i = 0; i < files.size() && i < texts.size(); ++i) {
-                        const QString key = WarningListModel::fileKey(prefix, files[i], texts[i]);
-                        reported.append(key);
-                        if (!warnings_->lists(key) && !warnings_->lists(WarningListModel::fileKey(load, files[i], texts[i]))) {
-                            warnings_->post(key, texts[i], QStringLiteral("warning"));
-                        }
-                    }
-                    for (const QString& key : warnings_->keys(prefix)) {
-                        if (!reported.contains(key)) warnings_->withdraw(key);
-                    }
-                });
-    }
+    connectOpenProject();
     syncCalculationMessages();  // the new project calculated before it was connected
     if(!current() || project_!=target)return false;
     setLastError({});

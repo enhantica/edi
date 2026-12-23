@@ -2465,6 +2465,107 @@ private slots:
         QVERIFY(onlyAlpha());
 #endif
     }
+    // Create with Replace where no project is: a file or another folder there stays byte for byte as it was (a refused
+    // write leaves what was there), and nothing is left beside it.
+    void createReplaceRefusesWhatIsNotAProject_data() {
+        QTest::addColumn<bool>("folder");
+        QTest::newRow("file") << false;
+        QTest::newRow("folder") << true;
+    }
+    void createReplaceRefusesWhatIsNotAProject() {
+        QFETCH(const bool, folder);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString target = root.filePath(QStringLiteral("alpha"));
+        const QString kept = folder ? target + QStringLiteral("/notes.txt") : target;
+        const QByteArray text("the only copy\n");
+        QVERIFY(!folder || QDir().mkpath(target));
+        {
+            QFile file(kept);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QVERIFY(file.write(text) == text.size());
+        }
+        edi_app::Session session(nullptr);
+        const auto refused = session.createProjectWithOutcome(QStringLiteral("alpha"), {}, target, QStringLiteral("iucr_99"),
+                                                              {}, {}, false, {}, true);
+        QVERIFY(!refused.success);
+        QVERIFY(!refused.saved);
+        QVERIFY(!session.lastError().isEmpty());
+        QFile file(kept);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), text);
+        const auto entries = [](const QString& path) {
+            return QDir(path).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
+        };
+        QCOMPARE(entries(root.path()), QStringList{QStringLiteral("alpha")});
+        if (folder) QCOMPARE(entries(target), QStringList{QStringLiteral("notes.txt")});
+    }
+    // The rule a project is created with is the one its saved folder opens with. A text that is no rule leaves the default
+    // without a message: a pin of today's behaviour.
+    void createKeepsTheRoundingRule_data() {
+        QTest::addColumn<QString>("asked");
+        QTest::addColumn<QString>("kept");
+        QTest::newRow("iucr_19") << QStringLiteral("iucr_19") << QStringLiteral("iucr_19");
+        QTest::newRow("iucr_99") << QStringLiteral("iucr_99") << QStringLiteral("iucr_99");
+        QTest::newRow("no rule") << QStringLiteral("iucr_42") << QStringLiteral("iucr_99");
+    }
+    void createKeepsTheRoundingRule() {
+        QFETCH(const QString, asked);
+        QFETCH(const QString, kept);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString target = root.filePath(QStringLiteral("alpha"));
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.createProject(QStringLiteral("alpha"), {}, target, asked), qPrintable(session.lastError()));
+        QCOMPARE(session.lastError(), QString());
+        edi_app::Session reopened(nullptr);
+        QVERIFY2(reopened.openProject(QUrl::fromLocalFile(target)), qPrintable(reopened.lastError()));
+        QCOMPARE(reopened.project()->suRule(), kept);
+    }
+    // A pattern linked by a relative path outside the project: saved as a folder at another depth, the project still
+    // reads that same file.
+    void saveAsKeepsARelativeLinkAtAnotherDepth() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto put = [](const QString& path, const QByteArray& text) {
+            QFile out(path);
+            return QDir().mkpath(QFileInfo(path).absolutePath()) && out.open(QIODevice::WriteOnly) && out.write(text) == text.size();
+        };
+        const QString measured = root.filePath(QStringLiteral("measured/run.xye"));
+        QVERIFY(put(measured, "40 5 1\n50 6 1\n60 7 1\n70 8 1\n"));
+        const QString source = root.filePath(QStringLiteral("one/source"));
+        const QDir fixture(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/correlations/polynomial-1"));
+        for (const auto& relative : {"project.edi", "structures/phase.edi", "experiments/bank.edi", "analysis/analysis.edi"}) {
+            const QString name = QString::fromUtf8(relative);
+            QFile in(fixture.filePath(name));
+            QVERIFY(in.open(QIODevice::ReadOnly));
+            QByteArray text = in.readAll();
+            if (name == QLatin1String("experiments/bank.edi")) {
+                const qsizetype loop = text.indexOf("loop_\n_data.");
+                QVERIFY(loop > 0 && text.startsWith("data_bank\n"));
+                text.truncate(loop);
+                text.insert(text.indexOf('\n') + 1, "_data_source.file_name run.xye\n_data_source.path ../../measured/run.xye\n");
+            }
+            QVERIFY(put(source + QLatin1Char('/') + name, text));
+        }
+        const QString deeper = root.filePath(QStringLiteral("two/three/four/deeper"));
+        QVERIFY(QDir().mkpath(QFileInfo(deeper).path()));
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(source)), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        session.setNextSaveData(QStringLiteral("linked"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(deeper), false, false), qPrintable(session.lastError()));
+
+        const edi::Project saved = edi::load_project(deeper.toStdString());
+        QCOMPARE(saved.experiments.size(), std::size_t{1});
+        const auto& experiment = *saved.experiments.front();
+        QVERIFY(!experiment.data_path.empty());
+        const QString read = QString::fromStdString(edi::linked_data_file(deeper.toStdString(), experiment.data_path));
+        QCOMPARE(QFileInfo(read).canonicalFilePath(), QFileInfo(measured).canonicalFilePath());
+        const auto& data = experiment.data;
+        if (!data.has_value()) QFAIL("the linked file has no rows");
+        QCOMPARE(static_cast<const std::vector<double>&>(data->intensity_meas), (std::vector<double>{5, 6, 7, 8}));
+    }
     // Save in the question while the last change is calculated: what was asked for goes on once the project is saved,
     // and is dropped, with the reason shown, when it cannot be.
     void whatWaitsForASaveWaitsForTheCalculation_data() {

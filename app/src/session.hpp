@@ -550,6 +550,8 @@ class Session : public QObject {
     bool openCopy(const QString& source,const QString& target,const QString& example,const std::function<bool()>& afterOpen = {},
                   const std::shared_ptr<RecoveryEntry>& recovery = {});
     bool replaceProject(ProjectViewModel* project, const QStringList& warnings, const QString& example, bool nativePrepared=false, bool* committed=nullptr, quint64* committedReplacement=nullptr, bool ordinaryEmptyCreate=false, const QString& openedFrom={}, const std::shared_ptr<SessionResetInputs>& resetInputs={}, const QStringList& warningSources={});
+    // Gives the open project its readers of linked data and listens to its messages; nothing without a project.
+    void connectOpenProject();
     void setLastError(const QString& error);
     void setOpenedArchive(const QString& name);
     // edi ADR-0069: a save is an operation. Each public save route makes one at its start: it belongs to the project and
@@ -591,6 +593,16 @@ class Session : public QObject {
     void initializeSession();
     struct ProjectCreationOutcome;
     bool createProjectImpl(const QString&,const QString&,const QString&,const QString&,const QString&,const QString&,bool,const QString&,ProjectCreationOutcome*,bool replace = false,quint64 untitledId = 0,const QString& webFolder = QString());
+    // The new empty project of a Create; null, with the reason in `lastError` and `outcome`, when it cannot be made.
+    ProjectViewModel* buildEmptyProject(const QString& name, const QString& description, const QString& suRule,
+                                        const QString& title, const QString& authors, bool reportLibraries,
+                                        ProjectCreationOutcome* outcome);
+    // Saves the project just created at `location`, with `replace` in place of the project folder there.
+    bool saveCreatedAt(const QString& location, bool replace, const std::function<bool()>& current);
+    // A Create while the open project is untitled: names and saves that project.
+    bool nameUntitledByCreate(const QString& name, const QString& description, const QString& location,
+                              const QString& title, const QString& authors, ProjectCreationOutcome* outcome, bool replace,
+                              quint64 untitledId, const QString& webFolder);
     friend class AssistantViewModel;
     friend class TrialLockTests;
     quint64 assistantEpoch() const noexcept { return assistant_epoch_; }
@@ -755,6 +767,8 @@ class Session : public QObject {
     // ADR-0137: settles what a stopped save of `path` left (its earlier project comes back) before a save decides
     // whether the destination is fresh; false with the error set when it cannot.
     bool settleDestination(const QString& path);
+    // Tells everyone the project's place is `where`; false as soon as `current` no longer holds after a signal.
+    bool announcePlace(const QString& where, const std::function<bool()>& current);
     void noteLocalProjectSaved(const QString& path);
     // `untitled`: an untitled operation's write (ADR-0100), which may replace the folder it approved and leaves naming
     // the project to the operation.
@@ -835,6 +849,12 @@ class Session : public QObject {
     // it is left beside the zip in the user's folder (a crash would leave it there for good). A stage whose linked data
     // is declared relative to it stays where it is, since those declarations would name other files elsewhere.
     void moveZipStageToTemporary(Staged& staged);
+    // Whether linked data the stage declares would name another file once the stage is at `where`.
+    static bool linkedDataMoves(const Staged& staged, const QString& where);
+    // After a fresh save to `where`: the project takes what was written and works there, or for a .zip in its stage.
+    // False as soon as `current` no longer holds.
+    bool adoptFresh(ProjectViewModel* target, const Staged& staged, const QString& where, bool zip,
+                    const std::function<bool()>& current);
     // The stage checked again against the save's receipt right before it is published, by whichever writer publishes
     // it: false (with `lastError`, the stage removed) when a carried file or a link's target changed since.
     bool sealed(const SaveOperation& operation, const Staged& staged);
