@@ -258,7 +258,9 @@ def test_download_all_tutorials_returns_every_notebook(collection, tmp_path, int
     else:
         result = cli(collection, 'download-all-tutorials', '-d', destination)
         assert result.returncode == 0, 'The batch CLI download must complete'
-    expected = {p.name: p.read_bytes() for p in (collection[0] / 'tutorials').glob('*.ipynb')}
+    expected = {
+        p.name: p.read_bytes() for p in (collection[0] / 'tutorials/lessons').glob('*.ipynb')
+    }
     assert {p.name: p.read_bytes() for p in destination.iterdir()} == expected, (
         'Batch tutorial download must include each notebook and no unrequested scripts'
     )
