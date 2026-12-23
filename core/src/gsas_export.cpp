@@ -1442,27 +1442,8 @@ TreeItem controls_item() {
                     {}};
 }
 
-std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_limits, program_export::Notes& notes) {
-    if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
-        unsupported("expected a project with measured powder patterns and at least one structure");
-    }
-    Relations relations(project);
-    Ids ids;
-    bool series_backgrounds = false, segment_backgrounds = false;
-    std::vector<TreeItem> tree;
-    tree.push_back({"Notebook", List{{""}}, {}});
-    tree.push_back(controls_item());
-    tree.push_back({"Covariance", Dict{}, {}});
-    const std::size_t constraints_at = tree.size();
-    tree.push_back({"Constraints", Dict{}, {}});
-    tree.push_back({"Restraints", Dict{}, {}});
-    tree.push_back({"Rigid bodies",
-                    Dict{{{"Vector", Dict{{{"AtInfo", Dict{}}}}},
-                          {"Residue", Dict{{{"AtInfo", Dict{}}}}},
-                          {"Spin", Dict{}},
-                          {"RBIds", Dict{{{"Vector", List{}}, {"Residue", List{}}, {"Spin", List{}}}}}}},
-                    {}});
-
+// The project's patterns, each with its id. One that GSAS-II cannot hold is refused.
+std::vector<Pattern> admitted_patterns(Project& project, Ids& ids) {
     std::vector<Pattern> patterns;
     for (const auto& experiment : project.experiments) {
         const auto name = experiment->name.value() + ": ";
@@ -1492,6 +1473,31 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
         }
         patterns.push_back(pattern);
     }
+    return patterns;
+}
+
+std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_limits, program_export::Notes& notes) {
+    if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
+        unsupported("expected a project with measured powder patterns and at least one structure");
+    }
+    Relations relations(project);
+    Ids ids;
+    bool series_backgrounds = false, segment_backgrounds = false;
+    std::vector<TreeItem> tree;
+    tree.push_back({"Notebook", List{{""}}, {}});
+    tree.push_back(controls_item());
+    tree.push_back({"Covariance", Dict{}, {}});
+    const std::size_t constraints_at = tree.size();
+    tree.push_back({"Constraints", Dict{}, {}});
+    tree.push_back({"Restraints", Dict{}, {}});
+    tree.push_back({"Rigid bodies",
+                    Dict{{{"Vector", Dict{{{"AtInfo", Dict{}}}}},
+                          {"Residue", Dict{{{"AtInfo", Dict{}}}}},
+                          {"Spin", Dict{}},
+                          {"RBIds", Dict{{{"Vector", List{}}, {"Residue", List{}}, {"Spin", List{}}}}}}},
+                    {}});
+
+    std::vector<Pattern> patterns = admitted_patterns(project, ids);
 
     std::vector<PhaseTables> tables;
     std::vector<std::optional<MagneticTables>> magnetics;
