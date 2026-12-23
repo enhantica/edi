@@ -9217,6 +9217,13 @@ struct NumberSyntax {
             return panelUsageComplete(f, result);
         }
     }
+    QJSValue opRuled(const QJSValue& value, const QJSValue& second) {
+        const auto project = assistantContextField(f, "Session", "project");
+        if (!panelUsageTruth(project) || read(project, "suRule").strictlyEquals(empty) || !numberType(f, value) || !numberFinite(f, value)
+            || !numberType(f, second) || !numberFinite(f, second) || relation(second, QJSValue(0), 3)) return consentNull();
+        const auto text = call(project, "suText", {value, second});
+        return !read(text, "value").strictlyEquals(empty) ? text : consentNull();
+    }
 };
 } // namespace
 
@@ -9255,13 +9262,7 @@ QJSValue ApplicationInfo::numberPresentationRaw(NumberOperation operation, const
         const auto text = named("ruled", {value, second});
         return panelUsageTruth(text) ? read(text, "value") : named("rounded", {value, second, panelUsageContextRead(f, "Infinity"), third});
     }
-    if (operation == NumberRuled) {
-        const auto project = assistantContextField(f, "Session", "project");
-        if (!panelUsageTruth(project) || read(project, "suRule").strictlyEquals(empty) || !numberType(f, value) || !numberFinite(f, value)
-            || !numberType(f, second) || !numberFinite(f, second) || relation(second, QJSValue(0), 3)) return consentNull();
-        const auto text = call(project, "suText", {value, second});
-        return !read(text, "value").strictlyEquals(empty) ? text : consentNull();
-    }
+    if (operation == NumberRuled) return syntax.opRuled(value, second);
     if (operation == NumberRounded) return syntax.opRounded(value, second, third, fourth);
     if (operation == NumberError) {
         if (!numberType(f, value) || !numberFinite(f, value) || relation(value, QJSValue(0), 3)) return empty;
