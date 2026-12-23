@@ -5310,6 +5310,15 @@ struct AssistantViewModel::State {
                 target->finishFitUndo(run->call.record->fit_undo->input);
         }
     }
+    // Gives back a fit that was prepared for the shown button and did not start.
+    template <typename Current>
+    void widget_end_fit(const std::shared_ptr<NativeWidget>& run, const Current& original_cleanup) noexcept {
+        if (original_cleanup() && run->fit_token && run->project && native_fit == run->project->fit() && !native_fit->nativeActive()) {
+            const auto fit = native_fit;
+            fit->discardNativePreparation(run->fit_token);
+            if (original_cleanup() && native_fit == fit) native_fit.clear();
+        }
+    }
     void widget_end(const std::shared_ptr<NativeWidget>& run) noexcept {
         if (native_widget != run || !run) return;
         if (run->tool == "run_fit" && run->project) run->project->fit()->setAssistantFitAllowed(false);
@@ -5340,11 +5349,7 @@ struct AssistantViewModel::State {
         };
         widget_end_inputs(run);
         if (run->edit_scope) end_own_edit(run->edit_scope);
-        if (original_cleanup() && run->fit_token && run->project && native_fit == run->project->fit() && !native_fit->nativeActive()) {
-            const auto fit = native_fit;
-            fit->discardNativePreparation(run->fit_token);
-            if (original_cleanup() && native_fit == fit) native_fit.clear();
-        }
+        widget_end_fit(run,original_cleanup);
         // The original helper owns its balancing release. Cancel it BEFORE
         // externally reentrant QML stage cleanup, and fence any continuation
         // after its ordinary completion/pointer notifications against B.
