@@ -1340,8 +1340,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"atom-type-4-small", {"resize:1024x768", "wait-settled"}});
         // The narrowest window the app supports: the isotopes under the periodic table.
         steps_.push_back({"atom-type-5-narrow", {"choose:Cancel", "resize:360x640", "atomSite.typeSymbol.0", "wait:atomType.search", "wait-settled"}});
-        steps_.push_back({"atom-type-5-narrow-chosen", {"reveal:atomType.tile.Sn", "wait-settled", "atomType.tile.Sn", "wait-settled",
-                                                        "reveal:atomType.isotope.120Sn", "wait-settled", "atomType.isotope.120Sn", "wait-settled"}});
+        steps_.push_back({"atom-type-5-narrow-chosen", {"atomType.search", "type:120sn", "wait-settled",
+                                                        "reveal:atomType.isotopes", "wait-settled", "atomType.isotope.112Sn", "wait-settled"}});
         steps_.push_back({"atom-type-6-closed", {"choose:Cancel", "resize:1280x768"}});
     }
     // Create experiment with its files (edi ADR-0149): the empty dialog, each load menu under its button, the
@@ -1436,7 +1436,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                "hover:atomSiteAdp.ani12.5"});
         // The unit cell's edges; then a marked cell in the narrowest window, whose one click opens its parameter.
         both("3b-cell-edges", {"key:Escape", "mainArea.tab.structure", "wait-settled"});
-        steps_.push_back({"both-themes-3c-narrow-marked", {"theme:light", "resize:360x640", basic, "wait-settled", "reveal:atomSiteAdp.ani12.5", "wait-settled"}});
+        steps_.push_back({"both-themes-3c-narrow-marked", {"theme:light", "resize:360x640", basic, "expand:group.atom_site_aniso", "wait-settled", "reveal:atomSiteAdps.list", "wait-settled", "list-end:atomSiteAdps.list", "wait-settled"}});
         steps_.push_back({"both-themes-3d-narrow-opened", {"atomSiteAdp.iso.5", "wait-settled"}});
         steps_.push_back({"both-themes-3e-wide-again", {"key:Escape", "resize:1280x800", "wait-settled"}});
         if (!project.isEmpty())
