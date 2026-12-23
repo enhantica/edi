@@ -45,19 +45,9 @@ picking a bank from a menu, once per bank. The numbers do not help: Bank 1 of th
    time-of-flight experiments, each a bank, are grouped by name (ADR-0088) and each group goes to the bank at the
    angle its GSAS headers state. The groups of no bank are named in the dialog, and again after loading, and left out.
    A bank without files, or an unclear match, refuses the load. The experiments keep their model: nothing is
-   estimated again. The GSAS files are converted into the project, per µs, as the fit of a series reads plain columns;
-   the temperature a file states is read into each point's results.
-
-   A FullProf import holds its ISIS intensities per ms (ADR-0096) and other files are per µs, so then the scales and the
-   background are divided by 1000. The project does not record the unit, so this is done only when the two files clearly
-   describe the same bins: in the range both cover, every row of both pairs one to one, with equal bin widths within
-   rounding, under exactly one of two conventions, the same position or a lower edge beside a centre. In the
-   old data the step to the next row is the width, as FullProf reads it. Centres do not tell the widths of the new bins,
-   so these are the ones the GSAS reader divides by (ADR-0136); a file of another format gives none, and then the model
-   stays as it is. Of the pairs
-   measured in both files, zero counts included, at least half, and no fewer than two, must have positive counts about
-   1000 times higher in the old data, and no more than one in a hundred, for counts near zero, may point to another unit.
-   Otherwise the model stays as it is, so a change of unit together with another binning is not followed.
+   estimated again. The GSAS files are converted into the project, per µs, as the fit of a series reads
+   plain columns; the temperature a file states is read into each point's results. A FullProf import holds its ISIS intensities per ms (ADR-0096) and other files are per µs,
+   so then the scales and the background are divided by 1000.
 
 ## Consequences
 

@@ -14,6 +14,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "edi/ascii_text.hpp"
@@ -268,47 +269,38 @@ std::string copy_gsas_point(const std::string& from, const std::string& director
     return copy_scan_file(from, directory, BeamModeEnum::TIME_OF_FLIGHT, whole_name, as);
 }
 
-bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& before, const std::vector<double>& widths) {
-    // ADR-0135, point 8: only two files that clearly describe the same bins tell the unit.
-    constexpr double fullprof = 1000., rounding = .1;  // the second of a bin's width
-    if (!experiment.data || !before.time_of_flight.get() || !experiment.data->time_of_flight.get()) return false;
-    const std::vector<double>&old_x = *before.time_of_flight.get(), &new_x = *experiment.data->time_of_flight.get();
-    const std::vector<double>&old_y = before.intensity_meas.get(), &new_y = experiment.data->intensity_meas.get();
-    const std::size_t olds = std::min(old_x.size(), old_y.size()), news = std::min(new_x.size(), new_y.size());
-    if (olds < 3 || news < 2 || widths.size() != new_x.size()) return false;
-    // FullProf takes the step to the next row as a bin's width. The last row has none: its width goes on as the two before.
-    const auto step = [&](std::size_t i) { return old_x[i + 1] - old_x[i]; };
-    const auto width = [&](std::size_t i) { return i + 1 < olds ? step(i) : step(i - 1) * step(i - 1) / step(i - 2); };
-    // The rows of the range both cover, one to one from its first; none when a row of either is not where the other has
-    // it or has another width. The new positions are the old ones, or the centres of bins given by their lower edges.
-    const auto same_bins = [&](double offset) {
-        std::vector<std::pair<std::size_t, std::size_t>> pairs;
-        const auto apart = [&](std::size_t i, std::size_t j) { return new_x[j] - old_x[i] - offset * width(i); };
-        std::size_t i = 0, j = 0;
-        while (i < olds && apart(i, 0) > rounding * width(i)) ++i;
-        while (i == 0 && j < news && apart(0, j) < -rounding * width(0)) ++j;
-        for (; i < olds && j < news; ++i, ++j) {
-            const double room = rounding * width(i);
-            if (!(std::abs(apart(i, j)) <= room) || !(std::abs(widths[j] - width(i)) <= room)) return decltype(pairs){};
-            pairs.emplace_back(i, j);
+bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& before) {
+    // The areas over the range both cover: a pattern per ms has 1000 times the area of one per µs.
+    constexpr double fullprof = 1000.;
+    // The count of a point that was not measured can be anything, so these points are left out.
+    using Points = std::pair<std::vector<double>, std::vector<double>>;
+    const auto measured = [](const PdDataBase& data) {
+        Points points;
+        const std::vector<double> x = data.time_of_flight.get().value_or(std::vector<double>{});
+        const std::vector<PointExclusion> rows = point_exclusions(x, data.intensity_meas_su.get());
+        for (std::size_t i = 0; i < x.size(); ++i) {
+            if (rows[i].unmeasured) continue;
+            points.first.push_back(x[i]);
+            points.second.push_back(data.intensity_meas.get()[i]);
         }
-        return pairs;
+        return points;
     };
-    const auto edges = same_bins(0.), centres = same_bins(.5);
-    if (edges.empty() == centres.empty()) return false;
-    const std::vector<PointExclusion> old_rows = point_exclusions(old_x, before.intensity_meas_su.get()),
-                                      new_rows = point_exclusions(new_x, experiment.data->intensity_meas_su.get());
-    std::ptrdiff_t measured = 0, thousands = 0, others = 0;
-    for (const auto& [i, j] : edges.empty() ? centres : edges) {
-        if (old_rows[i].unmeasured || new_rows[j].unmeasured) continue;
-        ++measured;
-        if (!(old_y[i] > 0.) || !(new_y[j] > 0.)) continue;
-        const double off = std::abs(std::log10(old_y[i] / new_y[j] / fullprof));
-        if (off <= .5) ++thousands;
-        if (off > 1.5) ++others;  // nearer to another power of 1000
-    }
-    // Counts near zero scatter to any ratio, so one bin in a hundred may point elsewhere.
-    if (thousands < 2 || 2 * thousands < measured || 100 * others > measured) return false;
+    if (!experiment.data) return false;
+    const auto [old_x, old_y] = measured(before);
+    const auto [new_x, new_y] = measured(*experiment.data);
+    if (old_x.size() < 2 || new_x.size() < 2) return false;
+    const double low = std::max(old_x.front(), new_x.front());
+    const double high = std::min(old_x.back(), new_x.back());
+    const auto area = [low, high](const std::vector<double>& x, const std::vector<double>& y) {
+        double sum = 0.;
+        for (std::size_t i = 1; i < x.size(); ++i) {
+            if (x[i - 1] >= low && x[i] <= high) sum += .5 * (y[i] + y[i - 1]) * (x[i] - x[i - 1]);
+        }
+        return sum;
+    };
+    const double held = area(old_x, old_y);
+    const double loaded = area(new_x, new_y);
+    if (!(held > 0.) || !(loaded > 0.) || std::abs(std::log10(held / loaded / fullprof)) > .5) return false;
     const auto divide = [](Parameter& parameter) {
         parameter.value = parameter.value.get() / fullprof;
         if (const auto su = parameter.uncertainty.get()) parameter.uncertainty = *su / fullprof;

@@ -795,7 +795,6 @@ struct PlainDataRows {
     // A NeXus axis kept as it is for the popup ("Q" or "d"); empty when converted (DataKind::defer_axis).
     std::string pending_axis{};
     std::size_t unweighted = 0;  // a GSAS file's points with a positive intensity and no uncertainty, left out
-    std::vector<double> width{};  // GsasPattern::width of these points
 };
 PlainDataRows read_plain_data(const std::string& path);
 
@@ -821,7 +820,6 @@ struct PlainDataLoad {  // NOLINT(bugprone-exception-escape): an experiment's mo
     std::vector<std::int32_t> dataset_codes{};  // reflection dataset codes, in returned experiment order
     std::optional<std::string> banked_dataset{};  // the dataset name before adding bank suffixes
     bool bin_counts = false;  // a GSAS time-of-flight file: taken as counts per bin and divided by the bin widths
-    std::vector<double> bin_widths{};  // these widths in µs, one for each point of `experiment`; empty for other files
     bool calibration_left_out = false;  // a GSAS file's banks took none of the experiment's calibration
     // A GSAS file's banks took none of the detector settings of an experiment without a d-to-TOF calibration, and it had some.
     bool settings_left_out = false;
