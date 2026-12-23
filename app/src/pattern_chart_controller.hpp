@@ -443,6 +443,7 @@ class PatternChartController : public QObject {
     }
     bool scaleResidual();  // whether the residual's axis moved
     void presentShown();  // what the chart shows now (shown_), a hidden series without its points
+    double axisStep(double low, double high, bool horizontal) const;
     edi::PatternView view() const;
     // The view moves to these ranges (unset: fitted) over `animationDuration`. Each frame is an ordinary
     // refresh at that frame's ranges — the pattern presented and decimated for them — so no point of a frame's

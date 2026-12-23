@@ -1233,6 +1233,13 @@ void PatternChartController::presentShown() {
     }
 }
 
+// A linear axis' step leaves room for its labels as they are written, once the plot's size and font are known.
+double PatternChartController::axisStep(double low, double high, bool horizontal) const {
+    const double pixels = horizontal ? plot_width_ : plot_height_;
+    return label_font_set_ && pixels > 0.0 ? labelled_step(low, high, pixels, label_font_, horizontal, kTicks)
+                                           : round_step(low, high);
+}
+
 void PatternChartController::refresh() {
     dirty_ = false;
     // The first drawing waits for the chart's layout: its axes, panes, legend and titles change the plot's size, and
@@ -1244,12 +1251,6 @@ void PatternChartController::refresh() {
                             layout_passes_ < kFirstLayoutPasses && (layout_passes_ == 0 || changes_ == laid_out_changes_);
     const bool was_drawing = std::exchange(drawing_, true);
     const auto drawn_out = qScopeGuard([this, was_drawing] { drawing_ = was_drawing; });
-    // A linear axis' step leaves room for its labels as they are written, once the plot's size and font are known.
-    const auto axis_step = [this](double low, double high, bool horizontal) {
-        const double pixels = horizontal ? plot_width_ : plot_height_;
-        return label_font_set_ && pixels > 0.0 ? labelled_step(low, high, pixels, label_font_, horizontal, kTicks)
-                                               : round_step(low, high);
-    };
     presentShown();
 
     const edi::PatternSeries* measured = nullptr;
@@ -1328,7 +1329,7 @@ void PatternChartController::refresh() {
     double y_step = 1.0, y_anchor = 0.0;
     if (animating_) {
         // A frame of an animation shows its ranges as they are: the decades and the padding are the end's.
-        y_step = y_scale_ == Log10 ? std::max(1.0, std::ceil((y_high - y_low) / kTicks)) : axis_step(y_low, y_high, false);
+        y_step = y_scale_ == Log10 ? std::max(1.0, std::ceil((y_high - y_low) / kTicks)) : axisStep(y_low, y_high, false);
         y_anchor = std::ceil(y_low / y_step) * y_step;
     } else if (y_scale_ == Log10) {
         // A log axis has its ticks at whole decades (edi ADR-0021 §5), about five of them, whatever range it
@@ -1376,7 +1377,7 @@ void PatternChartController::refresh() {
         if (y_high > 0.0 && ((fitted && non_negative) || (measured_drawing_ == QLatin1String("bars") && !report_))) {
             y_low = 0.0;
         }
-        y_step = axis_step(y_low, y_high, false);
+        y_step = axisStep(y_low, y_high, false);
         y_anchor = std::ceil(y_low / y_step) * y_step;
     }
     // While a parameter's slider is held (the owner, 2026-10-25), a fitted range holds while the calculated curve stays
@@ -1391,7 +1392,7 @@ void PatternChartController::refresh() {
             held_range_->x_min == now.x_min && held_range_->x_max == now.x_max) {
             now.low = y_low = std::min(y_low, held_range_->low);
             now.high = y_high = std::max(y_high, held_range_->high);
-            y_step = y_scale_ == Log10 ? std::max(1.0, std::ceil((y_high - y_low) / kTicks)) : axis_step(y_low, y_high, false);
+            y_step = y_scale_ == Log10 ? std::max(1.0, std::ceil((y_high - y_low) / kTicks)) : axisStep(y_low, y_high, false);
             y_anchor = y_scale_ == Log10 ? y_low : std::ceil(y_low / y_step) * y_step;
         }
         held_range_ = now;
@@ -1407,7 +1408,7 @@ void PatternChartController::refresh() {
     fills_cleared_ = held;
     if (main_moves || clear_fills) emptyMainAreas(main_moves);
     if (x_moves || clear_fills) emptyResidualArea();
-    const double x_step = axis_step(x_low, x_high, true);
+    const double x_step = axisStep(x_low, x_high, true);
     publish(shown_x_min_, x_low, &PatternChartController::xMinChanged);
     publish(shown_x_max_, x_high, &PatternChartController::xMaxChanged);
     publish(shown_y_min_, y_low, &PatternChartController::yMinChanged);
