@@ -726,6 +726,55 @@ const SizeCoefficient* size_coefficient(const Bank& bank, const Structure& struc
     return nullptr;
 }
 
+// FullProf's quadratic size (Str=2) as LINE 37.
+SizeModelLines quadratic_size_lines(const Bank& bank, const Structure& structure, const SampleBroadening& broadening,
+                                    const std::string& where, Codes& codes) {
+    SizeModelLines out;
+    const auto key = datablock_key(structure.name.value(), "structure");
+    // SZ1-SZ6 are the h², k², l², kl, hl, hk terms of the form the native coefficients make, the cross terms
+    // halved as fp2k doubles them. A term that two free coefficients move cannot take one codeword.
+    static const std::array<std::array<int, 3>, 6> kPowers{
+        {{2, 0, 0}, {0, 2, 0}, {0, 0, 2}, {0, 1, 1}, {1, 0, 1}, {1, 1, 0}}};
+    std::vector<std::string> labels;
+    for (const auto& row : bank.model->size_coefficients) {
+        if (datablock_key(row->structure_id.value(), "structure") == key) labels.push_back(row->label.value());
+    }
+    const auto native = detail::sample_broadening_size_labels(structure, broadening);
+    std::array<Field, 6> fields{};
+    std::array<const Parameter*, 6> moved_by{};
+    for (std::size_t t = 0; t < native.size(); ++t) {
+        const SizeCoefficient* row = size_coefficient(bank, structure, native[t]);
+        if (row == nullptr) continue;
+        std::vector<double> one(native.size(), 0.);
+        one[t] = 1.;
+        for (const auto& term : detail::engine_broadening_form(structure, 2, one)) {
+            const auto at = std::find(kPowers.begin(), kPowers.end(), term.powers);
+            if (at == kPowers.end() || term.coefficient == 0.) continue;
+            const auto i = static_cast<std::size_t>(at - kPowers.begin());
+            const double weight = term.coefficient / (i < 3 ? 1. : 2.);
+            fields[i].value += weight * row->value.value.get();
+            const Field coded = codes.field(row->value, weight);
+            if (coded.code == 0.) continue;
+            if (moved_by[i] != nullptr && moved_by[i] != &row->value) {
+                unsupported("FullProf's quadratic size term SZ" + std::to_string(i + 1) + " of " + where +
+                            " would move with two free coefficients; it takes one codeword");
+            }
+            moved_by[i] = &row->value;
+            fields[i].code = coded.code;
+        }
+    }
+    for (const auto& label : labels) {
+        if (std::find(native.begin(), native.end(), label) == native.end()) {
+            unsupported(std::string("FullProf's quadratic size has no term ").append(label).append(" (").append(where).append(")"));
+        }
+    }
+    std::ostringstream sz;
+    pair_rows(sz, codes, "SZ1 SZ2 SZ3 SZ4 SZ5 SZ6", std::vector<Field>(fields.begin(), fields.end()));
+    out.quadratic = true;
+    out.quadratic_lines = sz.str();
+    return out;
+}
+
 // A phase's size and strain models in FullProf's terms (ADR-0129): the harmonics as
 // Size-Model 15-22 with their coefficients as read, the axial model as Size-Model 1 or -1 with
 // LorSiz its width. Every other model is refused, naming it.
@@ -749,50 +798,7 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
     }
     const auto key = datablock_key(structure.name.value(), "structure");
     std::ostringstream lines;
-    if (quadratic) {
-        // SZ1-SZ6 are the h², k², l², kl, hl, hk terms of the form the native coefficients make, the cross terms
-        // halved as fp2k doubles them. A term that two free coefficients move cannot take one codeword.
-        static const std::array<std::array<int, 3>, 6> kPowers{
-            {{2, 0, 0}, {0, 2, 0}, {0, 0, 2}, {0, 1, 1}, {1, 0, 1}, {1, 1, 0}}};
-        std::vector<std::string> labels;
-        for (const auto& row : bank.model->size_coefficients) {
-            if (datablock_key(row->structure_id.value(), "structure") == key) labels.push_back(row->label.value());
-        }
-        const auto native = detail::sample_broadening_size_labels(structure, *broadening);
-        std::array<Field, 6> fields{};
-        std::array<const Parameter*, 6> moved_by{};
-        for (std::size_t t = 0; t < native.size(); ++t) {
-            const SizeCoefficient* row = size_coefficient(bank, structure, native[t]);
-            if (row == nullptr) continue;
-            std::vector<double> one(native.size(), 0.);
-            one[t] = 1.;
-            for (const auto& term : detail::engine_broadening_form(structure, 2, one)) {
-                const auto at = std::find(kPowers.begin(), kPowers.end(), term.powers);
-                if (at == kPowers.end() || term.coefficient == 0.) continue;
-                const auto i = static_cast<std::size_t>(at - kPowers.begin());
-                const double weight = term.coefficient / (i < 3 ? 1. : 2.);
-                fields[i].value += weight * row->value.value.get();
-                const Field coded = codes.field(row->value, weight);
-                if (coded.code == 0.) continue;
-                if (moved_by[i] != nullptr && moved_by[i] != &row->value) {
-                    unsupported("FullProf's quadratic size term SZ" + std::to_string(i + 1) + " of " + where +
-                                " would move with two free coefficients; it takes one codeword");
-                }
-                moved_by[i] = &row->value;
-                fields[i].code = coded.code;
-            }
-        }
-        for (const auto& label : labels) {
-            if (std::find(native.begin(), native.end(), label) == native.end()) {
-                unsupported(std::string("FullProf's quadratic size has no term ").append(label).append(" (").append(where).append(")"));
-            }
-        }
-        std::ostringstream sz;
-        pair_rows(sz, codes, "SZ1 SZ2 SZ3 SZ4 SZ5 SZ6", std::vector<Field>(fields.begin(), fields.end()));
-        out.quadratic = true;
-        out.quadratic_lines = sz.str();
-        return out;
-    }
+    if (quadratic) return quadratic_size_lines(bank, structure, *broadening, where, codes);
     if (axial) {
         out.number = broadening->axial_form.value() == "needle" ? -1 : 1;
         // FullProf scales SZ by ks like the harmonic coefficients, so p is SZ as written.
