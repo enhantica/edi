@@ -3300,6 +3300,74 @@ private slots:
         QCOMPARE(model.redoLabel(), QStringLiteral("Fit"));
     }
 
+    // Undo gives back the text a save writes as it was before an edit, and Redo the text after it, for each kind of
+    // edit. Nothing is expected of the text itself but that it is the same again.
+    void eachKindOfEditGoesBackAndForwardWhole() {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const QString place = folder.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", place.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        using Texts = std::map<std::string, std::string>;
+        const auto texts = [&] {
+            const auto files = edi::project_edi_files(project->project());
+            Texts held(files.begin(), files.end());
+            held["the report's settings"] = edi::report_settings_text(project->project());
+            return held;
+        };
+        // The files whose text is not the same in both, by name.
+        const auto differing = [](const Texts& one, const Texts& other) {
+            QStringList names;
+            for (const auto& [file, text] : one)
+                if (const auto at = other.find(file); at == other.end() || at->second != text)
+                    names << QString::fromStdString(file);
+            for (const auto& each : other)
+                if (!one.contains(each.first)) names << QString::fromStdString(each.first);
+            return names.join(QStringLiteral(", "));
+        };
+        const auto length = [&] { return project->parameterNamed(QStringLiteral("lbco.cell.length_a")); };
+        const std::vector<std::pair<QString, std::function<void()>>> edits{
+            {QStringLiteral("a value"), [&] { length()->setValue(length()->value() + 0.01); }},
+            {QStringLiteral("a free flag"), [&] { length()->setFree(!length()->isFree()); }},
+            {QStringLiteral("a setting"), [&] { project->setTitle(QStringLiteral("Another title")); }},
+            {QStringLiteral("a report setting"), [&] { project->setReportFormat(QStringLiteral("pdf"), true); }},
+            {QStringLiteral("a text"),
+             [&] {
+                 const QString file = QStringLiteral("experiments/hrpt.edi");
+                 QString text = QString::fromStdString(project->savedFile(file.toStdString()));
+                 text.replace(QRegularExpression(QStringLiteral("_instrument\\.setup_wavelength[ \\t]+\\S+")),
+                              QStringLiteral("_instrument.setup_wavelength 1.5"));
+                 QCOMPARE(project->applyText(file, text), QString());
+             }},
+            {QStringLiteral("a background estimate"), [&] { QVERIFY(project->estimateBackground()); }},
+            {QStringLiteral("a rename"),
+             [&] {
+                 QCOMPARE(project->rename_structure(*project->project_->structures.front(), "renamed"), QString());
+             }},
+        };
+        for (const auto& [kind, edit] : edits) {
+            const Texts before = texts();
+            edit();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            const Texts after = texts();
+            QVERIFY2(!differing(before, after).isEmpty(), qPrintable(kind));
+            for (int turn = 0; turn < 2; ++turn) {
+                project->undo();
+                QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+                QVERIFY2(texts() == before, qPrintable(kind + QStringLiteral(", undone: ") + differing(before, texts())));
+                if (turn == 1) break;  // the next kind starts from the same project
+                project->redo();
+                QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+                QVERIFY2(texts() == after, qPrintable(kind + QStringLiteral(", redone: ") + differing(after, texts())));
+            }
+        }
+    }
+
     // Two fits with an edit between them are three steps. Each goes back and forward with its record and its status,
     // and no fit runs again. The file keeps the start of its last fit, which is the one step after it is opened.
     void fitsAreUndoneAndRedone() {
@@ -3680,6 +3748,152 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
         QVERIFY2(data() == second, qPrintable(project->lastError()));
         QCOMPARE(file(), chosen);
+    }
+
+    // A step whose measured data cannot be read again is refused by name, changes nothing and stays where it was.
+    void aStepWhoseDataIsGoneStays_data() {
+        QTest::addColumn<bool>("redo");
+        QTest::addColumn<QString>("says");
+        QTest::newRow("undo") << false
+                              << QStringLiteral("Undo needs the measured data from its file again, which cannot be read: ");
+        QTest::newRow("redo") << true
+                              << QStringLiteral("Redo needs the measured data from its file again, which cannot be read: ");
+    }
+    void aStepWhoseDataIsGoneStays() {
+        QFETCH(bool, redo);
+        QFETCH(QString, says);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = copiedScan(root);
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY2(project->useAsTemplate(project->templateIndex() == 0 ? 1 : 0), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        if (redo) project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(project->history_.undo_steps().size(), std::size_t(redo ? 0 : 1));
+        QCOMPARE(project->history_.redo_steps().size(), std::size_t(redo ? 1 : 0));
+        const auto data = [&] {
+            return edi::columns_digest(edi::measured_columns(project->scanTemplateOrModel().experiment()));
+        };
+        const std::string held = data();
+
+        QVERIFY(QDir(place).removeRecursively());
+        redo ? project->redo() : project->undo();
+        QVERIFY2(project->lastError().startsWith(says), qPrintable(project->lastError()));
+        QCOMPARE(data(), held);
+        QCOMPARE(project->history_.undo_steps().size(), std::size_t(redo ? 0 : 1));
+        QCOMPARE(project->history_.redo_steps().size(), std::size_t(redo ? 1 : 0));
+    }
+
+    // A setting of the whole project changed while a dataset of a scan is shown is the template's too, which is what a
+    // save writes. Each expected value is the one given to its setter here.
+    void eachSettingChangedAtAShownDatasetIsSaved() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = copiedScan(root);
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY(project->viewDataset(project->currentDataset() == 1 ? 0 : 1));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY(project->scanTemplate() != nullptr);
+
+        AnalysisViewModel* analysis = project->analysis();
+        const std::vector<std::function<void()>> changes{
+            [&] { project->setTitle(QStringLiteral("Another title")); },
+            [&] { project->setDescription(QStringLiteral("Another description")); },
+            [&] { project->setAuthors(QStringLiteral("Another author")); },
+            [&] { analysis->setDescent(QStringLiteral("ladder")); },
+            [&] { analysis->setMaxIterations(37); },
+            [&] { analysis->setChiSquareTolerance(0.002); },
+            [&] { analysis->setStopRule(QStringLiteral("shift_su")); },
+            [&] { analysis->setShiftTolerance(0.25); },
+            [&] { analysis->setMomentsNearZero(QStringLiteral("try_exact_zero")); },
+            [&] { project->setSuRule(QStringLiteral("iucr_19")); },
+            [&] { project->setReportFormat(QStringLiteral("html"), false); },
+            [&] { project->setReportFormat(QStringLiteral("pdf"), true); },
+            [&] { project->setReportFormat(QStringLiteral("cif"), true); },
+            [&] { project->setReportHtmlOffline(true); },
+            [&] { project->setReportExcluded(QStringLiteral("charts")); },
+            [&] { project->setReportCorrelationThreshold(0.5); },
+            [&] { project->setPatternXAxis(QStringLiteral("d_spacing")); },
+            [&] { project->setEvolutionErrorBars(false); },
+            [&] { project->setEvolutionRangeWithSu(true); },
+            [&] { QVERIFY(analysis->sequentialExtract()->setRequired(0, false)); },
+            [&] { analysis->setParallelFits(QStringLiteral("2")); },
+            [&] { analysis->sequentialFit()->setSavePatterns(true); },
+            [&] { analysis->setFittingMode(QStringLiteral("independent")); },
+        };
+        const QStringList expected{
+            QStringLiteral("title: Another title"), QStringLiteral("description: Another description"),
+            QStringLiteral("authors: Another author"), QStringLiteral("descent: ladder"),
+            QStringLiteral("iterations: 37"), QStringLiteral("chi-square: 0.002"),
+            QStringLiteral("stop: shift_su"), QStringLiteral("shift: 0.25"),
+            QStringLiteral("moments: try_exact_zero"), QStringLiteral("s.u.: iucr_19"),
+            QStringLiteral("html: false"), QStringLiteral("pdf: true"),
+            QStringLiteral("cif: true"), QStringLiteral("offline: true"),
+            QStringLiteral("excluded: charts"), QStringLiteral("threshold: 0.5"),
+            QStringLiteral("axis: d_spacing"), QStringLiteral("bars: false"),
+            QStringLiteral("range: values_su"), QStringLiteral("rule required: false"),
+            QStringLiteral("parallel: 2"), QStringLiteral("patterns: true"),
+            QStringLiteral("mode: independent")};
+        const auto settings = [](const edi::Project& held) {
+            const auto text = [](const char* name, const std::string& value) {
+                return QString::fromLatin1(name) + QStringLiteral(": ") + QString::fromStdString(value);
+            };
+            const auto number = [&text](const char* name, double value) {
+                return text(name, QString::number(value).toStdString());
+            };
+            const auto flag = [&text](const char* name, const std::optional<bool>& value) {
+                return text(name, !value ? "unset" : *value ? "true" : "false");
+            };
+            const edi::SequentialFitConfig& scan = held.sequential_fit;
+            return QStringList{
+                text("title", held.metadata.title),
+                text("description", held.metadata.description),
+                text("authors", held.metadata.authors),
+                text("descent", held.descent),
+                number("iterations", held.minimizer_max_iterations),
+                number("chi-square", held.minimizer_chi_square_tolerance),
+                text("stop", held.minimizer_stop_rules),
+                number("shift", held.minimizer_shift_tolerance),
+                text("moments", held.minimizer_moments_near_zero),
+                text("s.u.", held.su_rule),
+                flag("html", held.report_html),
+                flag("pdf", held.report_pdf),
+                flag("cif", held.report_cif),
+                flag("offline", held.report_html_offline),
+                text("excluded", held.report_excluded.value_or("unset")),
+                number("threshold", held.correlation_threshold.value_or(-1.0)),
+                text("axis", held.pattern_x_axis.value_or("unset")),
+                flag("bars", held.evolution_error_bars),
+                text("range", held.evolution_range.value_or("unset")),
+                flag("rule required", scan.extract.front()->required.get()),
+                number("parallel", scan.parallel_fits),
+                flag("patterns", scan.save_patterns),
+                text("mode", held.fitting_mode)};
+        };
+        const QStringList opened = settings(*project->scanTemplate());
+        for (qsizetype at = 0; at < expected.size(); ++at) QVERIFY2(opened.at(at) != expected.at(at), qPrintable(opened.at(at)));
+        for (const auto& change : changes) {
+            change();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        }
+        QVERIFY(project->scanTemplate() != nullptr);
+        QCOMPARE(settings(*project->scanTemplate()), expected);
+
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled() && !project->saving(), 60000);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(settings(project->scanTemplateOrModel()), expected);
     }
 
     // A step in a scan is the template's, whichever dataset is shown when it is made or taken back.
