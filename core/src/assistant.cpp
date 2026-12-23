@@ -1463,6 +1463,15 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
             !status("streaming") || !continue_turn()) return output_refusal();
         return success();
     }
+    bool check_answer(const std::string& answer) const {
+        bool listed = false;
+        for (const auto& option : question_record.at("options").array("options")) if (string(option, "id") == answer) listed = true;
+        if (!listed && (!question_record.at("allow_free_text").boolean("allow_free_text") || answer.find_first_not_of(" \t\r\n") == std::string::npos))
+            refuse("invalid_argument", "Choose an offered option or provide permitted free text");
+        if (string(question_record, "connection_id") != connection || string(question_record, "project_id", true) != version.project_id || detail::revision(question_record) != version.revision)
+            refuse("invalid_argument", "Question scope changed");
+        return listed;
+    }
     Reply user_answer(const J& command) {
         shape(command, {"schema", "type", "question_id", "answer"});
         const auto question_id = string(command, "question_id"); const auto answer = string(command, "answer");
@@ -1481,12 +1490,7 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         }
         if (question.empty() || question_id != question) refuse("invalid_argument", "No matching live question");
         if (answer.size() > Limits::question_answer_bytes) refuse("resource_exhausted", "Question answer exceeds limit");
-        bool listed = false;
-        for (const auto& option : question_record.at("options").array("options")) if (string(option, "id") == answer) listed = true;
-        if (!listed && (!question_record.at("allow_free_text").boolean("allow_free_text") || answer.find_first_not_of(" \t\r\n") == std::string::npos))
-            refuse("invalid_argument", "Choose an offered option or provide permitted free text");
-        if (string(question_record, "connection_id") != connection || string(question_record, "project_id", true) != version.project_id || detail::revision(question_record) != version.revision)
-            refuse("invalid_argument", "Question scope changed");
+        const bool listed = check_answer(answer);
         auto result = success(O{{"question_id", question}, {"answer", answer}, {"selected_option_id", listed ? J(answer) : J(nullptr)}});
 
         AnswerMap staged; staged.emplace(question, std::make_pair(answer, result));
