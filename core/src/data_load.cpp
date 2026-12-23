@@ -436,6 +436,17 @@ void refuse_missing_essentials(const ExperimentBase& experiment) {
                                     "' is not known: enter it before loading measured data");
 }
 
+// The regions of the load in place of the experiment's.
+void replace_excluded_regions(ExperimentBase& experiment, const DataLoadOptions& options, DataLoadOutcome& outcome) {
+    outcome.regions_replaced = experiment.excluded_regions.size();
+    outcome.noisy_ends = !carries_wavelength(experiment);
+    experiment.excluded_regions.assign(std::vector<ItemVec<ExcludedRegion>::Ptr>{});
+    for (const auto& [start, end] : options.regions) {
+        experiment.excluded_regions.push_back(ExcludedRegion(start, end));
+        outcome.regions.emplace_back(start, end);
+    }
+}
+
 }  // namespace
 
 DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options) {
@@ -457,13 +468,7 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
     // 1. The excluded regions: the step's result for the new data in place of the experiment's, the detected regions
     // or none (the owner, 2026-11-30: the regions belong to the data).
     if (options.excluded_regions && powder) {
-        outcome.regions_replaced = experiment.excluded_regions.size();
-        outcome.noisy_ends = !carries_wavelength(experiment);
-        experiment.excluded_regions.assign(std::vector<ItemVec<ExcludedRegion>::Ptr>{});
-        for (const auto& [start, end] : options.regions) {
-            experiment.excluded_regions.push_back(ExcludedRegion(start, end));
-            outcome.regions.emplace_back(start, end);
-        }
+        replace_excluded_regions(experiment, options, outcome);
     }
     // 2. The background: one estimate for the data now held, as every calculation in Auto runs first (ADR-0040 §5),
     // on a copy where no other experiment is due, so nothing else is estimated or refused; only this experiment's
