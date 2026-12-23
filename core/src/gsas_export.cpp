@@ -1245,11 +1245,49 @@ Dict magnetic_record(const PhaseTables& tables, const json::Value& chosen, const
     return record;
 }
 
+// The site's magnetic ion as GSAS-II spells it. A site GSAS-II's magnetic phase cannot hold is refused.
+std::string magnetic_ion(Structure& structure, const AtomSite& site, const Relations& relations,
+                         const std::string& where) {
+    const auto& table = gsas_ii_tables();
+    const auto& ions = table.at("magnetic_ions").array("magnetic ions");
+    const auto& magnetic = structure.magnetic.get();
+    if (site.adp_type.value() != "Uiso" && site.adp_type.value() != "Biso") {
+        unsupported(where + "GSAS-II's magnetic phase holds isotropic sites only");
+    }
+    const auto& type = site.type_symbol.value();
+    std::string ion = crysta::magnetic_type_ion(type);
+    for (const auto& factor : structure.magnetic_form_factors) {
+        if (factor->id.value() != type) continue;
+        // A dipole form with no j2, j4 or j6 term is <j0>, which is what GSAS-II calculates with g = 2.
+        const auto parameters = factor->parameters();
+        const bool plain = std::ranges::all_of(parameters, [&](const Parameter* term) {
+            return term->value.get() == 0. && !relations.moves(*term);
+        });
+        if (factor->approximation.value() != "j0" && !plain) {
+            unsupported(where + "GSAS-II's magnetic form factor is <j0>; set the j2, j4 and j6 terms to 0 and "
+                                "fix them to export");
+        }
+        if (!factor->ion.empty()) ion = factor->ion.value();
+    }
+    for (const auto& [held, coefficients] : magnetic.radial_coefficients) {
+        if (held == type) unsupported(where + "GSAS-II uses its own magnetic form factors, not the structure's");
+    }
+    std::string symbol = program_export::ion_name(ion);
+    for (std::size_t k = 0; k < symbol.size(); ++k) {
+        symbol[k] = static_cast<char>(k == 0 ? std::toupper(static_cast<unsigned char>(symbol[k]))
+                                             : std::tolower(static_cast<unsigned char>(symbol[k])));
+    }
+    const bool known = std::ranges::any_of(ions, [&](const auto& v) { return v.string("ion") == symbol; });
+    if (ion.empty() || !known || table.at("elements").get(symbol).is_null()) {
+        unsupported(where + "GSAS-II has no magnetic form factor for " + (ion.empty() ? type : symbol));
+    }
+    return symbol;
+}
+
 std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseTables& tables, Ids& ids,
                                               Relations& relations) {
     if (!structure_magnetic(structure)) return std::nullopt;
     const auto name = structure.name.value() + ": ";
-    const auto& magnetic = structure.magnetic.get();
     const auto [operations, centrings] = magnetic_operations(structure, name);
     const auto [flips, moments] = spin_flips(structure, tables, operations, centrings, name);
     const json::Value* chosen = magnetic_choice(tables, flips, name);
@@ -1258,45 +1296,13 @@ std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseT
     out.name = structure.name.value() + " magnetic";
 
     // The sites with a moment, each under its magnetic ion, which GSAS-II takes the form factor of (GetMFtable).
-    const auto& table = gsas_ii_tables();
-    const auto& ions = table.at("magnetic_ions").array("magnetic ions");
     for (std::size_t i = 0; i < structure.atom_sites.size(); ++i) {
         const auto& site = *structure.atom_sites[i];
         const auto moment = std::find_if(structure.atom_site_moment.begin(), structure.atom_site_moment.end(),
                                          [&](const auto& row) { return row->id.value() == site.id.value(); });
         if (moment == structure.atom_site_moment.end()) continue;
         const auto where = name + site.id.value() + ": ";
-        if (site.adp_type.value() != "Uiso" && site.adp_type.value() != "Biso") {
-            unsupported(where + "GSAS-II's magnetic phase holds isotropic sites only");
-        }
-        const auto& type = site.type_symbol.value();
-        std::string ion = crysta::magnetic_type_ion(type);
-        for (const auto& factor : structure.magnetic_form_factors) {
-            if (factor->id.value() != type) continue;
-            // A dipole form with no j2, j4 or j6 term is <j0>, which is what GSAS-II calculates with g = 2.
-            const auto parameters = factor->parameters();
-            const bool plain = std::ranges::all_of(parameters, [&](const Parameter* term) {
-                return term->value.get() == 0. && !relations.moves(*term);
-            });
-            if (factor->approximation.value() != "j0" && !plain) {
-                unsupported(where + "GSAS-II's magnetic form factor is <j0>; set the j2, j4 and j6 terms to 0 and "
-                                    "fix them to export");
-            }
-            if (!factor->ion.empty()) ion = factor->ion.value();
-        }
-        for (const auto& [held, coefficients] : magnetic.radial_coefficients) {
-            if (held == type) unsupported(where + "GSAS-II uses its own magnetic form factors, not the structure's");
-        }
-        std::string symbol = program_export::ion_name(ion);
-        for (std::size_t k = 0; k < symbol.size(); ++k) {
-            symbol[k] = static_cast<char>(k == 0 ? std::toupper(static_cast<unsigned char>(symbol[k]))
-                                                 : std::tolower(static_cast<unsigned char>(symbol[k])));
-        }
-        const bool known = std::ranges::any_of(ions, [&](const auto& v) { return v.string("ion") == symbol; });
-        if (ion.empty() || !known || table.at("elements").get(symbol).is_null()) {
-            unsupported(where + "GSAS-II has no magnetic form factor for " + (ion.empty() ? type : symbol));
-        }
-        out.sites.emplace_back(i, symbol);
+        out.sites.emplace_back(i, magnetic_ion(structure, site, relations, where));
     }
     out.id = ids.take();
     for (std::size_t i = 0; i < out.sites.size(); ++i) out.atom_ids.push_back(ids.take());
