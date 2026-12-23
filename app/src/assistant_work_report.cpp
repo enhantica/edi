@@ -500,6 +500,22 @@ void recordPublication(Object& terminal,const FileResult& result,const WriterCom
         auto covered=terminal.value("coverage").toObject();covered["reason"]="storage";terminal["coverage"]=covered;
     }
 }
+// Copies the report into the project folder; the answer names the outcome of the copy.
+Object copyToProject(const ReportMirror& mirror,const QString& serializationRoot,const QString& rootIdentity,
+        const FileResult& result,const QByteArray& encoded,const QByteArray& hash) {
+    Object copyMirror{{"binding",observed(rootIdentity)},{"disposition","not_present"},{"artifact",missing("not_present")}};
+    if(!mirror.root.isEmpty()) {
+        if(result.artifact.isEmpty())copyMirror["disposition"]="primary_unverified";
+        else if(!mirror.lease)copyMirror["disposition"]="destination_unavailable";
+        else {
+            const std::lock_guard writing(project_folder_mutex()); // Not while a save reads or replaces the folder.
+            const auto copied=publishFile(mirror.root,encoded,hash,serializationRoot,&mirror);
+            copyMirror["disposition"]=QLatin1StringView(copied.disposition);copyMirror["recovery_required"]=copied.recovery;
+            if(!copied.artifact.isEmpty())copyMirror["artifact"]=observed(copied.artifact);
+        }
+    }
+    return copyMirror;
+}
 } // namespace
 #endif
 
@@ -649,18 +665,8 @@ QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantW
                     workCompletion->publication(result); // Primary outcome is latched before optional mirror work.
                     recordPublication(terminal,result,*workCompletion);
                     try {
-                    Object copyMirror{{"binding",observed(workCompletion->rootIdentity)},{"disposition","not_present"},{"artifact",missing("not_present")}};
-                    if(!input->mirror.root.isEmpty()) {
-                        if(result.artifact.isEmpty())copyMirror["disposition"]="primary_unverified";
-                        else if(!input->mirror.lease)copyMirror["disposition"]="destination_unavailable";
-                        else {
-                            const std::lock_guard writing(project_folder_mutex()); // Not while a save reads or replaces the folder.
-                            const auto copied=publishFile(input->mirror.root,encoded,hash,input->serializationRoot,&input->mirror);
-                            copyMirror["disposition"]=QLatin1StringView(copied.disposition);copyMirror["recovery_required"]=copied.recovery;
-                            if(!copied.artifact.isEmpty())copyMirror["artifact"]=observed(copied.artifact);
-                        }
-                    }
-                    terminal["project_mirror"]=copyMirror;
+                        const auto copyMirror=copyToProject(input->mirror,input->serializationRoot,workCompletion->rootIdentity,result,encoded,hash);
+                        terminal["project_mirror"]=copyMirror;
                     }catch(...) {} // Optional mirror observation cannot discard the already assembled primary receipt.
                 }catch(...) {fallbackOnly=true;terminal={};} // Immutable fallback already owns every field/Variant.
                 workDocument={};
