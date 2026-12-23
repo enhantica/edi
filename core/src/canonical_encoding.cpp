@@ -106,16 +106,9 @@ void put_optional_parameter(Output& out, const OptionalParameter& parameter,
     if (parameter) put_parameter(out, *parameter, scope);
 }
 
+// Each phase's scale, extinction, peak profile and magnetic d limit.
 template<class Output>
-void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) {
-    for (const auto& slot : detail::kPeakSlots) {
-        put_text(out, slot.first);
-        put_parameter(out, slot.second(const_cast<ExperimentBase&>(experiment)), scope);
-    }
-    put_parameter(out, experiment.instrument.calib_d_to_tof_offset, scope);
-    put_parameter(out, experiment.instrument.calib_d_to_tof_linear, scope);
-    put_parameter(out, experiment.instrument.calib_d_to_tof_quadratic, scope);
-    put_parameter(out, experiment.instrument.calib_d_to_tof_reciprocal, scope);
+void put_phase_scales(Output& out, const ExperimentBase& experiment, Scope scope) {
     for (const auto& link : experiment.linked_structures) {  // one scale per linked structure
         put_parameter(out, link->scale, scope);
         // A time-of-flight phase's extinction; none adds nothing.
@@ -135,6 +128,19 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
             out += 'F';
         }
     }
+}
+
+template<class Output>
+void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) {
+    for (const auto& slot : detail::kPeakSlots) {
+        put_text(out, slot.first);
+        put_parameter(out, slot.second(const_cast<ExperimentBase&>(experiment)), scope);
+    }
+    put_parameter(out, experiment.instrument.calib_d_to_tof_offset, scope);
+    put_parameter(out, experiment.instrument.calib_d_to_tof_linear, scope);
+    put_parameter(out, experiment.instrument.calib_d_to_tof_quadratic, scope);
+    put_parameter(out, experiment.instrument.calib_d_to_tof_reciprocal, scope);
+    put_phase_scales(out, experiment, scope);
     put_u64(out, experiment.background.size());
     for (const auto& point_item : experiment.background) {
         const LineSegment& point = *point_item;
