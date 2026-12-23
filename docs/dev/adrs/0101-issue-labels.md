@@ -58,6 +58,7 @@ each.
 | source | `🔧 maintainer` | `5BB5AB` | E | owner | Filed from feedback whose origin is `🔧 maintainer`, or filed by the owner. |
 | source | `🤖 agent` | `BFE5E0` | E | owner | Found by an agent while working on a development task. |
 | source | `🌙 nightly` | `DDD6FE` | E | owner | The one open issue "Nightly CI is red on main", kept by hand (rule 5). |
+| status | `✅ in dev` | `C4B5FD` | E | users, owner | The change is on `dev` and comes with the next release. Set and removed on open issues by the maintainers' board tool, from the board's Status column (In dev or In main); never by hand. |
 | status | `🚧 in progress` | `7C3AED` | E | nobody | No longer set: the board's In progress column says a task is working on the issue (rule 4). Kept while the owner decides whether to delete it. |
 | source | `🔧 maintainer`, `🙋 user` | `5BB5AB`, `0F766E` | F | triage agent | The origin: the message's contact is the maintainer (or an agent's test), or anyone else. |
 | status | `✉️ can reply` | `5B21B6` | F | owner | The sender left an e-mail address: reply when the report is answered. |
