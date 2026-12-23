@@ -16,7 +16,7 @@
 
 #include "assistant_widget_input.hpp"
 
-class ShownFieldInput final : public QObject {
+class ShownFieldInput : public QObject {
     Q_OBJECT
     using Input = edi_app::AssistantWidgetInput;
 
