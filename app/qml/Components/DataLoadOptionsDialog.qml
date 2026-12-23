@@ -97,8 +97,11 @@ AppDialog {
             const asked = dialog.project.dataLoadQuestion;
             if (asked.active)
                 dialog.openFor(asked);
-            else if (dialog.opened)
+            else if (dialog.visible) {
+                // Answered elsewhere, also while the dialog is still opening: nothing is left to cancel.
+                dialog.answered = true;
                 dialog.close();
+            }
         }
     }
     // The Settings switch, handed to every project (Preferences, Projects). A lesson always asks: its steps say which
