@@ -13573,6 +13573,26 @@ struct AssistantViewModel::State {
         }
         return true;
     }
+    // An experiment type the call may choose; `no_change` when the experiment has it. False: refused.
+    template<class Refuse>
+    static bool individual_admit_type(const std::shared_ptr<NativeCreateWidget>& run,const Object& args,bool& no_change,const Refuse& prepare_refusal) {
+        const auto axis=args.value("axis").toString(),token=args.value("token").toString();
+        if((axis!="sampleForm" && axis!="beamMode" && axis!="radiationProbe") ||
+            (axis=="sampleForm" && token!="powder" && token!="single crystal") ||
+            (axis=="beamMode" && token!="constant wavelength" && token!="time-of-flight") ||
+            (axis=="radiationProbe" && token!="neutron" && token!="xray")) {
+            prepare_refusal("unsupported_type",axis=="sampleForm" || axis=="beamMode" || axis=="radiationProbe"?"token":"axis");return false;
+        }
+        edi::ExperimentTypeTokens type{edi::token(run->operation_member->experiment_type.effective_sample_form()),
+            edi::token(run->operation_member->effective_beam_mode()),edi::token(run->operation_member->experiment_type.effective_radiation_probe()),
+            edi::token(run->operation_member->experiment_type.effective_scattering_type())};
+        if(axis=="sampleForm"){no_change=type.sample_form==token.toStdString();type.sample_form=token.toStdString();}
+        else if(axis=="beamMode"){no_change=type.beam_mode==token.toStdString();type.beam_mode=token.toStdString();}
+        else {no_change=type.radiation_probe==token.toStdString();type.radiation_probe=token.toStdString();}
+        // The original type factory runs before its closed Edit applies;
+        // do not construct a second scientific model merely for admission.
+        return true;
+    }
     void native_start_individual(const QJsonValue& rpc,const QString& id,const QString& purpose,
                                  const Object& original,const Object& args,const QString& name) {
         const auto publication=file_projection();const auto receipt=native_receipt;
@@ -13607,21 +13627,7 @@ struct AssistantViewModel::State {
             no_change=structure_action_equal(run);
         }
         if(name=="set_experiment_type") {
-            const auto axis=args.value("axis").toString(),token=args.value("token").toString();
-            if((axis!="sampleForm" && axis!="beamMode" && axis!="radiationProbe") ||
-                (axis=="sampleForm" && token!="powder" && token!="single crystal") ||
-                (axis=="beamMode" && token!="constant wavelength" && token!="time-of-flight") ||
-                (axis=="radiationProbe" && token!="neutron" && token!="xray")) {
-                prepare_refusal("unsupported_type",axis=="sampleForm" || axis=="beamMode" || axis=="radiationProbe"?"token":"axis");return;
-            }
-            edi::ExperimentTypeTokens type{edi::token(run->operation_member->experiment_type.effective_sample_form()),
-                edi::token(run->operation_member->effective_beam_mode()),edi::token(run->operation_member->experiment_type.effective_radiation_probe()),
-                edi::token(run->operation_member->experiment_type.effective_scattering_type())};
-            if(axis=="sampleForm"){no_change=type.sample_form==token.toStdString();type.sample_form=token.toStdString();}
-            else if(axis=="beamMode"){no_change=type.beam_mode==token.toStdString();type.beam_mode=token.toStdString();}
-            else {no_change=type.radiation_probe==token.toStdString();type.radiation_probe=token.toStdString();}
-            // The original type factory runs before its closed Edit applies;
-            // do not construct a second scientific model merely for admission.
+            if(!individual_admit_type(run,args,no_change,prepare_refusal))return;
         }
         QString file_id;
         if(name=="load_structure" || name=="load_data") {
