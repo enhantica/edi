@@ -276,6 +276,19 @@ struct FitJob::State {
         };
     }
 
+    // Worker thread: a scan's start, for the owner's `scan_started`. The callback keeps references to its arguments.
+    static ScanStartCallback scan_start_sender(const std::shared_ptr<State>& self, const work::Emit& emit) {
+        return [&self, &emit](const ScanPreamble& preamble) {
+            // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+            emit([self, told = preamble, now = std::chrono::steady_clock::now()]() mutable {
+                if (self->open && self->hooks.scan_started) {
+                    told.started_at = now;
+                    self->hooks.scan_started(told);
+                }
+            });
+        };
+    }
+
     // Owner thread: the live project takes the fitted copy whole (its values, backgrounds, record and pattern) if nothing
     // the fit depends on was written since the snapshot, and the fit's results files are then written. False leaves the
     // project and the files of the fit before as they are.
@@ -477,15 +490,7 @@ bool FitJob::start(const Project* scan_template, bool save_patterns) {
                     }
                 }
             };
-            const ScanStartCallback on_scan_start = [&self, &emit](const ScanPreamble& preamble) {
-                // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-                emit([self, told = preamble, now = std::chrono::steady_clock::now()]() mutable {
-                    if (self->open && self->hooks.scan_started) {
-                        told.started_at = now;
-                        self->hooks.scan_started(told);
-                    }
-                });
-            };
+            const ScanStartCallback on_scan_start = State::scan_start_sender(self, emit);
             // A followed file's pattern waits here for its completion event, and goes right after it.
             std::optional<std::pair<std::string, FitFrame>> file_frame;
             FileFittedCallback on_file_fitted;
