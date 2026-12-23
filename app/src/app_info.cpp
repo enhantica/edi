@@ -1279,6 +1279,19 @@ std::optional<bool> sentFileAdmitted(const QPointer<QJSEngine>& engine, const QJ
     if (!field.isString()) return false;
     return true;
 }
+// Whether a sent list's length is a whole number a message may carry; none when a script threw.
+std::optional<bool> sentFileCountAdmitted(const QPointer<QJSEngine>& engine, const QJSValue& files) {
+    const auto integer = messageNumberIs(engine, "isInteger", files, "length");
+    if (!messageScriptReady(engine)) return std::nullopt;
+    if (!integer.toBool()) return false;
+    auto extent = messageNumber(engine, messageField(engine, files, "length"));
+    if (!extent) return std::nullopt;
+    if (*extent < 0) return false;
+    extent = messageNumber(engine, messageField(engine, files, "length"));
+    if (!extent) return std::nullopt;
+    if (*extent > static_cast<double>(edi::assistant::SelectedFileLimits::files)) return false;
+    return true;
+}
 #endif  // EDI_APP_ASSISTANT
 }  // namespace
 
@@ -1296,26 +1309,20 @@ QJSValue ApplicationInfo::assistantHistoryInputFiles(const QString& kind, const 
     if (!offered.toBool()) return empty();
     const auto files = messageField(engine, payload, "files");
     if (!messageScriptReady(engine)) return {};
-    const auto integer = messageNumberIs(engine, "isInteger", files, "length");
-    if (!messageScriptReady(engine)) return {};
-    if (!integer.toBool()) return empty();
-    auto extent = messageNumber(engine, messageField(engine, files, "length"));
-    if (!extent) return {};
-    if (*extent < 0) return empty();
-    extent = messageNumber(engine, messageField(engine, files, "length"));
-    if (!extent) return {};
-    if (*extent > static_cast<double>(edi::assistant::SelectedFileLimits::files)) return empty();
+    const auto admitted = sentFileCountAdmitted(engine, files);
+    if (!admitted) return {};
+    if (!*admitted) return empty();
     QJSValue result = engine->newArray();
     for (double index = 0; ; index += 1) {
-        extent = messageNumber(engine, messageField(engine, files, "length"));
+        const auto extent = messageNumber(engine, messageField(engine, files, "length"));
         if (!extent) return {};
         if (!(index < *extent)) break;
         const auto file = files.isString() ? messageScriptIndex(engine, files, static_cast<quint32>(index))
                                            : messageScriptProperty(engine, files, QJSPrimitiveValue(index).toString());
         if (!messageScriptReady(engine)) return {};
-        const auto admitted = sentFileAdmitted(engine, file);
-        if (!admitted) return {};
-        if (!*admitted) return empty();
+        const auto complete = sentFileAdmitted(engine, file);
+        if (!complete) return {};
+        if (!*complete) return empty();
         const auto push = messageField(engine, result, "push");
         if (!messageScriptReady(engine)) return {};
         messageScriptCall(engine, push, result, {file});
