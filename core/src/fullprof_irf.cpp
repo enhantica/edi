@@ -391,16 +391,10 @@ void cw_directive(const Source& file, const Record& record, std::optional<Row>& 
     }
 }
 
-Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
-    Bank bank;
-    // The first wavelength's widths and the second's: CrysFML's UVWXYZ (or UVWXYZ1) sets both, UVWXYZ2 the second
-    // only; FullProf's second bare row is the second wavelength's.
-    std::optional<Row> widths, second, wave, asym;
+void check_cw_law(const Source& file, const std::vector<Record>& records, int res, bool keyed_rows) {
     // A keyed row is in CrysFML's basis, whose 2θ polynomials are in 2θ/100; edi's (and FullProf's bare rows) are
     // in degrees. The law IRFTYPE names must be the Res the file is read with.
     const std::optional<int> law = irf_law(file, records);
-    const bool keyed_rows = std::any_of(records.begin(), records.end(),
-                                        [](const Record& r) { return r.is("uvwxyz") || r.is("uvwxyz2"); });
     // CrysFML's writer names the law before a table too, which reads the table and no law: a table file may name
     // one. Polynomial widths, keyed or bare, are the law's.
     if ((keyed_rows || (law && res != 4)) && law.value_or(1) != res) {
@@ -412,6 +406,16 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
                       "), and the file is read as Res=" + std::to_string(res),
                   at->line);
     }
+}
+
+Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
+    Bank bank;
+    // The first wavelength's widths and the second's: CrysFML's UVWXYZ (or UVWXYZ1) sets both, UVWXYZ2 the second
+    // only; FullProf's second bare row is the second wavelength's.
+    std::optional<Row> widths, second, wave, asym;
+    const bool keyed_rows = std::any_of(records.begin(), records.end(),
+                                        [](const Record& r) { return r.is("uvwxyz") || r.is("uvwxyz2"); });
+    check_cw_law(file, records, res, keyed_rows);
     const auto crysfml_basis = [&](Row row) {
         if (res == 2 || res == 3) {
             row[3] /= 1e4;
