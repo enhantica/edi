@@ -13248,6 +13248,29 @@ void check_broadening_choice(const ExperimentBase& experiment, const Structure& 
     }
 }
 
+// A sphere keeps its size across a switch (a switch keeps the pattern): an Ellipsoid or a
+// crystallite that is a sphere becomes the Isotropic terms it equals, which the new model then starts from.
+// Through the Isotropic terms a sphere reaches another size model exactly, as both scale with each line's
+// wavelength; a model that reads the Isotropic terms themselves cannot hold a doublet, so that carry refuses.
+// True when it moved the size into the terms of `next`.
+bool carry_sphere_as_terms(const ExperimentBase& experiment, SampleBroadening& next, const MicrostructureShape* shape,
+                           const std::string& item, const std::string& token, const std::string& inexact) {
+    const bool reads_terms = token == "isotropic" || token == "uniaxial";
+    bool from_sphere = false;
+    if (item == "size_model" && token != next.size_model.value() && token != "harmonic" && token != "none") {
+        if (const auto terms = sphere_terms(experiment, next, shape)) {
+            const bool width = (*terms)[0] != 0. || (*terms)[1] != 0.;  // a zero width is the same on both lines
+            if (width && reads_terms && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
+            from_sphere = true;
+            next.broad_gauss_size.value = (*terms)[0];
+            next.broad_lorentz_size.value = (*terms)[1];
+            next.broad_gauss_size.free = false;
+            next.broad_lorentz_size.free = false;
+        }
+    }
+    return from_sphere;
+}
+
 }  // namespace
 
 void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
@@ -13268,27 +13291,11 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         throw std::invalid_argument("structure '" + structure.name + "' has no Crystallite shape size model; choose " +
                                     "it before its " + item);
     }
-    // A sphere keeps its size across a switch (owner, 2026-12-06: a switch keeps the pattern): an Ellipsoid or a
-    // crystallite that is a sphere becomes the Isotropic terms it equals, which the new model then starts from.
-    // Through the Isotropic terms a sphere reaches another size model exactly, as both scale with each line's
-    // wavelength; a model that reads the Isotropic terms themselves cannot hold a doublet, so that carry refuses.
-    const bool reads_terms = token == "isotropic" || token == "uniaxial";
     const std::string inexact = "structure '" + structure.name + "': its size cannot move to " + token +
                                 " exactly, as the Isotropic terms give both lines of the doublet one width per " +
                                 "1/cos θ and a size model gives each line its own wavelength's; choose None first, " +
                                 "or set the size terms to 0 and fixed";
-    bool from_sphere = false;
-    if (item == "size_model" && token != next.size_model.value() && token != "harmonic" && token != "none") {
-        if (const auto terms = sphere_terms(experiment, next, held_shape.get())) {
-            const bool width = (*terms)[0] != 0. || (*terms)[1] != 0.;  // a zero width is the same on both lines
-            if (width && reads_terms && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
-            from_sphere = true;
-            next.broad_gauss_size.value = (*terms)[0];
-            next.broad_lorentz_size.value = (*terms)[1];
-            next.broad_gauss_size.free = false;
-            next.broad_lorentz_size.free = false;
-        }
-    }
+    const bool from_sphere = carry_sphere_as_terms(experiment, next, held_shape.get(), item, token, inexact);
     const bool new_shape = item == "size_model" && token == "shape" && next.size_model.value() != "shape";
     // Switching a model leaves the pattern as it was (owner, 2026-12-06). A new shape takes over an Isotropic size
     // as a sphere with the same widths: crysta's sphere of diameter L has LA = 2L/3 and LV = 3L/4, so
