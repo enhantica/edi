@@ -12358,6 +12358,18 @@ struct AssistantViewModel::State {
         try {control_start(task->call,ControlField::Project,std::move(request));}
         catch(const ControlInputRefusal& refusal) {native_save_cue_failed(task,QString::fromUtf8(refusal.what()));}
     }
+    bool native_save_target_refused(const std::shared_ptr<NativeSave>& task,const QUrl& destination) {
+        if(!task->ordinary_current && (!destination.isLocalFile() || destination.toLocalFile().isEmpty())) {
+            native_save_refused(task,"The normal suggested Save As target is not a local file or folder.");return true;
+        }
+        if(!task->ordinary_current) {
+            const QFileInfo target(destination.toLocalFile());
+            if(target.exists() || target.isSymLink()) {
+                native_save_refused(task,"The suggested Save As destination already exists; it was not overwritten. Supply a fresh name through save_project.");return true;
+            }
+        }
+        return false;
+    }
     bool native_execute_save(const std::shared_ptr<NativeSave>& task,const QUrl& destination={},bool zip=false,bool copy=false) {
         if(!native_save_current(task)){native_pending_save_cancelled(task);return false;}
         // Check the trial before the Save takes ownership of its publication notifications.
@@ -12367,15 +12379,7 @@ struct AssistantViewModel::State {
         }
         const QPointer<AssistantViewModel> receiver(&owner);const QPointer<Session> session(result_session());
         task->destination=task->ordinary_current?task->source_directory:destination.toLocalFile();
-        if(!task->ordinary_current && (!destination.isLocalFile() || destination.toLocalFile().isEmpty())) {
-            native_save_refused(task,"The normal suggested Save As target is not a local file or folder.");return false;
-        }
-        if(!task->ordinary_current) {
-            const QFileInfo target(destination.toLocalFile());
-            if(target.exists() || target.isSymLink()) {
-                native_save_refused(task,"The suggested Save As destination already exists; it was not overwritten. Supply a fresh name through save_project.");return false;
-            }
-        }
+        if(native_save_target_refused(task,destination))return false;
         const auto replacement=session->replacement_generation_;const auto own=begin_own_edit(true);
         const auto release=qScopeGuard([this,receiver,own]{if(receiver && receiver->state_.get()==this)end_own_edit(own);});
         task->submitting=true;task->visible_pending=false;task->call.may_have_written=true;if (native_call) native_call->may_have_written=true;
