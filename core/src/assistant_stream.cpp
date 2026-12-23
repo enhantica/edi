@@ -428,19 +428,22 @@ struct OpenAiStream::State {
             call.arguments += delta; call.deltas = true; retained();
         } else tool(call, string(message, "arguments", true), items.at(id).original);
     }
+    void check_completion(const J& message) const {
+        if (string(message.at("response"), "status") != "completed") refuse("provider_error", "Completion has no completed response");
+        for (const auto& entry : calls) if (!entry.second.arguments_done) refuse("interrupted", "Incomplete function call at completion");
+        for (const auto& entry : items) {
+            if (!entry.second.done) refuse("interrupted", "Incomplete output item at completion");
+            const auto kind = string(entry.second.original, "type");
+            if ((kind == "message" || kind == "reasoning" || kind == "function_call") && !semantic_complete(entry.second.original))
+                refuse("interrupted", "Provider output item is not semantically completed");
+        }
+    }
     void terminal_event(const J& message, const std::string& type) {
         std::string status = "failed";
         if (has(message, "response")) reconcile(message.at("response"), type == "response.completed");
         else if (type == "response.completed") refuse("invalid_argument", "Completed event has no response");
         if (type == "response.completed") {
-            if (string(message.at("response"), "status") != "completed") refuse("provider_error", "Completion has no completed response");
-            for (const auto& entry : calls) if (!entry.second.arguments_done) refuse("interrupted", "Incomplete function call at completion");
-            for (const auto& entry : items) {
-                if (!entry.second.done) refuse("interrupted", "Incomplete output item at completion");
-                const auto kind = string(entry.second.original, "type");
-                if ((kind == "message" || kind == "reasoning" || kind == "function_call") && !semantic_complete(entry.second.original))
-                    refuse("interrupted", "Provider output item is not semantically completed");
-            }
+            check_completion(message);
             status = refused ? "failed" : "completed";
             if (status == "completed") {
                 // All originals, membership and semantic status passed before
