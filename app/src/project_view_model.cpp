@@ -13417,6 +13417,19 @@ bool holds_section(const std::vector<edi::Slot>& changes, edi::Section section) 
 
 }  // namespace
 
+bool ProjectViewModel::showFitRecordPutBack() {
+    const QPointer<ProjectViewModel> self(this);
+    if (scan_template_) scan_template_->fit_result.scan_results = project_->fit_result.scan_results;
+    if (fit_ != nullptr) {
+        fit_->sync();
+        if (!self || retired_) return false;
+        fit_->showRestoredRecord();
+        if (!self || retired_) return false;
+    }
+    syncCorrelations();
+    return true;
+}
+
 void ProjectViewModel::undo() {
     const PublicationScope publication(*this);
     if (fit_undo_invoking_) return; // A completed/retired prearm never becomes a nested manual Undo.
@@ -13540,14 +13553,7 @@ void ProjectViewModel::undo() {
             fit_record = true;
         }
         if (undone && fit_record) {
-            if (scan_template_) scan_template_->fit_result.scan_results = project_->fit_result.scan_results;
-            if (fit_ != nullptr) {
-                fit_->sync();
-                if (!self || retired_) return;
-                fit_->showRestoredRecord();
-                if (!self || retired_) return;
-            }
-            syncCorrelations();
+            if (!showFitRecordPutBack()) return;
         }
         if (undone && data) {
             syncLoadState();
@@ -14067,14 +14073,7 @@ void ProjectViewModel::redo() {
     if (redone && to_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
     if (!self || retired_) return;
     if (redone && fit_record) {
-        if (scan_template_) scan_template_->fit_result.scan_results = project_->fit_result.scan_results;
-        if (fit_ != nullptr) {
-            fit_->sync();
-            if (!self || retired_) return;
-            fit_->showRestoredRecord();
-            if (!self || retired_) return;
-        }
-        syncCorrelations();
+        if (!showFitRecordPutBack()) return;
     }
     if (redone && data) {
         syncLoadState();
