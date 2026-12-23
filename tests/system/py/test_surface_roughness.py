@@ -1,5 +1,7 @@
 """The edi fit and file boundaries preserve experiment-owned roughness."""
 
+import csv
+import json
 import math
 import re
 import subprocess
@@ -11,7 +13,12 @@ import gemmi
 import numpy as np
 import pytest
 
-from tests.fixtures.surface_roughness.project import coefficient, file_coefficient, specimen
+from tests.fixtures.surface_roughness.project import (
+    coefficient,
+    file_coefficient,
+    specimen,
+    standalone_command,
+)
 
 TAG = '_surface_roughness.pitschke_a'
 RANGE = r'\[0(?:\.0+)?,\s*1(?:\.0+)?\]'
@@ -188,6 +195,13 @@ def check_signed_python(root, saved, capfd):
     loaded.save_as(saved)
     check_saved_signed_fit(saved)
     reopened = edi.Project.load(saved)
+    report = saved / 'reports/signed.cif'
+    reopened.report.save_cif(report)
+    blocks = gemmi.cif.read_file(str(report))
+    (record,) = [block for block in blocks if block.find_value('_edi_fit_result.exit_reason')]
+    assert record.find_value('_edi_fit_result.success') == 'false'
+    assert record.find_value('_edi_fit_result.exit_reason') == 'not_physical'
+    assert record.find_value('_edi_fit_result.stopping_rule') == 'negative_surface_roughness'
     capfd.readouterr()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
@@ -203,6 +217,49 @@ def check_signed_python(root, saved, capfd):
     np.testing.assert_allclose(
         signed, baseline - (2 / 49) * (plain - baseline), atol=2e-10, rtol=2e-10
     )
+
+
+def check_signed_scan(root):
+    specimen(root, 'signed', route='sequential')
+    project = edi.Project.load(root)
+    project.analysis.sequential_fit.save_patterns = True
+    result = project.fit()
+    assert result.status == edi.FitStatus.NOT_PHYSICAL
+    assert result.stopping_rule == 'negative_surface_roughness'
+    with (root / 'analysis/results.csv').open() as stream:
+        points = list(csv.DictReader(stream))
+    assert [row['fit_result.termination'] for row in points] == ['not_physical'] * 2
+    resumed = edi.Project.load(root).fit()
+    assert resumed.status == edi.FitStatus.NOT_PHYSICAL
+    assert resumed.stopping_rule == 'negative_surface_roughness'
+    saved = root / 'reports/scan.html'
+    project.report.save_html(saved, offline=False)
+    embedded = re.search(
+        r'<script id="edi-report-model" type="application/json">(.*?)</script>',
+        saved.read_text(),
+        re.DOTALL,
+    )
+    assert embedded, 'The HTML embeds the scan report data'
+    report = json.loads(embedded[1])
+    (fit,) = [row for row in report['analysis_categories'] if row['id'] == 'fit_result']
+    assert any(
+        re.search(r'not.physical|negative.surface.roughness', row['text'], re.IGNORECASE)
+        for row in fit['rows']
+    ), 'The exported scan fit result identifies the physical failure'
+    patterns = sorted((root / 'analysis/patterns').glob('*.csv'))
+    assert len(patterns) == 2, 'The fitted scan publishes one numeric pattern for each point'
+    for pattern in patterns:
+        text = pattern.read_text()
+        assert re.search(r'not.physical|negative.surface.roughness', text, re.IGNORECASE), (
+            f'{pattern.name}: the numeric pattern carries its physical qualification'
+        )
+        lines = [line for line in text.splitlines() if not line.startswith('#')]
+        rows = list(csv.DictReader(lines))
+        nuclear = 'intensity_calc_nuclear[alpha]'
+        assert min(float(row[nuclear]) for row in rows) < 0, 'The signed values remain inspectable'
+        assert min(float(row['intensity_calc']) for row in rows) > 0, (
+            'The total alone would hide the inverted calculated component'
+        )
 
 
 def test_python_reports_fit_completion_and_reopen(tmp_path, capfd):
@@ -242,15 +299,18 @@ def test_python_reports_fit_completion_and_reopen(tmp_path, capfd):
     (line,) = relevant(observed_messages(capfd, caught))
     check_notice(line, coefficient(reopened).value, reopened=True)
     check_signed_python(tmp_path / 'signed', tmp_path / 'signed-saved', capfd)
+    check_signed_scan(tmp_path / 'signed-scan')
 
 
 def test_cli_reports_fit_completion_and_reopen(tmp_path):
     root = tmp_path / 'smooth'
     reference = specimen(root, 'smooth')
 
-    def command(operation, *flags, project=root):
+    module = [sys.executable, '-m', 'edi']
+
+    def command(operation, *flags, project=root, prefix=module):
         result = subprocess.run(
-            [sys.executable, '-m', 'edi', operation, str(project), *flags],
+            [*prefix, operation, str(project), *flags],
             text=True,
             capture_output=True,
             check=False,
@@ -272,17 +332,25 @@ def test_cli_reports_fit_completion_and_reopen(tmp_path):
     (line,) = relevant(reopened.stderr)
     check_notice(line, value, reopened=True)
 
-    signed = tmp_path / 'signed'
-    specimen(signed, 'signed')
-    fit = command('fit', '--report', 'machine', '--verbosity', 'full', project=signed)
-    assert 'status=not_physical' in fit.stdout, (
-        'The Edi CLI reports the physical failure without dropping the fit record'
-    )
-    assert 'converged=false' in fit.stdout, 'The signed CLI fit does not declare convergence'
-    assert 'stopping_rule=negative_surface_roughness' in fit.stdout, (
-        'The Edi CLI gives the dedicated signed fit reason'
-    )
-    check_signed_warning(fit.stderr)
-    check_saved_signed_fit(signed)
-    reopened = command('calc', '--dry', project=signed)
-    check_signed_warning(reopened.stderr)
+    for label, prefix in [('module', module), ('standalone', standalone_command())]:
+        signed = tmp_path / label
+        specimen(signed, 'signed')
+        fit = command(
+            'fit', '--report', 'machine', '--verbosity', 'full', project=signed, prefix=prefix
+        )
+        assert 'status=not_physical' in fit.stdout, (
+            'The Edi CLI reports the physical failure without dropping the fit record'
+        )
+        assert 'converged=false' in fit.stdout, 'The signed CLI fit does not declare convergence'
+        assert 'stopping_rule=negative_surface_roughness' in fit.stdout, (
+            'The Edi CLI gives the dedicated signed fit reason'
+        )
+        check_signed_warning(fit.stderr)
+        check_saved_signed_fit(signed)
+        reopened = command('calc', '--dry', project=signed, prefix=prefix)
+        check_signed_warning(reopened.stderr)
+        human_source = tmp_path / (label + '-human')
+        specimen(human_source, 'signed')
+        human = command('fit', '--report', 'human', '--dry', project=human_source, prefix=prefix)
+        reason = re.search(r'not.physical|negative.surface.roughness', human.stdout, re.IGNORECASE)
+        assert reason, f'{label} explains the physical outcome in its human fit summary'

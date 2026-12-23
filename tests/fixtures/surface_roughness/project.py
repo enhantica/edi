@@ -57,6 +57,7 @@ FIT_SPECIMENS = {
     'switch-smooth_free': ('smooth_free', 'single', False),
     'smooth': ('smooth', 'single', False),
     'signed': ('signed', 'single', False),
+    'signed-scan': ('signed', 'sequential', False),
 }
 
 
@@ -85,3 +86,15 @@ def file_coefficient(root):
 
     block = gemmi.cif.read_file(str(root / 'experiments/bank.edi')).sole_block()
     return gemmi.cif.as_number(block.find_value('_surface_roughness.pitschke_a'))
+
+
+def standalone_command():
+    root = Path(__file__).resolve().parents[3]
+    candidates = [
+        os.environ.get('EDI_CLI_EXECUTABLE'),
+        root / 'build/ci-consumer/cli/easydiffraction',
+        root / 'build/ci/cli/easydiffraction',
+    ]
+    binary = next((str(path) for path in candidates if path and Path(path).is_file()), None)
+    assert binary is not None, 'The signed fit must reach the built standalone easydiffraction'
+    return [binary]
