@@ -293,7 +293,7 @@ TEST_CASE("E04-T9 gate 2 independent pixel extrema over corpus and stress measur
             }
             REQUIRE_MESSAGE((s.x && s.calc && s.bkg),
                             " gate 2 every fixture exposes its axis and calculated curves");
-            for (auto column : {s.calc, s.bkg}) exercise_decimator(*s.x, *column, *column);
+            for (const auto& column : {s.calc.samples(), s.bkg}) exercise_decimator(*s.x, *column, *column);
             if (reference.experiments[b].calculation_only) {
                 CHECK_MESSAGE((!s.meas && !s.su && !s.resid),
                               " gate 2 calculation-only experiments have no measured, su or residual curve");
@@ -330,7 +330,7 @@ TEST_CASE("E04-T9 gaps uncertainty panes freshness and phase placement") {
     const auto nan = std::numeric_limits<double>::quiet_NaN();
     edi::PatternSource s;
     s.x = col({10,20,30,40,50}); s.meas = col({100,4,2,3,5}); s.su = col({10,9,1,1,1});
-    s.calc = col({80,nan,nan,2,4}); s.bkg = col({1,nan,nan,1,1}); s.resid = col({20,nan,nan,1,1});
+    s.calc = {col({80,nan,nan,2,4}), false}; s.bkg = col({1,nan,nan,1,1}); s.resid = col({20,nan,nan,1,1});
     s.current = true; s.excluded = {{20,30}};
     s.phases = {{"a","Alpha",0,col({20,30,35}),{}},{"b","Beta",1,col({25,40}),{}}};
     edi::PatternView view; view.y_scale = edi::YScale::Sqrt;
@@ -394,7 +394,7 @@ TEST_CASE("E04-T9 I17 identity modes and I23 authoritative style colors") {
     auto col = [](std::vector<double> values) { return std::make_shared<const std::vector<double>>(std::move(values)); };
     edi::PatternSource source;
     source.x = col(x); source.meas = col(y); source.su = col({1,1,1,1,1,1});
-    source.calc = col({1,7,0,6,3,5}); source.bkg = col({1,1,1,1,1,1}); source.resid = col({1,1,1,1,1,1});
+    source.calc = {col({1,7,0,6,3,5}), false}; source.bkg = col({1,1,1,1,1,1}); source.resid = col({1,1,1,1,1,1});
     source.phases = {{"phase","Phase",0,col({11,13}),{}}}; source.current = true;
     const auto p = edi::present_pattern(source,{});
     // Owner 2026-10-02,  item 7 requests thinner residual and Bragg lines.
