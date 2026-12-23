@@ -20353,6 +20353,22 @@ struct AssistantViewModel::State {
             {"type", "connection"}, {"connection_id", state.value("connection_id")}, {"status", "ready"}, {"capabilities", capabilities}}));
         return true;
     }
+    // A conversation begun with no project goes on in the new empty one, with what the user approved for it.
+    void carry_conversation_into_setup(const QPointer<ProjectViewModel>& target,std::uint64_t binding,std::uint64_t oldBinding,
+                                       const std::optional<ViewedSession>& oldViewed,
+                                       std::shared_ptr<const DisclosureScope>& setupScope,QByteArray& setupConsent) {
+        approved_scope=setupScope;backend_scope=setupScope;bootstrap_scope=std::move(setupScope);
+        consented_context.swap(setupConsent);
+        ordinary_empty_setup_target=target;
+        if(oldViewed && oldViewed->thread==generic_thread && oldViewed->account==usage_epoch) {
+            viewed_session=*oldViewed;viewed_session->project=target;viewed_session->has_project=bool(target);
+            viewed_session->model=target?target->assistantProject():nullptr;
+            viewed_session->controller=controller.get();viewed_session->generation=binding;
+        }
+        if(genuine_objective_generation==oldBinding && genuine_objective_account==usage_epoch && !genuine_objective_project) {
+            genuine_objective_generation=binding;genuine_objective_project=target;
+        }
+    }
 #endif
     bool bind(ProjectViewModel* next, bool managedResult = false, bool preserveNativeSettlement = false, bool ordinaryEmptyCreate = false
 #ifndef __EMSCRIPTEN__
@@ -20534,17 +20550,7 @@ struct AssistantViewModel::State {
 #ifndef __EMSCRIPTEN__
         if(preserveSetup) {
             if(!current())return false;
-            approved_scope=setupScope;backend_scope=setupScope;bootstrap_scope=std::move(setupScope);
-            consented_context.swap(setupConsent);
-            ordinary_empty_setup_target=target;
-            if(oldViewed && oldViewed->thread==generic_thread && oldViewed->account==usage_epoch) {
-                viewed_session=*oldViewed;viewed_session->project=target;viewed_session->has_project=bool(target);
-                viewed_session->model=target?target->assistantProject():nullptr;
-                viewed_session->controller=controller.get();viewed_session->generation=binding;
-            }
-            if(genuine_objective_generation==oldBinding && genuine_objective_account==usage_epoch && !genuine_objective_project) {
-                genuine_objective_generation=binding;genuine_objective_project=target;
-            }
+            carry_conversation_into_setup(target,binding,oldBinding,oldViewed,setupScope,setupConsent);
         }
         if(keepThread) {
             // With no project the conversation shares less than the user approved, so it asks for nothing new. If
