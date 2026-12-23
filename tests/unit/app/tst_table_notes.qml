@@ -205,6 +205,30 @@ Item {
         function test_explicit_digit_caps(data) {
             compare(NumberText.parameter(data.value, 0, data.digits), data.text, "The original no-SU decimal cap rounds the authored sign, scale and carry cases");
         }
+        function test_plain_number_helpers() {
+            compare(NumberText.plainFull(8.3e-9), "0.0000000083", "A small number is written with every digit and no exponent");
+            compare(NumberText.plainFull(-2.5e-7), "-0.00000025", "The sign stays in front of the leading zeros");
+            compare(NumberText.plainFull(1.5e21), "1500000000000000000000", "A large number is padded with zeros");
+            compare(NumberText.plainFull(12.5), "12.5", "A number the script writes without an exponent is unchanged");
+            compare(NumberText.exponentOf("1.5e-7"), -7, "The exponent of a written number");
+            compare(NumberText.exponentOf("2e+21"), 21, "A plus sign in the exponent is read");
+            compare(NumberText.scientificExponent(9999600), 7, "9999600 rounds to 1.000e7");
+            // The two limits of scientific, 1e6 and 1e-4, are a pin of today's output.
+            compare(NumberText.scientific(999999), false, "Below a million a number is not scientific");
+            compare(NumberText.scientific(1000000), true, "From a million on it is");
+            compare(NumberText.scientific(0.0001), false, "From a ten-thousandth on it is not");
+            compare(NumberText.scientific(0.00009), true, "Below a ten-thousandth it is");
+            compare(NumberText.scientific(0), false, "Zero is never scientific");
+            compare(NumberText.sharedExponent(12340, 4), "1.234", "12340 at the power 4 is 1.234");
+            compare(NumberText.sharedExponent(500, 4), "0.050", "500 at the power 4 is 0.050, three decimals");
+            compare(NumberText.exponent(1234.5, 3), "1.23e+3", "Three significant digits");
+            compare(NumberText.exponent(1000, 3), "1e+3", "Trailing zeros of the mantissa and its point are dropped");
+            const small = NumberText.decimal("0.0123");
+            compare(small.sign + "|" + small.digits + "|" + small.power + "|" + small.whole, "|123|-2|false", "0.0123 is 1.23e-2");
+            const whole = NumberText.decimal("120");
+            compare(whole.digits + "|" + whole.power + "|" + whole.whole, "120|2|true", "120 is 1.20e2, written without a point");
+            compare(NumberText.decimal("abc"), null, "A text that is not a decimal number gives null");
+        }
         function test_pixel_room_preserves_all_digits_by_scaling_the_font() {
             const text = "12500000";
             const label = createTemporaryObject(numberLabel, surface, {number: text, width: 240});
