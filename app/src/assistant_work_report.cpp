@@ -175,6 +175,18 @@ void checkStagedFiles(int stageParent,const QByteArray& candidateName,const Iden
     if(!candidateId.object(named.n))throw std::runtime_error("Work report candidate changed");
     if(oldId){auto prior=below(folder,"work-report.json");if(!oldId->unchanged(prior.n))throw std::runtime_error("Work report prior changed");}
 }
+// True when a refused publication left both files as they were before it.
+bool beforePublicationStands(int stageParent,const QByteArray& candidateName,const Identity& candidateId,
+        int folder,const std::optional<Identity>& oldId) {
+    // Preserve uncertainty if the platform cannot prove the namespace
+    // is still exactly the precommit state after a failed syscall.
+    bool original=false;
+    try {auto staged=below(stageParent,QString::fromLatin1(candidateName));original=candidateId.object(staged.n);
+        if(oldId){auto previous=below(folder,"work-report.json");original=original && oldId->unchanged(previous.n);}
+        else {struct stat absent{};original=original && ::fstatat(folder,"work-report.json",&absent,AT_SYMLINK_NOFOLLOW)<0 && errno==ENOENT;}
+    }catch(...){original=false;}
+    return original;
+}
 FileResult publishFile(const QString& projectRoot,const QByteArray& bytes,const QByteArray& digest,const QString& serializationRoot={},const ReportMirror* expected=nullptr) {
     FileResult result;
     bool locked=false,created=false,changed=false,indeterminate=false,verified=false,oldPresent=false;
@@ -219,14 +231,8 @@ FileResult publishFile(const QString& projectRoot,const QByteArray& bytes,const 
         currentNamespace();
         if(work_report_test_fault(WorkReportFaultPoint::BeforeAtomicPublish))throw std::runtime_error("Work report test publish fault");
         if(atomic_publish(stageParent,candidateName.constData(),folder.n,"work-report.json",oldPresent)) {
-            // Preserve uncertainty if the platform cannot prove the namespace
-            // is still exactly the precommit state after a failed syscall.
-            bool original=false;
-            try {auto staged=below(stageParent,QString::fromLatin1(candidateName));original=candidateId->object(staged.n);
-                if(oldPresent){auto previous=below(folder.n,"work-report.json");original=original && oldId->unchanged(previous.n);}
-                else {struct stat absent{};original=original && ::fstatat(folder.n,"work-report.json",&absent,AT_SYMLINK_NOFOLLOW)<0 && errno==ENOENT;}
-            }catch(...){original=false;}
-            indeterminate=!original;throw std::runtime_error("Work report atomic publication refused");
+            indeterminate=!beforePublicationStands(stageParent,candidateName,*candidateId,folder.n,oldId);
+            throw std::runtime_error("Work report atomic publication refused");
         }
         changed=true; // Namespace changed before any readback/callback can fail.
         if(work_report_test_fault(WorkReportFaultPoint::AfterAtomicPublishReadback))throw std::runtime_error("Work report test readback fault");
