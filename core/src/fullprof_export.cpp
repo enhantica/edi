@@ -1503,6 +1503,27 @@ int strain_and_size_flag(const std::vector<Bank>& banks, const Structure& struct
     return stephens && quadratic ? -1 : stephens ? 1 : quadratic ? 2 : 0;
 }
 
+// The options and the preferred orientation of the phase in each pattern it contributes to.
+void write_phase_patterns(std::ostream& out, const Structure& structure, const std::vector<Bank>& banks,
+                          const std::vector<const LinkedStructure*>& links, bool listed) {
+    for (std::size_t i = 0; i < banks.size(); ++i) {
+        if (!links[i]) {
+            continue;
+        }
+        const auto& bank = banks[i];
+        const auto* texture = texture_for(bank, structure);
+        out << "!Irf Npr Jtyp Nsp_Ref Ph_Shift for Pattern# " << i + 1 << '\n' << (listed ? 1 : 0) << ' ' << bank.npr
+            << ' ' << (bank.tof() ? -1 : bank.job) << " 0 0\n"
+            << "! Pr1 Pr2 Pr3 Brind Rmua Rmub Rmuc for Pattern# " << i + 1 << '\n';
+        if (texture) {
+            out << texture->index_h.get() << ' ' << texture->index_k.get() << ' ' << texture->index_l.get();
+        } else {
+            out << "0 0 1";
+        }
+        out << " 1 0 0 0\n";
+    }
+}
+
 void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank>& banks, std::size_t number,
                  Codes& codes, const fs::path& folder) {
     // FullProf's profile matching with a constant scale (Jbt=2) is Le Bail; it needs no atoms, and
@@ -1537,22 +1558,7 @@ void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank
         out << (link ? " 1" : " 0");
     }
     out << '\n';
-    for (std::size_t i = 0; i < banks.size(); ++i) {
-        if (!links[i]) {
-            continue;
-        }
-        const auto& bank = banks[i];
-        const auto* texture = texture_for(bank, structure);
-        out << "!Irf Npr Jtyp Nsp_Ref Ph_Shift for Pattern# " << i + 1 << '\n' << (listed ? 1 : 0) << ' ' << bank.npr
-            << ' ' << (bank.tof() ? -1 : bank.job) << " 0 0\n"
-            << "! Pr1 Pr2 Pr3 Brind Rmua Rmub Rmuc for Pattern# " << i + 1 << '\n';
-        if (texture) {
-            out << texture->index_h.get() << ' ' << texture->index_k.get() << ' ' << texture->index_l.get();
-        } else {
-            out << "0 0 1";
-        }
-        out << " 1 0 0 0\n";
-    }
+    write_phase_patterns(out, structure, banks, links, listed);
     write_atoms(out, structure, codes, magnetic && !listed, !listed);
     if (listed) {
         // The family space group alone cannot say which reflections the magnetic group adds, so
