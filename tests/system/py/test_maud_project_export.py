@@ -149,14 +149,16 @@ def object_paths(text):
 def test_maud_objects_nest_as_in_an_analysis_maud_saves(tmp_path):
     source = xray_source(tmp_path / 'source', overrides=DOUBLE, sections=REGIONS)
     text = surface.export(source, tmp_path / 'maud', PROGRAM, MAIN).read_text()
-    # MAUD's sample holds layers, data sets and phases. A data set holds its excluded regions, its
-    # instrument and its data file; the instrument's parts are those of the MAUD analysis
+    # The refinement method comes before the sample, which holds layers, data sets and phases. A data
+    # set holds its excluded regions, its instrument and its data file; the instrument's parts are
+    # those of the MAUD analysis
     # tests/fixtures/legacy_powder_projects/maud/one.par.
     pattern = ('DataFileSet_x',)
     instrument = (*pattern, 'Diffraction Instrument')
     tube = (*instrument, 'X-ray tube')
     atoms = ('salt', 'Atomic Structure')
     assert object_paths(text) == [
+        ('Marqardt Least Squares',),
         ('layer1',),
         pattern,
         (*pattern, 'Region 1'),
