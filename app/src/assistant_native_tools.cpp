@@ -720,12 +720,7 @@ std::string parameter_path(const Object& row) {
         throw std::invalid_argument("Invalid native parameter path");
     return pathValue.toString().toStdString();
 }
-} // namespace
-std::optional<edi::Edit> assistant_native_edit(edi::Project& project, const QString& name, const Object& args, std::vector<std::pair<std::string, bool>>& beforeFlags) {
-    assistant_native_arguments(name, args);
-    if (name == "add_relations") return relation_append_edit(project, args);
-    if (name != "set_parameters" && name != "set_free") return {};
-    const bool values = name == "set_parameters";
+edi::Edit parameter_edit(edi::Project& project, const Object& args, bool values, std::vector<std::pair<std::string, bool>>& beforeFlags) {
     const auto field = args.value(values ? "values" : "flags");
     if (!field.isArray() || field.toArray().isEmpty())
         throw std::invalid_argument("Native parameter batch must be a nonempty array");
@@ -746,6 +741,13 @@ std::optional<edi::Edit> assistant_native_edit(edi::Project& project, const QStr
     }
     if (values) return edi::assistant::detail::prepare_parameter_edit(project, edits);
     return edi::assistant::detail::prepare_parameter_edit(project, flags, nullptr, &beforeFlags);
+}
+} // namespace
+std::optional<edi::Edit> assistant_native_edit(edi::Project& project, const QString& name, const Object& args, std::vector<std::pair<std::string, bool>>& beforeFlags) {
+    assistant_native_arguments(name, args);
+    if (name == "add_relations") return relation_append_edit(project, args);
+    if (name != "set_parameters" && name != "set_free") return {};
+    return parameter_edit(project, args, name == "set_parameters", beforeFlags);
 }
 namespace {
 // MCP needs a root object schema and Claude refuses a root oneOf, anyOf or allOf, so each becomes one object:
