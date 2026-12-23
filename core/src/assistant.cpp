@@ -1501,21 +1501,7 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         if (!continue_turn()) return output_refusal();
         return result;
     }
-    Reply user(const J& command) {
-        output_failure = OutputFailure::none;
-        envelope(command); const auto type = string(command, "type");
-        if (type == "skill_catalog") {
-            shape(command, {"schema", "type"});
-            return success(skill_catalog(selected_skill_id, !selected.files.empty(), manifest()));
-        }
-        if (type == "select_skill") return user_select_skill(command);
-        if (type == "cancel") {
-            shape(command, {"schema", "type"}); user_scope_committed = true;
-            return stop() ? success() : output_refusal();
-        }
-        if (type == "approve_plan") return user_approve_plan(command);
-        if (type == "answer") return user_answer(command);
-        if (type != "message") refuse("invalid_argument", "Unknown user command");
+    Reply user_message(const J& command) {
         shape(command, {"schema", "type", "text", "connection_id", "model"}, {"effort", "attachments"});
         if (!ready || string(command, "connection_id") != connection) refuse("connection_required", "Connect a provider first");
         // An interrupted question whose terminal still could not be retained
@@ -1578,6 +1564,23 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
             return output_refusal();
         }
         return admitted_message;
+    }
+    Reply user(const J& command) {
+        output_failure = OutputFailure::none;
+        envelope(command); const auto type = string(command, "type");
+        if (type == "skill_catalog") {
+            shape(command, {"schema", "type"});
+            return success(skill_catalog(selected_skill_id, !selected.files.empty(), manifest()));
+        }
+        if (type == "select_skill") return user_select_skill(command);
+        if (type == "cancel") {
+            shape(command, {"schema", "type"}); user_scope_committed = true;
+            return stop() ? success() : output_refusal();
+        }
+        if (type == "approve_plan") return user_approve_plan(command);
+        if (type == "answer") return user_answer(command);
+        if (type != "message") refuse("invalid_argument", "Unknown user command");
+        return user_message(command);
     }
     Reply provider(const J& event) {
         output_failure = OutputFailure::none;
