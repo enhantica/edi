@@ -1124,6 +1124,16 @@ private:
         document_table(&header, cells);
     }
 
+    // The web table's opening and its column headings, up to its first row.
+    void table_head(const ReportTable& data, const std::vector<ColumnLayout>& columns) {
+        out_ += "<table class=\"wide-table\">\n<thead>\n<tr>";
+        for (std::size_t i = 0; i < data.columns.size(); ++i) {
+            out_ += i == change_column_ ? "<th class=\"change\">" : columns[i].numeric ? "<th class=\"numeric-header\">" : "<th>";
+            out_ += escaped(data.columns[i]) + "</th>";
+        }
+        out_ += "</tr>\n</thead>\n<tbody>\n";
+    }
+
     void table(const ReportTable& data) {
         if (data.rows.empty()) {
             return;
@@ -1135,12 +1145,7 @@ private:
         }
         // Every row, however long the table, as the PDF prints them (the owner, 2026-10-14).
         out_ += "<div class=\"table-scroll\">";
-        out_ += "<table class=\"wide-table\">\n<thead>\n<tr>";
-        for (std::size_t i = 0; i < data.columns.size(); ++i) {
-            out_ += i == change_column_ ? "<th class=\"change\">" : columns[i].numeric ? "<th class=\"numeric-header\">" : "<th>";
-            out_ += escaped(data.columns[i]) + "</th>";
-        }
-        out_ += "</tr>\n</thead>\n<tbody>\n";
+        table_head(data, columns);
         // Only a column of names may wrap, after an underscore; a change such as "1.3% ↓", a unit or a number stays on
         // one line.
         std::vector<bool> names(columns.size(), false);
