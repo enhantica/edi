@@ -369,8 +369,9 @@ TestCase {
             project.removeExperiment(index);
             const confirmation = Ui.experimentDialog(test, app, "experiments.removeData");
             confirmation.accept();
-            tryCompare(confirmation, "visible", false, 5000,
-                       "The confirmed removal dialog leaves the pointer path before returning to Report");
+            tryVerify(() => !Ui.itemsWithProperty(Ui.windowRoot(app), "owner").some(item =>
+                item.owner?.objectName === "experiments.removeData" && item.owner.visible), 5000,
+                      "The confirmed removal dialog leaves the pointer path before returning to Report");
             tryVerify(() => !Probe.rows(project.experiments).some(row =>
                 row.name === name || row.blockName === name), 5000,
                       "Confirming removal leaves the named measured bank out of the model");
@@ -406,7 +407,12 @@ TestCase {
         report.modelChanged.connect(record);
         report.activeChanged.connect(requestEdit);
         try {
-            Ui.click(test, Probe, app, "appBar.tab.report");
+            let tab;
+            tryVerify(() => (tab = Ui.control(Probe, app, "appBar.tab.report"))?.enabled, 5000,
+                      "The Report tab is available after the experiment removal");
+            tab.click();
+            tryCompare(report, "active", true, 5000,
+                       "Returning through the Report tab activates the new bank layout");
             if (data.again)
                 tryVerify(() => second, 5000, "A second ordinary edit supersedes the refresh already requested on return");
             tryVerify(() => publications.some(row => !data.again || row.second), 30000,
@@ -418,6 +424,12 @@ TestCase {
                 const first = publications.find(row => !data.again || row.second);
                 compare(first.banks, ["sxrd"],
                         "The surviving visible bank is published first by name after the earlier bank changes the list");
+                const heading = bankHeading(preview, "sxrd");
+                tryVerify(() => Render.descendants(heading.parent).some(slot =>
+                    slot.modelData?.id === "experiment_type" &&
+                    Render.texts(slot).some(item => Ui.rendered(item) &&
+                        /constant wavelength/i.test(item.text.replace(/[\s\u2060]+/g, " ")))), 10000,
+                          "The rebuilt Report keeps the surviving bank's actual Experiment type section in view");
             }
             tryVerify(() => {
                 const records = report.model.experiments ?? [];
