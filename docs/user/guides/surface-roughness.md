@@ -40,6 +40,11 @@ In a scan the first pattern can be far from its fit, so take care there:
 If a fit with roughness ends at a higher reduced χ² than the one without, or says that it did not converge, do not use
 its a and b. Set them back to 0 and start again as above.
 
+With **Pitschke**, a fit from 0 can also end with a near 0 and b far outside its range of 0 to 0.5. A message then names
+b. This happens when the pattern has peaks at such low angles that the loss turns round there: at a = 0, b has no effect
+yet, and the first step can move a the wrong way. Set a to 0 and b to 0.5, the upper end of its range, fit again and keep
+the result with the lower reduced χ².
+
 ## Read the result with care
 
 - Roughness and B iso change the intensities in a similar way. Fit them together only when the pattern reaches low
@@ -49,15 +54,18 @@ its a and b. Set them back to 0 and start again as above.
   a near 0 is an ordinary result, and b is still measured there.
 - A good fit does not prove that the loss is roughness. Another effect with the same trend gives the same numbers.
 - A value outside a model's usual range is kept, and a message names it when the fit ends and when the project opens.
-- A message says when the factor is negative at a peak, which is then drawn downwards. The values are kept, but they do
-  not describe a surface.
+- A fit that ends with a negative factor at a peak is **Not physical**: it did not succeed, however low its reduced χ².
+  The values are kept and the peak is drawn downwards, but a and b do not describe a surface. Set them back to 0 and fit
+  as above, or fix one of them at another value.
 - Pitschke's loss is largest at s = 2b and shrinks again below that angle. A message says so when the pattern has peaks
   there.
 
 ## An example
 
 [The CeO₂ round robin sample](../cli/pd-xray-cwl_ceo2-round-robin_sample/index.md) frees a, b and B iso. Without a
-roughness its B iso goes negative; with the Pitschke model it is positive and reduced χ² falls from 3.02 to 2.54.
+roughness its B iso goes negative; with the Pitschke model it is positive and reduced χ² falls from 3.02 to 2.54. That
+holds for the full pattern, from 20°: fitted from 38°, without the two lowest peaks, B iso of Ce is −0.03(4) Å², which is not
+different from 0.
 
 ## In Python and in the project file
 
