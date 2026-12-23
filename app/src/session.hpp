@@ -837,6 +837,8 @@ class Session : public QObject {
     // it is left beside the zip in the user's folder (a crash would leave it there for good). A stage whose linked data
     // is declared relative to it stays where it is, since those declarations would name other files elsewhere.
     void moveZipStageToTemporary(Staged& staged);
+    // Whether linked data the stage declares would name another file once the stage is at `where`.
+    static bool linkedDataMoves(const Staged& staged, const QString& where);
     // The stage checked again against the save's receipt right before it is published, by whichever writer publishes
     // it: false (with `lastError`, the stage removed) when a carried file or a link's target changed since.
     bool sealed(const SaveOperation& operation, const Staged& staged);
