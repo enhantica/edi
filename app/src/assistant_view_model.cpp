@@ -6769,6 +6769,12 @@ struct AssistantViewModel::State {
         if(inside && still)return false;
         ++run->still_waits;return true;
     }
+    void widget_resume_later(const std::shared_ptr<NativeWidget>& run, const NativeWidget::ParameterEntry* entry, int ms) {
+        QTimer::singleShot(ms,&owner,[this,run,entry] {
+            if(!widget_entry_owned(run,entry))return;
+            try{widget_resume_revealed(run);}catch(...){if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught());}
+        });
+    }
     bool widget_reveal_parameter(const std::shared_ptr<NativeWidget>& run, QQuickItem* field) {
         const auto* entry=widget_parameter_entry(run);
         if (!widget_entry_current(run, entry) || !widget_input || !field || field->window() != run->window ||
@@ -6788,10 +6794,7 @@ struct AssistantViewModel::State {
         if(widget_wait_group_layout(run,originalField))return false;
         if(!originalField || !widget_entry_current(run,entry))return false;
         if(run->tool!="create_expose" && widget_item_settling(run,originalField)) {
-            QTimer::singleShot(50,&owner,[this,run,entry] {
-                if(!widget_entry_owned(run,entry))return;
-                try{widget_resume_revealed(run);}catch(...){if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught());}
-            });
+            widget_resume_later(run,entry,50);
             return false;
         }
         QPointer<QQuickItem> wanted(originalField), group, viewport, wholeRow;
@@ -6868,11 +6871,7 @@ struct AssistantViewModel::State {
                         if(delivered)control_failure(run,ControlCause::Commit);
                         widget_refuse(run, message.isEmpty() ? QObject::tr("The genuine group click did not expand its controls") : message); return;
                     }
-                    QTimer::singleShot(shown_settle_ms, &owner, [this, run, entry] {
-                        if (!widget_entry_owned(run, entry)) return;
-                        try { widget_resume_revealed(run); }
-                        catch (...) { if (widget_entry_owned(run, entry)) widget_refuse(run, widget_caught()); }
-                    });
+                    widget_resume_later(run,entry,shown_settle_ms);
                 } catch (...) { if (widget_entry_owned(run, entry)) widget_refuse(run, widget_caught()); }
             };
             control_start(run->call,control_target(run),std::move(request)); return false;
@@ -6886,13 +6885,8 @@ struct AssistantViewModel::State {
             if(!invoked || !revealed || !viewport || !wanted || !widget_entry_current(run,entry) || ++run->reveal_steps>64) {
                 widget_refuse(run,widget_outcome_error);return false;
             }
-            auto next=[this,run,entry] {
-                if(!widget_entry_owned(run,entry))return;
-                try{widget_resume_revealed(run);}catch(...){if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught());}
-            };
-
             if(!receiver || receiver->state_.get()!=this || !widget_entry_owned(run,entry))return false;
-            QTimer::singleShot(shown_settle_ms,&owner,std::move(next));return false;
+            widget_resume_later(run,entry,shown_settle_ms);return false;
         }
         // A visible viewport receives real bounded wheel input. Read-only
         // geometry/currentness determines direction; never assign contentY,
