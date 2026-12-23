@@ -6893,13 +6893,15 @@ private slots:
     }
 
     void backgroundPositionAcrossNeighbour_data() {
-        QTest::addColumn<bool>("assistantEdit");
-        QTest::newRow("assistant") << true;
-        QTest::newRow("user-table") << false;
+        QTest::addColumn<QString>("actor");
+        QTest::newRow("assistant-ordinary") << "assistant";
+        QTest::newRow("assistant-shown") << "shown";
+        QTest::newRow("user-table") << "user";
     }
 
     void backgroundPositionAcrossNeighbour() {
-        QFETCH(bool, assistantEdit);
+        QFETCH(QString, actor);
+        const bool assistantEdit = actor != "user";
         QTemporaryDir storage;
         QVERIFY2(storage.isValid(), "The edited project needs its own writable save directory");
         const QString path = storage.filePath("project");
@@ -6980,7 +6982,7 @@ private slots:
             verify(original);
         };
         QList<QJsonObject> answers;
-        toolAnswers(path, storage.filePath("background-position"), tools, false, answers, {}, settled);
+        toolAnswers(path, storage.filePath("background-position"), tools, actor == "shown", answers, {}, settled);
         if (QTest::currentTestFailed()) return;
         QCOMPARE(answers.size(), 1);
         if (assistantEdit) QCOMPARE(answers.front().value("background_id").toString(), QString("2"));
