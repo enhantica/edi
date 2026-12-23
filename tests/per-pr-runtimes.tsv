@@ -12,6 +12,7 @@
 # measurement_source = local
 # measured_utc = 2026-12-23T14:15:55Z
 #
+# Recorded from: focused serial replay of the crysta Linux Python job shape (12 nodes)
 # Recorded from: transfer of the three staged fit hold witnesses
 # Recorded from: fitted-column CIF import replay and collection of native public entrances
 # Recorded from: source registration for the published fit membership gate
@@ -302,12 +303,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352981
+# inventory_python = 352992
 # inventory_cpp = 264
-# inventory_measured = 224016
+# inventory_measured = 224027
 # inventory_unmeasured = 129229
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40635
+# inventory_pr_python = 40646
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -4351,7 +4352,18 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::t
 0.030	tests/integration/py/test_cell_length_admission.py::test_cell_length_limits_match_at_python_factory_and_file_boundaries
 0.000	tests/integration/py/test_chart_axis_labels.py::test_data_table_declares_named_component_columns
 UNMEASURED:failed-in-this-run	tests/integration/py/test_chart_axis_labels.py::test_tooltip_and_legend_names_follow_the_axis_vocabulary
-0.190	tests/integration/py/test_ci_platform_shards.py::test_crysta_linux_python_fanout_follows_the_shared_table
+0.590	tests/integration/py/test_ci_platform_shards.py::test_crysta_linux_python_fanout_follows_the_shared_table
+0.020	tests/integration/py/test_ci_platform_shards.py::test_crysta_linux_python_fanout_refuses_a_broken_shape[avx512-waits-for-nothing]
+0.020	tests/integration/py/test_ci_platform_shards.py::test_crysta_linux_python_fanout_refuses_a_broken_shape[nightly-ignores-a-failed-producer]
+0.020	tests/integration/py/test_ci_platform_shards.py::test_crysta_linux_python_fanout_refuses_a_broken_shape[nightly-job-missing]
+0.010	tests/integration/py/test_ci_platform_shards.py::test_crysta_linux_python_fanout_refuses_a_broken_shape[nightly-shard-missing]
+0.020	tests/integration/py/test_ci_platform_shards.py::test_crysta_linux_python_fanout_refuses_a_broken_shape[nightly-waits-for-nothing]
+0.020	tests/integration/py/test_ci_platform_shards.py::test_crysta_linux_python_fanout_refuses_a_broken_shape[nightly-without-the-simd-objects]
+0.010	tests/integration/py/test_ci_platform_shards.py::test_crysta_linux_python_fanout_refuses_a_broken_shape[observer-part-missing]
+0.020	tests/integration/py/test_ci_platform_shards.py::test_crysta_linux_python_fanout_refuses_a_broken_shape[observers-wait-for-the-tests]
+0.010	tests/integration/py/test_ci_platform_shards.py::test_crysta_linux_python_fanout_refuses_a_broken_shape[others-shard-missing]
+0.010	tests/integration/py/test_ci_platform_shards.py::test_crysta_linux_python_fanout_refuses_a_broken_shape[others-wait-for-nothing]
+0.010	tests/integration/py/test_ci_platform_shards.py::test_crysta_linux_python_fanout_refuses_a_broken_shape[others-wait-for-the-observers]
 0.840	tests/integration/py/test_ci_platform_shards.py::test_crysta_shard_collection_balances_measured_nodes[a-longest]
 0.760	tests/integration/py/test_ci_platform_shards.py::test_crysta_shard_collection_balances_measured_nodes[b-longest]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_edi_every_platform_has_its_own_report
