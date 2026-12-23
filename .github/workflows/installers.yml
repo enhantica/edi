@@ -143,19 +143,19 @@ jobs:
     steps:
       - name: Mint an edi-sites token
         id: sites
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349  # v2.2.2
         with:
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.EDI_APP_KEY }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: edi-sites
           permission-contents: read
       - name: Mint an edi-download token
         id: download
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349  # v2.2.2
         with:
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.EDI_APP_KEY }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: edi-download
           permission-contents: read
@@ -337,7 +337,7 @@ jobs:
         with:
           sha: ${{ env.CRYSTA_SOURCE_COMMIT }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
       - name: Unpack the pinned crysta source
         run: |
           pixi run --manifest-path tools/installer/pixi.toml python tools/ci/crysta_source_export.py "$CRYSTA_SRC" "$CRYSTA_SOURCE_COMMIT" .crysta
@@ -743,7 +743,7 @@ jobs:
         with:
           sha: ${{ steps.crysta.outputs.sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
           history: 'true'
           receipts: source-checks
       - name: Check every file that is published
@@ -954,7 +954,7 @@ jobs:
         with:
           sha: ${{ steps.crysta.outputs.sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
           history: 'true'
           receipts: source-checks
       - name: Check every file that is published

@@ -14,6 +14,7 @@ from tests.fixtures.e09_t75_workflow import expanded_jobs, load_workflow, local_
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE_SCOPE = '${{ env.CRYSTA_SOURCE }}'
 SOURCE_OWNER = '${{ github.repository_owner }}'
+APP_MINT_ACTION = 'actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349'
 CONSUMERS = {
     'audit',
     'notebooks',
@@ -80,6 +81,9 @@ def crysta_token_permissions(document, root=ROOT):
         for step in local_action_steps(job.get('steps', []), root):
             if not str(step.get('uses', '')).startswith('actions/create-github-app-token@'):
                 continue
+            assert step['uses'] == APP_MINT_ACTION, (
+                f'App token step {name} must use the reviewed fixed commit'
+            )
             inputs = step.get('with', {})
             scope = inputs.get('repositories')
             assert isinstance(scope, (str, list)) and scope, (
@@ -141,7 +145,7 @@ def test_crysta_app_tokens_request_only_contents_read():
 def test_crysta_token_permission_counterfactuals(tmp_path, extra):
     step = {
         'name': 'Select crysta',
-        'uses': 'actions/create-github-app-token@v2',
+        'uses': APP_MINT_ACTION,
         'with': {
             'owner': SOURCE_OWNER,
             'repositories': SOURCE_SCOPE,

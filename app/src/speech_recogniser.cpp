@@ -11,7 +11,6 @@
 #if defined(__x86_64__) || defined(_M_X64)
 #define EDI_VOICE_X86_64 1
 #if defined(_MSC_VER) && !defined(__clang__)
-#define EDI_VOICE_MSVC_CPUID 1
 #include <intrin.h>
 #else
 #include <cpuid.h>
@@ -189,7 +188,7 @@ bool SpeechRecogniser::cpu_supported() {
         const auto bit = [](unsigned int value, int n) { return ((value >> n) & 1U) != 0; };
         unsigned int leaf1 = 0;  // ECX of leaf 1
         unsigned int leaf7 = 0;  // EBX of leaf 7, subleaf 0
-#ifdef EDI_VOICE_MSVC_CPUID
+#if defined(_MSC_VER) && !defined(__clang__)
         int registers[4] = {};
         __cpuid(registers, 0);
         if (registers[0] < 7)
@@ -211,7 +210,7 @@ bool SpeechRecogniser::cpu_supported() {
         if (!bit(leaf1, 20) || !bit(leaf1, 28) || !bit(leaf1, 12) || !bit(leaf1, 29) || !bit(leaf1, 27))
             return false;
         // AVX also needs the system to save the YMM registers: XCR0 bits 1 (SSE) and 2 (AVX).
-#ifdef EDI_VOICE_MSVC_CPUID
+#if defined(_MSC_VER) && !defined(__clang__)
         const auto enabled = static_cast<unsigned long long>(_xgetbv(0));
 #else
         unsigned int low = 0, high = 0;

@@ -146,12 +146,12 @@ class Painted : public QQuickPaintedItem {
     double y_min = 0.0, y_max = 1.0;
     void paint(QPainter* painter) override {
         const double h = height(), span = y_max - y_min;
-        for (std::size_t d = 0; d < traces.size() && d < styles.size(); ++d) {
-            const double base = (y_max - styles[d].row) / span * h, lift = styles[d].lift / span * h;
+        for (std::size_t line = 0; line < traces.size() && line < styles.size(); ++line) {
+            const double base = (y_max - styles[line].row) / span * h, lift = styles[line].lift / span * h;
             QPainterPath path;
             bool drawing = false;
-            for (std::size_t k = 0; k < traces[d].x.size(); ++k) {
-                const double x = static_cast<double>(traces[d].x[k]), y = base - static_cast<double>(traces[d].v[k]) * lift;
+            for (std::size_t k = 0; k < traces[line].x.size(); ++k) {
+                const double x = static_cast<double>(traces[line].x[k]), y = base - static_cast<double>(traces[line].v[k]) * lift;
                 if (!std::isfinite(x) || !std::isfinite(y)) {
                     drawing = false;
                 } else if (drawing) {
@@ -161,7 +161,7 @@ class Painted : public QQuickPaintedItem {
                     drawing = true;
                 }
             }
-            QPen pen(styles[d].colour);
+            QPen pen(styles[line].colour);
             pen.setWidthF(width_px);
             pen.setCosmetic(true);
             pen.setCapStyle(Qt::FlatCap);

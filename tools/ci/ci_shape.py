@@ -37,8 +37,7 @@ PUBLICATION_ENVIRONMENTS = {
     'release-publish.yml': {'publish-webapp': 'public-site', 'publish-downloads': 'public-site'},
 }
 
-# GitHub gives an environment's secrets only to jobs that name it, so the source key is placed in
-# each environment whose jobs read crysta's source, and never at repository scope (ADR-0148).
+# The only environments a job that reads crysta's source may use (ADR-0148).
 SOURCE_ENVIRONMENTS = {'crysta-source', 'codesign', 'public-site', 'testing-feed'}
 
 
@@ -364,17 +363,17 @@ def publication_problems(filename: str, workflow: dict) -> list[str]:
 
 
 def source_key_problems(filename: str, workflow: dict) -> list[str]:
-    """Every job that reads crysta's source names only environments that hold its key."""
+    """Every job that reads crysta's source names only environments that may."""
     found = []
     for key, job in (workflow.get('jobs') or {}).items():
         text = json.dumps(job)
-        if 'CRYSTA_SOURCE_KEY' not in text and './.github/actions/crysta-source' not in text:
+        if 'CRYSTA_READ_KEY' not in text and './.github/actions/crysta-source' not in text:
             continue
         assigned = job.get('environment')
         name = assigned.get('name') if isinstance(assigned, dict) else assigned
         named = set(re.findall(r"'([^']+)'", name)) if '${{' in str(name) else {name}
         if not named or not named <= SOURCE_ENVIRONMENTS:
-            found.append(f'{filename}: {key} reads the source in {name!r}, without the source key')
+            found.append(f'{filename}: {key} reads the source in {name!r}, which may not')
     return found
 
 
@@ -966,11 +965,11 @@ def cadence_problems(workflow: dict, schedule: dict) -> list[str]:
     found = []
     fast = jobs.get('fast-gate', {})
     if (
-        needs(fast) != {'changes', 'lint', 'build-linux', 'test-linux'}
+        needs(fast) != {'changes', 'lint', 'build-linux', 'test-linux', 'portable'}
         or fast.get('runs-on') != jobs['build-linux']['runs-on']
         or "needs.changes.outputs.mode == 'fast'" not in fast.get('if', '')
     ):
-        found.append('Fast gate must check the Linux build, lint and selected test jobs')
+        found.append('Fast gate must check the Linux build, lint, tests and other compilers')
     found += report_needs(jobs, ['fast-gate'])
     taken = jobs.get('crysta-sdk', {}).get('with', {}).get('platforms', '')
     if "needs.changes.outputs.mode == 'fast' && 'linux-64' ||" not in taken:

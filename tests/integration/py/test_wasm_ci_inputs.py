@@ -207,7 +207,7 @@ def save_for(steps, path):
     saves = [
         step
         for step in steps
-        if step.get('uses') in {'actions/cache/save@v4', STORE_ACTION}
+        if step.get('uses', '').partition('@')[0] in {'actions/cache/save', STORE_ACTION}
         and step.get('with', {}).get('path') == path
     ]
     assert len(saves) == 1, f'Exactly one explicit publisher owns the {path} cache'
@@ -230,7 +230,7 @@ def verify_wasm_cache_route(job):
     tool_save = save_for(steps, '~/.cache/edi-wasm')
     object_save = save_for(steps, '~/.cache/edi-ccache')
     assert (
-        tool_save['uses'] == 'actions/cache/save@v4'
+        tool_save['uses'].partition('@') == ('actions/cache/save', '@', 'v4')
         and tool_save['with']['key'] == '${{ steps.wasm-cache.outputs.toolchain }}'
         and object_save['uses'] == STORE_ACTION
         and object_save['with']['key'] == '${{ steps.wasm-cache.outputs.objects }}'
@@ -340,6 +340,15 @@ def cache_action_boundary(action):
 def test_every_wasm_route_uses_shared_toolchain_and_compiler_caches_and_rejects_partial_restore():
     ci, pages = cache_workflows()
     shared_cache_routes(ci, pages)
+    store = yaml.safe_load((ROOT / STORE_ACTION / 'action.yml').read_text())
+    checked = [
+        step['uses']
+        for step in store['runs']['steps']
+        if step.get('uses', '').partition('@')[0] == 'actions/cache/save'
+    ]
+    assert checked == ['actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830'], (
+        'The source-bearing compiler cache uses the reviewed fixed save commit'
+    )
     cache_action_boundary(
         yaml.safe_load((ROOT / '.github/actions/wasm-cache/action.yml').read_text())
     )

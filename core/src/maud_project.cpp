@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <numbers>
 #include <optional>
 #include <regex>
 #include <set>
@@ -214,7 +215,7 @@ void phase_broadening(const Maud& maud, std::size_t phase, const Structure& stru
     }
     const double epsilon = std::abs(maud.number(strain));
     if (epsilon > 0. || Maud::free(strain)) {
-        const auto terms = detail::isotropic_strain_terms(std::sqrt(8 * std::log(2.)) * epsilon * 1e6, 0., false, 0.);
+        const auto terms = detail::isotropic_strain_terms(std::sqrt(8 * std::numbers::ln2) * epsilon * 1e6, 0., false, 0.);
         row->strain_model = "isotropic";
         row->broad_gauss_strain.value = terms[0];
         row->broad_gauss_strain.free = Maud::free(strain);
