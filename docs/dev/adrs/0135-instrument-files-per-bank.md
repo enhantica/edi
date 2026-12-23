@@ -47,8 +47,9 @@ picking a bank from a menu, once per bank. The numbers do not help: Bank 1 of th
    A bank without files, or an unclear match, refuses the load. The experiments keep their model: nothing is
    estimated again. The GSAS files are converted into the project, per µs, as the fit of a series reads
    plain columns; the temperature a file states is read into each point's results. A FullProf import holds its ISIS intensities per ms (ADR-0096) and other files are per µs,
-   so then the scales and the background are divided by 1000. Points that were not measured are left out of the
-   comparison, and the old data must give the same factor with them too.
+   so then the scales and the background are divided by 1000. The old data do not say which reader
+   they come from, and each kept other points without an uncertainty, so every such set of points must give the
+   factor: the model can then stay where it should change, but never change where one of the readers kept it.
 
 ## Consequences
 

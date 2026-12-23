@@ -529,6 +529,10 @@ class ScanRefreshTests : public QObject {
         const edi::PdDataBase whole = data(x, y, su);
         std::fill(su.begin() + 11, su.begin() + 2010, 0.0);
         check(data(x, y, su), whole, false);
+        // The hole of zeros with a band of counts in it: only the points with counts say that the unit is the same.
+        std::fill(y.begin() + 11, y.begin() + 2010, 0.0);
+        std::fill(y.begin() + 960, y.begin() + 1060, 60000.0);
+        check(data(x, y, su), whole, false);
     }
 
    private:

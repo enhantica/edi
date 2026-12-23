@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // ADR-0088 point 1: grouping a selection of data files into a series of joint fits by their names alone.
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstddef>
@@ -272,22 +273,33 @@ std::string copy_gsas_point(const std::string& from, const std::string& director
 bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& before) {
     // The areas over the range both cover: a pattern per ms has 1000 times the area of one per µs.
     constexpr double fullprof = 1000.;
-    // The count of a point that was not measured can be anything, so these points are left out. In the old data that can
-    // leave a hole, which the area would bridge, so all its points have to say the same.
+    // The count of a point that was not measured can be anything, and leaving such points out can make a hole, which the
+    // area would bridge. The old data do not say which reader they come from, and each kept other points, so every set
+    // has to say the same.
+    using Kept = bool (*)(double y, bool measured);
+    constexpr Kept gsas = [](double y, bool measured) { return y > 0. && measured; };
+    constexpr std::array<Kept, 6> readers{
+        [](double, bool) { return true; },                              // a saved project
+        [](double y, bool) { return y >= 0.; },                         // a file of a series
+        [](double y, bool) { return y > 0.; },                          // plain columns, NeXus
+        gsas,                                                           // a GSAS file, and its copy
+        [](double y, bool measured) { return y <= 0. || measured; },    // a GSAS experiment
+        [](double, bool measured) { return measured; }};                // a FullProf project
     using Points = std::pair<std::vector<double>, std::vector<double>>;
-    const auto points_of = [](const PdDataBase& data, bool all) {
+    const auto points_of = [](const PdDataBase& data, Kept kept) {
         Points points;
         const std::vector<double> x = data.time_of_flight.get().value_or(std::vector<double>{});
         const std::vector<PointExclusion> rows = point_exclusions(x, data.intensity_meas_su.get());
         for (std::size_t i = 0; i < x.size(); ++i) {
-            if (!all && rows[i].unmeasured) continue;
+            const double y = data.intensity_meas.get()[i];
+            if (!kept(y, !rows[i].unmeasured)) continue;
             points.first.push_back(x[i]);
-            points.second.push_back(data.intensity_meas.get()[i]);
+            points.second.push_back(y);
         }
         return points;
     };
     if (!experiment.data) return false;
-    const Points loaded = points_of(*experiment.data, false);
+    const Points loaded = points_of(*experiment.data, gsas);  // a series on banks reads the copies of GSAS files
     const auto per_ms = [&loaded](const Points& held) {
         if (held.first.size() < 2 || loaded.first.size() < 2) return false;
         const double low = std::max(held.first.front(), loaded.first.front());
@@ -303,7 +315,7 @@ bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& befo
         const double before_area = area(held), after_area = area(loaded);
         return before_area > 0. && after_area > 0. && std::abs(std::log10(before_area / after_area / fullprof)) <= .5;
     };
-    if (!per_ms(points_of(before, true)) || !per_ms(points_of(before, false))) return false;
+    if (!std::ranges::all_of(readers, [&](Kept kept) { return per_ms(points_of(before, kept)); })) return false;
     const auto divide = [](Parameter& parameter) {
         parameter.value = parameter.value.get() / fullprof;
         if (const auto su = parameter.uncertainty.get()) parameter.uncertainty = *su / fullprof;
