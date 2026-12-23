@@ -496,80 +496,72 @@ bool private_address(std::string_view address) {
     return !groups || private_ipv6(*groups);
 }
 
-std::string text_from_html(std::string_view html) {
-    std::string out;
-    out.reserve(html.size() / 2);
-    const auto lower_html = lower(html);
-    std::size_t at = 0;
-    const auto skip_element = [&](std::string_view name) {
-        const auto close = lower_html.find("</" + std::string(name), at);
-        at = close == std::string::npos ? html.size() : lower_html.find('>', close);
-        at = at == std::string::npos ? html.size() : at + 1;
-    };
-    while (at < html.size()) {
-        if (html.compare(at, 4, "<!--") == 0) {
-            const auto end = html.find("-->", at + 4);
-            at = end == std::string_view::npos ? html.size() : end + 3;
-            continue;
-        }
-        if (html[at] == '<') {
-            const auto end = html.find('>', at);
-            if (end == std::string_view::npos) break;
-            const auto tag = lower_html.substr(at + 1, end - at - 1);
-            const auto name = tag.substr(0, tag.find_first_of(" \t\r\n/>"));
-            at = end + 1;
-            if (name == "script" || name == "style" || name == "noscript" || name == "template" || name == "svg") {
-                skip_element(name);
-                continue;
-            }
-            static const std::set<std::string, std::less<>> blocks = {
-                "p", "/p", "br", "div", "/div", "li", "tr", "/tr", "h1", "h2", "h3", "h4", "h5", "h6", "/h1", "/h2",
-                "/h3", "/h4", "/h5", "/h6", "section", "article", "table", "/table", "pre", "/pre", "blockquote"};
-            out.push_back(blocks.contains(name) ? '\n' : ' ');
-            continue;
-        }
-        if (html[at] == '&') {
-            const auto end = html.find(';', at);
-            if (end != std::string_view::npos && end - at <= 10) {
-                const auto entity = html.substr(at + 1, end - at - 1);
-                static const std::map<std::string, std::string, std::less<>> named = {
-                    {"amp", "&"}, {"lt", "<"}, {"gt", ">"}, {"quot", "\""}, {"apos", "'"}, {"nbsp", " "}};
-                std::string decoded;
-                if (const auto found = named.find(entity); found != named.end()) decoded = found->second;
-                else if (entity.starts_with("#")) {
-                    unsigned code = 0;
-                    const bool hex = entity.size() > 1 && (entity[1] == 'x' || entity[1] == 'X');
-                    const auto digits = entity.substr(hex ? 2 : 1);
-                    const auto [ptr, error] =
-                        std::from_chars(digits.data(), digits.data() + digits.size(), code, hex ? 16 : 10);
-                    if (error == std::errc{} && ptr == digits.data() + digits.size() && code > 0 && code <= 0x10ffff &&
-                        (code < 0xd800 || code > 0xdfff)) {
-                        if (code < 0x80) decoded.push_back(static_cast<char>(code));
-                        else if (code < 0x800) {
-                            decoded.push_back(static_cast<char>(0xc0 | (code >> 6)));
-                            decoded.push_back(static_cast<char>(0x80 | (code & 0x3f)));
-                        } else if (code < 0x10000) {
-                            decoded.push_back(static_cast<char>(0xe0 | (code >> 12)));
-                            decoded.push_back(static_cast<char>(0x80 | ((code >> 6) & 0x3f)));
-                            decoded.push_back(static_cast<char>(0x80 | (code & 0x3f)));
-                        } else {
-                            decoded.push_back(static_cast<char>(0xf0 | (code >> 18)));
-                            decoded.push_back(static_cast<char>(0x80 | ((code >> 12) & 0x3f)));
-                            decoded.push_back(static_cast<char>(0x80 | ((code >> 6) & 0x3f)));
-                            decoded.push_back(static_cast<char>(0x80 | (code & 0x3f)));
-                        }
-                    }
-                }
-                if (!decoded.empty()) {
-                    out += decoded;
-                    at = end + 1;
-                    continue;
-                }
-            }
-        }
-        out.push_back(html[at++]);
+namespace {
+
+// Moves past the closing tag of an element, or to the end of the page when it has none.
+void skip_element(std::string_view html, const std::string& lower_html, std::string_view name, std::size_t& at) {
+    const auto close = lower_html.find("</" + std::string(name), at);
+    at = close == std::string::npos ? html.size() : lower_html.find('>', close);
+    at = at == std::string::npos ? html.size() : at + 1;
+}
+
+// Reads the tag that ends at `end`: a block begins a new line, a script or drawing is skipped, any other tag is a
+// space.
+void read_tag(std::string_view html, const std::string& lower_html, std::size_t end, std::size_t& at,
+              std::string& out) {
+    const auto tag = lower_html.substr(at + 1, end - at - 1);
+    const auto name = tag.substr(0, tag.find_first_of(" \t\r\n/>"));
+    at = end + 1;
+    if (name == "script" || name == "style" || name == "noscript" || name == "template" || name == "svg") {
+        skip_element(html, lower_html, name, at);
+        return;
     }
-    // Collapse runs of spaces within lines and blank lines between them.
+    static const std::set<std::string, std::less<>> blocks = {
+        "p", "/p", "br", "div", "/div", "li", "tr", "/tr", "h1", "h2", "h3", "h4", "h5", "h6", "/h1", "/h2",
+        "/h3", "/h4", "/h5", "/h6", "section", "article", "table", "/table", "pre", "/pre", "blockquote"};
+    out.push_back(blocks.contains(name) ? '\n' : ' ');
+}
+
+// Appends the UTF-8 bytes of a character.
+void append_utf8(std::string& decoded, unsigned code) {
+    if (code < 0x80) decoded.push_back(static_cast<char>(code));
+    else if (code < 0x800) {
+        decoded.push_back(static_cast<char>(0xc0 | (code >> 6)));
+        decoded.push_back(static_cast<char>(0x80 | (code & 0x3f)));
+    } else if (code < 0x10000) {
+        decoded.push_back(static_cast<char>(0xe0 | (code >> 12)));
+        decoded.push_back(static_cast<char>(0x80 | ((code >> 6) & 0x3f)));
+        decoded.push_back(static_cast<char>(0x80 | (code & 0x3f)));
+    } else {
+        decoded.push_back(static_cast<char>(0xf0 | (code >> 18)));
+        decoded.push_back(static_cast<char>(0x80 | ((code >> 12) & 0x3f)));
+        decoded.push_back(static_cast<char>(0x80 | ((code >> 6) & 0x3f)));
+        decoded.push_back(static_cast<char>(0x80 | (code & 0x3f)));
+    }
+}
+
+// The character a reference between & and ; names; empty when it names none.
+std::string decoded_entity(std::string_view entity) {
+    static const std::map<std::string, std::string, std::less<>> named = {
+        {"amp", "&"}, {"lt", "<"}, {"gt", ">"}, {"quot", "\""}, {"apos", "'"}, {"nbsp", " "}};
+    std::string decoded;
+    if (const auto found = named.find(entity); found != named.end()) decoded = found->second;
+    else if (entity.starts_with("#")) {
+        unsigned code = 0;
+        const bool hex = entity.size() > 1 && (entity[1] == 'x' || entity[1] == 'X');
+        const auto digits = entity.substr(hex ? 2 : 1);
+        const auto [ptr, error] =
+            std::from_chars(digits.data(), digits.data() + digits.size(), code, hex ? 16 : 10);
+        if (error == std::errc{} && ptr == digits.data() + digits.size() && code > 0 && code <= 0x10ffff &&
+            (code < 0xd800 || code > 0xdfff)) {
+            append_utf8(decoded, code);
+        }
+    }
+    return decoded;
+}
+
+// Collapses runs of spaces within lines and blank lines between them.
+std::string tidy_text(std::string_view out) {
     std::string tidy;
     tidy.reserve(out.size());
     int newlines = 0;
@@ -591,6 +583,42 @@ std::string text_from_html(std::string_view html) {
         }
     }
     return tidy;
+}
+
+}  // namespace
+
+std::string text_from_html(std::string_view html) {
+    std::string out;
+    out.reserve(html.size() / 2);
+    const auto lower_html = lower(html);
+    std::size_t at = 0;
+    while (at < html.size()) {
+        if (html.compare(at, 4, "<!--") == 0) {
+            const auto end = html.find("-->", at + 4);
+            at = end == std::string_view::npos ? html.size() : end + 3;
+            continue;
+        }
+        if (html[at] == '<') {
+            const auto end = html.find('>', at);
+            if (end == std::string_view::npos) break;
+            read_tag(html, lower_html, end, at, out);
+            continue;
+        }
+        if (html[at] == '&') {
+            const auto end = html.find(';', at);
+            if (end != std::string_view::npos && end - at <= 10) {
+                const auto entity = html.substr(at + 1, end - at - 1);
+                const auto decoded = decoded_entity(entity);
+                if (!decoded.empty()) {
+                    out += decoded;
+                    at = end + 1;
+                    continue;
+                }
+            }
+        }
+        out.push_back(html[at++]);
+    }
+    return tidy_text(out);
 }
 
 namespace {
