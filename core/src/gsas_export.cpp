@@ -1507,6 +1507,23 @@ void add_phase_tables(Project& project, bool neutrons, Ids& ids, Relations& rela
     }
 }
 
+// The inverse variances. Points that GSAS-II cannot take are refused.
+std::vector<double> point_weights(const std::vector<double>& x, const std::vector<double>& y,
+                                  const std::vector<double>& sigma, const std::string& name) {
+    if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
+        unsupported(name + "the pattern needs points with intensities and their s.u.s");
+    }
+    std::vector<double> weight(x.size());
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        if (!std::isfinite(x[i]) || (i > 0 && x[i] <= x[i - 1]) || !std::isfinite(y[i]) ||
+            !std::isfinite(sigma[i]) || sigma[i] <= 0.) {
+            unsupported(name + "the points must increase and every s.u. be positive");
+        }
+        weight[i] = 1. / (sigma[i] * sigma[i]);
+    }
+    return weight;
+}
+
 std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_limits, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with measured powder patterns and at least one structure");
@@ -1545,17 +1562,8 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
         const auto& x = data.axis();
         const auto& y = data.intensity_meas.get();
         const auto& sigma = data.intensity_meas_su.get();
-        if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
-            unsupported(name + "the pattern needs points with intensities and their s.u.s");
-        }
-        std::vector<double> weight(x.size()), zeros(x.size(), 0.);
-        for (std::size_t i = 0; i < x.size(); ++i) {
-            if (!std::isfinite(x[i]) || (i > 0 && x[i] <= x[i - 1]) || !std::isfinite(y[i]) ||
-                !std::isfinite(sigma[i]) || sigma[i] <= 0.) {
-                unsupported(name + "the points must increase and every s.u. be positive");
-            }
-            weight[i] = 1. / (sigma[i] * sigma[i]);
-        }
+        const std::vector<double> weight = point_weights(x, y, sigma, name);
+        std::vector<double> zeros(x.size(), 0.);
         const auto instrument = pattern.tof ? instrument_tof(experiment, n + 1, pattern, relations)
                                             : instrument_cw(experiment, pattern, relations);
         const auto range = program_export::fitted_range(x, experiment, "GSAS-II");
