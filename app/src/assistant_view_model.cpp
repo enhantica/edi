@@ -11862,6 +11862,41 @@ struct AssistantViewModel::State {
         for (const auto c : text) if (c.unicode() < 32 || c.unicode() == 127) throw std::invalid_argument("Usage text is invalid");
         return text;
     }
+    // One allowance of the account as the panel shows it. Throws when the provider's answer has another shape.
+    static Object usage_bucket(const Object& snapshot, const QString& key) {
+        Object bucket{{"id", key}, {"windows", QJsonArray{}}};
+        for (const auto& field : {QString("limitId"), QString("limitName"), QString("planType")})
+            if (!snapshot.value(field).isNull() && !snapshot.value(field).isUndefined()) bucket[field] = usage_text(snapshot.value(field));
+        if (!key.isEmpty() && bucket.contains("limitId") && bucket.value("limitId") != key) throw std::invalid_argument("Usage bucket identity changed");
+        QJsonArray windows;
+        for (const auto& kind : {QString("primary"), QString("secondary")}) {
+            const auto field = snapshot.value(kind);
+            if (field.isNull() || field.isUndefined()) continue;
+            if (!field.isObject()) throw std::invalid_argument("Usage window is unavailable");
+            const auto value = field.toObject();
+            if (!usage_integer(value.value("usedPercent"), 0, 2147483647.0)) throw std::invalid_argument("Usage percentage is invalid");
+            Object window{{"kind", kind}, {"usedPercent", value.value("usedPercent")}};
+            if (!value.value("windowDurationMins").isNull() && !value.value("windowDurationMins").isUndefined()) {
+                if (!usage_integer(value.value("windowDurationMins"), 1, 9007199254740991.0)) throw std::invalid_argument("Usage duration is invalid");
+                window["windowDurationMins"] = value.value("windowDurationMins");
+            }
+            if (!value.value("resetsAt").isNull() && !value.value("resetsAt").isUndefined()) {
+                if (!usage_integer(value.value("resetsAt"), 0, 9007199254740991.0)) throw std::invalid_argument("Usage reset is invalid");
+                window["resetsAt"] = value.value("resetsAt");
+            }
+            windows.append(window);
+        }
+        bucket["windows"] = windows;
+        const auto credits = snapshot.value("credits");
+        if (!credits.isNull() && !credits.isUndefined()) {
+            if (!credits.isObject() || !credits.toObject().value("hasCredits").isBool() || !credits.toObject().value("unlimited").isBool()) throw std::invalid_argument("Usage credits are invalid");
+            Object value{{"hasCredits", credits.toObject().value("hasCredits")}, {"unlimited", credits.toObject().value("unlimited")}};
+            const auto balance = credits.toObject().value("balance");
+            if (!balance.isNull() && !balance.isUndefined()) value["balance"] = usage_text(balance);
+            bucket["credits"] = value;
+        }
+        return bucket;
+    }
     void usage_response(const QString& id, const Object& envelope) noexcept {
         if (id != usage_rpc || !agent || usage_pending_output!=agent->outputGeneration() || !usage_account_ready || usage_pending_epoch != usage_epoch || usage_epoch_exhausted || generic_retiring) return;
         const auto publication = file_projection();
@@ -11877,37 +11912,7 @@ struct AssistantViewModel::State {
             if (!result.value("rateLimits").isObject()) throw std::invalid_argument("Usage snapshot is unavailable");
             QJsonArray buckets;
             const auto addBucket = [&](const Object& snapshot, const QString& key) {
-                Object bucket{{"id", key}, {"windows", QJsonArray{}}};
-                for (const auto& field : {QString("limitId"), QString("limitName"), QString("planType")})
-                    if (!snapshot.value(field).isNull() && !snapshot.value(field).isUndefined()) bucket[field] = usage_text(snapshot.value(field));
-                if (!key.isEmpty() && bucket.contains("limitId") && bucket.value("limitId") != key) throw std::invalid_argument("Usage bucket identity changed");
-                QJsonArray windows;
-                for (const auto& kind : {QString("primary"), QString("secondary")}) {
-                    const auto field = snapshot.value(kind);
-                    if (field.isNull() || field.isUndefined()) continue;
-                    if (!field.isObject()) throw std::invalid_argument("Usage window is unavailable");
-                    const auto value = field.toObject();
-                    if (!usage_integer(value.value("usedPercent"), 0, 2147483647.0)) throw std::invalid_argument("Usage percentage is invalid");
-                    Object window{{"kind", kind}, {"usedPercent", value.value("usedPercent")}};
-                    if (!value.value("windowDurationMins").isNull() && !value.value("windowDurationMins").isUndefined()) {
-                        if (!usage_integer(value.value("windowDurationMins"), 1, 9007199254740991.0)) throw std::invalid_argument("Usage duration is invalid");
-                        window["windowDurationMins"] = value.value("windowDurationMins");
-                    }
-                    if (!value.value("resetsAt").isNull() && !value.value("resetsAt").isUndefined()) {
-                        if (!usage_integer(value.value("resetsAt"), 0, 9007199254740991.0)) throw std::invalid_argument("Usage reset is invalid");
-                        window["resetsAt"] = value.value("resetsAt");
-                    }
-                    windows.append(window);
-                }
-                bucket["windows"] = windows;
-                const auto credits = snapshot.value("credits");
-                if (!credits.isNull() && !credits.isUndefined()) {
-                    if (!credits.isObject() || !credits.toObject().value("hasCredits").isBool() || !credits.toObject().value("unlimited").isBool()) throw std::invalid_argument("Usage credits are invalid");
-                    Object value{{"hasCredits", credits.toObject().value("hasCredits")}, {"unlimited", credits.toObject().value("unlimited")}};
-                    const auto balance = credits.toObject().value("balance");
-                    if (!balance.isNull() && !balance.isUndefined()) value["balance"] = usage_text(balance);
-                    bucket["credits"] = value;
-                }
+                const auto bucket = usage_bucket(snapshot, key);
                 // Admit the full retained array wrapper before its append.
                 auto prospective = buckets; prospective.append(bucket); generic_size(prospective, Limits::http_json_bytes);
                 buckets = std::move(prospective);
