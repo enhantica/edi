@@ -7194,7 +7194,7 @@ QString tableColumnType(const QJSValue& types, const QString& fallback, std::siz
     const auto type = types.property(static_cast<quint32>(index));
     return type.isString() && !type.toString().isEmpty() ? type.toString() : fallback;
 }
-// Which columns are numbers wider than an icon column; never the first, the row number.
+// Which columns are numbers, fitted or wider than an icon column; never the first, the row number.
 std::vector<bool> tableNumberColumns(const std::vector<double>& columns, double iconWidth, const QJSValue& types, const QString& fallback) {
     const auto typeOf = [&](std::size_t index) { return tableColumnType(types, fallback, index); };
     std::vector<bool> numberColumns(columns.size(), false);
