@@ -639,6 +639,21 @@ std::vector<std::string> line_records(const std::string& raw) {
     return fields;
 }
 
+// Adds the items of one line to its section. Returns why the line does not frame as items, or nothing; the items
+// before the refused record stay.
+std::optional<std::string> add_line_items(Items& items, const std::string& raw, std::size_t i) {
+    for (const std::string& part : line_records(raw)) {
+        if (part.empty()) return "an empty record";
+        const auto colon = part.find(':');
+        if (colon == std::string::npos) return "an item is name:value";
+        const std::string key = part.substr(0, colon);
+        if (items.values.contains(key)) return "a repeated item " + key;
+        items.values[key] = part.substr(colon + 1);
+        items.lines[key] = i;
+    }
+    return std::nullopt;
+}
+
 // A Bank item, when given, is a bank number. In a file without sections it names the file's one bank. In a section
 // the header names the bank, as GSAS-II selects it: WriteInstprm writes its bank argument there and the
 // instrument's own Bank value as an item, so the two may differ.
@@ -732,24 +747,7 @@ InstrumentFile read_instprm(const std::string& path) {
             refuse("a multi-line item (a pdabc look-up table) is not read");
             continue;
         }
-        for (const std::string& part : line_records(raw)) {
-            if (part.empty()) {
-                refuse("an empty record");
-                break;
-            }
-            const auto colon = part.find(':');
-            if (colon == std::string::npos) {
-                refuse("an item is name:value");
-                break;
-            }
-            const std::string key = part.substr(0, colon);
-            if (items.values.contains(key)) {
-                refuse("a repeated item " + key);
-                break;
-            }
-            items.values[key] = part.substr(colon + 1);
-            items.lines[key] = i;
-        }
+        if (const auto refusal = add_line_items(items, raw, i)) refuse(*refusal);
     }
     if (!open_quote.empty()) {
         if (!banked) file.fail("a multi-line item does not close", file.lines.size() - 1);
