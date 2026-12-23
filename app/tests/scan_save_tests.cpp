@@ -2465,8 +2465,8 @@ private slots:
         QVERIFY(onlyAlpha());
 #endif
     }
-    // Create with Replace where no project is: a file or another folder there stays byte for byte as it was (the owner's
-    // rule: a refused write leaves what was there), and nothing is left beside it.
+    // Create with Replace where no project is: a file or another folder there stays byte for byte as it was (a refused
+    // write leaves what was there), and nothing is left beside it.
     void createReplaceRefusesWhatIsNotAProject_data() {
         QTest::addColumn<bool>("folder");
         QTest::newRow("file") << false;
