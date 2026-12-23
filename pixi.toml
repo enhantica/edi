@@ -623,8 +623,9 @@ no-isodistort-check = { cmd = "python tools/checks/no_isodistort_access.py && py
 skill-ui-ids = { cmd = ["python", "tools/checks/skill_ui_ids.py"] }
 # The published wheel's top-level package is easydiffraction, the name a notebook imports (ADR-0079).
 wheel-packages = { cmd = ["python", "tools/checks/wheel_packages.py"] }
-# The report's pattern chart keeps the app's three framed panes (report.js against PatternChart.qml).
-report-pattern-panes = { cmd = ["node", "tools/checks/report_pattern_panes.mjs"] }
+# The report's pattern chart keeps the app's three framed panes (report.js against PatternChart.qml), and the wheel
+# zooms its structure view alike at every page zoom.
+report-pattern-panes = { cmd = "node tools/checks/report_pattern_panes.mjs && node tools/checks/report_structure_zoom.mjs" }
 # The standalone easydiffraction fit and python -m edi fit print the same fit output.
 cli-stream-parity = { cmd = ["python", "tools/checks/cli_stream_parity.py"], depends-on = ["core-build"] }
 # Re-measure and rewrite the manifest (serial, so per-test numbers are attributable).

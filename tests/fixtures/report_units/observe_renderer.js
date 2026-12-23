@@ -53,7 +53,7 @@ class Renderer {
     const THREE = {};
     if (model.structures.length > 0) {
         const modulePath = path.join(path.dirname(modelPath), 'three-observer.mjs');
-        fs.copyFileSync(path.join(path.dirname(sourcePath), 'vendor', 'three-0.160.0.module.min.js'), modulePath);
+        fs.copyFileSync(path.join(path.dirname(sourcePath), 'vendor', 'three-0.160.1.module.min.js'), modulePath);
         library = await import(pathToFileURL(modulePath).href);
         math = library;
         const compose = library.Matrix4.prototype.compose;

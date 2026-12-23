@@ -1265,8 +1265,8 @@ private:
 
 const std::array<const char*, 3>& report_library_files() {
     static const std::array<const char*, 3> kFiles{"report/vendor/plotly-cartesian-3.7.0.min.js",
-                                                   "report/vendor/three-0.160.0.module.min.js",
-                                                   "report/vendor/three-0.160.0-OrbitControls.js"};
+                                                   "report/vendor/three-0.160.1.module.min.js",
+                                                   "report/vendor/three-0.160.1-OrbitControls.js"};
     return kFiles;
 }
 
