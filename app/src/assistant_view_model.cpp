@@ -17280,141 +17280,168 @@ struct AssistantViewModel::State {
             error=bounded_error(error+QObject::tr(" What you typed in the question card is in the message box."));
         return true;
     }
+    void generic_event_thread_settings(const Object& params, EventFailure& diagnostic, quint64 settingsObservation) {
+        diagnostic.stage = "THREAD_SETTINGS_VALIDATE";
+        const auto publication=file_projection();
+        const auto observation=params.value("threadId")==generic_thread?settingsObservation:0;
+        settings_observe(observation,"applied_notification","received_not_yet_validated");
+        if (!generic_authenticated || generic_retiring || generic_revoke_pending || generic_blocked ||
+            generic_thread.isEmpty() || params.value("threadId")!=generic_thread) return;
+        const auto settings=params.value("threadSettings").toObject();
+        if (const auto field=thread_settings_mismatch(settings,model,effective_effort(),QStringLiteral("effort"),
+                                                      QStringLiteral("sandboxPolicy")); !field.isEmpty())
+            throw std::runtime_error("The thread's effective settings changed outside its admitted read-only policy");
+        diagnostic.stage = "THREAD_SETTINGS_PUBLISH";
+        invalidate_policy();
+        generic_policy_model=model; generic_policy_effort=effective_effort(); generic_policy_verified=true;
+        settings_observe(observation,"applied_notification","actual_current_thread_policy_validated");
+        settings_observe(observation,"applied_model",generic_policy_model);settings_observe(observation,"applied_effort",generic_policy_effort);
+        if (generic_connecting && !generic_busy) {
+            generic_connecting=false;
+            settings_observe(observation,"settlement","ordinary_settle_called");
+            agent->settleOperation();
+            if (!publication.input_current()) return;
+            settings_observe(observation,"settlement","ordinary_settle_returned");
+            notify();
+        }
+        return;
+    }
+    void generic_event_thread_archived(const Object& params, EventFailure& diagnostic, const FileProjection& publication) {
+        diagnostic.stage="THREAD_ARCHIVED";
+        if(!generic_authenticated || generic_retiring || !agent || agent->outputOwnerState()!=AssistantProvider::OutputOwnerState::Live)return;
+        const auto id=generic_id(params.value("threadId"));
+        if(!settle_archived_session(id) || !publication.input_current())return;
+        publish_sessions(); // Notification is not the ACK of another outstanding operation.
+        if(publication.input_current())notify();
+        return;
+    }
+    void generic_event_rate_limits(EventFailure& diagnostic) {
+        diagnostic.stage = "USAGE_UPDATE";
+        if (usage_account_ready && !generic_retiring) usage_updated();
+        return;
+    }
+    void generic_event_login_updated(const Object& params, EventFailure& diagnostic) {
+        // A later line of the open sign-in: a device code, a question or the page's address.
+        diagnostic.stage = "LOGIN_VALIDATE";
+        if (generic_login.isEmpty() || params.value("loginId") != generic_login) return;
+        if (params.contains("authUrl")) {
+            const QUrl url(params.value("authUrl").toString());
+            if (!url.isValid() || url.scheme() != "https" || !url.userInfo().isEmpty() || !sign_in_host_allowed(url.host()))
+                throw std::runtime_error("Agent login URL is unavailable");
+        }
+        for (const auto* field : {"authUrl", "userCode", "prompt", "browserOpened"})
+            if (params.contains(field)) generic_login_info[field] = params.value(field);
+        notify();
+        return;
+    }
+    void generic_event_login_completed(const Object& params, EventFailure& diagnostic) {
+        diagnostic.stage = "LOGIN_VALIDATE";
+        if (params.value("loginId") != generic_login) return;
+        if (!params.value("success").toBool()) throw std::runtime_error("Agent sign-in was not completed");
+        diagnostic.stage = "LOGIN_ACCOUNT_READ";
+        generic_login.clear(); generic_login_info = {};
+        agent->beginOperation(Limits::sign_in_ms, 0);
+        request_account_read(); return;
+    }
+    void generic_event_models_updated(const Object& params, EventFailure& diagnostic) {
+        // edi's runtime translator only (Claude, Copilot): the provider changed the models it offers after edi read
+        // them. The offered list is replaced; the selection is the user's and stays (ADR-0108).
+        diagnostic.stage = "MODELS_UPDATE";
+        if (!agent || agent->providerId() == AssistantProviderId::ChatGpt) return;
+        if (!params.value("data").isArray()) throw std::runtime_error("Agent model catalog is unavailable");
+        const char* reason_code = "MODEL_CAPACITY";
+        generic_size(params, Limits::http_json_bytes);
+        const auto choices = model_choices(params.value("data").toArray(), {}, reason_code);
+        generic_catalog_complete = params.value("catalogueComplete") == true;
+        generic_native["models"] = choices; native["models"] = choices; sync();
+        return;
+    }
+    void generic_event_account_updated(const Object& params, EventFailure& diagnostic) {
+        diagnostic.stage="ACCOUNT_MODE_READ";
+        const auto mode=params.value("authMode");
+        if(!mode.isNull() && !mode.isString())throw std::runtime_error("Account readiness notification has invalid mode metadata");
+        session_account_observation={{"source","account/updated"},{"stage","awaiting_correlated_identity"},
+            {"auth_mode",mode},{"operation",QString::number(session_operation)}};
+        account_confirmation_pending=true;
+        request_account_read(); // No identity/epoch retirement from a mode-only event.
+        return;
+    }
+    void generic_event_request_resolved(const Object& params, EventFailure& diagnostic, const FileProjection& publication) {
+        diagnostic.stage = "REQUEST_RESOLVE";
+        if (native_call && native_call->rpc == params.value("requestId") &&
+            params.value("threadId").isString() && params.value("threadId") == native_call->record->thread) {
+            agent->resolved(params.value("requestId"));
+            native_call->receipt->retired = true; native_call->record->retired = true;
+            native_call->record->reserved = false;
+            native_call->resolved = true; native_call->retiring = true;
+            diagnostic.stage = "REQUEST_CANCEL";
+            if (native_fit) native_fit->cancel();
+            if (!publication.input_current()) return;
+            native_cancel_creation();
+            // cppcheck-suppress identicalConditionAfterEarlyExit ; the call above can re-enter and leave the input stale
+            if (!publication.input_current()) return;
+            native_cancel_save();
+            return; // The stored originating scope remains valid even after visible thread retirement.
+        }
+        if (!generic_authenticated || params.value("threadId") != generic_thread) return;
+        // A resolution confirms this card's answers only when it is for this request, its answers were sent and
+        // have left edi, and the runtime does not report it unanswered; anything else is the runtime giving up on
+        // it (cancelled, closed, or its connection went), and it takes no answer now.
+        const bool received = params.value("requestId") == generic_question_rpc && generic_question_sent &&
+            params.value("answered") != false && agent->answerAccepted(generic_question_rpc);
+        agent->resolved(params.value("requestId"));
+        if (params.value("requestId") == generic_question_rpc) {
+            if (received) { generic_confirm_question(); return; }
+            (void)generic_detach_question();
+            error = stopped_waiting_notice();
+        }
+        diagnostic.stage = "REQUEST_PRESENT";
+        notify(); return;
+    }
+    void generic_event_turn_started(const Object& params, EventFailure& diagnostic, const FileProjection& publication) {
+        diagnostic.stage = "TURN_START_VALIDATE";
+        if (!generic_authenticated || generic_retiring || params.value("threadId") != generic_thread || !generic_busy) return;
+        const auto id = generic_id(params.value("turn").toObject().value("id"));
+        if (!generic_turn.isEmpty() && generic_turn != id) throw std::runtime_error("Agent turn changed");
+        if (id == generic_terminal_turn || id == generic_turn) return;
+        diagnostic.stage = "TURN_START_PRESENT";
+        generic_turn = id; agent->activity();
+        if (!publication.input_current()) return;
+        generic_advance_clear();
+        // cppcheck-suppress identicalConditionAfterEarlyExit ; the call above can re-enter and leave the input stale
+        if (!publication.input_current()) return;
+        notify(); return;
+    }
     void generic_event(const QString& method, const Object& params, EventFailure& diagnostic, quint64 settingsObservation=0) {
         if (!publishing) return;
         if (method == "thread/settings/updated") {
-            diagnostic.stage = "THREAD_SETTINGS_VALIDATE";
-            const auto publication=file_projection();
-            const auto observation=params.value("threadId")==generic_thread?settingsObservation:0;
-            settings_observe(observation,"applied_notification","received_not_yet_validated");
-            if (!generic_authenticated || generic_retiring || generic_revoke_pending || generic_blocked ||
-                generic_thread.isEmpty() || params.value("threadId")!=generic_thread) return;
-            const auto settings=params.value("threadSettings").toObject();
-            if (const auto field=thread_settings_mismatch(settings,model,effective_effort(),QStringLiteral("effort"),
-                                                          QStringLiteral("sandboxPolicy")); !field.isEmpty())
-                throw std::runtime_error("The thread's effective settings changed outside its admitted read-only policy");
-            diagnostic.stage = "THREAD_SETTINGS_PUBLISH";
-            invalidate_policy();
-            generic_policy_model=model; generic_policy_effort=effective_effort(); generic_policy_verified=true;
-            settings_observe(observation,"applied_notification","actual_current_thread_policy_validated");
-            settings_observe(observation,"applied_model",generic_policy_model);settings_observe(observation,"applied_effort",generic_policy_effort);
-            if (generic_connecting && !generic_busy) {
-                generic_connecting=false;
-                settings_observe(observation,"settlement","ordinary_settle_called");
-                agent->settleOperation();
-                if (!publication.input_current()) return;
-                settings_observe(observation,"settlement","ordinary_settle_returned");
-                notify();
-            }
-            return;
+            generic_event_thread_settings(params, diagnostic, settingsObservation); return;
         }
         if (!publishing) return;
         const auto publication = file_projection();
         if(method=="thread/archived") {
-            diagnostic.stage="THREAD_ARCHIVED";
-            if(!generic_authenticated || generic_retiring || !agent || agent->outputOwnerState()!=AssistantProvider::OutputOwnerState::Live)return;
-            const auto id=generic_id(params.value("threadId"));
-            if(!settle_archived_session(id) || !publication.input_current())return;
-            publish_sessions(); // Notification is not the ACK of another outstanding operation.
-            if(publication.input_current())notify();
-            return;
+            generic_event_thread_archived(params, diagnostic, publication); return;
         }
         if (method == "account/rateLimits/updated") {
-            diagnostic.stage = "USAGE_UPDATE";
-            if (usage_account_ready && !generic_retiring) usage_updated();
-            return;
+            generic_event_rate_limits(diagnostic); return;
         }
         if (method == "account/login/updated") {
-            // A later line of the open sign-in: a device code, a question or the page's address.
-            diagnostic.stage = "LOGIN_VALIDATE";
-            if (generic_login.isEmpty() || params.value("loginId") != generic_login) return;
-            if (params.contains("authUrl")) {
-                const QUrl url(params.value("authUrl").toString());
-                if (!url.isValid() || url.scheme() != "https" || !url.userInfo().isEmpty() || !sign_in_host_allowed(url.host()))
-                    throw std::runtime_error("Agent login URL is unavailable");
-            }
-            for (const auto* field : {"authUrl", "userCode", "prompt", "browserOpened"})
-                if (params.contains(field)) generic_login_info[field] = params.value(field);
-            notify();
-            return;
+            generic_event_login_updated(params, diagnostic); return;
         }
         if (method == "account/login/completed") {
-            diagnostic.stage = "LOGIN_VALIDATE";
-            if (params.value("loginId") != generic_login) return;
-            if (!params.value("success").toBool()) throw std::runtime_error("Agent sign-in was not completed");
-            diagnostic.stage = "LOGIN_ACCOUNT_READ";
-            generic_login.clear(); generic_login_info = {};
-            agent->beginOperation(Limits::sign_in_ms, 0);
-            request_account_read(); return;
+            generic_event_login_completed(params, diagnostic); return;
         }
         if (method == "edi/models/updated") {
-            // edi's runtime translator only (Claude, Copilot): the provider changed the models it offers after edi read
-            // them. The offered list is replaced; the selection is the user's and stays (ADR-0108).
-            diagnostic.stage = "MODELS_UPDATE";
-            if (!agent || agent->providerId() == AssistantProviderId::ChatGpt) return;
-            if (!params.value("data").isArray()) throw std::runtime_error("Agent model catalog is unavailable");
-            const char* reason_code = "MODEL_CAPACITY";
-            generic_size(params, Limits::http_json_bytes);
-            const auto choices = model_choices(params.value("data").toArray(), {}, reason_code);
-            generic_catalog_complete = params.value("catalogueComplete") == true;
-            generic_native["models"] = choices; native["models"] = choices; sync();
-            return;
+            generic_event_models_updated(params, diagnostic); return;
         }
         if (method == "account/updated") {
-            diagnostic.stage="ACCOUNT_MODE_READ";
-            const auto mode=params.value("authMode");
-            if(!mode.isNull() && !mode.isString())throw std::runtime_error("Account readiness notification has invalid mode metadata");
-            session_account_observation={{"source","account/updated"},{"stage","awaiting_correlated_identity"},
-                {"auth_mode",mode},{"operation",QString::number(session_operation)}};
-            account_confirmation_pending=true;
-            request_account_read(); // No identity/epoch retirement from a mode-only event.
-            return;
+            generic_event_account_updated(params, diagnostic); return;
         }
         if (method == "serverRequest/resolved") {
-            diagnostic.stage = "REQUEST_RESOLVE";
-            if (native_call && native_call->rpc == params.value("requestId") &&
-                params.value("threadId").isString() && params.value("threadId") == native_call->record->thread) {
-                agent->resolved(params.value("requestId"));
-                native_call->receipt->retired = true; native_call->record->retired = true;
-                native_call->record->reserved = false;
-                native_call->resolved = true; native_call->retiring = true;
-                diagnostic.stage = "REQUEST_CANCEL";
-                if (native_fit) native_fit->cancel();
-                if (!publication.input_current()) return;
-                native_cancel_creation();
-                // cppcheck-suppress identicalConditionAfterEarlyExit ; the call above can re-enter and leave the input stale
-                if (!publication.input_current()) return;
-                native_cancel_save();
-                return; // The stored originating scope remains valid even after visible thread retirement.
-            }
-            if (!generic_authenticated || params.value("threadId") != generic_thread) return;
-            // A resolution confirms this card's answers only when it is for this request, its answers were sent and
-            // have left edi, and the runtime does not report it unanswered; anything else is the runtime giving up on
-            // it (cancelled, closed, or its connection went), and it takes no answer now.
-            const bool received = params.value("requestId") == generic_question_rpc && generic_question_sent &&
-                params.value("answered") != false && agent->answerAccepted(generic_question_rpc);
-            agent->resolved(params.value("requestId"));
-            if (params.value("requestId") == generic_question_rpc) {
-                if (received) { generic_confirm_question(); return; }
-                (void)generic_detach_question();
-                error = stopped_waiting_notice();
-            }
-            diagnostic.stage = "REQUEST_PRESENT";
-            notify(); return;
+            generic_event_request_resolved(params, diagnostic, publication); return;
         }
         if (method == "turn/started") {
-            diagnostic.stage = "TURN_START_VALIDATE";
-            if (!generic_authenticated || generic_retiring || params.value("threadId") != generic_thread || !generic_busy) return;
-            const auto id = generic_id(params.value("turn").toObject().value("id"));
-            if (!generic_turn.isEmpty() && generic_turn != id) throw std::runtime_error("Agent turn changed");
-            if (id == generic_terminal_turn || id == generic_turn) return;
-            diagnostic.stage = "TURN_START_PRESENT";
-            generic_turn = id; agent->activity();
-            if (!publication.input_current()) return;
-            generic_advance_clear();
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; the call above can re-enter and leave the input stale
-            if (!publication.input_current()) return;
-            notify(); return;
+            generic_event_turn_started(params, diagnostic, publication); return;
         }
         if (method == "turn/completed") {
             if (!generic_authenticated || generic_retiring || params.value("threadId") != generic_thread || generic_turn.isEmpty()) return;
