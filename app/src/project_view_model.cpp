@@ -6781,6 +6781,21 @@ void ProjectViewModel::copyNewScan(std::optional<PreparedScan>& scan, const QStr
     }
 }
 
+// A file the scan cannot read is named before the popup asks anything.
+void ProjectViewModel::checkNewScan(const std::optional<PreparedScan>& scan, const QStringList& linked, const QString& into,
+                                    const std::shared_ptr<std::atomic<bool>>& cancelled, QString& copy_error) {
+    try {
+        std::vector<std::string> scan_files;
+        for (const QString& file : linked) scan_files.push_back(file.toStdString());
+        if (scan)
+            for (const QString& name : scan->names)
+                scan_files.push_back(QDir(into).filePath(name).toStdString());
+        edi::check_new_scan_files(scan_files, [cancelled] { return cancelled->load(); });
+    } catch (const std::exception& problem) {
+        copy_error = QString::fromUtf8(problem.what());
+    }
+}
+
 bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     dropDataLoad();  // a newer load replaces the one still reading, which settles as not loaded
     const QPointer<ProjectViewModel> alive(this);
@@ -6827,19 +6842,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
         QString copy_error;
         const bool gsas = scan && edi::is_gsas_data_file(reads.front().reader);
         copyNewScan(scan, copies, into, reads, cancelled, copy_error);
-        // A file the scan cannot read is named before the popup asks anything.
-        if (copy_error.isEmpty()) {
-            try {
-                std::vector<std::string> scan_files;
-                for (const QString& file : linked) scan_files.push_back(file.toStdString());
-                if (scan)
-                    for (const QString& name : scan->names)
-                        scan_files.push_back(QDir(into).filePath(name).toStdString());
-                edi::check_new_scan_files(scan_files, [cancelled] { return cancelled->load(); });
-            } catch (const std::exception& problem) {
-                copy_error = QString::fromUtf8(problem.what());
-            }
-        }
+        if (copy_error.isEmpty()) checkNewScan(scan, linked, into, cancelled, copy_error);
         // The template is read from its copy, so it holds what the project keeps. A GSAS file's copy is converted, so the
         // user's own file is read, which gives the detector's angle and calibration, and is known by its copy.
         if (scan && copy_error.isEmpty() && !scan->names.isEmpty()) {
