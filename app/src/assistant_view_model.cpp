@@ -16926,6 +16926,29 @@ struct AssistantViewModel::State {
             ((type == "commandExecution" || type == "fileChange") && status == "declined") ||
             (type == "collabAgentToolCall" && status == "interrupted");
     }
+    Object generic_item_row(const Object& item, const QString& id, const QString& type, bool completed, const std::shared_ptr<NativeRecord>& record) {
+        const auto text = type == "agentMessage" ? item.value("text").toString() : type == "commandExecution" ? item.value("command").toString() : type == "fileChange" ? QObject::tr("Working-copy file changes") : type == "webSearch" ? QObject::tr("Search public sources") : type == "dynamicToolCall" ? assistant_native_purpose({},item.value("tool").toString()) : type == "mcpToolCall" ? QObject::tr("Use an external tool") : type == "collabAgentToolCall" ? QObject::tr("Coordinate assistant work") : QObject::tr("Update assistant activity");
+        Object row{{"id", generic_item_rows.value(id)}, {"sessionItem",id},{"sessionTurn",generic_turn}, {"kind", type == "agentMessage" ? "assistant" : "activity"}, {"text", text},
+            {"status", completed ? (type == "agentMessage" ? "in_progress" : item.value("status").toString("completed")) : "in_progress"}, {"payload", type == "agentMessage" ? Object{} : item}};
+        if (type == "dynamicToolCall") {
+            // These public fields are owned by Edi, never provider input.
+            auto payload=row.value("payload").toObject();
+            if(payload.contains("purpose") || payload.contains("nativeOutcome") || payload.contains("ediTool")) {
+                payload.remove("purpose");payload.remove("nativeOutcome");payload.remove("ediTool");row["payload"]=payload;
+            }
+            const auto boundRecord = native_records.value(native_key(generic_thread, generic_turn, id));
+            // A reentrant canonical update cannot publish new backing
+            // ahead of the original finishing call's admitted wire.
+            if (record && (record->completed || !native_call || native_call->record!=record || !native_call->finishing)) {
+                auto rowPayload = row.value("payload").toObject(); rowPayload["purpose"] = record->purpose;
+                row["text"]=record->purpose;
+                if (record->completed || record->outcome_ready) rowPayload["nativeOutcome"] = record->outcome;
+                rowPayload["ediTool"] = record->tool;
+                row["payload"] = rowPayload;
+            }
+        }
+        return row;
+    }
     bool generic_item(const Object& item, bool completed, bool snapshot, EventFailure& diagnostic) {
         const auto publication = file_projection();
         const char*& stage = diagnostic.stage;
@@ -17024,26 +17047,7 @@ struct AssistantViewModel::State {
             if (type == "userMessage" || type == "reasoning") return true;
             stage = "ITEM_ROW_PREPARE";
             if (!generic_item_rows.contains(id)) generic_item_rows[id] = QUuid::createUuid().toString(QUuid::WithoutBraces);
-            const auto text = type == "agentMessage" ? item.value("text").toString() : type == "commandExecution" ? item.value("command").toString() : type == "fileChange" ? QObject::tr("Working-copy file changes") : type == "webSearch" ? QObject::tr("Search public sources") : type == "dynamicToolCall" ? assistant_native_purpose({},item.value("tool").toString()) : type == "mcpToolCall" ? QObject::tr("Use an external tool") : type == "collabAgentToolCall" ? QObject::tr("Coordinate assistant work") : QObject::tr("Update assistant activity");
-            Object row{{"id", generic_item_rows.value(id)}, {"sessionItem",id},{"sessionTurn",generic_turn}, {"kind", type == "agentMessage" ? "assistant" : "activity"}, {"text", text},
-                {"status", completed ? (type == "agentMessage" ? "in_progress" : item.value("status").toString("completed")) : "in_progress"}, {"payload", type == "agentMessage" ? Object{} : item}};
-            if (type == "dynamicToolCall") {
-                // These public fields are owned by Edi, never provider input.
-                auto payload=row.value("payload").toObject();
-                if(payload.contains("purpose") || payload.contains("nativeOutcome") || payload.contains("ediTool")) {
-                    payload.remove("purpose");payload.remove("nativeOutcome");payload.remove("ediTool");row["payload"]=payload;
-                }
-                const auto boundRecord = native_records.value(native_key(generic_thread, generic_turn, id));
-                // A reentrant canonical update cannot publish new backing
-                // ahead of the original finishing call's admitted wire.
-                if (record && (record->completed || !native_call || native_call->record!=record || !native_call->finishing)) {
-                    auto rowPayload = row.value("payload").toObject(); rowPayload["purpose"] = record->purpose;
-                    row["text"]=record->purpose;
-                    if (record->completed || record->outcome_ready) rowPayload["nativeOutcome"] = record->outcome;
-                    rowPayload["ediTool"] = record->tool;
-                    row["payload"] = rowPayload;
-                }
-            }
+            const Object row = generic_item_row(item, id, type, completed, record);
             stage = "ITEM_HISTORY"; role = "HISTORY"; bound = Limits::ui_history_bytes;
             const bool retained = generic_present(row);
             if(retained && completed && type!="agentMessage" && type!="dynamicToolCall")work_settled_step();
