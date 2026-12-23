@@ -3469,6 +3469,69 @@ private slots:
                 QCOMPARE(actual->data(actual->index(row), role), manual->data(manual->index(row), role));
         assistant->clearHistory();
     }
+    // The attached file holds one structure, so the project gains one. One press on the menu's file entry is a pin of
+    // today's result: the shown load points at the entry once and then reads the attached file itself.
+    void loadStructureReplaysShownActions() {
+        const auto previousPeer = qgetenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE");
+        const auto previousArguments = qgetenv("EDI_UI_LOAD_ARGUMENTS");
+        const auto previousTool = qgetenv("EDI_UI_TOOL");
+        const auto restore = qScopeGuard([&] {
+            if (previousPeer.isNull()) qunsetenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE");
+            else qputenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE", previousPeer);
+            if (previousArguments.isNull()) qunsetenv("EDI_UI_LOAD_ARGUMENTS");
+            else qputenv("EDI_UI_LOAD_ARGUMENTS", previousArguments);
+            if (previousTool.isNull()) qunsetenv("EDI_UI_TOOL");
+            else qputenv("EDI_UI_TOOL", previousTool);
+        });
+        qputenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
+        qputenv("EDI_UI_TOOL", "load_structure");
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        if (!session->hasProject()) QVERIFY(session->startUntitledProject());
+        auto* project = session->project();
+        QVERIFY(project);
+        const auto before = project->assistantProject()->structures.size();
+        auto* assistant = session->assistant();
+        assistant->setActionWindow(window);
+        assistant->setShowActions(true);
+        const auto path = QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/assistant_save_replay/lbco.cif";
+        const auto token = assistant->beginFileSelection();
+        QVERIFY2(!token.isEmpty(), qPrintable(assistant->lastError()));
+        QVERIFY2(assistant->addSelectedFiles(token, {QUrl::fromLocalFile(path)}), qPrintable(assistant->lastError()));
+        const auto file = assistant->selectedFiles()->text(0, "id");
+        QVERIFY(!file.isEmpty());
+        const QJsonObject arguments{{"purpose", "Load the attached structure"}, {"file_id", file}};
+        qputenv("EDI_UI_LOAD_ARGUMENTS", QJsonDocument(arguments).toJson(QJsonDocument::Compact));
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected(), qPrintable(assistant->lastError()), 10000);
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        int fileCues = 0;
+        QPointF pointer;
+        QObject observer;
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& point) { pointer = point; });
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&] {
+            auto* entry = namedItem(window->contentItem(), "structures.load.file");
+            if (!entry) entry = root->findChild<QQuickItem*>("structures.load.file");
+            if (entry && entry->isVisible() && entry->mapRectToScene(entry->boundingRect()).contains(pointer)) ++fileCues;
+        });
+        const auto loaded = [&] { return project->assistantProject()->structures.size() == before + 1; };
+        assistant->send("Load the attached structure.");
+        QTRY_VERIFY2_WITH_TIMEOUT(loaded(), qPrintable(assistant->lastError()), 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        QCOMPARE(fileCues, 1);
+        assistant->clearHistory();
+    }
     // A load through the assistant of a file that lacks an essential value, the wavelength here, is refused with the
     // item to set first, in both modes: the model sets it and loads again instead of guessing a value from the file.
     void loadDataLackingAValueNamesTheItem_data() {
