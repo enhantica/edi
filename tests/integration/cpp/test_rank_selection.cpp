@@ -249,12 +249,20 @@ void check_point_membership(const edi::Project& project, bool refused) {
     for (const auto& parameter : index.parameters) columns.insert(parameter.name);
     CHECK_MESSAGE(columns == Names{left},
                   "Only the point's free constant has value and s.u. columns");
-    REQUIRE_MESSAGE(index.rows.size() >= 2, "Both authored measured points are available");
-    CHECK_MESSAGE(index.rows.front().converged, "The first point retains a successful fit");
-    CHECK_MESSAGE(index.rows.back().converged != refused,
-                  "The terminal row retains its own outcome");
+    const auto files = edi::scan_datasets(project).files;
+    const auto point = [&](std::string_view name) -> const edi::ScanResultIndex::Row& {
+        const auto found = std::find_if(files.begin(), files.end(), [&](const auto& file) {
+            return fs::path(file).filename() == name;
+        });
+        REQUIRE_MESSAGE(found != files.end(),
+                        "Each authored measured file is present in the scan");
+        return index.rows.at(static_cast<std::size_t>(found - files.begin()));
+    };
+    CHECK_MESSAGE(point("p0.xy").converged, "The first point retains a successful fit");
+    const auto& terminal = point("p1.xy");
+    CHECK_MESSAGE(terminal.converged != refused, "The terminal row retains its own outcome");
     if (refused) {
-        CHECK_MESSAGE(index.rows.back().termination == "refused",
+        CHECK_MESSAGE(terminal.termination == "refused",
                       "The terminal attempt publishes a refusal rather than estimated parameters");
     }
 }

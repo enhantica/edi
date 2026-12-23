@@ -48,9 +48,13 @@ def test_report_and_analysis_agree_on_selected_point_start(tmp_path, kind):
     run_release_case(tmp_path, 'rank_deficiency', 'RankDeficiency', f'test_point_start_{kind}')
     bank = 'other' if kind == 'bank' else 'experiment'
     point = 'p0' if kind == 'resume' else 'p1'
-    assert saved_seed(root, point, bank) == (None if kind == 'resume' else pytest.approx(5)), (
-        'The serial fit saves its true predecessor seed and the legacy row has no seed'
-    )
+    expected_seed = {'prior': 6, 'bank': 7, 'resume': None}[kind]
+    if expected_seed is None:
+        assert saved_seed(root, point, bank) is None, 'The legacy row has no seed'
+    else:
+        assert saved_seed(root, point, bank) == pytest.approx(expected_seed), (
+            'The selected bank saves the seed determined by its own linear observations'
+        )
     check_report_start_and_change(project, kind)
 
 

@@ -281,12 +281,10 @@ def test_scan_text_shows_saved_terminal_seed_and_change(tmp_path):
         coefficient[start_change:].strip(),
     )
     assert float(value) == pytest.approx(6), 'The terminal point fits its authored coefficient'
-    assert start and float(start) == pytest.approx(5), (
-        'The text table shows the terminal point seed saved by the serial fit'
+    assert start and float(start) == pytest.approx(6), (
+        'The text table shows the terminal seed determined by its linear observations'
     )
-    assert change.endswith('↑') and float(change.rstrip('↑% ')) == pytest.approx(20), (
-        'The text table computes Change from the saved seed'
-    )
+    assert not change, 'The independently determined seed equals the fitted coefficient'
 
 
 @pytest.mark.parametrize(
