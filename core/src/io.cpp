@@ -3403,6 +3403,91 @@ static std::set<std::string> unstated_listed_terms(const Block& block) {
     return unstated;
 }
 
+// ADR-0068: the optional `_preferred_orientation` loop, one row per textured linked
+// structure, keyed by it, constant wavelength only — the same refusals crysta's loader makes,
+// so both loaders accept the same inputs.
+void read_preferred_orientation(const Block& block, BraggPdExperiment& experiment, BeamModeEnum mode,
+                                const std::string& where) {
+    static const std::vector<std::string> po_tags{
+        "_preferred_orientation.structure_id", "_preferred_orientation.march_r",
+        "_preferred_orientation.index_h",      "_preferred_orientation.index_k",
+        "_preferred_orientation.index_l",      "_preferred_orientation.march_random_fract"};
+    const Loop* po = nullptr;
+    for (const std::string& tag : po_tags) {
+        if (block.find(tag) != nullptr) {
+            fail_schema(where, "preferred-orientation-not-a-loop",
+                        "_preferred_orientation must be a loop, not scalar items");
+        }
+        if (po == nullptr) {
+            po = block.loop_with(tag);
+        }
+    }
+    if (po != nullptr) {
+        if (mode != BeamModeEnum::CONSTANT_WAVELENGTH) {
+            fail_domain(where, "preferred-orientation-not-cw",
+                        "preferred orientation is constant-wavelength only");
+        }
+        const auto has = [&](const std::string& tag) { return po->column(tag) >= 0; };
+        for (const std::vector<std::string>& row : po->rows) {
+        auto item = std::make_shared<PrefOrient>();
+        item->structure_id =
+            has(po_tags[0]) ? loop_cell(*po, row, po_tags[0], where) : std::string();
+        const bool linked_id = std::any_of(
+            experiment.linked_structures.begin(), experiment.linked_structures.end(),
+            [&](const std::shared_ptr<LinkedStructure>& link) {
+                return link->structure_id.value() == item->structure_id.value();
+            });
+        if (!linked_id) {
+            fail_domain(where, "preferred-orientation-structure",
+                        "_preferred_orientation.structure_id '" + item->structure_id.value() +
+                            "' does not name the linked structure '" +
+                            (experiment.linked_structures.size() == 1
+                                 ? experiment.linked_structure().structure_id.value()
+                                 : std::string()) +
+                            "'");
+        }
+        if (has(po_tags[1])) {
+            read_into(item->march_r, parse_parameter(loop_cell(*po, row, po_tags[1], where), where),
+                      where);
+        }
+        if (has(po_tags[5])) {
+            read_into(item->march_random_fract,
+                      parse_parameter(loop_cell(*po, row, po_tags[5], where), where), where);
+        }
+        if (!(item->march_r.value > 0.0)) {
+            fail_domain(where, "preferred-orientation-march-r", "march_r must be > 0");
+        }
+        // The fraction's [0, 1] is a physical domain the engine enforces at calculate, fit and save,
+        // never an editing range a fitted value may leave (crysta's loader refuses it too).
+        if (!(item->march_random_fract.value >= 0.0 && item->march_random_fract.value <= 1.0)) {
+            fail_domain(where, "preferred-orientation-march-random-fract",
+                        "march_random_fract must lie in [0, 1]");
+        }
+        detail::Written<int>* const axis[3] = {&item->index_h, &item->index_k, &item->index_l};
+        for (std::size_t i = 0; i < 3; ++i) {
+            if (has(po_tags[2 + i])) {
+                const double value = to_double(loop_cell(*po, row, po_tags[2 + i], where), where);
+                if (value != std::round(value) ||
+                    std::abs(value) > static_cast<double>(kPreferredOrientationAxisBound)) {
+                    fail_domain(where, "preferred-orientation-index",
+                                po_tags[2 + i] + " is not an integer Miller index");
+                }
+                *axis[i] = static_cast<int>(value);
+            }
+        }
+        if (item->index_h == 0 && item->index_k == 0 && item->index_l == 0) {
+            fail_domain(where, "preferred-orientation-axis",
+                        "the texture axis [0 0 0] has no direction");
+        }
+        try {
+            experiment.preferred_orientation.push_back(std::move(item));
+        } catch (const std::invalid_argument& error) {
+            fail_domain(where, "duplicate-id", error.what());
+        }
+        }
+    }
+}
+
 // ADR-0129: each linked structure's size and strain model, and the models' coefficients.
 // The tokens are checked here; the basis labels against the structure's Laue class are checked
 // by crysta when the experiment is calculated.
@@ -4223,89 +4308,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         fail_domain(where, "duplicate-id", error.what());
     }
 
-    // ADR-0068: the optional `_preferred_orientation` loop, one row per textured linked
-    // structure, keyed by it, constant wavelength only — the same refusals crysta's loader makes,
-    // so both loaders accept the same inputs.
-    {
-        static const std::vector<std::string> po_tags{
-            "_preferred_orientation.structure_id", "_preferred_orientation.march_r",
-            "_preferred_orientation.index_h",      "_preferred_orientation.index_k",
-            "_preferred_orientation.index_l",      "_preferred_orientation.march_random_fract"};
-        const Loop* po = nullptr;
-        for (const std::string& tag : po_tags) {
-            if (block.find(tag) != nullptr) {
-                fail_schema(where, "preferred-orientation-not-a-loop",
-                            "_preferred_orientation must be a loop, not scalar items");
-            }
-            if (po == nullptr) {
-                po = block.loop_with(tag);
-            }
-        }
-        if (po != nullptr) {
-            if (resolved.mode != BeamModeEnum::CONSTANT_WAVELENGTH) {
-                fail_domain(where, "preferred-orientation-not-cw",
-                            "preferred orientation is constant-wavelength only");
-            }
-            const auto has = [&](const std::string& tag) { return po->column(tag) >= 0; };
-            for (const std::vector<std::string>& row : po->rows) {
-            auto item = std::make_shared<PrefOrient>();
-            item->structure_id =
-                has(po_tags[0]) ? loop_cell(*po, row, po_tags[0], where) : std::string();
-            const bool linked_id = std::any_of(
-                experiment.linked_structures.begin(), experiment.linked_structures.end(),
-                [&](const std::shared_ptr<LinkedStructure>& link) {
-                    return link->structure_id.value() == item->structure_id.value();
-                });
-            if (!linked_id) {
-                fail_domain(where, "preferred-orientation-structure",
-                            "_preferred_orientation.structure_id '" + item->structure_id.value() +
-                                "' does not name the linked structure '" +
-                                (experiment.linked_structures.size() == 1
-                                     ? experiment.linked_structure().structure_id.value()
-                                     : std::string()) +
-                                "'");
-            }
-            if (has(po_tags[1])) {
-                read_into(item->march_r, parse_parameter(loop_cell(*po, row, po_tags[1], where), where),
-                          where);
-            }
-            if (has(po_tags[5])) {
-                read_into(item->march_random_fract,
-                          parse_parameter(loop_cell(*po, row, po_tags[5], where), where), where);
-            }
-            if (!(item->march_r.value > 0.0)) {
-                fail_domain(where, "preferred-orientation-march-r", "march_r must be > 0");
-            }
-            // The fraction's [0, 1] is a physical domain the engine enforces at calculate, fit and save,
-            // never an editing range a fitted value may leave (crysta's loader refuses it too).
-            if (!(item->march_random_fract.value >= 0.0 && item->march_random_fract.value <= 1.0)) {
-                fail_domain(where, "preferred-orientation-march-random-fract",
-                            "march_random_fract must lie in [0, 1]");
-            }
-            detail::Written<int>* const axis[3] = {&item->index_h, &item->index_k, &item->index_l};
-            for (std::size_t i = 0; i < 3; ++i) {
-                if (has(po_tags[2 + i])) {
-                    const double value = to_double(loop_cell(*po, row, po_tags[2 + i], where), where);
-                    if (value != std::round(value) ||
-                        std::abs(value) > static_cast<double>(kPreferredOrientationAxisBound)) {
-                        fail_domain(where, "preferred-orientation-index",
-                                    po_tags[2 + i] + " is not an integer Miller index");
-                    }
-                    *axis[i] = static_cast<int>(value);
-                }
-            }
-            if (item->index_h == 0 && item->index_k == 0 && item->index_l == 0) {
-                fail_domain(where, "preferred-orientation-axis",
-                            "the texture axis [0 0 0] has no direction");
-            }
-            try {
-                experiment.preferred_orientation.push_back(std::move(item));
-            } catch (const std::invalid_argument& error) {
-                fail_domain(where, "duplicate-id", error.what());
-            }
-            }
-        }
-    }
+    read_preferred_orientation(block, experiment, resolved.mode, where);
 
     read_microstructure(block, experiment, legacy_isotropic, where);
 
