@@ -752,6 +752,13 @@ While any dialog of the window, modal or not, or a file chooser is open, whoever
 opened it, such a fit waits: no step starts, nothing is adopted and no time limit counts. A
 press beside most dialogs would close them unanswered. The chat says once for each
 dialog that the fit goes on when it is closed.
+One gate (`shown_fit_gate`) is asked directly before each act that changes something or ends a
+step by time: a press and its release, a chosen row, a stage's result, the final result, an
+ordinary fallback, a refusal by time. It looks first whether the fit was stopped or its
+project closed, then whether a dialog is open, then whether the project is in the middle of a
+change. A result that is ready while a dialog is open is kept and taken once after it closed,
+never after Stop or with the project closed. A press that meets a dialog before its release is
+taken back without its action and made again after the dialog closed.
 Stop, closing the project and closing the window work as before.
 The pointer shows a click only for a press its target received. A folded group is
 opened by a real click on its title; an action done without a press shows the
@@ -5168,7 +5175,9 @@ is always a click on Fit, so one whose button cannot be clicked is refused (2026
 call, such as a parameter, an alias, a create, Save or Report. It also has 45 s in all, as a
 backstop: an item of several clicks normally takes 20 to 25 s, so the backstop does not end a step that is moving. A
 calculation, a load or a fit does not count against either. Nor does the time a fit shown step by step waits for the
-user to close a refusal or to finish typing. One look adds at most 1 s to the 10 s, so a window that was at
+user to close a dialog or to finish typing: the one clock behind these limits (`ShownClock`) stands still from the moment
+the dialog opens until it closes, told by the opening and the closing. No limit ends a step at the first look after such a
+wait; the step has time for one more attempt first. One look adds at most 1 s to the 10 s, so a window that was at
 work does not count as a control that did not answer.
 
 A shown step that fails by an error in its own code says that error's reason in the result's `message`; only a failure with

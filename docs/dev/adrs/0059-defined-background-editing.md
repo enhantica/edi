@@ -29,6 +29,8 @@ prevalidates the requested final native result, then uses those same human
 controls: Add if needed, exact ID/position/intensity edits, the real right-button
 parameter menu and refine checkbox, genuine Escape to dismiss that exact menu,
 or Remove. Page/tab/group/row navigation uses existing controls only if needed.
+When Add cannot be shown, the requested point is written directly with its own ID and values. The row Add makes first,
+a copy of the last one, is never written that way: it may break the rules a native request keeps.
 Each actual edit is separately prearmed for its exact original member/value and
 uses ordinary manual policy, including lawful transient defaults. It is not an
 atomic batch: complete, atomic:false and steps_completed expose actual progress;

@@ -16,6 +16,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJSEngine>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQuickItem>
@@ -1024,6 +1025,62 @@ private slots:
         }, 0);
         QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 180000);
         QVERIFY(!model.fit()->running());
+    }
+
+    // Stopped between a press and its release, the shown pointer gives the button back without a click.
+    void stoppedPressDoesNotClick() {
+        QQmlApplicationEngine engine;
+        QQmlComponent shell(&engine);
+        shell.setData("import QtQuick.Controls\nApplicationWindow { width: 300; height: 200; visible: true\n"
+                      "Button { objectName: 'target'; x: 50; y: 50; width: 120; height: 40; text: 'Undo' } }", QUrl());
+        QScopedPointer<QObject> root(shell.create());
+        QVERIFY2(root, qPrintable(shell.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window && QTest::qWaitForWindowActive(window));
+        auto* button = window->findChild<QQuickItem*>(QStringLiteral("target"));
+        QVERIFY(button);
+        QSignalSpy clicked(button, SIGNAL(clicked()));
+        AssistantWidgetInput input(*window);
+        bool pressed = false, done = false;
+        connect(&input, &AssistantWidgetInput::pointerPressed, window, [&] {
+            pressed = button->property("pressed").toBool();
+            QTimer::singleShot(0, window, [&] { input.cancel(); });
+        });
+        AssistantWidgetInput::Request request;
+        request.kind = AssistantWidgetInput::Kind::Navigate;
+        request.target = button;
+        request.current = [] { return true; };
+        request.restoreCurrent = request.current;
+        request.prepareCommit = [] { return true; };
+        request.finishCommit = [] {};
+        request.completed = [&](bool, const QString&, ControlCause) { done = true; };
+        input.start(std::move(request));
+        QTRY_VERIFY_WITH_TIMEOUT(done, 10000);
+        QTest::qWait(50);
+        QVERIFY(pressed);
+        QVERIFY(!button->property("pressed").toBool());
+        QCOMPARE(clicked.size(), 0);
+    }
+
+    // The clock of the shown steps stands still during a hold, and a limit that ran out leaves its step one more attempt
+    // after it.
+    void shownClockStandsStillDuringAHold() {
+        ShownClock clock;
+        ShownClock::Limit limit;
+        QTest::qWait(30);
+        clock.hold(true);
+        const qint64 at = clock.now();
+        QTest::qWait(60);
+        QCOMPARE(clock.now(), at);
+        QVERIFY(!clock.ends(true, limit));
+        clock.hold(true);
+        QCOMPARE(clock.holds(), quint64{1});
+        clock.hold(false);
+        QVERIFY(clock.now() - at < 50);
+        QVERIFY(!clock.ends(true, limit));
+        QVERIFY(!clock.ends(false, limit));
+        QTRY_VERIFY_WITH_TIMEOUT(clock.ends(true, limit), 5000);
+        QVERIFY(!clock.ends(false, limit));
     }
 
     void stagedSinglePublishesOnlyItsOwnAutomaticBackground_data() {
@@ -10334,6 +10391,10 @@ private slots:
         QSignalSpy shown(project, &ProjectViewModel::refused);
         QSignalSpy asked(project, &ProjectViewModel::oneWayAsked);
         const QUrl nowhere = QUrl::fromLocalFile(QStringLiteral("/no/such/file"));
+        QJSEngine script;
+        const QJSValue proceed = script.evaluate(QStringLiteral("(function() { ran = true; })"));
+        script.globalObject().setProperty(QStringLiteral("ran"), false);
+        const auto proceeded = [&] { return script.globalObject().property(QStringLiteral("ran")).toBool(); };
         const std::vector<std::function<bool()>> actions{
             [&] { return project->estimateBackground(); },
             [&] { return project->createStructure(); },
@@ -10348,6 +10409,12 @@ private slots:
             [&] { return project->startMagneticAdd(1, {0}, false, false, {}, false, false) != 0; },
             [&] { return project->downloadCollectionData(), false; },
             [&] { return project->removeExperiment(0), project->experimentModels().size() != 1; },
+            [&] { return project->listDatasetFolder(experiment, nowhere), project->listingDatasetFolder(); },
+            [&] { return project->countFilePatterns(nowhere) != -1; },
+            [&] { return project->checkFilesTogether({nowhere, nowhere}) != -1; },
+            [&] { return project->askReplacing(experiment, proceed), proceeded(); },
+            [&] { return project->askReplacing(nullptr, proceed), proceeded(); },
+            [&] { return project->takesChanges(); },
         };
         for (std::size_t i = 0; i < actions.size(); ++i) {
             QVERIFY(!actions[i]());
@@ -10356,7 +10423,23 @@ private slots:
         }
         QCOMPARE(asked.size(), 0);
         QCOMPARE(ended, 0);
+        // An instrument file's plan says it itself, and the file is not read.
+        QVERIFY(project->planInstrumentLoad(QStringLiteral("/no/such/file"), {0}).error.startsWith(QStringLiteral("The standard fit is still running")));
         project->endShownFit(true, 0);
+
+        // Asked before the fit was shown and answered during it, the question leads nowhere; asked again, it does.
+        project->askReplacing(experiment, proceed);
+        QCOMPARE(asked.size(), 1);
+        project->openShownFit([&] { ++ended; });
+        shown.clear();
+        project->answerOneWay(asked.back().front().toInt(), true);
+        QCOMPARE(shown.size(), 1);
+        QVERIFY(!proceeded());
+        project->endShownFit(true, 0);
+        project->askReplacing(experiment, proceed);
+        QCOMPARE(asked.size(), 2);
+        project->answerOneWay(asked.back().front().toInt(), true);
+        QVERIFY(proceeded());
     }
 
     // A Free box is the user's while a fit is shown, also on a point of an estimated background: the points stay the ones
@@ -10398,6 +10481,8 @@ private slots:
         QTest::newRow("under a dialog to close") << -2;
         QTest::newRow("covered before and after a dialog") << -3;
         QTest::newRow("under a file chooser") << -4;
+        QTest::newRow("a dialog before the release") << -5;
+        QTest::newRow("a dialog before the row's release") << -6;
     }
     void shownChoiceFollowsAListLaidOutLate() {
         QFETCH(const int, moves);
@@ -10450,6 +10535,20 @@ private slots:
                 QMetaObject::invokeMethod(dialog, "close");
             });
         }
+        int opened = 0;
+        if (moves <= -5)
+            // A dialog opens between a press and its release: the press is taken back, and made again once it closed.
+            connect(&input, &AssistantWidgetInput::pointerPressed, &observer, [&] {
+                if (opened != 0 || clicks.size() != (moves == -5 ? 1 : 2)) return;
+                ++opened;
+                auto* dialog = window->findChild<QObject*>(QStringLiteral("said"));
+                QVERIFY(dialog && QMetaObject::invokeMethod(dialog, "open"));
+                QTimer::singleShot(6500, dialog, [&, dialog] {
+                    QVERIFY(!done && activated.isEmpty());
+                    QCOMPARE(clicks.size(), moves == -5 ? 1 : 2);
+                    QMetaObject::invokeMethod(dialog, "close");
+                });
+            });
         if (moves == -3) {
             // The box is covered for longer than the pointer waits, most of it while the dialog is open.
             auto* tip = box->findChild<QObject*>(QStringLiteral("tip"));
@@ -10476,8 +10575,10 @@ private slots:
         if (moves != -1) {
             QVERIFY2(delivered, qPrintable(said));
             QCOMPARE(moved, moves <= -2 ? 0 : qMax(moves, 1));
-            // One click shown on the box and one on the row, however often the pointer had to look again.
-            QCOMPARE(clicks.size(), 2);
+            // One click shown on the box and one on the row, however often the pointer had to look again. A press taken
+            // back is made again, and a list the dialog closed is opened again first.
+            QCOMPARE(clicks.size(), moves == -6 ? 4 : moves == -5 ? 3 : 2);
+            QCOMPARE(activated.size(), 1);
             QCOMPARE(box->property("currentIndex").toInt(), 2);
         } else {
             QVERIFY(!delivered);
