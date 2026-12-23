@@ -27,6 +27,10 @@
 #include "edi/report_html.hpp"
 #include "edi/report_model.hpp"
 
+namespace edi {
+struct ReportFile;
+}
+
 namespace edi_app {
 
 class ProjectViewModel;
@@ -265,6 +269,8 @@ class ReportViewModel : public QObject {
     using FormatWriter = std::function<bool(const char*, const QByteArray&, const std::string&)>;
     // Makes each ticked format and gives it to `write`, up to the first failure; whether all were written.
     bool writeTickedFormats(const QHash<QString, QImage>& images, const QString& fontFamily, const FormatWriter& write);
+    // Records the written files' rows in reports/report.edi; whether that worked.
+    bool recordWrittenFiles(const std::vector<edi::ReportFile>& rows, const QDir& reports);
 
     ProjectViewModel& project_;
     // What the hidden, embedLibraries, writes and fileStem properties last announced.

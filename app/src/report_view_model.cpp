@@ -772,6 +772,22 @@ bool ReportViewModel::writeTickedFormats(const QHash<QString, QImage>& images, c
     return !failed;
 }
 
+bool ReportViewModel::recordWrittenFiles(const std::vector<edi::ReportFile>& rows, const QDir& reports) {
+    if (project_.fit() != nullptr) project_.fit()->noteTrialFile(reports.filePath(QStringLiteral("report.edi")));
+    try {
+        project_.recordReportFiles(rows, true);
+        if (project_.fit() != nullptr)
+            for (const edi::ReportFile& row : rows) {
+                const QString file = reports.filePath(QString::fromStdString(row.name.value()));
+                project_.fit()->noteTrialReport(file, {}, &row);
+            }
+    } catch (const std::exception& error) {
+        emit saveFailed(QString::fromUtf8(error.what()));
+        return false;
+    }
+    return true;
+}
+
 void ReportViewModel::saveReport(const QString& fontFamily) {
     const ProjectViewModel::PublicationScope publication(project_);
     if (const auto refusal = project_.criticalEditRefusal(); !refusal.isEmpty()) { emit saveFailed(refusal); return; }
@@ -820,20 +836,7 @@ void ReportViewModel::saveReport(const QString& fontFamily) {
     // it keep their rows and, in the browser, are downloaded.
     bool failed = !writeTickedFormats(images, fontFamily, write);
     // The rows, in reports/report.edi alone; the project's other files are left as they are.
-    if (!rows.empty()) {
-        if (project_.fit() != nullptr) project_.fit()->noteTrialFile(reports.filePath(QStringLiteral("report.edi")));
-        try {
-            project_.recordReportFiles(rows, true);
-            if (project_.fit() != nullptr)
-                for (const edi::ReportFile& row : rows) {
-                    const QString file = reports.filePath(QString::fromStdString(row.name.value()));
-                    project_.fit()->noteTrialReport(file, {}, &row);
-                }
-        } catch (const std::exception& error) {
-            emit saveFailed(QString::fromUtf8(error.what()));
-            failed = true;
-        }
-    }
+    if (!rows.empty() && !recordWrittenFiles(rows, reports)) failed = true;
     // One format downloads as its file, several as <project name>-reports.zip holding reports/<name>.<ext>, as the
     // project save hands the browser a zip (the owner, 2026-10-14). The files also stay in the in-browser reports/.
     if (WebFiles::available() && downloads.size() == 1) {
