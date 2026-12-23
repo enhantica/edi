@@ -995,3 +995,34 @@ def test_standalone_fullprof_refuses_the_thermal_offset_that_cif_keeps(tmp_path)
     receiver = _initial_project(native.cif_text(fields | {tag: 0}, {}), tof=True)
     receiver.experiment.load_instrument_file(str(cif))
     assert float(_native_calibration(receiver, tmp_path / 'reopened')[tag]) == fields[tag]
+
+
+# FullProf's Cthm stands for a monochromator on characteristic radiation, K = 0.5, so K = 0.53 has no
+# place. With K = 0.5 it is cos^2 of the monochromator angle: 0 at 90 degrees, which FullProf reads as
+# no polarization.
+# The message texts are pins of today's output.
+@pytest.mark.parametrize(
+    ('coefficient', 'monochromator', 'message'),
+    [
+        (0.53, 0, 'only characteristic X-ray polarization is representable'),
+        (0.5, 90, 'ambiguous zero Cthm polarization'),
+    ],
+)
+def test_fullprof_export_refuses_a_polarization_it_cannot_write(
+    tmp_path, coefficient, monochromator, message
+):
+    fields = native.CW_LAW | {
+        '_scattering_source.xray_form_factor': 'it1992',
+        '_scattering_source.xray_dispersion': 'sasaki1989',
+        '_instrument.setup_polarization_coefficient': coefficient,
+        '_instrument.setup_monochromator_twotheta': monochromator,
+        native.RATIO: 0,
+        native.SECOND: 0,
+    }
+    project = _initial_project(native.cif_text(fields, {}), tof=False)
+    start, output = tmp_path / 'start', tmp_path / 'output'
+    project.save_as(str(start))
+    result = _export(start, output)
+    assert result.returncode != 0
+    assert message in result.stderr
+    assert not output.exists()
