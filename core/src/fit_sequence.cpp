@@ -1347,7 +1347,11 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
                 if (some_negative && !(term->value < 0)) continue;
                 paths += (paths.empty() ? "" : " ") + term->path;
             }
-            return (kind == "broad_gauss" ? "width_gauss:" : "width_lorentz:") + paths + where + structure_id;
+            std::string failure = kind == "broad_gauss" ? "width_gauss:" : "width_lorentz:";
+            failure += paths;
+            failure += where;
+            failure += structure_id;
+            return failure;
         };
         bool any = false;
         std::vector<std::string> bank_failures;
