@@ -6081,30 +6081,9 @@ struct AssistantViewModel::State {
             }
         }
     }
-    void widget_refuse(const std::shared_ptr<NativeWidget>& run, const QString& reason,
-                       std::source_location caller = std::source_location::current()) noexcept {
-        if (step_cancelling(run->call)) return;
-        QString message=[&]{try{return control_message(reason);}catch(...){return reason;}}();
-        if (widget_owned(run) && widget_step_failed(run, message)) return;
-        if (widget_owned(run)) parameter_popup_close(run);
-        {
-            const QPointer<AssistantViewModel> alive(&owner);
-            drop_partial_alias(run);
-            if (!alive || alive->state_.get() != this) return;  // the removal's notifications destroyed this assistant
-        }
-        if (const auto parent = run->create_parent.lock()) {
-            if (!widget_owned(run)) return;
-            const auto receiver = run->receiver;
-            if (!background_refusal_logged(run, parent, receiver, caller)) return;
-            widget_refuse_child(run, parent, receiver, message);
-            return;
-        }
-        if (!widget_owned(run)) return;
-        const auto receiver = run->receiver;
-        if (run->tool == "undo_fit") {
-            widget_refuse_undo(run, message);
-            return;
-        }
+    // Writes down why a parameter edit ended. False when the message handler changed or ended the action.
+    bool parameter_refusal_logged(const std::shared_ptr<NativeWidget>& run, const QPointer<AssistantViewModel>& receiver,
+                                  const std::source_location& caller) {
         if ((run->tool == "set_parameters" || run->tool == "set_free") && run->call.record && run->call.receipt &&
             run->call.record->tool == run->tool && native_call && !native_call->finishing &&
             !run->call.record->answered && !run->call.record->discarded && !run->call.record->completed &&
@@ -6139,8 +6118,35 @@ struct AssistantViewModel::State {
                 widget_input.get() != helper || bool(helper) != helper_present ||
                 record->answered || record->discarded || record->completed || record->retired != retired || receipt->retired != receipt_retired ||
                 !native_call || native_call->finishing || native_call->retiring != retiring || native_call->resolved != resolved ||
-                generation != binding || native_serial != serial || usage_epoch != account || file_epoch != files) return;
+                generation != binding || native_serial != serial || usage_epoch != account || file_epoch != files) return false;
         }
+        return true;
+    }
+    void widget_refuse(const std::shared_ptr<NativeWidget>& run, const QString& reason,
+                       std::source_location caller = std::source_location::current()) noexcept {
+        if (step_cancelling(run->call)) return;
+        QString message=[&]{try{return control_message(reason);}catch(...){return reason;}}();
+        if (widget_owned(run) && widget_step_failed(run, message)) return;
+        if (widget_owned(run)) parameter_popup_close(run);
+        {
+            const QPointer<AssistantViewModel> alive(&owner);
+            drop_partial_alias(run);
+            if (!alive || alive->state_.get() != this) return;  // the removal's notifications destroyed this assistant
+        }
+        if (const auto parent = run->create_parent.lock()) {
+            if (!widget_owned(run)) return;
+            const auto receiver = run->receiver;
+            if (!background_refusal_logged(run, parent, receiver, caller)) return;
+            widget_refuse_child(run, parent, receiver, message);
+            return;
+        }
+        if (!widget_owned(run)) return;
+        const auto receiver = run->receiver;
+        if (run->tool == "undo_fit") {
+            widget_refuse_undo(run, message);
+            return;
+        }
+        if (!parameter_refusal_logged(run, receiver, caller)) return;
         try {
             // The actual save worker retains the original result/RPC owner.
             if (run->tool == "save_project" && native_save && native_save->call.record == run->call.record &&
