@@ -11221,6 +11221,10 @@ struct AssistantViewModel::State {
             original.value("type") != "dynamicToolCall" || original.value("tool") != name ||
             original.value("arguments") != params.value("arguments") || generic_final_items.contains(id) || original.value("status") != "inProgress";
     }
+    static bool native_tool_without_route(const QString& name) {
+        return !individual_app_action(name) && name != "set_parameters" && name != "set_free" && name != "run_fit" && name != "undo_fit" && name != "add_relations" && name != "edit_relation" && name != "create_cwl_project" && name != "create_project" && name != "show_report" && name != "edit_background" && name != "estimate_background" && name != "save_project" &&
+            name != "run_fit_sequence";
+    }
     void native_dispatch(const QJsonValue& rpc, const Object& params, const char*& save_stage, const QString& expectedThread, const QString& expectedTurn) {
         const auto publication=file_projection();
         if(account_confirmation_pending){(void)agent->deferServerRequest(rpc,agent->outputGeneration());return;}
@@ -11283,8 +11287,7 @@ struct AssistantViewModel::State {
         }
         // The standard fitting sequence has no widget workflow of its own: with Show actions on it runs its native
         // fit, shown on the Fit page as a fit started from the app is (ADR-0124 §1).
-        if (show_actions && !readonly && !individual_app_action(name) && name != "set_parameters" && name != "set_free" && name != "run_fit" && name != "undo_fit" && name != "add_relations" && name != "edit_relation" && name != "create_cwl_project" && name != "create_project" && name != "show_report" && name != "edit_background" && name != "estimate_background" && name != "save_project" &&
-            name != "run_fit_sequence") {
+        if (show_actions && !readonly && native_tool_without_route(name)) {
             reply(false, {{"status", "unavailable"}, {"code", "visible_unmapped"}, {"message", "This operation has no genuine visible widget workflow yet; use normal mode. Nothing was changed."}}); return;
         }
         if(show_actions && !readonly) {
