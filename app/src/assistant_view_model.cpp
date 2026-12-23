@@ -13634,6 +13634,17 @@ struct AssistantViewModel::State {
             run->measurement_reader_path=native_snapshot_file(*run->input_snapshot,*run->measurement_source,captured_name);
         }
     }
+    QString individual_structure_target(const std::shared_ptr<NativeCreateWidget>& run,const Object& args,const QString& name) {
+        QString target;
+        const auto op=args.value("operation");
+        if(name=="create_structure")target="structures.create";
+        else if(name=="edit_structure")target=op=="rename"?QString("structures.name.%1").arg(structure_member_index(run)):
+            op=="space_group_name"?QStringLiteral("spaceGroup.nameHM"):op=="space_group_number"?QStringLiteral("spaceGroup.itNumber"):QStringLiteral("spaceGroup.coordSystemCode");
+        else if(op=="append")target="atomSites.append";
+        else target=QString(op=="remove"?"atomSite.remove.%1":op=="adp_type"?"atomSiteAdp.type.%1":
+            args.value("field")=="label"?"atomSite.label.%1":args.value("field")=="typeSymbol"?"atomSite.typeSymbol.%1":"atomSite.wyckoffLetter.%1").arg(structure_atom_index(run));
+        return target;
+    }
     void native_start_individual(const QJsonValue& rpc,const QString& id,const QString& purpose,
                                  const Object& original,const Object& args,const QString& name) {
         const auto publication=file_projection();const auto receipt=native_receipt;
@@ -13717,14 +13728,7 @@ struct AssistantViewModel::State {
                 add({Kind::FileLoadCue,QString(name=="edit_structure"?"structures.row.%1":"experiments.row.%1").arg(name=="edit_structure"?structure_member_index(run):individual_member_index(run))});
             } else if(structure_app_action(name)) {
                 if(run->operation_structure)add({Kind::Navigate,QString("structures.row.%1").arg(structure_member_index(run))});
-                QString target;
-                const auto op=args.value("operation");
-                if(name=="create_structure")target="structures.create";
-                else if(name=="edit_structure")target=op=="rename"?QString("structures.name.%1").arg(structure_member_index(run)):
-                    op=="space_group_name"?QStringLiteral("spaceGroup.nameHM"):op=="space_group_number"?QStringLiteral("spaceGroup.itNumber"):QStringLiteral("spaceGroup.coordSystemCode");
-                else if(op=="append")target="atomSites.append";
-                else target=QString(op=="remove"?"atomSite.remove.%1":op=="adp_type"?"atomSiteAdp.type.%1":
-                    args.value("field")=="label"?"atomSite.label.%1":args.value("field")=="typeSymbol"?"atomSite.typeSymbol.%1":"atomSite.wyckoffLetter.%1").arg(structure_atom_index(run));
+                const QString target=individual_structure_target(run,args,name);
                 add({Kind::FileLoadCue,target});
             } else if(run->operation_member && !weight)add({Kind::Navigate,QString("experiments.row.%1").arg(individual_member_index(run))});
             // NOLINTNEXTLINE(bugprone-branch-clone): the empty branches only end the chain
