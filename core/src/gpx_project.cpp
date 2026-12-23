@@ -1635,6 +1635,31 @@ ReadPhases read_phases(const Records& record, const Sequence& phases) {
     return out;
 }
 
+// Each magnetic phase pairs with the nuclear phase it is named after ("<name> magnetic"), or with the only one.
+// `magnetic_models` receives their models, which the returned phases point to.
+std::vector<MagneticPhase> pair_magnetic_phases(
+    const Records& record, const std::vector<std::pair<std::string, Id>>& entries,
+    const std::vector<std::string>& phase_names, const json::Array& structures,
+    std::vector<Object>& magnetic_models) {
+    std::vector<MagneticPhase> magnetics;
+    magnetic_models.reserve(entries.size());
+    for (const auto& [name, id] : entries) {
+        auto nuclear = std::find_if(phase_names.begin(), phase_names.end(),
+                                    [&](const std::string& n) { return n + " magnetic" == name; });
+        if (nuclear == phase_names.end() && phase_names.size() == 1) nuclear = phase_names.begin();
+        require(nuclear != phase_names.end(),
+                "the magnetic phase " + name + " does not name the nuclear phase it belongs to");
+        const auto index = static_cast<std::size_t>(nuclear - phase_names.begin());
+        require(std::none_of(magnetics.begin(), magnetics.end(),
+                             [&](const MagneticPhase& other) { return other.nuclear == index; }),
+                "two magnetic phases pair with the nuclear phase " + *nuclear);
+        magnetic_models.push_back(magnetic_model(record, id, std::get<Object>(structures[index].data)));
+        magnetics.push_back({id, index, nullptr});
+    }
+    for (std::size_t i = 0; i < magnetics.size(); ++i) magnetics[i].model = &magnetic_models[i];
+    return magnetics;
+}
+
 }  // namespace
 
 json::Value decode_project(std::string_view bytes, const std::string& filename) {
@@ -1650,24 +1675,8 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
         histogram_ids.push_back(record.sequence(entry(record, *members, name)).at(0));
     }
     auto [structures, phase_ids, phase_names, magnetic_entries] = read_phases(record, *phases);
-    // Each magnetic phase pairs with the nuclear phase it is named after ("<name> magnetic"), or with the only one.
-    std::vector<MagneticPhase> magnetics;
     std::vector<Object> magnetic_models;
-    magnetic_models.reserve(magnetic_entries.size());
-    for (const auto& [name, id] : magnetic_entries) {
-        auto nuclear = std::find_if(phase_names.begin(), phase_names.end(),
-                                    [&](const std::string& n) { return n + " magnetic" == name; });
-        if (nuclear == phase_names.end() && phase_names.size() == 1) nuclear = phase_names.begin();
-        require(nuclear != phase_names.end(),
-                "the magnetic phase " + name + " does not name the nuclear phase it belongs to");
-        const auto index = static_cast<std::size_t>(nuclear - phase_names.begin());
-        require(std::none_of(magnetics.begin(), magnetics.end(),
-                             [&](const MagneticPhase& other) { return other.nuclear == index; }),
-                "two magnetic phases pair with the nuclear phase " + *nuclear);
-        magnetic_models.push_back(magnetic_model(record, id, std::get<Object>(structures[index].data)));
-        magnetics.push_back({id, index, nullptr});
-    }
-    for (std::size_t i = 0; i < magnetics.size(); ++i) magnetics[i].model = &magnetic_models[i];
+    const auto magnetics = pair_magnetic_phases(record, magnetic_entries, phase_names, structures, magnetic_models);
     // Whether `phase` takes part in the histogram `name`.
     const auto uses = [&](Id phase, const std::string& name) { return in_use(record, phase, name); };
     for (const auto& [name, members] : backgrounds) {
