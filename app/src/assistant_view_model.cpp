@@ -6832,145 +6832,75 @@ struct AssistantViewModel::State {
         if(inside && still)return false;
         ++run->still_waits;return true;
     }
-    bool widget_reveal_parameter(const std::shared_ptr<NativeWidget>& run, QQuickItem* field) {
-        const auto* entry=widget_parameter_entry(run);
-        if (!widget_entry_current(run, entry) || !widget_input || !field || field->window() != run->window ||
-            !widget_page_selected(run) || widget_input->manualDraftPresent()) {
-            widget_refuse(run, QObject::tr("Finish the current manual input before revealing its parameter")); return false;
-        }
-        const QPointer<QQuickItem> originalField(field);
-        // One rule for every control: one the user can already see and press is pressed as it is. Layout settling, group
-        // checks and row scope only serve to bring a control into view, never to veto one already in view.
-        if (widget_input->usableTarget(*field) && widget_full_row_visible(field)) return true;
-        if(!widget_settle_control_layout(run,field)) {
-            if(run->receiver && run->receiver->state_.get()==this && widget_entry_owned(run,entry))
-                widget_refuse(run,QObject::tr("The original control group changed while its pending layout was settled"));
-            return false;
-        }
-        if(!originalField || !widget_entry_current(run,entry))return false;
-        if(widget_wait_group_layout(run,originalField))return false;
-        if(!originalField || !widget_entry_current(run,entry))return false;
-        if(run->tool!="create_expose" && widget_item_settling(run,originalField)) {
-            QTimer::singleShot(50,&owner,[this,run,entry] {
-                if(!widget_entry_owned(run,entry))return;
-                try{widget_resume_revealed(run);}catch(...){if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught());}
-            });
-            return false;
-        }
-        QPointer<QQuickItem> wanted(originalField), group, viewport, wholeRow;
-        const bool boundedControl=!field->property("tableRowHeight").isValid() && !field->inherits("QQuickTextEdit");
-        for (auto* a = field->parentItem(); a; a = a->parentItem()) {
-            if (!group && a->property("collapsed").isValid() && a->objectName().startsWith("group.")) group = a;
+    void widget_resume_later(const std::shared_ptr<NativeWidget>& run, const NativeWidget::ParameterEntry* entry, int ms) {
+        QTimer::singleShot(ms,&owner,[this,run,entry] {
+            if(!widget_entry_owned(run,entry))return;
+            try{widget_resume_revealed(run);}catch(...){if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught());}
+        });
+    }
+    // The nearest scrolling area up to the sidebar that cuts the item off above or below.
+    static QPointer<QQuickItem> widget_cutting_viewport(QQuickItem* item) {
+        QPointer<QQuickItem> viewport;
+        for (auto* a = item->parentItem(); a; a = a->parentItem()) {
             if (a->property("contentY").isValid() && a->property("contentHeight").isValid()) {
-                const auto bounds=field->mapRectToItem(a,QRectF(0,0,field->width(),field->height()));
-                const auto center=bounds.center();
-                if(!viewport && (boundedControl?(bounds.top()<0 || bounds.bottom()>a->height()):(center.y()<0 || center.y()>a->height())))viewport=a;
+                const auto bounds=item->mapRectToItem(a,QRectF(0,0,item->width(),item->height()));
+                if(!viewport && (bounds.top()<0 || bounds.bottom()>a->height()))viewport=a;
             }
             if (a->objectName().endsWith(".manualSidebar")) break;
         }
-        if (group && group->property("collapsed").toBool()) {
-            auto* title = qobject_cast<QQuickItem*>(group->property("titleArea").value<QObject*>());
-            if (!title || title->window() != run->window) { control_failure(run,ControlCause::Unavailable); widget_refuse(run, QObject::tr("The actual owning group header is unavailable")); return false; }
-            wanted = title;
-            viewport.clear();
-            for (auto* a = title->parentItem(); a; a = a->parentItem()) {
-                if (a->property("contentY").isValid() && a->property("contentHeight").isValid()) {
-                    const auto bounds=title->mapRectToItem(a,QRectF(0,0,title->width(),title->height()));
-                    if(!viewport && (bounds.top()<0 || bounds.bottom()>a->height()))viewport=a;
-                }
-                if (a->objectName().endsWith(".manualSidebar")) break;
-            }
+        return viewport;
+    }
+    // Has the table bring the whole row into its view. False when the step ended there.
+    bool widget_reveal_row(const std::shared_ptr<NativeWidget>& run, const NativeWidget::ParameterEntry* entry,
+        const QPointer<QQuickItem>& wanted, const QPointer<QQuickItem>& wholeRow, QQuickItem* table, QPointer<QQuickItem>& viewport) {
+        const auto receiver=run->receiver;
+        const QPointer<QQuickItem> originalTable(table);
+        const QPointer<QObject> source(table->property("sourceModel").value<QObject*>());
+        bool revealed=false;
+        const bool invoked=QMetaObject::invokeMethod(table,"revealItem",Qt::DirectConnection,
+            Q_RETURN_ARG(bool,revealed),Q_ARG(QQuickItem*,wanted.data()));
+        if(!receiver || receiver->state_.get()!=this || !widget_entry_owned(run,entry))return false;
+        if(!invoked || !revealed || !wanted || !wholeRow || !originalTable || !source ||
+            originalTable->property("sourceModel").value<QObject*>()!=source || !widget_entry_current(run,entry)) {
+            widget_refuse(run,widget_outcome_error);return false;
         }
-        if(wanted==field && (!group || !group->property("collapsed").toBool())) {
-            const auto [row,table]=widget_row_scope(wanted);
-            wholeRow=row;
-            if(row && !widget_full_row_visible(wanted)) {
-                const auto receiver=run->receiver;
-                const QPointer<QQuickItem> originalTable(table);
-                const QPointer<QObject> source(table->property("sourceModel").value<QObject*>());
-                bool revealed=false;
-                const bool invoked=QMetaObject::invokeMethod(table,"revealItem",Qt::DirectConnection,
-                    Q_RETURN_ARG(bool,revealed),Q_ARG(QQuickItem*,wanted.data()));
-                if(!receiver || receiver->state_.get()!=this || !widget_entry_owned(run,entry))return false;
-                if(!invoked || !revealed || !wanted || !wholeRow || !originalTable || !source ||
-                    originalTable->property("sourceModel").value<QObject*>()!=source || !widget_entry_current(run,entry)) {
-                    widget_refuse(run,widget_outcome_error);return false;
-                }
-                viewport.clear();
-                for(auto* ancestor=wholeRow->parentItem();ancestor;ancestor=ancestor->parentItem()) {
-                    if(ancestor->property("contentY").isValid() && ancestor->property("contentHeight").isValid()) {
-                        const auto bounds=wholeRow->mapRectToItem(ancestor,QRectF(0,0,wholeRow->width(),wholeRow->height()));
-                        if(!viewport && (bounds.top()<0 || bounds.bottom()>ancestor->height()))viewport=ancestor;
-                    }
-                    if(ancestor->objectName().endsWith(".manualSidebar"))break;
-                }
-            }
+        viewport=widget_cutting_viewport(wholeRow);
+        return true;
+    }
+    void widget_reveal_in_table(const std::shared_ptr<NativeWidget>& run, const NativeWidget::ParameterEntry* entry,
+        const QPointer<QQuickItem>& viewport, const QPointer<QQuickItem>& wanted) {
+        const auto receiver=run->receiver;
+        bool revealed=false;
+        const bool invoked=QMetaObject::invokeMethod(viewport,"revealItem",Qt::DirectConnection,
+            Q_RETURN_ARG(bool,revealed),Q_ARG(QQuickItem*,wanted.data()));
+        if(!receiver || receiver->state_.get()!=this || !widget_entry_owned(run,entry))return;
+        if(!invoked || !revealed || !viewport || !wanted || !widget_entry_current(run,entry) || ++run->reveal_steps>64) {
+            widget_refuse(run,widget_outcome_error);return;
         }
-        if (!viewport && widget_input->usableTarget(*wanted) && (!wholeRow || widget_full_row_visible(wanted))) {
-            if (wanted == field) return true;
-            AssistantWidgetInput::Request request;
-            request.kind = AssistantWidgetInput::Kind::FileLoadCue; request.target = wanted;
-            request.current = [this, run, entry] { return widget_entry_current(run, entry) && widget_page_selected(run); };
-            request.prepareCommit = [] { return true; }; request.finishCommit = [] {};
-            request.completed = [this, run, entry, group, originalTitle=QPointer<QQuickItem>(wanted),
-                    originalField=QPointer<QQuickItem>(field)](bool delivered, const QString& message, ControlCause cause) noexcept {
-                if (!widget_entry_owned(run, entry)) return;
-            if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
-                try {
-                    // Preserve the original short-circuit decision. Window event
-                    // delivery alone does not prove this original group opened.
-                    const bool missing = !group;
-                    const bool collapsed = delivered && !missing && !sidebar_group_open(group);
-                    const bool blocked = !delivered || missing || collapsed;
-                    if (!widget_entry_owned(run, entry)) return;
-                    work_latch_ui(run,"group_postcheck",!delivered?"original_header_input_unconfirmed":
-                        missing?"original_group_missing":collapsed?"original_group_collapsed":"original_group_expanded_at_check",
-                        {originalField,originalTitle,group,originalTitle,nullptr,nullptr,nullptr,nullptr});
-                    if (!widget_entry_owned(run, entry)) return;
-                    if (blocked) {
-                        if(delivered)control_failure(run,ControlCause::Commit);
-                        widget_refuse(run, message.isEmpty() ? QObject::tr("The genuine group click did not expand its controls") : message); return;
-                    }
-                    QTimer::singleShot(shown_settle_ms, &owner, [this, run, entry] {
-                        if (!widget_entry_owned(run, entry)) return;
-                        try { widget_resume_revealed(run); }
-                        catch (...) { if (widget_entry_owned(run, entry)) widget_refuse(run, widget_caught()); }
-                    });
-                } catch (...) { if (widget_entry_owned(run, entry)) widget_refuse(run, widget_caught()); }
-            };
-            control_start(run->call,control_target(run),std::move(request)); return false;
+        if(!receiver || receiver->state_.get()!=this || !widget_entry_owned(run,entry))return;
+        widget_resume_later(run,entry,shown_settle_ms);
+    }
+    // The whole row lies in the window and in this scrolling area, and nothing around it hides or cuts it.
+    static bool widget_shown_in_viewport(const std::shared_ptr<NativeWidget>& run, const QPointer<QQuickItem>& viewport,
+        const QPointer<QQuickItem>& rowItem) {
+        bool withinViewport=false;
+        const QRectF rowBounds(0,0,rowItem->width(),rowItem->height());
+        const auto scene=rowItem->mapRectToScene(rowBounds);
+        bool reachable=rowBounds.width()>0 && rowBounds.height()>0 && std::isfinite(scene.x()) && std::isfinite(scene.y()) &&
+            std::isfinite(scene.width()) && std::isfinite(scene.height()) &&
+            QRectF(0,0,run->window->width(),run->window->height()).contains(scene);
+        for(auto* a=rowItem.data();reachable && a;a=a->parentItem()) {
+            if(a==viewport)withinViewport=true;
+            if(!a->isVisible() || !a->isEnabled() || a->opacity()<=0 ||
+                (a->clip() && !a->clipRect().contains(rowItem->mapRectToItem(a,rowBounds))))reachable=false;
         }
-        if(viewport && viewport->property("tableRowHeight").isValid()) {
-            const auto receiver=run->receiver;
-            bool revealed=false;
-            const bool invoked=QMetaObject::invokeMethod(viewport,"revealItem",Qt::DirectConnection,
-                Q_RETURN_ARG(bool,revealed),Q_ARG(QQuickItem*,wanted.data()));
-            if(!receiver || receiver->state_.get()!=this || !widget_entry_owned(run,entry))return false;
-            if(!invoked || !revealed || !viewport || !wanted || !widget_entry_current(run,entry) || ++run->reveal_steps>64) {
-                widget_refuse(run,widget_outcome_error);return false;
-            }
-            auto next=[this,run,entry] {
-                if(!widget_entry_owned(run,entry))return;
-                try{widget_resume_revealed(run);}catch(...){if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught());}
-            };
-
-            if(!receiver || receiver->state_.get()!=this || !widget_entry_owned(run,entry))return false;
-            QTimer::singleShot(shown_settle_ms,&owner,std::move(next));return false;
-        }
-        // A visible viewport receives real bounded wheel input. Read-only
-        // geometry/currentness determines direction; never assign contentY,
-        // checked/index, group state or any scientific property.
-        // Preserve the original short-circuit tests and budget increment exactly once.
-        const char* reveal_failure=!viewport?"viewport_absent":!widget_input->usableTarget(*viewport)?"viewport_unusable":
-            ++run->reveal_steps>64?"reveal_budget":nullptr;
-        // A list that is not there or not usable yet, as a page or a group opening, is waited for; a control that is hidden
-        // or disabled is not.
-        if (reveal_failure && std::strcmp(reveal_failure,"reveal_budget")!=0 && wanted && wanted->isVisible() && wanted->isEnabled()) {widget_await(run,control_name(wanted.data()));return false;}
-        if (reveal_failure) {
-            if(const auto name=control_name(wanted);!name.isEmpty())step_control(name);
-            widget_relation_reveal_refuse(run,field,wanted,group,viewport,wholeRow,reveal_failure,
-                QObject::tr("The current parameter viewport cannot be revealed within this action")); return false;
-        }
+        return reachable && withinViewport &&
+            QRectF(0,0,viewport->width(),viewport->height()).contains(rowItem->mapRectToItem(viewport,rowBounds));
+    }
+    // One turn of the wheel over the scrolling area; the step runs again after it.
+    void widget_start_reveal_wheel(const std::shared_ptr<NativeWidget>& run, const NativeWidget::ParameterEntry* entry, QQuickItem* field,
+        const QPointer<QQuickItem>& wanted, const QPointer<QQuickItem>& group, const QPointer<QQuickItem>& viewport,
+        const QPointer<QQuickItem>& wholeRow) {
         const auto* geometry=wholeRow?wholeRow.data():wanted.data();
         const auto bounds=geometry->mapRectToItem(viewport,QRectF(0,0,geometry->width(),geometry->height()));
         const auto before = viewport->property("contentY").toDouble();
@@ -6978,7 +6908,7 @@ struct AssistantViewModel::State {
             !std::isfinite(viewport->height()) || viewport->height() <= 0 || bounds.height()>viewport->height() ||
             (bounds.top() >= 0 && bounds.bottom() <= viewport->height())) {
             widget_relation_reveal_refuse(run,field,wanted,group,viewport,wholeRow,"hidden_outside_viewport",
-                QObject::tr("The exact control is hidden or disabled outside a scrollable viewport")); return false;
+                QObject::tr("The exact control is hidden or disabled outside a scrollable viewport")); return;
         }
         AssistantWidgetInput::Request request;
         request.kind = AssistantWidgetInput::Kind::Scroll; request.target = viewport;
@@ -7008,22 +6938,7 @@ struct AssistantViewModel::State {
                             }
                             if(reachable && wholeRow)reachable=widget_row_scope(original_field).first==wholeRow && widget_full_row_visible(original_field);
                             const QPointer<QQuickItem> rowItem(wholeRow?wholeRow.data():wanted.data());
-                            bool withinViewport=false;
-                            if(reachable) {
-                                const QRectF rowBounds(0,0,rowItem->width(),rowItem->height());
-                                const auto scene=rowItem->mapRectToScene(rowBounds);
-                                reachable=rowBounds.width()>0 && rowBounds.height()>0 && std::isfinite(scene.x()) && std::isfinite(scene.y()) &&
-                                    std::isfinite(scene.width()) && std::isfinite(scene.height()) &&
-                                    QRectF(0,0,run->window->width(),run->window->height()).contains(scene);
-                                for(auto* a=rowItem.data();reachable && a;a=a->parentItem()) {
-                                    if(a==viewport)withinViewport=true;
-                                    if(!a->isVisible() || !a->isEnabled() || a->opacity()<=0 ||
-                                        (a->clip() && !a->clipRect().contains(rowItem->mapRectToItem(a,rowBounds))))reachable=false;
-                                }
-                                reachable=reachable && withinViewport &&
-                                    QRectF(0,0,viewport->width(),viewport->height()).contains(rowItem->mapRectToItem(viewport,rowBounds)) &&
-                                    widget_input->usableTarget(*wanted);
-                            }
+                            if(reachable)reachable=widget_shown_in_viewport(run,viewport,rowItem) && widget_input->usableTarget(*wanted);
                             if(!run->receiver || run->receiver->state_.get()!=this || !widget_entry_owned(run,entry))return;
                             if(!widget_entry_current(run,entry)) {control_failure(run,ControlCause::Superseded);widget_refuse(run,QObject::tr("The visible action owner changed"));return;}
                             reachable=reachable && viewport && original_field && wanted && (!had_group || group) && (!had_row || wholeRow);
@@ -7039,7 +6954,100 @@ struct AssistantViewModel::State {
                 });
             } catch (...) { if (widget_entry_owned(run, entry)) widget_refuse(run, widget_caught()); }
         };
-        control_start(run->call,control_target(run),std::move(request)); return false;
+        control_start(run->call,control_target(run),std::move(request));
+    }
+    bool widget_reveal_parameter(const std::shared_ptr<NativeWidget>& run, QQuickItem* field) {
+        const auto* entry=widget_parameter_entry(run);
+        if (!widget_entry_current(run, entry) || !widget_input || !field || field->window() != run->window ||
+            !widget_page_selected(run) || widget_input->manualDraftPresent()) {
+            widget_refuse(run, QObject::tr("Finish the current manual input before revealing its parameter")); return false;
+        }
+        const QPointer<QQuickItem> originalField(field);
+        // One rule for every control: one the user can already see and press is pressed as it is. Layout settling, group
+        // checks and row scope only serve to bring a control into view, never to veto one already in view.
+        if (widget_input->usableTarget(*field) && widget_full_row_visible(field)) return true;
+        if(!widget_settle_control_layout(run,field)) {
+            if(run->receiver && run->receiver->state_.get()==this && widget_entry_owned(run,entry))
+                widget_refuse(run,QObject::tr("The original control group changed while its pending layout was settled"));
+            return false;
+        }
+        if(!originalField || !widget_entry_current(run,entry))return false;
+        if(widget_wait_group_layout(run,originalField))return false;
+        if(!originalField || !widget_entry_current(run,entry))return false;
+        if(run->tool!="create_expose" && widget_item_settling(run,originalField)) {
+            widget_resume_later(run,entry,50);
+            return false;
+        }
+        QPointer<QQuickItem> wanted(originalField), group, viewport, wholeRow;
+        const bool boundedControl=!field->property("tableRowHeight").isValid() && !field->inherits("QQuickTextEdit");
+        for (auto* a = field->parentItem(); a; a = a->parentItem()) {
+            if (!group && a->property("collapsed").isValid() && a->objectName().startsWith("group.")) group = a;
+            if (a->property("contentY").isValid() && a->property("contentHeight").isValid()) {
+                const auto bounds=field->mapRectToItem(a,QRectF(0,0,field->width(),field->height()));
+                const auto center=bounds.center();
+                if(!viewport && (boundedControl?(bounds.top()<0 || bounds.bottom()>a->height()):(center.y()<0 || center.y()>a->height())))viewport=a;
+            }
+            if (a->objectName().endsWith(".manualSidebar")) break;
+        }
+        if (group && group->property("collapsed").toBool()) {
+            auto* title = qobject_cast<QQuickItem*>(group->property("titleArea").value<QObject*>());
+            if (!title || title->window() != run->window) { control_failure(run,ControlCause::Unavailable); widget_refuse(run, QObject::tr("The actual owning group header is unavailable")); return false; }
+            wanted = title;
+            viewport=widget_cutting_viewport(title);
+        }
+        if(wanted==field && (!group || !group->property("collapsed").toBool())) {
+            const auto [row,table]=widget_row_scope(wanted);
+            wholeRow=row;
+            if(row && !widget_full_row_visible(wanted) && !widget_reveal_row(run,entry,wanted,wholeRow,table,viewport))return false;
+        }
+        if (!viewport && widget_input->usableTarget(*wanted) && (!wholeRow || widget_full_row_visible(wanted))) {
+            if (wanted == field) return true;
+            AssistantWidgetInput::Request request;
+            request.kind = AssistantWidgetInput::Kind::FileLoadCue; request.target = wanted;
+            request.current = [this, run, entry] { return widget_entry_current(run, entry) && widget_page_selected(run); };
+            request.prepareCommit = [] { return true; }; request.finishCommit = [] {};
+            request.completed = [this, run, entry, group, originalTitle=QPointer<QQuickItem>(wanted),
+                    originalField=QPointer<QQuickItem>(field)](bool delivered, const QString& message, ControlCause cause) noexcept {
+                if (!widget_entry_owned(run, entry)) return;
+            if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
+                try {
+                    // Preserve the original short-circuit decision. Window event
+                    // delivery alone does not prove this original group opened.
+                    const bool missing = !group;
+                    const bool collapsed = delivered && !missing && !sidebar_group_open(group);
+                    const bool blocked = !delivered || missing || collapsed;
+                    if (!widget_entry_owned(run, entry)) return;
+                    work_latch_ui(run,"group_postcheck",!delivered?"original_header_input_unconfirmed":
+                        missing?"original_group_missing":collapsed?"original_group_collapsed":"original_group_expanded_at_check",
+                        {originalField,originalTitle,group,originalTitle,nullptr,nullptr,nullptr,nullptr});
+                    if (!widget_entry_owned(run, entry)) return;
+                    if (blocked) {
+                        if(delivered)control_failure(run,ControlCause::Commit);
+                        widget_refuse(run, message.isEmpty() ? QObject::tr("The genuine group click did not expand its controls") : message); return;
+                    }
+                    widget_resume_later(run,entry,shown_settle_ms);
+                } catch (...) { if (widget_entry_owned(run, entry)) widget_refuse(run, widget_caught()); }
+            };
+            control_start(run->call,control_target(run),std::move(request)); return false;
+        }
+        if(viewport && viewport->property("tableRowHeight").isValid()) {
+            widget_reveal_in_table(run,entry,viewport,wanted);return false;
+        }
+        // A visible viewport receives real bounded wheel input. Read-only
+        // geometry/currentness determines direction; never assign contentY,
+        // checked/index, group state or any scientific property.
+        // Preserve the original short-circuit tests and budget increment exactly once.
+        const char* reveal_failure=!viewport?"viewport_absent":!widget_input->usableTarget(*viewport)?"viewport_unusable":
+            ++run->reveal_steps>64?"reveal_budget":nullptr;
+        // A list that is not there or not usable yet, as a page or a group opening, is waited for; a control that is hidden
+        // or disabled is not.
+        if (reveal_failure && std::strcmp(reveal_failure,"reveal_budget")!=0 && wanted && wanted->isVisible() && wanted->isEnabled()) {widget_await(run,control_name(wanted.data()));return false;}
+        if (reveal_failure) {
+            if(const auto name=control_name(wanted);!name.isEmpty())step_control(name);
+            widget_relation_reveal_refuse(run,field,wanted,group,viewport,wholeRow,reveal_failure,
+                QObject::tr("The current parameter viewport cannot be revealed within this action")); return false;
+        }
+        widget_start_reveal_wheel(run,entry,field,wanted,group,viewport,wholeRow);return false;
     }
     void widget_start_parameter_input(const std::shared_ptr<NativeWidget>& run, const NativeWidget::ParameterEntry* entry,
                                       QQuickItem* target, bool free_input) {
@@ -14645,116 +14653,94 @@ struct AssistantViewModel::State {
         run->creating_project = false;
         if (run->edit_scope) { const auto scope = run->edit_scope; run->edit_scope = 0; if (run->receiver && run->receiver->state_.get() == this) end_own_edit(scope); }
     }
-    void create_widget_next(const std::shared_ptr<NativeCreateWidget>& run) {
-        if (!create_widget_current(run) || !widget_input) { create_widget_refuse(run, widget_outcome_error, false, "next-current"); return; }
-        // These captureless local predicates add no per-request callback owner.
-        static constexpr auto text_matches=[](const edi::Project& model, const ProjectEditor::CreationAction& action) {
-            using Action=ProjectEditor::CreationAction;
-            // Compare membership before dereferencing a possibly retired original member.
-            for (const auto& experiment : model.experiments) {
-                if (action.kind==Action::Kind::ExperimentName && static_cast<const edi::ExperimentBase*>(experiment.get())==action.row)
-                    return QStringView(action.text).compare(QUtf8StringView(experiment->name.value()))==0;
-                if (action.kind==Action::Kind::ExclusionStart || action.kind==Action::Kind::ExclusionEnd)
-                    for (const auto& region : experiment->excluded_regions)
-                        if (region.get()==action.row)
-                            return (action.kind==Action::Kind::ExclusionStart?region->first.get():region->second.get())==action.number;
-            }
-            return false;
-        };
-        if (run->step >= run->inputs.size()) {
-            if(run->normal_project_only){native_finish_normal_project(run->owner_handoff);return;}
-            native_finish(true, create_widget_progress(run, true, QObject::tr("Created through the original Project, Structure and Experiment controls; edits retain their ordinary Undo. No files were saved.")));
-            if (create_widget_owned(run)) create_widget_end(run);
-            return;
+    static bool creation_text_matches(const edi::Project& model, const ProjectEditor::CreationAction& action) {
+        using Action=ProjectEditor::CreationAction;
+        // Compare membership before dereferencing a possibly retired original member.
+        for (const auto& experiment : model.experiments) {
+            if (action.kind==Action::Kind::ExperimentName && static_cast<const edi::ExperimentBase*>(experiment.get())==action.row)
+                return QStringView(action.text).compare(QUtf8StringView(experiment->name.value()))==0;
+            if (action.kind==Action::Kind::ExclusionStart || action.kind==Action::Kind::ExclusionEnd)
+                for (const auto& region : experiment->excluded_regions)
+                    if (region.get()==action.row)
+                        return (action.kind==Action::Kind::ExclusionStart?region->first.get():region->second.get())==action.number;
         }
-        if (run->project && run->project->calculating()) {
-            // Existing calculation completion, original call and its deadline;
-            // no pseudo-idle/property write or independent polling lifecycle.
-            if (run->calculation_wait) return;
-            run->calculation_wait = QObject::connect(run->project, &ProjectViewModel::recalculated, &owner, [this, run] {
-                QObject::disconnect(run->calculation_wait); run->calculation_wait = {};
-                if (!create_widget_current(run)) return;
-                try { create_widget_next(run); } catch (...) { if (create_widget_owned(run)) create_widget_refuse(run, widget_caught(), false, "calculation-next-catch"); }
-            });
-            return;
+        return false;
+    }
+    // What the project and the control show after the input is what the step asked for, or this throws. `branch` names
+    // the check for the refusal.
+    void create_widget_confirm(const std::shared_ptr<NativeCreateWidget>& run, const NativeCreateWidget::Input& step,
+        const QPointer<QQuickItem>& target, int option, const char*& branch) {
+        branch="control.tab";
+        if (target && ((step.target.startsWith("appBar.tab.") && !widget_workflow_page_current(target,run->project)) ||
+            (side_step(step) && !target->property("checked").toBool()))) {
+            const auto stepCause=step.target.startsWith("appBar.tab.")?ControlCause::WorkflowPage:side_cause(step);
+            control_failure(run,stepCause);throw std::runtime_error("The original tab was not selected");
         }
-        const auto step = run->inputs.at(run->step);
-        ++gui_moves;
-        step_control(step.target);
-        if(!step.target.startsWith("appBar.tab.") && !run->page.isEmpty() &&
-            ((step.route && !step.target.startsWith(u'$') && run->page!=QLatin1StringView(step.route->page)) ||
-             !widget_workflow_page_current(widget_workflow_tab("appBar.tab."+run->page),run->project))) {
-            control_failure(run,ControlCause::WorkflowPage);
-            create_widget_refuse(run,QObject::tr("The original workflow page is not current; no control input was sent"));return;
+        branch="control.choice";
+        if (target && step.kind == AssistantWidgetInput::Kind::Choose && target->property("currentIndex").toInt() != option) { control_failure(run,ControlCause::Commit); throw std::runtime_error("The original choice was refused"); };
+        branch="control.text";
+        if (target && step.kind == AssistantWidgetInput::Kind::FormText && target->property("text").toString() != step.text) { control_failure(run,ControlCause::Commit); throw std::runtime_error("The original text was refused"); };
+        if (step.kind == AssistantWidgetInput::Kind::Text) {
+            const auto* controlInput=run->control_input.get();
+            const auto* session=result_session();
+            if (!controlInput || !controlInput->consumed || !controlInput->outcome.applied || !controlInput->outcome.published ||
+                !create_widget_owned(run) || !run->project || project!=run->project || !session || session->project()!=run->project ||
+                !creation_text_matches(*run->project->assistantProject(),controlInput->expected))
+                { control_failure(run,ControlCause::Commit); throw std::runtime_error("The original text model action was not confirmed"); };
         }
-        if(step.structure_action && *step.structure_action!=ProjectEditor::CreationAction::Kind::StructureAppend &&
-            *step.structure_action!=ProjectEditor::CreationAction::Kind::AtomAppend && setup_structure_matches(run,step)) {create_widget_advance(run);return;}
-        if (step.target.startsWith("$value.") || step.target.startsWith("$background.") || step.target=="$background_names") { create_widget_child(run, step); return; }
-        if((structure_app_action(run->individual_tool) || run->individual_tool=="edit_experiment") && step.kind==AssistantWidgetInput::Kind::FileLoadCue) {structure_cue(run,step);return;}
-        if (step.target.startsWith("appBar.tab.")) run->page = step.target.mid(11);
-        if (step.target == "structures.load.file" || step.target == data_line) { create_widget_load_structure(run); return; }
-        if (const auto* route=side_step(step) || step.target.startsWith("appBar.tab.")?nullptr:step.route; route && *route->group) {
-            const QPointer<QQuickItem> group(sidebar_group(*route));
-            if((!group || !sidebar_group_ready(group)) && create_widget_missing_target(run,step))return;
+        if(step.structure_action && !setup_structure_matches(run,step)){ control_failure(run,ControlCause::Commit); throw std::runtime_error("The original setup Structure action was not confirmed"); };
+        branch="control.receipt";
+        if (run->control_input && (!run->control_input->consumed || !run->control_input->outcome.applied || !run->control_input->outcome.published)) { control_failure(run,ControlCause::Commit); throw std::runtime_error("The original model action was not confirmed"); };
+        branch="parameter.receipt";
+        if (run->parameter_input && (!run->parameter_input->consumed || !run->parameter_input->outcome.applied || !run->parameter_input->outcome.published || !run->control_parameter || run->control_parameter->value() != step.text.toDouble())) { control_failure(run,ControlCause::Commit); throw std::runtime_error("The original parameter action was not confirmed"); };
+    }
+    // The Create project dialog made ready for this step. False when the step no longer owns it.
+    bool create_widget_prepare_dialog(const std::shared_ptr<NativeCreateWidget>& run) {
+        auto* group = create_widget_named(run, "group.getStarted"); QVariant ok;
+        run->create_group = group;
+        if (!group || !QMetaObject::invokeMethod(group, "prepareAssistantCreate", Qt::DirectConnection,
+            Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QVariant(run->id))) || !ok.toBool()) { control_failure(run,ControlCause::Unavailable); throw std::runtime_error("The original Create dialog is unavailable"); }
+        if (!run->receiver || run->receiver->state_.get()!=this || !create_widget_current(run)) return false;
+        QVariant originalForm;
+        if(!QMetaObject::invokeMethod(group,"assistantCreateDialog",Qt::DirectConnection,Q_RETURN_ARG(QVariant,originalForm),Q_ARG(QVariant,QVariant(run->id))))
+            throw std::runtime_error("The original Create dialog owner is unavailable");
+        if(originalForm.metaType()==QMetaType::fromType<QJSValue>())originalForm=originalForm.value<QJSValue>().toVariant();
+        run->form=originalForm.value<QObject*>();
+        if(!run->form || run->form->objectName()!="createProject.dialog")throw std::runtime_error("The original Create dialog owner is unavailable");
+        return true;
+    }
+    // True while the page of this tab still loads (the step runs again after it) or after it has refused.
+    bool create_widget_waits_for_page(const std::shared_ptr<NativeCreateWidget>& run, const NativeCreateWidget::Input& step,
+        const QPointer<QQuickItem>& target) {
+        const auto step_index=run->step;
+        auto refuse=[this,run](const QString& message,ControlCause cause=ControlCause::WorkflowPage){if(create_widget_owned(run)){control_failure(run,cause);create_widget_refuse(run,message);}};
+        if(widget_wait_workflow_page(run,target,[this,run,target,step_index,step]{return target && run->step==step_index && create_widget_current(run) && create_widget_named(run,step.target)==target;},
+            [this,run,refuse]{try{create_widget_next(run);}catch(...){refuse(widget_caught());}},refuse))return true;
+        if(target->property("checked").toBool() && !widget_workflow_page_current(target,run->project)) {
+            refuse(QObject::tr("The original checked workflow tab does not own the current page"));return true;
         }
-        const QPointer<QQuickItem> target(create_widget_named(run, step.target));
-        if (!run->individual_tool.isEmpty() && step.target.startsWith("experiments.row.")) {
-            if(!target) { if(create_widget_missing_target(run,step))return;throw ActionRefusal("control_unavailable","experiment"); }
-            if(target->property("experiment").value<QObject*>()!=run->operation_view || !individual_member_current(run))
-                throw ActionRefusal("target_unavailable","experiment");
-            if(run->project->currentExperiment()==run->operation_view) {create_widget_advance(run);return;}
-        }
-        if(structure_app_action(run->individual_tool) && step.target.startsWith("structures.row.")) {
-            if(!target) {if(create_widget_missing_target(run,step))return;throw ActionRefusal("control_unavailable","structure");}
-            if(!individual_member_current(run) || target->property("structure").value<QObject*>()!=run->structure_view)throw ActionRefusal("target_unavailable","structure");
-            if(run->project->currentStructure()==run->structure_view) {create_widget_advance(run);return;}
-        }
-        if (step.target == "project.create") {
-            auto* group = create_widget_named(run, "group.getStarted"); QVariant ok;
-            run->create_group = group;
-            if (!group || !QMetaObject::invokeMethod(group, "prepareAssistantCreate", Qt::DirectConnection,
-                Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QVariant(run->id))) || !ok.toBool()) { control_failure(run,ControlCause::Unavailable); throw std::runtime_error("The original Create dialog is unavailable"); }
-            if (!run->receiver || run->receiver->state_.get()!=this || !create_widget_current(run)) return;
-            QVariant originalForm;
-            if(!QMetaObject::invokeMethod(group,"assistantCreateDialog",Qt::DirectConnection,Q_RETURN_ARG(QVariant,originalForm),Q_ARG(QVariant,QVariant(run->id))))
-                throw std::runtime_error("The original Create dialog owner is unavailable");
-            if(originalForm.metaType()==QMetaType::fromType<QJSValue>())originalForm=originalForm.value<QJSValue>().toVariant();
-            run->form=originalForm.value<QObject*>();
-            if(!run->form || run->form->objectName()!="createProject.dialog")throw std::runtime_error("The original Create dialog owner is unavailable");
-        }
-        if (!target) {
-            if (create_widget_missing_target(run,step)) return;
-            const auto cause=step.target.startsWith("appBar.tab.")?ControlCause::WorkflowPage:side_step(step)?side_cause(step):ControlCause::Unavailable;
-            control_failure(run,cause);
-            throw std::runtime_error("The original human control is unavailable");
-        }
-        if(step.target.startsWith("appBar.tab.")) {
-            const auto step_index=run->step;
-            auto refuse=[this,run](const QString& message,ControlCause cause=ControlCause::WorkflowPage){if(create_widget_owned(run)){control_failure(run,cause);create_widget_refuse(run,message);}};
-            if(widget_wait_workflow_page(run,target,[this,run,target,step_index,step]{return target && run->step==step_index && create_widget_current(run) && create_widget_named(run,step.target)==target;},
-                [this,run,refuse]{try{create_widget_next(run);}catch(...){refuse(widget_caught());}},refuse))return;
-            if(target->property("checked").toBool() && !widget_workflow_page_current(target,run->project)) {
-                refuse(QObject::tr("The original checked workflow tab does not own the current page"));return;
-            }
-        }
-        if ((step.target.startsWith("appBar.tab.") || side_step(step)) && target->property("checked").toBool()) { create_widget_advance(run); return; }
+        return false;
+    }
+    // True when the control already shows what the step asks for: the step is done without an input.
+    bool create_widget_already_set(const std::shared_ptr<NativeCreateWidget>& run, const NativeCreateWidget::Input& step,
+        const QPointer<QQuickItem>& target, int& option) {
+        if ((step.target.startsWith("appBar.tab.") || side_step(step)) && target->property("checked").toBool()) { create_widget_advance(run); return true; }
         if (!run->individual_tool.isEmpty() && step.target.startsWith("experiments.typeDialog.type.")) {
             auto* group=create_widget_named(run,"experiments.typeDialog.type");
             if(!group || group->property("project").value<ProjectViewModel*>()!=run->project ||
                 group->property("experiment").value<QObject*>()!=run->operation_view || !individual_member_current(run))
                 throw ActionRefusal("target_unavailable","experiment");
         }
-        int option = step.option;
         if (step.target == "peak_profile.function") {
             auto* peakOptions = run->project->currentExperiment()->peakTypeOptions(); option = peakOptions->indexOf(step.text);
             if (option < 0) throw std::runtime_error("The requested profile is not an offered original option");
-            if (target->property("currentIndex").toInt() == option) { create_widget_advance(run); return; }
+            if (target->property("currentIndex").toInt() == option) { create_widget_advance(run); return true; }
         }
-        if (step.kind == AssistantWidgetInput::Kind::Choose && target->property("currentIndex").toInt() == option) { create_widget_advance(run); return; }
-        if(step.kind==AssistantWidgetInput::Kind::FormText && target->property("text").toString()==step.text) {create_widget_advance(run);return;}
+        if (step.kind == AssistantWidgetInput::Kind::Choose && target->property("currentIndex").toInt() == option) { create_widget_advance(run); return true; }
+        if(step.kind==AssistantWidgetInput::Kind::FormText && target->property("text").toString()==step.text) {create_widget_advance(run);return true;}
         if (step.kind == AssistantWidgetInput::Kind::Value) {
             auto* parameter = qobject_cast<ParameterItem*>(target->property("item").value<QObject*>());
-            if (parameter && parameter->value() == step.text.toDouble()) { create_widget_advance(run); return; }
+            if (parameter && parameter->value() == step.text.toDouble()) { create_widget_advance(run); return true; }
         }
         if (!step.structure_action && step.kind == AssistantWidgetInput::Kind::Text) {
             if (!create_widget_current(run) || !run->project) throw std::runtime_error("The original text owner is unavailable");
@@ -14762,9 +14748,28 @@ struct AssistantViewModel::State {
             const auto* experiment=!run->individual_tool.isEmpty()?run->operation_member:projectModel->experiments.empty()?nullptr:projectModel->experiments[0].get();
             const auto action=create_text_action(experiment,step);
             if (!action) throw std::runtime_error("The original text model action is unavailable");
-            if (text_matches(*projectModel,*action)) { create_widget_advance(run); return; }
+            if (creation_text_matches(*projectModel,*action)) { create_widget_advance(run); return true; }
         }
-        if ((!widget_input->usableTarget(*target) || !widget_full_row_visible(target)) && !create_widget_reveal(run, target)) return;
+        return false;
+    }
+    // True when the row of the member this step selects is current already, or is still being brought into view.
+    bool create_widget_row_settled(const std::shared_ptr<NativeCreateWidget>& run, const NativeCreateWidget::Input& step,
+        const QPointer<QQuickItem>& target) {
+        if (!run->individual_tool.isEmpty() && step.target.startsWith("experiments.row.")) {
+            if(!target) { if(create_widget_missing_target(run,step))return true;throw ActionRefusal("control_unavailable","experiment"); }
+            if(target->property("experiment").value<QObject*>()!=run->operation_view || !individual_member_current(run))
+                throw ActionRefusal("target_unavailable","experiment");
+            if(run->project->currentExperiment()==run->operation_view) {create_widget_advance(run);return true;}
+        }
+        if(structure_app_action(run->individual_tool) && step.target.startsWith("structures.row.")) {
+            if(!target) {if(create_widget_missing_target(run,step))return true;throw ActionRefusal("control_unavailable","structure");}
+            if(!individual_member_current(run) || target->property("structure").value<QObject*>()!=run->structure_view)throw ActionRefusal("target_unavailable","structure");
+            if(run->project->currentStructure()==run->structure_view) {create_widget_advance(run);return true;}
+        }
+        return false;
+    }
+    void create_widget_start_control(const std::shared_ptr<NativeCreateWidget>& run, const NativeCreateWidget::Input& step,
+        const QPointer<QQuickItem>& target, int option) {
         AssistantWidgetInput::Request input;
         input.kind = step.structure_action || step.kind==AssistantWidgetInput::Kind::Text || step.kind==AssistantWidgetInput::Kind::Value ? AssistantWidgetInput::Kind::FileLoadCue : step.kind;
         input.target = target; input.value = step.text; input.option = option;
@@ -14848,29 +14853,7 @@ struct AssistantViewModel::State {
                 // its control went away with it.
                 const bool there=run->control_input && run->control_input->consumed && run->control_input->outcome.applied && run->control_input->outcome.published;
                 if ((!delivered || !target) && !there) { if(delivered)control_failure(run,ControlCause::Commit); create_widget_refuse(run, message.isEmpty() ? widget_outcome_error : message, false, "control-delivery", int(delivered), int(bool(target))); return; }
-                branch="control.tab";
-                if (target && ((step.target.startsWith("appBar.tab.") && !widget_workflow_page_current(target,run->project)) ||
-                    (side_step(step) && !target->property("checked").toBool()))) {
-                    const auto stepCause=step.target.startsWith("appBar.tab.")?ControlCause::WorkflowPage:side_cause(step);
-                    control_failure(run,stepCause);throw std::runtime_error("The original tab was not selected");
-                }
-                branch="control.choice";
-                if (target && step.kind == AssistantWidgetInput::Kind::Choose && target->property("currentIndex").toInt() != option) { control_failure(run,ControlCause::Commit); throw std::runtime_error("The original choice was refused"); };
-                branch="control.text";
-                if (target && step.kind == AssistantWidgetInput::Kind::FormText && target->property("text").toString() != step.text) { control_failure(run,ControlCause::Commit); throw std::runtime_error("The original text was refused"); };
-                if (step.kind == AssistantWidgetInput::Kind::Text) {
-                    const auto* controlInput=run->control_input.get();
-                    const auto* session=result_session();
-                    if (!controlInput || !controlInput->consumed || !controlInput->outcome.applied || !controlInput->outcome.published ||
-                        !create_widget_owned(run) || !run->project || project!=run->project || !session || session->project()!=run->project ||
-                        !text_matches(*run->project->assistantProject(),controlInput->expected))
-                        { control_failure(run,ControlCause::Commit); throw std::runtime_error("The original text model action was not confirmed"); };
-                }
-                if(step.structure_action && !setup_structure_matches(run,step)){ control_failure(run,ControlCause::Commit); throw std::runtime_error("The original setup Structure action was not confirmed"); };
-                branch="control.receipt";
-                if (run->control_input && (!run->control_input->consumed || !run->control_input->outcome.applied || !run->control_input->outcome.published)) { control_failure(run,ControlCause::Commit); throw std::runtime_error("The original model action was not confirmed"); };
-                branch="parameter.receipt";
-                if (run->parameter_input && (!run->parameter_input->consumed || !run->parameter_input->outcome.applied || !run->parameter_input->outcome.published || !run->control_parameter || run->control_parameter->value() != step.text.toDouble())) { control_failure(run,ControlCause::Commit); throw std::runtime_error("The original parameter action was not confirmed"); };
+                create_widget_confirm(run,step,target,option,branch);
                 branch="control.cleanup";
                 run->control_input.reset(); run->parameter_input.reset(); run->control_parameter.clear();
                 branch="control.create-dialog";
@@ -14894,6 +14877,59 @@ struct AssistantViewModel::State {
 
         if(!run->receiver || run->receiver->state_.get()!=this || !create_widget_current(run) || !widget_input)return;
         control_start(run->call,control_target(run),std::move(input));
+    }
+    void create_widget_next(const std::shared_ptr<NativeCreateWidget>& run) {
+        if (!create_widget_current(run) || !widget_input) { create_widget_refuse(run, widget_outcome_error, false, "next-current"); return; }
+        if (run->step >= run->inputs.size()) {
+            if(run->normal_project_only){native_finish_normal_project(run->owner_handoff);return;}
+            native_finish(true, create_widget_progress(run, true, QObject::tr("Created through the original Project, Structure and Experiment controls; edits retain their ordinary Undo. No files were saved.")));
+            if (create_widget_owned(run)) create_widget_end(run);
+            return;
+        }
+        if (run->project && run->project->calculating()) {
+            // Existing calculation completion, original call and its deadline;
+            // no pseudo-idle/property write or independent polling lifecycle.
+            if (run->calculation_wait) return;
+            run->calculation_wait = QObject::connect(run->project, &ProjectViewModel::recalculated, &owner, [this, run] {
+                QObject::disconnect(run->calculation_wait); run->calculation_wait = {};
+                if (!create_widget_current(run)) return;
+                try { create_widget_next(run); } catch (...) { if (create_widget_owned(run)) create_widget_refuse(run, widget_caught(), false, "calculation-next-catch"); }
+            });
+            return;
+        }
+        const auto step = run->inputs.at(run->step);
+        ++gui_moves;
+        step_control(step.target);
+        if(!step.target.startsWith("appBar.tab.") && !run->page.isEmpty() &&
+            ((step.route && !step.target.startsWith(u'$') && run->page!=QLatin1StringView(step.route->page)) ||
+             !widget_workflow_page_current(widget_workflow_tab("appBar.tab."+run->page),run->project))) {
+            control_failure(run,ControlCause::WorkflowPage);
+            create_widget_refuse(run,QObject::tr("The original workflow page is not current; no control input was sent"));return;
+        }
+        if(step.structure_action && *step.structure_action!=ProjectEditor::CreationAction::Kind::StructureAppend &&
+            *step.structure_action!=ProjectEditor::CreationAction::Kind::AtomAppend && setup_structure_matches(run,step)) {create_widget_advance(run);return;}
+        if (step.target.startsWith("$value.") || step.target.startsWith("$background.") || step.target=="$background_names") { create_widget_child(run, step); return; }
+        if((structure_app_action(run->individual_tool) || run->individual_tool=="edit_experiment") && step.kind==AssistantWidgetInput::Kind::FileLoadCue) {structure_cue(run,step);return;}
+        if (step.target.startsWith("appBar.tab.")) run->page = step.target.mid(11);
+        if (step.target == "structures.load.file" || step.target == data_line) { create_widget_load_structure(run); return; }
+        if (const auto* route=side_step(step) || step.target.startsWith("appBar.tab.")?nullptr:step.route; route && *route->group) {
+            const QPointer<QQuickItem> group(sidebar_group(*route));
+            if((!group || !sidebar_group_ready(group)) && create_widget_missing_target(run,step))return;
+        }
+        const QPointer<QQuickItem> target(create_widget_named(run, step.target));
+        if (create_widget_row_settled(run,step,target)) return;
+        if (step.target == "project.create" && !create_widget_prepare_dialog(run)) return;
+        if (!target) {
+            if (create_widget_missing_target(run,step)) return;
+            const auto cause=step.target.startsWith("appBar.tab.")?ControlCause::WorkflowPage:side_step(step)?side_cause(step):ControlCause::Unavailable;
+            control_failure(run,cause);
+            throw std::runtime_error("The original human control is unavailable");
+        }
+        if(step.target.startsWith("appBar.tab.") && create_widget_waits_for_page(run,step,target))return;
+        int option = step.option;
+        if (create_widget_already_set(run,step,target,option)) return;
+        if ((!widget_input->usableTarget(*target) || !widget_full_row_visible(target)) && !create_widget_reveal(run, target)) return;
+        create_widget_start_control(run,step,target,option);
     }
     void start_prepared_visible_creation(const std::shared_ptr<NativeCreation>& creation) {
         if(!native_creation_current(creation) || !creation->candidate || !action_window || !widget_input ||
