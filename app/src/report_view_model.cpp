@@ -696,6 +696,16 @@ void ReportViewModel::setFigure(const QString& name, const QImage& image) {
     }
 }
 
+QHash<QString, QImage> ReportViewModel::takeFigures() {
+    // The figures belong to this save only, whatever it ends in.
+    QHash<QString, QImage> images = std::exchange(figures_, {});
+    last_saved_figures_.clear();
+    for (auto it = images.cbegin(); it != images.cend(); ++it)
+        if (!it.value().isNull()) last_saved_figures_.append(it.key());
+    last_saved_figures_.sort();
+    return images;
+}
+
 void ReportViewModel::saveReport(const QString& fontFamily) {
     const ProjectViewModel::PublicationScope publication(project_);
     if (const auto refusal = project_.criticalEditRefusal(); !refusal.isEmpty()) { emit saveFailed(refusal); return; }
@@ -704,12 +714,7 @@ void ReportViewModel::saveReport(const QString& fontFamily) {
     const auto release = qScopeGuard([this] { project_.editing_ = false; });
     project_.notifyProjectEdited();
     if (project_.retired_) return;
-    // The figures belong to this save only, whatever it ends in.
-    const QHash<QString, QImage> images = std::exchange(figures_, {});
-    last_saved_figures_.clear();
-    for (auto it = images.cbegin(); it != images.cend(); ++it)
-        if (!it.value().isNull()) last_saved_figures_.append(it.key());
-    last_saved_figures_.sort();
+    const QHash<QString, QImage> images = takeFigures();
     // The PDF's figures were taken from the model prepareSave brought up to date; a change since would write them with
     // another build's text and digest, so the save is refused and is made again.
     if (!images.isEmpty() && (!current() || adopted_generation_ != figures_generation_)) {

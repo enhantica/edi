@@ -253,6 +253,9 @@ class ReportViewModel : public QObject {
     // make one.
     const std::string& cifDigest() const;
 
+    // The images setFigure gave since the last save, handed over to this one; their names become lastSavedFigures.
+    QHash<QString, QImage> takeFigures();
+
     ProjectViewModel& project_;
     // What the hidden, embedLibraries, writes and fileStem properties last announced.
     QStringList published_hidden_;
