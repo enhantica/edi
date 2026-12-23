@@ -136,7 +136,7 @@ TEST_CASE("a constant-wavelength experiment file fills every section") {
         size_coefficients("si b11 0.2\nsi b22 0.4") +
         "loop_\n_microstructure_strain_coefficient.structure_id\n"
         "_microstructure_strain_coefficient.basis_label\n"
-        "_microstructure_strain_coefficient.value\nsi S400 0.3\n" +
+        "_microstructure_strain_coefficient.value\nsi label 0.3\n" +
         intensities("si 1 -1 3 25.5"));
 
     REQUIRE_MESSAGE(read.instrument.setup_wavelength.has_value(), "the wavelength is read");
@@ -187,6 +187,8 @@ TEST_CASE("a constant-wavelength experiment file fills every section") {
                   "the size coefficients keep their order");
     CHECK_MESSAGE(read.size_coefficients[1]->value.value == 0.4, "a size coefficient is read");
     REQUIRE_MESSAGE(read.strain_coefficients.size() == 1, "the strain coefficient is read");
+    // Labels are checked against the structure when it is calculated, not here.
+    CHECK_MESSAGE(read.strain_coefficients[0]->label.value() == "label", "its label is kept");
     CHECK_MESSAGE(read.strain_coefficients[0]->value.value == 0.3, "its value is read");
 
     REQUIRE_MESSAGE(read.extracted_intensities.size() == 1, "one held intensity is read");
