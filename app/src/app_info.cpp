@@ -9146,6 +9146,28 @@ struct NumberSyntax {
         });
         return named("exponent", {value, digits});
     }
+    QJSValue opPlainFull(const QJSValue& value) {
+        if (!numberType(f, value) || !numberFinite(f, value)) return numberString(f, value);
+        auto text = numberString(f, value);
+        const auto parts = call(numberRegex(f, R"(^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$)"), "exec", {text});
+        if (!panelUsageTruth(parts)) return text;
+        const auto first = textIndex(f, parts, QJSValue(2));
+        const auto digits = add(first, tableNullish(textIndex(f, parts, QJSValue(3)), empty));
+        const auto power = named("Number", {textIndex(f, parts, QJSValue(4))});
+        if (relation(power, QJSValue(0), 0)) {
+            const auto prefix = add(textIndex(f, parts, QJSValue(1)), QJSValue(QStringLiteral("0.")));
+            const auto zeros = call(zeroText, "repeat", {sub(numberNegate(f, power), QJSValue(1))});
+            return add(add(prefix, zeros), digits);
+        }
+        const auto point = add(power, QJSValue(1)); const auto sign = textIndex(f, parts, QJSValue(1)); QJSValue rest;
+        if (relation(read(digits, "length"), point, 3)) {
+            const auto zeros = call(zeroText, "repeat", {sub(point, read(digits, "length"))}); rest = add(digits, zeros);
+        } else {
+            const auto prefix = add(call(digits, "slice", {QJSValue(0), point}), dot);
+            rest = add(prefix, call(digits, "slice", {point}));
+        }
+        return add(sign, rest);
+    }
 };
 } // namespace
 
@@ -9172,28 +9194,7 @@ QJSValue ApplicationInfo::numberPresentationRaw(NumberOperation operation, const
         return named("Number", {call(value, "slice", {start})});
     }
     if (operation == NumberFull) return numberString(f, value);
-    if (operation == NumberPlainFull) {
-        if (!numberType(f, value) || !numberFinite(f, value)) return numberString(f, value);
-        auto text = numberString(f, value);
-        const auto parts = call(numberRegex(f, R"(^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$)"), "exec", {text});
-        if (!panelUsageTruth(parts)) return text;
-        const auto first = textIndex(f, parts, QJSValue(2));
-        const auto digits = add(first, tableNullish(textIndex(f, parts, QJSValue(3)), empty));
-        const auto power = named("Number", {textIndex(f, parts, QJSValue(4))});
-        if (relation(power, QJSValue(0), 0)) {
-            const auto prefix = add(textIndex(f, parts, QJSValue(1)), QJSValue(QStringLiteral("0.")));
-            const auto zeros = call(zeroText, "repeat", {sub(numberNegate(f, power), QJSValue(1))});
-            return add(add(prefix, zeros), digits);
-        }
-        const auto point = add(power, QJSValue(1)); const auto sign = textIndex(f, parts, QJSValue(1)); QJSValue rest;
-        if (relation(read(digits, "length"), point, 3)) {
-            const auto zeros = call(zeroText, "repeat", {sub(point, read(digits, "length"))}); rest = add(digits, zeros);
-        } else {
-            const auto prefix = add(call(digits, "slice", {QJSValue(0), point}), dot);
-            rest = add(prefix, call(digits, "slice", {point}));
-        }
-        return add(sign, rest);
-    }
+    if (operation == NumberPlainFull) return syntax.opPlainFull(value);
     if (operation == NumberParameter) {
         // A value without an uncertainty, as the parameter tables write it everywhere (owner record 2026-11-09): a
         // decimal when 0.001 <= |x| < 1000, else scientific notation with three significant digits (1.00e3).
