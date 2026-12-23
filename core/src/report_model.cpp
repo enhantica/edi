@@ -728,7 +728,9 @@ std::string own_file(const Project& project, const BraggPdExperiment& experiment
     }
 }
 
-ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& experiment, const std::string& rule) {
+// The two flags say whether Contents shows the two long tables: one it leaves out is not made.
+ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& experiment, const std::string& rule,
+                               bool reflections_shown, bool data_shown) {
     auto& walked = const_cast<BraggPdExperiment&>(experiment);  // NOLINT(cppcoreguidelines-pro-type-const-cast)
     ReportExperiment out;
     out.id = experiment.name.value();
@@ -736,6 +738,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
         if (listed.id == "instrument" && listed.fields.empty()) {
             continue;  // a time-of-flight single crystal's: no instrument parameter to report
         }
+        if (listed.id == "data" && !data_shown) continue;
         ReportCategory next = category(listed.id);
         if (listed.id == "experiment_type") {
             const ExperimentType& type = experiment.experiment_type;
@@ -919,6 +922,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
                          {category_label("refln"), std::to_string(reflections.size()), ""}};
         out.categories.insert(out.categories.empty() ? out.categories.end() : out.categories.begin() + 1,
                               std::move(measured));
+        if (!reflections_shown) return out;
         const std::vector<double>& calc = reflections.intensity_calc.values();
         const bool current = experiment.computed_current() && calc.size() == reflections.size();
         ReportCategory next = category("refln");
@@ -941,7 +945,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
     }
     // The reflections the calculation made, as the reference report lists them, each column by its dictionary format.
     const PowderReflnDataBase& refln = experiment.refln;
-    if (experiment.computed_current() && refln.size() > 0 && experiment.data.has_value()) {
+    if (reflections_shown && experiment.computed_current() && refln.size() > 0 && experiment.data.has_value()) {
         ReportCategory next = category("refln");
         const char* position_uid = experiment.data->two_theta.has_value() ? "refln.two_theta" : "refln.time_of_flight";
         // A magnetic structure's |F_M⊥|² and total F² + |F_M⊥|² after F² calc, as the app's Reflections table shows
@@ -1411,7 +1415,8 @@ ReportModel report_layout(const Project& project, const ReportOptions& options) 
     return layout_of(project, options, fits_a_scan(project));
 }
 
-ReportModel build_report(const Project& input, const ReportOptions& options, const ReportProgress& progress) {
+ReportModel build_report(const Project& input, const ReportOptions& options, const ReportProgress& progress,
+                         const ReportInView& in_view) {
     // A scan's report is its template dataset's, fitted (ADR-0036 §3); one whose datasets or results cannot be read
     // reports the template as it is.
     const bool scan_mode = fits_a_scan(input);
@@ -1542,20 +1547,18 @@ ReportModel build_report(const Project& input, const ReportOptions& options, con
                                                structures, positions, scan && scan->place, std::nullopt, figure_marks);
     model.structure_styles = structure_style_table();
     if (!wanted()) return model;
-    std::size_t place = 0;
-    for (const Structure* structure : view.structures()) {
-        ReportStructure built = structure_of(*structure, rule);
+    // A structure or an experiment at a time, in the report's order but for the one a page shows now, which comes first.
+    std::vector<const Structure*> shown;
+    for (const Structure* structure : view.structures()) shown.push_back(structure);
+    const auto make_structure = [&](std::size_t place) {
+        ReportStructure built = structure_of(*shown[place], rule);
         if (charts) {
-            add_scene(built, *structure, options.element_colours);
+            add_scene(built, *shown[place], options.element_colours);
         }
-        model.structures[place++] = std::move(built);
-        if (!wanted()) return model;
-    }
-    for (std::size_t index = 0; index < project.experiments.size(); ++index) {
-        ReportExperiment built = experiment_of(project, *project.experiments[index], rule);
-        std::erase_if(built.categories, [reflections, data](const ReportCategory& part) {
-            return (part.id == "refln" && !reflections) || (part.id == "data" && !data);
-        });
+        model.structures[place] = std::move(built);
+    };
+    const auto make_experiment = [&](std::size_t index) {
+        ReportExperiment built = experiment_of(project, *project.experiments[index], rule, reflections, data);
         if (charts && project.experiments[index]->reflections.has_value()) {
             built.single_crystal = single_crystal_of(project, index, rule);
             built.single_crystal->title = reliability_text(project, index);
@@ -1564,6 +1567,16 @@ ReportModel build_report(const Project& input, const ReportOptions& options, con
             built.pattern.title = reliability_text(project, index);
         }
         model.experiments[index] = std::move(built);
+    };
+    std::vector<std::size_t> left(shown.size() + project.experiments.size());
+    std::iota(left.begin(), left.end(), std::size_t{0});
+    while (!left.empty()) {
+        auto next = in_view ? std::find(left.begin(), left.end(), in_view()) : left.begin();
+        if (next == left.end()) next = left.begin();
+        const std::size_t part = *next;
+        left.erase(next);
+        if (part < shown.size()) make_structure(part);
+        else make_experiment(part - shown.size());
         if (!wanted()) return model;
     }
     if (correlations) {

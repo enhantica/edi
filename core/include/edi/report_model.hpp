@@ -313,8 +313,13 @@ std::string su_correlated_text(const SuMarks& marks);
 /// With `progress`, a page can show the report as it is made: it gets the report so far, first with its analysis and
 /// every structure and experiment by name (without categories until it is made), then after each one, and stops the
 /// build by answering false.
+/// `in_view` names the part a page shows now, asked before each one is made, so that one is made next: a structure's
+/// place in the report, or the number of structures and then an experiment's place. Any other number, and none, keep
+/// the report's order.
 using ReportProgress = std::function<bool(const ReportModel&)>;
-ReportModel build_report(const Project& project, const ReportOptions& options, const ReportProgress& progress = {});
+using ReportInView = std::function<std::size_t()>;
+ReportModel build_report(const Project& project, const ReportOptions& options, const ReportProgress& progress = {},
+                         const ReportInView& in_view = {});
 
 /// The report's title block and summary alone, from what `project` states: nothing is calculated, so a page shows them
 /// while the rest is built.

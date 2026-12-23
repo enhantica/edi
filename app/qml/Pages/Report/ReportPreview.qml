@@ -53,6 +53,7 @@ Flickable {
     function placeSlots() {
         preview.layOut(column);
         preview.keepPlace();
+        preview.tellPart();
         preview.placed();
     }
     // What is read stays in place while the sections above it are made or change their height: the first block that
@@ -93,6 +94,24 @@ Flickable {
     onContentYChanged: {
         if (!keepingPlace)
             takePlace();
+        tellPart();
+    }
+    // The first part in the view that is not made yet: the report makes it next.
+    function tellPart() {
+        if (!report || report.complete)
+            return;
+        for (let part = 0; part < structureRecords.count + experimentRecords.count; ++part) {
+            const at = part - structureRecords.count;
+            const record = (at < 0 ? structureRecords.itemAt(part) : experimentRecords.itemAt(at)) as Record;
+            if (!record || record.made)
+                continue;
+            const y = record.mapToItem(contentItem, 0, 0).y;
+            if (y + record.height > contentY && y < contentY + height) {
+                report.showsPart(part);
+                return;
+            }
+        }
+        report.showsPart(-1);
     }
     onContentHeightChanged: Qt.callLater(preview.placeSlots)
     function layOut(item: Column) {

@@ -14,6 +14,7 @@
 #include <QVariantMap>
 #include <utility>
 #include <atomic>
+#include <limits>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -166,6 +167,9 @@ class ReportViewModel : public QObject {
     QList<SavedReport> savedReports() const;
     QString fileStem() const;
 
+    // The page shows this part now, counted as edi::ReportInView does, and it is not made yet: a report being made
+    // makes it next. -1 for none.
+    Q_INVOKABLE void showsPart(int part);
     // A Contents box: includes or leaves out the item of `key`.
     Q_INVOKABLE void setIncluded(const QString& key, bool included);
     // Save report (ADR-0036 §7): each ticked format written into the project's `reports/` as `<short name>.html` or
@@ -218,6 +222,7 @@ class ReportViewModel : public QObject {
         std::vector<std::string> formats;  // the formats of the saved reports on disk, whose digests are judged
         bool embed = false;
         std::shared_ptr<const edi::ReportLibraries> libraries;
+        std::shared_ptr<const std::atomic<std::size_t>> in_view;  // see showsPart
     };
     // What a build makes, on any thread: the model, its JSON and QML text, and the saved reports' digests.
     struct Built {
@@ -233,6 +238,8 @@ class ReportViewModel : public QObject {
         bool whole = false;                // for showPart: nothing of the report is missing
     };
     Inputs prepare() const;
+    std::shared_ptr<std::atomic<std::size_t>> in_view_ =
+        std::make_shared<std::atomic<std::size_t>>(std::numeric_limits<std::size_t>::max());
     // Fills the model for QML and its long tables' rows from the report.
     static void present(Built& built);
     // Gets the report made so far, on the build's thread; answers false when the build is no longer wanted.

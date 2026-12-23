@@ -176,12 +176,17 @@ void ReportViewModel::publishModel() {
     }
 }
 
+void ReportViewModel::showsPart(int part) {
+    in_view_->store(part < 0 ? std::numeric_limits<std::size_t>::max() : static_cast<std::size_t>(part));
+}
+
 ReportViewModel::Inputs ReportViewModel::prepare() const {
     // The project's report settings (ADR-0036 §7) and the app's choices, given as the CLI and Python give them: the
     // Preferences' palette and, of a fit of several experiments, the experiment the Analysis page shows; then the
     // blocks' positions in the palette and the structure view's element colours.
     const edi::Project& project = project_.project();
     Inputs inputs;
+    inputs.in_view = in_view_;
     edi::ReportOverrides& choices = inputs.choices;
     if (edi::colour_scheme_from_name(colour_scheme_.toStdString())) {
         choices.colour_scheme = colour_scheme_.toStdString();
@@ -346,7 +351,7 @@ ReportViewModel::Built ReportViewModel::make(const Inputs& inputs, const Deliver
                 stopped = !part(so_far, built.options);
                 return !stopped;
             };
-        built.report = edi::build_report(source, built.options, progress);
+        built.report = edi::build_report(source, built.options, progress, [&inputs] { return inputs.in_view->load(); });
         if (stopped) return built;  // a newer request replaced this one, which is then not shown
         built.figure_gaps = figure_gaps(source, built.report);
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — a project the builder refuses shows no report
