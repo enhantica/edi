@@ -7520,7 +7520,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         warn("crysta.domain.shared_ignored: " + note);
     }
     // A held fit's shared copies, their groups settled above, and its dependents take their s.u. from their relations
-    // and the seeds (crysta's rule); relations that do not hold give none, so the saved values and s.u. stay as written
+    // and the seeds (crysta's rule), without a fit the symmetry followers from what sets them; relations that do not hold give none, so the saved values and s.u. stay as written
     // until they are fixed.
     if (relations_hold) {
         restore_dependent_uncertainties(project);

@@ -1255,8 +1255,8 @@ struct Parameter {
     // Standard uncertainty. std::optional so an empty-bracket `value()` (refinable with no prior uncertainty)
     // is representable as ABSENT — provably distinct from a fixed value and from a zero-uncertainty refined
     // `value(0)`. Defaults to PRESENT 0.0, so every default-/brace-constructed Parameter keeps its pre-change
-    // public zero-uncertainty representation; std::nullopt is produced only by the parser's
-    // `value()` branch (io.cpp parse_parameter) and an explicit public None (bindings / _parameter).
+    // public zero-uncertainty representation. An absent one on a free or tied value is unknown (`value()` in a
+    // file); on a fixed value of its own it is none, as the present zero is.
     // ADR-0018: the attributes are cells too, and record their writes.
     detail::Written<std::optional<double>> uncertainty{0.0};
     detail::Written<bool> free{false};
@@ -1297,6 +1297,9 @@ struct Parameter {
     // d-to-TOF conversion `simulation_experiment` writes. Every write clears it, whatever the value; a copy keeps it;
     // a file never carries it, so a loaded value is one somebody supplied.
     bool placeholder = false;
+    // Set by refresh_relations once a declared constraint has set it: an absent uncertainty of a tied value is an
+    // unknown one, so what a fixed value may leave absent is written as none the first time it is tied.
+    bool tied_before = false;
 
     Parameter() = default;
     Parameter(double value_, std::optional<double> esd_ = 0.0, bool free_ = false)
