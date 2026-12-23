@@ -269,12 +269,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352741
+# inventory_python = 352755
 # inventory_cpp = 269
 # inventory_measured = 223649
-# inventory_unmeasured = 129361
+# inventory_unmeasured = 129375
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40724
+# inventory_pr_python = 40738
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -237335,6 +237335,20 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_gui_watchdog.py::test_ch
 0.180	tests/integration/py/test_import_parameter_metadata.py::test_fullprof_parameters_keep_metadata_before_and_after_native_save[pd-neut-tof_si-sepd-fixed.pcr]
 0.390	tests/integration/py/test_import_parameter_metadata.py::test_fullprof_parameters_keep_metadata_before_and_after_native_save[pd-xray-cwl_lif_single-lif_single_unpolarized.pcr]
 0.020	tests/integration/py/test_import_parameter_metadata.py::test_gsas_parameters_keep_metadata_before_and_after_native_save
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_atom_on_another_image_keeps_its_place_and_the_pattern[cryspy]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_atom_on_another_image_keeps_its_place_and_the_pattern[edi]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_atom_on_another_image_keeps_its_place_and_the_pattern[gsas-ii]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_atom_on_another_image_keeps_its_place_and_the_pattern[gsas]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_atom_on_another_image_keeps_its_place_and_the_pattern[jana]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_atom_on_another_image_keeps_its_place_and_the_pattern[maud]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_atom_on_another_image_keeps_its_place_and_the_pattern[topas]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_gsas_ii_names_a_displacement_tie_on_a_turned_image
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_gsas_ii_names_a_moment_given_on_a_turned_image
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_refined_coordinate_keeps_its_flag_and_uncertainty_on_another_axis
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_tied_coordinate_of_another_image_moves_as_in_its_file[gsas-ii]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_tied_coordinate_of_another_image_moves_as_in_its_file[gsas]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_tied_coordinate_of_another_image_moves_as_in_its_file[maud]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_tied_coordinate_of_another_image_moves_as_in_its_file[topas]
 0.110	tests/integration/py/test_independent_experiments.py::test_declared_scan_keeps_file_results_and_weighted_mean_values[independent]
 0.110	tests/integration/py/test_independent_experiments.py::test_declared_scan_keeps_file_results_and_weighted_mean_values[sequential]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_independent_experiments.py::test_disabled_relation_is_not_an_independent_fit_dependency[disabled-cross-dataset]
