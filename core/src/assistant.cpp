@@ -1277,50 +1277,51 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         status("awaiting_approval");
         return admitted();
     }
+    Reply tool_ask_question(const J& event, const J& args) {
+        shape(args, {"text", "options", "recommended", "allow_free_text"});
+        if (!question.empty() || !active_job.empty() || (plan && !plan->approved)) refuse("busy", "Another human decision or fit is pending");
+        const auto checked_text = [](const J& object, const char* key, std::uint64_t limit) {
+            const auto value = string(object, key);
+            if (value.find_first_not_of(" \t\r\n") == std::string::npos) refuse("invalid_argument", "Question text must not be blank");
+            if (value.size() > limit) refuse("resource_exhausted", "Question text exceeds its limit");
+        };
+        checked_text(args, "text", Limits::question_text_bytes);
+        const auto& options = args.at("options").array("options");
+        if (options.size() > Limits::question_options) refuse("resource_exhausted", "Too many question options");
+        if (options.size() == 1) refuse("invalid_argument", "Supply zero or at least two options");
+        std::set<std::string> ids;
+        for (const auto& option : options) {
+            shape(option, {"id", "label", "description"});
+            const auto option_id = string(option, "id");
+            if (option_id.empty() || option_id.size() > 32 || option_id.front() < 'a' || option_id.front() > 'z' ||
+                !std::all_of(option_id.begin(), option_id.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; }) || !ids.insert(option_id).second)
+                refuse("invalid_argument", "Invalid or duplicate question option ID");
+            checked_text(option, "label", Limits::question_option_label_bytes);
+            checked_text(option, "description", Limits::question_option_description_bytes);
+        }
+        const bool free_text = args.at("allow_free_text").boolean("allow_free_text");
+        if (options.empty()) {
+            if (!free_text || !args.at("recommended").is_null()) refuse("invalid_argument", "A text question requires free text and no recommendation");
+        } else if (args.at("recommended").is_null() || !ids.count(args.at("recommended").string("recommended")))
+            refuse("invalid_argument", "Recommendation must name an offered option");
+        const auto next = id("question");
+        J shown = args;
+        for (const auto* key : {"connection_id", "turn_id", "request_id", "project_id", "revision", "call_id"}) set(shown, key, event.at(key));
+        set(shown, "question_id", next);
+        auto question_id = next; auto call = admitting_call; J stored = shown;
+        preflight(success(O{{"question_id", next}, {"pending", true}}), true);
+        question = std::move(question_id); question_record = std::move(stored); question_call = std::move(call);
+        if (!safe_emit("question", [&] { return O{{"question", shown}}; })) return admitted();
+        status("awaiting_answer");
+        return admitted();
+    }
     Reply tool(const J& event) {
         const auto name = string(event, "name");
         const J& args = event.at("arguments"); args.object("arguments");
         if (name == "inspect_project" || name == "list_parameters" || name == "diagnostics")
             return tool_read(name, args);
         if (name == "propose_plan") return tool_propose_plan(args);
-        if (name == "ask_question") {
-            shape(args, {"text", "options", "recommended", "allow_free_text"});
-            if (!question.empty() || !active_job.empty() || (plan && !plan->approved)) refuse("busy", "Another human decision or fit is pending");
-            const auto checked_text = [](const J& object, const char* key, std::uint64_t limit) {
-                const auto value = string(object, key);
-                if (value.find_first_not_of(" \t\r\n") == std::string::npos) refuse("invalid_argument", "Question text must not be blank");
-                if (value.size() > limit) refuse("resource_exhausted", "Question text exceeds its limit");
-            };
-            checked_text(args, "text", Limits::question_text_bytes);
-            const auto& options = args.at("options").array("options");
-            if (options.size() > Limits::question_options) refuse("resource_exhausted", "Too many question options");
-            if (options.size() == 1) refuse("invalid_argument", "Supply zero or at least two options");
-            std::set<std::string> ids;
-            for (const auto& option : options) {
-                shape(option, {"id", "label", "description"});
-                const auto option_id = string(option, "id");
-                if (option_id.empty() || option_id.size() > 32 || option_id.front() < 'a' || option_id.front() > 'z' ||
-                    !std::all_of(option_id.begin(), option_id.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; }) || !ids.insert(option_id).second)
-                    refuse("invalid_argument", "Invalid or duplicate question option ID");
-                checked_text(option, "label", Limits::question_option_label_bytes);
-                checked_text(option, "description", Limits::question_option_description_bytes);
-            }
-            const bool free_text = args.at("allow_free_text").boolean("allow_free_text");
-            if (options.empty()) {
-                if (!free_text || !args.at("recommended").is_null()) refuse("invalid_argument", "A text question requires free text and no recommendation");
-            } else if (args.at("recommended").is_null() || !ids.count(args.at("recommended").string("recommended")))
-                refuse("invalid_argument", "Recommendation must name an offered option");
-            const auto next = id("question");
-            J shown = args;
-            for (const auto* key : {"connection_id", "turn_id", "request_id", "project_id", "revision", "call_id"}) set(shown, key, event.at(key));
-            set(shown, "question_id", next);
-            auto question_id = next; auto call = admitting_call; J stored = shown;
-            preflight(success(O{{"question_id", next}, {"pending", true}}), true);
-            question = std::move(question_id); question_record = std::move(stored); question_call = std::move(call);
-            if (!safe_emit("question", [&] { return O{{"question", shown}}; })) return admitted();
-            status("awaiting_answer");
-            return admitted();
-        }
+        if (name == "ask_question") return tool_ask_question(event, args);
         static const std::set<std::string> mutations{"set_parameters", "set_free", "begin_trial", "fit_trial", "evaluate_trial", "discard_trial"};
         if (!mutations.count(name)) refuse("unknown_tool", "Unknown tool: " + name);
         approved(event);
