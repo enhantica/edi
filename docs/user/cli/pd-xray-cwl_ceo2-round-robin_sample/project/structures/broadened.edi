@@ -22,7 +22,7 @@ _atom_site.multiplicity
 _atom_site.occupancy
 _atom_site.adp_iso
 _atom_site.adp_type
-Ce Ce 0 0 0 a 4 1 0.3 Biso
-O O 0.25 0.25 0.25 c 8 1 0.6 Biso
+Ce Ce 0 0 0 a 4 1 0.3() Biso
+O O 0.25 0.25 0.25 c 8 1 0.6() Biso
 
 _edi.schema_version 3

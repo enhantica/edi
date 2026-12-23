@@ -65,8 +65,7 @@ def read_pattern(path: Path) -> edi.PdCwlData:
 
 
 def structure(name: str, length_a: float) -> edi.Structure:
-    # Fm-3m, Ce on 4a and O on 8c (the round robin's page). The displacements stay fixed: on these
-    # data, without an absorption or roughness term, Ce's goes negative.
+    # Fm-3m, Ce on 4a and O on 8c (the round robin's page). The standard's displacements stay fixed.
     return edi.StructureFactory.from_dict({
         'name': name,
         'space_group': {'name_h_m': 'F m -3 m'},
@@ -228,7 +227,9 @@ def build_sample(irf: Path, data: edi.PdCwlData) -> edi.Project:
 
 
 def free_sample_terms(sample: edi.Project) -> None:
-    """The sample's own terms: size, cell, scale, zero and background.
+    """The sample's own terms: size, displacements, roughness, cell, scale, zero and background.
+
+    Without a surface roughness the displacements take up the loss at low angles and go negative.
 
     The strain stays the standard's, part of the instrument, as in the round robin's model: freed
     on these data, a strain term goes negative.
@@ -238,12 +239,18 @@ def free_sample_terms(sample: edi.Project) -> None:
     size.size_model = 'isotropic'
     size.size_lorentz = 0.1
     size.size_gauss = 0.03
+    fitted.surface_roughness.type = 'pitschke'
+    broadened = sample.structures['broadened']
     for parameter in (
+        broadened.atom_sites['Ce'].adp_iso,
+        broadened.atom_sites['O'].adp_iso,
+        fitted.surface_roughness.pitschke_a,
+        fitted.surface_roughness.pitschke_b,
         size.size_lorentz,
         size.size_gauss,
         fitted.linked_structures['broadened'].scale,
         fitted.instrument.calib_twotheta_offset,
-        sample.structures['broadened'].cell.length_a,
+        broadened.cell.length_a,
         *[term.coef for term in fitted.background_terms],
     ):
         parameter.free = True

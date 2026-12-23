@@ -3,7 +3,7 @@
   "source": {
     "pins": {
       "commit": "290b190ffbdf41b2a2a5c96689478880230fb756",
-      "reason": "The broadened sample with the instrument file of the standard fitted with its cell fixed, measured with python -m edi fit --dry --report machine. See PROVENANCE.md.",
+      "reason": "The sample with the instrument file of the standard, its surface roughness and B iso free. Measured with crysta fit --dry on this project. See PROVENANCE.md.",
       "kind": "measured"
     },
     "engine": "edi (regression pins); the round robin's lebailbr.xy (point count)",
@@ -12,12 +12,12 @@
     "fast_descent": {
       "kind": "fit-rerun",
       "engine": "edi (fast descent regression pins)",
-      "reason": "Refresh drifted pins from CI run 49013322069 after fast descent became the default."
+      "reason": "Recomputed when the example freed its surface roughness and B iso."
     }
   },
   "quantities": {
     "n_free": {
-      "value": 11.0,
+      "value": 15.0,
       "kind": "reference",
       "tol_abs": 0.0,
       "tol_rel": null
@@ -29,33 +29,57 @@
       "tol_rel": null
     },
     "iterations": {
-      "value": 6.0,
+      "value": 13.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 8.478740431,
+      "value": 2.538481766,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
     },
     "rwp": {
-      "value": 0.123073946,
+      "value": 0.06733185865,
       "kind": "regression-pin",
       "tol_abs": 1e-09,
       "tol_rel": null
     },
     "param.microstructure.size_lorentz.value": {
-      "value": 0.1504720977,
+      "value": 0.1578431542,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
     },
     "param.microstructure.size_gauss.value": {
-      "value": 0.04155327972,
+      "value": 0.03890683649,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
+      "tol_rel": null
+    },
+    "param.Ce.adp_iso.value": {
+      "value": 0.1911438085,
+      "kind": "regression-pin",
+      "tol_abs": 1e-05,
+      "tol_rel": null
+    },
+    "param.O.adp_iso.value": {
+      "value": 0.2568000519,
+      "kind": "regression-pin",
+      "tol_abs": 1e-05,
+      "tol_rel": null
+    },
+    "param.pitschke_a.value": {
+      "value": 0.1677901907,
+      "kind": "regression-pin",
+      "tol_abs": 1e-05,
+      "tol_rel": null
+    },
+    "param.pitschke_b.value": {
+      "value": 0.1147851085,
+      "kind": "regression-pin",
+      "tol_abs": 1e-05,
       "tol_rel": null
     }
   }

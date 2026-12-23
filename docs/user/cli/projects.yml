@@ -278,7 +278,7 @@ projects:
     title: "CeO₂ nanocrystalline, size and strain, on a laboratory diffractometer"
     short-name: "CeO₂ round robin sample"
     # Lesson 3.15's second part: the broadened sample with the instrument file loaded and fixed, only its size
-    # terms, scale, zero, cell and background free.
+    # terms, B iso, surface roughness, scale, zero, cell and background free.
     follows-diffraction-lib: refine-pbso4-xray
     executing: true
     user-facing: true

@@ -74,6 +74,10 @@ broadened isotropic none 0.03(0) 0.1(0)
 
 _absorption.type none
 
+_surface_roughness.type pitschke
+_surface_roughness.pitschke_a 0()
+_surface_roughness.pitschke_b 0()
+
 _calculator.type crysta
 
 _edi.schema_version 6
