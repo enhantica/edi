@@ -6319,9 +6319,7 @@ struct AssistantViewModel::State {
                 widget_refuse(run, message.isEmpty() ? QObject::tr("The genuine fit button did not admit a worker") : message);
                 return;
     }
-    void widget_input_finished(const std::shared_ptr<NativeWidget>& run, bool delivered, const QString& message) noexcept {
-        if (!widget_owned(run)) return;
-        if (const auto parent = run->create_parent.lock()) {
+    void widget_child_input_finished(const std::shared_ptr<NativeWidget>& run, const std::shared_ptr<NativeCreateWidget>& parent, bool delivered, const QString& message) noexcept {
             const auto receiver = run->receiver;
             try {
                 const auto input = run->input;
@@ -6341,6 +6339,11 @@ struct AssistantViewModel::State {
                 if (widget_owned(run)) widget_end(run);
                 if (receiver && create_widget_owned(parent)) create_widget_refuse(parent, widget_caught(), true, "child-delivery-catch");
             }
+    }
+    void widget_input_finished(const std::shared_ptr<NativeWidget>& run, bool delivered, const QString& message) noexcept {
+        if (!widget_owned(run)) return;
+        if (const auto parent = run->create_parent.lock()) {
+            widget_child_input_finished(run, parent, delivered, message);
             return;
         }
         try {
