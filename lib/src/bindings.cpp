@@ -4256,7 +4256,9 @@ NB_MODULE(_edi, m) {
                     }
                     return out;
                 };
+                const edi::MagneticDescription before = self.magnetic;
                 edi::set_magnetic_symmetry(self, rows(operations), rows(centerings));
+                if (const std::string text = edi::replaced_magnetic_parent(before, self); !text.empty()) warn_text(text);
             },
             nb::arg("operations"), nb::arg("centerings") = nb::none(),
             "Replace the magnetic operators and centring vectors (`x,y,z,+1`), checked as a load "
@@ -4264,7 +4266,9 @@ NB_MODULE(_edi, m) {
         .def(
             "set_magnetic_space_group",
             [](edi::Structure& self, const std::string& number_bns) {
+                const edi::MagneticDescription before = self.magnetic;
                 edi::set_magnetic_space_group(self, number_bns);
+                if (const std::string text = edi::replaced_magnetic_parent(before, self); !text.empty()) warn_text(text);
             },
             nb::arg("number_bns"),
             "Take the operators, centring vectors and names of a group from crysta's table of "

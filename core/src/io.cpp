@@ -1289,8 +1289,8 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                        text("_parent_space_group.child_transform_Pp_abc"),
                        text("_parent_space_group.reference_setting"),
                        {}};
-    // The retired flag is not kept, but a supplied one is still read whole, as the CIF readers read it: anything but
-    // true or false refuses, a quoted empty value included (only a bare ? or . gives no flag).
+    // Read whole, as the CIF readers read it: anything but true or false refuses, a quoted empty value included (only a
+    // bare ? or . gives no flag).
     const std::string* derived = block.find("_parent_space_group.derived");
     const bool has_derived = derived != nullptr && !block.bare_markers.contains("_parent_space_group.derived");
     if (has_derived && *derived != "true" && *derived != "false") {
@@ -1335,8 +1335,8 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
         } catch (const std::invalid_argument& error) {
             fail_domain(where, "invalid-parent-record", error.what());
         }
-        magnetic.parent.derived.clear();
     }
+    magnetic.parent.derived = has_derived && *derived == "true" ? "true" : "";
     magnetic.propagation_vectors =
         id_text("_parent_propagation_vector.id", "_parent_propagation_vector.kxkykz");
     // The order parameter Add chose and its restriction, each cell as written, as crysta reads them.
@@ -1933,6 +1933,11 @@ Structure structure_from_block(const Block& block, const std::string& where,
     }
     if (group_omitted || !structure.magnetic->group.number_bns.empty()) {
         adopt_magnetic_family_setting(structure);
+    }
+    // The flag matters only for a parent that does not hold the child: a declared one is refused then (edi ADR-0078).
+    if (structure.magnetic->parent.derived == "true" &&
+        (structure.magnetic->operations.empty() || magnetic_parent_holds(structure))) {
+        structure.magnetic.modify([](MagneticDescription& magnetic) { magnetic.parent.derived.clear(); });
     }
     // A BNS transform that parses names the setting: it must map the BNS standard onto the operations.
     if (!bns_transform_consistent(structure.magnetic)) {

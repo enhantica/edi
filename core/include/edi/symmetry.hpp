@@ -149,6 +149,11 @@ void set_propagation_vectors(Structure& structure, std::vector<std::pair<std::st
 void set_magnetic_symmetry(Structure& structure, std::vector<std::pair<std::string, std::string>> operations,
                            std::vector<std::pair<std::string, std::string>> centerings,
                            const std::optional<crysta::MagneticGroupName>& group = std::nullopt);
+// Whether the parent space group holds the child's operations and lattice, tested as a declared one.
+bool magnetic_parent_holds(const Structure& structure);
+// A declared parent space group that does not hold the new operations is replaced by the group's own in the same edit.
+// This says so by name, comparing the description before the edit with the structure after it; empty when it was kept.
+std::string replaced_magnetic_parent(const MagneticDescription& before, const Structure& after);
 // The same with a group from crysta's table of the 1651 magnetic space groups, by BNS number, in its BNS setting.
 void set_magnetic_space_group(Structure& structure, const std::string& number_bns);
 // A magnetic structure read without `_space_group` (edi ADR-0078, site symmetry from the magnetic group): for types

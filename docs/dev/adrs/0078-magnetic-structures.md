@@ -117,8 +117,13 @@ without computing any of them itself.
   writer still omits it; both input forms must load with the same ties and intensities.
 - **Files.** Each sidebar group maps to one magnetic CIF category, as the crystal groups map to theirs (COMCIFS
   magnetic CIF dictionary 1.1.0-dev). `_parent_space_group.derived`, which the dictionary does not define, is an edi
-  extension; the magnetic form factors keep the dictionary's `_atom_type_scat.neutron_magnetic_j0`…`_j6` coefficients
-  where they apply, with the approximation and C₂ as edi's extension.
+  extension: `true` marks a parent that was worked out, not declared. It is kept and saved only when that parent does
+  not hold the child, since a declared parent that does not is refused on reading. The magnetic form factors keep the
+  dictionary's `_atom_type_scat.neutron_magnetic_j0`…`_j6` coefficients where they apply, with the approximation and C₂
+  as edi's extension.
+- **The parent on a group change.** Another magnetic group, setting or set of operators may not fit the declared parent
+  space group. The change is allowed: the group's own parent takes its place in the same undoable step, and Messages
+  names both. A parent that still holds the new group stays.
 - **Symmetry from the operators** (2026-11-08). When a structure's magnetic operators form no table setting (a type IV
   group, a setting the table does not hold), crysta decides it once and edi reads that decision: no position, cell or
   displacement ties, the cell and positions not fittable, no Wyckoff letter (the site table shows none, and the

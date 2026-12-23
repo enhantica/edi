@@ -2290,6 +2290,42 @@ void require_operations_keep_metric(const Cell& cell, const std::vector<std::pai
 
 }  // namespace
 
+namespace {
+bool parent_given(const MagneticDescription& magnetic) {
+    return crysta::declares_magnetic_parent(magnetic.parent) || !magnetic.parent.reference_structure.empty();
+}
+
+// A parent the new operations do not fit goes, and the family setting they form takes its place.
+void replace_contradicted_parent(Structure& trial) {
+    if (!parent_given(trial.magnetic)) return;
+    if (magnetic_parent_holds(trial)) {
+        trial.magnetic.modify([](MagneticDescription& magnetic) { magnetic.parent.derived.clear(); });
+        return;
+    }
+    trial.magnetic.modify([](MagneticDescription& magnetic) {
+        magnetic.parent = {};
+        magnetic.derived.parent_inferred = true;
+    });
+    (void)adopt_magnetic_family_setting(trial, true);
+}
+}  // namespace
+
+std::string replaced_magnetic_parent(const MagneticDescription& before, const Structure& after) {
+    if (!structure_magnetic(after) || !parent_given(before) || before.derived.parent_inferred ||
+        !after.magnetic->derived.parent_inferred) {
+        return {};
+    }
+    const auto name = [](const crysta::ParentSpaceGroup& parent) {
+        if (!parent.name_h_m_alt.empty()) return parent.name_h_m_alt;
+        return parent.it_number.empty() ? parent.reference_setting : "No. " + parent.it_number;
+    };
+    const std::string old = name(before.parent);
+    const std::string now = name(after.magnetic->parent);
+    const std::string group = after.magnetic->group.name_bns;
+    return after.name.value() + ": the parent space group" + (old.empty() ? "" : " " + old) + " does not hold the magnetic group" +
+           (group.empty() ? "" : " " + group) + (now.empty() ? ", so it was removed" : ", so it was replaced by " + now);
+}
+
 void set_magnetic_symmetry(Structure& s, std::vector<std::pair<std::string, std::string>> operations,
                            std::vector<std::pair<std::string, std::string>> centerings,
                            const std::optional<crysta::MagneticGroupName>& group) {
@@ -2381,6 +2417,7 @@ void set_magnetic_symmetry(Structure& s, std::vector<std::pair<std::string, std:
     trial.magnetic.modify(replace);
     // The family the new operations form, its table setting, letters and ties (edi ADR-0078), on every edit.
     (void)adopt_magnetic_family_setting(trial, true);
+    if (operations != s.magnetic->operations || centerings != s.magnetic->centerings) replace_contradicted_parent(trial);
     // crysta's one acceptance rule, as a load applies it, on the structure as it would become: the
     // signed group, the exact family, k, the moment ties, the anisotropic refusal and the metric.
     // A chosen group is always held to the cell as it is now: the acceptance rule reads the cell through the nuclear
@@ -10505,10 +10542,7 @@ void to_crysta_magnetic(const Structure& s, crysta::Structure& built) {
             built.magnetic_group = magnetic.group;
         }
         if (!magnetic.parent.empty()) {
-            // `_parent_space_group.derived` is no item of the magnetic CIF dictionary, so it is not written.
-            auto parent = magnetic.parent;
-            parent.derived.clear();
-            built.parent_space_group = parent;
+            built.parent_space_group = magnetic.parent;
         }
         built.magnetic_transforms = magnetic.transforms;
         built.magnetic_operations = magnetic.operations;
@@ -18506,16 +18540,33 @@ MagneticParentMatch match_parent(const Structure& child, const Structure& parent
 
 }  // namespace
 
+namespace {
+crysta::SpaceGroup parent_group(const Structure& structure, const crysta::ParentSpaceGroup& parent) {
+    crysta::Structure child(completed_cell(structure), resolve_group(structure), {});
+    child.parent_space_group = parent;
+    child.magnetic_operations = structure.magnetic->operations;
+    child.magnetic_centerings = structure.magnetic->centerings;
+    return crysta::parent_group_of(child);
+}
+}  // namespace
+
 std::optional<SpaceGroupSettingName> magnetic_parent_setting(const Structure& structure) {
     if (!crysta::declares_magnetic_parent(structure.magnetic->parent)) {
         return std::nullopt;
     }
-    crysta::Structure child(completed_cell(structure), resolve_group(structure), {});
-    child.parent_space_group = structure.magnetic->parent;
-    child.magnetic_operations = structure.magnetic->operations;
-    child.magnetic_centerings = structure.magnetic->centerings;
-    const auto group = crysta::parent_group_of(child);
+    const auto group = parent_group(structure, structure.magnetic->parent);
     return space_group_setting_for_code(group.it_number, group.coord_system_code);
+}
+
+bool magnetic_parent_holds(const Structure& structure) {
+    crysta::ParentSpaceGroup declared = structure.magnetic->parent;
+    declared.derived.clear();  // crysta does not test a parent marked derived
+    try {
+        (void)parent_group(structure, declared);
+        return true;
+    } catch (const std::invalid_argument&) {
+        return false;
+    }
 }
 
 std::vector<bool> magnetic_parent_asymmetric_sites(const Structure& structure) {

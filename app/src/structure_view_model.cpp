@@ -1417,12 +1417,19 @@ QString StructureViewModel::propagationNotDerived() const {
     return underived_propagation(structure_);
 }
 
+void StructureViewModel::announceReplacedParent(const edi::MagneticDescription& before) {
+    const std::string text = edi::replaced_magnetic_parent(before, structure_);
+    if (!text.empty()) editor_.announce_replaced_parent(QString::fromStdString(text));
+}
+
 bool StructureViewModel::setMagnetic(bool magnetic) {
+    const edi::MagneticDescription before = structure_.magnetic;
     const QString refusal = plain_refusal(editor_.apply_mode_edit(edi::Edit::structure_magnetic(structure_, magnetic)));
     if (refusal != magnetic_group_refusal_) {
         magnetic_group_refusal_ = refusal;
         emit magneticGroupRefusalChanged();
     }
+    if (refusal.isEmpty()) announceReplacedParent(before);
     return refusal.isEmpty();
 }
 
@@ -1444,12 +1451,14 @@ bool StructureViewModel::chooseMagneticSetting(int index) {
     }
     // The edit refuses, naming why, fit state or a linked experiment's axis-specific input the setting would leave
     // in the old axes.
+    const edi::MagneticDescription before = structure_.magnetic;
     const QString refusal = plain_refusal(editor_.apply(
         edi::Edit::magnetic_setting(structure_, settings.at(index).toStdString()), true));
     if (refusal != magnetic_group_refusal_) {
         magnetic_group_refusal_ = refusal;
         emit magneticGroupRefusalChanged();
     }
+    if (refusal.isEmpty()) announceReplacedParent(before);
     return refusal.isEmpty();
 }
 
@@ -1469,12 +1478,14 @@ bool StructureViewModel::setMagneticGroup(int index) {
     if (index < 0 || index >= static_cast<int>(groups.size())) {
         return false;
     }
+    const edi::MagneticDescription before = structure_.magnetic;
     const QString refusal = plain_refusal(editor_.apply(
         edi::Edit::magnetic_space_group(structure_, groups[static_cast<std::size_t>(index)].number_bns), true));
     if (refusal != magnetic_group_refusal_) {
         magnetic_group_refusal_ = refusal;
         emit magneticGroupRefusalChanged();
     }
+    if (refusal.isEmpty()) announceReplacedParent(before);
     return refusal.isEmpty();
 }
 
