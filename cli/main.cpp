@@ -498,6 +498,61 @@ int run_bonds(int argc, char** argv) {
     return 0;
 }
 
+// Runs an instrument command and returns the exit code.
+int run_instrument(int argc, char** argv) {
+    constexpr std::string_view instrument_usage =
+        "Usage: edi instrument load PROJECT EXPERIMENT FILE [--bank N]\n"
+        "       edi instrument save PROJECT EXPERIMENT FILE\n";
+    if (argc == 3 && std::string_view(argv[2]) == "--help") {
+        std::cout << instrument_usage;
+        return 0;
+    }
+    const std::string_view action = argc >= 3 ? std::string_view(argv[2]) : std::string_view();
+    const bool load = action == "load" && (argc == 6 || (argc == 8 && std::string_view(argv[6]) == "--bank"));
+    const bool save = action == "save" && argc == 6;
+    if (!load && !save) {
+        std::cerr << instrument_usage;
+        return 2;
+    }
+    try {
+        // Loading changes the project, which is saved in place, so it must be a project folder.
+        if (load && edi::is_project_archive(argv[3])) {
+            throw std::invalid_argument("instrument " + std::string(action) + " needs a project folder, not an archive");
+        }
+        auto project = edi::load_project(argv[3]);
+        const std::string unpacked = project.scan_data_root;
+        const auto cleanup = [&] {
+            if (!unpacked.empty() && edi::is_project_archive(argv[3])) edi::remove_archive_directory(unpacked);
+        };
+        try {
+            edi::ExperimentBase* experiment = nullptr;
+            for (const auto& candidate : project.experiments) {
+                if (candidate->name.value() == argv[4]) experiment = candidate.get();
+            }
+            if (experiment == nullptr) {
+                throw std::invalid_argument(std::string("the project has no experiment '") + argv[4] + "'");
+            }
+            if (load) {
+                edi::load_initial_instrument(*experiment, edi::read_instrument_file(argv[5]),
+                                             argc == 8 ? std::string(argv[7]) : std::string());
+                edi::save_project_as(project, project.path);
+            } else {
+                const auto format = edi::instrument_format_for(argv[5]);
+                if (!format) throw std::invalid_argument(std::string(argv[5]) + " is not an instrument file edi writes");
+                edi::write_instrument_file(*experiment, argv[5], format->key);
+            }
+        } catch (...) {
+            cleanup();
+            throw;
+        }
+        cleanup();
+    } catch (const std::exception& error) {
+        std::cerr << "edi instrument " << action << ": " << error.what() << '\n';
+        return 1;
+    }
+    return 0;
+}
+
 }  // namespace
 
 // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
@@ -547,59 +602,7 @@ int main(int argc, char** argv) {
 
     if (argc >= 2 && std::string_view(argv[1]) == "bonds") return run_bonds(argc, argv);
 
-    if (argc >= 2 && std::string_view(argv[1]) == "instrument") {
-        constexpr std::string_view instrument_usage =
-            "Usage: edi instrument load PROJECT EXPERIMENT FILE [--bank N]\n"
-            "       edi instrument save PROJECT EXPERIMENT FILE\n";
-        if (argc == 3 && std::string_view(argv[2]) == "--help") {
-            std::cout << instrument_usage;
-            return 0;
-        }
-        const std::string_view action = argc >= 3 ? std::string_view(argv[2]) : std::string_view();
-        const bool load = action == "load" && (argc == 6 || (argc == 8 && std::string_view(argv[6]) == "--bank"));
-        const bool save = action == "save" && argc == 6;
-        if (!load && !save) {
-            std::cerr << instrument_usage;
-            return 2;
-        }
-        try {
-            // Loading changes the project, which is saved in place, so it must be a project folder.
-            if (load && edi::is_project_archive(argv[3])) {
-                throw std::invalid_argument("instrument " + std::string(action) + " needs a project folder, not an archive");
-            }
-            auto project = edi::load_project(argv[3]);
-            const std::string unpacked = project.scan_data_root;
-            const auto cleanup = [&] {
-                if (!unpacked.empty() && edi::is_project_archive(argv[3])) edi::remove_archive_directory(unpacked);
-            };
-            try {
-                edi::ExperimentBase* experiment = nullptr;
-                for (const auto& candidate : project.experiments) {
-                    if (candidate->name.value() == argv[4]) experiment = candidate.get();
-                }
-                if (experiment == nullptr) {
-                    throw std::invalid_argument(std::string("the project has no experiment '") + argv[4] + "'");
-                }
-                if (load) {
-                    edi::load_initial_instrument(*experiment, edi::read_instrument_file(argv[5]),
-                                                 argc == 8 ? std::string(argv[7]) : std::string());
-                    edi::save_project_as(project, project.path);
-                } else {
-                    const auto format = edi::instrument_format_for(argv[5]);
-                    if (!format) throw std::invalid_argument(std::string(argv[5]) + " is not an instrument file edi writes");
-                    edi::write_instrument_file(*experiment, argv[5], format->key);
-                }
-            } catch (...) {
-                cleanup();
-                throw;
-            }
-            cleanup();
-        } catch (const std::exception& error) {
-            std::cerr << "edi instrument " << action << ": " << error.what() << '\n';
-            return 1;
-        }
-        return 0;
-    }
+    if (argc >= 2 && std::string_view(argv[1]) == "instrument") return run_instrument(argc, argv);
 
     bool dry = false;
     bool machine = false;
