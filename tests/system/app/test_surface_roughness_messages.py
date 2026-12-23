@@ -2,9 +2,11 @@
 
 import csv
 import json
+import re
 from pathlib import Path
 
 import edi
+import gemmi
 
 from tests.fixtures.surface_roughness.project import (
     PHYSICAL_REASON,
@@ -22,21 +24,68 @@ def test_desktop_notices_the_fitted_and_reopened_coefficient(tmp_path):
     signed = tmp_path / 'signed'
     signed_saved = tmp_path / 'signed-saved'
     specimen(signed, 'signed')
-    paths = {'source': source, 'saved': saved, 'signed': signed, 'signedSaved': signed_saved}
-    (tmp_path / 'input.json').write_text(
-        json.dumps({name: path.as_uri() for name, path in paths.items()}), encoding='utf-8'
-    )
-    driver = tmp_path / 'tst_roughness_driver.qml'
-    types = Path(__file__).parent.as_uri()
-    imports = f'import "{types}" as Cases\n'
-    component = 'Cases.RoughnessNoticeCase { mailbox: Qt.resolvedUrl(".") }\n'
-    driver.write_text(imports + component, encoding='utf-8')
-    run_qt(driver, 'RoughnessNotice::test_fit_and_reopen_warning', tmp_path)
+    rounded, rounded_saved = tmp_path / 'rounding', tmp_path / 'rounding-saved'
+    new_line = tmp_path / 'rounding-second-line'
+    new_line_saved = tmp_path / 'second-line-saved'
+    new_line_angles = specimen(new_line, 'rounding-second-line')
+    specimen(rounded, 'rounding-sign')
+    paths = {
+        'source': source,
+        'saved': saved,
+        'signed': signed,
+        'signedSaved': signed_saved,
+        'rounded': rounded,
+        'roundedSaved': rounded_saved,
+        'newLine': new_line,
+        'newLineSaved': new_line_saved,
+    }
+    write_warning_inputs(tmp_path, paths, new_line_angles)
+    run_notice_case(tmp_path, 'test_fit_and_reopen_warning')
     value = file_coefficient(saved)
     assert value < 0, 'The app persisted the independently expected negative coefficient'
     assert abs(value) <= reference['recovery']['a'], (
         'The saved coefficient is within four errors of the smooth specimen truth'
     )
+
+    check_rounded_fit(rounded_saved)
+    assert file_coefficient(new_line_saved) == new_line_angles['rounded'], (
+        'The second-line witness was saved above the independently placed Bragg sine'
+    )
+
+
+def run_notice_case(folder, case):
+    driver = folder / 'tst_roughness_driver.qml'
+    types = Path(__file__).parent.as_uri()
+    driver.write_text(
+        f'import "{types}" as Cases\n'
+        'Cases.RoughnessNoticeCase { mailbox: Qt.resolvedUrl(".") }\n',
+        encoding='utf-8',
+    )
+    run_qt(driver, f'RoughnessNotice::{case}', folder)
+
+
+def write_warning_inputs(folder, paths, angles):
+    data = {name: path.as_uri() for name, path in paths.items()}
+    (folder / 'input.json').write_text(
+        json.dumps({**data, 'newLineAngles': angles}), encoding='utf-8'
+    )
+
+
+def check_rounded_fit(rounded_saved):
+    coefficient = file_coefficient(rounded_saved)
+    assert coefficient == 0.489997, 'Save rounds the fixed value across its independent Bragg sine'
+    block = gemmi.cif.read_string(
+        'data_analysis\n' + (rounded_saved / 'analysis/analysis.edi').read_text()
+    ).sole_block()
+    if block.find_value('_fit_result.success') == 'true':
+        message = block.find_value('_fit_result.message') or ''
+        assert re.search(r'pre.rounding|before (?:save )?rounding', message, re.IGNORECASE), (
+            'A retained success explicitly describes the fit before the saved curve changed sign'
+        )
+    else:
+        assert block.find_value('_fit_result.stopping_rule') == 'negative_surface_roughness', (
+            'The saved outcome agrees with the newly reported negative rounded curve'
+        )
 
 
 def test_desktop_reads_the_reopened_physical_scan_result(tmp_path):
@@ -114,6 +163,7 @@ def test_desktop_signed_calculation_and_fit_exports_are_refused(tmp_path):
     mixed_batch.mkdir()
     destinations['mixed-shown'] = tmp_path / 'mixed.csv'
     destinations['mixed-batch'] = mixed_batch
+    destinations['mixed-structure'] = tmp_path / 'mixed.cif'
     inputs.append({
         'location': root.as_uri(),
         'label': 'mixed',
@@ -121,8 +171,24 @@ def test_desktop_signed_calculation_and_fit_exports_are_refused(tmp_path):
         'fitted': True,
         'pattern': destinations['mixed-shown'].as_uri(),
         'batch': mixed_batch.as_uri(),
+        'structure': destinations['mixed-structure'].as_uri(),
     })
-    (tmp_path / 'input.json').write_text(json.dumps({'exports': inputs}), encoding='utf-8')
+    live = tmp_path / 'live'
+    specimen(live, 'mixed-outcome', route='sequential', alternate=1)
+    edi.Project.load(live).fit()
+    with (live / 'analysis/results.csv').open() as stream:
+        (_, second) = [next(iter(row.values())) for row in csv.DictReader(stream)]
+    remove_result_point(live, second)
+    destinations['live-pattern'] = tmp_path / 'live.csv'
+    destinations['live-structure'] = tmp_path / 'live.cif'
+    live_request = {
+        'source': live.as_uri(),
+        'pattern': destinations['live-pattern'].as_uri(),
+        'structure': destinations['live-structure'].as_uri(),
+    }
+    (tmp_path / 'input.json').write_text(
+        json.dumps({'exports': inputs, 'live': live_request}), encoding='utf-8'
+    )
     (tmp_path / 'handoffs.jsonl').touch()
     driver = tmp_path / 'tst_roughness_handoff.qml'
     types = Path(__file__).parent.as_uri()
@@ -168,5 +234,9 @@ def check_app_handoffs(tmp_path, destinations):
                 ), 'The surviving dataset retains the ordinary calculated column and its peak'
             else:
                 assert not patterns, 'A wholly signed scan leaves no calculated CSV files'
+        elif row['label'].startswith('live-') and re.search(
+            r'(?:fit.{0,30}running|wait.{0,40}fit|fit.{0,30}finish)', row['refused'], re.IGNORECASE
+        ):
+            assert not path.exists(), 'A live export refused during fitting leaves no file'
         else:
             check_refused_handoff(row['refused'], path)

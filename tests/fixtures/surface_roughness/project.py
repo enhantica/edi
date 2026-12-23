@@ -27,6 +27,11 @@ if case == 'signed':
 
     write_negative_project(Path(root), route=route)
     print('{}')
+elif case in {'rounding-sign', 'rounding-second-line'}:
+    from tests.fixtures.surface_roughness.specimens import write_rounding_crossing
+
+    witness = write_rounding_crossing(Path(root), second_line=case == 'rounding-second-line')
+    print(json.dumps(witness))
 elif case == 'mixed-outcome':
     from tests.fixtures.surface_roughness.specimens import write_mixed_outcome_scan
 

@@ -265,6 +265,36 @@ def check_signed_scan(root):
     assert not list((root / 'analysis/patterns').glob('*.csv')), (
         'The signed fit has no unqualified calculated CSV on disk'
     )
+    check_previous_pass_pattern(root.parent / 'previous-pass', root)
+
+
+def check_previous_pass_pattern(root, signed_source):
+    specimen(root, 'mixed-outcome', route='sequential', alternate=1)
+    project = edi.Project.load(root)
+    project.analysis.sequential_fit.save_patterns = True
+    good_pass = project.fit()
+    assert good_pass.patterns_saved == 1, 'The earlier pass wrote its physical second point'
+    (earlier,) = (root / 'analysis/patterns').glob('*negative-02*.csv')
+    original = earlier.read_bytes()
+    relative = 'experiments/scan/negative-02.xye'
+    (root / relative).write_bytes((signed_source / relative).read_bytes())
+    with (root / 'analysis/results.csv').open() as stream:
+        (second,) = [
+            next(iter(row.values()))
+            for row in csv.DictReader(stream)
+            if next(iter(row.values())).endswith(('02', '02.xye'))
+        ]
+    remove_result_point(root, second)
+    replacement = edi.Project.load(root)
+    replacement.analysis.sequential_fit.save_patterns = True
+    result = replacement.fit()
+    assert second in result.patterns_problem, 'The new pass identifies the refused dataset by name'
+    assert PHYSICAL_REASON.search(result.patterns_problem), (
+        'The refused curve gives its physical cause'
+    )
+    assert not earlier.exists() or earlier.read_bytes() != original, (
+        'The current dataset filename does not still deliver the unqualified previous-pass curve'
+    )
 
 
 def test_python_reports_fit_completion_and_reopen(tmp_path, capfd):
@@ -394,17 +424,21 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
     )
     deciding_row = retained[deciding]
     assert machine['status'] == 'not_physical', 'The deciding fit is physically unsuccessful'
-    assert int(machine['iterations']) == int(deciding_row['fit_result.iterations']), (
-        'The machine record reports iterations of the deciding point'
-    )
-    assert at_written_precision(
-        machine['reduced_chi_square'], deciding_row['fit_result.reduced_chi_square']
-    ), 'The machine report gives the deciding fit quality'
+    check_machine_scan_metrics(machine, deciding_row)
     check_returned_scope(result, points[terminal], points[deciding], deciding, signed_point)
 
+    check_python_resume_and_exports(
+        root, tmp_path / 'save-as', early, terminal, points, deciding, signed_point
+    )
+
+
+def check_python_resume_and_exports(
+    root, destination, early, terminal, points, deciding, signed_point
+):
     remove_result_point(root, early)
-    python_resume = edi.Project.load(root).fit()
-    with ledger.open(newline='') as stream:
+    resumed_project = edi.Project.load(root)
+    python_resume = resumed_project.fit()
+    with (root / 'analysis/results.csv').open(newline='') as stream:
         after_python = {next(iter(row.values())): row for row in csv.DictReader(stream)}
     assert after_python[terminal] == points[terminal], 'Python resume also keeps the terminal row'
     assert early in after_python, 'Python resume fills the actual gap'
@@ -412,17 +446,106 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
         python_resume, after_python[terminal], after_python[deciding], deciding, signed_point
     )
 
+    resumed_project.save()
+    source_files = list((root / 'experiments/scan').glob(f'*-{signed_point:02}.xye'))
+    observations = sum(len(file.read_text().splitlines()) for file in source_files)
+    assert observations > 0, 'The fixture counts the deciding point in its own measurement files'
+    for location in (root, destination):
+        if location == destination:
+            resumed_project.save_as(destination)
+        block = check_saved_scan_fit(location, deciding, after_python[deciding])
+        for item, number in (
+            ('n_data_points', observations),
+            ('degrees_of_freedom', observations - len(source_files)),
+        ):
+            recorded = block.find_value(f'_fit_result.{item}')
+            if recorded not in {None, '0', '.', '?'}:
+                assert int(recorded) == number, f'The retained fit owns its saved {item}'
+        objective = block.find_value('_fit_result.objective_value')
+        if objective not in {None, '.', '?'}:
+            dof = block.find_value('_fit_result.degrees_of_freedom')
+            assert dof not in {None, '0', '.', '?'}, (
+                'The saved record cannot reconstruct the objective of a fit with unknown counts'
+            )
+            expected = int(dof) * float(after_python[deciding]['fit_result.reduced_chi_square'])
+            assert float(objective) == pytest.approx(expected, rel=2e-5), (
+                'The stored objective is consistent with agreement and count for the named point'
+            )
+    reports = edi.Project.load(destination).report
+    check_scan_reports(reports, destination, deciding, after_python[deciding])
+
+
+def check_machine_scan_metrics(machine, deciding_row):
+    for item, column in (
+        ('iterations', 'iterations'),
+        ('reduced_chi_square', 'reduced_chi_square'),
+        ('rwp', 'r_wp'),
+    ):
+        value = machine.get(item, 'nan')
+        if math.isfinite(float(value)) and (item != 'iterations' or value != '0'):
+            assert at_written_precision(value, deciding_row[f'fit_result.{column}']), (
+                f'The machine report gives {item} only for the named point'
+            )
+
+
+def check_scan_reports(reports, root, deciding, row):
+    cif = root / 'reports/deciding.cif'
+    reports.save_cif(cif)
+    (record,) = [
+        block
+        for block in gemmi.cif.read_file(str(cif))
+        if block.find_value('_edi_fit_result.exit_reason')
+    ]
+    assert record.find_value('_edi_fit_result.exit_reason') == 'not_physical', (
+        'The project CIF qualifies the fit result it reports'
+    )
+    check_published_scan_metrics(record, '_edi_fit_result.', deciding, row)
+    html = root / 'reports/deciding.html'
+    reports.save_html(html, offline=False)
+    embedded = re.search(
+        r'<script(?=[^>]*\bid="edi-report-model")(?=[^>]*\btype="application/json")[^>]*>(.*?)</script>',
+        html.read_text(),
+        re.DOTALL,
+    )
+    assert embedded, 'The HTML carries the published scan report model'
+    (fit,) = [
+        category
+        for category in json.loads(embedded[1])['analysis_categories']
+        if category['id'] == 'fit_result'
+    ]
+    visible = ' '.join(item['text'] for item in fit['rows'])
+    assert deciding in visible, 'The HTML identifies the actual deciding scan point'
+    assert PHYSICAL_REASON.search(visible), 'The HTML qualifies the named scan fit'
+    for item in fit['rows']:
+        label = item['label'].lower().replace(' ', '')
+        if label == 'reducedχ²' and re.fullmatch(r'[0-9.]+', item['text']):
+            assert at_written_precision(row['fit_result.reduced_chi_square'], item['text']), (
+                'HTML quality next to the named failure describes that same fit'
+            )
+
 
 def check_saved_scan_fit(root, deciding, deciding_row):
     record = check_saved_signed_fit(root)
-    assert deciding in (record.find_value('_fit_result.message') or ''), (
+    check_published_scan_metrics(record, '_fit_result.', deciding, deciding_row)
+    return record
+
+
+def check_published_scan_metrics(record, prefix, deciding, deciding_row):
+    assert deciding in (record.find_value(prefix + 'message') or ''), (
         'The saved analysis names the same deciding fit as the scan'
     )
-    for metric in ('reduced_chi_square', 'iterations'):
-        stored = record.find_value(f'_fit_result.{metric}')
-        if stored not in {None, '', '.', '?'}:
-            assert at_written_precision(stored, deciding_row[f'fit_result.{metric}']), (
-                'Each saved metric belongs to the named deciding fit'
+    for item, metric in (
+        ('iterations', 'iterations'),
+        ('reduced_chi_square', 'reduced_chi_square'),
+        ('prof_r_factor', 'r_p'),
+        ('prof_wr_factor', 'r_wp'),
+        ('prof_wr_expected', 'r_exp'),
+    ):
+        stored = record.find_value(prefix + item)
+        written = deciding_row.get(f'fit_result.{metric}')
+        if stored not in {None, '', '.', '?'} and (item != 'iterations' or stored != '0'):
+            assert written and at_written_precision(stored, written), (
+                f'The published {item} belongs to the named deciding fit'
             )
 
 
@@ -444,12 +567,16 @@ def check_returned_scope(result, terminal_row, deciding_row, deciding, signed_po
     assert outcome.status == edi.FitStatus.NOT_PHYSICAL, (
         'The Edi scan outcome is a full fit result with the same public status as a direct fit'
     )
-    assert outcome.iterations == int(deciding_row['fit_result.iterations']), (
-        'The full deciding result includes its own iterations'
-    )
-    assert at_written_precision(
-        outcome.reduced_chi_square, deciding_row['fit_result.reduced_chi_square']
-    ), 'The full deciding result includes its own quality'
+    for item, metric in (
+        ('iterations', 'iterations'),
+        ('reduced_chi_square', 'reduced_chi_square'),
+        ('rwp', 'r_wp'),
+    ):
+        value = getattr(outcome, item, None)
+        if value is not None and math.isfinite(value) and (item != 'iterations' or value != 0):
+            assert at_written_precision(value, deciding_row[f'fit_result.{metric}']), (
+                f'The Python deciding result reports only its own {item}'
+            )
     coefficient_path = 'experiments[bank].background[constant].intensity'
     for fit, expected in ((result, 10), (outcome, 8 + signed_point)):
         if fit.values:
