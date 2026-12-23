@@ -420,13 +420,23 @@ Item {
 
             property point start
 
-            // The dataset under the pointer, named while it hovers (the owner, 2026-10-24); -1 for none. Named by
-            // the pointer's move, and looked up again when the drawing changes under a pointer that stays; a redraw alone
-            // names none.
+            // The dataset under the pointer, named while it hovers (the owner, 2026-10-24); -1 for none. A move
+            // names it. A change of the drawing names it again for a pointer that stays, but only after a move did. While
+            // the left button draws a box the name stays, and a change of the drawing waits for the button's release.
+            property int hovered: -1
             property bool named: false
-            readonly property real atX: axisX.min + mouseX / width * (axisX.max - axisX.min)
-            readonly property real atY: axisY.max - mouseY / height * (axisY.max - axisY.min)
-            readonly property int hovered: containsMouse && named && layer.drawnRevision >= 0 ? layer.datasetNear(atX, atY) : -1
+            property bool outdated: false
+            readonly property var drawing: [layer.drawnRevision, layer.xMin, layer.xMax, layer.yMin, layer.yMax, width, height]
+            readonly property real atX: layer.xMin + mouseX / width * (layer.xMax - layer.xMin)
+            readonly property real atY: layer.yMax - mouseY / height * (layer.yMax - layer.yMin)
+
+            function nameAgain() {
+                if (!named)
+                    return;
+                outdated = (pressedButtons & Qt.LeftButton) !== 0;
+                if (!outdated)
+                    hovered = layer.datasetNear(atX, atY);
+            }
 
             objectName: "scanView." + chart.mode + ".pointer"
             anchors.fill: parent
@@ -437,12 +447,24 @@ Item {
             hoverEnabled: true
             cursorShape: Qt.CrossCursor
             onPressed: mouse => ApplicationInfo.scanPointer(mouse, 1)
-            onExited: named = false
+            onExited: {
+                named = false;
+                hovered = -1;
+            }
             onPositionChanged: mouse => {
-                named = layer.datasetNear(atX, atY) >= 0;
+                if (!(mouse.buttons & Qt.LeftButton)) {
+                    hovered = layer.datasetNear(atX, atY);
+                    named = hovered >= 0;
+                    outdated = false;
+                }
                 ApplicationInfo.scanPointer(mouse, 2);
             }
             onReleased: mouse => ApplicationInfo.scanPointer(mouse, 3)
+            onPressedButtonsChanged: {
+                if (outdated)
+                    nameAgain();
+            }
+            onDrawingChanged: nameAgain()
 
             // The hovered dataset's read-out (the owner, 2026-10-27), as the pattern chart's: its icon and name in its
             // colour, then the intensity there; on Stacked by its curve, on the Map at the pointer. Right of and above

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <map>
 #include <numbers>
+#include <optional>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -3346,6 +3347,87 @@ private slots:
         chart->setProperty("high", 1.0);
         chart->setProperty("interval", 0.0);
         QVERIFY(ticks().isEmpty());
+    }
+    // Only a move without the left button names a dataset; a drag that draws a box neither names nor renames one.
+    void aDrawnBoxNamesNoDataset_data() {
+        QTest::addColumn<QString>("mode");
+        for (const char* mode : {"map", "stacked"}) QTest::newRow(mode) << QString::fromUtf8(mode);
+    }
+    void aDrawnBoxNamesNoDataset() {
+        QFETCH(QString, mode);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential", root.path().toStdString(),
+                              std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(root.path())), qPrintable(session->lastError()));
+        QQuickWindow window;
+        window.resize(900, 600);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QQmlComponent component(&engine);
+        component.setData(QStringLiteral("import edi.app; ScanViewChart { width: 900; height: 580; shown: true; "
+                                         "project: Session.project; mode: \"%1\" }").arg(mode).toUtf8(), QUrl());
+        QScopedPointer<QObject> made(component.create());
+        auto* chart = qobject_cast<QQuickItem*>(made.data());
+        QVERIFY2(chart, qPrintable(component.errorString()));
+        chart->setParentItem(window.contentItem());
+        auto* pointer = chart->findChild<QQuickItem*>(QStringLiteral("scanView.%1.pointer").arg(mode));
+        auto* layer = chart->findChild<edi_app::ScanLayer*>(QStringLiteral("scanView.%1.layer").arg(mode));
+        QVERIFY(pointer && layer);
+        const auto under = [&](QPointF at) {
+            const double x = layer->property("xMin").toDouble() +
+                             at.x() / pointer->width() * (layer->property("xMax").toDouble() - layer->property("xMin").toDouble());
+            const double y = layer->property("yMax").toDouble() -
+                             at.y() / pointer->height() * (layer->property("yMax").toDouble() - layer->property("yMin").toDouble());
+            return layer->datasetNear(x, y);
+        };
+        const auto place = [&](int dataset) -> std::optional<QPointF> {
+            for (int y = 5; y < static_cast<int>(pointer->height()) - 5; y += 2)
+                if (under({pointer->width() / 2, double(y)}) == dataset) return QPointF(pointer->width() / 2, y);
+            return std::nullopt;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(place(0) && place(1), 20000);
+        const auto at = [&](QPointF point) { return pointer->mapToScene(point).toPoint(); };
+        const auto named = [&] { return pointer->property("hovered").toInt(); };
+        const QPointF first = *place(0), second = *place(1);
+
+        QTest::mouseMove(&window, at(second));
+        QTRY_COMPARE(named(), 1);
+        QTest::mouseMove(&window, at(first));
+        QTRY_COMPARE(named(), 0);
+
+        // The box crosses the other dataset, and the plot changes its size meanwhile.
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, at(first));
+        QTest::mouseMove(&window, at(second + QPointF(30, 0)));
+        QVERIFY(under(second + QPointF(30, 0)) == 1);
+        QCOMPARE(named(), 0);
+        chart->setHeight(chart->height() - 1);
+        QCoreApplication::processEvents();
+        QCOMPARE(named(), 0);
+
+        // Left and entered again with the button down: nothing is named until it is up and the pointer moves.
+        QTest::mouseMove(&window, QPoint(1, 1));
+        QTRY_COMPARE(named(), -1);
+        QTest::mouseMove(&window, at(second));
+        QCoreApplication::processEvents();
+        QCOMPARE(named(), -1);
+        QTest::mouseMove(&window, at(first));
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, at(first));
+        QVERIFY(QMetaObject::invokeMethod(chart, "resetZoom"));
+        QCoreApplication::processEvents();
+        QTRY_VERIFY(place(0) && place(1));
+        QTest::mouseMove(&window, at(*place(0)));
+        QTest::mouseMove(&window, at(*place(1)));
+        QTRY_COMPARE(named(), 1);
+
+        // A pointer that stays is named again when the drawing changes under it.
+        const QPointF stays = *place(1);
+        chart->setHeight(chart->height() / 2);
+        QTRY_COMPARE(named(), under(pointer->mapFromScene(at(stays))));
     }
     void hiddenChartsCreateNoDatasetLabels() {
         QTemporaryDir root;
