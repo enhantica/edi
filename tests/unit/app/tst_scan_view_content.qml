@@ -3851,6 +3851,8 @@ Rectangle {
                 "The production session imports the authored FullProf control and companions: " + Session.lastError);
             const project = Session.project;
             verify(Session.needsSaveAs, "The imported FullProf model is unsaved in the native format");
+            compare(project.experiments.count, angles.length,
+                "The FullProf control opens with all five detector patterns");
             tryVerify(() => !project.calculating && project.readyForEdit(), 8000,
                 "The five imported banks are ready for a replacement series");
             const measured = () => Probe.rows(project.currentExperiment.pattern)
@@ -3858,12 +3860,13 @@ Rectangle {
             const model = () => {
                 const phase = project.currentExperiment.linkedStructures.item(0, "scale");
                 const background = project.currentExperiment.background.item(0, "intensity");
-                verify(phase !== null && background !== null && [phase.value, background.value].every(value => Number.isFinite(value) && value > 0),
+                verify(phase && background && [phase.value, background.value].every(value => Number.isFinite(value) && value > 0),
                     "Each bank exposes a positive phase scale and manual background");
                 return [phase.value, background.value];
             };
             const before = [...angles.keys()].map(bank => {
-                project.currentBank = bank;
+                project.currentExperimentIndex = bank;
+                compare(project.currentExperimentIndex, bank, "The snapshot selects the imported FullProf experiment by its index");
                 compare(measured(), importedRows, "Each FullProf bank imports the held observations unchanged");
                 return model();
             });
@@ -3877,6 +3880,7 @@ Rectangle {
             verify(project.series, "The imported FullProf model now holds the authored banked series");
             for (const bank of angles.keys()) {
                 project.currentBank = bank;
+                compare(project.currentBank, bank, "The comparison selects each bank of the loaded series");
                 compare(measured(), incomingRows, "The observed rows retain the unmeasured detector channel and its zero uncertainty");
                 const after = model();
                 for (const [index, value] of before[bank].entries())
