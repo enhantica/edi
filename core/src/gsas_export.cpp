@@ -878,6 +878,26 @@ const AtomSiteAniso* displacement_tensor(const Structure& structure, const AtomS
     return tensor;
 }
 
+// GSAS-II's X and U each refine every direction the site symmetry leaves free, so the values that move must be
+// all of the site's own values or none.
+bool all_or_none(const std::vector<std::pair<const Parameter*, const char*>>& values, const char* what,
+                 const std::string& name, const Relations& relations) {
+    std::string own;
+    bool any = false, all = true;
+    for (const auto& [p, label] : values) {
+        if (p->dependence == Dependence::SymmetryFixed || p->dependence == Dependence::SymmetryTied) continue;
+        own += std::string(own.empty() ? "" : ", ") + label;
+        const bool moves = relations.moves(*p);
+        any = any || moves;
+        all = all && moves;
+    }
+    if (any && !all) {
+        unsupported(name + "GSAS-II refines all of the site's " + what + " (" + own +
+                    ") or none; free them all or fix them");
+    }
+    return any;
+}
+
 // One site as GSAS-II's atom row: name, type, refine flags, x y z, occupancy, site symmetry, multiplicity, I or A,
 // Uiso, U11 U22 U33 U12 U13 U23 and the random id. Displacements are U in Å².
 List atom_row(const Structure& structure, const AtomSite& site, const Site& symmetry, const std::string& symbol,
@@ -890,28 +910,8 @@ List atom_row(const Structure& structure, const AtomSite& site, const Site& symm
     const auto atom = [&](const Parameter& p, const char* key, double factor, bool shift) {
         relations.name(p, Variable{phase_id, nullptr, key, id, factor, shift, "Phase"});
     };
-
-    // GSAS-II's X and U each refine every direction the site symmetry leaves free, so the values that move must be
-    // all of the site's own values or none.
-    const auto all_or_none = [&](const std::vector<std::pair<const Parameter*, const char*>>& values,
-                                 const char* what) {
-        std::string own;
-        bool any = false, all = true;
-        for (const auto& [p, label] : values) {
-            if (p->dependence == Dependence::SymmetryFixed || p->dependence == Dependence::SymmetryTied) continue;
-            own += std::string(own.empty() ? "" : ", ") + label;
-            const bool moves = relations.moves(*p);
-            any = any || moves;
-            all = all && moves;
-        }
-        if (any && !all) {
-            unsupported(name + "GSAS-II refines all of the site's " + what + " (" + own +
-                        ") or none; free them all or fix them");
-        }
-        return any;
-    };
     const bool moving = all_or_none({{&site.fract_x, "x"}, {&site.fract_y, "y"}, {&site.fract_z, "z"}},
-                                    "coordinates");
+                                    "coordinates", name, relations);
     int own = 0;
     for (const Parameter* p : {&site.fract_x, &site.fract_y, &site.fract_z}) {
         if (p->dependence != Dependence::SymmetryFixed && p->dependence != Dependence::SymmetryTied) ++own;
@@ -941,7 +941,7 @@ List atom_row(const Structure& structure, const AtomSite& site, const Site& symm
             values.emplace_back(components[i], labels[i]);
             atom(*components[i], keys[i], to_u, false);
         }
-        u = all_or_none(values, "anisotropic displacements");
+        u = all_or_none(values, "anisotropic displacements", name, relations);
     } else {
         atom(site.adp_iso, "AUiso", to_u, false);
         u = relations.moves(site.adp_iso);
