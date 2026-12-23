@@ -1758,6 +1758,21 @@ void read_scattering_lengths(const Block& block, Structure& structure, const std
     }
 }
 
+void read_structure_view(const Block& block, Structure& structure, const std::string& where) {
+    // How the Structure view shows it, as saved: each value one its dictionary entry admits, as crysta reads it.
+    std::map<std::string, std::string> view;
+    for (const auto& [tag, value] : block.items) {
+        if (tag.starts_with("_structure_view.")) {
+            const std::string item = tag.substr(std::string_view("_structure_view.").size());
+            if (const std::string why = detail::structure_view_refusal(item, value); !why.empty()) {
+                fail_schema(where, "invalid-structure-view", why);
+            }
+            view[item] = value;
+        }
+    }
+    structure.view = std::move(view);
+}
+
 Structure structure_from_block(const Block& block, const std::string& where,
                                const WarningSink& on_warning = {}, const StructureTextEdit* edit = nullptr) {
     require_edi_schema(block, where);
@@ -2059,18 +2074,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
     }
 
     read_scattering_lengths(block, structure, where);
-    // How the Structure view shows it, as saved: each value one its dictionary entry admits, as crysta reads it.
-    std::map<std::string, std::string> view;
-    for (const auto& [tag, value] : block.items) {
-        if (tag.starts_with("_structure_view.")) {
-            const std::string item = tag.substr(std::string_view("_structure_view.").size());
-            if (const std::string why = detail::structure_view_refusal(item, value); !why.empty()) {
-                fail_schema(where, "invalid-structure-view", why);
-            }
-            view[item] = value;
-        }
-    }
-    structure.view = std::move(view);
+    read_structure_view(block, structure, where);
     return structure;
 }
 
