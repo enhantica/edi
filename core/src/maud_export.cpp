@@ -495,6 +495,21 @@ void check_project(const Project& project, const Values& values) {
     }
 }
 
+// The pattern's points, a row each. `name` starts the refusal of points MAUD cannot take.
+std::string points_text(const std::string& name, const std::vector<double>& x, const std::vector<double>& y,
+                        const std::vector<double>& sigma) {
+    std::string points;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        if (!std::isfinite(x[i]) || (i > 0 && x[i] <= x[i - 1]) || !std::isfinite(y[i]) || !std::isfinite(sigma[i]) ||
+            sigma[i] <= 0.) {
+            unsupported(name + "the points must increase and every s.u. be positive");
+        }
+        // MAUD's sigma column holds the weight 1/σ.
+        points += " " + number(x[i]) + " " + number(y[i]) + " " + number(1. / sigma[i]) + "\n";
+    }
+    return points;
+}
+
 Analysis build(Project& project, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with one measured powder pattern and at least one structure");
@@ -511,15 +526,7 @@ Analysis build(Project& project, program_export::Notes& notes) {
     if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
         unsupported(name + "the pattern needs points with intensities and their s.u.s");
     }
-    std::string points;
-    for (std::size_t i = 0; i < x.size(); ++i) {
-        if (!std::isfinite(x[i]) || (i > 0 && x[i] <= x[i - 1]) || !std::isfinite(y[i]) || !std::isfinite(sigma[i]) ||
-            sigma[i] <= 0.) {
-            unsupported(name + "the points must increase and every s.u. be positive");
-        }
-        // MAUD's sigma column holds the weight 1/σ.
-        points += " " + number(x[i]) + " " + number(y[i]) + " " + number(1. / sigma[i]) + "\n";
-    }
+    const std::string points = points_text(name, x, y, sigma);
 
     const auto& instrument = experiment.instrument;
     const auto& peak = experiment.peak;
