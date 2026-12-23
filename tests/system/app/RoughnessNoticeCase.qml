@@ -133,6 +133,57 @@ TestCase {
         }
     }
 
+    function test_selector_and_saved_series_owners() {
+        const input = inputs.readers;
+        open(input.banks);
+        let rows = Probe.rows(Session.project.experiments);
+        const failed = rows.find(row => row.name === "bank");
+        const healthy = rows.find(row => row.name === "reference");
+        verify(failed && healthy, "The experiment selector shows both recorded banks");
+        compare(failed.fitOutcome, "notPhysical", "Only the failed bank owns the physical refusal");
+        verify(healthy.fitted && healthy.fitOutcome !== ""
+               && healthy.fitOutcome !== "notPhysical", "The healthy bank shows its own result");
+
+        Session.closeProject();
+        open(input.legacy);
+        rows = Probe.rows(Session.project.experiments);
+        const start = rows.find(row => row.isTemplate);
+        verify(start, "The older scan's template still appears in the selector");
+        compare(start.fitOutcome, "", "The older overall fit outcome does not become the unfitted template's badge");
+        verify(!start.fitted, "The template without a result row stays unfitted");
+
+        Session.closeProject();
+        open(input.series);
+        const button = findChild(window, "statusBar.fit.outcome");
+        tryVerify(() => button && button.visible && button.clickable, 5000,
+                  "The saved series offers its actual result window");
+        button.clicked();
+        let table;
+        tryVerify(() => {
+            const dialog = Probe.visibleDialogs(window).find(item =>
+                ["fit.results", "statusBar.fitResults"].includes(item.objectName));
+            table = dialog && findChild(dialog.contentItem, "fit.results.list");
+            return table && table.visible && table.count > 0;
+        }, 5000, "The actual saved-series results window shows its metric table");
+        const measures = input.measures;
+        rows = Probe.rows(Session.project.fit.results);
+        const expected = [
+            [/iterations/i, measures.iterations, 0],
+            [/observations|(?:data )?points/i, measures.observations, 0],
+            [/reduced.*(?:χ²|chi)|goodness of fit/i, measures.quality,
+             Math.max(0.005, 0.006 * Math.abs(measures.quality))]
+        ];
+        for (const [label, value, tolerance] of expected) {
+            const metrics = rows.filter(row => label.test(String(row.metric))
+                && /^[-+0-9.eE]+$/.test(String(row.value)));
+            compare(metrics.length, 1, "The saved series publishes a unique number for " + label);
+            verify(Math.abs(Number(metrics[0].value) - value) <= tolerance,
+                   "The shown value belongs to the saved series");
+        }
+        verify(!rows.some(row => /\bRwp\b|R.w.p./i.test(String(row.metric))),
+               "A whole-series window does not show a point's Rwp as its own");
+    }
+
     function captureExport(operation, label) {
         const writer = Session.project.patternExport;
         let written = "";
