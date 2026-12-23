@@ -640,6 +640,20 @@ const CifLoop* calibration_loop(const CifDocument& doc, const CifBlock& block, c
     return calibration;
 }
 
+// A calibration row's key, its term id or diffractogram id in column c, is one stated value.
+void check_row_keys(const CifLoop& loop, std::size_t c, const std::string& name, const std::string& where) {
+    const auto fail = [&](const std::string& what) { throw IoError(where + ": " + what); };
+    for (std::size_t v = c; v < loop.values.size(); v += loop.columns.size()) {
+        const CifToken& cell = loop.values[v];
+        if (cell.compound) {
+            fail(name + " " + cell.text + " is a list or table; a calibration row's key is one value");
+        }
+        if (!cell.quoted && (cell.text == "?" || cell.text == ".")) {
+            fail(name + " is " + cell.text + " in a row: a calibration row's key must be stated");
+        }
+    }
+}
+
 TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std::map<std::string, int>& code_count,
                        const std::string& where, int schema_version) {
     if (!block.error.empty()) throw IoError(block.error);
@@ -699,15 +713,7 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
             const bool term_id = name == "_pd_calib_d_to_tof.id";
             const bool diffractogram_id = name == "_pd_calib_d_to_tof.diffractogram_id";
             if (!su && !term_id && !diffractogram_id) fail(name + " is no column of the _pd_calib_d_to_tof loop");
-            for (std::size_t v = c; !su && v < loop.values.size(); v += columns.size()) {
-                const CifToken& cell = loop.values[v];
-                if (cell.compound) {
-                    fail(name + " " + cell.text + " is a list or table; a calibration row's key is one value");
-                }
-                if (!cell.quoted && (cell.text == "?" || cell.text == ".")) {
-                    fail(name + " is " + cell.text + " in a row: a calibration row's key must be stated");
-                }
-            }
+            if (!su) check_row_keys(loop, c, name, where);
             if (diffractogram_id) {
                 std::set<std::string> owners;
                 for (std::size_t v = c; v < loop.values.size(); v += columns.size()) owners.insert(loop.values[v].text);
