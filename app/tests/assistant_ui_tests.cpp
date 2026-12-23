@@ -8657,7 +8657,7 @@ private slots:
             return item && item->isEnabled();
         };
         int replacementIndex = -1;
-        const auto requestControl = [&](QQuickWindow& window, QQuickItem* item) {
+        const auto requestControl = [&](QQuickItem* item) {
             // Deliver the existing controls' activation signals during the fit gap. No input event can retire the
             // fit before the QML handler has offered the edit.
             if (action == "retarget-linked-phase")
@@ -8666,11 +8666,8 @@ private slots:
                 return QMetaObject::invokeMethod(item, "committed", Q_ARG(QString, QStringLiteral("renamed")));
             if (action == "toggle-symmetry-mode")
                 return QMetaObject::invokeMethod(item, "tokenToggled", Q_ARG(QString, QStringLiteral("mag")), Q_ARG(bool, false));
-            if (action == "convert-to-crystal") {
-                if (!QMetaObject::invokeMethod(item, "chosen", Q_ARG(QString, QStringLiteral("crystal")))) return false;
-                auto* confirm = window.findChild<QObject*>("structures.typeDialog.confirm");
-                return confirm && confirm->property("visible").toBool() && QMetaObject::invokeMethod(confirm, "accept");
-            }
+            if (action == "convert-to-crystal")
+                return QMetaObject::invokeMethod(item, "chosen", Q_ARG(QString, QStringLiteral("crystal")));
             return QMetaObject::invokeMethod(item, "clicked");
         };
         const auto offer = [&](edi::Project& live, std::size_t aliasIndex, std::size_t constraintIndex) {
@@ -8698,7 +8695,7 @@ private slots:
         };
         QObject observer;
         QTimer poll;
-        std::unique_ptr<QSignalSpy> presses, projectRefusals, pageRefusals;
+        std::unique_ptr<QSignalSpy> presses, projectRefusals, pageRefusals, conversionQuestions;
         QStringList before, savedBefore, beforeAction, afterAction, visibleReasons;
         QString oldTitle, userParameter;
         const QString userTitle = QStringLiteral("Saved user title");
@@ -8736,6 +8733,12 @@ private slots:
             savedBefore = snapshot(opened, 9);
             if (!control.isEmpty())
                 QTRY_VERIFY2_WITH_TIMEOUT(prepareControl(window), qPrintable("Expose the production control " + controlName), 10000);
+            if (action == "convert-to-crystal") {
+                auto* confirm = window.findChild<QObject*>("structures.typeDialog.confirm");
+                QVERIFY2(confirm && !confirm->property("visible").toBool(), "The real conversion question starts closed");
+                conversionQuestions = std::make_unique<QSignalSpy>(confirm, SIGNAL(aboutToShow()));
+                QVERIFY2(conversionQuestions->isValid(), "Observe any opening of the real conversion question");
+            }
             if (modes) {
                 auto* shownRow = visibleItem(window, "structures.row." + QString::number(structureIndex));
                 QVERIFY2(shownRow && shownRow->property("name").toString() == replacementPhase &&
@@ -8831,7 +8834,7 @@ private slots:
                             QVERIFY2(row >= 0 && table && table->setProperty("currentIndex", row),
                                      "Select the named relation to duplicate");
                         }
-                        QVERIFY2(requestControl(window, visibleItem(window, controlName)),
+                        QVERIFY2(requestControl(visibleItem(window, controlName)),
                                  qPrintable("Activate the production control " + controlName));
                     }
                     metadataUnchanged = metadata(*model->assistantProject()) == savedMetadata;
@@ -8888,6 +8891,8 @@ private slots:
                 QVERIFY2(sawEstimate, "An automatic estimate must be present in the shown fit before Stop");
             } else {
                 QVERIFY2(!applied && metadataUnchanged, "The project must refuse the edit without writing the document");
+                if (conversionQuestions)
+                    QVERIFY2(conversionQuestions->isEmpty(), "The structure conversion must be refused before its question opens");
                 QCOMPARE(visibleReasons.size(), 1);
                 QVERIFY2(visibleReasons.front().contains("Stop"), qPrintable(visibleReasons.front()));
                 // Repeated delivery can present an already open popup. Count the deliveries to both display routes.
