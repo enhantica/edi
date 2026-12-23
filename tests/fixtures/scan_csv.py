@@ -32,6 +32,20 @@ TWO_PHASE_AGREEMENT_COLUMNS = [
 TWO_PHASE_SUFFIX = [*CONDITION_COLUMNS, *DERIVED_COLUMNS, *TWO_PHASE_AGREEMENT_COLUMNS]
 
 
+def scan_seed_columns(columns):
+    """The paired fitted columns have one seed apiece, in their original order."""
+    names = set(columns)
+    return [f'start.{name}' for name in columns if f'{name}.uncertainty' in names]
+
+
+def assert_two_phase_condition_suffix(header):
+    """Check the ordered two-phase metadata and seed suffix."""
+    first = header.index(CONDITION_COLUMNS[0])
+    assert header[first:] == [*TWO_PHASE_SUFFIX, *scan_seed_columns(header[:first])], (
+        'Conditions, fractions and agreement factors precede the linked parameter seeds'
+    )
+
+
 def current_cosio_header(names):
     """Spell the four archived D20 instrument pairs without changing their order."""
     legacy = 'd20.peak.'
@@ -56,11 +70,12 @@ def legacy_scan(project):
         reader = csv.DictReader(stream)
         header, rows = reader.fieldnames, list(reader)
     condition_at = header.index(CONDITION_COLUMNS[0])
-    assert header[condition_at:] in (
-        [*CONDITION_COLUMNS, *COSIO_AGREEMENT_COLUMNS],
-        TWO_PHASE_SUFFIX,
-    ), 'Legacy migration starts from ordered conditions, derived values and agreement factors'
     old_header = header[:condition_at]
+    seeds = scan_seed_columns(old_header)
+    assert header[condition_at:] in (
+        [*CONDITION_COLUMNS, *COSIO_AGREEMENT_COLUMNS, *seeds],
+        [*TWO_PHASE_SUFFIX, *seeds],
+    ), 'Legacy migration starts from ordered conditions, fractions, factors and seeds'
     with path.open('w', newline='') as stream:
         writer = csv.DictWriter(stream, fieldnames=old_header, extrasaction='ignore')
         writer.writeheader()
@@ -127,8 +142,9 @@ def assert_migrated_prefix(
         assert retained == historical, 'A reader-only resume retains every original row'
         assert path.read_bytes() == original_bytes, 'A reader-only resume retains every byte'
         return
-    assert header == [*original_header, *CONDITION_COLUMNS, *COSIO_AGREEMENT_COLUMNS], (
-        'The migrated Co2SiO4 scan keeps its historical columns before conditions and factors'
+    seeds = scan_seed_columns(original_header)
+    assert header == [*original_header, *CONDITION_COLUMNS, *COSIO_AGREEMENT_COLUMNS, *seeds], (
+        'The migrated Co2SiO4 scan keeps historical columns before conditions, factors and seeds'
     )
     assert len(retained) >= len(historical), 'Continue retains every historical result row'
     for actual, original in zip(retained[: len(historical)], historical, strict=True):

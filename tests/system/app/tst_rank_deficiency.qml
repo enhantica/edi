@@ -1,0 +1,589 @@
+import QtQuick
+import QtQuick.Controls
+import QtTest
+import edi.app
+import EdiAcceptance 1.0
+import ReportAcceptance 1.0
+import "../../unit/app/UiInteraction.js" as Ui
+
+Item {
+    id: surface
+    width: 900
+    height: 550
+    Component { id: parameters; ParametersGroup { width: 900; tableViewportHeight: 450 } }
+
+    Component { id: momentPanel; AtomSiteMomentGroup { width: 900 } }
+
+    TestCase {
+        id: test
+        name: "RankDeficiency"
+        when: windowShown
+
+        function cleanupTestCase() {
+            Session.closeProject();
+            Probe.releaseScratchProjects();
+        }
+        function displayTable(category, name, label) {
+            const group = createTemporaryObject(parameters, surface, {project: Session.project});
+            verify(group !== null && waitForPolish(group), "The production Analysis table lays out");
+            const table = Ui.find(group, "parameters.list", true);
+            verify(table !== null, "The production parameters view is available");
+            table.sourceModel.categoryFilter = category;
+            table.sourceModel.variability = ParameterFilterModel.All;
+            for (let reason = 1; reason <= 4; ++reason)
+                table.sourceModel.setShownGroup(reason, true);
+            return () => {
+                const index = Probe.rows(table.sourceModel).findIndex(row =>
+                    row.name === name && (label === undefined || row.rowLabel === label));
+                verify(index >= 0, "The authored free field is present in Analysis");
+                table.positionViewAtIndex(index, ListView.Contain);
+                tryVerify(() => table.itemAtIndex(index) !== null, 1000,
+                          "The actual row is instantiated");
+                const error = Ui.find(table.itemAtIndex(index), "parameters.su." + index, true);
+                verify(error !== null, "Analysis exposes the field's uncertainty cell");
+                return error;
+            };
+        }
+
+        function openDisplayWitness(folder) {
+            verify(Session.openProject(Probe.referenceUrl(folder)),
+                   "The independent display witness opens");
+            tryVerify(() => !Session.project.calculating && Probe.datasetReady(Session.project),
+                      5000, "The measured pattern is ready for its real fit");
+        }
+
+        function fitDisplayWitness() {
+            Preferences.engineThreads = 1;
+            const fit = Session.project.fit;
+            tryVerify(() => fit.available, 5000,
+                      "The application admits the measured analytic witness");
+            const run = signalSpy.createObject(surface, {target: fit, signalName: "runningChanged"});
+            verify(run !== null && run.valid, "The fit exposes the new run's state changes");
+            fit.start();
+            tryVerify(() => run.count >= 2 && !fit.running && fit.outcome !== "",
+                      10000, "The new fit runs and publishes its terminal result");
+            compare(fit.outcome, "success", "The display uses a successful fit");
+            run.destroy();
+        }
+
+        function test_fitted_uncertainty_summary() {
+            openDisplayWitness("display-project");
+            const error = displayTable("background", "coef");
+            verify(error().text.toLowerCase() !== "undetermined",
+                   "A free unfitted coefficient has no uncertainty warning");
+            fitDisplayWitness();
+            const row = Probe.rows(Session.project.fit.results).find(item =>
+                item.metric.toLowerCase() === "undetermined");
+            verify(row !== undefined && /coef/i.test(row.value),
+                   "The fit summary names the constant coefficient with fitted zero s.u.");
+            compare(error().text.toLowerCase(), "undetermined",
+                    "The Analysis uncertainty cell agrees with the fit summary");
+        }
+
+        function test_fitted_uncertainty_width() {
+            openDisplayWitness("display-project");
+            const error = displayTable("background", "coef");
+            const before = error().width;
+            fitDisplayWitness();
+            verify(Session.project.fit.anyUndefinedSu,
+                   "A fitted zero s.u. enables the Analysis warning width");
+            tryVerify(() => error().width > before, 1000,
+                      "The actual uncertainty column widens for its fitted warning");
+            compare(error().text.toLowerCase(), "undetermined",
+                    "The widened cell shows the fitted uncertainty warning");
+        }
+
+        function checkMomentTooltip() {
+            const error = displayTable("atom_site_moment", "crystalaxis_x");
+            const group = createTemporaryObject(momentPanel, surface,
+                {structure: Session.project.currentStructure, options: Session.project.structureViewOptions});
+            verify(group !== null && waitForPolish(group), "The fitted moments table lays out");
+            const modulus = findChild(group, "atomSiteMoment.modulus.0");
+            verify(modulus !== null, "The oblique fitted moment has a rendered modulus tooltip");
+            verify(modulus.ToolTip.text.toLowerCase().includes("undetermined"),
+                   "The propagated modulus tooltip names the undetermined fitted uncertainty");
+            compare(error().text.toLowerCase(), "undetermined",
+                    "Analysis and the moment tooltip agree on the fitted moment uncertainty");
+        }
+
+        function test_fitted_uncertainty_moment() {
+            openDisplayWitness("moment");
+            fitDisplayWitness();
+            checkMomentTooltip();
+        }
+
+        function test_zero_scan_moment() {
+            openDisplayWitness("scan-moment-zero");
+            checkMomentTooltip();
+        }
+
+        function test_fitted_uncertainty_reopened_moment() {
+            openDisplayWitness("saved");
+            checkMomentTooltip();
+        }
+
+        function rankAdvice(text) {
+            return /cannot determine|do not determine|cannot separate|told apart|rank deficien|fix it|fix one|constrain it/i.test(text);
+        }
+
+        function test_exact_fit_without_summary_advice() {
+            openDisplayWitness("display-project");
+            const error = displayTable("background", "coef");
+            fitDisplayWitness();
+            compare(error().text.toLowerCase(), "undetermined",
+                    "The fitted exact-zero coefficient still has an undetermined s.u.");
+            const rows = Probe.rows(Session.project.fit.results);
+            verify(rows.some(row => /iterations/i.test(row.metric)),
+                   "The actual fit summary contains the completed fit metrics");
+            const text = rows.map(row => row.metric + " " + row.value).join("\n");
+            verify(!rankAdvice(text), "A full-rank fit gives no rank or fixing advice: " + text);
+        }
+
+        function test_exact_fit_without_tooltip_advice() {
+            openDisplayWitness("display-project");
+            const error = displayTable("background", "coef");
+            fitDisplayWitness();
+            compare(error().text.toLowerCase(), "undetermined",
+                    "The fitted exact-zero coefficient still has an undetermined s.u.");
+            const cell = error();
+            verify(!rankAdvice(cell.ToolTip.text),
+                   "The actual uncertainty tooltip gives no rank or fixing advice: " + cell.ToolTip.text);
+        }
+
+        function checkPartialMoment() {
+            const group = createTemporaryObject(momentPanel, surface,
+                {structure: Session.project.currentStructure, options: Session.project.structureViewOptions});
+            verify(group !== null && waitForPolish(group), "The fitted moment panel lays out");
+            const selector = findChild(group, "atomSiteMoments.form");
+            verify(selector !== null, "The production moment form selector is present");
+            const errors = [];
+            function check(label, actual, target, tolerance) {
+                if (!actual || Math.abs(actual - target) > tolerance)
+                    errors.push(label + " got " + actual + ", expected " + target);
+            }
+            function parse(cell) {
+                if (!cell) return null;
+                const m = cell.ToolTip.text.match(/s\.u\.\s*([0-9]+(?:\.[0-9]+)?)/i);
+                return m ? Number(m[1]) : null;
+            }
+            const norm = Math.hypot(3 * .2, 4 * .3) / 5;
+            const polar = Math.hypot(4 * .2, 3 * .3) / 25 * 180 / Math.PI;
+            const checks = [
+                [["atomSiteMoment.modulus.0", norm, .011]],
+                [["atomSiteMoment.form.1.0", .2, .011], ["atomSiteMoment.form.2.0", .3, .011],
+                 ["atomSiteMoment.formModulus.0", norm, .011]],
+                [["atomSiteMoment.form.0.0", norm, .011], ["atomSiteMoment.form.1.0", polar, .12]]
+            ];
+            for (let index = 0; index < checks.length; ++index) {
+                if (selector.currentIndex !== index)
+                    selector.activated(index);
+                tryCompare(selector, "currentIndex", index, 1000, "The actual moment form changes");
+                verify(waitForPolish(group), "The selected moment form is laid out");
+                for (const [id, value, tolerance] of checks[index])
+                    check(selector.currentText + " " + id, parse(findChild(group, id)), value, tolerance);
+                if (index === 0) {
+                    for (const [id, expected] of [["my", .2], ["mz", .3]]) {
+                        const cell = findChild(group, "atomSiteMoment." + id + ".0");
+                        verify(cell && cell.item, "The crystal-axis parameter remains available");
+                        const shown = String(cell.parameter.error).replace(/\s/g, "");
+                        check(id + " s.u. text", shown ? Number(shown) : null, expected, .00001);
+                    }
+                }
+            }
+            compare(errors.length, 0,
+                    "Independent output uncertainties match the propagated values: " + errors.join("; "));
+        }
+
+        function test_partial_moment_live() {
+            openDisplayWitness("moment");
+            fitDisplayWitness();
+            checkMomentTooltip();
+            Session.closeProject();
+            openDisplayWitness("partial-fit");
+            checkPartialMoment();
+        }
+
+        function test_partial_moment_reopened() {
+            openDisplayWitness("partial-fit");
+            Session.closeProject();
+            openDisplayWitness("partial-fit");
+            checkPartialMoment();
+        }
+
+        function selectedParameter(block, uid) {
+            return Probe.rows(Session.project.parameters).map(row => row.parameter).find(parameter =>
+                parameter.blockName === block && parameter.uid === uid);
+        }
+
+        function test_point_projection_fixed() {
+            openDisplayWitness("fixed");
+            tryCompare(Session.project, "currentDatasetIndex", 1, 1500,
+                       "The app shows the declared second fitted point");
+            const parameter = selectedParameter("structure", "cell.length_b");
+            verify(parameter !== undefined, "The selected point exposes the fixed cell length");
+            compare(parameter.value, 6, "The app reads the selected point's recorded fixed length");
+            verify(!parameter.hasUncertainty,
+                   "The app clears the template's prior uncertainty for the selected fixed input");
+        }
+
+        function test_point_projection_two_banks() {
+            openDisplayWitness("two-banks");
+            tryCompare(Session.project, "currentDatasetIndex", 0, 1500,
+                       "The app shows the earlier measured multi-bank point");
+            const parameters = Probe.rows(Session.project.parameters).map(row => row.parameter);
+            const first = parameters.filter(p => p.blockName === "experiment" && p.uid === "background.coef");
+            const second = parameters.filter(p => p.blockName === "other" && p.uid === "background.coef");
+            compare(first.length, 2, "The selected first bank exposes both coefficients");
+            compare(second.length, 2, "The selected second bank exposes both coefficients");
+            verify(first.every(p => p.suUndefined),
+                   "Only the first bank has the selected point's dropped-direction uncertainties");
+            verify(Math.abs(first[0].value + first[1].value - 7) < 0.0002,
+                   "The app shows the identifiable coefficient sum for the measured first bank");
+            verify(second.every(p => p.hasUncertainty && p.uncertainty > 0),
+                   "The independent second bank retains its finite fitted uncertainties");
+        }
+
+        function checkPointStart(folder, index, block, value, hasSeed) {
+            openDisplayWitness(folder);
+            tryCompare(Session.project, "currentDatasetIndex", index, 1500,
+                       "Analysis shows the same saved point as the report");
+            const parameter = selectedParameter(block, "background.coef");
+            verify(parameter !== undefined, "Analysis exposes the first coefficient in this bank");
+            compare(parameter.value, value, "The selected point retains its fitted coefficient");
+            if (hasSeed) {
+                compare(Number(parameter.startText.replace(/\s/g, "")), value,
+                        "Analysis reads the matching bank's analytic background seed");
+            } else {
+                compare(parameter.startText, "", "The resumed point has no known start in Analysis");
+            }
+            compare(parameter.changeText, "", "Analysis leaves change blank for this coefficient");
+        }
+
+        function test_point_start_prior() {
+            checkPointStart("start-prior", 1, "experiment", 6, true);
+        }
+
+        function test_point_start_bank() {
+            checkPointStart("start-bank", 1, "other", 7, true);
+        }
+
+        function test_point_start_resume() {
+            checkPointStart("start-resume", 0, "experiment", 5);
+        }
+
+        function parallelStarts(stage, banks) {
+            const folder = "parallel-" + stage + "-" + banks;
+            const index = stage === "first" ? 1 : 3;
+            openDisplayWitness(folder);
+            tryCompare(Session.project, "currentDatasetIndex", index, 2500,
+                       "Analysis opens the same parallel scan point as the fitted report");
+            if (stage === "refit") {
+                const edited = selectedParameter("other", "background.coef");
+                verify(edited !== undefined, "The refit has a free coefficient in the second bank");
+                edited.value = 25;
+                tryCompare(edited, "value", 25, 3000, "Analysis has an explicit new seed before refit");
+            }
+            if (stage === "refit" || stage === "own") {
+                fitDisplayWitness();
+                tryCompare(Session.project, "currentDatasetIndex", index, 2500,
+                           "The refit publishes the same final point");
+                tryVerify(() => !Session.project.calculating && Probe.datasetReady(Session.project),
+                          5000, "The refitted values are available in Analysis");
+            }
+            const blocks = stage === "refit" ? ["other"]
+                         : (banks === "linked" ? ["experiment", "other"] : ["experiment"]);
+            const rows = {};
+            for (const block of blocks) {
+                const parameter = selectedParameter(block, "background.coef");
+                verify(parameter !== undefined, "The coefficient is present in the selected bank");
+                rows[block] = {value: parameter.value, start: parameter.startText,
+                               change: parameter.changeText, direction: parameter.changeDirection};
+            }
+            verify(SettingsProof.write(Probe.referenceUrl(folder), "shown-starts.json", JSON.stringify(rows)),
+                   "The actual Analysis cells are captured for comparison with the report");
+        }
+
+        function test_parallel_start_first_single() { parallelStarts("first", "single"); }
+        function test_parallel_start_first_linked() { parallelStarts("first", "linked"); }
+        function test_parallel_start_later_single() { parallelStarts("later", "single"); }
+        function test_parallel_start_later_linked() { parallelStarts("later", "linked"); }
+        function test_parallel_start_own_linked() { parallelStarts("own", "linked"); }
+        function test_parallel_start_refit_linked() { parallelStarts("refit", "linked"); }
+
+        function endpoint(label) {
+            return Probe.rows(Session.project.parameters).find(row =>
+                row.blockName === "bank" && row.category === "background"
+                && row.rowLabel === label && row.name === "intensity").parameter;
+        }
+
+        function checkEndpointMarks() {
+            const held = endpoint("pA");
+            const fitted = endpoint("pB");
+            verify(held.free, "The held endpoint has been released for the next fit");
+            compare(held.value, 7, "Analysis retains the authored held value");
+            compare(fitted.value, 4, "Analysis retains the independently observed fitted endpoint");
+            const fittedError = displayTable("background", "intensity", "pB");
+            compare(fittedError().text.toLowerCase(), "undetermined",
+                    "The genuine zero-s.u. fit keeps its mark in the Analysis row");
+            verify(fitted.suUndefined, "The fitted item carries the zero-s.u. warning");
+            const heldError = displayTable("background", "intensity", "pA");
+            verify(!held.suUndefined, "The released item did not participate in this fit");
+            verify(heldError().text.toLowerCase() !== "undetermined",
+                   "The Analysis row leaves the Undo-only value unmarked");
+        }
+
+        function test_held_endpoint_live() {
+            openDisplayWitness("held-endpoint");
+            const held = endpoint("pA");
+            held.free = false;
+            verify(!held.free && held.hasUncertainty,
+                   "The authored coefficient is fixed with an earlier uncertainty");
+            fitDisplayWitness();
+            endpoint("pA").free = true;
+            checkEndpointMarks();
+        }
+
+        function test_held_endpoint_reopened() {
+            openDisplayWitness("saved-endpoint");
+            checkEndpointMarks();
+        }
+
+        function test_held_endpoint_scan() {
+            openDisplayWitness("saved-endpoint");
+            tryCompare(Session.project, "currentDatasetIndex", 0, 1500,
+                       "The reopened scan shows its actual saved point");
+            checkEndpointMarks();
+        }
+
+        function test_zero_scan_result() {
+            openDisplayWitness("unfitted");
+            let coefficient = selectedParameter("experiment", "background.coef");
+            verify(coefficient.free, "The unfitted control is a free coefficient");
+            verify(!coefficient.suUndefined, "A free unfitted coefficient has no uncertainty warning");
+            Session.closeProject();
+
+            openDisplayWitness("scan-zero");
+            const error = displayTable("background", "coef");
+            coefficient = selectedParameter("experiment", "background.coef");
+            const zero = [coefficient.startText, error().text.toLowerCase(), coefficient.changeText];
+            verify(!rankAdvice(error().ToolTip.text), "The exact full-rank fit gives no rank advice");
+            coefficient.value = 7;
+            tryCompare(coefficient, "value", 7, 3000, "Analysis shows the pending edit");
+            verify(!coefficient.suUndefined, "A pending edit has no fitted uncertainty");
+            verify(SettingsProof.write(Probe.referenceUrl("scan-zero"), "shown-zero.json", JSON.stringify(zero)),
+                   "Analysis captures the fitted zero s.u. alongside Start and Change");
+        }
+
+        function test_refused_linked_analysis() {
+            for (const kind of ["template", "refused"]) {
+                openDisplayWitness(kind);
+                tryCompare(Session.project, "currentDatasetIndex", 1, 2000,
+                           "Analysis selects the same measured point in the two projects");
+                if (kind === "refused") {
+                    tryVerify(() => Session.project.fit.scanFailed === 1,
+                              3000, "The readable refused attempt still contributes to Failed");
+                }
+                for (const bank of ["experiment", "other"]) {
+                    const coefficient = selectedParameter(bank, "background.coef");
+                    verify(coefficient !== undefined, "Each bank exposes its template coefficient");
+                    compare(coefficient.value, 4, "A refusal never projects a stale fitted bank value");
+                    compare(coefficient.startText, "", "The refused point has no fitted Start");
+                    compare(coefficient.changeText, "", "The refused point has no fitted Change");
+                    verify(!coefficient.suUndefined && !rankAdvice(coefficient.suReason),
+                           "A refusal has no fitted uncertainty or rank advice");
+                }
+                const patterns = Session.project.patternExport;
+                const written = signalSpy.createObject(surface, {target: patterns, signalName: "saved"});
+                verify(written !== null && written.valid, "The shown pattern save can be observed");
+                patterns.saveShown(Probe.referenceUrl(kind + ".csv"));
+                tryCompare(written, "count", 1, 3000, "The selected pattern is saved");
+                written.destroy();
+                Session.closeProject();
+            }
+        }
+
+        function continueLegacyScan(banks) {
+            openDisplayWitness("continue-" + banks);
+            const fit = Session.project.fit;
+            tryCompare(fit, "scanFitted", 1, 2500, "Continue opens a scan with one retained fit");
+            compare(fit.scanTotal, 8, "The retained fit has seven files still to run");
+            const unreadable = signalSpy.createObject(surface, {target: fit, signalName: "resultsUnreadable"});
+            const run = signalSpy.createObject(surface, {target: fit, signalName: "runningChanged"});
+            verify(unreadable.valid && run.valid, "The live fit exposes refusals and running state");
+            let acceptedLive = false;
+            const onFitted = () => { if (fit.running && fit.scanFitted > 1) acceptedLive = true; };
+            fit.scanFittedChanged.connect(onFitted);
+            Preferences.engineThreads = 1;
+            verify(fit.available, "Continue is ready with the partial result loaded");
+            fit.start();
+            tryVerify(() => run.count >= 2 && !fit.running, 20000, "Continue runs and settles");
+            compare(unreadable.count, 0, "The running index accepts the first row with added seed columns");
+            compare(fit.outcome, "success", "Continue completes without stopping the worker");
+            compare(fit.scanFitted, 8, "The app adopts all newly written rows");
+            verify(acceptedLive, "Rows are adopted while the worker is still running");
+            fit.scanFittedChanged.disconnect(onFitted);
+            unreadable.destroy();
+            run.destroy();
+        }
+
+        function test_continue_legacy_single() { continueLegacyScan("single"); }
+        function test_continue_legacy_linked() { continueLegacyScan("linked"); }
+
+        function scanCoefficientCells() {
+            const slots = [
+                ["phase", "cell.length_a", "shared"],
+                ["zeta", "linked_structure.scale", "bank"],
+                ["alpha", "linked_structure.scale", "seedless"],
+            ];
+            const cells = {};
+            for (const [block, uid, key] of slots) {
+                const parameter = selectedParameter(block, uid);
+                verify(parameter !== undefined, "Each selected structure or bank slot is present: " + block);
+                cells[key] = {value: parameter.value, start: parameter.startText,
+                              change: parameter.changeText, free: parameter.free,
+                              undefinedSu: parameter.suUndefined,
+                              advice: rankAdvice(parameter.suReason)};
+            }
+            return cells;
+        }
+
+        function test_reset_and_scan_edit_history() {
+            openDisplayWitness("undo-scan");
+            const project = Session.project;
+            const root = Probe.referenceUrl("undo-scan");
+            const files = ["analysis/results.csv", "analysis/results_experiments.csv"];
+            const saved = files.map(file => SettingsProof.text(root, file));
+            const index = project.currentDatasetIndex;
+            compare(index, 1, "The project shows the selected second point");
+            tryCompare(project.fit, "scanFitted", 2, 2500, "Both fitted points are available before Reset");
+            const before = scanCoefficientCells();
+
+            const otherCell = () => selectedParameter("phase", "cell.length_b");
+            verify(otherCell() !== undefined && !otherCell().free, "The other cell length starts fixed");
+            otherCell().free = true;
+            tryVerify(() => project.readyForEdit() && !project.calculating && otherCell()?.free && project.canUndo,
+                      5000, "Changing the other cell's Free flag creates an ordinary template edit");
+            project.undo();
+            tryVerify(() => project.readyForEdit() && !project.calculating && otherCell()?.free === false && project.canRedo,
+                      5000, "Undo takes back the Free flag change");
+            compare(project.currentDatasetIndex, index, "Undo keeps the selected point");
+            const undone = scanCoefficientCells();
+            compare(undone, before, "Undo rebuilds the selected point's fitted cells and Start");
+            project.redo();
+            tryVerify(() => project.readyForEdit() && !project.calculating && otherCell()?.free && project.canUndo,
+                      5000, "Redo reapplies the Free flag change");
+            compare(project.currentDatasetIndex, index, "Redo keeps the selected point");
+            const redone = scanCoefficientCells();
+            compare(redone, before, "Redo rebuilds the selected point's fitted cells and Start");
+            compare(project.fit.scanFitted, 2, "Ordinary Undo and Redo keep both fitted points");
+            compare(files.map(file => SettingsProof.text(root, file)), saved,
+                    "Ordinary Undo and Redo leave both saved result files byte-for-byte unchanged");
+
+            const question = signalSpy.createObject(surface, {target: project, signalName: "oneWayAsked"});
+            verify(question !== null && question.valid, "The Reset confirmation can be observed");
+            project.fit.reset();
+            tryCompare(question, "count", 1, 2000, "Reset asks before removing the scan results");
+            project.answerOneWay(question.signalArguments[0][0], true);
+            question.destroy();
+            tryCompare(project.fit, "scanFitted", 0, 5000, "Reset clears the fitted scan");
+            tryVerify(() => project.readyForEdit() && !project.calculating && Probe.datasetReady(project),
+                      5000, "Reset settles on the selected template");
+            compare(project.currentDatasetIndex, index, "Reset preserves the selected point");
+            const reset = scanCoefficientCells();
+            verify(otherCell()?.free && project.canUndo, "Reset retains the older Free flag edit");
+            project.undo();
+            tryVerify(() => project.readyForEdit() && !project.calculating && otherCell()?.free === false && project.canRedo,
+                      5000, "The next Undo takes back the Free flag and settles");
+            compare(project.currentDatasetIndex, index, "Undo keeps the selected point after Reset");
+            compare(project.fit.scanFitted, 0, "Undo leaves the scan results cleared");
+            verify(!project.canUndo, "The remaining history has no step for Reset");
+            const afterResetUndo = scanCoefficientCells();
+            compare(afterResetUndo, reset, "Undo leaves the selected point on the cleared template");
+            verify(SettingsProof.write(root, "undo-cells.json",
+                                       JSON.stringify({before, undone, redone, reset, afterResetUndo})),
+                   "Capture Analysis cells around ordinary Undo and Redo and around Reset");
+        }
+
+        function test_prepared_width_seed() {
+            openDisplayWitness("prepared-width");
+            const project = Session.project;
+            tryCompare(project, "currentDatasetIndex", 1, 2000, "Select the second fitted point");
+            const width = project.currentExperiment.peak.parameterNamed("broad_gauss_w");
+            verify(width !== undefined && width.free, "The first bank has a free Gaussian width");
+            width.value = 0;
+            tryCompare(width, "value", 0, 3000, "The edited point enters a zero width before refit");
+            fitDisplayWitness();
+            tryVerify(() => !project.calculating && Probe.datasetReady(project),
+                      5000, "The prepared width's fit is ready to display");
+            compare(project.currentDatasetIndex, 1, "The refit returns to the edited terminal point");
+            const fitted = project.currentExperiment.peak.parameterNamed("broad_gauss_w");
+            verify(SettingsProof.write(Probe.referenceUrl("prepared-width"), "width-cells.json",
+                                       JSON.stringify({value: fitted.value, start: fitted.startText,
+                                                       change: fitted.changeText})),
+                   "Capture the active bank's admitted start and displayed change");
+        }
+
+        function test_export_saved_fit() {
+            openDisplayWitness("export");
+            tryCompare(Session.project, "currentDatasetIndex", 1, 1500,
+                       "The project opens on the second fitted dataset");
+            const coefficient = selectedParameter("experiment", "background.coef");
+            verify(coefficient !== undefined, "The selected dataset exposes its background");
+            compare(coefficient.value, 6, "The initial Analysis value is the saved fit");
+            coefficient.value = 25;
+            tryCompare(coefficient, "value", 25, 3000, "The unfitted value is visible in Analysis");
+
+            const patterns = Session.project.patternExport;
+            const written = signalSpy.createObject(surface, {target: patterns, signalName: "saved"});
+            verify(written !== null && written.valid, "The bulk export completion signal is available");
+            patterns.saveAll(Probe.referenceUrl("all-patterns"));
+            tryCompare(written, "count", 1, 10000, "All datasets finish exporting after the edit");
+            written.destroy();
+            const report = Session.project.report;
+            report.writesHtml = true;
+            report.writesPdf = false;
+            report.writesCif = false;
+            report.embedLibraries = false;
+            const saved = signalSpy.createObject(surface, {target: report, signalName: "saved"});
+            report.prepareSave();
+            report.saveReport("sans-serif");
+            tryCompare(saved, "count", 1, 10000, "The real HTML report saves after the edit");
+            saved.destroy();
+        }
+
+        function test_parameter_table_names_undetermined_uncertainties() {
+            const path = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/rank_deficiency/near"));
+            verify(Session.openProject(path), "The analytic near-degenerate model opens");
+            tryVerify(() => !Session.project.calculating && Probe.datasetReady(Session.project),
+                      20000, "The initial pattern is ready before fitting");
+            const group = parameters.createObject(surface, {project: Session.project});
+            verify(group !== null && waitForPolish(group),
+                   "The visible Analysis parameter group finishes layout");
+            fitDisplayWitness();
+            const table = Ui.find(group, "parameters.list", true);
+            verify(table !== null, "The real Analysis parameter table is present");
+            table.sourceModel.categoryFilter = "background";
+            table.sourceModel.variability = ParameterFilterModel.All;
+            for (let reason = 1; reason <= 4; ++reason)
+                table.sourceModel.setShownGroup(reason, true);
+            const rows = Probe.rows(table.sourceModel);
+            compare(rows.filter(row => row.name === "coef").length, 2,
+                    "The analytic model has exactly two coefficient rows");
+            const indices = ["1", "2"].map(label => rows.findIndex(
+                row => String(row.rowLabel) === label && row.name === "coef"));
+            verify(indices.every(index => index >= 0),
+                   "The table exposes both independently named coefficient rows");
+            for (const index of indices) {
+                table.positionViewAtIndex(index, ListView.Contain);
+                tryVerify(() => table.itemAtIndex(index) !== null, 1000,
+                          "The fitted coefficient row is instantiated");
+                const error = Ui.find(table.itemAtIndex(index), "parameters.su." + index, true);
+                verify(error !== null, "The real table row exposes its standard uncertainty");
+                compare(error.text.toLowerCase(), "undetermined",
+                        "The app names the undetermined uncertainty instead of a finite error");
+            }
+        }
+    }
+
+    Component { id: signalSpy; SignalSpy {} }
+}

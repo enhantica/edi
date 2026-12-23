@@ -85,10 +85,33 @@ std::string format_change(double current, double previous);
 // tables draw it as an icon.
 std::string change_percent(double current, double previous);
 
-// The s.u. cell of a parameter whose s.u. the fit could not compute, and the note that explains it.
-inline constexpr std::string_view kUndefinedSu = "undefined";
-inline constexpr std::string_view kUndefinedSuNote =
-    "the data do not determine it at the fitted value, so its standard uncertainty cannot be computed";
+// The s.u. cell of a parameter whose s.u. the fit could not give, and the note that explains it. A zero or missing
+// s.u. counts as undetermined (owner record 2026-12-20 19:30), so the note names no cause: a full-rank exact fit leaves
+// a zero s.u. too.
+inline constexpr std::string_view kUndefinedSu = "undetermined";
+inline constexpr std::string_view kUndefinedSuNote = "the fit gave it no usable standard uncertainty (none, or zero)";
+// The advice added when the fit's rank shows why (su_rank_undetermined).
+inline constexpr std::string_view kRankSuNote =
+    "where the fit's rank names it, the data cannot tell it apart from another parameter: fix it, or constrain it to "
+    "the other, and fit again";
+// Whether the fit's rank says why the s.u. is undetermined: it named the parameter among `undetermined`, or the s.u. is
+// NaN, as a dropped direction leaves it. Only then do the surfaces say the data cannot tell it apart and advise fixing
+// it.
+bool su_rank_undetermined(std::optional<double> su, std::string_view name, const std::vector<std::string>& undetermined);
+bool su_rank_undetermined(const Parameter& parameter, std::string_view name, const std::vector<std::string>& undetermined);
+// The same for a model parameter of a project whose fit record is `record`: in a scan dataset's view, by the names that
+// hold for it (`shown_undefined_su_names`).
+bool su_rank_undetermined_in(const FitResultRecord& record, const Parameter& parameter, std::string_view name);
+// Whether a parameter's s.u. reads undetermined: the fit named it among `undetermined` (by the name the caller holds it
+// by), its s.u. is NaN, or it was fitted and its s.u. is zero or missing. `fitted` tells a fitted parameter from a free
+// one no fit has reached yet, whose zero or missing s.u. means nothing. Every surface that shows an s.u. asks this.
+bool su_undetermined(std::optional<double> su, std::string_view name, const std::vector<std::string>& undetermined,
+                     bool fitted);
+// The same for a model parameter of a project whose fit record is `record`: it is free, and the last fit
+// refined it (Parameter::fitted, which a save keeps and an undo clears; its start does not say so, as a held parameter
+// keeps one for undo) or the shown scan dataset's stored fit gave it (`shown_fitted_names`); the record's names are
+// read as in su_rank_undetermined_in.
+bool su_undetermined(const Parameter& parameter, std::string_view name, const FitResultRecord& record);
 
 // The app's and the report's choice between a number's two forms: `mantissa` times ten to `power` in plain decimals,
 // unless "×10ⁿ" is strictly shorter as shown, each superscript counting one ("4680", "10000", "0.00056", but

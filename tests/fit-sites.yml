@@ -3,6 +3,54 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/system/py/test_rank_result_identity.py
+    generated_projects: rank_deficiency/selected_points.py
+    why: A two-point polynomial fit isolates an earlier near-null direction from a determined terminal point.
+    assertion_feed: The closed-form column identities and terminal covariance are independent of the fit.
+  - file: tests/system/py/test_rank_selected_report.py
+    generated_projects: rank_deficiency/selected_points.py
+    why: A fixed cell input and a two-bank fit check the projections of saved point rows.
+    assertion_feed: Independently authored fixed values and analytic polynomial column dependence.
+  - file: tests/system/py/test_rank_fit_legend.py
+    generated_projects: rank_deficiency/lifecycles.py
+    why: A one-column zero-residual fit distinguishes unavailable uncertainty from rank loss.
+    assertion_feed: The exact measured constant determines the free coefficient with zero residual variance.
+  - file: tests/system/app/test_rank_selected_report_app.py
+    generated_projects: rank_deficiency/selected_points.py
+    why: The production app opens authored and fitted scan-point projections.
+    assertion_feed: The fixed input and deficient bank follow the independently specified point rows.
+  - file: tests/system/py/test_rank_catalogue_regression.py
+    generated_projects: rank_deficiency/catalogue.py
+    why: Every determined example is rerun from its complete pre-change input tree.
+    assertion_feed: The committed pre-change SDK values and uncertainties are labelled regression pins.
+  - file: tests/system/slow/rank_catalogue_regression.py
+    generated_projects: rank_deficiency/catalogue.py
+    why: The long fits use the complete pre-change input trees in the slow scientific cadence.
+    assertion_feed: The same committed pre-change SDK values and uncertainties serve as regression pins.
+  - file: tests/system/py/test_rank_report_detail_cells.py
+    generated_projects: rank_deficiency/detail_projects.py
+    why: A fixed zero phase scale or zero occupancy isolates every report field's absent derivative.
+    assertion_feed: No phase contribution implies the profile and structure sensitivity vanishes identically.
+  - file: tests/system/app/test_rank_deficiency_display.py
+    generated_projects: rank_deficiency/lifecycles.py
+    why: A real fit and save prepare a small magnetic project for the production Qt reopen.
+    assertion_feed: Zero phase scale makes the oblique moment's free component invisible to the data.
+  - file: tests/system/py/test_rank_uncertainty_lifecycle.py
+    generated_projects: rank_deficiency/lifecycles.py
+    why: The analytic rank and uncertainty lifecycle needs controlled observations across real fit paths.
+    assertion_feed: Identical linear columns, an exactly fitted constant, and the closed-form constant covariance.
+  - file: tests/system/py/test_rank_deficiency_result.py
+    generated_projects: rank_deficiency/project.py
+    why: A real fit provides the published CIF. The Python result assertions share each fit on the controlled null space.
+    assertion_feed: Analytic null vector (1,-1) and a declared near-singular linear design.
+  - file: tests/integration/py/test_parameter_table_notation.py
+    generated_projects: rank_deficiency/fit_participation.py
+    why: Real fits supply both the fitted zero s.u. and the fixed endpoint's Undo-only start.
+    assertion_feed: The constant tails of the authored line segment isolate their corresponding endpoints.
+  - file: tests/integration/py/test_rank_deficiency.py
+    generated_projects: rank_deficiency/project.py
+    assertion_feed: Analytic null vector (1,-1), a declared near-singular linear design, and closed-form full-rank covariance.
+    why: Rank loss requires a synthetic linear model with controlled null space and independent observations.
   - file: tests/system/py/test_maud_joint_fit.py
     generated_projects: legacy_powder_projects/maud/joint_fit.py
     why: The two computed MAUD datasets contribute their source observation sets through normal fit dispatch after a native reopen.
