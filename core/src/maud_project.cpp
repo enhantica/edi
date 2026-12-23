@@ -539,6 +539,35 @@ void share_phase_scales(Project& project, const std::vector<Tracked>& tracked, c
     }
 }
 
+// `#ref<n>` names a value; `#equalTo c + r * #ref<n>` makes another follow it (MAUD Parameter).
+void read_ties(const Maud& maud, Project& project, const std::vector<Tracked>& tracked, Leaders& leaders,
+               std::vector<Follower>& followers) {
+    static const std::regex ref(R"(#ref(\d+))");
+    static const std::regex equal(R"(#equalTo\s+(?:([-+]?[0-9.]+(?:[eE][-+]?\d+)?)\s*([-+])\s*)?(?:([-+]?[0-9.]+(?:[eE][-+]?\d+)?)\s*\*\s*)?#ref(\d+)\s*(?:#|$))");
+    for (const auto& entry : tracked) {
+        const std::string note = maud.comment(*entry.item);
+        const std::string where = entry.structure + (entry.atom.empty() ? "" : "." + entry.atom) + "." + entry.field;
+        if (note.find("#equalTo") != std::string::npos) {
+            std::smatch match;
+            if (!std::regex_search(note, match, equal)) maud.file.fail("the relation '" + note + "' is not read; edi reads c + r * #ref", entry.item->line);
+            const auto term = [&](std::size_t group, double absent) {
+                if (!match[group].matched) return absent;
+                const auto value = parse_number(match[group].str(), Grammar::cif);
+                if (!value) maud.file.fail("the relation '" + note + "' holds '" + match[group].str() + "', not a number", entry.item->line);
+                return *value;
+            };
+            double ratio = term(3, 1.);
+            if (match[2].matched && match[2].str() == "-") ratio = -ratio;
+            followers.push_back({tracked_parameter(project, entry), match[4].str(), where, term(1, 0.), ratio, entry.item->line, &entry});
+        } else if (note.find("#boundEquation") != std::string::npos) {
+            maud.file.fail("the relation '" + note + "' is not read; edi reads c + r * #ref", entry.item->line);
+        } else if (std::smatch match; std::regex_search(note, match, ref)) {
+            // A phase scale is held once per data set; its first is the one the others follow.
+            leaders.emplace(match[1].str(), std::pair{tracked_parameter(project, entry), &entry});
+        }
+    }
+}
+
 Project convert(const std::string& path, const WarningSink& warn) {
     Source file(path);
     file.grammar = Grammar::cif;
@@ -638,33 +667,9 @@ Project convert(const std::string& path, const WarningSink& warn) {
     project.fitting_mode = project.experiments.size() == 1 ? "single" : "joint";
     share_delft_terms(maud, phases, project, groups);
 
-    // `#ref<n>` names a value; `#equalTo c + r * #ref<n>` makes another follow it (MAUD Parameter).
-    static const std::regex ref(R"(#ref(\d+))");
-    static const std::regex equal(R"(#equalTo\s+(?:([-+]?[0-9.]+(?:[eE][-+]?\d+)?)\s*([-+])\s*)?(?:([-+]?[0-9.]+(?:[eE][-+]?\d+)?)\s*\*\s*)?#ref(\d+)\s*(?:#|$))");
     Leaders leaders;
     std::vector<Follower> followers;
-    for (const auto& entry : tracked) {
-        const std::string note = maud.comment(*entry.item);
-        const std::string where = entry.structure + (entry.atom.empty() ? "" : "." + entry.atom) + "." + entry.field;
-        if (note.find("#equalTo") != std::string::npos) {
-            std::smatch match;
-            if (!std::regex_search(note, match, equal)) file.fail("the relation '" + note + "' is not read; edi reads c + r * #ref", entry.item->line);
-            const auto term = [&](std::size_t group, double absent) {
-                if (!match[group].matched) return absent;
-                const auto value = parse_number(match[group].str(), Grammar::cif);
-                if (!value) file.fail("the relation '" + note + "' holds '" + match[group].str() + "', not a number", entry.item->line);
-                return *value;
-            };
-            double ratio = term(3, 1.);
-            if (match[2].matched && match[2].str() == "-") ratio = -ratio;
-            followers.push_back({tracked_parameter(project, entry), match[4].str(), where, term(1, 0.), ratio, entry.item->line, &entry});
-        } else if (note.find("#boundEquation") != std::string::npos) {
-            file.fail("the relation '" + note + "' is not read; edi reads c + r * #ref", entry.item->line);
-        } else if (std::smatch match; std::regex_search(note, match, ref)) {
-            // A phase scale is held once per data set; its first is the one the others follow.
-            leaders.emplace(match[1].str(), std::pair{tracked_parameter(project, entry), &entry});
-        }
-    }
+    read_ties(maud, project, tracked, leaders, followers);
     std::map<std::string, detail::SharedShiftGroup> tied = tied_groups(maud, tracked, followers, leaders);
     share_phase_scales(project, tracked, followers, groups);
     for (auto& [reference, group] : tied) groups.push_back(std::move(group));
