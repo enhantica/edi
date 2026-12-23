@@ -17,9 +17,9 @@
 #include <optional>
 #include <stdexcept>
 
+#include "crysta/analysis.hpp"
 #include "crysta/project_output.hpp"
 #include "crysta/results_publication.hpp"
-#include "edi/ascii_text.hpp"
 #include "edi/hdf5_blocks.hpp"
 #include "edi/io.hpp"
 #include "edi/project_archive.hpp"
@@ -176,19 +176,6 @@ std::string reflections_csv(const Project& project, std::size_t index, const std
 
 // A dataset's name without its extension: the part after the last dot when it looks like one, a letter in it, so
 // `run_4.2` keeps its temperature.
-std::string without_extension(const std::string& name) {
-    const std::size_t dot = name.rfind('.');
-    if (dot == std::string::npos || dot == 0 || dot + 1 == name.size() || name.size() - dot > 9) return name;
-    bool letter = false;
-    for (const char c : name.substr(dot + 1)) {
-        const char lower = ascii_lower(c);
-        const bool alpha = lower >= 'a' && lower <= 'z';
-        if (!alpha && (c < '0' || c > '9')) return name;
-        letter = letter || alpha;
-    }
-    return letter ? name.substr(0, dot) : name;
-}
-
 std::string file_stem(const std::string& name) {
     std::string out;
     for (const char c : name) {
@@ -196,7 +183,7 @@ std::string file_stem(const std::string& name) {
         out += byte < 0x20 || byte == 0x7f || std::string_view("/\\:*?\"<>|").find(c) != std::string_view::npos ? '_' : c;
     }
     while (!out.empty() && (out.back() == '.' || out.back() == ' ')) out.pop_back();
-    // Room for the experiment, a suffix and the extension in the 255 bytes a name may take, cut between characters.
+    // Room for a suffix and the extension in the 255 bytes a name may take, cut between characters.
     if (out.size() > 200) {
         std::size_t end = 200;
         while (end > 0 && (static_cast<unsigned char>(out[end]) & 0xC0U) == 0x80U) --end;
@@ -207,13 +194,6 @@ std::string file_stem(const std::string& name) {
     if (!admitted_name(out + '_', false, NameRule::project))
         std::replace_if(out.begin(), out.end(), [](char c) { return static_cast<unsigned char>(c) >= 0x80U; }, '_');
     return out + '_';
-}
-
-std::vector<std::string> experiment_names(const Project& project, const ScanDatasets& listing) {
-    std::vector<std::string> names;
-    if (listing.joint())
-        for (const auto& experiment : project.experiments) names.push_back(experiment->name.value());
-    return names;
 }
 
 constexpr const char* kFitNotPhysical =
@@ -274,23 +254,11 @@ std::string shown_reflections_csv(const Project& project, std::size_t index, con
 
 std::string export_file_stem(const std::string& name) { return file_stem(name); }
 
-std::vector<std::vector<std::string>> pattern_file_names(const std::vector<std::string>& datasets,
-                                                         const std::vector<std::string>& experiments) {
-    std::vector<std::vector<std::string>> out;
-    out.reserve(datasets.size());
-    std::set<std::string> taken;
-    for (const std::string& dataset : datasets) {
-        const std::string base = without_extension(dataset);
-        std::vector<std::string>& names = out.emplace_back();
-        for (std::size_t e = 0; e < std::max<std::size_t>(experiments.size(), 1); ++e) {
-            const std::string stem = file_stem(experiments.size() > 1 ? base + "_" + experiments[e] : base);
-            std::string name = stem;
-            for (std::size_t copy = 2; !taken.insert(ascii_lower(name)).second; ++copy)
-                name = stem + "_" + std::to_string(copy);
-            names.push_back(name + ".csv");
-        }
-    }
-    return out;
+std::vector<std::string> dataset_pattern_names(const ScanDatasets& listing, std::size_t place) {
+    if (!listing.joint()) return {crysta::scan_pattern_file(listing.files.at(place))};
+    std::vector<std::string> names;
+    for (const std::string& file : listing.point_files.at(place)) names.push_back(crysta::scan_pattern_file(file));
+    return names;
 }
 
 PatternOutput estimate_scan_patterns(const Project& scan, std::size_t datasets) {
@@ -501,7 +469,6 @@ ScanPatterns::ScanPatterns(const Project& scan, ScanDatasets listing)
       index_(index_scan_results(scan_, listing_)) {
     if (!index_.error.empty()) throw std::invalid_argument(index_.error);
     if (listing_.joint()) rule_ = SeriesBankRule(scan_);
-    names_ = pattern_file_names(listing_.files, experiment_names(scan_, listing_));
 }
 
 bool ScanPatterns::fitted(std::size_t place) const {
@@ -552,8 +519,9 @@ std::vector<std::string> ScanPatterns::csv(std::size_t place) const {
     apply_relations(shown);
     shown.calculate();
     std::vector<std::string> out;
-    out.reserve(names_.at(place).size());
-    for (std::size_t e = 0; e < names_.at(place).size(); ++e) {
+    const std::size_t files = listing_.joint() ? listing_.point_files.at(place).size() : 1;
+    out.reserve(files);
+    for (std::size_t e = 0; e < files; ++e) {
         try {
             out.push_back(experiment_csv(shown, e));
         } catch (const NotPhysicalPattern& refusal) {
@@ -580,8 +548,9 @@ PatternsWritten export_scan_patterns(const ScanPatterns& patterns,
         } catch (const std::exception& refusal) {
             out.failed.emplace_back(patterns.dataset(place), refusal.what());
         }
+        const std::vector<std::string> names = patterns.names(place);
         for (std::size_t e = 0; e < texts.size(); ++e) {
-            write(patterns.names(place)[e], texts[e]);
+            write(names[e], texts[e]);
             ++out.files;
         }
         if (progress) progress(place + 1);
@@ -599,12 +568,8 @@ void write_pattern_file(const std::string& root, const std::string& folder, cons
     }
 }
 
-FittedPatternFiles::FittedPatternFiles(const Project& scan, std::string root, bool save)
-    : root_(std::move(root)), save_(save) {
-    const ScanDatasets listing = scan_datasets(scan);
-    experiment_names_ = experiment_names(scan, listing);
-    names_ = pattern_file_names(listing.files, experiment_names_);
-    places_ = scan_places(listing);
+FittedPatternFiles::FittedPatternFiles(const Project& scan, std::string root)
+    : root_(std::move(root)), listing_(scan_datasets(scan)), places_(scan_places(listing_)) {
     for (const auto& experiment : scan.experiments) {
         axes_.push_back(axis_name(*experiment));
         experiments_.push_back(experiment->name.value());
@@ -623,13 +588,13 @@ void FittedPatternFiles::write(const std::string& name, const std::string& text)
 
 void FittedPatternFiles::fitted(std::vector<PatternSource> patterns) { patterns_ = std::move(patterns); }
 
-void FittedPatternFiles::ended(const std::string& dataset, bool not_physical) {
+void FittedPatternFiles::ended(const std::string& dataset, bool good, bool not_physical) {
     const std::vector<PatternSource> patterns = std::exchange(patterns_, {});
-    if (!save_ || patterns.empty()) return;  // not saved, or the dataset could not be fitted
-    const std::vector<std::string> names = names_of(dataset);
+    const auto place = places_.find(dataset);
+    if (patterns.empty() || place == places_.end()) return;  // it could not be fitted
     std::vector<std::string> texts;
-    bool refused = false;
-    for (std::size_t e = 0; e < names.size() && e < patterns.size() && e < axes_.size(); ++e) {
+    bool refused = !good;
+    for (std::size_t e = 0; e < patterns.size() && e < axes_.size(); ++e) {
         try {
             if (not_physical && patterns[e].calc) throw NotPhysicalPattern(kFitNotPhysical);
             texts.push_back(pattern_csv(patterns[e], axes_[e]));
@@ -639,44 +604,10 @@ void FittedPatternFiles::ended(const std::string& dataset, bool not_physical) {
                         (axes_.size() > 1 ? ", experiment '" + experiments_[e] + "'" : "") + ": " + refusal.what();
         }
     }
-    // The dataset's files go together: beside a refused one, the others would look like the whole dataset.
+    // The dataset's files go together: without a refused one, the others would look like the whole dataset.
     if (refused) return;
-    for (std::size_t e = 0; e < texts.size(); ++e) write(names[e], texts[e]);
-}
-
-std::vector<std::string> FittedPatternFiles::names_of(const std::string& dataset) const {
-    if (const auto place = places_.find(dataset); place != places_.end()) return names_[place->second];
-    // A dataset the scan no longer lists, one of its files gone: an earlier fit may have saved it.
-    std::vector<std::string> names = pattern_file_names({dataset}, experiment_names_).front();
-    std::erase_if(names, [this](const std::string& name) {  // a listed dataset's file is not this one's
-        return std::any_of(names_.begin(), names_.end(), [&name](const std::vector<std::string>& listed) {
-            return std::find(listed.begin(), listed.end(), name) != listed.end();
-        });
-    });
-    return names;
-}
-
-bool FittedPatternFiles::any(const std::string& root) {
-    std::error_code error;
-    return fs::symlink_status(fs::path(root) / kPatternsFolder, error).type() != fs::file_type::not_found;
-}
-
-std::string FittedPatternFiles::starting(const std::string& dataset) const {
-    for (const std::string& name : names_of(dataset)) {
-        const fs::path file = fs::path(root_) / kPatternsFolder / name;
-        std::error_code error;
-        const fs::file_status there = fs::symlink_status(file, error);
-        try {
-            // No status at all is not a missing file: a folder that cannot be read may still hold it.
-            if (there.type() == fs::file_type::none) throw std::invalid_argument(error.message());
-            if (fs::is_directory(there)) throw std::invalid_argument("it is a folder");
-            if (fs::exists(there)) crysta::output::remove_file(root_, file.string());
-        } catch (const std::exception& refusal) {
-            return dataset + " was not fitted: " + std::string(kPatternsFolder) + "/" + name +
-                   " of an earlier fit could not be removed: " + refusal.what();
-        }
-    }
-    return {};
+    const std::vector<std::string> names = dataset_pattern_names(listing_, place->second);
+    for (std::size_t e = 0; e < names.size() && e < texts.size(); ++e) write(names[e], texts[e]);
 }
 
 std::string FittedPatternFiles::problem() const {

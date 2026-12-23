@@ -16460,13 +16460,8 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // save the same files, each from the fit's own result. A parametric fit saves none: its patterns are saved with
         // Save data after it.
         const bool parametric = fit_kind(*this) == "parametric";
-        const bool save_patterns = sequential_fit.save_patterns && !parametric;
         std::optional<FittedPatternFiles> pattern_files;
-        if (save_patterns || FittedPatternFiles::any(working_root)) pattern_files.emplace(*this, working_root, save_patterns);
-        // Whether they are saved or not, a point's files of an earlier fit go before it is fitted again.
-        const crysta::PointStartScope point_start(pattern_files ? [&pattern_files](const std::string& point) {
-            return pattern_files->starting(scan_file_name(point));
-        } : crysta::PointStartCallback{});
+        if (sequential_fit.save_patterns && !parametric) pattern_files.emplace(*this, working_root);
         // Each file's event carries its own fit result, so its correlations are crysta's from its covariance, as a
         // single fit's are, over the template project its labels name.
         // Where the termination cell sits in a row: by the header, since derived columns may follow the conditions.
@@ -16503,17 +16498,17 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                     on_file_complete(*record);
                 }
             };
-        // Each dataset this run finished, one that has only a note included: its files follow how it ended.
+        // A dataset's patterns are saved once its fit has ended well.
         crysta::PointEndCallback engine_point_end;
-        if (save_patterns) {
+        if (pattern_files) {
             engine_point_end = [&pattern_files](const std::string& point, const crysta::FitResultBase* ended) {
-                pattern_files->ended(scan_file_name(point),
+                pattern_files->ended(scan_file_name(point), ended != nullptr && ended->converged,
                                      ended != nullptr && ended->reason == crysta::TerminationReason::NOT_PHYSICAL);
             };
         }
         crysta::FileFittedCallback engine_file_fitted;
-        if (on_file_fitted || save_patterns) {
-            engine_file_fitted = [this, &on_file_fitted, &pattern_files, parametric, save_patterns](
+        if (on_file_fitted || pattern_files) {
+            engine_file_fitted = [this, &on_file_fitted, &pattern_files, parametric](
                                      const std::vector<std::string>& row, const crysta::Project& fitted) {
                 if (row.empty()) {
                     return;
@@ -16521,7 +16516,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 // The name the file's completion event carries, which the followed pattern is
                 // matched to.
                 const std::string file = scan_file_name(row[0]);
-                if (save_patterns) pattern_files->fitted(fitted_scan_patterns(*this, fitted));
+                if (pattern_files) pattern_files->fitted(fitted_scan_patterns(*this, fitted));
                 // A parametric fit's points are shown from its iterations; its solved patterns are only saved.
                 if (on_file_fitted && !parametric)
                     on_file_fitted(file, [this, &fitted] { return fitted_scan_patterns(*this, fitted); });
