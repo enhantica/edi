@@ -6834,6 +6834,65 @@ struct AssistantViewModel::State {
         return reachable && withinViewport &&
             QRectF(0,0,viewport->width(),viewport->height()).contains(rowItem->mapRectToItem(viewport,rowBounds));
     }
+    // One turn of the wheel over the scrolling area; the step runs again after it.
+    void widget_start_reveal_wheel(const std::shared_ptr<NativeWidget>& run, const NativeWidget::ParameterEntry* entry, QQuickItem* field,
+        const QPointer<QQuickItem>& wanted, const QPointer<QQuickItem>& group, const QPointer<QQuickItem>& viewport,
+        const QPointer<QQuickItem>& wholeRow) {
+        const auto* geometry=wholeRow?wholeRow.data():wanted.data();
+        const auto bounds=geometry->mapRectToItem(viewport,QRectF(0,0,geometry->width(),geometry->height()));
+        const auto before = viewport->property("contentY").toDouble();
+        if (!std::isfinite(bounds.top()) || !std::isfinite(bounds.bottom()) || !std::isfinite(before) ||
+            !std::isfinite(viewport->height()) || viewport->height() <= 0 || bounds.height()>viewport->height() ||
+            (bounds.top() >= 0 && bounds.bottom() <= viewport->height())) {
+            widget_relation_reveal_refuse(run,field,wanted,group,viewport,wholeRow,"hidden_outside_viewport",
+                QObject::tr("The exact control is hidden or disabled outside a scrollable viewport")); return;
+        }
+        AssistantWidgetInput::Request request;
+        request.kind = AssistantWidgetInput::Kind::Scroll; request.target = viewport;
+        request.scrollDirection = bounds.top() < 0 ? 1 : -1;
+        request.current = [this, run, entry, viewport] { return viewport && widget_entry_current(run, entry) && widget_page_selected(run); };
+        request.prepareCommit = [] { return true; }; request.finishCommit = [] {};
+        const QPointer<QQuickItem> original_field(field);
+        const bool had_group=bool(group),had_row=bool(wholeRow);
+        request.completed = [this, run, entry, viewport, original_field, wanted, group, wholeRow, had_group, had_row, before](bool delivered, const QString& message, ControlCause cause) noexcept {
+            if (!widget_entry_owned(run, entry)) return;
+            if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
+            try {
+                if (!delivered) { widget_refuse(run, message); return; }
+                QTimer::singleShot(shown_settle_ms, &owner, [this, run, entry, viewport, original_field, wanted, group, wholeRow, had_group, had_row, before] {
+                    if (!widget_entry_owned(run, entry)) return;
+                    try {
+                        if (!widget_entry_current(run, entry)) { control_failure(run,ControlCause::Superseded); widget_refuse(run, QObject::tr("The visible action owner changed")); return; }
+                        if (!viewport || viewport->property("contentY").toDouble() == before) {
+                            bool reachable=run->window && viewport && original_field && wanted && widget_input &&
+                                viewport->window()==run->window && original_field->window()==run->window && wanted->window()==run->window &&
+                                (!had_group || group) && (!had_row || wholeRow);
+                            if(reachable && group)reachable=group->window()==run->window && group->isAncestorOf(original_field) && group->isAncestorOf(wanted);
+                            if(reachable && wanted!=original_field) {
+                                const QPointer<QQuickItem> title(group?qobject_cast<QQuickItem*>(group->property("titleArea").value<QObject*>()):nullptr);
+                                if(!run->receiver || run->receiver->state_.get()!=this || !widget_entry_owned(run,entry))return;
+                                reachable=title && title==wanted && run->window && viewport && original_field && wanted && (!had_group || group) && (!had_row || wholeRow);
+                            }
+                            if(reachable && wholeRow)reachable=widget_row_scope(original_field).first==wholeRow && widget_full_row_visible(original_field);
+                            const QPointer<QQuickItem> rowItem(wholeRow?wholeRow.data():wanted.data());
+                            if(reachable)reachable=widget_shown_in_viewport(run,viewport,rowItem) && widget_input->usableTarget(*wanted);
+                            if(!run->receiver || run->receiver->state_.get()!=this || !widget_entry_owned(run,entry))return;
+                            if(!widget_entry_current(run,entry)) {control_failure(run,ControlCause::Superseded);widget_refuse(run,QObject::tr("The visible action owner changed"));return;}
+                            reachable=reachable && viewport && original_field && wanted && (!had_group || group) && (!had_row || wholeRow);
+                            if(reachable && group)reachable=group->isAncestorOf(original_field) && group->isAncestorOf(wanted);
+                            if(reachable && wholeRow)reachable=widget_row_scope(original_field).first==wholeRow;
+                            if(!reachable) {
+                                widget_relation_reveal_refuse(run,original_field,wanted,group,viewport,wholeRow,"wheel_unchanged_target_unreachable",
+                                    QObject::tr("The genuine wheel did not reveal the original target in its current viewport"));return;
+                            }
+                        }
+                        widget_resume_revealed(run);
+                    } catch (...) { if (widget_entry_owned(run, entry)) widget_refuse(run, widget_caught()); }
+                });
+            } catch (...) { if (widget_entry_owned(run, entry)) widget_refuse(run, widget_caught()); }
+        };
+        control_start(run->call,control_target(run),std::move(request));
+    }
     bool widget_reveal_parameter(const std::shared_ptr<NativeWidget>& run, QQuickItem* field) {
         const auto* entry=widget_parameter_entry(run);
         if (!widget_entry_current(run, entry) || !widget_input || !field || field->window() != run->window ||
@@ -6925,60 +6984,7 @@ struct AssistantViewModel::State {
             widget_relation_reveal_refuse(run,field,wanted,group,viewport,wholeRow,reveal_failure,
                 QObject::tr("The current parameter viewport cannot be revealed within this action")); return false;
         }
-        const auto* geometry=wholeRow?wholeRow.data():wanted.data();
-        const auto bounds=geometry->mapRectToItem(viewport,QRectF(0,0,geometry->width(),geometry->height()));
-        const auto before = viewport->property("contentY").toDouble();
-        if (!std::isfinite(bounds.top()) || !std::isfinite(bounds.bottom()) || !std::isfinite(before) ||
-            !std::isfinite(viewport->height()) || viewport->height() <= 0 || bounds.height()>viewport->height() ||
-            (bounds.top() >= 0 && bounds.bottom() <= viewport->height())) {
-            widget_relation_reveal_refuse(run,field,wanted,group,viewport,wholeRow,"hidden_outside_viewport",
-                QObject::tr("The exact control is hidden or disabled outside a scrollable viewport")); return false;
-        }
-        AssistantWidgetInput::Request request;
-        request.kind = AssistantWidgetInput::Kind::Scroll; request.target = viewport;
-        request.scrollDirection = bounds.top() < 0 ? 1 : -1;
-        request.current = [this, run, entry, viewport] { return viewport && widget_entry_current(run, entry) && widget_page_selected(run); };
-        request.prepareCommit = [] { return true; }; request.finishCommit = [] {};
-        const QPointer<QQuickItem> original_field(field);
-        const bool had_group=bool(group),had_row=bool(wholeRow);
-        request.completed = [this, run, entry, viewport, original_field, wanted, group, wholeRow, had_group, had_row, before](bool delivered, const QString& message, ControlCause cause) noexcept {
-            if (!widget_entry_owned(run, entry)) return;
-            if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
-            try {
-                if (!delivered) { widget_refuse(run, message); return; }
-                QTimer::singleShot(shown_settle_ms, &owner, [this, run, entry, viewport, original_field, wanted, group, wholeRow, had_group, had_row, before] {
-                    if (!widget_entry_owned(run, entry)) return;
-                    try {
-                        if (!widget_entry_current(run, entry)) { control_failure(run,ControlCause::Superseded); widget_refuse(run, QObject::tr("The visible action owner changed")); return; }
-                        if (!viewport || viewport->property("contentY").toDouble() == before) {
-                            bool reachable=run->window && viewport && original_field && wanted && widget_input &&
-                                viewport->window()==run->window && original_field->window()==run->window && wanted->window()==run->window &&
-                                (!had_group || group) && (!had_row || wholeRow);
-                            if(reachable && group)reachable=group->window()==run->window && group->isAncestorOf(original_field) && group->isAncestorOf(wanted);
-                            if(reachable && wanted!=original_field) {
-                                const QPointer<QQuickItem> title(group?qobject_cast<QQuickItem*>(group->property("titleArea").value<QObject*>()):nullptr);
-                                if(!run->receiver || run->receiver->state_.get()!=this || !widget_entry_owned(run,entry))return;
-                                reachable=title && title==wanted && run->window && viewport && original_field && wanted && (!had_group || group) && (!had_row || wholeRow);
-                            }
-                            if(reachable && wholeRow)reachable=widget_row_scope(original_field).first==wholeRow && widget_full_row_visible(original_field);
-                            const QPointer<QQuickItem> rowItem(wholeRow?wholeRow.data():wanted.data());
-                            if(reachable)reachable=widget_shown_in_viewport(run,viewport,rowItem) && widget_input->usableTarget(*wanted);
-                            if(!run->receiver || run->receiver->state_.get()!=this || !widget_entry_owned(run,entry))return;
-                            if(!widget_entry_current(run,entry)) {control_failure(run,ControlCause::Superseded);widget_refuse(run,QObject::tr("The visible action owner changed"));return;}
-                            reachable=reachable && viewport && original_field && wanted && (!had_group || group) && (!had_row || wholeRow);
-                            if(reachable && group)reachable=group->isAncestorOf(original_field) && group->isAncestorOf(wanted);
-                            if(reachable && wholeRow)reachable=widget_row_scope(original_field).first==wholeRow;
-                            if(!reachable) {
-                                widget_relation_reveal_refuse(run,original_field,wanted,group,viewport,wholeRow,"wheel_unchanged_target_unreachable",
-                                    QObject::tr("The genuine wheel did not reveal the original target in its current viewport"));return;
-                            }
-                        }
-                        widget_resume_revealed(run);
-                    } catch (...) { if (widget_entry_owned(run, entry)) widget_refuse(run, widget_caught()); }
-                });
-            } catch (...) { if (widget_entry_owned(run, entry)) widget_refuse(run, widget_caught()); }
-        };
-        control_start(run->call,control_target(run),std::move(request)); return false;
+        widget_start_reveal_wheel(run,entry,field,wanted,group,viewport,wholeRow);return false;
     }
     void widget_reach_parameter(const std::shared_ptr<NativeWidget>& run) {
         const auto* entry=widget_parameter_entry(run);
