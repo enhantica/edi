@@ -7152,117 +7152,31 @@ static void read_analysis_file(Project& project, const fs::path& analysis_file, 
     read_fit_parameter_state(block, analysis_file.string(), project, legacy_names, legacy_ids, experiment_versions);
 }
 
-static Project load_project_folder(const std::string& directory, const WarningSink& on_warning,
-                                   ProjectLoadPolicy policy=ProjectLoadPolicy::Complete, bool assistant_result=false,
-                                   const std::string& data_root = {}, const PreparedTextEdit* prepared = nullptr) {
-    const bool whole=policy==ProjectLoadPolicy::Complete;
-    // ADR-0137: the folder is read under the project's lock, after any write a stopped writer left part way is
-    // settled; one that cannot be settled refuses the load.
-    // The lock comes before any look at the folder: a save swapping it leaves the path empty for a moment.
-    const std::shared_ptr<void> project_lock = lock_project(directory);
-    recover_project_writes(directory);
-    // A fit's publication a crash interrupted is settled before the results are read; one that cannot be settled
-    // refuses the load rather than reading half of it.
-    recover_scan_publication(directory);
-    // The project file being read, for a sourced sink (relative to the project; empty between files).
-    std::string source;
-    // One exit for the loader's warnings — the sourced sink while a file's text is applied, else the sink when given,
-    // else stderr as before.
-    const auto warn = [&on_warning, &source](const std::string& message) {
-        if (sourced_warnings != nullptr) {
-            (*sourced_warnings)(source, message);
-        } else if (on_warning) {
-            on_warning(message);
-        } else {
-            std::cerr << "Warning: " << message << "\n";
-        }
-    };
-    const WarningSink file_warning = [&warn](const std::string& message) { warn(message); };
-    const fs::path root(directory);
-    if (!fs::is_directory(root)) {
-        throw IoError("not a project directory: " + directory);
-    }
-    const auto relative_to_root = [&root](const std::string& path) {
-        return fs::path(path).lexically_relative(root).generic_string();
-    };
-    // Which file holds each datablock, for warnings raised after the files are read.
-    std::map<std::string, std::string> structure_source;
-    std::map<std::string, std::string> experiment_source;
-    // crysta's rule: each `.edi` and `.cif`, the suffix in any case, a `.cif` beside a `.edi` of its
-    // name reported and not read; any other file is passed over.
-    std::vector<std::string> hidden;
-    const std::vector<std::string> structure_files =
-        detail::project_structure_files((root / "structures").string(), &hidden);
-    const std::vector<std::string> experiment_files =
-        detail::project_structure_files((root / "experiments").string(), &hidden);
-    for (const std::string& path : hidden) {
-        source = relative_to_root(path);
-        warn(kCifReport + path + " not read: " + fs::path(path).stem().string() + ".edi in the same folder is read");
-    }
-    source.clear();
-    if (structure_files.empty() && whole) {
-        throw IoError("project has no structures/*.edi: " + directory);
-    }
-    Project project;
-    // The loader REPLACES the default-constructed placeholders wholesale — a seeded default
-    // surviving next to loaded banks would be a phantom nameless block.
-    project.structures.clear();
-    project.experiments.clear();
-    // Every structure file is a structure (phase), in file order; two declaring one name refuse.
-    // Each is read as crysta reads one, so a CIF written in one is refused.
-    for (const std::string& path : structure_files) {
-        const fs::path file(path);
-        source = relative_to_root(path);
-        const Structure* edited = prepared && prepared->relative == source ? prepared->edited : nullptr;
-        const Structure* untouched = nullptr;
-        if (prepared && !edited) {
-            const auto& live = prepared->live.structures;
-            const auto match = std::ranges::find_if(live, [&source](const auto& item) {
-                return !item->mode_amplitudes.empty() &&
-                       fs::path(entity_path("", "structure", item->name.value())).generic_string() == source;
-            });
-            if (match != live.end()) untouched = match->get();
-        }
-        const Structure* input = edited ? edited : untouched;
-        Structure structure = input ? *input : load_structure_as_named(file.string(), file_warning);
-        if (untouched) {
-            // Text edits keep the live basis and coefficients. The analysis file supplies the starts below.
-            for (auto* parameter : structure.parameters()) {
-                if (parameter->start_value.get()) parameter->start_value = std::nullopt;
-                if (parameter->start_uncertainty.get()) parameter->start_uncertainty = std::nullopt;
-            }
-        }
-        structure_source[datablock_key(structure.name, "structure")] = source;
-        if (std::any_of(project.structures.begin(), project.structures.end(),
-                        [&](const std::shared_ptr<Structure>& held) {
-                            return datablock_key(held->name, "structure") ==
-                                   datablock_key(structure.name, "structure");
-                        })) {
-            throw IoError("two structure files declare the datablock '" +
-                          datablock_key(structure.name, "structure") + "' (" + file.string() +
-                          "): a project's structures need distinct names");
-        }
-        project.structures.push_back(structure);
-    }
-
-    // A project may hold experiments with measured data and experiments with a calculation grid side by
-    // side: a calculation covers every experiment, a fit only those with data.
+// A project may hold experiments with measured data and experiments with a calculation grid side by
+// side: a calculation covers every experiment, a fit only those with data.
+// `source` names the file being read, for the caller's `warn`. The terms, versions and files of the experiments go to
+// the last three arguments.
+static void read_experiment_files(Project& project, const std::string& directory, const fs::path& root,
+                                  const std::vector<std::string>& experiment_files, ProjectLoadPolicy policy,
+                                  bool assistant_result, std::string& source, const WarningSink& warn,
+                                  detail::LegacyWidthTerms& legacy_isotropic,
+                                  std::map<std::string, int>& experiment_versions,
+                                  std::map<std::string, std::string>& experiment_source) {
+    const bool whole = policy == ProjectLoadPolicy::Complete;
     // `crysta` is the one calculator. Any other `_calculator.type` warns naming it, once per distinct
     // value, exactly as the minimizer below does, and the calculation runs with crysta. The category is
     // not modelled, so the value is not kept.
     std::set<std::string> warned_calculators;
-    detail::LegacyWidthTerms legacy_isotropic;  // ADR-0129
-    std::map<std::string, int> experiment_versions;
     // crysta's rule, as for structures.
     for (const std::string& path : experiment_files) {
         const fs::path file(path);
-        source = relative_to_root(path);
+        source = fs::path(path).lexically_relative(root).generic_string();
         // ADR-0134: an experiment file holds its datasets' blocks, including individual detector banks.
         const std::vector<std::string> texts =
             reading_file(file.string(), [&] { return dataset_texts(read_file(file.string()), file.string()); });
         for (const std::string& dataset_text : texts) {
             const Block experiment_block = reading_file(file.string(), [&] {
-                return edi_text_block(dataset_text, file.string(), true, file_warning);
+                return edi_text_block(dataset_text, file.string(), true, warn);
             });
             if (const std::string* calculator = experiment_block.find("_calculator.type")) {
                 if (*calculator != "crysta" && warned_calculators.insert(*calculator).second) {
@@ -7372,6 +7286,105 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     // A one-block file whose block is named as a file of several blocks would merge with it (ADR-0134).
     require_distinct_experiment_files(project);
     source.clear();
+}
+
+static Project load_project_folder(const std::string& directory, const WarningSink& on_warning,
+                                   ProjectLoadPolicy policy=ProjectLoadPolicy::Complete, bool assistant_result=false,
+                                   const std::string& data_root = {}, const PreparedTextEdit* prepared = nullptr) {
+    const bool whole=policy==ProjectLoadPolicy::Complete;
+    // ADR-0137: the folder is read under the project's lock, after any write a stopped writer left part way is
+    // settled; one that cannot be settled refuses the load.
+    // The lock comes before any look at the folder: a save swapping it leaves the path empty for a moment.
+    const std::shared_ptr<void> project_lock = lock_project(directory);
+    recover_project_writes(directory);
+    // A fit's publication a crash interrupted is settled before the results are read; one that cannot be settled
+    // refuses the load rather than reading half of it.
+    recover_scan_publication(directory);
+    // The project file being read, for a sourced sink (relative to the project; empty between files).
+    std::string source;
+    // One exit for the loader's warnings — the sourced sink while a file's text is applied, else the sink when given,
+    // else stderr as before.
+    const auto warn = [&on_warning, &source](const std::string& message) {
+        if (sourced_warnings != nullptr) {
+            (*sourced_warnings)(source, message);
+        } else if (on_warning) {
+            on_warning(message);
+        } else {
+            std::cerr << "Warning: " << message << "\n";
+        }
+    };
+    const WarningSink file_warning = [&warn](const std::string& message) { warn(message); };
+    const fs::path root(directory);
+    if (!fs::is_directory(root)) {
+        throw IoError("not a project directory: " + directory);
+    }
+    const auto relative_to_root = [&root](const std::string& path) {
+        return fs::path(path).lexically_relative(root).generic_string();
+    };
+    // Which file holds each datablock, for warnings raised after the files are read.
+    std::map<std::string, std::string> structure_source;
+    std::map<std::string, std::string> experiment_source;
+    // crysta's rule: each `.edi` and `.cif`, the suffix in any case, a `.cif` beside a `.edi` of its
+    // name reported and not read; any other file is passed over.
+    std::vector<std::string> hidden;
+    const std::vector<std::string> structure_files =
+        detail::project_structure_files((root / "structures").string(), &hidden);
+    const std::vector<std::string> experiment_files =
+        detail::project_structure_files((root / "experiments").string(), &hidden);
+    for (const std::string& path : hidden) {
+        source = relative_to_root(path);
+        warn(kCifReport + path + " not read: " + fs::path(path).stem().string() + ".edi in the same folder is read");
+    }
+    source.clear();
+    if (structure_files.empty() && whole) {
+        throw IoError("project has no structures/*.edi: " + directory);
+    }
+    Project project;
+    // The loader REPLACES the default-constructed placeholders wholesale — a seeded default
+    // surviving next to loaded banks would be a phantom nameless block.
+    project.structures.clear();
+    project.experiments.clear();
+    // Every structure file is a structure (phase), in file order; two declaring one name refuse.
+    // Each is read as crysta reads one, so a CIF written in one is refused.
+    for (const std::string& path : structure_files) {
+        const fs::path file(path);
+        source = relative_to_root(path);
+        const Structure* edited = prepared && prepared->relative == source ? prepared->edited : nullptr;
+        const Structure* untouched = nullptr;
+        if (prepared && !edited) {
+            const auto& live = prepared->live.structures;
+            const auto match = std::ranges::find_if(live, [&source](const auto& item) {
+                return !item->mode_amplitudes.empty() &&
+                       fs::path(entity_path("", "structure", item->name.value())).generic_string() == source;
+            });
+            if (match != live.end()) untouched = match->get();
+        }
+        const Structure* input = edited ? edited : untouched;
+        Structure structure = input ? *input : load_structure_as_named(file.string(), file_warning);
+        if (untouched) {
+            // Text edits keep the live basis and coefficients. The analysis file supplies the starts below.
+            for (auto* parameter : structure.parameters()) {
+                if (parameter->start_value.get()) parameter->start_value = std::nullopt;
+                if (parameter->start_uncertainty.get()) parameter->start_uncertainty = std::nullopt;
+            }
+        }
+        structure_source[datablock_key(structure.name, "structure")] = source;
+        if (std::any_of(project.structures.begin(), project.structures.end(),
+                        [&](const std::shared_ptr<Structure>& held) {
+                            return datablock_key(held->name, "structure") ==
+                                   datablock_key(structure.name, "structure");
+                        })) {
+            throw IoError("two structure files declare the datablock '" +
+                          datablock_key(structure.name, "structure") + "' (" + file.string() +
+                          "): a project's structures need distinct names");
+        }
+        project.structures.push_back(structure);
+    }
+
+    detail::LegacyWidthTerms legacy_isotropic;  // ADR-0129
+    std::map<std::string, int> experiment_versions;
+    read_experiment_files(project, directory, root, experiment_files, policy, assistant_result, source, file_warning,
+                          legacy_isotropic, experiment_versions, experiment_source);
 
     // ADR-0036 §7: reports/report.edi, the report's settings and its saved-report rows, each checked by crysta's rules:
     // a value an item does not take, an item the category does not have and a row without a known format are refused,
