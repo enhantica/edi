@@ -93,10 +93,13 @@ int run(std::string_view command, const Options& options) {
         std::vector<std::vector<std::string>> rows{data ? std::vector<std::string>{"#", "id", "kind", "format", "name"}
                                                         : std::vector<std::string>{"#", "id", "title"}};
         std::size_t number = 0;
-        for (const edi::online::Entry* entry : edi::online::listing(index, kind)) {
+        // One kind of data keeps the numbers of the whole listing, where download-data counts.
+        for (const edi::online::Entry* entry : edi::online::listing(index, data ? "" : kind)) {
+            ++number;
+            if (!kind.empty() && entry->kind != kind) continue;
             const std::string name = entry->name.empty() ? entry->description : entry->name;
-            if (data) rows.push_back({std::to_string(++number), entry->id, entry->kind, entry->files.front().format, name});
-            else rows.push_back({std::to_string(++number), entry->id, entry->name});
+            if (data) rows.push_back({std::to_string(number), entry->id, entry->kind, entry->files.front().format, name});
+            else rows.push_back({std::to_string(number), entry->id, entry->name});
         }
         table(rows);
         return 0;

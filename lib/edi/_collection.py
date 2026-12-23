@@ -301,12 +301,14 @@ def _table(rows: list[tuple[str, ...]], header: tuple[str, ...]) -> None:
 def list_data(kind: str = '', *, source: str | _os.PathLike | None = None) -> None:
     """Print the collection's entries, numbered, with their kind, format and name.
 
-    ``kind`` keeps one kind: ``structure``, ``experiment``, ``data`` or ``project``.
+    ``kind`` keeps one kind: ``structure``, ``experiment``, ``data`` or ``project``. An entry has
+    the same number with and without ``kind``, the one ``download_data`` takes.
     """
-    entries = load_collection(source).listing(kind)
+    entries = load_collection(source).listing()
     rows = [
         (str(n), e['id'], e['kind'], e['files'][0]['format'], e['name'] or e['description'])
         for n, e in enumerate(entries, 1)
+        if kind in {'', e['kind']}
     ]
     _table(rows, ('#', 'id', 'kind', 'format', 'name'))
 
