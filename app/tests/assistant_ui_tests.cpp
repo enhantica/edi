@@ -4028,7 +4028,7 @@ private slots:
             QVERIFY(background->count() > 0);
             QVERIFY(background->setId(0, "manual-anchor"));
             QTRY_VERIFY_WITH_TIMEOUT(settled(), 10000);
-            QVERIFY(project->currentExperiment()->experiment() == project->assistantProject()->experiments.at(1).get());
+            QVERIFY(project->currentExperiment()->experiment() == project->assistantProject()->experiments[1].get());
         }
         const QString first = project->experiments()->text(0, "name");
         const QString last = project->experiments()->text(project->experiments()->count() - 1, "name");
