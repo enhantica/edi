@@ -1066,6 +1066,20 @@ struct AssistantViewModel::State {
             if(!seen)capturedInputs.append(input);
         }
     }
+    // Adds what the user asked for and what the assistant said in one row, its feedback to the developers included.
+    static void work_add_words(const Object& row,const QString& id,const QString& payloadType,const Object& item,
+                               QJsonArray& objectives,QJsonArray& assessment) {
+        if(row.value("kind")=="user")objectives.append(Object{{"row_id",id},{"attempt_id",item.value("attempt_id")},{"text",row.value("text")}});
+        else if(row.value("kind")=="assistant")assessment.append(Object{{"row_id",id},{"text",row.value("text")},
+            {"claim_status","unverified"},{"cited_rows",QJsonArray{}},{"cited_skill_capture_ids",QJsonArray{}}});
+        const auto payload=row.value("payload").toObject();
+        const auto feedback=payload.value("arguments").toObject().value("developer_feedback");
+        if(payloadType=="dynamicToolCall" && payload.value("tool")=="diagnostics" &&
+            feedback.isString() && !feedback.toString().trimmed().isEmpty())
+            assessment.append(Object{{"row_id",id},{"kind","developer_feedback"},{"text",feedback},
+                {"source","original_tool_arguments"},{"claim_status","unverified"},{"submission_status",row.value("status")},
+                {"cited_rows",QJsonArray{id}},{"cited_skill_capture_ids",QJsonArray{}}});
+    }
     AssistantWorkReportSnapshot work_snapshot(quint64) {
         AssistantWorkReportSnapshot snapshot;snapshot.scope=work_reports.scope();snapshot.revision=work_reports.revision();
         const auto counts=work_counts();
@@ -1131,16 +1145,7 @@ struct AssistantViewModel::State {
             evidence.append(item);
             work_add_captures(row,capturedSkills,capturedInputs);
             if(!row.value("workRuntime").toObject().isEmpty())identities["runtime"]=row.value("workRuntime");
-            if(row.value("kind")=="user")objectives.append(Object{{"row_id",id},{"attempt_id",item.value("attempt_id")},{"text",row.value("text")}});
-            else if(row.value("kind")=="assistant")assessment.append(Object{{"row_id",id},{"text",row.value("text")},
-                {"claim_status","unverified"},{"cited_rows",QJsonArray{}},{"cited_skill_capture_ids",QJsonArray{}}});
-            const auto payload=row.value("payload").toObject();
-            const auto feedback=payload.value("arguments").toObject().value("developer_feedback");
-            if(payloadType=="dynamicToolCall" && payload.value("tool")=="diagnostics" &&
-                feedback.isString() && !feedback.toString().trimmed().isEmpty())
-                assessment.append(Object{{"row_id",id},{"kind","developer_feedback"},{"text",feedback},
-                    {"source","original_tool_arguments"},{"claim_status","unverified"},{"submission_status",row.value("status")},
-                    {"cited_rows",QJsonArray{id}},{"cited_skill_capture_ids",QJsonArray{}}});
+            work_add_words(row,id,payloadType,item,objectives,assessment);
             if(supplement.isEmpty() && row.value("kind")=="activity")gap("row_supplement","not_observed",id);
             for(const auto& event:row.value("workUI").toArray())ui.append(event);
             for(const auto& event:row.value("workScience").toArray())science.append(event);
