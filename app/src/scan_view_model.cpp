@@ -246,6 +246,20 @@ bool ScanViewModel::holdsListing(const ScanSession* session, const edi::Project*
            same_extract(source_.get(), project);
 }
 
+void ScanViewModel::nameSeriesExperiments(const edi::ScanDatasets& datasets, bool series) {
+    QStringList names;
+    if (series) {
+        for (const std::string& name : datasets.experiments) names.append(QString::fromStdString(name));
+        if (rows_experiment_ >= names.size()) rows_experiment_ = -1;
+    }
+    if (series != series_ || names != series_experiments_) {
+        series_ = series;
+        series_experiments_ = names;
+        emit seriesChanged();
+        emit seriesExperimentsChanged();
+    }
+}
+
 void ScanViewModel::setScan(const ScanSession* session, const edi::Project* project, const QString& extracted_title) {
     const bool conversion_changed = readConversion(project);
     // Results read again over the same files (after a run or an undo) leave what was read: the patterns are the same.
@@ -291,17 +305,7 @@ void ScanViewModel::setScan(const ScanSession* session, const edi::Project* proj
         session_ = series ? session : nullptr;
         listing_ = session;
         rule_ = series ? session->bankRule(*project) : edi::SeriesBankRule{};
-        QStringList names;
-        if (series) {
-            for (const std::string& name : session->datasets().experiments) names.append(QString::fromStdString(name));
-            if (rows_experiment_ >= names.size()) rows_experiment_ = -1;
-        }
-        if (series != series_ || names != series_experiments_) {
-            series_ = series;
-            series_experiments_ = names;
-            emit seriesChanged();
-            emit seriesExperimentsChanged();
-        }
+        nameSeriesExperiments(session->datasets(), series);
         if (series) {
             readSeriesBanks(project);
             publish(native_shared_, false, &ScanViewModel::nativeSharedChanged);

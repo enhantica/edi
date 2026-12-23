@@ -323,6 +323,8 @@ class ScanViewModel : public QObject {
     QTimer plan_;           // requests made while a view draws are planned after it
     // Whether what was read is of these datasets, under the same extract rules and title.
     bool holdsListing(const ScanSession* session, const edi::Project* project, const QString& extracted_title) const;
+    // Whether the scan is a series of joint fits, and its experiments' names.
+    void nameSeriesExperiments(const edi::ScanDatasets& datasets, bool series);
     void placeRows();
     void placeAxis();
     // One dataset's x and excluded ranges on the axis shown.
