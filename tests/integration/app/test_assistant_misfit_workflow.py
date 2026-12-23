@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.surface_roughness.project import PHYSICAL_REASON, specimen
+from tests.fixtures.surface_roughness.project import specimen
 from tests.integration.py.assistant_misfit_reference import (
     native_peaks,
     population,
@@ -343,9 +343,9 @@ def test_assistant_scan_settlement_names_both_fits_and_unknown_metrics(tmp_path)
 
 def check_reported_curve_mark(payload):
     assert payload, 'The assistant replies with the requested calculated-data object'
-    values = json.dumps(payload)
-    marked = payload.get('negative_roughness') is True or PHYSICAL_REASON.search(values)
-    assert marked, 'This calculated-data object carries its own physical qualification'
+    assert payload.get('calculated_not_physical') is True, (
+        'This calculated-data object explicitly marks its inverted reflection'
+    )
 
 
 def test_assistant_calculated_data_carries_its_own_physical_mark(tmp_path):
