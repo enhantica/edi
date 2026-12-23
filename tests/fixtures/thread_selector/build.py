@@ -178,11 +178,22 @@ def build(  # noqa: PLR0914, PLR0915 - qualified build and capture checks
     if (engine_source / '.git').exists():
         archive(engine_source, engine_sha, engine)
     else:
+        source_root = engine_source.resolve()
+
+        def ignored_source_entries(directory, names):
+            ignored = {'__pycache__'}
+            if Path(directory) == source_root:
+                # The root build is generated. tools/build contains source scripts.
+                ignored.update(
+                    name for name in ('.pixi', 'build') if (source_root / name).is_dir()
+                )
+            return ignored.intersection(names)
+
         shutil.copytree(
-            engine_source,
+            source_root,
             engine,
             dirs_exist_ok=True,
-            ignore=shutil.ignore_patterns('.pixi', 'build', '__pycache__'),
+            ignore=ignored_source_entries,
         )
     before_engine = {
         str(p.relative_to(engine)): hashlib.sha256(p.read_bytes()).hexdigest()

@@ -26,10 +26,20 @@ struct OutcomeListener : doctest::IReporter {
     std::chrono::steady_clock::time_point began;
 
     explicit OutcomeListener(const doctest::ContextOptions& options) {
+#if defined(_WIN32)
+        // MSVC marks getenv and fopen unsafe.
+        char* path = nullptr;
+        std::size_t length = 0;
+        if (_dupenv_s(&path, &length, "EDI_CPP_OUTCOMES") == 0 && path != nullptr && !options.list_test_cases) {
+            if (fopen_s(&out, path, "wb") != 0) out = nullptr;
+        }
+        std::free(path);
+#else
         const char* path = std::getenv("EDI_CPP_OUTCOMES");
         if (path != nullptr && !options.list_test_cases) {
             out = std::fopen(path, "wb");
         }
+#endif
     }
     void line(const std::string& text) const {
         if (out != nullptr) {

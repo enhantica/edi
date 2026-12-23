@@ -907,9 +907,10 @@ class Edit {
     }
     // Two edits as one: the second runs right after the first, under the one publication an Undo of a batch needs.
     static Edit then(Edit first, Edit second) {
+        Footprint footprint = first.footprint_ | second.footprint_;  // before the captures below take the edits
         // Both edits are captured by value. MSVC's std::function points into itself, and its move re-points it.
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks,clang-analyzer-core.StackAddressEscape): the std::function owns both.
-        return Edit(first.footprint_ | second.footprint_, [first = std::move(first), second = std::move(second)] {
+        return Edit(std::move(footprint), [first = std::move(first), second = std::move(second)] {
             first();
             second();
         });
@@ -1696,8 +1697,9 @@ class Edit {
     // `scaled`, when given, receives what the factor did (applied, a background point started, the peaks' overlap).
     static Edit rescaled(Project& project, const ExperimentBase& experiment, Edit change,
                          const std::shared_ptr<CommonScaleOutcome>& scaled = nullptr) {
+        Footprint footprint = change.footprint_ | Footprint::every({Section::Links, Section::Background});  // before the capture takes it
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
-        return Edit(change.footprint_ | Footprint::every({Section::Links, Section::Background}), ResultOperation{}, [&project, &experiment, change = std::move(change), scaled] {
+        return Edit(std::move(footprint), ResultOperation{}, [&project, &experiment, change = std::move(change), scaled] {
             AppliedResult applied = change.apply_result();
             const ExperimentBase* target = applied.experiment != nullptr ? applied.experiment : &experiment;
             CommonScaleOutcome done;

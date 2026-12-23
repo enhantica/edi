@@ -271,6 +271,8 @@
 #
 # Recorded from: isolated serial verification grid and chart observer replay
 #
+# Recorded from: composed edit history cases queued for a focused Linux build
+#
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
 # the contract it is actually governed by, not a number that governs nothing.
@@ -285,9 +287,9 @@
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 352625
-# inventory_cpp = 262
+# inventory_cpp = 264
 # inventory_measured = 223746
-# inventory_unmeasured = 129141
+# inventory_unmeasured = 129143
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 40599
 
@@ -1906,6 +1908,8 @@ UNMEASURED:scoped-native-replay-without-per-case-timing	tests/integration/cpp/te
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The Birmingham ceria calibration transfers to the broadened measurement
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The ILL ceria calibration transfers to the broadened measurement
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The ISIS ceria calibration transfers to the broadened measurement
+UNMEASURED:awaiting-focused-native-build	tests/integration/cpp/test_composed_edit_history.cpp::Undo and Redo entering Manual magnetic reflection mode
+UNMEASURED:awaiting-focused-native-build	tests/integration/cpp/test_composed_edit_history.cpp::Undo and Redo loading a measured pattern with a common scale
 UNMEASURED:over-bound-in-focused-run	tests/integration/cpp/test_d1b_fullprof_modes.cpp::D1B high-temperature mode fit reaches the FullProf summary
 0.370	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories absorption/drop_cylinder_correction
 0.545	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories add_experiments/append_two_nonmeasured_banks
