@@ -4513,6 +4513,124 @@ void ProjectViewModel::prepareSeriesJob(SeriesJob& job, const std::shared_ptr<co
     }
 }
 
+void ProjectViewModel::finishSeriesLoad(const QPointer<ProjectViewModel>& self, SeriesJob job,
+                                        const std::shared_ptr<const edi::Project>& base, quint64 revision, int id, bool copy,
+                                        bool on_banks) {
+    auto& next = job.next;
+    QString &error = job.error, &freshRoot = job.freshRoot, &target = job.target, &left_out = job.left_out;
+    auto& produced = job.produced;
+    auto& firsts = job.firsts;
+    auto& rereads = job.rereads;
+    auto& previews = job.previews;
+    GsasNotes& gsas = job.gsas;
+    const auto discardCopy = [&] {
+        if (!freshRoot.isEmpty()) edi::remove_archive_directory(freshRoot.toStdString());
+        else if (!target.isEmpty()) QDir(target).removeRecursively();
+    };
+    if (!self || self->retired_) {
+        if (error.isEmpty()) discardCopy();
+        return;
+    }
+    // Every notification below may retire or delete the project: after each, nothing more is published,
+    // and a copied folder the project has not taken is removed.
+    self->listing_dataset_folder_ = false;
+    emit self->listingDatasetFolderChanged();
+    if (!self || self->retired_) {
+        if (error.isEmpty()) discardCopy();
+        return;
+    }
+    // Cancelled, replaced by a newer load or its experiment removed: a copying load settles as not loaded
+    // here, once its folder is gone; dropping one that copies nothing settled it then.
+    if (!self->pending_load_ || self->pending_load_->id != id) {
+        if (error.isEmpty()) discardCopy();
+        if (copy) emit self->dataLoadSettled(id, false);
+        return;
+    }
+    QString refusal = error;
+    if (refusal.isEmpty() && self->revision_ != revision) {
+        refusal = tr("The project changed while the series was read: load it again");
+    }
+    // Save As moves the folder a copied series is recorded against; its copies stay in the old one.
+    if (refusal.isEmpty() && !target.isEmpty() && self->project_->path != base->path) {
+        refusal = tr("The project was saved to another folder while the files were copied, so nothing was "
+                     "loaded.\nLoad them again.");
+    }
+    if (refusal.isEmpty()) {
+        // The series through the load's options path (edi ADR-0126): the popup for its experiments, the
+        // options on `next` off the GUI thread, then one undoable replacement; the pending load keeps
+        // the copied folder, which goes when the load is refused or dropped.
+        PendingLoad series = std::move(*self->pending_load_);
+        self->pending_load_.reset();
+        series.job_copies = false;
+        if (!target.isEmpty()) {
+            PreparedScan scan;
+            scan.directory = QFileInfo(target).absolutePath();
+            scan.folder = QFileInfo(target).fileName();
+            scan.fresh_root = freshRoot;
+            series.copy.scan = scan;
+            series.copy.own();  // the worker that wrote it is done
+        }
+        LoadPlan plan;
+        plan.revision = revision;
+        plan.path = base->path;
+        plan.next = next;
+        plan.produced = produced;
+        plan.files = firsts;
+        plan.rereads = rereads;
+        plan.gsas = gsas;
+        plan.linked = !copy;
+        plan.publish = [self, base, left_out](const LoadPlan& done, const LoadNotes& notes) {
+            if (!self || self->retired_) return false;
+            const PublicationScope publication(*self);
+            QString failed;
+            {
+                const StepRecorder step(*self, edi::Footprint::loaded());
+                failed = self->apply(
+                    edi::Edit::replace_project(*self->project_, edi::Project(*done.next)), true);
+            }
+            if (!self || self->retired_) return false;
+            if (!failed.isEmpty()) {
+                self->releaseLoadCopy(self->publishing_load_);  // refused, nothing applied: this load's copy goes first
+                self->setLastError(failed);
+                if (self && !self->retired_) self->announceRefused(failed);
+                return false;
+            }
+            self->syncUndo();
+            if (!self || self->retired_) return true;
+            self->syncLoadState();
+            if (self && !self->retired_) self->noteLoaded(notes, done.gsas);
+            if (self && !self->retired_ && !left_out.isEmpty()) emit self->information(left_out);
+            return true;
+        };
+        series.plan = std::move(plan);
+        if (on_banks) {
+            // The banks keep the model the user made for them: no option starts any of it again.
+            LoadChoices choices;
+            choices.excluded_regions = choices.background = choices.scale = false;
+            self->proceedDataLoad(std::move(series), {}, std::move(choices));
+            return;
+        }
+        series.stored_copy = copy;
+        series.previews = std::move(previews);
+        self->askOrProceed(std::move(series), {});
+        return;
+    }
+    disconnect(self->pending_load_->watch);
+    self->pending_load_.reset();
+    emit self->loadingDataChanged();
+    if (auto* live = self.data(); live && !live->retired_) live->endLoadWork();
+    if (!self || self->retired_) {
+        if (error.isEmpty()) discardCopy();
+        return;
+    }
+    if (error.isEmpty()) discardCopy();
+    // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
+    self->setLastError(refusal);
+    if (!self || self->retired_) return;
+    self->announceLoadRefused(id, refusal);
+    if (self && !self->retired_) emit self->dataLoadSettled(id, false);
+}
+
 bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, const QList<QUrl>& files, bool copy) {
     const LoadEntry entry(*this);
     // A fitting mode the last edit left inapplicable is replaced now, not under this load's read.
@@ -4587,131 +4705,18 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     run_in_background([self, base, revision, folder, names = std::move(names), banks, copy, id, cancelled, uploads]() mutable {
         SeriesJob job;
         job.next = std::make_shared<edi::Project>(*base);
-        auto& next = job.next;
-        QString &error = job.error, &freshRoot = job.freshRoot, &target = job.target, &left_out = job.left_out;
-        auto& produced = job.produced;
-        auto& firsts = job.firsts;
-        auto& rereads = job.rereads;
-        auto& previews = job.previews;
+        QString &error = job.error, &freshRoot = job.freshRoot, &target = job.target;
         const auto discard = [&] {
             if (!freshRoot.isEmpty()) edi::remove_archive_directory(freshRoot.toStdString());
             else if (!target.isEmpty()) QDir(target).removeRecursively();
         };
-        GsasNotes& gsas = job.gsas;
-        gsas.experiment = QString::fromStdString(base->experiments.front()->name.value());
+        job.gsas.experiment = QString::fromStdString(base->experiments.front()->name.value());
         prepareSeriesJob(job, base, folder, names, banks, copy, cancelled);
         if (!error.isEmpty()) discard();
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
-            [self, base, revision, next, error, freshRoot, target, id, produced, firsts, rereads, previews, copy, gsas,
-             left_out,
-             on_banks = !banks.empty()]() mutable {
-                const auto discardCopy = [&] {
-                    if (!freshRoot.isEmpty()) edi::remove_archive_directory(freshRoot.toStdString());
-                    else if (!target.isEmpty()) QDir(target).removeRecursively();
-                };
-                if (!self || self->retired_) {
-                    if (error.isEmpty()) discardCopy();
-                    return;
-                }
-                // Every notification below may retire or delete the project: after each, nothing more is published,
-                // and a copied folder the project has not taken is removed.
-                self->listing_dataset_folder_ = false;
-                emit self->listingDatasetFolderChanged();
-                if (!self || self->retired_) {
-                    if (error.isEmpty()) discardCopy();
-                    return;
-                }
-                // Cancelled, replaced by a newer load or its experiment removed: a copying load settles as not loaded
-                // here, once its folder is gone; dropping one that copies nothing settled it then.
-                if (!self->pending_load_ || self->pending_load_->id != id) {
-                    if (error.isEmpty()) discardCopy();
-                    if (copy) emit self->dataLoadSettled(id, false);
-                    return;
-                }
-                QString refusal = error;
-                if (refusal.isEmpty() && self->revision_ != revision) {
-                    refusal = tr("The project changed while the series was read: load it again");
-                }
-                // Save As moves the folder a copied series is recorded against; its copies stay in the old one.
-                if (refusal.isEmpty() && !target.isEmpty() && self->project_->path != base->path) {
-                    refusal = tr("The project was saved to another folder while the files were copied, so nothing was "
-                                 "loaded.\nLoad them again.");
-                }
-                if (refusal.isEmpty()) {
-                    // The series through the load's options path (edi ADR-0126): the popup for its experiments, the
-                    // options on `next` off the GUI thread, then one undoable replacement; the pending load keeps
-                    // the copied folder, which goes when the load is refused or dropped.
-                    PendingLoad series = std::move(*self->pending_load_);
-                    self->pending_load_.reset();
-                    series.job_copies = false;
-                    if (!target.isEmpty()) {
-                        PreparedScan scan;
-                        scan.directory = QFileInfo(target).absolutePath();
-                        scan.folder = QFileInfo(target).fileName();
-                        scan.fresh_root = freshRoot;
-                        series.copy.scan = scan;
-                        series.copy.own();  // the worker that wrote it is done
-                    }
-                    LoadPlan plan;
-                    plan.revision = revision;
-                    plan.path = base->path;
-                    plan.next = next;
-                    plan.produced = produced;
-                    plan.files = firsts;
-                    plan.rereads = rereads;
-                    plan.gsas = gsas;
-                    plan.linked = !copy;
-                    plan.publish = [self, base, left_out](const LoadPlan& done, const LoadNotes& notes) {
-                        if (!self || self->retired_) return false;
-                        const PublicationScope publication(*self);
-                        QString failed;
-                        {
-                            const StepRecorder step(*self, edi::Footprint::loaded());
-                            failed = self->apply(
-                                edi::Edit::replace_project(*self->project_, edi::Project(*done.next)), true);
-                        }
-                        if (!self || self->retired_) return false;
-                        if (!failed.isEmpty()) {
-                            self->releaseLoadCopy(self->publishing_load_);  // refused, nothing applied: this load's copy goes first
-                            self->setLastError(failed);
-                            if (self && !self->retired_) self->announceRefused(failed);
-                            return false;
-                        }
-                        self->syncUndo();
-                        if (!self || self->retired_) return true;
-                        self->syncLoadState();
-                        if (self && !self->retired_) self->noteLoaded(notes, done.gsas);
-                        if (self && !self->retired_ && !left_out.isEmpty()) emit self->information(left_out);
-                        return true;
-                    };
-                    series.plan = std::move(plan);
-                    if (on_banks) {
-                        // The banks keep the model the user made for them: no option starts any of it again.
-                        LoadChoices choices;
-                        choices.excluded_regions = choices.background = choices.scale = false;
-                        self->proceedDataLoad(std::move(series), {}, std::move(choices));
-                        return;
-                    }
-                    series.stored_copy = copy;
-                    series.previews = std::move(previews);
-                    self->askOrProceed(std::move(series), {});
-                    return;
-                }
-                disconnect(self->pending_load_->watch);
-                self->pending_load_.reset();
-                emit self->loadingDataChanged();
-                if (auto* live = self.data(); live && !live->retired_) live->endLoadWork();
-                if (!self || self->retired_) {
-                    if (error.isEmpty()) discardCopy();
-                    return;
-                }
-                if (error.isEmpty()) discardCopy();
-                // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
-                self->setLastError(refusal);
-                if (!self || self->retired_) return;
-                self->announceLoadRefused(id, refusal);
-                if (self && !self->retired_) emit self->dataLoadSettled(id, false);
+            [self, job, base, revision, id, copy, on_banks = !banks.empty()]() mutable {
+                finishSeriesLoad(self, std::move(job), base, revision, id, copy, on_banks);
             },
             Qt::QueuedConnection);
     });
