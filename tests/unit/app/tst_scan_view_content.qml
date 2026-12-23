@@ -80,6 +80,7 @@ Rectangle {
             return {
                 width: item.width,
                 height: item.height,
+                pixelCentreX: x => (Math.floor((x + 0.5) * sx) + 0.5) / sx,
                 pixel: (x, y) => image.pixel(Math.floor((x + 0.5) * sx), Math.floor((y + 0.5) * sy))
             };
         }
@@ -1319,8 +1320,16 @@ Rectangle {
                 } else {
                     const at = layer.mapToItem(chart, px, (axes.axisY.max - 250) / (axes.axisY.max - axes.axisY.min) * layer.height);
                     const table = JSON.parse(SettingsProof.repoText("tests/fixtures/scan_views/maps.json")).viridis.colours;
-                    const pixel = frame.pixel(Math.floor(at.x), Math.floor(at.y)), expected = rgb(table[intensity]);
-                    verify(["r", "g", "b"].every(c => Math.abs(pixel[c] - expected[c]) <= 3 / 255), "Below pixel resolution the Map retains each real sample intensity without stretching the prior envelope");
+                    const pixelX = Math.floor(at.x), pixelY = Math.floor(at.y);
+                    const column = Math.floor(layer.mapFromItem(chart, frame.pixelCentreX(pixelX), pixelY + .5).x);
+                    const centre = axes.axisX.min + (column + .5) / Math.ceil(layer.width) * (axes.axisX.max - axes.axisX.min);
+                    // ADR-0041 rule 5 samples the line joining points at the pixel centre.
+                    const sample = (centre - 10) * 40, left = Math.floor(sample);
+                    const low = values[left % values.length], high = values[(left + 1) % values.length];
+                    const expected = rgb(table[Math.round(low + (sample - left) * (high - low))]);
+                    const pixel = frame.pixel(pixelX, pixelY);
+                    verify(pixel.a > .95 && ["r", "g", "b"].every(c => Math.abs(pixel[c] - expected[c]) <= 3 / 255),
+                        "Below pixel resolution each Map column uses the authored line at its centre, without stretching the prior envelope");
                 }
                 ++checked;
             }
