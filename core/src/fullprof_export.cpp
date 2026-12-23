@@ -775,6 +775,24 @@ SizeModelLines quadratic_size_lines(const Bank& bank, const Structure& structure
     return out;
 }
 
+// The axial size as Size-Model 1 (platelet) or -1 (needle): LorSiz is its width, LINE 36 its axis.
+SizeModelLines axial_size_lines(const Bank& bank, const Structure& structure, const SampleBroadening& broadening,
+                                Codes& codes) {
+    SizeModelLines out;
+    std::ostringstream lines;
+    out.number = broadening.axial_form.value() == "needle" ? -1 : 1;
+    // FullProf scales SZ by ks like the harmonic coefficients, so p is SZ as written.
+    const SizeCoefficient* p = size_coefficient(bank, structure, "p");
+    if (p != nullptr) {
+        out.lorentz = codes.field(p->value, 1.);
+    }
+    lines << "! Platelet-Needle vector (Size)\n"
+          << broadening.axis_h.get() << ' ' << broadening.axis_k.get() << ' ' << broadening.axis_l.get()
+          << '\n';
+    out.lines = lines.str();
+    return out;
+}
+
 // A phase's size and strain models in FullProf's terms (ADR-0129): the harmonics as
 // Size-Model 15-22 with their coefficients as read, the axial model as Size-Model 1 or -1 with
 // LorSiz its width. Every other model is refused, naming it.
@@ -799,19 +817,7 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
     const auto key = datablock_key(structure.name.value(), "structure");
     std::ostringstream lines;
     if (quadratic) return quadratic_size_lines(bank, structure, *broadening, where, codes);
-    if (axial) {
-        out.number = broadening->axial_form.value() == "needle" ? -1 : 1;
-        // FullProf scales SZ by ks like the harmonic coefficients, so p is SZ as written.
-        const SizeCoefficient* p = size_coefficient(bank, structure, "p");
-        if (p != nullptr) {
-            out.lorentz = codes.field(p->value, 1.);
-        }
-        lines << "! Platelet-Needle vector (Size)\n"
-              << broadening->axis_h.get() << ' ' << broadening->axis_k.get() << ' ' << broadening->axis_l.get()
-              << '\n';
-        out.lines = lines.str();
-        return out;
-    }
+    if (axial) return axial_size_lines(bank, structure, *broadening, codes);
     const std::string laue = detail::laue_class_name_of(structure);
     out.number = fullprof_broadening::harmonic_size_model(laue);
     if (out.number == 0) unsupported("FullProf has no size harmonics for the Laue class " + laue + " (" + where + ")");
