@@ -601,6 +601,28 @@ std::string pattern_job(const Project& project, const BraggPdExperiment& experim
     return body;
 }
 
+void write_notes(bool segments, program_export::Notes& notes) {
+    notes.converted.push_back("Each pattern's points are in its .xye file. TOPAS fits from start_X to finish_X and "
+                              "leaves out each excluded run.");
+    notes.converted.push_back("The peak is TOPAS's pv with the TCH widths written as pv_fwhm and pv_lor equations; "
+                              "the instrument's U, V, W, X, Y and each phase's size and strain keep their own names.");
+    notes.converted.push_back(segments ? "Each line-segment height is a fit_obj with its own flag, held beyond the "
+                                         "first and last anchors as in EasyDiffraction."
+                                       : "The background is TOPAS's bkg Chebyshev series from start_X to finish_X, "
+                                         "the same curve in TOPAS's basis.");
+    notes.converted.push_back("The scale is TOPAS's: EasyDiffraction's times (1 - K)/2, with LP_Factor holding the "
+                              "polarisation. Displacements are written as beq, B = 8π²U.");
+    notes.converted.push_back("A value that follows another, through symmetry or the project's constraints, is an "
+                              "equation of the other's name.");
+    notes.differences.push_back("TOPAS calculates each peak on a grid finer than the data's, set by convolution_step "
+                                "to 16 points per narrowest instrument width.");
+    notes.differences.push_back("EasyDiffraction's wavelengths have no width; each lam line is written with lh 1e-06.");
+    notes.differences.push_back("TOPAS uses its own scattering factors and lengths.");
+    notes.unchecked.push_back("Neither TOPAS nor another program calculated an exported job when the exporter was "
+                              "checked. Its statements and equations were, and the peak and scale laws behind them "
+                              "against rietx's engine and its published TOPAS-64 v6 runs.");
+}
+
 Job build(Project& project, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with measured powder patterns and at least one structure");
@@ -635,25 +657,7 @@ Job build(Project& project, program_export::Notes& notes) {
               "r_wp 0 r_exp 0 r_p 0 gof 0\niters 100000\nchi2_convergence_criteria 1e-07\ndo_errors\n" +
               values.text(body);
 
-    notes.converted.push_back("Each pattern's points are in its .xye file. TOPAS fits from start_X to finish_X and "
-                              "leaves out each excluded run.");
-    notes.converted.push_back("The peak is TOPAS's pv with the TCH widths written as pv_fwhm and pv_lor equations; "
-                              "the instrument's U, V, W, X, Y and each phase's size and strain keep their own names.");
-    notes.converted.push_back(segments ? "Each line-segment height is a fit_obj with its own flag, held beyond the "
-                                         "first and last anchors as in EasyDiffraction."
-                                       : "The background is TOPAS's bkg Chebyshev series from start_X to finish_X, "
-                                         "the same curve in TOPAS's basis.");
-    notes.converted.push_back("The scale is TOPAS's: EasyDiffraction's times (1 - K)/2, with LP_Factor holding the "
-                              "polarisation. Displacements are written as beq, B = 8π²U.");
-    notes.converted.push_back("A value that follows another, through symmetry or the project's constraints, is an "
-                              "equation of the other's name.");
-    notes.differences.push_back("TOPAS calculates each peak on a grid finer than the data's, set by convolution_step "
-                                "to 16 points per narrowest instrument width.");
-    notes.differences.push_back("EasyDiffraction's wavelengths have no width; each lam line is written with lh 1e-06.");
-    notes.differences.push_back("TOPAS uses its own scattering factors and lengths.");
-    notes.unchecked.push_back("Neither TOPAS nor another program calculated an exported job when the exporter was "
-                              "checked. Its statements and equations were, and the peak and scale laws behind them "
-                              "against rietx's engine and its published TOPAS-64 v6 runs.");
+    write_notes(segments, notes);
     return job;
 }
 
