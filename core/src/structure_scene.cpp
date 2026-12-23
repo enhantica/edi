@@ -807,7 +807,7 @@ void add_cell_edges(StructureScene& scene) {
     }
 }
 
-// The moment of each magnetic row that names a drawn position. `n` rows are read; `atom_of_row` gives each one's atom.
+// The moment of each magnetic row that names one of the first `n` atom rows; `atom_of_row` gives the atom of a row.
 void add_moments(StructureScene& scene, const SceneSource& source, const SceneOptions& options, std::size_t n,
                  const std::vector<std::size_t>& atom_of_row) {
     std::map<std::pair<std::string, std::string>, std::size_t> row_of;
