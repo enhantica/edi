@@ -495,6 +495,16 @@ Bank prm_tof_bank(const Source& file, const Records& records, int index, const s
     return bank;
 }
 
+// Writes the line shifts a CW profile holds and leaves their terms at zero.
+void take_sample_shifts(Bank& bank, int type, Row& terms) {
+    const std::size_t trns = type == 2 ? 5 : 8, shft = type == 2 ? 7 : 9;
+    if (terms.size() > shft) {
+        bank.item("_instrument.calib_sample_displacement", -terms[shft] / 100.);
+        bank.item("_instrument.calib_sample_transparency", -terms[trns] / 100.);
+        terms[shft] = terms[trns] = 0.;
+    }
+}
+
 // `sample_shifts` reads a CW profile's trns and shft as the sample's own line shifts, as a project (.EXP) holds them;
 // an instrument file has no place for them, so there each must be zero.
 Bank prm_bank(const Source& file, const Records& records, const std::string& htype, int index, bool sample_shifts = false) {
@@ -541,12 +551,7 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
     // The GSAS manual's CW profile 2 moves each peak by Ss cos θ + Ts sin 2θ the other way (ΔT' = ΔT + Ss cos θ +
     // Ts sin 2θ, centidegrees): edi's displacement and transparency with the sign turned.
     if (sample_shifts) {
-        const std::size_t trns = type == 2 ? 5 : 8, shft = type == 2 ? 7 : 9;
-        if (terms.size() > shft) {
-            bank.item("_instrument.calib_sample_displacement", -terms[shft] / 100.);
-            bank.item("_instrument.calib_sample_transparency", -terms[trns] / 100.);
-            terms[shft] = terms[trns] = 0.;
-        }
+        take_sample_shifts(bank, type, terms);
     }
     if (type == 2) {
         // GU GV GW LX LY trns asym shft GP stec ptec sfec L11 L22 L33 L12 L13 L23.
