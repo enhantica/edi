@@ -53,11 +53,20 @@ PopupContractSession {
             tryVerify(() => project.startedDataLoad() > previous && project.dataLoadQuestion.active,
                       5000, "The requested observations reach the load options");
             const load = project.startedDataLoad();
-            const essentials = project.dataLoadQuestion.essentials
-                .filter(value => value.source === "" && value.present)
-                .map(value => project.dataLoadAnswer(value.item, value.value));
-            verify(project.applyDataLoad(essentials, false, false, false),
-                   "Keep the experiment inputs while accepting the observations");
+            let options;
+            tryVerify(() => {
+                settle();
+                options = Probe.objectsNamed(app, "dataLoad.options").find(item => item.opened);
+                return options !== undefined;
+            }, 5000, "The user can answer the real load-options dialog");
+            for (const name of ["excludedRegions", "background", "scale"]) {
+                const step = findChild(options.contentItem, "dataLoad." + name);
+                if (step && step.visible && step.checked)
+                    click(step);
+            }
+            const accept = options.standardButton(Dialog.Ok);
+            verify(accept.enabled, "The existing essential values are valid for these observations");
+            click(accept);
             tryVerify(() => settlements.length > 0, 5000,
                       "The data request reports its terminal outcome");
             compare(settlements, [[load, true]], "The requested observations are published");
