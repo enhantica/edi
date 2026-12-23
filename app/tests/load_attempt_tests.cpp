@@ -132,7 +132,7 @@ class RangeServer : public QObject {
         QByteArray range;
         for (const QByteArray& line : lines)
             if (line.toLower().startsWith("range:")) range = line.mid(6).trimmed();
-        requests.append(QString::fromLatin1(lines.value(0).trimmed() + (range.isEmpty() ? "" : " " + range)));
+        requests.append(QString::fromLatin1(lines.value(0).trimmed() + (range.isEmpty() ? QByteArray() : " " + range)));
         QByteArray reply;
         const bool ranged = range.startsWith("bytes=") && ranges_left != 0;
         if (ranged && ranges_left > 0) --ranges_left;
@@ -5264,7 +5264,7 @@ private slots:
             for (const auto& [bank, tth] : {std::pair{"north", 60.0}, std::pair{"south", 90.0}})
                 for (const int run : {1, 2}) {
                     const QString path = root.filePath(QStringLiteral("%1/%2_%3.gss").arg(folder, QLatin1String(bank)).arg(run));
-                    if (writeGsasPoint(path, tth, run == 1 ? "    10.0     1.0    20.0     2.0    30.0     3.0" : later))
+                    if (writeGsasPoint(path, tth, run == 1 ? QByteArray("    10.0     1.0    20.0     2.0    30.0     3.0") : later))
                         files.append(QUrl::fromLocalFile(path));
                 }
             return files;
@@ -5836,7 +5836,7 @@ private slots:
             origin.url = QStringLiteral("https://example.org/run/") + file.fileName();
             if (web) origins.append(QVariant::fromValue(origin));
         }
-        const QVariant chosen = web ? QVariant(answer == QStringLiteral("copy")) : QVariant::fromValue(nullptr);
+        const QVariant chosen = web ? QVariant(answer == QStringLiteral("copy")) : QVariant::fromMetaType(QMetaType::fromType<std::nullptr_t>());
         const QVariant experiment = QVariant::fromValue<QObject*>(project->experimentModels().constFirst());
         if (patterns)
             QVERIFY(QMetaObject::invokeMethod(group, "askFileSeries", Q_ARG(QVariant, experiment), Q_ARG(QVariant, files.constFirst()),

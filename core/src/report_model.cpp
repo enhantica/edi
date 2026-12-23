@@ -313,7 +313,7 @@ ScanTemplate scan_template_of(const Project& scan) {
     if (const auto found = places.find(file); found != places.end()) {
         out.place = found->second;
     }
-    std::vector<Edit::ScanValue> values;
+    Edit::ScanValues values;
     // The template dataset's extracted intensities, as the app shows the dataset (edi ADR-0114 §6).
     Edit::ScanIntensities intensities;
     if (index.error.empty()) {
@@ -326,6 +326,7 @@ ScanTemplate scan_template_of(const Project& scan) {
         const auto place = places.find(file);
         if (place != places.end() && index.rows[place->second].offset >= 0) {
             out.row = index.rows[place->second];
+            values.not_physical = out.row->termination == "not_physical";
             const std::vector<std::string> cells = read_scan_row(scan, out.row->offset);
             intensities = scan_point_intensities(out.project, cells.at(0), true);
             std::map<std::string, const ScanParameterColumns*> columns;

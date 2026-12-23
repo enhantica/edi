@@ -67,7 +67,7 @@ auto members(Project& p, Part<Section::FitRecord> /*part*/) {
                     r.degrees_of_freedom, r.covariance_available, r.exit_reason, r.start_adjustments, r.undefined_su,
                     r.undefined_su_names, r.prof_wr_factor, r.prof_r_factor, r.prof_wr_expected, r.prof_cr_factor,
                     r.prof_cwr_factor, r.profile_function, r.background_function, r.descent, r.stopping_rule,
-                    r.stopping_value, r.last_shift_su, r.scan_results);
+                    r.stopping_value, r.last_shift_su, r.scan_results, r.fitted_here);
 }
 
 auto members(Structure& s, Part<Section::StructureName> /*part*/) { return std::tie(s.name); }

@@ -571,27 +571,27 @@ def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, e
             )
         verbosity = _VERBOSITY[args.verbosity]
 
+        def keep(outcome: edi.FitResultBase) -> None:
+            # The fitted project is saved as soon as the fit ends and before anything reports it:
+            # the values the files round can change how the fit ended, and the save gives `outcome`
+            # that ending. The human channel narrates the save; the machine channel's stdout is
+            # the versioned record and nothing else. --dry and a cancelled fit save nothing.
+            if args.dry or _exit_code(outcome):
+                return
+            if args.report == 'human':
+                where = args.output if args.staged is not None else project.location
+                print(f"Saving project to '{where}'")
+            project._save_fitted(outcome)
+
         with _CancelOnSigint():
             held = _HELD.set(terminal)
             try:
                 if args.report == 'human':
-                    code = _run_human(project, verbosity, name)
+                    code = _run_human(project, verbosity, name, keep=keep)
                 else:
-                    code = _run_machine(project, verbosity, stream=args.stream)
+                    code = _run_machine(project, verbosity, stream=args.stream, keep=keep)
             finally:
                 _HELD.reset(held)
-        # Persist the fitted project by default (results and the pre-fit snapshot are already in
-        # the model). The human channel narrates the save; the machine channel writes silently,
-        # keeping stdout the versioned record and nothing else. Under --dry this is skipped. A
-        # cancelled fit (exit 130) saves nothing.
-        if code == 0 and not args.dry:
-            if args.report == 'human' and args.staged is not None:
-                print(f"Saving project to '{args.output}'")
-                project._save_silent()
-            elif args.report == 'human':
-                project.save()
-            else:
-                project._save_silent()
         # With --output everything was written into the private copy; _settle makes it the
         # output in one rename that never replaces anything.
         return code, project
@@ -649,9 +649,15 @@ def _resume_hint(project: edi.Project, *, dry: bool, output: str | None = None) 
     )
 
 
-def _fit(project: edi.Project, **kwargs: object):
-    """Fit the project via the analysis facade (joint or single per its fitting mode)."""
-    return project.analysis.fit(**kwargs)
+def _fit(project: edi.Project, *, keep=None, **kwargs: object):
+    """Fit the project via the analysis facade (joint or single per its fitting mode).
+
+    `keep`, given the outcome, saves the project before anything reports the fit.
+    """
+    outcome = project.analysis.fit(**kwargs)
+    if keep is not None:
+        keep(outcome)
+    return outcome
 
 
 def _is_scan(project: edi.Project) -> bool:
@@ -681,8 +687,10 @@ def _cancel(cancel) -> dict:
 _HELD: contextvars.ContextVar[list[str] | None] = contextvars.ContextVar('_HELD', default=None)
 
 
-def _run_human(project: edi.Project, verbosity, project_name: str, *, clock=time.monotonic) -> int:
-    return _exit_code(human_fit(project, verbosity, project_name, clock=clock))
+def _run_human(
+    project: edi.Project, verbosity, project_name: str, *, clock=time.monotonic, keep=None
+) -> int:
+    return _exit_code(human_fit(project, verbosity, project_name, clock=clock, keep=keep))
 
 
 def _terminal_columns(*, tty: bool) -> int:
@@ -701,12 +709,14 @@ def human_fit(
     *,
     clock=time.monotonic,
     cancel=None,
+    keep=None,
 ) -> edi.FitResultBase:
     """Fit `project`, printing the human report, and return the fit's outcome.
 
     `python -m edi fit` prints it, and `project.analysis.fit()` in a notebook. Under
     `python -m edi fit` the lines that report the ended fit wait in `_HELD`, printed once the
-    fit's output is kept; the progress lines are printed as they come.
+    fit's output is kept; the progress lines are printed as they come. `keep`, given the outcome,
+    saves the project before those lines are made, so they tell what was saved.
     """
     put = sys.stdout.write if (held := _HELD.get()) is None else held.append
     # The human report streams for a SINGLE fit: the header + pre-fit row on `on_start`, each
@@ -724,13 +734,14 @@ def human_fit(
             # subscription. The no-op subscribers write nothing.
             outcome = _fit(
                 project,
+                keep=keep,
                 **_cancel(cancel),
                 on_scan_start=lambda _preamble: None,
                 on_file_complete=lambda _record: None,
             )
         else:
             outcome = _fit(
-                project, **_cancel(cancel)
+                project, keep=keep, **_cancel(cancel)
             )  # run the fit, print nothing — the OFF contract
         return outcome
 
@@ -833,6 +844,7 @@ def human_fit(
         if stream_iterations:
             outcome = _fit(
                 project,
+                keep=keep,
                 **_cancel(cancel),
                 on_scan_start=on_scan_start,
                 on_file_complete=on_file_complete,
@@ -841,6 +853,7 @@ def human_fit(
         else:
             outcome = _fit(
                 project,
+                keep=keep,
                 **_cancel(cancel),
                 on_scan_start=on_scan_start,
                 on_file_complete=on_file_complete,
@@ -859,7 +872,7 @@ def human_fit(
         sys.stdout.flush()
         return outcome
 
-    return _single_fit(project, verbosity, project_name, cancel, put)
+    return _single_fit(project, verbosity, project_name, cancel, put, keep)
 
 
 def _pattern_lines(outcome: edi.FitResultBase) -> list[str]:
@@ -949,7 +962,9 @@ def _stream_single_fit(project: edi.Project, verbosity, project_name: str) -> in
     return _exit_code(_single_fit(project, verbosity, project_name))
 
 
-def _single_fit(project: edi.Project, verbosity, project_name: str, cancel=None, put=None):
+def _single_fit(
+    project: edi.Project, verbosity, project_name: str, cancel=None, put=None, keep=None
+):
     put = sys.stdout.write if put is None else put
     # The `change` basis is the previous row's reduced chi2; iteration 1's basis is the pre-fit
     # row's, so it shows its improvement over the initial model. Boxed for the callbacks.
@@ -967,7 +982,9 @@ def _single_fit(project: edi.Project, verbosity, project_name: str, cancel=None,
         sys.stdout.flush()
         previous[0] = record.reduced_chi_square
 
-    outcome = _fit(project, on_iteration=on_iteration, on_start=on_start, **_cancel(cancel))
+    outcome = _fit(
+        project, on_iteration=on_iteration, on_start=on_start, keep=keep, **_cancel(cancel)
+    )
     put(edi.summary_line(outcome, variant))
     put(edi.sample_broadening_summary(project))
     if verbosity == edi.VerbosityEnum.FULL:
@@ -976,7 +993,7 @@ def _single_fit(project: edi.Project, verbosity, project_name: str, cancel=None,
     return outcome
 
 
-def _run_machine(project: edi.Project, verbosity, *, stream: bool) -> int:
+def _run_machine(project: edi.Project, verbosity, *, stream: bool, keep=None) -> int:
     # The machine channel is the versioned contract on stdout. With --stream, a record=progress is
     # written (flushed) after each accepted step, BEFORE the terminal record=fit; without it, the
     # output is byte-identical to a non-streamed run so the conformance is unaffected. At
@@ -987,9 +1004,9 @@ def _run_machine(project: edi.Project, verbosity, *, stream: bool) -> int:
             sys.stdout.write(edi.progress_report(record))
             sys.stdout.flush()
 
-        outcome = _fit(project, on_iteration=on_iteration)
+        outcome = _fit(project, keep=keep, on_iteration=on_iteration)
     else:
-        outcome = _fit(project)
+        outcome = _fit(project, keep=keep)
     # `end=''` because the core's reports are already newline-terminated, and an extra blank line
     # would be a spurious diff against `crysta fit`.
     # Given `terminal`, the record waits there for the caller, who writes it once the fit's output

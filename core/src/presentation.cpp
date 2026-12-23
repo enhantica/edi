@@ -483,10 +483,10 @@ void to_d_axis(PatternSource& source, const PdDataBase& data, const PowderReflnD
     source.x_item = "data.d_spacing";
     source.x = data.d_spacing.buffer();
     if (d.front() > d.back()) {
-        for (PatternSource::Column* column : {&source.x, &source.meas, &source.su, &source.calc, &source.bkg,
-                                              &source.resid}) {
+        for (PatternSource::Column* column : {&source.x, &source.meas, &source.su, &source.bkg, &source.resid}) {
             *column = reversed(*column);
         }
+        source.calc = source.calc.on(reversed(source.calc.samples()));
         for (PatternSource::Component& component : source.components) {
             component.net = reversed(component.net);
             component.base = reversed(component.base);
@@ -526,10 +526,10 @@ void to_reciprocal_axis(PatternSource& source, PatternAxis axis) {
         band = {std::min(a, b), std::max(a, b)};
     }
     source.x = converted(source.x);
-    for (PatternSource::Column* column : {&source.x, &source.meas, &source.su, &source.calc, &source.bkg,
-                                          &source.resid}) {
+    for (PatternSource::Column* column : {&source.x, &source.meas, &source.su, &source.bkg, &source.resid}) {
         *column = reversed(*column);
     }
+    source.calc = source.calc.on(reversed(source.calc.samples()));
     for (PatternSource::Component& component : source.components) {
         component.net = reversed(component.net);
         component.base = reversed(component.base);
@@ -731,7 +731,7 @@ PatternSource single_crystal_pattern(const Project& project, std::size_t experim
     source.resid = column(std::move(resid));
     source.meas = column(std::move(meas));
     source.su = column(std::move(su));
-    source.calc = column(std::move(calcs));
+    source.calc = {column(std::move(calcs)), false};  // a single crystal has no surface roughness
     source.x_title = pattern_axis_title(axis);
     source.x_item = axis == PatternAxis::Q ? std::string() : std::string("refln.sin_theta_over_lambda");
     source.d_available = true;
@@ -784,8 +784,7 @@ PatternSource capture_pattern(const Project& project, std::size_t experiment_ind
     const auto shared = [](const ComputedColumn<double>& column) -> PatternSource::Column {
         return column.empty() ? nullptr : column.buffer();
     };
-    source.negative_roughness = data.negative_roughness;
-    source.calc = shared(data.intensity_calc);
+    source.calc = {shared(data.intensity_calc), data.negative_roughness};
     source.bkg = shared(data.intensity_bkg);
     source.resid = shared(data.residual);
 
@@ -806,7 +805,8 @@ PatternSource capture_pattern(const Project& project, std::size_t experiment_ind
     if (axis == PatternAxis::Native) {
         source.contributions = pattern_contributions(
             project, experiment, data.component_order.values(), data.component_intensities_net.values(),
-            data.component_intensities_magnetic.values(), data.component_intensities_nuclear.values(), source.calc,
+            data.component_intensities_magnetic.values(), data.component_intensities_nuclear.values(),
+            source.calc.samples(),
             source.bkg);
     }
     // Computed rows cached before a link was disabled still name its structure: a disabled link shows no ticks or
@@ -817,9 +817,7 @@ PatternSource capture_pattern(const Project& project, std::size_t experiment_ind
         const std::string structure = key.ends_with(kMagnetic) ? key.substr(0, key.size() - kMagnetic.size()) : key;
         return std::none_of(experiment.linked_structures.begin(), experiment.linked_structures.end(),
                             [&structure, &experiment](const auto& link) {
-                                return link->enabled.get() &&
-                                       (link->structure_id.value() == structure ||
-                                        (link->structure_id.value().empty() && experiment.linked_structures.size() == 1));
+                                return link->enabled.get() && links_structure(experiment, *link, structure);
                             });
     };
     std::erase_if(source.phases, [&](const PatternSource::Phase& phase) { return disabled(phase.structure_id); });
@@ -899,9 +897,7 @@ PatternSource::Contributions pattern_contributions(const Project& project, const
     PatternSource::Contributions out;
     const auto enabled = [&experiment](const std::string& id) {
         return std::any_of(experiment.linked_structures.begin(), experiment.linked_structures.end(), [&](const auto& link) {
-            return link->enabled.get() &&
-                   (link->structure_id.value() == id ||
-                    (link->structure_id.value().empty() && experiment.linked_structures.size() == 1));
+            return link->enabled.get() && links_structure(experiment, *link, id);
         });
     };
     if (order.empty() || net.empty()) {
@@ -1045,7 +1041,7 @@ PatternSource background_subtracted(const PatternSource& source) {
     };
     PatternSource out = source;
     out.meas = less_bkg(source.meas);
-    out.calc = less_bkg(source.calc);
+    out.calc = source.calc.on(less_bkg(source.calc.samples()));
     out.bkg = std::make_shared<const std::vector<double>>(bkg.size(), 0.0);
     return out;
 }
@@ -1194,7 +1190,7 @@ PatternPresentation present_pattern(const PatternSource& given, const PatternVie
         out.series.push_back(std::move(series));
     };
     if (source.current) {
-        line(source.calc, SeriesKind::Calculated, Pane::Main, "calc", "Total calculated (calc)", "calc",
+        line(source.calc.samples(), SeriesKind::Calculated, Pane::Main, "calc", "Total calculated (calc)", "calc",
              view.y_scale);
         line(source.bkg, SeriesKind::Background, Pane::Main, "bkg", "Background (bkg)", "bkg",
              view.y_scale);
@@ -1408,7 +1404,7 @@ std::string hover_text(const PatternSource& source, const PatternSeries& series,
         return {};
     }
     const PatternSource::Column& column = series.kind == SeriesKind::Measured     ? source.meas
-                                          : series.kind == SeriesKind::Calculated ? source.calc
+                                          : series.kind == SeriesKind::Calculated ? source.calc.samples()
                                           : series.kind == SeriesKind::Background ? source.bkg
                                                                                   : source.resid;
     if (!source.x || !column || row >= source.x->size() || row >= column->size()) {
@@ -1468,7 +1464,7 @@ std::vector<HoverLine> hover_readout(const PatternSource& source, const PatternS
     const std::string measured_style = style_key("meas", source.experiment_place);
     line("meas", source.meas, SeriesKind::Measured, measured_style);
     line("bkg", source.bkg, SeriesKind::Background, "bkg");
-    line("calc", source.calc, SeriesKind::Calculated, "calc");
+    line("calc", source.calc.samples(), SeriesKind::Calculated, "calc");
     // Named and coloured as the residual pane's title (edi ADR-0017 §15), its value in the residual's colour.
     if (source.resid && row < source.resid->size()) {
         const std::string value = ": " + readout_number(series_item(SeriesKind::Residual), (*source.resid)[row]);
@@ -1487,7 +1483,7 @@ std::string pattern_misfit_json(const PatternSource& source, const std::string& 
         {"axis_unit",has_item(source.x_item) ? units_label(source.x_item) : std::string{}},{"current",source.current},{"coverage",coverage}};
     const auto total=source.x?source.x->size():std::size_t{};
     const auto sized=[total](const PatternSource::Column& c){return c && c->size()==total;};
-    if(!total || !sized(source.meas) || !sized(source.calc)) {
+    if(!total || !sized(source.meas) || !sized(source.calc.samples())) {
         out.emplace_back("points", 0);out.emplace_back("available", false);out.emplace_back("reason", "no_measured_or_calculated_column");return json::write(out);
     }
     const auto& x=*source.x;const auto& m=*source.meas;const auto& c=*source.calc;

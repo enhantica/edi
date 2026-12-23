@@ -142,4 +142,4 @@ Q_COREAPP_STARTUP_FUNCTION(register_test_web_server)
 
 }  // namespace
 
-#include "test_web_server.moc"
+#include "test_download_server.moc"

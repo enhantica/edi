@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.e09_t75_workflow import ci_route, expression_value, load_workflow
+from tests.fixtures.e09_t75_workflow import active, ci_route, expression_value, load_workflow
 from tests.fixtures.native_process import environment_bash
 from tools.ci.known_reds import read
 
@@ -180,8 +180,13 @@ def test_installers_only_qualify_the_trusted_release_pull_request(base, head, fo
 def test_fast_gate_requires_a_real_selected_result(tmp_path):
     workflow = load_workflow(ROOT / '.github/workflows/ci.yml')
     gate = workflow['jobs']['fast-gate']
-    assert set(gate['needs']) == {'changes', 'lint', 'build-linux', 'test-linux'}, (
-        'The fast gate observes the Linux build and every selected test cohort'
+    assert set(gate['needs']) == {'changes', 'lint', 'build-linux', 'test-linux', 'portable'}, (
+        'The fast gate observes the Linux build, portability matrix and selected tests'
+    )
+    event = 'pull_request'
+    route = ci_route(workflow['jobs'], event, 'dev')
+    assert active(gate, event, states={'portable': 'failure'}, **route), (
+        'The fast gate runs when a pull request fails a portability compile'
     )
     step = next(
         step
@@ -191,14 +196,26 @@ def test_fast_gate_requires_a_real_selected_result(tmp_path):
     for core, cli in ((False, False), (True, False), (False, True)):
         expected = 'success' if core or cli else 'skipped'
         unexpected = 'skipped' if expected == 'success' else 'success'
-        for tests in (expected, 'failure', unexpected):
-            states = {'lint': 'success', 'build-linux': 'success', 'test-linux': tests}
+        for tests, portable in (
+            (expected, 'success'),
+            ('failure', 'success'),
+            (unexpected, 'success'),
+            (expected, 'failure'),
+            (expected, 'skipped'),
+            (expected, 'cancelled'),
+        ):
+            states = {
+                'lint': 'success',
+                'build-linux': 'success',
+                'test-linux': tests,
+                'portable': portable,
+            }
             bindings = {
                 'needs.changes.outputs.fast_core': str(core).lower(),
                 'needs.changes.outputs.fast_cli': str(cli).lower(),
             }
             env = {
-                key: expression_value(value, 'push', states=states, bindings=bindings)
+                key: expression_value(value, event, states=states, bindings=bindings)
                 for key, value in step['env'].items()
             }
             result = subprocess.run(
@@ -209,6 +226,7 @@ def test_fast_gate_requires_a_real_selected_result(tmp_path):
                 check=False,
                 timeout=5,
             )
-            assert (result.returncode == 0) is (tests == expected), (
-                'The fast gate accepts precisely the due Linux test result'
+            accepted = tests == expected and portable == 'success'
+            assert (result.returncode == 0) is accepted, (
+                'The fast gate requires the due Linux test result and a green portability matrix'
             )

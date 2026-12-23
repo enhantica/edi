@@ -1391,6 +1391,8 @@ void FitViewModel::followLinks(const std::function<void(std::shared_ptr<const ed
 }
 
 void FitViewModel::saved() {
+    // The save calculates the values it rounded, which can end the recorded fit as not physical.
+    if (project_.fit_result.fitted_here && project_.fit_result.exit_reason == "not_physical") showRecord();
     if (!accepted_fit_) return;
     owner_.history_.accept_trial();
     accepted_fit_ = std::make_shared<const edi::Project>(project_);

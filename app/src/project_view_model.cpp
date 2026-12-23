@@ -9215,7 +9215,8 @@ ExperimentListModel::Dataset ProjectViewModel::datasetRow(int index) const {
     }
     // Older projects stored a single fit on their start file without naming it in the run record.
     const std::string& fitted_file = scan_session_->run().single_file;
-    if (scanTemplateOrModel().fit_result.held() &&
+    // A record without an R factor is the scan's own, of another dataset.
+    if (scanTemplateOrModel().fit_result.held() && scanTemplateOrModel().fit_result.prof_wr_factor &&
         (fitted_file.empty() ? dataset.outcome.isEmpty() && dataset.is_template
                              : files[static_cast<std::size_t>(index)] == fitted_file)) {
         dataset.outcome = recorded_outcome(scanTemplateOrModel().fit_result);
@@ -9695,7 +9696,7 @@ namespace {
 // A shown point's values with its pending starts over them, as the next Fit starts it: its
 // own, and a shared name's start, the whole series' one, on every copy of the group. Applied last in every read of a
 // point's values, after the series overlay, so a bank row never covers an edit.
-void overlay_starts(std::vector<edi::Edit::ScanValue>& values, const edi::Project& project,
+void overlay_starts(edi::Edit::ScanValues& values, const edi::Project& project,
                     const std::vector<std::string>& files, int dataset) {
     const auto& starts = project.sequential_fit.starts;
     if (starts.empty() || dataset < 0 || dataset >= static_cast<int>(files.size())) return;
@@ -9719,10 +9720,10 @@ void overlay_starts(std::vector<edi::Edit::ScanValue>& values, const edi::Projec
 
 }  // namespace
 
-std::vector<edi::Edit::ScanValue> ProjectViewModel::pointValues(int index) const {
+edi::Edit::ScanValues ProjectViewModel::pointValues(int index) const {
     const edi::Project& from = scanTemplateOrModel();
     const int start = startDataset(from, scan_session_->index(), index);
-    std::vector<edi::Edit::ScanValue> values =
+    edi::Edit::ScanValues values =
         datasetValues(scan_session_->row(*project_, index), from, scan_session_->index(),
                       scan_session_->row(*project_, start), start != kStartUnknown);
     overlaySeriesPoint(values, *project_, scan_session_->datasets(), index, start,
@@ -9737,7 +9738,7 @@ edi::Edit::ScanIntensities ProjectViewModel::pointIntensities(const edi::Project
     return edi::scan_point_intensities(from, row.empty() ? std::string() : row.front(), !row.empty());
 }
 
-void ProjectViewModel::overlaySeriesPoint(std::vector<edi::Edit::ScanValue>& values, const edi::Project& project,
+void ProjectViewModel::overlaySeriesPoint(edi::Edit::ScanValues& values, const edi::Project& project,
                                           const edi::ScanDatasets& datasets, int index, int start,
                                           const edi::SeriesPointCheck& own_check, const edi::SeriesPointCheck& from) {
     if (!datasets.joint() || index < 0 || index >= static_cast<int>(datasets.files.size())) {
@@ -9849,7 +9850,7 @@ std::vector<edi::BeamModeEnum> ProjectViewModel::beamModes() const {
     return modes;
 }
 
-std::vector<edi::Edit::ScanValue> ProjectViewModel::datasetValues(const std::vector<std::string>& row,
+edi::Edit::ScanValues ProjectViewModel::datasetValues(const std::vector<std::string>& row,
                                                                   const edi::Project& template_project,
                                                                   const edi::ScanResultIndex& index,
                                                                   const std::vector<std::string>& start_row,
@@ -10050,7 +10051,7 @@ void ProjectViewModel::startViewRead() {
     const int index = view_wanted_;
     // The dataset's row is one line at its offset, checked again as it is read; its file, and a series point's
     // experiment rows, are read off the GUI thread (edi ADR-0089 point 7).
-    std::vector<edi::Edit::ScanValue> values;
+    edi::Edit::ScanValues values;
     bool live_values = false;  // the values are a running fit's latest iterate, not the published rows
     std::optional<edi::ParametricIterate::IteratePoint> live_point;  // that iterate's point: its own patterns
     const bool overlaid = scan_session_->datasets().joint();
@@ -10076,6 +10077,7 @@ void ProjectViewModel::startViewRead() {
                 if (point.name != files[static_cast<std::size_t>(index)]) continue;
                 live_values = true;
                 live_point = point;
+                values.not_physical = point.negative_roughness;
                 // Only the values the view already holds: a name it does not know would make the view refuse,
                 // leaving the pattern without its calculated curve.
                 // The iterate names each value by its results column, as results.csv does.
@@ -10212,6 +10214,9 @@ void ProjectViewModel::startViewRead() {
                                                      ? static_cast<std::size_t>(at - live_point->experiments.begin())
                                                      : (live_point->experiments.empty() && e == 0 ? 0 : std::numeric_limits<std::size_t>::max());
                         if (slot == std::numeric_limits<std::size_t>::max() || !frame[e].x || !frame[e].calc) continue;
+                        // Points the iterate leaves out keep the calculation's value: the joined curve is physical
+                        // only when both are.
+                        const bool negative = live_point->negative_roughness || frame[e].calc.negative_roughness();
                         const std::size_t first = slot < live_point->offsets.size() ? live_point->offsets[slot] : 0;
                         const std::size_t end = slot + 1 < live_point->offsets.size() ? live_point->offsets[slot + 1]
                                                                                        : live_point->grid.size();
@@ -10237,7 +10242,8 @@ void ProjectViewModel::startViewRead() {
                             if (view.d_frames[e].calc->size() == calc.size()) {
                                 std::vector<double> d_calc(calc.size());
                                 for (std::size_t k = 0; k < calc.size(); ++k) d_calc[same ? k : calc.size() - 1 - k] = calc[k];
-                                view.d_frames[e].calc = std::make_shared<const std::vector<double>>(std::move(d_calc));
+                                view.d_frames[e].calc = {std::make_shared<const std::vector<double>>(std::move(d_calc)),
+                                                          negative};
                                 if (!resid.empty() && view.d_frames[e].resid && view.d_frames[e].resid->size() == resid.size()) {
                                     std::vector<double> d_resid(resid.size());
                                     for (std::size_t k = 0; k < resid.size(); ++k) d_resid[same ? k : resid.size() - 1 - k] = resid[k];
@@ -10245,7 +10251,7 @@ void ProjectViewModel::startViewRead() {
                                 }
                             }
                         }
-                        frame[e].calc = std::make_shared<const std::vector<double>>(std::move(calc));
+                        frame[e].calc = {std::make_shared<const std::vector<double>>(std::move(calc)), negative};
                         if (!resid.empty()) frame[e].resid = std::make_shared<const std::vector<double>>(std::move(resid));
                     }
                 }
@@ -10902,9 +10908,9 @@ ScanSummary ProjectViewModel::scanSummary(const QString& run_outcome, double sec
     ScanSummary summary;
     summary.files = static_cast<int>(scan_session_->datasets().files.size());
     summary.seconds = seconds;
-    // The worst file's outcome: Refused, then Not physical, then Max iterations, then No step, then Not converged (no
+    // The worst file's outcome: Not physical, then Refused, then Max iterations, then No step, then Not converged (no
     // reason recorded), else Success.
-    static const QStringList severity{QStringLiteral("refused"), QStringLiteral("notPhysical"),
+    static const QStringList severity{QStringLiteral("notPhysical"), QStringLiteral("refused"),
                                       QStringLiteral("maxIterations"),
                                       QStringLiteral("noStep"), QStringLiteral("notConverged")};
     QString worst;

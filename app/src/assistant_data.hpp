@@ -93,7 +93,7 @@ inline QJsonObject powder(const edi::PatternSource& source,std::size_t start,std
     append("x",source.x_item.c_str(),source.x,false);
     append("measured","data.intensity_meas",source.meas,false);
     append("sigma","data.intensity_meas_su",source.su,false);
-    append("calculated","data.intensity_calc",source.calc,true);
+    append("calculated","data.intensity_calc",source.calc.samples(),true);
     append("background","data.intensity_bkg",source.bkg,true);
     append("residual","data.residual",source.resid,true);
     out["columns"]=columns;
@@ -101,7 +101,7 @@ inline QJsonObject powder(const edi::PatternSource& source,std::size_t start,std
     for(auto i=selected.first;i<selected.end;++i)rows.append(QJsonObject{
         {"row",index_number(i)},{"source_row",index_number(i)},
         {"x",sample(source.x,i)},{"measured",sample(source.meas,i)},{"sigma",sample(source.su,i)},
-        {"calculated",sample(source.calc,i)},{"background",sample(source.bkg,i)},{"residual",sample(source.resid,i)}});
+        {"calculated",sample(source.calc.samples(),i)},{"background",sample(source.bkg,i)},{"residual",sample(source.resid,i)}});
     out["rows"]=rows;
     return out;
 }
@@ -336,7 +336,7 @@ inline QJsonObject powder_summary(const edi::PatternSource& source,
         case summary::ColumnKind::X:values=source.x;slot=0;axis=columns.size();break;
         case summary::ColumnKind::Measured:values=source.meas;slot=1;break;
         case summary::ColumnKind::Sigma:values=source.su;slot=2;break;
-        case summary::ColumnKind::Calculated:values=source.calc;slot=3;break;
+        case summary::ColumnKind::Calculated:values=source.calc.samples();slot=3;break;
         case summary::ColumnKind::Background:values=source.bkg;slot=4;break;
         case summary::ColumnKind::Residual:values=source.resid;slot=5;break;
         default:throw std::logic_error("Unexpected original powder summary column");

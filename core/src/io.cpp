@@ -6928,6 +6928,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             result.stopping_rule = text("_fit_result.stopping_rule");
             result.stopping_value = factor("_fit_result.stopping_value");
             result.last_shift_su = factor("_fit_result.last_shift_su");
+            result.fitted_here = !project.sequential_fit.declared();
             // A result cell: '.' or a column written before it existed is not recorded.
             const auto cell = [&where](const Loop& loop, const std::vector<std::string>& row,
                                        const std::string& tag) -> std::optional<double> {
@@ -8446,6 +8447,11 @@ namespace {
 // same project: the fit's agreement records, each bank's calculated columns and each structure's geometry.
 template <class Visit>
 void calculation_fields(Project& project, const Project& other, Visit&& visit) {
+    visit(project.fit_result.success, other.fit_result.success);
+    visit(project.fit_result.message, other.fit_result.message);
+    visit(project.fit_result.exit_reason, other.fit_result.exit_reason);
+    visit(project.fit_result.stopping_rule, other.fit_result.stopping_rule);
+    visit(project.fit_result.stopping_value, other.fit_result.stopping_value);
     visit(project.fit_result.prof_wr_factor, other.fit_result.prof_wr_factor);
     visit(project.fit_result.prof_r_factor, other.fit_result.prof_r_factor);
     visit(project.fit_result.prof_wr_expected, other.fit_result.prof_wr_expected);
@@ -8485,6 +8491,7 @@ void calculation_fields(Project& project, const Project& other, Visit&& visit) {
             visit(data.component_order, from.component_order);
             visit(data.residual, from.residual);
             visit(data.negative_roughness, from.negative_roughness);
+            visit(data.warnings, from.warnings);
         }
         if (experiment.reflections.has_value() && same.reflections.has_value()) {
             ReflnDataBase& reflections = *experiment.reflections;
@@ -8518,8 +8525,7 @@ std::vector<std::function<void()>> hold_calculation(Project& project) {
 // Check the final original files, not a second formatting projection. The
 // SavedValues reader preserves the same construction/relations role as adoption.
 // The lookup borrows parameter identities from this one readback only.
-void require_saved_parameters(const Project& project, const std::string& directory) {
-    const Project saved = read_saved_project(directory);
+void require_saved_parameters(const Project& project, const Project& saved) {
     // An optional profile coefficient the project leaves unset is not written, and reading the file
     // gives it the profile's declared default: that slot is the same project, not a new parameter.
     std::set<const Parameter*> defaulted;
@@ -8606,16 +8612,6 @@ void require_saved_parameters(const Project& project, const std::string& directo
 
 }  // namespace
 
-// The second write can spell a value differently from the first: a dependent whose s.u. the first file held reads
-// back undefined once no fitted parameter moves it (crysta's rule), and an undefined s.u. is written bare, which
-// reads back as a fixed value's. The project takes what the final files hold, and they are written once more if
-// that changed anything, so the open project and its files agree.
-void settle_saved_values(Project& project, const std::string& directory) {
-    if (adopt_values(project, read_saved_project(directory))) {
-        save_project(project, directory);
-    }
-}
-
 void adopt_settled_project(Project& project, const Project& settled) {
     // The settled copy's calculation sources name the copy's own collections and records, so `project` takes the
     // values and is then stamped current against its own; a calculation the copy did not hold current keeps the
@@ -8641,20 +8637,24 @@ void adopt_settled_project(Project& project, const Project& settled) {
     mark_calculation_current(project, computed, geometry);
 }
 
-bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten) {
-    // The second write can update a carried file too (a scan's run record names the template it wrote), and the
-    // caller's check of the carried files has to know.
-    const auto write_again = [&project, &directory, rewritten] {
-        std::vector<std::string> changed;
-        save_project_impl(project, directory, &changed);
-        if (rewritten != nullptr) rewritten->insert(rewritten->end(), changed.begin(), changed.end());
-    };
+namespace {
+
+// The second write can spell a value differently from the first: a dependent whose s.u. the first file held reads
+// back undefined once no fitted parameter moves it (crysta's rule), and an undefined s.u. is written bare, which
+// reads back as a fixed value's. The project takes what the final files hold, and they are written once more if
+// that changed anything, so the open project and its files agree.
+void settle_saved_values(Project& project, const std::function<Project()>& read, const std::function<void()>& write) {
+    if (adopt_values(project, read())) write();
+}
+
+// The save sequence after its first write, over files that `read` reads back and `write` writes again.
+bool settle_save(Project& project, const std::function<Project()>& read, const std::function<void()>& write) {
     // edi ADR-0052: the save sequence after its first write. The project takes what its files hold; one holding
     // results, calculated here or read from its file, is calculated again from those values and written once more, so
     // its calculated pattern and R factors describe the values beside them.
     // A project still being built (no structure yet, or an experiment without data) is read back too: its values are
     // adopted like any other's. A save that cannot be read back is a failed save.
-    const bool changed = adopt_values(project, read_saved_project(directory));
+    const bool changed = adopt_values(project, read());
     // A calculation made here, current or stale, is known by its source as well as by its values: one that was not a
     // result is held calculated with no values, and its records still need the refresh below.
     const bool calculated = std::any_of(project.experiments.begin(), project.experiments.end(), [](const auto& item) {
@@ -8667,9 +8667,9 @@ bool adopt_saved_project(Project& project, const std::string& directory, std::ve
         // isotropic mirror of an anisotropic ADP) is derived from what the files hold, and the next save writes the
         // same bytes.
         if (changed) {
-            write_again();
-            settle_saved_values(project, directory);
-            require_saved_parameters(project, directory);
+            write();
+            settle_saved_values(project, read, write);
+            require_saved_parameters(project, read());
         }
         return changed;
     }
@@ -8677,11 +8677,14 @@ bool adopt_saved_project(Project& project, const std::string& directory, std::ve
     // rounded values, in the open project and in the file, and a due bank keeps and writes its own points.
     const std::vector<std::function<void()>> before = hold_calculation(project);
     try {
-        project.refresh_calculated_pattern(DueEstimates::Defer);
+        {
+            const std::shared_ptr<void> known = hold_known_warnings(project);
+            project.refresh_calculated_pattern(DueEstimates::Defer);
+        }
         refresh_agreement_records(project);
-        write_again();
-        settle_saved_values(project, directory);
-        require_saved_parameters(project, directory);
+        write();
+        settle_saved_values(project, read, write);
+        require_saved_parameters(project, read());
     } catch (...) {
         // The recalculation, the records or the second write refused: the project holds what the first write
         // left, the values it took with the results and records that write carried, and the save fails.
@@ -8693,6 +8696,19 @@ bool adopt_saved_project(Project& project, const std::string& directory, std::ve
     return changed;
 }
 
+}  // namespace
+
+bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten) {
+    return settle_save(
+        project, [&directory] { return read_saved_project(directory); },
+        [&project, &directory, rewritten] {
+            // A later write can update a carried file too (a scan's run record names the template it wrote), and the
+            // caller's check of the carried files has to know.
+            std::vector<std::string> changed;
+            save_project_impl(project, directory, &changed);
+            if (rewritten != nullptr) rewritten->insert(rewritten->end(), changed.begin(), changed.end());
+        });
+}
 
 // ----: the text a save writes ------------------------------------------
 
@@ -8725,10 +8741,13 @@ class ScratchSave {
             std::error_code absent;
             fs::copy_file(fs::path(project.path) / "project.edi", source / "project.edi", absent);
         }
-        // The project itself, not a copy: a copy is never calculated, so its computed columns and categories would
-        // be left out of the texts. Its files come from the source folder, with no scan data, through the writer a
-        // save delegates to (save_project).
-        const std::string from = source.string();
+        write(project);
+    }
+    // The project itself, not a copy: a copy is never calculated, so its computed columns and categories would be left
+    // out of the texts. Its files come from the source folder, with no scan data, through the writer a save delegates
+    // to (save_project).
+    void write(const Project& project) {
+        const std::string from = (root_ / "source").string();
         try {
             save_project_via_crysta(project, (root_ / "project").string(), &from);
         } catch (const IoError&) {
@@ -8760,7 +8779,20 @@ class ScratchSave {
         return load(prepared, on_warning);
     }
 
+    // What the scratch save holds, as adopting a save reads it (read_saved_project).
+    Project saved_values() const {
+        Project saved = read(ProjectLoadPolicy::SavedValues, nullptr, {});
+        complete_relations(saved);
+        return saved;
+    }
+
     Project load(const PreparedTextEdit& prepared, const WarningSink& on_warning) const {
+        // A project still being built reads with the construction role, which keeps reference integrity.
+        return read(whole_ ? ProjectLoadPolicy::Complete : ProjectLoadPolicy::Construction, &prepared, on_warning);
+    }
+
+   private:
+    Project read(ProjectLoadPolicy policy, const PreparedTextEdit* prepared, const WarningSink& on_warning) const {
         // A refusal or a warning names the project's own file, never the scratch folder.
         const std::string folder = (root_ / "project").string() + "/";
         const auto local = [&folder](std::string message) {
@@ -8776,7 +8808,6 @@ class ScratchSave {
         };
         const SourcedWarningsScope scope(outer != nullptr ? &local_sourced : nullptr);
         try {
-            // A project still being built reads with the construction role, which keeps reference integrity.
             return load_project_folder(
                 (root_ / "project").string(),
                 [&on_warning, &local](const std::string& warning) {
@@ -8784,17 +8815,43 @@ class ScratchSave {
                         on_warning(local(warning));
                     }
                 },
-                whole_ ? ProjectLoadPolicy::Complete : ProjectLoadPolicy::Construction, false, data_root_, &prepared);
+                policy, false, data_root_, prepared);
         } catch (const std::exception& refusal) {
             throw IoError(local(refusal.what()));
         }
     }
 
-   private:
     bool whole_;
     std::string data_root_;
     fs::path root_;
 };
+
+}  // namespace
+
+void save_settled_project(Project& project, const std::string& directory) {
+    {
+        ScratchSave scratch(project);
+        settle_save(
+            project, [&scratch] { return scratch.saved_values(); }, [&scratch, &project] { scratch.write(project); });
+    }
+    save_project(project, directory);
+}
+
+void save_project_in_place(Project& project) {
+    // On a copy: a save that is refused leaves the project as it was.
+    Project candidate = project;
+    candidate.metadata.update_last_modified();
+    save_settled_project(candidate, project.path);
+    project.metadata.last_modified = candidate.metadata.last_modified;
+    adopt_settled_project(project, candidate);
+}
+
+void save_fitted_project(Project& project, FitResultBase& outcome) {
+    save_project_in_place(project);
+    (void)take_saved_outcome(project, outcome);
+}
+
+namespace {
 
 // The files a save writes, as paths relative to the project directory, in the loader's order.
 std::vector<std::string> saved_file_order(const Project& project) {

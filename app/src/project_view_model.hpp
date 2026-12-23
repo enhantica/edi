@@ -492,7 +492,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     struct StagedScan {
         std::shared_ptr<ScanSession> listing;
         QString refusal;  // why the listing refused, if it did: the scan shows it, the save goes ahead
-        std::optional<std::vector<edi::Edit::ScanValue>> shown;
+        std::optional<edi::Edit::ScanValues> shown;
         edi::Edit::ScanIntensities shownIntensities;  // the shown dataset's extracted intensities over the staged copy
         bool wroteRun = false;  // stageScan generated the run record in this staged tree
         bool includedData = false;  // the staged save included linked data
@@ -2265,7 +2265,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     struct DatasetView {
         std::optional<edi::PdDataBase> data;
         std::vector<edi::PdDataBase> series;  // a series of joint fits' point: each experiment's file, project order
-        std::vector<edi::Edit::ScanValue> values;
+        edi::Edit::ScanValues values;
         // A Le Bail or Pawley scan's point: each experiment's extracted intensities (edi ADR-0114 §6).
         edi::Edit::ScanIntensities intensities;
         std::optional<edi::FitFrame> frame;
@@ -2281,7 +2281,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The values a dataset is shown with: `from`'s, with its results row's over them, read with `index`'s columns.
     // `start_row`: the results row of the dataset the fit started from (startDataset), whose cells are each value's
     // start; empty: the template's values are. `start_known` false: no start is given (Start and Change blank).
-    std::vector<edi::Edit::ScanValue> datasetValues(const std::vector<std::string>& row, const edi::Project& from,
+    edi::Edit::ScanValues datasetValues(const std::vector<std::string>& row, const edi::Project& from,
                                                     const edi::ScanResultIndex& index,
                                                     const std::vector<std::string>& start_row = {},
                                                     bool start_known = true) const;
@@ -2291,7 +2291,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     static constexpr int kStartUnknown = -2;
     static int startDataset(const edi::Project& from, const edi::ScanResultIndex& index, int dataset);
     // The values dataset `index` is shown with: its results row's, and a series point's per-experiment row's over them.
-    std::vector<edi::Edit::ScanValue> pointValues(int index) const;
+    edi::Edit::ScanValues pointValues(int index) const;
     // The extracted intensities dataset `index` is shown with, read from `from` (the template) and its results row
     // `row` (empty: not fitted); none for a scan whose structures are all Rietveld (edi ADR-0114 §6).
     static edi::Edit::ScanIntensities pointIntensities(const edi::Project& from, const std::vector<std::string>& row);
@@ -2300,7 +2300,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString dataset_rows_signature_;
     // `start`: the point its fit started from (startDataset), whose rows are the starts; -1: the template's values.
     // `own`, `from`: the two points' checks (ScanSession::pointCheck), which their rows are read against.
-    static void overlaySeriesPoint(std::vector<edi::Edit::ScanValue>& values, const edi::Project& project,
+    static void overlaySeriesPoint(edi::Edit::ScanValues& values, const edi::Project& project,
                                    const edi::ScanDatasets& datasets, int index, int start,
                                    const edi::SeriesPointCheck& own, const edi::SeriesPointCheck& from);
     // Reads dataset `index` into `view`: its file, or a series point's file of each experiment (beam modes in

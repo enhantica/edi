@@ -216,13 +216,17 @@ std::vector<std::string> experiment_names(const Project& project, const ScanData
     return names;
 }
 
+constexpr const char* kFitNotPhysical =
+    "The calculated pattern is not physical: its fit has a negative surface roughness factor. "
+    "Correct the surface roughness, fit again and save";
+
 }  // namespace
 
 std::string pattern_csv(const PatternSource& source, std::string_view axis) {
     if (!source.x || source.x->empty()) return {};
     // A file is read by programs that know no mark, so such a curve is refused, not marked.
-    if (source.calc && source.negative_roughness)
-        throw std::invalid_argument(
+    if (source.calc && source.calc.negative_roughness())
+        throw NotPhysicalPattern(
             "The calculated pattern is not physical: a reflection has a negative surface roughness factor. "
             "Correct the surface roughness and save again");
     const std::size_t rows = source.x->size();
@@ -233,7 +237,7 @@ std::string pattern_csv(const PatternSource& source, std::string_view axis) {
     add(std::string(axis), source.x);
     add("intensity_meas", source.meas);
     add("intensity_meas_su", source.su);
-    add("intensity_calc", source.calc, true);
+    add("intensity_calc", source.calc.samples(), true);
     add("intensity_bkg", source.bkg, true);
     // The same parts as the .edi lists: every structure's nuclear part, then the magnetic part of each that has one,
     // zeros included.
@@ -249,10 +253,17 @@ std::string pattern_axis_name(const Project& project, std::size_t index) {
     return axis_name(*project.experiments[index]);
 }
 
+std::string shown_pattern_csv(const Project& project, std::size_t index, const PatternSource& source) {
+    const ExperimentBase& experiment = *project.experiments[index];
+    if (source.calc && fit_not_physical(project, experiment))
+        throw NotPhysicalPattern(kFitNotPhysical);
+    return pattern_csv(source, axis_name(experiment));
+}
+
 std::string experiment_csv(const Project& project, std::size_t index) {
     const ExperimentBase& experiment = *project.experiments[index];
     if (experiment.reflections.has_value()) return reflections_csv(project, index);
-    return pattern_csv(capture_pattern(project, index), axis_name(experiment));
+    return shown_pattern_csv(project, index, capture_pattern(project, index));
 }
 
 std::string shown_reflections_csv(const Project& project, std::size_t index, const std::vector<double>& frame) {
@@ -318,18 +329,23 @@ PatternOutput estimate_fit_patterns(const Project& scan, std::size_t datasets, s
     return estimate_scan_patterns(scan, fresh ? datasets : datasets - std::min(processed, datasets));
 }
 
-std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const ScanResultIndex& index,
-                                                 const std::vector<std::string>& row,
-                                                 const std::vector<std::string>& start_row, bool start_known) {
+Edit::ScanValues scan_dataset_values(const Project& scan, const ScanResultIndex& index,
+                                     const std::vector<std::string>& row, const std::vector<std::string>& start_row,
+                                     bool start_known) {
     // Every parameter at the template's state, then the results row's value and uncertainty over it. The row was
     // checked as it was read: a cell that does not convert now refuses, never falling back to the template's value.
-    std::vector<Edit::ScanValue> values;
+    Edit::ScanValues values;
     std::set<std::string> free;  // the parameters the fit refined: a `nan` s.u. of one of them is undefined
     for (const NamedSlot& slot : named_slots(const_cast<Project&>(scan))) {
         values.push_back({slot.unique_name, slot.parameter->value.get(), slot.parameter->uncertainty.get(), std::nullopt});
         if (slot.parameter->free.get()) free.insert(slot.unique_name);
     }
     if (row.empty()) return values;
+    values.fitted = true;
+    const std::uint64_t digest = scan_row_digest(row);
+    values.not_physical = std::any_of(index.rows.begin(), index.rows.end(), [digest](const ScanResultIndex::Row& each) {
+        return each.offset >= 0 && each.digest == digest && each.termination == "not_physical";
+    });
     std::map<std::string, const ScanParameterColumns*> columns;
     for (const ScanParameterColumns& parameter : index.parameters) columns.emplace(parameter.name, &parameter);
     std::map<std::string, std::size_t> inputs;
@@ -504,7 +520,7 @@ std::vector<std::string> ScanPatterns::csv(std::size_t place) const {
             throw std::invalid_argument("analysis/results.csv changed while the patterns were saved");
     }
     Project shown(scan_);
-    std::vector<Edit::ScanValue> values = scan_dataset_values(scan_, index_, row);
+    Edit::ScanValues values = scan_dataset_values(scan_, index_, row);
     Edit::ScanIntensities intensities = scan_point_intensities(scan_, fitted ? row.front() : std::string(), fitted);
     const nexus::ServingScope pin(scan_.linked_series_file, scan_.linked_series_serving);
     if (listing_.joint()) {
@@ -537,7 +553,14 @@ std::vector<std::string> ScanPatterns::csv(std::size_t place) const {
     shown.calculate();
     std::vector<std::string> out;
     out.reserve(names_.at(place).size());
-    for (std::size_t e = 0; e < names_.at(place).size(); ++e) out.push_back(experiment_csv(shown, e));
+    for (std::size_t e = 0; e < names_.at(place).size(); ++e) {
+        try {
+            out.push_back(experiment_csv(shown, e));
+        } catch (const NotPhysicalPattern& refusal) {
+            if (shown.experiments.size() < 2) throw;
+            throw NotPhysicalPattern("Experiment '" + shown.experiments[e]->name.value() + "': " + refusal.what());
+        }
+    }
     return out;
 }
 
@@ -580,7 +603,10 @@ FittedPatternFiles::FittedPatternFiles(const Project& scan, std::string root) : 
     const ScanDatasets listing = scan_datasets(scan);
     names_ = pattern_file_names(listing.files, experiment_names(scan, listing));
     places_ = scan_places(listing);
-    for (const auto& experiment : scan.experiments) axes_.push_back(axis_name(*experiment));
+    for (const auto& experiment : scan.experiments) {
+        axes_.push_back(axis_name(*experiment));
+        experiments_.push_back(experiment->name.value());
+    }
 }
 
 void FittedPatternFiles::write(const std::string& name, const std::string& text) {
@@ -593,17 +619,45 @@ void FittedPatternFiles::write(const std::string& name, const std::string& text)
     }
 }
 
-void FittedPatternFiles::fitted(const std::string& dataset, const std::vector<PatternSource>& patterns) {
+void FittedPatternFiles::fitted(std::vector<PatternSource> patterns) { patterns_ = std::move(patterns); }
+
+void FittedPatternFiles::ended(const std::string& dataset, bool not_physical) {
+    const std::vector<PatternSource> patterns = std::exchange(patterns_, {});
     const auto place = places_.find(dataset);
     if (place == places_.end()) return;
     const std::vector<std::string>& names = names_[place->second];
+    std::vector<std::string> texts;
+    bool refused = patterns.empty();  // the dataset could not be fitted: an earlier fit's files are not this one's
     for (std::size_t e = 0; e < names.size() && e < patterns.size() && e < axes_.size(); ++e) {
         try {
-            write(names[e], pattern_csv(patterns[e], axes_[e]));
+            if (not_physical && patterns[e].calc) throw NotPhysicalPattern(kFitNotPhysical);
+            texts.push_back(pattern_csv(patterns[e], axes_[e]));
         } catch (const std::exception& refusal) {
-            refused_ += (refused_.empty() ? "" : "; ") + dataset + ": " + refusal.what();
+            refused = true;
+            refused_ += (refused_.empty() ? "" : "; ") + dataset +
+                        (axes_.size() > 1 ? ", experiment '" + experiments_[e] + "'" : "") + ": " + refusal.what();
         }
     }
+    // The dataset's files go together: beside a refused one, the others would look like the whole dataset.
+    if (refused) {
+        for (const std::string& name : names) remove(name);
+        return;
+    }
+    for (std::size_t e = 0; e < texts.size(); ++e) write(names[e], texts[e]);
+}
+
+void FittedPatternFiles::remove(const std::string& name) {
+    // What an earlier fit saved under the name, by the same writer; the new file would have replaced it.
+    const fs::path file = fs::path(root_) / kPatternsFolder / name;
+    std::error_code error;
+    const fs::file_status there = fs::symlink_status(file, error);
+    try {
+        if (fs::is_directory(there)) throw std::invalid_argument("it is a folder");
+        if (fs::exists(there)) crysta::output::remove_file(root_, file.string());
+    } catch (const std::exception& refusal) {
+        if (problem_.empty()) problem_ = name + " of an earlier fit could not be removed: " + refusal.what();
+    }
+    written_.erase(name);
 }
 
 std::string FittedPatternFiles::problem() const {

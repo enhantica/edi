@@ -490,6 +490,15 @@ bool adopt_values(Project& project, const Project& saved);
 // original files. Throws IoError when readback fails or disagrees with the adopted scientific inputs. `rewritten`,
 // when given, gains the carried files a second write changed (a scan's run record), as save_project_as reports them.
 bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten = nullptr);
+/// Save `project` over its own folder, `directory`, so that folder never holds less than the settled state: the
+/// sequence above runs in a scratch folder (a scan's data are read where they are, not copied), and only its result is
+/// written, once. A refusal before that leaves the folder as it was.
+void save_settled_project(Project& project, const std::string& directory);
+/// save_settled_project over the project's own folder, with its last-modified time advanced. Throws with the project as
+/// it was when the save fails.
+void save_project_in_place(Project& project);
+/// The same after a fit: `outcome` takes what the save recorded (take_saved_outcome), so report the fit after it.
+void save_fitted_project(Project& project, FitResultBase& outcome);
 /// Take what `settled`, a copy of `project` that went through the save sequence (adopt_saved_project), holds: its
 /// values and its calculated columns, records and geometry, assigned field by field so every object of `project`
 /// stays where it is. Reads and writes no file.
@@ -556,6 +565,9 @@ std::string scan_file_text(const Project& project, const std::string& text, Save
 // project's values, with due background estimates deferred, as a save that adopted rounded values keeps them. A project
 // holding no fit result, or one crysta cannot calculate, is left as it is.
 void refresh_agreement_records(Project& project);
+/// While the returned object lives, this thread's calculations repeat no warning the calculation behind `project`'s
+/// results gave, for a save that calculates its rounded values again.
+std::shared_ptr<void> hold_known_warnings(const Project& project);
 
 // The project's report as a CIF, written by crysta from the project a save would write: every item under its default
 // CIF name, values with their s.u. Throws std::invalid_argument when crysta cannot convert the project.

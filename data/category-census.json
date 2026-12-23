@@ -6223,6 +6223,16 @@
       "category": "_data"
     },
     {
+      "member": "PdDataBase::negative_roughness",
+      "type": "bool",
+      "not_storage": "whether its curve is no pattern of a real surface"
+    },
+    {
+      "member": "PdDataBase::warnings",
+      "type": "std::vector<std::string>",
+      "not_storage": "what the calculation warned of, so a save repeats none"
+    },
+    {
       "member": "PdDataBase::epoch",
       "type": "detail::Epoch",
       "part": "the row's identity as a calculation input"
@@ -8041,6 +8051,11 @@
       "not_storage": "one point of a parametric fit report"
     },
     {
+      "member": "IteratePoint::negative_roughness",
+      "type": "bool",
+      "not_storage": "one point of a parametric fit report"
+    },
+    {
       "member": "FitPreamble::joint",
       "type": "bool",
       "not_storage": "a fit report"
@@ -8296,23 +8311,8 @@
       "not_storage": "a fit report"
     },
     {
-      "member": "FitResultBase::converged",
-      "type": "bool",
-      "not_storage": "a fit report"
-    },
-    {
-      "member": "FitResultBase::stopping_rule",
-      "type": "std::string",
-      "not_storage": "a fit report"
-    },
-    {
-      "member": "FitResultBase::stopping_value",
-      "type": "double",
-      "not_storage": "a fit report"
-    },
-    {
-      "member": "FitResultBase::last_shift_su",
-      "type": "double",
+      "member": "FitResultBase::scan_outcome",
+      "type": "std::shared_ptr<const FitResultBase>",
       "not_storage": "a fit report"
     },
     {
@@ -8366,6 +8366,16 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "FitResultBase::values_of",
+      "type": "std::string",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::status_before_save",
+      "type": "std::string",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "FitResultBase::pre_fit",
       "type": "IterationRecord",
       "not_storage": "a fit report"
@@ -8373,11 +8383,6 @@
     {
       "member": "FitResultBase::elapsed_ms",
       "type": "double",
-      "not_storage": "a fit report"
-    },
-    {
-      "member": "FitResultBase::status",
-      "type": "FitStatus",
       "not_storage": "a fit report"
     },
     {
@@ -8921,6 +8926,11 @@
       "not_storage": "a scan's results by file, shared, not saved (ADR-0034)"
     },
     {
+      "member": "FitResultRecord::fitted_here",
+      "type": "bool",
+      "not_storage": "whether the record is of the values the project holds"
+    },
+    {
       "member": "FitResultRecord::table_row",
       "type": "detail::CategoryRow",
       "part": "the row token of the object's non-loop categories"
@@ -9025,6 +9035,16 @@
       "member": "Project::single_fit_experiment",
       "type": "std::string",
       "category": "project"
+    },
+    {
+      "member": "Project::shown_dataset",
+      "type": "bool",
+      "not_storage": "whether the values shown are a fitted scan dataset"
+    },
+    {
+      "member": "Project::shown_not_physical",
+      "type": "bool",
+      "not_storage": "how the fit of the shown scan dataset ended"
     },
     {
       "member": "Project::linked_scan_folder",

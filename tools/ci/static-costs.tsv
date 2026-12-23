@@ -116,10 +116,10 @@ app/tests/linked_structure_calculation_tests.cpp	113
 app/tests/load_attempt_tests.cpp	370
 app/tests/scan_refresh_tests.cpp	88
 app/tests/scan_save_tests.cpp	290
+app/tests/test_download_server.cpp	8
 app/tests/test_drop_events.cpp	8
 app/tests/test_files.cpp	4
 app/tests/test_project.cpp	99
-app/tests/test_web_server.cpp	8
 app/tests/time_left_tests.cpp	8
 app/tests/trial_lock_tests.cpp	196
 app/tests/voice_input_tests.cpp	33

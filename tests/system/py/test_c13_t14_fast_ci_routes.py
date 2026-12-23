@@ -141,7 +141,7 @@ def workflow_control():
                 'steps': [
                     {'run': 'pixi run -e app app-build'},
                     {
-                        'uses': 'actions/upload-artifact@v4',
+                        'uses': 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02',
                         'with': {'name': 'normal-app', 'path': 'build/app/app/edi_app'},
                     },
                 ]

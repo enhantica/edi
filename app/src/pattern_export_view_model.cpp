@@ -149,7 +149,7 @@ QString PatternExport::captureShown() {
                                ? experiment->singleCrystalReflections()->shownFrame()
                                : nullptr;
         if (!project.experiments[place]->reflections.has_value())
-            text = edi::pattern_csv(experiment->patternSource(), edi::pattern_axis_name(project, place));
+            text = edi::shown_pattern_csv(project, place, experiment->patternSource());
         else if (frame)
             text = edi::shown_reflections_csv(project, place, *frame);
         else
