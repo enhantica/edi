@@ -299,6 +299,29 @@ std::string framing_error(const std::string& text, const std::string& where, std
     return where + ":" + std::to_string(line) + ": " + what;
 }
 
+// A save frame's own items and loops are framed as a block's are.
+struct SaveFrame {
+    std::size_t begin = 0;
+    std::set<std::string> names;
+    std::optional<CifToken> pending;
+    bool in_loop = false;
+    std::size_t loop_at = 0, columns = 0, values = 0;
+};
+
+// Refuses a frame whose last name has no value or whose last loop is incomplete, and leaves the loop.
+void settle_frame(SaveFrame& frame, const std::string& text, const std::string& where) {
+    const auto fail = [&](std::size_t offset, const std::string& what) {
+        throw IoError(framing_error(text, where, offset, what));
+    };
+    if (frame.pending) fail(frame.pending->offset, frame.pending->text + " has no value");
+    if (frame.in_loop) {
+        if (frame.columns == 0) fail(frame.loop_at, "a loop names no columns");
+        if (frame.values == 0) fail(frame.loop_at, "a loop has no values");
+        if (frame.values % frame.columns != 0) fail(frame.loop_at, "a loop's values do not fill its rows");
+    }
+    frame.in_loop = false;
+}
+
 // The file framed once, before anything reads it: each data block's items and loops, and its save frames checked
 // and set aside. A save frame's items are scoped to the frame (CIF 2.0 §3.4), so they are no declaration of the
 // bank; CIF nests no frame in another (CIF 2.0 §4(a), CIF 1.1). Codes and names compare without case. A framing
@@ -312,24 +335,7 @@ CifDocument frame_cif(const std::string& text, const std::string& where) {
     const std::size_t heading = cif_lexer::cif2_heading_end(text);
     doc.heading = heading != std::string::npos ? heading : cif_lexer::utf8_bom_size(text);
 
-    // A save frame's own items and loops are framed as a block's are.
-    struct Frame {
-        std::size_t begin = 0;
-        std::set<std::string> names;
-        std::optional<CifToken> pending;
-        bool in_loop = false;
-        std::size_t loop_at = 0, columns = 0, values = 0;
-    };
-    const auto settle_frame = [&](Frame& frame) {
-        if (frame.pending) fail(frame.pending->offset, frame.pending->text + " has no value");
-        if (frame.in_loop) {
-            if (frame.columns == 0) fail(frame.loop_at, "a loop names no columns");
-            if (frame.values == 0) fail(frame.loop_at, "a loop has no values");
-            if (frame.values % frame.columns != 0) fail(frame.loop_at, "a loop's values do not fill its rows");
-        }
-        frame.in_loop = false;
-    };
-    std::optional<Frame> frame;
+    std::optional<SaveFrame> frame;
     std::set<std::string> frame_codes;  // the current block's
 
     // The block (or the preamble) being framed.
@@ -373,7 +379,7 @@ CifDocument frame_cif(const std::string& text, const std::string& where) {
                     fail(token.offset, "a value stands without a name in a save frame");
                 }
             } else if (word == "save_") {
-                settle_frame(*frame);
+                settle_frame(*frame, text, where);
                 for (std::size_t at = frame->begin; at < token.end; ++at) {
                     if (doc.framed[at] != '\n' && doc.framed[at] != '\r') doc.framed[at] = ' ';
                 }
@@ -383,7 +389,7 @@ CifDocument frame_cif(const std::string& text, const std::string& where) {
             } else if (word.starts_with("data_")) {
                 fail(frame->begin, "a save frame does not close before the next data block");
             } else if (word == "loop_") {
-                settle_frame(*frame);
+                settle_frame(*frame, text, where);
                 frame->in_loop = true;
                 frame->loop_at = token.offset;
                 frame->columns = frame->values = 0;
@@ -392,7 +398,7 @@ CifDocument frame_cif(const std::string& text, const std::string& where) {
                 if (frame->in_loop && frame->values == 0) {
                     ++frame->columns;
                 } else {
-                    settle_frame(*frame);
+                    settle_frame(*frame, text, where);
                     frame->pending = token;
                 }
             } else {
@@ -420,7 +426,7 @@ CifDocument frame_cif(const std::string& text, const std::string& where) {
             if (!frame_codes.insert(unicode_text::caseless(token.text.substr(5))).second) {
                 fail(token.offset, "the save frame " + token.text + " is given twice");
             }
-            frame = Frame{};
+            frame = SaveFrame{};
             frame->begin = token.offset;
             continue;
         }
