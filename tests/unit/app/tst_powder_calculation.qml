@@ -466,6 +466,67 @@ TestCase {
             verify(/^\.\s+\.\s+\.$/m.test(written), "An explicitly empty result writes the empty-list sentinel");
     }
 
+    function checkStoredScanWidthStates(folder, names) {
+        const resultsPath = "analysis/results.csv";
+        const membersPath = "analysis/results_members.csv";
+        const original = SettingsProof.text(folder, resultsPath);
+        const originalMembers = SettingsProof.text(folder, membersPath);
+        const [header, result] = original.trim().split("\n");
+        const columns = header.split(",");
+        const cells = result.split(",");
+        const success = columns.indexOf("fit_result.success");
+        const termination = columns.indexOf("fit_result.termination");
+        const loss = columns.indexOf("fit_result.reduced_chi_square");
+        const number = columns.findIndex(name => /\bbroad_lorentz_gamma_0$/.test(name));
+        const su = columns.findIndex(name => /\bbroad_lorentz_gamma_0\.uncertainty$/.test(name));
+        verify([success, termination, loss, number, su].every(index => index >= 0),
+               "The ordinary scan result names its outcome and the Lorentzian value and uncertainty");
+        compare(cells[success], "True", "The captured positive control comes from a successful fit");
+        compare(Number(cells[number]), 0, "The retained exact-zero value can trigger the member-dependent mark");
+        const [memberHeader, ...memberRows] = originalMembers.trim().split("\n");
+        compare(memberRows.length, 1, "The scan's sole free direction is the Lorentzian term");
+        const member = memberRows[0].split(",");
+        compare(member[0], cells[0], "The saved member belongs to the measured point under test");
+        verify(/\bbroad_lorentz_gamma_0$/.test(member[1]), "The written member is the witnessed width");
+
+        const writeAndOpen = (rows, evidence) => {
+            Session.closeProject();
+            verify(SettingsProof.write(folder, resultsPath, header + "\n" + rows.join(",") + "\n") &&
+                   SettingsProof.write(folder, membersPath, memberHeader + "\n" + evidence.join(",") + "\n"),
+                   "The results and membership encode the same measured point");
+            verify(Session.openProject(folder), "The ordinary reader opens the authored scan outcome: " + Session.lastError);
+            const loaded = widthControls(folder, names);
+            chooseWidthScanPoint(loaded.project, 0);
+            return widthControls(folder, names);
+        };
+        cells[su] = "0";
+        member[3] = "0";
+        let shown = writeAndOpen(cells, member);
+        checkLorentzFinding(shown, true, "with a successful recorded member at known zero");
+        verify(shown.u.item.hasUncertainty && shown.u.item.uncertainty === 0 && !shown.u.item.suUndefined,
+               "A numerical zero on the successful recorded member is a real known uncertainty");
+
+        shown = writeAndOpen(cells, [cells[0], "", "", ""]);
+        checkLorentzFinding(shown, false, "with the same zero but an explicitly empty membership list");
+        verify(!shown.u.item.hasUncertainty && !shown.u.item.suUndefined,
+               "The older numeric zero placeholder has no uncertainty when the parameter was not varied");
+
+        cells[success] = "False";
+        cells[termination] = "refused";
+        cells[loss] = "nan";
+        cells[su] = "nan";
+        member[3] = "nan";
+        shown = writeAndOpen(cells, member);
+        tryCompare(shown.project.fit, "scanFailed", 1, 6000, "The scan's point is classified as a refusal");
+        checkLorentzFinding(shown, false, "when the sidecar names only a refused attempt");
+        verify(!shown.u.item.hasUncertainty && !shown.u.item.suUndefined,
+               "The named refused attempt supplies no fitted uncertainty to the displayed value");
+        Session.closeProject();
+        verify(SettingsProof.write(folder, resultsPath, original) &&
+               SettingsProof.write(folder, membersPath, originalMembers),
+               "The original successful result is restored for the legacy control");
+    }
+
     function test_held_zero_width_is_independent_of_the_next_free_box_data() {
         const cases = [];
         for (const scan of [false, true])
@@ -546,7 +607,7 @@ TestCase {
         compare(witness.u.item.free, !data.fitted, "Reopen keeps the edited Free choice for the next fit");
         checkLorentzFinding(witness, data.fitted, "after reopening with the next Free choice");
         if (data.scan && data.fitted) {
-            Session.closeProject();
+            checkStoredScanWidthStates(folder, names);
             verify(SettingsProof.remove(folder, "analysis/results_members.csv"),
                    "Removing just the sidecar makes the fitted point a legacy result");
             verify(Session.openProject(folder), "The original scan values still open without the sidecar");
