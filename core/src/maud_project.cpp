@@ -21,6 +21,7 @@
 #include "instrument_text.hpp"
 #include "maud_laws.hpp"
 #include "maud_objects.hpp"
+#include "joined_text.hpp"
 
 namespace edi {
 namespace {
@@ -94,7 +95,7 @@ void refuse_model(const Maud& maud, std::size_t phase, const std::string& tag, c
                   const std::string& what) {
     for (const std::size_t k : maud.holding(phase, tag)) {
         const std::string model = maud.text(k, tag);
-        if (!plain.contains(model)) maud.file.fail(what + " '" + model + "' is not read", maud.at(k, tag).line);
+        if (!plain.contains(model)) maud.file.fail(detail::joined({what, " '", model, "' is not read"}), maud.at(k, tag).line);
     }
 }
 
@@ -314,6 +315,7 @@ std::pair<double, double> measured_data(const Maud& maud, std::size_t datafile, 
     const auto& offset = experiment.instrument.calib_twotheta_offset;
     const double zero = offset ? offset->value.get() : 0.;
     std::vector<double> axis;
+    axis.reserve(angles.size());
     for (double angle : angles) axis.push_back(angle - zero);
     const std::size_t n = axis.size();
     std::vector<bool> fitted(n, true);
@@ -347,7 +349,7 @@ std::pair<double, double> measured_data(const Maud& maud, std::size_t datafile, 
     return {first, last};
 }
 
-struct Phase {
+struct Phase {  // NOLINT(bugprone-exception-escape): a structure's move may throw, by the model's rule.
     std::size_t node;
     std::size_t index;  // its place among the analysis's phases, as the layer's quantity loop lists them
     Structure structure;
@@ -371,7 +373,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
         for (std::size_t t = mine; t < tracked.size(); ++t) tracked[t].structure = name;
         structure.name = name;
         names.insert(name);
-        phases.push_back({k, phases.size(), std::move(structure)});
+        phases.push_back({k, phases.size(), structure});
     }
     if (phases.empty()) file.fail("the analysis has no phase (_pd_phase_name)", 0);
 
@@ -416,7 +418,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
         const auto radiation = maud.holding(dataset, "_diffrn_radiation_type");
         const std::string kind = radiation.empty() ? std::string() : maud.text(radiation.front(), "_diffrn_radiation_type");
         if (kind.find("x-ray") == std::string::npos && kind.find("synchrotron") == std::string::npos) {
-            file.fail("the data set " + id + " uses '" + kind + "' radiation; X-ray analyses are read", maud.objects[dataset].first);
+            file.fail(detail::joined({"the data set ", id, " uses '", kind, "' radiation; X-ray analyses are read"}), maud.objects[dataset].first);
         }
         // The scale's conversion holds for one geometry, and another's intensity changes differently with the angle.
         const auto geometries = maud.holding(dataset, "_pd_instr_geometry");
@@ -460,7 +462,8 @@ Project convert(const std::string& path, const WarningSink& warn) {
         const double intensity = maud.number(incident);
         if (bound(incident)) file.fail("an incident intensity bound to another value is not read", incident.line);
         std::string name = detail::imported_name(id, "data_");
-        if (experiments.contains(name) || names.contains(name)) name = detail::imported_name(name + "_data", "data_");
+        if (experiments.contains(name) || names.contains(name)) name = detail::imported_name(detail::joined({name,
+            "_data"}), "data_");
         experiments.insert(name);
         experiment.name = name;
         for (const auto& phase : phases) {
@@ -493,14 +496,14 @@ Project convert(const std::string& path, const WarningSink& warn) {
     for (const auto& phase : phases) {
         const std::string id = phase.structure.name.value();
         const auto shared = [&](Parameter SampleBroadening::*field, const std::string& what) {
-            detail::SharedShiftGroup group{"maud_" + what + "_" + id, {}};
+            detail::SharedShiftGroup group{detail::joined({"maud_", what, "_", id}), {}};
             for (auto& experiment : project.experiments) {
                 for (auto& row : experiment->sample_broadening) {
                     if (row->structure_id.value() != id || !(row.get()->*field).free.get()) continue;
                     Parameter& parameter = row.get()->*field;
                     if (!group.members.empty() && parameter.value.get() != group.members.front().parameter->value.get()) {
-                        file.fail("the refined Delft " + what + " of " + id + " converts differently in its data sets "
-                                  "(their wavelengths differ)", maud.objects[phase.node].first);
+                        file.fail(detail::joined({"the refined Delft ", what, " of ", id,
+                            " converts differently in its data sets (their wavelengths differ)"}), maud.objects[phase.node].first);
                     }
                     group.members.push_back({&parameter, 1., experiment->name.value() + "." + id});
                 }

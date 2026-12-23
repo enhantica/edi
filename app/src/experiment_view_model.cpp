@@ -542,7 +542,7 @@ void ExperimentViewModel::selectBroadening(const char* item, const QString& toke
                                                     : edi::Edit::sample_broadening(experiment, *structure, name, chosen);
     const QString refusal = editor_.apply(edit, true);
     if (self) setLastError(refusal);
-}
+}  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks): the edit's std::function owns its lambda
 
 // The phase list follows the links (the first linked structure until another is chosen), then the shown
 // phase's models and fields.

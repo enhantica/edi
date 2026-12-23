@@ -30,7 +30,7 @@ class TestUploads : public QObject {
     // folder that holds the copies, empty when they could not be made.
     Q_INVOKABLE QString deliver(int request, const QList<QUrl>& files, bool asFolder = false) {
         auto* web = engine_->singletonInstance<edi_app::WebFiles*>("edi.app", "WebFiles");
-        const QString root = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
+        QString root = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
                                  .filePath(QStringLiteral("edi-web/test-%1-%2").arg(QCoreApplication::applicationPid()).arg(++count_));
         const QString folder = asFolder ? root + QStringLiteral("/datasets") : root;
         if (web == nullptr || !QDir().mkpath(folder)) return {};

@@ -1204,8 +1204,9 @@ MaudAnalysis read_maud_analysis(Source& file) {
         }
     }
     for (std::size_t k = 0; k < owners.size(); ++k) {
-        if (!owners[k].dataset) continue;
-        auto& node = analysis.objects[offsets[owners[k].block] + *owners[k].dataset];
+        const auto& dataset = owners[k].dataset;
+        if (!dataset) continue;
+        auto& node = analysis.objects[offsets[owners[k].block] + *dataset];
         node.bank = analysis.instruments.banks[k].name;
     }
     return analysis;

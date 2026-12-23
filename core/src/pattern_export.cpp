@@ -130,6 +130,7 @@ std::string axis_name(const ExperimentBase& experiment) {
 
 std::string reflections_csv(const Project& project, std::size_t index, const std::vector<double>* frame = nullptr) {
     const ExperimentBase& experiment = *project.experiments[index];
+    if (!experiment.reflections) return {};
     const ReflnDataBase& refln = *experiment.reflections;
     const bool measured = refln.size() > 0;
     const bool current = frame != nullptr || experiment.computed_current();
@@ -530,6 +531,7 @@ std::vector<std::string> ScanPatterns::csv(std::size_t place) const {
     apply_relations(shown);
     shown.calculate();
     std::vector<std::string> out;
+    out.reserve(names_.at(place).size());
     for (std::size_t e = 0; e < names_.at(place).size(); ++e) out.push_back(experiment_csv(shown, e));
     return out;
 }

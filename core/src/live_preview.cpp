@@ -56,7 +56,8 @@ struct LivePreview::State {
     }
 
     // `self` by value: the edited hook may delete the LivePreview.
-    static void apply(std::shared_ptr<State> self, const Edit& edit, bool* applied, Edit::AppliedResult* result,
+    // The caller's own pointer: the preview can go while the edit runs.
+    static void apply(const std::shared_ptr<State>& self, const Edit& edit, bool* applied, Edit::AppliedResult* result,
                       DueEstimates estimates);
 
     static void start(const std::shared_ptr<State>& self) {
@@ -165,14 +166,14 @@ void LivePreview::apply(const Edit& edit, bool* applied) {
 }
 
 void LivePreview::apply(const Edit& edit, bool* applied, Edit::AppliedResult* result) {
-    State::apply(state_, edit, applied, result, DueEstimates::Run);
+    State::apply(std::shared_ptr<State>(state_), edit, applied, result, DueEstimates::Run);
 }
 
 void LivePreview::restore(const Edit& edit, bool* applied, Edit::AppliedResult* result) {
-    State::apply(state_, edit, applied, result, DueEstimates::Defer);
+    State::apply(std::shared_ptr<State>(state_), edit, applied, result, DueEstimates::Defer);
 }
 
-void LivePreview::State::apply(const std::shared_ptr<State> self, const Edit& edit, bool* applied,
+void LivePreview::State::apply(const std::shared_ptr<State>& self, const Edit& edit, bool* applied,
                                Edit::AppliedResult* result, DueEstimates estimates) {
     if (applied != nullptr) *applied = false;
     if (result != nullptr) *result = {};
