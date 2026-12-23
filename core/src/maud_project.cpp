@@ -436,6 +436,32 @@ void link_phases(const Maud& maud, const std::vector<Phase>& phases, const std::
     }
 }
 
+// A refined Delft size or strain is one MAUD value for every data set: each data set's row follows the first's,
+// which holds only when edi converts it the same way there (the size's conversion depends on the wavelength).
+void share_delft_terms(const Maud& maud, const std::vector<Phase>& phases, Project& project,
+                       std::vector<detail::SharedShiftGroup>& groups) {
+    for (const auto& phase : phases) {
+        const std::string id = phase.structure.name.value();
+        const auto shared = [&](Parameter SampleBroadening::*field, const std::string& what) {
+            detail::SharedShiftGroup group{detail::joined({"maud_", what, "_", id}), {}};
+            for (auto& experiment : project.experiments) {
+                for (auto& row : experiment->sample_broadening) {
+                    if (row->structure_id.value() != id || !(row.get()->*field).free.get()) continue;
+                    Parameter& parameter = row.get()->*field;
+                    if (!group.members.empty() && parameter.value.get() != group.members.front().parameter->value.get()) {
+                        maud.file.fail(detail::joined({"the refined Delft ", what, " of ", id,
+                            " converts differently in its data sets (their wavelengths differ)"}), maud.objects[phase.node].first);
+                    }
+                    group.members.push_back({&parameter, 1., experiment->name.value() + "." + id});
+                }
+            }
+            if (group.members.size() > 1) groups.push_back(std::move(group));
+        };
+        shared(&SampleBroadening::broad_lorentz_size, "size");
+        shared(&SampleBroadening::broad_gauss_strain, "strain");
+    }
+}
+
 Project convert(const std::string& path, const WarningSink& warn) {
     Source file(path);
     file.grammar = Grammar::cif;
@@ -533,28 +559,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
     if (project.experiments.empty()) file.fail("the analysis has no data set that MAUD computes", 0);
     // MAUD refines every computed data set in one fit (Sample).
     project.fitting_mode = project.experiments.size() == 1 ? "single" : "joint";
-    // A refined Delft size or strain is one MAUD value for every data set: each data set's row follows the first's,
-    // which holds only when edi converts it the same way there (the size's conversion depends on the wavelength).
-    for (const auto& phase : phases) {
-        const std::string id = phase.structure.name.value();
-        const auto shared = [&](Parameter SampleBroadening::*field, const std::string& what) {
-            detail::SharedShiftGroup group{detail::joined({"maud_", what, "_", id}), {}};
-            for (auto& experiment : project.experiments) {
-                for (auto& row : experiment->sample_broadening) {
-                    if (row->structure_id.value() != id || !(row.get()->*field).free.get()) continue;
-                    Parameter& parameter = row.get()->*field;
-                    if (!group.members.empty() && parameter.value.get() != group.members.front().parameter->value.get()) {
-                        file.fail(detail::joined({"the refined Delft ", what, " of ", id,
-                            " converts differently in its data sets (their wavelengths differ)"}), maud.objects[phase.node].first);
-                    }
-                    group.members.push_back({&parameter, 1., experiment->name.value() + "." + id});
-                }
-            }
-            if (group.members.size() > 1) groups.push_back(std::move(group));
-        };
-        shared(&SampleBroadening::broad_lorentz_size, "size");
-        shared(&SampleBroadening::broad_gauss_strain, "strain");
-    }
+    share_delft_terms(maud, phases, project, groups);
 
     // `#ref<n>` names a value; `#equalTo c + r * #ref<n>` makes another follow it (MAUD Parameter).
     static const std::regex ref(R"(#ref(\d+))");
