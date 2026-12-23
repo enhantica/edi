@@ -15864,6 +15864,29 @@ struct AssistantViewModel::State {
                 generic_fail(message, originalTransport->failureKind());
         });
     }
+    void connect_responses(const QPointer<AssistantProvider>& originalTransport) {
+        QObject::connect(agent.get(), &AssistantProvider::response, &owner,
+            [this,originalTransport](const QString& id, const QString& method, const Object& reply) {
+                auto publication = file_projection();
+                quint64 settingsObservation=0;
+                if(method=="thread/settings/update" && originalTransport && agent.get()==originalTransport.data()) {
+                    settings_observe_reply(id,reply);settingsObservation=settings_observation_reply_entry(id);
+                }
+                const char* reason = "UNEXPECTED_PROCESSING";
+                try { generic_response(id, method, reply, reason, publication, settingsObservation); }
+                catch (const std::exception& failure) {
+                    // What edi could not accept in the reply goes to the session log with the failure.
+                    if (publication.input_current()) {
+                        if(method=="thread/settings/update")settings_observe_receipt(settingsObservation,id,"validation_failure_stage",reason);
+                        generic_response_failure(method, reason, QString::fromUtf8(failure.what()));
+                    }
+                }
+                catch (...) { if (publication.input_current()) {
+                    if(method=="thread/settings/update")settings_observe_receipt(settingsObservation,id,"validation_failure_stage",reason);
+                    generic_response_failure(method, reason);
+                } }
+            });
+    }
     void generic_initialize() {
         generic_stop_returned_card_text = false;  // a new connection carries no earlier Stop's notice
         generic_card_text_notice = false;  // nor another account's returned card text
@@ -15886,27 +15909,7 @@ struct AssistantViewModel::State {
         const QPointer<AssistantProvider> originalTransport(agent.get());
         connect_optional_usage(originalTransport);
         connect_transport_end(originalTransport);
-        QObject::connect(agent.get(), &AssistantProvider::response, &owner,
-            [this,originalTransport](const QString& id, const QString& method, const Object& reply) {
-                auto publication = file_projection();
-                quint64 settingsObservation=0;
-                if(method=="thread/settings/update" && originalTransport && agent.get()==originalTransport.data()) {
-                    settings_observe_reply(id,reply);settingsObservation=settings_observation_reply_entry(id);
-                }
-                const char* reason = "UNEXPECTED_PROCESSING";
-                try { generic_response(id, method, reply, reason, publication, settingsObservation); }
-                catch (const std::exception& failure) {
-                    // What edi could not accept in the reply goes to the session log with the failure.
-                    if (publication.input_current()) {
-                        if(method=="thread/settings/update")settings_observe_receipt(settingsObservation,id,"validation_failure_stage",reason);
-                        generic_response_failure(method, reason, QString::fromUtf8(failure.what()));
-                    }
-                }
-                catch (...) { if (publication.input_current()) {
-                    if(method=="thread/settings/update")settings_observe_receipt(settingsObservation,id,"validation_failure_stage",reason);
-                    generic_response_failure(method, reason);
-                } }
-            });
+        connect_responses(originalTransport);
         QObject::connect(agent.get(), qOverload<const QString&, const QJsonObject&>(&AssistantProvider::event), &owner, [this,originalTransport](const QString& method, const Object& params) {
             const auto publication = file_projection();
             EventFailure diagnostic;
