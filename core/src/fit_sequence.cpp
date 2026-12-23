@@ -2678,12 +2678,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         if (start_record) return;
         Project untouched(from);
         if (mode == "independent") {
-            // Every dataset the sequence will fit, not only those of its first fit.
-            std::set<std::string> free;
-            for (const auto& stage : plan.stages)
-                if (stage.skipped.empty()) free.insert(stage.paths.begin(), stage.paths.end());
-            for (auto& entry : parameter_entries(untouched))
-                if (entry.parameter) entry.parameter->free = free.contains(entry.path);
+            // Over every measured dataset, on the first fit's own parameters: one it does not fit counts where it stands.
             untouched.fitting_mode = mode;
             begin_from(detail::fit_experiments_independently(untouched, {}, {}, {}, {}, detail::IndependentProgress::StartOnly));
             return;

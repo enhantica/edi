@@ -1113,7 +1113,10 @@ bool Session::hold(SaveOperation& operation) {
 }
 
 QString Session::replacementRefusal() const {
-    return project_ != nullptr ? project_->operationRefusal() : QString();
+    if (project_ == nullptr) return {};
+    if (const QString held = project_->operationRefusal(); !held.isEmpty() || !aside_next_) return held;
+    // A tutorial keeps the project it sets aside: not one a shown fit or a trial has its own edits on.
+    return project_->setAsideRefusal();
 }
 
 bool Session::sameInputs(const SaveOperation& operation) const {
@@ -2771,6 +2774,11 @@ bool Session::openExampleAside(const QString& exampleId) {
     // Started, not done: the download lands later, and the project is set aside as the example's opens
     // (exampleOpenFinished tells, hasProjectSetAside then holds).
     aside_next_ = true;
+    if (const QString refusal = replacementRefusal(); !refusal.isEmpty()) {
+        aside_next_ = false;
+        setLastError(refusal);
+        return false;
+    }
     const bool started = openExample(exampleId);
     aside_next_ = false;
     return started;
@@ -2788,16 +2796,13 @@ bool Session::createProjectAside(const QString& name, const QString& description
 }
 
 bool Session::setProjectAside() {
-    if (const QString refusal = replacementRefusal(); !refusal.isEmpty()) {
-        setLastError(refusal);
-        return false;
-    }
     if (aside_) {
         setLastError(QStringLiteral("a tutorial already holds a project aside"));
         return false;
     }
     aside_next_ = true;
     replaceProject(nullptr, {}, {});
+    aside_next_ = false;
     return aside_.has_value();
 }
 
@@ -3966,8 +3971,8 @@ void Session::keepChanges() {
     if (!WebFiles::available() || project_ == nullptr || !project_->modified() || !WebStorage::instance()->usable()) {
         return;
     }
-    // A fit changes the project on every step, a shown one between its presses too: its state is kept once it stops
-    // changing.
+    // A fit changes the project on every step, a shown one between its presses too, and the assistant's trial may still
+    // be taken back: the project is kept once a Save would take it.
     if (project_->fitHoldsProject()) {
         keep_timer_->start();
         return;
@@ -3991,8 +3996,8 @@ void Session::keepChanges() {
 void Session::keepRecoveryCopy() {
     if (WebFiles::available() || !untitled_ || recovery_discarded_ || project_ == nullptr || !project_->modified())
         return;
-    // A fit changes the project on every step, a shown one between its presses too: its state is kept once it stops
-    // changing.
+    // A fit changes the project on every step, a shown one between its presses too, and the assistant's trial may still
+    // be taken back: the project is kept once a Save would take it.
     if (project_->fitHoldsProject()) {
         recovery_timer_->start();
         return;

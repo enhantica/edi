@@ -4754,10 +4754,13 @@ private slots:
             for (qsizetype i = 0; i < clicks.size(); ++i)
                 if (clicks.at(i) == "retry") QVERIFY2(i > 0 && clicks.at(i - 1) == "undo", qPrintable(clicks.join(", ")));
         }
-        // The asymmetry stage is undone, saying why, not handed back.
-        QCOMPARE(asymmetry.value("status").toString(), QString("undone"));
+        // The asymmetry stage is taken back, saying why, not handed back: rejected when its own fit failed, undone when
+        // the fit without the term it held failed too.
         const auto why = asymmetry.value("reason").toString();
-        QVERIFY2(why.contains("missing_covariance") || why.contains("objective_rose") || why.startsWith("undetermined:"), qPrintable(why));
+        const bool own = why == "missing_covariance" || why == "objective_rose";
+        QVERIFY2(own || why.startsWith("undetermined:"), qPrintable(why));
+        QCOMPARE(asymmetry.value("status").toString(), own ? QString("rejected") : QString("undone"));
+        qInfo().noquote() << "asymmetry stage:" << asymmetry.value("status").toString() << why;
         // The magnetic stage runs and is accepted.
         QVERIFY2(!magnetic.isEmpty(), said.constData());
         const auto status = magnetic.value("status").toString();
@@ -5138,8 +5141,8 @@ private slots:
                 QTRY_VERIFY((at = linkPoint()).has_value());
                 QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, at->toPoint());
                 QTRY_VERIFY(reportPage());
-                // While another fit's result is on that page this report does not link to it, nor after Undo, which clears
-                // the undone fit's result and leaves the page none. The project's own record shows the Undo happened.
+                // While another fit's result is on that page this report does not link to it. Undo of that fit brings this
+                // report's own result back, and the link with it (edi ADR-0149).
                 auto* fit = session.project()->fit();
                 const auto own = fit->resultKey();
                 // The same after the project is saved and opened again.
@@ -5150,13 +5153,10 @@ private slots:
                 fit->start();
                 QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && fit->resultKey() != own, 120000);
                 QTRY_VERIFY(!linkPoint());
-                const auto record = [&] { return session.project()->assistantProject()->fit_result.held(); };
-                QVERIFY(record());
-                QVERIFY(fit->resultKey().isEmpty());
+                QVERIFY(session.project()->assistantProject()->fit_result.held());
                 session.project()->undo();
-                QTRY_VERIFY(!record());
-                QVERIFY(fit->resultKey().isEmpty());
-                QVERIFY(!linkPoint());
+                QTRY_COMPARE(fit->resultKey(), own);
+                QTRY_VERIFY(linkPoint().has_value());
             };
             QList<QJsonObject> out;
             toolAnswers(project, storage.filePath(shown ? "shown" : "ordinary"), tools, shown, out,
@@ -5940,13 +5940,15 @@ private slots:
         QVERIFY(storage.isValid());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
-        const QString project = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project");
-        QJsonArray fixes;
+        const QString project = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        // The cell is free already, and no fit can tell it from the wavelength: this one starts and fails. One with
+        // nothing free would be refused before it starts, which leaves the trial open (edi ADR-0055).
+        QJsonArray flags;
         auto source = edi::load_project(project.toStdString());
         for (const auto& entry : edi::parameter_entries(source))
-            if (entry.parameter && entry.parameter->free.get())
-                fixes << QJsonObject{{"path", QString::fromStdString(entry.path)}, {"free", false}};
-        QVERIFY(!fixes.isEmpty());
+            if (entry.parameter && entry.path.ends_with("setup_wavelength") && !entry.parameter->free.get())
+                flags << QJsonObject{{"path", QString::fromStdString(entry.path)}, {"free", true}};
+        QCOMPARE(flags.size(), 1);
         const auto state = [](edi::Project& live) {
             QStringList rows;
             for (const auto& entry : edi::parameter_entries(live))
@@ -6005,14 +6007,14 @@ private slots:
         };
         QList<QJsonObject> out;
         QJsonArray tools{QJsonObject{{"tool", "run_fit"}, {"arguments", QJsonObject{}}},
-                         QJsonObject{{"tool", "set_free"}, {"arguments", QJsonObject{{"flags", fixes}}}},
+                         QJsonObject{{"tool", "set_free"}, {"arguments", QJsonObject{{"flags", flags}}}},
                          QJsonObject{{"tool", "run_fit"}, {"arguments", QJsonObject{}}}};
         if (covered) tools << QJsonObject{{"tool", "undo_fit"}, {"arguments", QJsonObject{}}};
         toolAnswers(project, storage.filePath("failed"), tools, true, out, watch, settled, 120000);
         if (QTest::currentTestFailed()) return;
         QCOMPARE(out.size(), tools.size());
         for (const auto& answer : out) qInfo().noquote() << QJsonDocument(answer).toJson(QJsonDocument::Compact).left(400);
-        QCOMPARE(fits, 1);
+        QCOMPARE(fits, 2);
         QCOMPARE(undone, 1);
         QCOMPARE(changes, 1);
         QVERIFY(!accepted.isEmpty());
@@ -6249,8 +6251,8 @@ private slots:
         else QCOMPARE(aliasesAfter, aliasesBefore + 1);
     }
 
-    // An experiment whose data are a link not fetched yet has nothing to fit: the shown standard fit is refused at once,
-    // before any download, box or Fit.
+    // An experiment whose data are a link not fetched yet has them downloaded first, as by the user's own Fit. When they
+    // cannot come, the shown standard fit is refused with the reason, before any box or Fit.
     void visibleFitSequenceRefusesLinkedDataUnfetched() {
         QTemporaryDir storage, cache;
         QVERIFY(storage.isValid() && cache.isValid());
@@ -6260,25 +6262,31 @@ private slots:
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
                                            {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
-        bool linked = false, waited = false, ran = false;
+        // Nothing listens on this port of the computer itself.
+        const QString dir = storage.filePath("unreachable");
+        {
+            auto source = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_web/project");
+            source.experiment().data_url = "http://127.0.0.1:9/hrpt.xye";
+            edi::save_project_as(source, dir.toStdString());
+        }
+        bool linked = false, ran = false;
         QObject observer;
         const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
             linked = session.project()->needsCollectionData();
             auto* fit = session.project()->fit();
-            connect(fit, &edi_app::FitViewModel::waitingForDataChanged, &observer, [&, fit] { waited = waited || fit->waitingForData(); });
             connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit] { ran = ran || fit->running(); });
         };
         bool needed = false;
         const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) { needed = session.project()->needsCollectionData(); };
         QList<QJsonObject> out;
-        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_web/project"), storage.filePath("linked"),
+        toolAnswers(dir, storage.filePath("linked"),
                     tools, true, out, watch, settled);
         if (QTest::currentTestFailed()) return;
         QVERIFY(linked);
         QCOMPARE(out.size(), 1);
         QCOMPARE(out.at(0).value("status").toString(), QStringLiteral("refused"));
-        QVERIFY2(out.at(0).value("message").toString().contains("holds no measured data"), QJsonDocument(out.at(0)).toJson().constData());
-        QVERIFY(needed && !waited && !ran);
+        QVERIFY2(out.at(0).value("message").toString().contains("hrpt.xye"), QJsonDocument(out.at(0)).toJson().constData());
+        QVERIFY(needed && !ran);
     }
 
     // Every parameter's value and free flag, and the relations, as one list to compare.
@@ -6394,6 +6402,128 @@ private slots:
         QVERIFY2(undone == loaded, qPrintable(stagedDifference(loaded, undone)));
         QVERIFY(!undoLeft);
     }
+    // Between two fits of a shown sequence the user changes something and undoes it, or redoes it too. Whichever way the
+    // sequence then ends, all it wrote goes back, the parts the user's step put back with it included; what the user
+    // left stays, and what they undid can be redone. A tutorial does not set the project aside meanwhile.
+    void visibleFitSequenceTakesItsOwnBackAfterAnUndo_data() {
+        QTest::addColumn<QString>("change");
+        QTest::addColumn<bool>("redone");
+        QTest::addColumn<bool>("stop");
+        QTest::newRow("another value undone") << "another" << false << false;
+        QTest::newRow("another value undone, stop") << "another" << false << true;
+        QTest::newRow("another value redone") << "another" << true << false;
+        QTest::newRow("fitted value undone") << "fitted" << false << false;
+        QTest::newRow("fitted value redone") << "fitted" << true << false;
+        QTest::newRow("its tick undone") << "tick" << false << false;
+        QTest::newRow("its tick redone, stop") << "tick" << true << true;
+        QTest::newRow("its relation undone") << "relation" << false << false;
+        QTest::newRow("its relation undone, stop") << "relation" << false << true;
+        QTest::newRow("its relation redone") << "relation" << true << false;
+    }
+    void visibleFitSequenceTakesItsOwnBackAfterAnUndo() {
+        QFETCH(QString, change);
+        QFETCH(bool, redone);
+        QFETCH(bool, stop);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        QStringList before, after, again;
+        QString name = "lbco.cell.length_a", refusal;
+        double typed = 3.8912, left = 0, restored = 0;
+        bool edited = false, aside = true, canRedo = false;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            unfreeAll(*model);
+            if (QTest::currentTestFailed()) return;
+            before = stagedState(*model->assistantProject());
+            const auto rules = model->assistantProject()->constraints.size();
+            auto* fit = model->fit();
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit, model, rules] {
+                if (edited || fit->running() || !fit->stagedSequenceOpen()) return;
+                if (change == "relation" && model->assistantProject()->constraints.size() <= rules) return;
+                edited = true;
+                QTimer::singleShot(0, &observer, [&, fit, model] {
+                    aside = session.setProjectAside();
+                    refusal = session.lastError();
+                    QVERIFY(session.project() == model && !session.hasProjectSetAside());
+                    if (change == "fitted" || change == "tick") {
+                        name.clear();
+                        for (const auto& slot : edi::named_slots(*model->assistantProject()))
+                            if (slot.parameter->free.get() && QString::fromStdString(slot.unique_name).endsWith("scale"))
+                                name = QString::fromStdString(slot.unique_name);
+                        QVERIFY2(!name.isEmpty(), "The first fit frees the scale");
+                    }
+                    const auto held = stagedState(*model->assistantProject());
+                    if (change == "relation") {
+                        const auto newest = int(model->assistantProject()->constraints.size()) - 1;
+                        QVERIFY(model->analysis()->constraints()->setEnabled(newest, false));
+                    } else if (change == "tick") {
+                        model->parameterNamed(name)->setFree(false);
+                    } else {
+                        if (change == "fitted") typed = model->parameterNamed(name)->value() * 1.01;
+                        model->parameterNamed(name)->setValue(typed);
+                    }
+                    const auto made = stagedState(*model->assistantProject());
+                    QVERIFY2(made != held, "The user changed the project");
+                    model->undo();
+                    QVERIFY2(stagedState(*model->assistantProject()) == held, "The change was undone");
+                    if (redone) {
+                        model->redo();
+                        QVERIFY2(stagedState(*model->assistantProject()) == made, "The change was redone");
+                    }
+                    if (stop) session.assistant()->cancel();
+                });
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating() && !model->fitHoldsProject(), 30000);
+            after = stagedState(*model->assistantProject());
+            left = model->parameterNamed(name)->value();
+            canRedo = model->canRedo();
+            if (redone) {
+                if (change == "another" || change == "fitted") model->undo();
+            } else if (canRedo) {
+                model->redo();
+            }
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+            again = stagedState(*model->assistantProject());
+            restored = model->parameterNamed(name)->value();
+        };
+        QList<QJsonObject> out;
+        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"), storage.filePath("undo"),
+                    tools, true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(edited);
+        QVERIFY(!aside);
+        QVERIFY2(refusal.contains("standard fit"), qPrintable(refusal));
+        const bool value = change == "another" || change == "fitted";
+        // The rows of the parameter the user set; symmetry sets the other cell lengths from the first.
+        const auto others = [&](QStringList rows) {
+            if (value) rows.removeIf([&](const QString& row) { return row.startsWith(change == "another" ? "lbco.cell.length" : name + " "); });
+            return rows;
+        };
+        if (redone && value) {
+            QCOMPARE(left, typed);
+            QVERIFY2(others(after) == others(before), qPrintable(stagedDifference(others(before), others(after))));
+            QVERIFY2(again == before, qPrintable("After Undo: " + stagedDifference(before, again)));
+        } else {
+            QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
+        }
+        if (!redone && value) {
+            QVERIFY(canRedo);
+            QCOMPARE(restored, typed);
+            QVERIFY2(others(again) == others(before), qPrintable("After Redo: " + stagedDifference(others(before), others(again))));
+        } else if (!redone) {
+            // What the user took off was the sequence's own, so there is nothing left of it to redo.
+            QVERIFY2(again == before, qPrintable("After Redo: " + stagedDifference(before, again)));
+        }
+    }
+
     // A tie the project already has, switched off, is switched on again for a shown sequence: Stop switches it off, and
     // the apertures and their boxes are as they were.
     void visibleFitSequenceStopSwitchesAReusedTieOff() {

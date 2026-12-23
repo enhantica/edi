@@ -11550,6 +11550,7 @@ struct AssistantViewModel::State {
             }
         }
         // The user's steps made after the playback's first write, undone ones included.
+        steps.recall_redo([this, cleanup](const auto& step) { return project->shownFitStep(step, cleanup); });
         const edi::History::Id first = writes.front().step;
         std::vector<edi::History::Id> users;
         for (const auto* stack : {&steps.undo_steps(), &steps.redo_steps()})
@@ -11609,11 +11610,11 @@ struct AssistantViewModel::State {
             // are still as its newest write of them left them.
             const auto created = visible_created(writes);
             for (auto write = writes.rbegin(); write != writes.rend(); ++write) {
-                if (write->stage) continue;  // the fit has taken its values back itself
                 for (const auto& row : write->after.constraints) {
                     if (!created.second.count(std::string(row.id.value()))) continue;
+                    // One the user only switched off goes too: the aliases it names go below.
                     const auto at = std::find_if(now.constraints.begin(), now.constraints.end(), [&](const auto& r) {
-                        return r.id.value() == row.id.value() && r.expression.value() == row.expression.value() && r.enabled.get() == row.enabled.get();
+                        return r.id.value() == row.id.value() && r.expression.value() == row.expression.value();
                     });
                     if (at != now.constraints.end()) { now.constraints.erase(at); changed = true; }
                 }
@@ -11652,7 +11653,8 @@ struct AssistantViewModel::State {
                         if (!restored.count(key)) {
                             if (live_ids[static_cast<std::size_t>(field)] != ids->second[static_cast<std::size_t>(field)]) {
                                 // Someone wrote it since. Holding what the playback wrote, it cannot be told whose it is.
-                                if (visible_same_field(*state, *then, field)) complete = false;
+                                // A stage's values the fit took back itself.
+                                if (!write->stage && visible_same_field(*state, *then, field)) complete = false;
                                 kept.insert(key);
                                 continue;
                             }

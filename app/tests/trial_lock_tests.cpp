@@ -2018,6 +2018,40 @@ private slots:
         QVERIFY(later.recoveryOffers().isEmpty());
     }
 
+    // While the assistant works on a trial an untitled project gets no recovery copy, as Save refuses it, and no tutorial
+    // sets it aside; both go on once the trial has ended.
+    void noRecoveryCopyAndNoTutorialDuringATrial() {
+        QTemporaryDir data;
+        QVERIFY(data.isValid());
+        const QByteArray oldData = qgetenv("EDI_APP_DATA_DIR");
+        const auto restoreData = qScopeGuard([&] { qputenv("EDI_APP_DATA_DIR", oldData); });
+        qputenv("EDI_APP_DATA_DIR", data.path().toUtf8());
+        Session session(nullptr);
+        QVERIFY(session.startUntitledProject());
+        ProjectViewModel& project = *session.project();
+        FitViewModel& fit = *project.fit();
+        fit.accepted_fit_ = std::make_shared<const edi::Project>(project.project());
+        fit.accepted_step_ = project.newestStep();
+        fit.manual_since_accepted_ = false;
+        fit.setAssistantBusy(true);
+        project.openTrial();
+        fit.markCandidate(11);
+        QVERIFY(fit.trialOpen());
+        QVERIFY(!project.saveRefusal().isEmpty());
+        project.modified_ = true;
+        session.keepRecoveryCopy();
+        QVERIFY(!session.recovery_);
+        QVERIFY(session.recovery_timer_->isActive());
+        QVERIFY(!session.setProjectAside());
+        QVERIFY2(session.lastError().contains(QStringLiteral("assistant")), qPrintable(session.lastError()));
+        QVERIFY(session.project() == &project && !session.hasProjectSetAside());
+        fit.setAssistantBusy(false);
+        QVERIFY(!fit.trialOpen());
+        session.keepRecoveryCopy();
+        QVERIFY(session.recovery_ != nullptr);
+        QVERIFY2(session.setProjectAside(), qPrintable(session.lastError()));
+    }
+
     // A scan the assistant starts takes its trial over only at its first result file: admitted, it has changed nothing,
     // and ending then leaves an earlier trial as it was.
     void aScanFitTakesTheTrialAtItsFirstResult() {

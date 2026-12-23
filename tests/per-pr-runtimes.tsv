@@ -12,6 +12,7 @@
 # measurement_source = local
 # measured_utc = 2026-12-22T21:38:48Z
 #
+# Recorded from: serial replay of the matrix checker tests
 # Recorded from: focused collection of shown fit history, recovery and aperture tests
 # Recorded from: release recovery collection without a current observer runtime
 # Recorded from: slowest of three isolated replays of the compact peak-profile gate

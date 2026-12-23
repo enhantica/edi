@@ -1772,10 +1772,10 @@ private slots:
         QCOMPARE(model.parameters()->freeCount(), 1);
     }
 
-    // Two patterns whose peaks lie outside them, each fitting its own constant from five: one measures five throughout,
-    // so it agrees exactly from the start. Its measured squares still divide the Rwp of both, at the start, in every
+    // Two patterns whose peaks lie outside them, each fitting its own constant from five: one scatters about five, so
+    // it is at its best from the start. Its measured squares still divide the Rwp of both, at the start, in every
     // iteration and in the result and its report.
-    void stagedFitWithAnExactPattern() {
+    void stagedFitWithAPatternAtItsBest() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         const auto write = [&](const QString& name, const QString& text) {
@@ -1785,7 +1785,7 @@ private slots:
             QVERIFY(file.open(QIODevice::WriteOnly));
             file.write(text.toUtf8());
         };
-        const std::map<QString, std::vector<double>> patterns{{"flat", {5, 5, 5, 5}}, {"rough", {8, 8, 12, 12}}};
+        const std::map<QString, std::vector<double>> patterns{{"flat", {4.9, 5.1, 4.9, 5.1}}, {"rough", {8, 8, 12, 12}}};
         write("project.edi", "_edi.schema_version 3\n");
         write("analysis/analysis.edi", "_edi.schema_version 3\n_fitting_mode.type independent\n");
         double start = 0.0, end = 0.0, squares = 0.0;
@@ -1833,7 +1833,7 @@ private slots:
         const edi::FitSequenceReport report = edi::run_fit_sequence(project, edi::FitSequenceOptions{}, callbacks);
         QCOMPARE(starts, 1);
         QVERIFY(!steps.empty());
-        // The first stage fits the exact pattern alone, so both still stand at the start.
+        // The first stage fits the flat pattern alone, already at its best, so both still stand at the start.
         QVERIFY(near(steps.front().rwp, rwp_start));
         QVERIFY(near(steps.back().rwp, rwp_end));
         QVERIFY(report.rwp.has_value() && near(*report.rwp, rwp_end));
@@ -2034,14 +2034,19 @@ private slots:
                 steps.clear();
             };
             call_clock.start();
-            edi::run_fit_sequence(traced, edi::FitSequenceOptions{}, callbacks);
+            const auto told = edi::run_fit_sequence(traced, edi::FitSequenceOptions{}, callbacks);
             const double call_took = static_cast<double>(call_clock.nsecsElapsed()) * 1e-9;
             QCOMPARE(starts, 1);
             // The record's time and iterations are the whole sequence's, not its last fit's.
             QVERIFY(stages_took > 0.0);
             QVERIFY2(traced.fit_result.fitting_time >= stages_took && traced.fit_result.fitting_time <= call_took,
                      qPrintable(QStringLiteral("%1 s recorded, %2 to %3 s taken").arg(traced.fit_result.fitting_time).arg(stages_took).arg(call_took)));
-            QCOMPARE(traced.fit_result.iterations, reported);
+            // The closing fit of everything, which the report keeps apart from the stages, is not traced but counts too.
+            int staged = 0;
+            for (const auto& stage : told.stages) staged += stage.iterations;
+            QVERIFY(told.one_fit.has_value() && told.one_fit->iterations > 0);
+            QCOMPARE(reported, staged);
+            QCOMPARE(traced.fit_result.iterations, staged + told.one_fit->iterations);
             QVERIFY(first_stage.has_value());
             QVERIFY(std::abs(*first_stage - pooled_start) <= 1e-6 * pooled_start);
             QVERIFY(std::abs(last_shown - last_stage) <= 1e-3 * last_stage);
@@ -3443,6 +3448,7 @@ private slots:
         example.path = folder.path().toStdString();
         example.metadata.path = example.path;
         example.fit_result = {};
+        if (fitted) example.minimizer_max_iterations = 1;  // stopped short, so the Auto fit has something to improve
         ProjectViewModel project(std::move(example), nullptr);
         FitViewModel* fit = project.fit();
         const auto ready = [&] { return !fit->running() && !project.calculating() && project.readyForEdit(); };
@@ -3475,7 +3481,7 @@ private slots:
         QVERIFY(project.project().fit_result.held() && !frees().empty() && !project.canRedo());
         const auto freed = frees();
         const QStringList after = shown();
-        QVERIFY(after != before);
+        QVERIFY2(after != before, qPrintable("Both show " + after.join(" | ")));
 
         running.clear();
         project.undo();
