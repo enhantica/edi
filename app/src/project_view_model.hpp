@@ -2679,6 +2679,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void refreshBackgroundEstimates(edi::Edit::AppliedResult* applied_result);
     // What an edit settles as soon as it is applied; `load` is the load whose publication it is, or 0.
     void settleAppliedEdit(int load);
+    // Brings a scan's template after an edit made while one of its datasets is shown.
+    void templateFollowsEdit(bool structural);
     // The edit itself, with what follows it, and no step.
     EditOutcome writeEdit(const edi::Edit& change, bool structural, bool restoring);
     QString editReadinessRefusal(bool restoring, bool trial = false) const;

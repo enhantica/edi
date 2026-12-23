@@ -12097,6 +12097,24 @@ void ProjectViewModel::settleAppliedEdit(int load) {
     if (fit_) fit_->invalidateFitUndo();
 }
 
+void ProjectViewModel::templateFollowsEdit(bool structural) {
+    if (scan_template_ && applying_setting_) {
+        copy_project_settings(*scan_template_, *project_);
+        // Written outside the template's own editor: what was made of it before is made again.
+        identityMemoFor(&*scan_template_).reset();
+        template_snapshot_.reset();
+    } else if (scan_template_ && adjusting_ && !structural) {
+        // A drag step: the template takes the shown values once, on release (edi ADR-0070).
+        template_promotion_held_ = true;
+    } else if (scan_template_) {
+        promoteShownToTemplate();
+    }
+    // The results' outdated state follows any change of the template's identity, the minimizer's settings included.
+    // A drag step leaves that to the release: the identity serialises the whole project (edi ADR-0070).
+    if (adjusting_ && !structural) template_change_held_ = true;
+    else markTemplateChanged();
+}
+
 ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& change, bool structural, bool restoring) {
     const PublicationScope publication(*this);
     EditOutcome result;
@@ -12194,21 +12212,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         // template too; an edit of the experiment or the structures makes the shown values the template's, over the
         // template's own data file. A refused edit never gets here. A stopped scan is then started afresh.
         if (!applying_view_) {
-            if (scan_template_ && applying_setting_) {
-                copy_project_settings(*scan_template_, *project_);
-                // Written outside the template's own editor: what was made of it before is made again.
-                identityMemoFor(&*scan_template_).reset();
-                template_snapshot_.reset();
-            } else if (scan_template_ && adjusting_ && !structural) {
-                // A drag step: the template takes the shown values once, on release (edi ADR-0070).
-                template_promotion_held_ = true;
-            } else if (scan_template_) {
-                promoteShownToTemplate();
-            }
-            // The results' outdated state follows any change of the template's identity, the minimizer's settings included.
-            // A drag step leaves that to the release: the identity serialises the whole project (edi ADR-0070).
-            if (adjusting_ && !structural) template_change_held_ = true;
-            else markTemplateChanged();
+            templateFollowsEdit(structural);
             if (!self || retired_) { result.message = applied_warning; return result; }
         }
         setLastError({});
