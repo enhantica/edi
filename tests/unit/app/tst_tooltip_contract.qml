@@ -301,17 +301,24 @@ TestCase {
         return Matrix.cases.number_label;
     }
     function test_number_label(data) {
+        const full = "123456789.123456";
+        const expected = data.width === 600 ? full : data.width === 80 ? "123456789.12" : "1.2×10⁸";
         make("NumberLabel", 'number: "123456789.123456"');
-        control.width = data.width;
+        const ink = createTemporaryObject(numberLabelMetrics, control, {font: control.font, text: expected});
+        verify(ink, "A text metric measures the independently authored token in the table font");
+        control.width = control.leftPadding + control.rightPadding + Math.ceil(ink.advanceWidth);
         control.enabled = data.enabled;
         Preferences.toolTipLevel = data.level;
         verify(waitForPolish(control), "ADR-0076: the number label completes its actual compaction layout");
-        compare(control.font.pixelSize < control.basePixelSize, data.width < 600, "ADR-0017: only the narrow number witness uses a smaller font");
-        compare(control.text, "123456789.123456", "ADR-0017: numeric compaction retains every written digit");
-        compare(control.elide, Text.ElideNone, "Numeric labels keep their complete numeric token without an ellipsis");
+        compare(control.font.pixelSize, control.basePixelSize, "ADR-0017: numeric labels keep their font at every width");
+        tryCompare(control, "text", expected, 2000, "ADR-0017: full, fewer decimal digits and two-digit scientific text follow the authored widths");
+        verify(control.contentWidth <= control.width - control.leftPadding - control.rightPadding + 1,
+               "The approved token fits its cell in the normal font");
+        compare(control.elide, Text.ElideNone, "Numeric labels draw without an ellipsis");
         hover(false);
         expectData(data.width === 600 ? [] : ["123456789.123456"], data.tag);
     }
+    Component { id: numberLabelMetrics; TextMetrics {} }
     function test_classification_data() {
         return Matrix.cases.classification;
     }

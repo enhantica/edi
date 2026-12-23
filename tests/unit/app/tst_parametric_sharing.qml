@@ -101,10 +101,10 @@ TestCase {
         if (!shared.text || !constrained.text || shared.text === constrained.text
             || shared.family !== motifFamily || constrained.family !== motifFamily)
             return [surface + " needs distinct chain-link and user-constraint glyphs in the motif font"];
-        const marks = [value, ...Render.texts(value).filter(item => item !== value)]
-            .filter(item => item.visible && item.font && typeof item.text === "string")
-            .flatMap(item => (item.text.match(/[\uE000-\uF8FF]/g) || [])
-                .map(character => [item.font.family, character]));
+        const marks = [];
+        for (const item of Render.texts(value))
+            for (const character of item.text.match(/[\uE000-\uF8FF]/g) || [])
+                marks.push([item.font.family, character]);
         return marks.length === 1 && marks[0][0] === expected.family && marks[0][1] === expected.text
             ? [] : [surface + " must render exactly the " + (sharedMark ? "chain link" : "head and shoulders") + " motif mark"];
     }

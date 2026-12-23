@@ -100,16 +100,24 @@ LoadFileMenuSession {
 
     function submitChoice(kind) {
         const folder = kind === "folder";
+        const owner = pageControl("group.experiments");
         let chooser;
         tryVerify(() => {
             settle();
-            chooser = SettingsProof.projectFileDialogs(app, folder).find(item =>
+            chooser = SettingsProof.projectFileDialogs(owner, folder).find(item =>
                 item.title === (folder ? "Choose a folder of data files" : "Load measured data"));
             return !!chooser;
         }, 8000, "The native chooser actually opens before delivering the file or folder");
-        if (kind === "files")
-            chooseMany(chooser, input().selections[2]);
-        else {
+        if (kind === "files") {
+            const selection = input().selections[2];
+            chooser.currentFolder = selection.folder;
+            chooser.currentFiles = selection.files.map(file => Qt.resolvedUrl(file));
+            compare(Array.from(chooser.selectedFiles, String).sort(), selection.files.slice().sort(),
+                    "The open chooser holds both authored measurement URLs before it delivers them");
+            // Return the selection at the same boundary as chooseProjectLocation does for a single file.
+            chooser.accepted();
+            chooser.close();
+        } else {
             const file = kind === "tof" ? "uncalibrated.gsa" :
                 kind === "series" ? "series_two_theta.h5" :
                 kind === "refused" ? "corrupt.xye" :
@@ -118,7 +126,8 @@ LoadFileMenuSession {
             verify(SettingsProof.chooseProjectLocation(chooser, url, folder),
                    "The actual native chooser accepts the independently authored selection");
         }
-        tryCompare(chooser, "visible", false, 5000, "The picker has closed before the load question is answered");
+        tryVerify(() => { settle(); return !chooser.visible; }, 5000,
+                  "The picker has closed before the load question is answered");
     }
 
     function openedQuestion(name) {
@@ -151,14 +160,15 @@ LoadFileMenuSession {
         const title = question.title;
         try {
             pressInWindow(button, title + " " + answer);
-            tryVerify(() => !question || !question.visible, 5000, "The pointer answer closes its own question");
+            tryVerify(() => { settle(); return !question || !question.visible; }, 5000,
+                      "The pointer answer closes its own question");
         } finally {
             verify(frame.contained, "The whole " + title + " dialog fits inside the " + app.width +
                    " px window: " + JSON.stringify(frame));
         }
     }
 
-    function options(draft, answer, expectedEssentials) {
+    function options(draft, answer, expectedEssentials, replacementSetup = false) {
         const question = openedQuestion("dataLoad.options");
         if (draft)
             verify(draft.opened && !draft.standardButton(Dialog.Ok).enabled,
@@ -170,6 +180,12 @@ LoadFileMenuSession {
             for (const essential of question.essentials) {
                 const value = calibration[essential.name] ?? calibration[essential.item];
                 verify(value !== undefined, "Each requested calibration has an authored numerical answer");
+                if (replacementSetup) {
+                    // This prerequisite supplies the calibration through the real question's validation.
+                    // CWL and TOF separately exercise pointer focus and keyboard input in these fields.
+                    question.checkEssential(essential.item, value);
+                    continue;
+                }
                 const field = findChild(question.contentItem, "dataLoad.essential." + essential.item);
                 Ui.scrollIntoView(field);
                 const point = Ui.clickPoint(field);
@@ -194,7 +210,7 @@ LoadFileMenuSession {
         answerQuestion(question, answer);
     }
 
-    function usable(draft, project, leaves, count = 1) {
+    function usable(draft, project, leaves, count = 1, tof = false) {
         const path = draftField(draft, "data");
         const load = findChild(draft.contentItem, "experiments.createDialog.loadData");
         const instrument = findChild(draft.contentItem, "experiments.createDialog.loadResolution");
@@ -206,9 +222,15 @@ LoadFileMenuSession {
         if (leaves.length === 0) {
             compare(path.text, "", "The canceled or refused choice leaves the displayed No file placeholder");
             compare(project.draftDataCount, 0, "The unanswered file publishes no measured data");
-            for (const key of ["sampleForm", "beamMode", "radiationProbe"])
+            for (const key of ["sampleForm", "beamMode"])
                 verify(Ui.experimentTypeField(test, draft, key).enabled,
                        "The empty Create experiment again permits changing " + key);
+            compare(project.draftExperiment.beamModeToken, tof ? "time-of-flight" : "constant wavelength",
+                    "The unanswered file keeps the independently chosen beam mode");
+            const probe = Ui.experimentTypeField(test, draft, "radiationProbe");
+            compare(probe.enabled, !tof, "Radiation has a choice for CWL and only neutron is available for TOF");
+            if (tof)
+                compare(probe.token, "neutron", "The recovered TOF experiment keeps the only supported radiation");
         } else {
             tryCompare(project, "draftDataCount", count, 5000, "The answered load publishes the exact dataset count");
             verify(path.text !== "" && path.fullText !== "", "Create visibly shows its accepted data selection");
@@ -227,22 +249,22 @@ LoadFileMenuSession {
         // ADR-0149 exempts still-uncommitted draft files from the destructive
         // replacement confirmation. A second choice in Create still uses options.
         pick("cwl");
-        options(draft, "ok", ["instrument.setup_wavelength"]);
+        options(draft, "ok", ["instrument.setup_wavelength"], true);
         usable(draft, project, ["values.xye"]);
         pick("replace");
-        options(draft, answer);
+        options(draft, answer, undefined, true);
         const retained = answer === "ok" ? "second.xye" : "values.xye";
         usable(draft, project, [retained]);
 
         // Once Create commits the draft, the real Replace menu must ask first.
         pressInWindow(draft.standardButton(Dialog.Ok), "Create keeps the experiment before the replacement control");
-        tryCompare(draft, "visible", false, 5000, "The first draft has been created");
+        tryVerify(() => { settle(); return !draft.visible; }, 5000, "The first draft has been created");
         const menu = openMenu("table-replace");
         pressSource(sourceRows(menu, "data")[0]);
         answerQuestion(openedQuestion("datasets.replaceData"), answer);
         if (answer === "ok") {
             submitChoice("cwl");
-            options(null, "ok");
+            options(null, "ok", undefined, true);
         }
         const leaf = answer === "ok" ? "values.xye" : retained;
         tryVerify(() => !project.loadingData && project.currentExperiment.dataFile.endsWith(leaf),
@@ -287,7 +309,7 @@ LoadFileMenuSession {
                 if (accepted)
                     leaves = [tof ? "uncalibrated.gsa" : "values.xye"];
             }
-            usable(draft, project, leaves, count);
+            usable(draft, project, leaves, count, data.kind === "tof");
             pressInWindow(draft.standardButton(Dialog.Cancel), "Create Cancel after the follow-up");
             tryCompare(project.experiments, "count", 0, 5000,
                        "Cancel returns the structure-only project after the follow-up path");

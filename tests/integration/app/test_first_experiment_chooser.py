@@ -43,8 +43,11 @@ def first_experiment_host(tmp_path_factory):
     index.write_text(json.dumps(manifest), encoding='utf-8')
     shutil.copyfile(fixtures / 'corrupt.xye', collection / 'data/corrupt.xye')
     with run_online_host(
-        mailbox, session_type='CreateFirstExperimentSession', collection_root=collection,
-        failure_entries=False, request_timeout=90,
+        mailbox,
+        session_type='CreateFirstExperimentSession',
+        collection_root=collection,
+        failure_entries=False,
+        request_timeout=90,
     ) as host:
         yield host
 

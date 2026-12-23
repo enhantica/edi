@@ -88,7 +88,7 @@ TestCase {
         compare(cell.valueText, expected, "The retained integer display binding carries the newly chosen token");
         verify(valueChanges.count > 0, "The chosen token refreshes when the rule or uncertainty changes");
         compare(widthChanges.count, 0, "The chosen text refresh needs no width notification");
-        compare(fontChanges.count, 0, "The chosen text refresh needs no font notification at the minimum font size");
+        compare(fontChanges.count, 0, "Changing the scientific text leaves the normal table font unchanged");
     }
     function test_rule_transition_data() {
         return [
@@ -117,9 +117,8 @@ TestCase {
             item: items[0]
         });
         verify(cell !== null, "The transition retains an actual ParameterCell on the loaded Analysis page");
-        cell.width = cell.leftPadding + cell.rightPadding + 1;
         tryCompare(cell, "text", chosen(before, "value"), 2000, "The retained cell starts with the independently selected rounded form");
-        tryVerify(() => cell.font.pixelSize === 1, 2000, "The narrow allocation reaches the font size floor");
+        compare(cell.font.pixelSize, cell.fullMetrics.font.pixelSize, "The canonical spelling is drawn in the normal table font");
         const width = cell.width;
         for (const rule of [data.to, data.from]) {
             watchStableCell(cell);
@@ -165,9 +164,8 @@ TestCase {
             item: items[0]
         });
         verify(cell !== null, "Metadata transitions use the actual production parameter cell");
-        cell.width = cell.leftPadding + cell.rightPadding + 1;
         tryCompare(cell, "text", chosen(data.before, "value"), 2000, "The original metadata selects the independent rounded token");
-        tryVerify(() => cell.font.pixelSize === 1, 2000, "The narrow allocation reaches the font size floor");
+        compare(cell.font.pixelSize, cell.fullMetrics.font.pixelSize, "The retained cell draws the original token in the normal table font");
         const width = cell.width;
         watchStableCell(cell);
         if (data.route === "uncertainty") {
@@ -217,14 +215,24 @@ TestCase {
         const token = chosen(data.ref, data.column);
         tryCompare(cell, "text", token, 2000, "A wide cell displays the independently selected rounded integer token");
         const wideSize = cell.font.pixelSize;
-        verify(cell.contentWidth > 2, "The chosen token has enough width for a real font fitting transition");
-        cell.width = cell.leftPadding + cell.rightPadding + Math.ceil(cell.contentWidth * 0.6);
+        const ink = cell.contentWidth;
+        verify(ink > 2, "The authored integer token needs more than a one-pixel allocation");
+        cell.width = cell.leftPadding + cell.rightPadding + 1;
         verify(waitForPolish(cell), "The unchanged cell completes its narrower layout");
-        tryVerify(() => cell.font.pixelSize < wideSize, 2000, "The narrow integer cell scales its font");
-        compare(cell.text, token, "Narrowing retains every digit and the chosen notation for the integer");
-        verify(cell.contentWidth <= cell.width - cell.leftPadding - cell.rightPadding + 1, "The entire scaled integer token fits");
+        compare(cell.font.pixelSize, wideSize, "The narrow value and uncertainty cells keep the normal table font");
+        const integer = Number(data.ref[data.column + "_text"]);
+        const scientific = Ui.scientificText(integer.toExponential(1));
+        // No entire token can fit in one pixel. A plain integer can drop only
+        // the fractional zeros beyond its first two significant digits.
+        const plain = Math.abs(integer) < 10 && token.includes(".") ? integer.toFixed(1) : String(integer);
+        if (token.includes("×"))
+            compare(cell.text, scientific, "A narrowed scientific integer keeps two significant digits and its exponent");
+        else
+            verify(cell.text === plain || cell.text === scientific,
+                   "A narrowed plain integer retains its whole digits or uses two-digit scientific notation");
+        verify(!cell.text.includes("…"), "Unavoidably narrow numeric text never substitutes an ellipsis");
         cell.width = 300;
-        tryVerify(() => cell.font.pixelSize === wideSize, 2000, "Widening restores the integer cell's ordinary font");
+        compare(cell.font.pixelSize, wideSize, "Widening retains the same table font");
         compare(cell.text, token, "The same chosen token survives widening");
         compare(item.value, data.ref.value, "Numeric display preserves every stored integer value");
         compare(item.uncertainty, data.ref.su, "Numeric display preserves every stored integer uncertainty");

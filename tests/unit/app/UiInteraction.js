@@ -376,12 +376,16 @@ function shorterThreeDigitNumber(number) {
 }
 
 function shorterRoundedNumber(decimal, exponentForm) {
+    const scientific = scientificText(exponentForm);
+    return scientific && scientific.length < decimal.length ? scientific : decimal;
+}
+
+function scientificText(exponentForm) {
     const [mantissa, exponent] = exponentForm.split("e");
     if (exponent === undefined)
-        return decimal;
+        return "";
     const superscript = Array.from(String(Number(exponent)), digit => digit === "-" ? "⁻" : "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(digit)]).join("");
-    const scientific = mantissa + "×10" + superscript;
-    return scientific.length < decimal.length ? scientific : decimal;
+    return mantissa + "×10" + superscript;
 }
 
 function numericText(text) {

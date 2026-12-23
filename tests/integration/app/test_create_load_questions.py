@@ -16,7 +16,9 @@ def create_question_host(tmp_path_factory):
     inputs['paths'][series.name] = series.as_uri()
     (mailbox / 'load-files.json').write_text(json.dumps(inputs), encoding='utf-8')
     with run_online_host(
-        mailbox, session_type='CreateLoadQuestionsSession', failure_entries=False,
+        mailbox,
+        session_type='CreateLoadQuestionsSession',
+        failure_entries=False,
         request_timeout=90,
     ) as host:
         yield host

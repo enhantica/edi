@@ -47,9 +47,13 @@ LoadFileMenuSession {
     }
 
     function chooserFor(route) {
-        const choices = route.name ? Probe.objectsNamed(app, route.name) :
-            Probe.objectsWithProperty(app, route.property).filter(item =>
-                item.title === route.title && typeof item.reject === "function");
+        const owner = pageControl("group.experiments");
+        const choices = route.name ? Probe.objectsNamed(owner, route.name) :
+            Probe.objectsWithProperty(owner, route.property).filter(item => {
+                const facts = SettingsProof.projectDialogFacts(item);
+                return item.title === route.title &&
+                    (route.property === "selectedFile" ? facts.systemFile : facts.systemFolder);
+            });
         const closed = choices.filter(item => !item.visible);
         compare(closed.length, 1, "The Experiment page owns one closed chooser for the requested source");
         return closed[0];
@@ -124,29 +128,50 @@ LoadFileMenuSession {
         try {
             activateSource(entry);
             try {
-                tryVerify(() => events.includes("asked"), 8000,
+            tryVerify(() => { settle(); return events.includes("asked"); }, 8000,
                           "One pointer press reaches the actual chooser even during the first calculation");
             } catch (missing) {
-                tryVerify(() => !project.calculating && draftControls(dialog).every((item, index) =>
-                              item?.visible && item.enabled === baseline[index]), 5000,
-                          "Even if the chooser never appears, finished calculation returns the Create controls");
+                tryVerify(() => {
+                    settle();
+                    return !menu.visible && !project.calculating && draftControls(dialog).every((item, index) =>
+                        item?.visible && item.enabled === baseline[index]);
+                }, 5000, "Even if the chooser never appears, finished calculation returns the Create controls");
                 throw missing;
             }
             verify(dialog.visible, "The chooser keeps Create alive underneath");
             if (outcome === "choose")
                 refuseSelection(chooser, route);
             else if (outcome !== "immediate") {
-                tryCompare(project, "calculating", false, 12000,
-                           "The first calculation can finish while the chooser is still open");
+                tryVerify(() => { settle(); return !project.calculating; }, 12000,
+                          "The first calculation can finish while the chooser is still open");
                 verify(chooser.visible, "Calculation completion leaves the one requested chooser present");
                 dismiss(chooser, route);
             }
-            tryCompare(chooser, "visible", false, 5000, "The one source choice ends");
+            tryVerify(() => {
+                settle();
+                return !chooser.visible && !menu.visible;
+            }, 5000, "The one source choice and its originating menu finish closing");
+            if (outcome === "choose") {
+                tryVerify(() => {
+                    settle();
+                    return !project.loadingData && !project.listingDatasetFolder;
+                }, 10000, "The chosen inadmissible input has finished reading");
+                const refusal = findChild(app, "refusal.dialog");
+                if (refusal?.visible) {
+                    tryVerify(() => { settle(); return refusal.opened; }, 5000,
+                              "A refused choice that shows an error lets the user acknowledge it");
+                    click(refusal.standardButton(Dialog.Ok));
+                    tryVerify(() => { settle(); return !refusal.visible; }, 5000,
+                              "Acknowledging the refused choice closes the error");
+                }
+            }
             try {
-                tryVerify(() => (!first || events.includes("finished")) &&
-                          !project.calculating && !project.draftWaiting && dialog.opened &&
-                          draftControls(dialog).every((item, index) => item?.visible && item.enabled === baseline[index]),
-                          8000, "Create restores the available type selectors, both Load buttons and Create after the choice");
+                tryVerify(() => {
+                    settle();
+                    return (!first || events.includes("finished")) && !project.calculating &&
+                        !project.draftWaiting && dialog.opened &&
+                        draftControls(dialog).every((item, index) => item?.visible && item.enabled === baseline[index]);
+                }, 8000, "Create restores the available type selectors, both Load buttons and Create after the choice");
             } catch (failure) {
                 console.info("CREATE_PICKER_STATE " + JSON.stringify({
                     outcome, events, waiting: dialog.waiting, draftWaiting: project.draftWaiting,
@@ -213,7 +238,8 @@ LoadFileMenuSession {
             project.experimentDraftDropped.connect(onDrop);
             try {
                 click(dialog.standardButton(Dialog.Cancel));
-                tryCompare(dialog, "visible", false, 5000, "One pointer click on Create's Cancel closes the dialog");
+                tryVerify(() => { settle(); return !dialog.visible; }, 5000,
+                          "One pointer click on Create's Cancel closes the dialog");
                 tryCompare(project.experiments, "count", 0, 5000, "That same Cancel removes the temporary experiment in one step");
                 compare(dropped, 1, "Cancel publishes exactly one draft rollback");
                 compare(project.structures.count, 1, "Cancel leaves the original structure");
