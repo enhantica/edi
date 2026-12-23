@@ -3879,6 +3879,47 @@ void finish_phase_model(const PCR& pcr, const std::shared_ptr<Structure>& struct
     }
 }
 
+// The .hkl files of a phase: the reflections it lists, or the intensities it holds fixed.
+void read_phase_intensity_files(const PCR& pcr, const std::shared_ptr<Structure>& structure,
+                                std::vector<Pattern>& patterns, const Row& contributions,
+                                const std::vector<double>& reflection_files, bool listed, bool fixed_intensities,
+                                bool multi, std::size_t ordinal, std::size_t phase,
+                                std::vector<ReflectionList>& lists) {
+    // FullProf's names: CODFILn.hkl (or hkln.hkl) for one pattern, CODFILn_p.hkl (or hkln_p.hkl)
+    // for pattern p of several.
+    const auto phase_file = [&](std::size_t i) {
+        const auto suffix = std::to_string(ordinal) + (multi ? "_" + std::to_string(i + 1) : std::string()) + ".hkl";
+        auto file = pcr.path.parent_path() / (pcr.path.stem().string() + suffix);
+        std::error_code error;
+        if (!fs::exists(file, error)) {
+            const auto other = pcr.path.parent_path() / ("hkl" + suffix);
+            if (fs::exists(other, error)) {
+                file = other;
+            }
+        }
+        return file;
+    };
+    for (std::size_t i = 0; listed && i < patterns.size(); ++i) {
+        if (contributions[i] != 1. || !patterns[i].enabled) {
+            continue;
+        }
+        const auto file = phase_file(i);
+        lists.push_back({structure->name.value(), i, file, phase,
+                         reflection_rows(pcr, file, structure->name.value(), phase)});
+    }
+    for (std::size_t i = 0; fixed_intensities && i < patterns.size(); ++i) {
+        if (contributions[i] != 1. || !patterns[i].enabled) {
+            continue;
+        }
+        if (reflection_files[i] != 2.) {
+            pcr.fail("FullProf profile matching with constant relative intensities (Jbt=3) needs its "
+                     "intensity file (Irf=2)",
+                     phase);
+        }
+        held_intensities(pcr, phase_file(i), *structure, patterns[i], phase);
+    }
+}
+
 void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& patterns,
                      Refinement& refine, std::size_t start, std::size_t end, bool multi,
                      std::size_t ordinal, std::vector<ReflectionList>& lists) {
@@ -3954,39 +3995,8 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
     if (magnetic || listed) {
         (void)adopt_magnetic_family_setting(*structure);
     }
-    // FullProf's names: CODFILn.hkl (or hkln.hkl) for one pattern, CODFILn_p.hkl (or hkln_p.hkl)
-    // for pattern p of several.
-    const auto phase_file = [&](std::size_t i) {
-        const auto suffix = std::to_string(ordinal) + (multi ? "_" + std::to_string(i + 1) : std::string()) + ".hkl";
-        auto file = pcr.path.parent_path() / (pcr.path.stem().string() + suffix);
-        std::error_code error;
-        if (!fs::exists(file, error)) {
-            const auto other = pcr.path.parent_path() / ("hkl" + suffix);
-            if (fs::exists(other, error)) {
-                file = other;
-            }
-        }
-        return file;
-    };
-    for (std::size_t i = 0; listed && i < patterns.size(); ++i) {
-        if (contributions[i] != 1. || !patterns[i].enabled) {
-            continue;
-        }
-        const auto file = phase_file(i);
-        lists.push_back({structure->name.value(), i, file, phase,
-                         reflection_rows(pcr, file, structure->name.value(), phase)});
-    }
-    for (std::size_t i = 0; fixed_intensities && i < patterns.size(); ++i) {
-        if (contributions[i] != 1. || !patterns[i].enabled) {
-            continue;
-        }
-        if (reflection_files[i] != 2.) {
-            pcr.fail("FullProf profile matching with constant relative intensities (Jbt=3) needs its "
-                     "intensity file (Irf=2)",
-                     phase);
-        }
-        held_intensities(pcr, phase_file(i), *structure, patterns[i], phase);
-    }
+    read_phase_intensity_files(pcr, structure, patterns, contributions, reflection_files, listed, fixed_intensities,
+                               multi, ordinal, phase, lists);
     PhaseAtoms atoms = read_phase_atoms(pcr, structure, refine, atom_header, first_cell, count, classic_magnetic,
                                         magnetic, spherical);
     auto& moments = atoms.moments;
