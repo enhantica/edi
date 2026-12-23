@@ -906,6 +906,24 @@ bool fit_terminal_widths(ScanTableState& state, const std::vector<std::string>& 
     return changed;
 }
 
+// The text that draws the row over the last one, with the heading when it is to be drawn again.
+std::string drawn_scan_row(ScanTableState& state, const std::vector<std::string>& values,
+                           const std::vector<bool>& visible, std::size_t budget) {
+    const std::string row = scan_line(values, state.widths, visible, budget);
+    std::string out;
+    if (state.heading_pending) {
+        state.heading_pending = false;
+        // The heading line and the row redrawn together: up to the heading, clear it, reprint both.
+        out = "\r\x1b[2K\x1b[1A\r\x1b[2K" + scan_line(kScanHeadings, state.widths, visible, budget) + "\n" + row;
+    } else {
+        out = "\r" + row;
+        const std::size_t shown = text_width(row);
+        if (shown < state.row_width) out.append(state.row_width - shown, ' ');
+    }
+    state.row_width = text_width(row);
+    return out;
+}
+
 }  // namespace
 
 std::string scan_progress_row(int completed, std::optional<int> total_files,
@@ -937,19 +955,7 @@ std::string scan_progress_row(int completed, std::optional<int> total_files,
         return {};  // throttled: the next drawn update shows these values' widths
     }
     state.last_draw = elapsed_seconds;
-    const std::string row = scan_line(values, state.widths, visible, budget);
-    std::string out;
-    if (state.heading_pending) {
-        state.heading_pending = false;
-        // The heading line and the row redrawn together: up to the heading, clear it, reprint both.
-        out = "\r\x1b[2K\x1b[1A\r\x1b[2K" + scan_line(kScanHeadings, state.widths, visible, budget) + "\n" + row;
-    } else {
-        out = "\r" + row;
-        const std::size_t shown = text_width(row);
-        if (shown < state.row_width) out.append(state.row_width - shown, ' ');
-    }
-    state.row_width = text_width(row);
-    return out;
+    return drawn_scan_row(state, values, visible, budget);
 }
 
 std::string scan_progress_rewrite(const std::string& line, std::size_t previous_width,
