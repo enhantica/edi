@@ -1142,6 +1142,24 @@ std::string without_su(Project& fitted, const std::set<std::string>& population,
     return undetermined(fitted, {}, missing);
 }
 
+// The project with plain widths in place of its own, calculated: where its reflections are when its own widths let
+// crysta calculate nothing. None when that is refused too.
+std::optional<Project> with_plain_widths(const Project& project) {
+    std::optional<Project> plain(project);
+    for (const auto& entry : parameter_entries(*plain)) {
+        if (entry.parameter == nullptr) continue;
+        if (entry.name == "broad_gauss_w") entry.parameter->value = 0.1;
+        else if (entry.name == "broad_gauss_sigma_0") entry.parameter->value = 100.0;
+        else if (entry.name.starts_with("broad_gauss") || entry.name.starts_with("broad_lorentz")) entry.parameter->value = 0.0;
+    }
+    try {
+        plain->calculate();
+    } catch (const std::exception&) {
+        plain.reset();
+    }
+    return plain;
+}
+
 // `every` judges every parameter in scope as moved (a finished fit, judged on its result alone: the owner,
 // 2026-12-18); `widths_only` leaves the per-parameter checks to the caller and judges the widths over the fitted range,
 // every failing bank and phase named (`first_only` off), where a stage stops at the first.
@@ -1243,14 +1261,22 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
     }
 
     std::vector<std::string> failures;
+    // Crysta calculates no pattern with a width that is not positive, the very case a finished fit is judged for: the
+    // reflections are then placed by the project with plain widths, and the fitted widths judged there.
+    std::optional<Project> plain;
+    bool plain_asked = false;
     for (const auto index : fit_context(candidate)) {
         if (first_only && !failures.empty()) break;
         const auto& bank = *candidate.experiments[index];
         const std::string name(bank.name.value());
         if (!bank.data || bank.calculation_only || !changed_profiles.contains(name)) continue;
         std::string unavailable = "check_unavailable:width:" + name;
-        const auto source = capture_pattern(candidate, index);
-        const auto& refln = bank.refln;
+        auto source = capture_pattern(candidate, index);
+        if (widths_only && !source.current) {
+            if (!std::exchange(plain_asked, true)) plain = with_plain_widths(candidate);
+            if (plain) source = capture_pattern(*plain, index);
+        }
+        const auto& refln = (plain && !bank.computed_current() ? *plain->experiments[index] : bank).refln;
         if (!source.current || !source.x || source.x->empty() || refln.position.empty() ||
             refln.position.size() != refln.d_spacing.size()) {
             failures.push_back(unavailable);
