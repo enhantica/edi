@@ -269,12 +269,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352755
+# inventory_python = 352757
 # inventory_cpp = 269
 # inventory_measured = 223649
-# inventory_unmeasured = 129375
+# inventory_unmeasured = 129377
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40738
+# inventory_pr_python = 40740
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -237073,6 +237073,8 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_ce
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_lattice_that_is_not_read_is_refused[X -1]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_symbol_in_another_spelling_names_the_same_lattice[F-f -1]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_symbol_in_another_spelling_names_the_same_lattice[P-2]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_an_overlay_listing_what_its_lattice_repeats_is_refused[centred-crystal]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_an_overlay_listing_what_its_lattice_repeats_is_refused[primitive-crystal]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_an_overlay_its_crystal_cannot_hold_names_the_lattice
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[absorption]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_refusals.py::test_a_phase_is_refused_at_its_line[angles]

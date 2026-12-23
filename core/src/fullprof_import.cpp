@@ -4334,6 +4334,19 @@ void classic_magnetic_overlay(const PCR& pcr, Project& project, Pattern& pattern
                 for (std::size_t axis = 0; axis < 3; ++axis) {
                     image.values[axis + 2] += shift[axis];
                 }
+                const auto listed = std::ranges::find_if(sites, [&](const SiteMoment& other) {
+                    return shift != std::array<double, 3>{} && other.type.ion == item.type.ion &&
+                           std::abs(std::remainder(other.values[2] - image.values[2], 1.)) < 1.e-5 &&
+                           std::abs(std::remainder(other.values[3] - image.values[3], 1.)) < 1.e-5 &&
+                           std::abs(std::remainder(other.values[4] - image.values[4], 1.)) < 1.e-5;
+                });
+                if (listed != sites.end()) {
+                    pcr.fail(std::string("FullProf magnetic phase lists an atom that its lattice ") +
+                                 classic_magnetic_lattice(pcr, phase, count_line) +
+                                 " already repeats, so its moment would count more than once; write the symbol with P, "
+                                 "or list one atom of each set",
+                             listed->line);
+                }
                 repeated.push_back(std::move(image));
             }
         }
