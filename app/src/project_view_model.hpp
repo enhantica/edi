@@ -1003,6 +1003,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // attach when the user sends the problem (edi ADR-0062), or empty (a refusal after the file was read, such as a
     // name clash, or one no load makes). `message` is not read.
     Q_INVOKABLE QString takeRefusedFile(const QString& message);
+    /// `reason`, or nothing when it is the refusal of an edit during a shown fit: the project has shown that one
+    /// itself, so no control shows it again.
+    Q_INVOKABLE static QString notYetShown(const QString& reason);
     // Notes whether the aliases and constraints hold for the project as opened, so a later edit announces a problem
     // only when it changes.
     void noteOpenedRelations();
@@ -1824,8 +1827,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // `cleanup` is the step that took its writes back, 0 for none. Unless `restored`, what it left on the project
     // becomes a step.
     void endShownFit(bool restored, edi::History::Id cleanup = 0);
-    // Why the user's Undo, Redo and edits of aliases and constraints wait while a shown fit plays; empty otherwise.
+    // Why the user's Undo and Redo wait while a shown fit plays; empty otherwise.
     QString shownFitRefusal() const;
+    // While a shown fit plays the user changes only what the project holds, in place (edi ADR-0149). Every way into the
+    // project asks this one: it says why any other edit waits, and has then shown it. Empty when the edit can go on.
+    QString holdForShownFit(const edi::Edit& change);
+    static QString shownFitEditRefusal();
     // Whether a step was made by the shown fit and not by the user.
     bool shownFitStep(const edi::History::Step& step, edi::History::Id cleanup) const;
     // The step a shown fit offered to take back a result it did not keep, until the Undo button is clicked for it.
@@ -2923,7 +2930,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool unrecorded_change_ = false;  // a change since the last save that no undo step takes back
     quint64 revision_ = 0;
     QString last_error_;
-    void announceRefused(const QString& message);  // every `refused`, with the file it attaches
+    void announceRefused(const QString& message);  // every `refused`, unless it was shown already
+    void announceRefusal(const QString& message);  // the same, with the file it attaches
     void announceLoadRefused(int id, const QString& message);
     void announceBrokenRelations();
     QString broken_relations_;  // the relation problem last announced (announceBrokenRelations)

@@ -34,6 +34,8 @@ EaComponents.SideBarColumn {
     property bool edited: false
     // Why the last apply was refused, shown until the text is applied or put back.
     property string refusal: ""
+    // What this tab says of it: nothing when the project has shown it itself.
+    readonly property string ownRefusal: Session.project !== null ? Session.project.notYetShown(refusal) : refusal
     // The file whose text the view shows, and the unapplied edits of the blocks left with one kept, by file: a block
     // left with its edit kept shows it again when it is shown again.
     property string shownFile: ""
@@ -143,7 +145,7 @@ EaComponents.SideBarColumn {
             anchors.rightMargin: AppSizes.textViewPadding
             width: Math.min(parent.width - 2 * AppSizes.textViewPadding, refusalLabel.implicitWidth + 2 * AppSizes.textViewPadding)
             height: refusalLabel.height + AppSizes.textViewPadding
-            visible: tab.refusal !== "" && tab.dirty
+            visible: tab.ownRefusal !== "" && tab.dirty
             color: EaStyle.Colors.contentBackground
             border.color: EaStyle.Colors.red
             border.width: EaStyle.Sizes.borderThickness
@@ -157,7 +159,7 @@ EaComponents.SideBarColumn {
                 width: parent.width - 2 * AppSizes.textViewPadding
                 wrapMode: Text.Wrap
                 color: EaStyle.Colors.red
-                text: tab.refusal
+                text: tab.ownRefusal
             }
         }
 

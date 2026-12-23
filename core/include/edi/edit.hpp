@@ -638,6 +638,14 @@ class Edit {
         footprint_ = std::move(footprint);
         return std::move(*this);
     }
+    // The same edit, known to change only the value, the Free flag or a plain setting of what the project holds: no row
+    // comes, goes or gets another name, and no alias or constraint changes. While a fit is shown step by step the user
+    // can make only these (edi ADR-0149), so a kind of edit that does not say so waits for its end.
+    Edit in_place() && {
+        in_place_ = true;
+        return std::move(*this);
+    }
+    bool is_in_place() const noexcept { return in_place_; }
 
     // --- One assignment ---------------------------------------------------------------------------
     // `field = value`, for the model's plain fields: a flag, recorded or plain, a number, a text, an
@@ -683,7 +691,7 @@ class Edit {
             for (const auto& [parameter, free] : resolved) {
                 for (Parameter* member : shared_group(project, *parameter)) member->free = free;
             }
-        });
+        }).in_place();
     }
     static Edit assign(double& field, double value) {
         return Edit(Footprint::document(), [&field, value] { field = value; });
@@ -694,7 +702,7 @@ class Edit {
     // The structure view the project saves: its settings are edits like any other (edi ADR-0149).
     static Edit structure_view(Project& project, std::map<std::string, std::string> view) {
         return Edit(Footprint::project({Section::StructureView}),
-                    [&project, view = std::move(view)] { project.structure_view = view; });
+                    [&project, view = std::move(view)] { project.structure_view = view; }).in_place();
     }
     // Every report setting at once, as `state` holds them (an Undo of one of them).
     static Edit report_settings(Project& project, ReportSettingsState state) {
@@ -732,7 +740,7 @@ class Edit {
     }
     // A parameter's value, under its admissible range (assign_value).
     static Edit value(Parameter& parameter, double value) {
-        return Edit(Footprint::parameters(), [&parameter, value] { assign_value(parameter, value); });
+        return Edit(Footprint::parameters(), [&parameter, value] { assign_value(parameter, value); }).in_place();
     }
     // Several parameters' values in one edit, each under its admissible range: a moment edited in another form (edi
     // ADR-0078), whose free components change together.
@@ -744,7 +752,7 @@ class Edit {
             } else {
                 for (const auto& [parameter, value] : writes) assign_value(*parameter, value);
             }
-        });
+        }).in_place();
     }
     /// Assign a whole validated assistant batch, resolving and checking every path before the first write.
     static Edit parameter_values(Project& project, std::vector<std::pair<std::string, double>> values) {
@@ -767,7 +775,7 @@ class Edit {
                 targets.emplace_back(found->second, value);
             }
             write_values(project, targets);
-        });
+        }).in_place();
     }
     /// Adopt an isolated fit's parameter/result state without replacing the live model's identity-bearing rows.
     static Edit assistant_result(Project& project, std::shared_ptr<const Project> fitted) {
@@ -801,7 +809,7 @@ class Edit {
     }
     // A background point's fixed position: one recorded assignment, which cannot fail.
     static Edit background_position(LineSegment& point, double position) {
-        return Edit(Footprint::document(), [&point, position] { point.position = position; });
+        return Edit(Footprint::document(), [&point, position] { point.position = position; }).in_place();
     }
 
     /// Commit one exact preparation, or restore its shared-row Undo, on the owner thread.
@@ -892,12 +900,15 @@ class Edit {
     // Two edits as one: the second runs right after the first, under the one publication an Undo of a batch needs.
     static Edit then(Edit first, Edit second) {
         Footprint footprint = first.footprint_ | second.footprint_;  // before the captures below take the edits
+        const bool in_place = first.in_place_ && second.in_place_;
         // Both edits are captured by value. MSVC's std::function points into itself, and its move re-points it.
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks,clang-analyzer-core.StackAddressEscape): the std::function owns both.
-        return Edit(std::move(footprint), [first = std::move(first), second = std::move(second)] {
+        Edit both(std::move(footprint), [first = std::move(first), second = std::move(second)] {
             first();
             second();
         });
+        both.in_place_ = in_place;
+        return both;
     }
     // Joint over a declared scan fits every pattern of the scan as one fit. An empty `mode` makes the project's mode
     // undeclared again (its default applies), the state an Undo gives back to a project that never declared one.
@@ -911,11 +922,11 @@ class Edit {
     // A Sequential scan's parallel fits (1: the chain); it changes the results, so it is saved and undone as a setting.
     static Edit parallel_fits(Project& project, int count) {
         if (count < 1 || count > 1024) throw std::invalid_argument("parallel fits must be a whole number from 1 to 1024");
-        return Edit(Footprint::project({Section::Scan}), [&project, count] { project.sequential_fit.parallel_fits = count; });
+        return Edit(Footprint::project({Section::Scan}), [&project, count] { project.sequential_fit.parallel_fits = count; }).in_place();
     }
     // Whether the next fit of the scan saves each fitted pattern as CSV (ADR-0145).
     static Edit save_patterns(Project& project, bool on) {
-        return Edit(Footprint::project({Section::Scan}), [&project, on] { project.sequential_fit.save_patterns = on; });
+        return Edit(Footprint::project({Section::Scan}), [&project, on] { project.sequential_fit.save_patterns = on; }).in_place();
     }
     // A value entered while a scan has results is the shown point's own start for the next Fit: the shown value and
     // the point's pending start for the name; the template keeps
@@ -942,7 +953,7 @@ class Edit {
             row.parameter_unique_name = unique_name;
             row.value = value;
             starts.push_back(std::move(row));
-        });
+        }).in_place();
     }
     // ADR-0116: share or unshare parameters, by unique name, in one edit: a row's Shared box and the Shared header menu
     // alike; the free flags are left as they are.
@@ -994,28 +1005,28 @@ class Edit {
                 (void)set_group_free(candidate, *copied.at(static_cast<std::size_t>(found - live.begin())).parameter, free);
             });
             (void)set_group_free(project, parameter, free);
-        });
+        }).in_place();
     }
     static Edit group_value(Project& project, Parameter& parameter, double value) {
-        return Edit(Footprint::parameters(), [&project, &parameter, value] { set_group_value(project, parameter, value); });
+        return Edit(Footprint::parameters(), [&project, &parameter, value] { set_group_value(project, parameter, value); }).in_place();
     }
     static Edit descent(Project& project, std::string id) {
-        return Edit(Footprint::project({Section::Settings}), [&project, id = std::move(id)] { set_descent(project, id); });
+        return Edit(Footprint::project({Section::Settings}), [&project, id = std::move(id)] { set_descent(project, id); }).in_place();
     }
     static Edit max_iterations(Project& project, int bound) {
-        return Edit(Footprint::project({Section::Settings}), [&project, bound] { set_minimizer_max_iterations(project, bound); });
+        return Edit(Footprint::project({Section::Settings}), [&project, bound] { set_minimizer_max_iterations(project, bound); }).in_place();
     }
     static Edit chi_square_tolerance(Project& project, double tolerance) {
-        return Edit(Footprint::project({Section::Settings}), [&project, tolerance] { set_minimizer_chi_square_tolerance(project, tolerance); });
+        return Edit(Footprint::project({Section::Settings}), [&project, tolerance] { set_minimizer_chi_square_tolerance(project, tolerance); }).in_place();
     }
     static Edit stop_rules(Project& project, std::string rules) {
-        return Edit(Footprint::project({Section::Settings}), [&project, rules = std::move(rules)] { set_minimizer_stop_rules(project, rules); });
+        return Edit(Footprint::project({Section::Settings}), [&project, rules = std::move(rules)] { set_minimizer_stop_rules(project, rules); }).in_place();
     }
     static Edit shift_tolerance(Project& project, double tolerance) {
-        return Edit(Footprint::project({Section::Settings}), [&project, tolerance] { set_minimizer_shift_tolerance(project, tolerance); });
+        return Edit(Footprint::project({Section::Settings}), [&project, tolerance] { set_minimizer_shift_tolerance(project, tolerance); }).in_place();
     }
     static Edit moments_near_zero(Project& project, std::string option) {
-        return Edit(Footprint::project({Section::Settings}), [&project, option = std::move(option)] { set_minimizer_moments_near_zero(project, option); });
+        return Edit(Footprint::project({Section::Settings}), [&project, option = std::move(option)] { set_minimizer_moments_near_zero(project, option); }).in_place();
     }
     // The facility and instrument that measured an experiment (ADR-0054), both at once, as a change of facility
     // may also clear the instrument. "?" states an unknown one.
@@ -1023,7 +1034,7 @@ class Edit {
         return Edit(Footprint::experiment(experiment), [&experiment, facility = std::move(facility), instrument = std::move(instrument)] {
             experiment.instrument.facility = facility;
             experiment.instrument.name = instrument;
-        });
+        }).in_place();
     }
     // ADR-0129: one bank of an instrument file taken into the experiment (apply_instrument_file).
     static Edit instrument_file(ExperimentBase& experiment, std::shared_ptr<const InstrumentFile> file, std::string bank) {
@@ -1072,17 +1083,17 @@ class Edit {
         return Edit(Footprint::experiment(experiment), [&experiment, token = std::move(token)] { select_extinction(experiment, token); });
     }
     static Edit mosaic_distribution(ExperimentBase& experiment, std::string token) {
-        return Edit(Footprint::experiment(experiment), [&experiment, token = std::move(token)] { select_mosaic_distribution(experiment, token); });
+        return Edit(Footprint::experiment(experiment), [&experiment, token = std::move(token)] { select_mosaic_distribution(experiment, token); }).in_place();
     }
     // A single crystal's observed threshold and a fit's cutoff (edi ADR-0050); empty clears.
     static Edit reflns_threshold_sigma(ExperimentBase& experiment, std::optional<double> sigma) {
-        return Edit(Footprint::experiment(experiment), [&experiment, sigma] { set_reflns_threshold_sigma(experiment, sigma); });
+        return Edit(Footprint::experiment(experiment), [&experiment, sigma] { set_reflns_threshold_sigma(experiment, sigma); }).in_place();
     }
     static Edit reflns_threshold_basis(ExperimentBase& experiment, std::optional<std::string> basis) {
-        return Edit(Footprint::experiment(experiment), [&experiment, basis = std::move(basis)] { set_reflns_threshold_basis(experiment, basis); });
+        return Edit(Footprint::experiment(experiment), [&experiment, basis = std::move(basis)] { set_reflns_threshold_basis(experiment, basis); }).in_place();
     }
     static Edit refine_ls_threshold_sigma(Project& project, std::optional<double> sigma) {
-        return Edit(Footprint::project({Section::Settings}), [&project, sigma] { set_refine_ls_threshold_sigma(project, sigma); });
+        return Edit(Footprint::project({Section::Settings}), [&project, sigma] { set_refine_ls_threshold_sigma(project, sigma); }).in_place();
     }
     // The background model, the old type's rows and constants removed (select_background_type).
     static Edit background_type(ExperimentBase& experiment, std::string token) {
@@ -1091,10 +1102,10 @@ class Edit {
     // A polynomial or Chebyshev background's terms: one appended at the lowest free order, a term's order, the
     // polynomial's origin and an end of the Chebyshev domain, each under its rule.
     static Edit background_point_ids(ExperimentBase& experiment, std::vector<std::string> ids) {
-        return Edit(Footprint::experiment(experiment).rebinding(), [&experiment, ids = std::move(ids)] { set_background_point_ids(experiment, ids); });
+        return Edit(Footprint::experiment(experiment), [&experiment, ids = std::move(ids)] { set_background_point_ids(experiment, ids); });
     }
     static Edit background_term_ids(ExperimentBase& experiment, std::vector<std::string> ids) {
-        return Edit(Footprint::experiment(experiment).rebinding(), [&experiment, ids = std::move(ids)] { set_background_term_ids(experiment, ids); });
+        return Edit(Footprint::experiment(experiment), [&experiment, ids = std::move(ids)] { set_background_term_ids(experiment, ids); });
     }
     // ADR-0040: an estimate's points, recorded as what the estimate with `options` wrote (the estimate is
     // computed before the Edit exists); and the points with the mode and their record as they were, which its
@@ -1200,7 +1211,7 @@ class Edit {
                 }
                 throw;
             }
-        });
+        }).in_place();
     }
     // Change the enabled families in one edit, using this structure's parent record.
     static Edit mode_families(Structure& structure, std::vector<std::string> families,
@@ -1309,13 +1320,13 @@ class Edit {
     // --- Renames ----------------------------------------------------------------------------------
     // An id (ItemKey) is refused by its collection before it is written.
     static Edit rename_experiment(Project& project, ExperimentBase& experiment, std::string name) {
-        return Edit(Footprint::document().rebinding(), [&project, &experiment, name = std::move(name)] {
+        return Edit(Footprint::document(), [&project, &experiment, name = std::move(name)] {
             require_model_owner<BraggPdExperiment>(experiment.name, "the experiment");
             edi::rename_experiment(project, experiment, name);
         });
     }
     static Edit rename_atom_site(Structure& structure, AtomSite& site, std::string id) {
-        return Edit(Footprint::document().rebinding(), [&structure, &site, id = std::move(id)] {
+        return Edit(Footprint::document(), [&structure, &site, id = std::move(id)] {
             require_model_owner<AtomSite>(site.id, "the atom site");
             check_structure_change(structure, [&](Structure& candidate) {
                 edi::rename_atom_site(candidate, candidate_site(candidate, site), id);
@@ -1324,21 +1335,21 @@ class Edit {
         });
     }
     static Edit structure_name(Structure& structure, std::string name) {
-        return Edit(Footprint::document().rebinding(), [&structure, name = std::move(name)] {
+        return Edit(Footprint::document(), [&structure, name = std::move(name)] {
             require_model_owner<Structure>(structure.name, "the structure");
             structure.name = name;
         });
     }
     // The structure a texture row corrects, which keys the row in its experiment's collection.
     static Edit texture_structure(PrefOrient& row, std::string id) {
-        return Edit(Footprint::document().rebinding(), [&row, id = std::move(id)] {
+        return Edit(Footprint::document(), [&row, id = std::move(id)] {
             require_model_owner<PrefOrient>(row.structure_id, "the texture row");
             row.structure_id = id;
         });
     }
     // The structure a linked-structure row names, which keys the row in its experiment's collection.
     static Edit link_structure(LinkedStructure& row, std::string id) {
-        return Edit(Footprint::document().rebinding(), [&row, id = std::move(id)] {
+        return Edit(Footprint::document(), [&row, id = std::move(id)] {
             require_model_owner<LinkedStructure>(row.structure_id, "the linked structure");
             row.structure_id = id;
         });
@@ -1347,18 +1358,18 @@ class Edit {
     // (append_phase, retarget_phase, remove_phase).
     static Edit append_phase(Project& project, ExperimentBase& experiment, const LinkedStructure& link) {
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
-        return Edit(Footprint::document().rebinding(), [&project, &experiment, link = std::make_shared<LinkedStructure>(link)] {
+        return Edit(Footprint::document(), [&project, &experiment, link = std::make_shared<LinkedStructure>(link)] {
             edi::append_phase(project, experiment, *link);
         });
     }
     static Edit retarget_phase(Project& project, ExperimentBase& experiment, LinkedStructure& row, std::string id) {
-        return Edit(Footprint::document().rebinding(), [&project, &experiment, &row, id = std::move(id)] {
+        return Edit(Footprint::document(), [&project, &experiment, &row, id = std::move(id)] {
             require_model_owner<LinkedStructure>(row.structure_id, "the linked structure");
             edi::retarget_phase(project, experiment, row, id);
         });
     }
     static Edit remove_phase(Project& project, ExperimentBase& experiment, std::size_t index) {
-        return Edit(Footprint::document().rebinding(), [&project, &experiment, index] { edi::remove_phase(project, experiment, index); });
+        return Edit(Footprint::document(), [&project, &experiment, index] { edi::remove_phase(project, experiment, index); });
     }
     // An alias's or a constraint's id, which keys it in the project's collection.
     static Edit rename_alias(ParameterAlias& alias, std::string id) {
@@ -1488,7 +1499,7 @@ class Edit {
     static Edit append(ItemVec<ParameterConstraint>& rows, const ParameterConstraint& row) {
         if (Project* project = rows.host()) {
             // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
-            return Edit(Footprint::document().rebinding(), [project, row = std::make_shared<ParameterConstraint>(row)] {
+            return Edit(Footprint::document(), [project, row = std::make_shared<ParameterConstraint>(row)] {
                 check_relation_change(*project, [&](Project& candidate) { candidate.constraints.push_back(*row); });
                 project->constraints.push_back(*row);
             });
@@ -1504,7 +1515,7 @@ class Edit {
     }
     // A copy of a site under a new id, with a copy of its tensor row when it has one.
     static Edit duplicate_atom_site(Structure& structure, const AtomSite& source, std::string id) {
-        return Edit(Footprint::document().rebinding(), [&structure, &source, id = std::move(id)] {
+        return Edit(Footprint::document(), [&structure, &source, id = std::move(id)] {
             for (const auto& existing : structure.atom_sites) {
                 if (existing->id.value() == id) {
                     throw std::invalid_argument("an atom site labelled '" + detail::printable_id(id) +
@@ -1577,10 +1588,10 @@ class Edit {
     static Edit erase(ItemVec<BraggPdExperiment>& rows, std::size_t index) { return erasing(rows, index); }
     /// Rename a background row under its collection's uniqueness rule.
     static Edit background_id(LineSegment& point, std::string id) {
-        return Edit(Footprint::document().rebinding(), [&point, id = std::move(id)] { point.id = id; });
+        return Edit(Footprint::document(), [&point, id = std::move(id)] { point.id = id; });
     }
     static Edit background_id(PolynomialTerm& term, std::string id) {
-        return Edit(Footprint::document().rebinding(), [&term, id = std::move(id)] { term.id = id; });
+        return Edit(Footprint::document(), [&term, id = std::move(id)] { term.id = id; });
     }
     /// Rename an exclusion row under its collection's uniqueness rule.
     static Edit excluded_region_id(ExcludedRegion& region, std::string id) {
@@ -1668,10 +1679,10 @@ class Edit {
     }
     // A single crystal's merge mode and absences setting; empty clears.
     static Edit reflns_merge(ExperimentBase& experiment, std::optional<std::string> mode) {
-        return Edit(Footprint::experiment(experiment), [&experiment, mode = std::move(mode)] { set_reflns_merge(experiment, mode); });
+        return Edit(Footprint::experiment(experiment), [&experiment, mode = std::move(mode)] { set_reflns_merge(experiment, mode); }).in_place();
     }
     static Edit reflns_absences(ExperimentBase& experiment, std::optional<std::string> absences) {
-        return Edit(Footprint::experiment(experiment), [&experiment, absences = std::move(absences)] { set_reflns_absences(experiment, absences); });
+        return Edit(Footprint::experiment(experiment), [&experiment, absences = std::move(absences)] { set_reflns_absences(experiment, absences); }).in_place();
     }
     // An edit followed by the experiment's common scale factor: its enabled phase scales multiplied by the factor
     // that brings its calculation to its data's level, so the two are one step to undo. `experiment` names the
@@ -1769,19 +1780,12 @@ class Edit {
                 inserted->atom_sites.size()==1?inserted->atom_sites[0].get():nullptr};
         });
     }
-    // A copy of a structure of the project under a free name (structure_copy).
-    static Edit duplicate_structure(Project& project, const Structure& source) {
-        return Edit(Footprint::document().rebinding(),
-                    [&project, copy = std::make_shared<const Structure>(structure_copy(project, source))] {
-                        add_loaded_structure(project, *copy);
-                    });
-    }
     // The magnetic popup's Add (edi ADR-0078): the prepared candidate structures, each powder experiment's links to
     // them with only the first enabled, its parent's link disabled, and the carried texture rows and isotropic size and strain terms, all or none.
     // The parent link's free scale and texture move to the first child: free there, fixed on the parent (owner,
     // 2026-11-27), and Undo restores both.
     static Edit add_magnetic_candidates(Project& project, std::shared_ptr<const PreparedMagneticCandidates> prepared) {
-        return Edit(Footprint::document().rebinding(), [&project, prepared = std::move(prepared)] {
+        return Edit(Footprint::document(), [&project, prepared = std::move(prepared)] {
             validate_magnetic_add(project, *prepared);
             place_magnetic_candidates(project, *prepared);
         });
@@ -1793,7 +1797,7 @@ class Edit {
         auto prepared = std::make_shared<const PreparedMagneticCandidates>(batch);
         validate_magnetic_add(snapshot.project, *prepared);
         return [stamps = snapshot.stamps, prepared = std::move(prepared)](Project& project) {
-            return Edit(Footprint::document().rebinding(), [&project, stamps, prepared] {
+            return Edit(Footprint::document(), [&project, stamps, prepared] {
                 if (!unchanged_since(project, stamps))
                     throw std::invalid_argument("the project changed during magnetic preparation; add again");
                 place_magnetic_candidates(project, *prepared);
@@ -2138,7 +2142,7 @@ class Edit {
     }
     // A structure removed with every experiment's link to it and texture row for it, all or none.
     static Edit remove_structure(Project& project, std::size_t index) {
-        return Edit(Footprint::document().rebinding(), [&project, index] {
+        return Edit(Footprint::document(), [&project, index] {
             if (index >= project.structures.size()) {
                 throw std::out_of_range("the project has no structure " + std::to_string(index));
             }
@@ -3166,6 +3170,7 @@ class Edit {
     }
 
     Footprint footprint_;
+    bool in_place_ = false;
     std::function<void()> operation_;
     std::function<AppliedResult()> result_operation_;
 };

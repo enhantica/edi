@@ -501,7 +501,7 @@ AppDialog {
             if (request !== popup.addRequest)
                 return;
             popup.addRequest = 0;
-            popup.refusal = message;
+            popup.refusal = popup.project.notYetShown(message);
         }
     }
 

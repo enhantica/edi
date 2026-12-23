@@ -20,6 +20,7 @@
 #include "edi/report_model.hpp"
 #include "crysta/dictionary_items.hpp"
 #include "project_editor.hpp"
+#include "project_view_model.hpp"
 
 namespace edi_app {
 
@@ -494,7 +495,8 @@ int ParameterItem::publish(bool formatted) {
     return changed;
 }
 
-void ParameterItem::setLastError(const QString& error) {
+void ParameterItem::setLastError(const QString& reason) {
+    const QString error = ProjectViewModel::notYetShown(reason);
     if (error != last_error_) {
         last_error_ = error;
         emit lastErrorChanged();

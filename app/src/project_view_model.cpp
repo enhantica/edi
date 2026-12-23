@@ -970,17 +970,17 @@ void ProjectViewModel::setName(const QString& name) {
 
 void ProjectViewModel::setTitle(const QString& title) {
     edi::Project& project = *project_;
-    apply_setting(edi::Edit::assign(project.metadata.title, title.toStdString()).within(kMetadata));
+    apply_setting(edi::Edit::assign(project.metadata.title, title.toStdString()).within(kMetadata).in_place());
 }
 
 void ProjectViewModel::setDescription(const QString& description) {
     edi::Project& project = *project_;
-    apply_setting(edi::Edit::assign(project.metadata.description, description.toStdString()).within(kMetadata));
+    apply_setting(edi::Edit::assign(project.metadata.description, description.toStdString()).within(kMetadata).in_place());
 }
 
 void ProjectViewModel::setAuthors(const QString& authors) {
     edi::Project& project = *project_;
-    apply_setting(edi::Edit::assign(project.metadata.authors, authors.toStdString()).within(kMetadata));
+    apply_setting(edi::Edit::assign(project.metadata.authors, authors.toStdString()).within(kMetadata).in_place());
 }
 
 void ProjectViewModel::setSuRule(const QString& rule) {
@@ -995,7 +995,7 @@ void ProjectViewModel::setReportExcluded(const QString& keys) {
     edi::Project& project = *project_;
     const std::optional<std::string> value = keys.simplified().toStdString();
     if (value != project.report_excluded) {
-        apply_report_setting(edi::Edit::assign(project.report_excluded, value));
+        apply_report_setting(edi::Edit::assign(project.report_excluded, value).in_place());
     }
 }
 
@@ -1006,7 +1006,7 @@ void ProjectViewModel::setReportFormat(const QString& format, bool on) {
                                  : format == QLatin1String("cif") ? &project.report_cif
                                                                   : nullptr;
     if (field != nullptr && std::optional<bool>(on) != *field) {
-        apply_report_setting(edi::Edit::assign(*field, std::optional<bool>(on)));
+        apply_report_setting(edi::Edit::assign(*field, std::optional<bool>(on)).in_place());
     }
 }
 
@@ -1048,7 +1048,7 @@ void ProjectViewModel::recordReportFiles(const std::vector<edi::ReportFile>& row
 void ProjectViewModel::setReportHtmlOffline(bool embedded) {
     edi::Project& project = *project_;
     if (std::optional<bool>(embedded) != project.report_html_offline) {
-        apply_report_setting(edi::Edit::assign(project.report_html_offline, std::optional<bool>(embedded)));
+        apply_report_setting(edi::Edit::assign(project.report_html_offline, std::optional<bool>(embedded)).in_place());
     }
 }
 
@@ -1056,7 +1056,7 @@ void ProjectViewModel::setReportCorrelationThreshold(double threshold) {
     edi::Project& project = *project_;
     const std::optional<double> value = std::clamp(threshold, 0.0, 1.0);
     if (value != project.correlation_threshold) {
-        apply_report_setting(edi::Edit::assign(project.correlation_threshold, value));
+        apply_report_setting(edi::Edit::assign(project.correlation_threshold, value).in_place());
     }
 }
 
@@ -1097,7 +1097,7 @@ void ProjectViewModel::setPatternXAxis(const QString& token) {
     session_pattern_x_axis_.clear();
     edi::Project& project = *project_;
     if (project.pattern_x_axis.value_or("native") != token.toStdString()) {
-        apply_report_setting(edi::Edit::assign(project.pattern_x_axis, std::optional<std::string>(token.toStdString())));
+        apply_report_setting(edi::Edit::assign(project.pattern_x_axis, std::optional<std::string>(token.toStdString())).in_place());
     } else if (held) {  // back from Q or sinθ/λ to the axis the project already names
         published_pattern_x_axis_ = token;
         emit patternXAxisChanged();
@@ -1114,7 +1114,7 @@ bool ProjectViewModel::evolutionErrorBars() const { return project_->evolution_e
 void ProjectViewModel::setEvolutionErrorBars(bool on) {
     if (on != evolutionErrorBars()) {
         // The chart redraws at once, during a fit too (the owner, 2026-11-04).
-        apply_report_setting(edi::Edit::assign(project_->evolution_error_bars, std::optional<bool>(on)), true);
+        apply_report_setting(edi::Edit::assign(project_->evolution_error_bars, std::optional<bool>(on)).in_place(), true);
     }
 }
 
@@ -1125,7 +1125,7 @@ bool ProjectViewModel::evolutionRangeWithSu() const {
 void ProjectViewModel::setEvolutionRangeWithSu(bool on) {
     if (on != evolutionRangeWithSu()) {
         apply_report_setting(edi::Edit::assign(project_->evolution_range,
-                                               std::optional<std::string>(on ? "values_su" : "values")),
+                                               std::optional<std::string>(on ? "values_su" : "values")).in_place(),
                              true);
     }
 }
@@ -1598,7 +1598,6 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
             const auto restore=qScopeGuard([self,publishing_before]{if(self)self->editing_=publishing_before;});
             try {syncUndo();}catch(...){if(!result.applied)throw;result.published=false;result.message=tr("The edit was applied, but its presentation could not be completed.\nUndo or reopen the project before further changes.");if(input)input->outcome=result;if(self)holdPublicationFailure(result.message);}
         }
-        if(self && !retired_ && !input && !result.applied)setLastError(result.message);
         return result.applied?QString{}:result.message;
     }
     const bool structure_metadata=actual.kind==Kind::SpaceGroupName || actual.kind==Kind::SpaceGroupNumber || actual.kind==Kind::SpaceGroupSetting;
@@ -2090,6 +2089,10 @@ void ProjectViewModel::announceBrokenRelations() {
 
 // Every refusal is announced here, with the file it attaches fixed as it starts (RefusalAnnouncement).
 void ProjectViewModel::announceRefused(const QString& message) {
+    if (!notYetShown(message).isEmpty()) announceRefusal(message);
+}
+
+void ProjectViewModel::announceRefusal(const QString& message) {
     if (second_phase_ && second_load_ == stored_load_ && second_load_ != 0) {
         emit storedLoadRefused(second_load_, message);
         return;
@@ -7422,7 +7425,7 @@ bool ProjectViewModel::duplicateStructure() {
     QString error;
     try {
         const edi::Structure& source = *project.structures[static_cast<std::size_t>(current_structure_)];
-        error = apply(edi::Edit::duplicate_structure(project, source), true);
+        error = apply(edi::Edit::add_structure(project, edi::structure_copy(project, source)), true);
     } catch (const std::exception& refusal) {
         error = QString::fromUtf8(refusal.what());
         setLastError(error);
@@ -12046,11 +12049,8 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         return refuse(pending);
     if (!restoring && !applying_view_)
         if (const QString full = pendingFullRefusal(); !full.isEmpty()) return refuse(full);
-    // The aliases and constraints are a shown fit's while it plays, and so is what replaces them with everything else.
-    // What renames or copies the rows they name waits too.
-    if (staged_fit_hold_ && change.footprint().rebinds() && !restoring && !applying_view_ && !reversing_ &&
-        !widget_input_executing_ && assistant_edit_ == 0)
-        return refuse(shownFitRefusal());
+    if (!restoring)
+        if (const QString held = holdForShownFit(change); !held.isEmpty()) return refuse(held);
     const QPointer<ProjectViewModel> self(this);
     editing_ = true;
     const auto release = qScopeGuard([self] { if (self) self->editing_ = false; });
@@ -12301,6 +12301,7 @@ QString ProjectViewModel::apply_unread(const edi::Edit& change) {
         setLastError(full);
         return full;
     }
+    if (const QString held = holdForShownFit(change); !held.isEmpty()) return held;
     StepRecorder step(*this, change.footprint());
     try {
         preview_->apply_setting(change);
@@ -12346,6 +12347,7 @@ QString ProjectViewModel::apply_report_setting(const edi::Edit& change, bool dur
     if (const QString critical = criticalEditRefusal(); !critical.isEmpty()) return critical;
     const QString warning = tr("The report setting was applied and Undo retained, but its presentation failed");
     if (const QString full = pendingFullRefusal(); !full.isEmpty()) return full;
+    if (const QString held = holdForShownFit(change); !held.isEmpty()) return held;
     auto extra = std::make_shared<StepExtra>();
     extra->report = true;
     StepRecorder step(*this, change.footprint(), std::move(extra));
@@ -12832,8 +12834,27 @@ void ProjectViewModel::rebaseStep(edi::History::Id id, const StepRebase& rebase)
 
 QString ProjectViewModel::shownFitRefusal() const {
     return staged_fit_hold_ ? tr("The standard fit is still running: press Stop, or wait until it has finished, before you "
-                                 "undo, redo, rename, copy or change aliases and constraints")
+                                 "undo or redo")
                             : QString();
+}
+
+QString ProjectViewModel::shownFitEditRefusal() {
+    return tr("The standard fit is still running, and until it ends only values, Free flags and settings can be changed: "
+              "press Stop, or wait until it has finished, before you make this change");
+}
+
+QString ProjectViewModel::holdForShownFit(const edi::Edit& change) {
+    // The fit's own steps, a view of the project and a change being taken back are not the user's edits.
+    if (!staged_fit_hold_ || change.is_in_place() || applying_view_ || reversing_ || widget_input_executing_ ||
+        assistant_edit_ != 0 || (fit_ != nullptr && (fit_->restoring() || fit_->fitWriting())))
+        return {};
+    const QString reason = shownFitEditRefusal();
+    announceRefusal(reason);
+    return reason;
+}
+
+QString ProjectViewModel::notYetShown(const QString& reason) {
+    return reason == shownFitEditRefusal() ? QString() : reason;
 }
 
 void ProjectViewModel::openShownFit() {
@@ -13448,7 +13469,6 @@ QString ProjectViewModel::rename_background_point(edi::ExperimentBase& experimen
     if (input) input->outcome = result;
     if (!self || retired_) return result.applied ? QString{} : result.message;
     try { syncUndo(); } catch (...) { if (!result.applied) throw; holdPublicationFailure(tr("The background rename and Undo are retained")); }
-    if (self && !retired_ && !input && !result.applied) setLastError(result.message);
     return result.applied ? QString{} : result.message;
 }
 
@@ -13860,6 +13880,7 @@ void ProjectViewModel::keepStructureView() {
         return;
     }
     const edi::Edit change = edi::Edit::structure_view(*project_, std::move(view));
+    if (!holdForShownFit(change).isEmpty()) return showStructureView();
     StepRecorder step(*this, change.footprint());
     editing_ = true;
     const auto release = qScopeGuard([this] { editing_ = false; });
@@ -15663,8 +15684,9 @@ std::string ProjectViewModel::savedFile(const std::string& relative) const {
     return file_of(*saved_files_, relative);
 }
 
-void ProjectViewModel::setLastError(const QString& error) {
+void ProjectViewModel::setLastError(const QString& reason) {
     if (retired_) return;
+    const QString error = notYetShown(reason);
     if (error != last_error_) {
         last_error_ = error;
         emit lastErrorChanged();

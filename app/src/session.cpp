@@ -4113,7 +4113,7 @@ void Session::keepRecoveryForLater(const QString& id) {
 }
 
 void Session::reportRefusal(const QString& message) {
-    if (message.isEmpty()) {
+    if (ProjectViewModel::notYetShown(message).isEmpty()) {
         return;
     }
     warnings_->post(QStringLiteral("refusal:%1").arg(++project_messages_), message, QStringLiteral("error"));

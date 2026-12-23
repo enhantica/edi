@@ -1481,7 +1481,7 @@ double StructureViewModel::bondDistanceIncrement() const {
 // A cutoff is a distance: a negative or non-finite one leaves it as it was.
 void StructureViewModel::setMinBondDistance(double distance) {
     if (std::isfinite(distance) && distance >= 0.0 && distance != minBondDistance()) {
-        editor_.apply(edi::Edit::assign(structure_.geom.min_bond_distance_cutoff, distance), true);
+        editor_.apply(edi::Edit::assign(structure_.geom.min_bond_distance_cutoff, distance).in_place(), true);
     }
     emit minBondDistanceChanged();
     emit bondsChanged();
@@ -1490,7 +1490,7 @@ void StructureViewModel::setMinBondDistance(double distance) {
 
 void StructureViewModel::setBondDistanceIncrement(double increment) {
     if (std::isfinite(increment) && increment >= 0.0 && increment != bondDistanceIncrement()) {
-        editor_.apply(edi::Edit::assign(structure_.geom.bond_distance_inc, increment), true);
+        editor_.apply(edi::Edit::assign(structure_.geom.bond_distance_inc, increment).in_place(), true);
     }
     emit bondDistanceIncrementChanged();
     emit bondsChanged();

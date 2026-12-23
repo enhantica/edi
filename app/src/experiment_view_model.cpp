@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "experiment_view_model.hpp"
 #include "background.hpp"
+#include "project_view_model.hpp"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -1221,7 +1222,7 @@ void ExperimentViewModel::syncAdmission() {
 void ExperimentViewModel::setCutoffFwhm(double cutoff) {
     edi::ExperimentBase& experiment = experiment_;
     const QPointer<ExperimentViewModel> self(this);
-    const auto refusal=editor_.apply_creation_control(edi::Edit::assign(experiment.peak.cutoff_fwhm, cutoff),false,
+    const auto refusal=editor_.apply_creation_control(edi::Edit::assign(experiment.peak.cutoff_fwhm, cutoff).in_place(),false,
         {ProjectEditor::CreationAction::Kind::CutoffFwhm,&experiment,{},{},cutoff});
     if(self)setLastError(refusal);
 }
@@ -1245,12 +1246,13 @@ void ExperimentViewModel::setLinkedStructureId(const QString& id) {
 void ExperimentViewModel::setDatasetWeight(double weight) {
     edi::ExperimentBase& experiment = experiment_;
     const QPointer<ExperimentViewModel> self(this);
-    const auto refusal=editor_.apply_creation_control(edi::Edit::assign(experiment.dataset_weight, weight),false,
+    const auto refusal=editor_.apply_creation_control(edi::Edit::assign(experiment.dataset_weight, weight).in_place(),false,
         {ProjectEditor::CreationAction::Kind::DatasetWeight,&experiment,{},{},weight});
     if(self)setLastError(refusal);
 }
 
-void ExperimentViewModel::setLastError(const QString& error) {
+void ExperimentViewModel::setLastError(const QString& reason) {
+    const QString error = ProjectViewModel::notYetShown(reason);
     if (error != last_error_) {
         last_error_ = error;
         emit lastErrorChanged();
