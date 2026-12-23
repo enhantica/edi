@@ -4919,6 +4919,140 @@ bool ProjectViewModel::replaceScanByOneFile(const DatasetsLoad& run) {
                  }, nullptr);
 }
 
+// Each file as an experiment of its own: beside the template of a scan they replace, or added to the project.
+bool ProjectViewModel::loadFilesAsExperiments(const DatasetsLoad& run) {
+    const auto& self = run.self;
+    auto& attempt = run.attempt;
+    const auto& files = run.files;
+    const bool copy = run.copy;
+    const bool joining = run.joining;
+    const bool replacing = run.replacing;
+    const int index = run.index;
+    const auto& project = run.project;
+    const auto& base = run.base;
+    const auto& source = run.source;
+    auto& gsas = run.gsas;
+    auto& taken = run.taken;
+    const auto& refuse = run.refuse;
+    const auto& fileName = run.fileName;
+    const auto& linkSource = run.linkSource;
+    const auto& uniqueName = run.uniqueName;
+    const auto& stage = run.stage;
+    // One experiment per file, its setup the selected experiment's, its name the file's (unique in the project).
+    std::vector<edi::BraggPdExperiment> batch;
+    std::vector<edi::ExperimentDataset> members;
+    std::optional<std::string> owner;
+    if (joining && !replacing) {
+        const auto groups = edi::experiment_groups(base);
+        const auto& group = groups.at(static_cast<std::size_t>(
+            edi::experiment_group_of(groups, static_cast<std::size_t>(index))));
+        owner = group.name;
+        if (group.blocks.size() == 1 && !group.datasets.front().banked)
+            members.push_back(loaded_member(source.name.value(), *owner));
+        for (const auto& dataset : group.datasets) taken.insert(folded_name(dataset.name));
+    }
+    std::vector<std::string> sources;  // each batch entry's file, for the load's options (edi ADR-0126)
+    const edi::DatasetBanks banks = edi::dataset_banks(base, source, true);
+    for (const QUrl& file : files) {
+        edi::PlainDataLoad read;
+        try {
+            attempt.reading(file.toLocalFile());
+            const std::string path = file.toLocalFile().toStdString();
+            read = readDataFile(edi::experiment_copy(base, source), path, path, true, banks);
+            attempt.read();
+        } catch (const std::exception& problem) {
+            return refuse(tr("%1 could not be loaded: %2").arg(fileName(file), QString::fromUtf8(problem.what())));
+        }
+        if (const QString refusal = linkSource(read, file); !refusal.isEmpty())
+            return refuse(refusal);
+        gsas.add(read, fileName(file));
+        const std::string dataset = read.banked_dataset ? reserve_experiment_name(taken, *read.banked_dataset) : std::string{};
+        const auto add = [&](edi::BraggPdExperiment& block) {
+            uniqueName(block);
+            if (owner || read.banked_dataset)
+                members.push_back(loaded_member(block.name.value(), owner.value_or(dataset), dataset));
+            batch.push_back(std::move(block));
+            sources.push_back(file.toLocalFile().toStdString());
+        };
+        add(read.experiment);
+        for (auto& more : read.more) add(more);
+    }
+    const int count = static_cast<int>(files.size());
+    if (replacing) {
+        // The scan's template stays as the first experiment, the files join it, and Analysis starts in
+        // Single (the owner, 2026-12-19).
+        edi::Project next(base);
+        std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held;
+        held.reserve(next.experiments.size() + batch.size());
+        for (std::size_t i = 0; i < next.experiments.size(); ++i) held.push_back(next.experiments[i]);
+        for (auto& bank : batch) held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(bank)));
+        next.experiments.assign(std::move(held));
+        for (const auto& member : members) next.experiment_datasets.push_back(member);
+        next.adopt_experiments();
+        next.fitting_mode = "single";
+        std::vector<std::size_t> produced;
+        for (std::size_t i = base.experiments.size(); i < next.experiments.size(); ++i) produced.push_back(i);
+        return stage(std::move(next), produced, sources,
+                     [this, self, count] {
+                         if (!self || retired_) return;
+                         setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
+                         if (self && !retired_) qCInfo(lcApp, "a scan replaced by %d datasets as experiments", count);
+                     },
+                     nullptr);
+    }
+    // The new experiments on a copy of the project (edi ADR-0126): the options there, the addition as one edit
+    // whose undo removes them.
+    LoadPlan plan;
+    plan.revision = revision_;
+    plan.next = std::make_shared<edi::Project>(project);
+    try {
+        std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held(plan.next->experiments.begin(),
+                                                                    plan.next->experiments.end());
+        for (auto& bank : batch) {
+            held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(bank)));
+            plan.produced.push_back(held.size() - 1);
+        }
+        plan.next->experiments.assign(std::move(held));
+        for (const auto& member : members) plan.next->experiment_datasets.push_back(member);
+        plan.next->adopt_experiments();
+    } catch (const std::exception& problem) {
+        return refuse(QString::fromUtf8(problem.what()));
+    }
+    plan.rereads.assign(sources.size(), fileReread(edi::experiment_copy(base, source), true, banks));
+    plan.files = std::move(sources);
+    plan.gsas = gsas;
+    plan.linked = !copy;
+    plan.publish = [this, self, refuse, count, members = std::move(members)](const LoadPlan& done, const LoadNotes& notes) {
+        edi::Project& live = *project_;
+        std::vector<edi::BraggPdExperiment> prepared;
+        for (const std::size_t at : done.produced)
+            if (at < done.next->experiments.size()) prepared.emplace_back(*done.next->experiments[at]);
+        auto added_extra = std::make_shared<StepExtra>();
+        added_extra->shown_experiment = currentExperimentIndex();
+        const StepRecorder step(*this, edi::Footprint::loaded(), std::move(added_extra));
+        QString error;
+        try {
+            error = apply(edi::Edit::add_experiments(live, std::move(prepared), members), true);
+        } catch (const std::exception& problem) {
+            error = QString::fromUtf8(problem.what());
+        }
+        if (!self || retired_) return false;
+        if (!error.isEmpty()) return refuse(error);
+        syncLoadState();
+        // Analysis starts in Single after a load (the owner, 2026-12-19), while the step is open, so one Undo gives
+        // both back.
+        const bool switches = analysis_ != nullptr && edi::effective_fitting_mode(live) != "single";
+        syncUndo();
+        noteLoaded(notes, done.gsas);
+        if (!self || retired_) return true;
+        setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
+        if (switches) analysis_->setFittingMode(QStringLiteral("single"));
+        qCInfo(lcApp, "%d datasets loaded as experiments", count);
+        return true;
+    };
+    return stageLoadPlan(std::move(plan));
+}
+
 // The files of one collection entry or web folder linked as a scan.
 bool ProjectViewModel::linkEntryAsScan(const DatasetsLoad& run) {
     const auto& self = run.self;
@@ -5303,121 +5437,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                            .linkSource = linkSource, .uniqueName = uniqueName, .stage = stage, .stageCopied = stageCopied};
     if (series && !firstPattern) return linkSeriesFileAsScan(run);
     if (replacing && files.size() == 1 && !asScan) return replaceScanByOneFile(run);
-    if (!asScan) {
-        // One experiment per file, its setup the selected experiment's, its name the file's (unique in the project).
-        std::vector<edi::BraggPdExperiment> batch;
-        std::vector<edi::ExperimentDataset> members;
-        std::optional<std::string> owner;
-        if (joining && !replacing) {
-            const auto groups = edi::experiment_groups(base);
-            const auto& group = groups.at(static_cast<std::size_t>(
-                edi::experiment_group_of(groups, static_cast<std::size_t>(index))));
-            owner = group.name;
-            if (group.blocks.size() == 1 && !group.datasets.front().banked)
-                members.push_back(loaded_member(source.name.value(), *owner));
-            for (const auto& dataset : group.datasets) taken.insert(folded_name(dataset.name));
-        }
-        std::vector<std::string> sources;  // each batch entry's file, for the load's options (edi ADR-0126)
-        const edi::DatasetBanks banks = edi::dataset_banks(base, source, true);
-        for (const QUrl& file : files) {
-            edi::PlainDataLoad read;
-            try {
-                attempt.reading(file.toLocalFile());
-                const std::string path = file.toLocalFile().toStdString();
-                read = readDataFile(edi::experiment_copy(base, source), path, path, true, banks);
-                attempt.read();
-            } catch (const std::exception& problem) {
-                return refuse(tr("%1 could not be loaded: %2").arg(fileName(file), QString::fromUtf8(problem.what())));
-            }
-            if (const QString refusal = linkSource(read, file); !refusal.isEmpty())
-                return refuse(refusal);
-            gsas.add(read, fileName(file));
-            const std::string dataset = read.banked_dataset ? reserve_experiment_name(taken, *read.banked_dataset) : std::string{};
-            const auto add = [&](edi::BraggPdExperiment& block) {
-                uniqueName(block);
-                if (owner || read.banked_dataset)
-                    members.push_back(loaded_member(block.name.value(), owner.value_or(dataset), dataset));
-                batch.push_back(std::move(block));
-                sources.push_back(file.toLocalFile().toStdString());
-            };
-            add(read.experiment);
-            for (auto& more : read.more) add(more);
-        }
-        const int count = static_cast<int>(files.size());
-        if (replacing) {
-            // The scan's template stays as the first experiment, the files join it, and Analysis starts in
-            // Single (the owner, 2026-12-19).
-            edi::Project next(base);
-            std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held;
-            held.reserve(next.experiments.size() + batch.size());
-            for (std::size_t i = 0; i < next.experiments.size(); ++i) held.push_back(next.experiments[i]);
-            for (auto& bank : batch) held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(bank)));
-            next.experiments.assign(std::move(held));
-            for (const auto& member : members) next.experiment_datasets.push_back(member);
-            next.adopt_experiments();
-            next.fitting_mode = "single";
-            std::vector<std::size_t> produced;
-            for (std::size_t i = base.experiments.size(); i < next.experiments.size(); ++i) produced.push_back(i);
-            return stage(std::move(next), produced, sources,
-                         [this, self, count] {
-                             if (!self || retired_) return;
-                             setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
-                             if (self && !retired_) qCInfo(lcApp, "a scan replaced by %d datasets as experiments", count);
-                         },
-                         nullptr);
-        }
-        // The new experiments on a copy of the project (edi ADR-0126): the options there, the addition as one edit
-        // whose undo removes them.
-        LoadPlan plan;
-        plan.revision = revision_;
-        plan.next = std::make_shared<edi::Project>(project);
-        try {
-            std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held(plan.next->experiments.begin(),
-                                                                        plan.next->experiments.end());
-            for (auto& bank : batch) {
-                held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(bank)));
-                plan.produced.push_back(held.size() - 1);
-            }
-            plan.next->experiments.assign(std::move(held));
-            for (const auto& member : members) plan.next->experiment_datasets.push_back(member);
-            plan.next->adopt_experiments();
-        } catch (const std::exception& problem) {
-            return refuse(QString::fromUtf8(problem.what()));
-        }
-        plan.rereads.assign(sources.size(), fileReread(edi::experiment_copy(base, source), true, banks));
-        plan.files = std::move(sources);
-        plan.gsas = gsas;
-        plan.linked = !copy;
-        plan.publish = [this, self, refuse, count, members = std::move(members)](const LoadPlan& done, const LoadNotes& notes) {
-            edi::Project& live = *project_;
-            std::vector<edi::BraggPdExperiment> prepared;
-            for (const std::size_t at : done.produced)
-                if (at < done.next->experiments.size()) prepared.emplace_back(*done.next->experiments[at]);
-            auto added_extra = std::make_shared<StepExtra>();
-            added_extra->shown_experiment = currentExperimentIndex();
-            const StepRecorder step(*this, edi::Footprint::loaded(), std::move(added_extra));
-            QString error;
-            try {
-                error = apply(edi::Edit::add_experiments(live, std::move(prepared), members), true);
-            } catch (const std::exception& problem) {
-                error = QString::fromUtf8(problem.what());
-            }
-            if (!self || retired_) return false;
-            if (!error.isEmpty()) return refuse(error);
-            syncLoadState();
-            // Analysis starts in Single after a load (the owner, 2026-12-19), while the step is open, so one Undo gives
-            // both back.
-            const bool switches = analysis_ != nullptr && edi::effective_fitting_mode(live) != "single";
-            syncUndo();
-            noteLoaded(notes, done.gsas);
-            if (!self || retired_) return true;
-            setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
-            if (switches) analysis_->setFittingMode(QStringLiteral("single"));
-            qCInfo(lcApp, "%d datasets loaded as experiments", count);
-            return true;
-        };
-        return stageLoadPlan(std::move(plan));
-    }
+    if (!asScan) return loadFilesAsExperiments(run);
     // One experiment with a scan. Copied: the files go into scans/<name> in the project's folder. Linked (ADR-0069):
     // the scan reads the files' own folder, which must hold them alone or all of them under one extension.
     if (base.experiments.size() != 1)

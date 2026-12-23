@@ -2600,6 +2600,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     struct DatasetsLoad;  // what loadDatasetsNow shares with its routes
     bool linkSeriesFileAsScan(const DatasetsLoad& run);
     bool replaceScanByOneFile(const DatasetsLoad& run);
+    bool loadFilesAsExperiments(const DatasetsLoad& run);
     bool linkEntryAsScan(const DatasetsLoad& run);
     bool linkFolderAsScan(const DatasetsLoad& run);
     bool copyFilesAsScan(const DatasetsLoad& run);
