@@ -35,6 +35,10 @@ Item {
             id: widthOverride
             Binding {}
         }
+        Component {
+            id: calculationPublication
+            SignalSpy { signalName: "recalculated" }
+        }
         function init() {
             failOnWarning(/.*/);
             verify(Session.openProject(Qt.resolvedUrl("../../fixtures/e04_t1/editable-project")), "The independent ADP fixture opens");
@@ -74,13 +78,37 @@ Item {
             table.sourceModel.setShownGroup(2, false); // By symmetry
             const model = Session.project.currentStructure.atomSiteAdps;
             for (const expected of [data]) {
-                const count = Probe.rows(model).length;
+                const sites = Probe.rows(model);
+                const count = sites.length;
+                const publication = expected.equivalent ? createTemporaryObject(calculationPublication, test,
+                    {target: Session.project}) : null;
+                if (expected.equivalent) {
+                    verify(publication && publication.valid, "Observe the published ADP calculation before changing type");
+                    tryCompare(Session.project, "calculating", false, 10000, "The fixture finishes its initial calculation");
+                    publication.clear();
+                }
+                const changesPreviousType = sites.some(site => site.adpType !== expected.previous);
                 for (let index = 0; index < count; ++index)
                     model.setType(index, expected.previous);
                 wait(0);
+                if (publication) {
+                    if (changesPreviousType)
+                        tryVerify(() => publication.count > 0 && !Session.project.calculating, 10000,
+                                  "The preceding ADP type is published before applying its replacement");
+                    publication.clear();
+                }
                 for (let index = 0; index < count; ++index)
                     model.setType(index, expected.type);
                 tryVerify(() => Probe.rows(model).every(row => row.adpType === expected.type), 2000, "Every site publishes its new ADP type");
+                if (publication) {
+                    tryVerify(() => publication.count > 0 && !Session.project.calculating, 10000,
+                              "The replacement ADP calculation publishes before taking a reference to its rendered cell");
+                    const adpTable = findChild(adps, "atomSiteAdps.list");
+                    verify(adpTable !== null, "Structure exposes the actual ADP table after a type change");
+                    tryVerify(() => adpTable.drawn && !adpTable.refitting && !adpTable.measureRunning,
+                              3000, "The Structure table finishes laying out the new ADP rows before pointer input");
+                    verify(waitForRendering(adpTable), "The Structure table paints the settled type change before pointer input");
+                }
                 let row = Probe.rows(model)[0];
                 tryVerify(() => plain(row.adpIso.shortName) === plain(expected.iso), 2000, "The parameter symbol follows the declared ADP type");
                 tryVerify(() => control("atomSiteAdp.iso.0") !== undefined, 2000, "The ADP table renders the isotropic cell");
@@ -108,9 +136,6 @@ Item {
                     const mark = findChild(cell, "valueBadge.computed.glyph");
                     verify(mark && Ui.rendered(mark) && mark.x >= cell.leftPadding + cell.contentWidth - 1,
                            "A separate computed mark is drawn after the plain equivalent value");
-                    surface.forceActiveFocus();
-                    verify(waitForPolish(cell) && waitForRendering(cell),
-                           "The widened equivalent cell renders before opening its popup by pointer");
                     const popup = Ui.parameterPopup(test, cell, Qt.LeftButton);
                     const editor = Ui.parameterPopupItem(test, cell, popup, "value");
                     verify(editor && editor.readOnly, "The computed equivalent's real popup editor is read-only");
