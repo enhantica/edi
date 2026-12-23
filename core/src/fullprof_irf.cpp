@@ -408,6 +408,18 @@ void check_cw_law(const Source& file, const std::vector<Record>& records, int re
     }
 }
 
+Row crysfml_basis(Row row, int res) {
+    if (res == 2 || res == 3) {
+        row[3] /= 1e4;
+        row[4] /= 1e2;
+    }
+    if (res == 3) {
+        row[0] /= 1e4;
+        row[1] /= 1e2;
+    }
+    return row;
+}
+
 Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
     Bank bank;
     // The first wavelength's widths and the second's: CrysFML's UVWXYZ (or UVWXYZ1) sets both, UVWXYZ2 the second
@@ -416,17 +428,6 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
     const bool keyed_rows = std::any_of(records.begin(), records.end(),
                                         [](const Record& r) { return r.is("uvwxyz") || r.is("uvwxyz2"); });
     check_cw_law(file, records, res, keyed_rows);
-    const auto crysfml_basis = [&](Row row) {
-        if (res == 2 || res == 3) {
-            row[3] /= 1e4;
-            row[4] /= 1e2;
-        }
-        if (res == 3) {
-            row[0] /= 1e4;
-            row[1] /= 1e2;
-        }
-        return row;
-    };
     bool crysfml_table = false;  // a table under N_POINTS, CrysFML's (2θ, HG, HL, and an optional shift and factor)
     std::optional<double> polarization;
     std::optional<std::string> probe;
@@ -462,7 +463,7 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
             if (values.size() != 6) file.fail("a width row is U V W X Y Z", i);
             std::optional<Row>& slot = record.is("uvwxyz") ? widths : second;
             if (slot) file.fail("a width row is given twice", i);
-            slot = crysfml_basis(values);
+            slot = crysfml_basis(values, res);
             continue;
         }
         if (record.is("n_points")) {
