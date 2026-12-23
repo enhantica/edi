@@ -3111,6 +3111,23 @@ bool Session::open(const QString& directory,const QString& example,const std::fu
     return commit();
 }
 
+namespace {
+// Refuses a copy target that exists already, or that is the source folder or lies in it.
+void require_separate_copy_target(const QString& source,const QString& target) {
+    if(QFileInfo::exists(target))throw std::runtime_error("The independent temporary copy target already exists");
+    std::error_code pathError;
+    auto cursor=std::filesystem::weakly_canonical(QFileInfo(target).filesystemFilePath(),pathError);
+    if(pathError)throw std::runtime_error("The temporary copy target cannot be resolved independently");
+    const auto original=QFileInfo(source).filesystemFilePath();
+    for(;;) {
+        if(std::filesystem::exists(cursor,pathError) && std::filesystem::equivalent(cursor,original,pathError))
+            throw std::runtime_error("The temporary copy target must be outside its source folder");
+        if(pathError)throw std::runtime_error("The temporary copy target independence cannot be proved");
+        const auto parent=cursor.parent_path();if(parent.empty() || parent==cursor)break;cursor=parent;
+    }
+}
+}  // namespace
+
 bool Session::openCopy(const QString& source,const QString& target,const QString& example,const std::function<bool()>& afterOpen,const std::shared_ptr<RecoveryEntry>& recovery) {
     const PendingOpenSource pending(*this,source);
     const QPointer<Session> receiver(this);const QPointer<ProjectViewModel> before(project_);
@@ -3135,17 +3152,7 @@ bool Session::openCopy(const QString& source,const QString& target,const QString
                 edi::take_failed_file();  // not this open's failure
             }
         }
-        if(QFileInfo::exists(target))throw std::runtime_error("The independent temporary copy target already exists");
-        std::error_code pathError;
-        auto cursor=std::filesystem::weakly_canonical(QFileInfo(target).filesystemFilePath(),pathError);
-        if(pathError)throw std::runtime_error("The temporary copy target cannot be resolved independently");
-        const auto original=QFileInfo(source).filesystemFilePath();
-        for(;;) {
-            if(std::filesystem::exists(cursor,pathError) && std::filesystem::equivalent(cursor,original,pathError))
-                throw std::runtime_error("The temporary copy target must be outside its source folder");
-            if(pathError)throw std::runtime_error("The temporary copy target independence cannot be proved");
-            const auto parent=cursor.parent_path();if(parent.empty() || parent==cursor)break;cursor=parent;
-        }
+        require_separate_copy_target(source,target);
         if (!copyTree(source, target, data)) {
             throw std::runtime_error("cannot make a temporary copy of " + source.toStdString());
         }
