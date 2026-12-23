@@ -196,6 +196,7 @@ def candidates(data, template=None, *, preferred=None):
 
 def historically_quoted_scalars(data):
     """Restore only the delimiters added by the pre-ADR-0155 writer."""
+    reserved = (b'data_', b'loop_', b'save_', b'global_', b'stop_')
     tags = {
         b'_experiment_type.sample_form',
         b'_experiment_type.beam_mode',
@@ -209,7 +210,7 @@ def historically_quoted_scalars(data):
         if key not in tags:
             continue
         match = re.fullmatch(rb'([^ \t\r\n]+[ \t]+)([A-Za-z0-9][A-Za-z0-9_,.+/-]*)(\r?\n)', body)
-        if match and data.count(body) == 1:
+        if match and not match[2].lower().startswith(reserved) and data.count(body) == 1:
             data = data.replace(body, match[1] + b'"' + match[2] + b'"' + match[3], 1)
     return data
 
