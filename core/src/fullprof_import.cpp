@@ -4393,6 +4393,23 @@ void read_neutron_lengths(const PCR& pcr, Pattern& pattern, std::size_t end, std
     }
 }
 
+// The excluded regions of a pattern, below the header row at `exclusions`.
+void read_excluded_regions(const PCR& pcr, Pattern& pattern, std::size_t exclusions, std::size_t end) {
+    auto row = exclusions;
+    for (int i = 0; i < pattern.exclusions; ++i) {
+        row = pcr.next(row + 1, end);
+        const auto interval = pcr.row(row, 2);
+        if (interval[0] == interval[1] &&
+            (interval[0] == 0. || interval[0] < pattern.lo || interval[0] > pattern.hi)) {
+            continue;  // A legacy unused exclusion row outside the fitted range.
+        }
+        if (interval[0] >= interval[1]) {
+            pcr.fail("FullProf exclusion start must precede its end", row);
+        }
+        pattern.model->excluded_regions.push_back(std::make_shared<ExcludedRegion>(interval[0], interval[1]));
+    }
+}
+
 std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std::size_t>& phases,
                                          bool multi, bool integrated,
                                          Project& project, Refinement& refine) {
@@ -4470,19 +4487,7 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
         read_background(pcr, pattern, refine, points, coeffs, end);
         if (pattern.exclusions > 0) {
             exclusions = pcr.require("excluded regions", exclusions + 1, end);
-            auto row = exclusions;
-            for (int i = 0; i < pattern.exclusions; ++i) {
-                row = pcr.next(row + 1, end);
-                const auto interval = pcr.row(row, 2);
-                if (interval[0] == interval[1] &&
-                    (interval[0] == 0. || interval[0] < pattern.lo || interval[0] > pattern.hi)) {
-                    continue;  // A legacy unused exclusion row outside the fitted range.
-                }
-                if (interval[0] >= interval[1]) {
-                    pcr.fail("FullProf exclusion start must precede its end", row);
-                }
-                pattern.model->excluded_regions.push_back(std::make_shared<ExcludedRegion>(interval[0], interval[1]));
-            }
+            read_excluded_regions(pcr, pattern, exclusions, end);
         }
     }
     return patterns;
