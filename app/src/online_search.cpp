@@ -694,6 +694,20 @@ std::vector<edi::DataKind> kinds_for(const QPointer<QObject>& target) {
     const auto* experiment = qobject_cast<const ExperimentViewModel*>(target.data());
     return folder_data_kinds(experiment != nullptr ? experiment->experiment() : nullptr);
 }
+
+// One file to download: the entry it belongs to, where it is, what its index records of it, and the linked structure it
+// holds (empty for the entry's own file).
+struct EntryFile {
+    QString entry, path, name, digest, structure;
+    long long bytes = -1;
+};
+
+// Adds the first file of `e` to the files to download; `base` is where a web address's index lists it.
+void want_file(QList<EntryFile>& wanted, const edi::online::Entry& e, const QString& structure, const std::string& base = {}) {
+    const edi::online::File& f = e.files.front();
+    const QString path = QString::fromStdString(base.empty() ? f.path : edi::online::location_url(base, f.path));
+    wanted.append({QString::fromStdString(e.id), path, QString::fromStdString(edi::online::file_name(f)), QString::fromStdString(f.sha256), structure, f.bytes});
+}
 }  // namespace
 
 void OnlineSearch::load(int row, QObject* project, QObject* target) {
@@ -728,16 +742,7 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
     const bool listed = entry->kind == "data" && !entry->folder_url.empty() && entry->index_base.empty();
     // The files to download, the experiment's linked structures first (their entries are in the same index), then
     // the entry's own; each checked against the index's size and digest before it reaches a loader.
-    struct Wanted {
-        QString entry, path, name, digest, structure;
-        long long bytes = -1;
-    };
-    auto wanted = std::make_shared<QList<Wanted>>();
-    const auto plan = [wanted](const edi::online::Entry& e, const QString& structure, const std::string& base = {}) {
-        const edi::online::File& f = e.files.front();
-        const QString path = QString::fromStdString(base.empty() ? f.path : edi::online::location_url(base, f.path));
-        wanted->append({QString::fromStdString(e.id), path, QString::fromStdString(edi::online::file_name(f)), QString::fromStdString(f.sha256), structure, f.bytes});
-    };
+    auto wanted = std::make_shared<QList<EntryFile>>();
     const auto start = [this, generation, fields, kind, bases, requestProject, requestTarget, newTarget, wanted, listed] {
         setBusy(true);
         const int count = static_cast<int>(wanted->size());
@@ -778,7 +783,7 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
                 });
                 return;
             }
-            const Wanted next = wanted->takeFirst();
+            const EntryFile next = wanted->takeFirst();
             startFile(generation, next.name, count - static_cast<int>(wanted->size()), count);
             fetchToFile(bases, next.entry, next.path, next.bytes, next.digest, next.name, folder,
                         [this, generation, fields, next, files, origin, running, listed](const QString& written, const QString& problem, bool unreachable, const Relisted& now) {
@@ -802,7 +807,7 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
         (*step)();
     };
     if (entry->structures.empty()) {
-        plan(*entry, {});
+        want_file(*wanted, *entry, {});
         start();
         return;
     }
@@ -811,7 +816,7 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
     const edi::online::Entry own = *entry;
     // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
     withIndex(own.index_base.empty() ? bases : QStringList{QString::fromStdString(own.index_base)},
-              [this, generation, ids, own, plan, start](const edi::online::Index* index, const QString& error, bool unreachable) {
+              [this, generation, ids, own, wanted, start](const edi::online::Index* index, const QString& error, bool unreachable) {
         if (ended(generation)) return;
         if (index == nullptr) {
             fail(error, unreachable);
@@ -824,9 +829,9 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
                 fail(tr("%1 needs the structure %2, which the collection does not list").arg(QString::fromStdString(own.name.empty() ? own.id : own.name), id), false);
                 return;
             }
-            plan(*found, id, own.index_base);  // a web address's files are named by their full URLs
+            want_file(*wanted, *found, id, own.index_base);  // a web address's files are named by their full URLs
         }
-        plan(own, {});
+        want_file(*wanted, own, {});
         start();
     });
 }
