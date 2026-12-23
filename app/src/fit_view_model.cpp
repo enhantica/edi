@@ -182,16 +182,12 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
         row(icon, label, tr("%1 (%2, shared from the data)").arg(intensities.le_bail).arg(method("le_bail")));
     row(QStringLiteral("ruler"), tr("Goodness-of-fit (%1)").arg(chi_label()), chi(result.reduced_chi_square));
     // The parameters the fit varied and left without an s.u., whatever is free now: the data cannot separate them (cosio-d20 with Gs free: U, W and
-    // Gs, as Gs sec² = Gs + Gs tan²), so one of them should be fixed (decision 2026-12-11). Named by crysta's list or by
-    // an s.u. that is not a number.
+    // Gs, as Gs sec² = Gs + Gs tan²), so one of them should be fixed (decision 2026-12-11).
     QStringList undetermined;
     for (const edi::NamedParameter& named : edi::named_parameters(project)) {
         const edi::Parameter& parameter = *named.parameter;
         if (parameter.dependence != edi::Dependence::Independent) continue;
-        const std::optional<double> su = parameter.uncertainty.get();
-        const bool listed = std::find(result.undefined_su_names.begin(), result.undefined_su_names.end(), named.unique_name) !=
-                            result.undefined_su_names.end();
-        if (!listed && !(su.has_value() && std::isnan(*su))) continue;
+        if (!parameter.uncertainty.get().is_unknown()) continue;
         const QString name = parameter_short_name(parameter);
         const QString shown = name.isEmpty() ? QString::fromStdString(named.unique_name) : name;
         if (!undetermined.contains(shown)) undetermined << shown;
@@ -1866,6 +1862,8 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
 #if EDI_UI_INSTRUMENTATION
     trace_scan_completion_ = {};
 #endif
+    attempted_.reset();
+    if (!scan && !staged) attempted_ = edi::free_parameters(project_);
     // A staged sequence's Undo goes back to the project before its first stage, taken when it began.
     if (!scan && !staged) owner_.noteFitStart();
     if (!scan && !staged) starting_ = {attempt, std::make_shared<const edi::Project>(project_), accepted_fit_, !manual_since_accepted_,
@@ -2340,12 +2338,8 @@ void FitViewModel::sync() {
         emit resultKeyChanged();
         if (owner_.retired_) return;
     }
-    bool undefined = !project_.fit_result.undefined_su.empty();
-    for (const edi::NamedSlot& slot : edi::named_slots(project_)) {
-        if (undefined) break;
-        const std::optional<double> su = slot.parameter->uncertainty.get();
-        undefined = su.has_value() && std::isnan(*su);
-    }
+    const auto parameters = edi::named_slots(project_);
+    const bool undefined = std::ranges::any_of(parameters, [](const edi::NamedSlot& slot) { return slot.parameter->uncertainty.get().is_unknown(); });
     if (undefined != any_undefined_su_) {
         any_undefined_su_ = undefined;
         emit anyUndefinedSuChanged();

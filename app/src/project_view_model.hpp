@@ -61,6 +61,7 @@
 #include "scan_session.hpp"
 #include "experiment_view_model.hpp"
 #include "fit_view_model.hpp"
+#include "parameter_registry.hpp"
 #include "parameter_table_model.hpp"
 #include "project_editor.hpp"
 #include "pattern_export_view_model.hpp"
@@ -513,6 +514,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         QString refusal;  // why the listing refused, if it did: the scan shows it, the save goes ahead
         std::optional<std::vector<edi::Edit::ScanValue>> shown;
         edi::Edit::ScanIntensities shownIntensities;  // the shown dataset's extracted intensities over the staged copy
+        std::optional<edi::FittedMembers> shownFit;  // what the shown dataset's own fit varied
         bool wroteRun = false;  // stageScan generated the run record in this staged tree
         bool includedData = false;  // the staged save included linked data
         QString included;           // the linked scan folder whose files it copied in, if it did
@@ -561,7 +563,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE void selectExperimentGroup(int group);
     ParameterTableModel* parameters() const { return parameters_; }
     // The finished fit's values that are not physical, in plain words, one line each (edi ADR-0152).
-    QStringList fitMessages() const { return fit_messages_; }
+    QStringList fitMessages() const { return fit_messages_ + refusal_messages_; }
     AnalysisViewModel* analysis() const { return analysis_; }
     FitViewModel* fit() const { return fit_; }
     BlockText* metadataText() const { return metadata_text_; }
@@ -1727,6 +1729,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         int dataset = -1;  // a scan's shown point
         double seconds = 0.0, reduced_chi_square = 0.0;
         int iterations = 0;
+        std::uint64_t members = 0;  // of what its fit varied and gave
         std::uint64_t values = 0;  // of every parameter's value and each structure's and experiment's name
         std::vector<std::uint64_t> data = {};  // the write identity each experiment's data already has
         bool operator==(const FitMarksOf&) const = default;
@@ -1735,13 +1738,16 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void syncFitMarks(FitMarks why);
     FitMarksOf shownFit() const;
     void markFitShown(FitMarksOf& shown) const;
-    FitJudgement judgeFit(const std::set<std::string>& varied);
-    std::set<std::string> shownFitVaried();
+    FitJudgement judgeFit(const std::set<std::string>& varied, bool refused);
+    void clearRefusal();
+    void showFitWarnings();
+    std::map<QString, ParameterRegistry::FitWarning> fit_warnings_;
+    std::map<QString, ParameterRegistry::FitWarning> refusal_warnings_;  // the same terms as `refusal_messages_`
     QStringList fit_messages_;
+    QStringList refusal_messages_;  // the widths that are why the last fit was refused
+    FitMarksOf refusal_of_;         // what it was refused at
     FitMarksOf fit_marks_of_;
     bool fit_marks_due_ = false;      // waiting for the calculation that places the reflections
-    bool fit_marks_refused_ = false;  // they are a refused fit's
-    std::set<std::string> fit_marks_varied_;  // what that refused fit varied
     QMap<QString, QString> text_refusals_;
     void keepTextRefusal(const QString& file, const QString& refusal);
     QString applyTextRefusal(const QString& file, const QString& text, const QString& shown);
@@ -2471,6 +2477,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::vector<edi::Edit::ScanValue> values;
         // A Le Bail or Pawley scan's point: each experiment's extracted intensities (edi ADR-0114 §6).
         edi::Edit::ScanIntensities intensities;
+        std::optional<edi::FittedMembers> fit;  // what the point's own fit varied
         std::optional<edi::FitFrame> frame;
         std::vector<edi::PatternSource> d_frames;  // each experiment's frame on d, when a chart is on d
 #if EDI_UI_INSTRUMENTATION
@@ -2494,7 +2501,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     static constexpr int kStartUnknown = -2;
     static int startDataset(const edi::Project& from, const edi::ScanResultIndex& index, int dataset);
     // The values dataset `index` is shown with: its results row's, and a series point's per-experiment row's over them.
-    std::vector<edi::Edit::ScanValue> pointValues(int index) const;
+    void readPoint(DatasetView& view, int index) const;
+    // What the fit shown at a point varied: the scan's own there, whose values it settles, or the single fit made since.
+    static edi::FittedMembers pointFit(const edi::Project& from, const std::vector<std::string>& row, bool refused,
+                                       std::vector<edi::Edit::ScanValue>& values,
+                                       const std::optional<edi::FittedMembers>& single);
+    std::optional<edi::FittedMembers> singleFit(int index) const;
     // The extracted intensities dataset `index` is shown with, read from `from` (the template) and its results row
     // `row` (empty: not fitted); none for a scan whose structures are all Rietveld (edi ADR-0114 §6).
     static edi::Edit::ScanIntensities pointIntensities(const edi::Project& from, const std::vector<std::string>& row);
@@ -2894,6 +2906,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         edi::Capture parts;
         std::vector<Row> rows;
         std::map<const edi::Parameter*, std::size_t> at;
+        std::vector<edi::FittedParameter> members;  // what the shown point's fit varied
     };
     std::optional<ShownBeforeEdit> shown_before_edit_;
     void noteShownBeforeEdit();

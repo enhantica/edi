@@ -691,10 +691,12 @@ void restore_positional_dependents(Structure& structure,
 // prior). A token contradicting the model's free tied set refuses. Implemented in the adapter
 // (ADR-0003);
 // `where` names the analysis file for error messages.
-void seed_positional_start_companions(
-    Project& project,
-    const std::vector<std::pair<Parameter*, std::optional<std::string>>>& rows,
-    const std::string& where);
+struct TiedStartRow {
+    Parameter* parameter = nullptr;
+    bool none = false;  // its `.` cells are no uncertainty (`_fit_start_state`), not an unknown one
+    std::optional<std::string> tied;
+};
+void seed_positional_start_companions(Project& project, const std::vector<TiedStartRow>& rows, const std::string& where);
 
 // Review-10 F2: the loader's own numeric rule — finite, full-token, classic-locale — exported
 // so every serialized number the adapter parses (the start_tied payload) crosses the SAME

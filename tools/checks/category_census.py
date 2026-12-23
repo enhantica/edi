@@ -128,6 +128,7 @@ NOT_MODEL = {
     'Table': "a table class's value columns, row anchors, column stamps and hold records",
     'OneRow': 'the table view of a non-loop category',
     'ComputedColumn': 'a shared column crysta published',
+    'FittedMembers': "a fit's list of parameters on its way to or from a record",
     'CrystalliteQuantity': "a derived result: a shape model's crystallite value with its s.u.",
     'EditRecord': "a project's editor record",
     'GeometrySource': 'what a stored geometry was computed from',
@@ -221,8 +222,10 @@ NOT_STORAGE = {
     ),
     'FitResultRecord::scan_results': "a scan's results by file, shared, not saved (ADR-0034)",
     'FitResultRecord::start_adjustments': 'the starting values the fit moved off zero, not saved',
-    'FitResultRecord::undefined_su': 'the free parameters without a computed s.u., not saved',
-    'FitResultRecord::undefined_su_names': 'the same parameters by unique name, not saved',
+    'FitResultRecord::members_recorded': (
+        'whether the held result names what its fit varied; an older file has no such loop, which '
+        'is how a load tells'
+    ),
     'AtomSiteMoment::spherical_form': (
         'whether the moment uses the spherical columns, inferred from its file row'
     ),

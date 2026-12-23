@@ -2716,6 +2716,26 @@ static void def_collection_views(nb::module_& m) {
 
 namespace {
 
+// An uncertainty given as a number: None is none, and NaN, which a failed fit used to give, unknown.
+crysta::Uncertainty given_uncertainty(const std::optional<double>& number) {
+    return number ? crysta::Uncertainty::known(*number) : crysta::Uncertainty::none();
+}
+
+// An uncertainty whole, as Python reads and sets it: ("known", s.u.), ("unknown", None) or ("none", None).
+using NamedState = std::pair<std::string, std::optional<double>>;
+
+NamedState named_state(const crysta::Uncertainty& state) {
+    return {state.is_none() ? "none" : state.is_known() ? "known" : "unknown", state.number()};
+}
+
+crysta::Uncertainty from_named_state(const NamedState& named) {
+    const auto& [name, number] = named;
+    if (name == "known" && number && std::isfinite(*number)) return crysta::Uncertainty::known(*number);
+    if ((name == "unknown" || name == "none") && !number)
+        return name == "none" ? crysta::Uncertainty::none() : crysta::Uncertainty::unknown();
+    throw std::invalid_argument("an uncertainty is ('known', s.u.), ('unknown', None) or ('none', None)");
+}
+
 // A number as a file writes it: its shortest round-trip decimal.
 std::string report_number_text(double value) {
     std::array<char, 64> buffer{};
@@ -3490,12 +3510,12 @@ NB_MODULE(_edi, m) {
 
     nb::class_<edi::Parameter>(m, "Parameter")
         .def("__setattr__",
-             renewing_setattr<edi::Parameter>({"uncertainty", "start_value", "start_uncertainty", "free"}, renew_epoch), nb::arg("name"), nb::arg("value").none())
-        // uncertainty is Optional[float]: an omitted uncertainty defaults to present 0.0 (compat), an explicit
-        // None marks the refinable-no-prior-uncertainty state (`value()`), and `.uncertainty` reads back None for
-        // that state, a float otherwise.
-        .def(nb::init<double, std::optional<double>, bool>(), "value"_a, "uncertainty"_a = 0.0,
-             "free"_a = false)
+             renewing_setattr<edi::Parameter>({"uncertainty", "uncertainty_state", "start_value", "start_uncertainty", "start_uncertainty_state", "free"}, renew_epoch), nb::arg("name"), nb::arg("value").none())
+        // `uncertainty` is a number, 0.0 included, or None; `uncertainty_state` beside it tells the two kinds of None
+        // apart: "unknown" (a fit could not give one) and "none" (no fit gave one).
+        .def("__init__", [](edi::Parameter* self, double value, std::optional<double> uncertainty, bool free) {
+                 new (self) edi::Parameter(value, given_uncertainty(uncertainty), free);
+             }, "value"_a, "uncertainty"_a = nb::none(), "free"_a = false)
         .def_prop_rw(
             "value", [](const edi::Parameter& p) { return p.value.get(); },
             [](edi::Parameter& p, double value) {
@@ -3536,12 +3556,21 @@ NB_MODULE(_edi, m) {
                 }
             })
         .def_prop_rw(
-            "uncertainty", [](const edi::Parameter& p) { return p.uncertainty.get(); },
+            "uncertainty", [](const edi::Parameter& p) { return p.uncertainty.get().number(); },
             [](edi::Parameter& p, std::optional<double> uncertainty) {
                 refuse_detached(p);
                 refuse_estimated(p.category.get());
-                p.uncertainty = uncertainty;
+                p.uncertainty = given_uncertainty(uncertainty);
             })
+        .def_prop_rw(
+            "uncertainty_state", [](const edi::Parameter& p) { return named_state(p.uncertainty.get()); },
+            [](edi::Parameter& p, const NamedState& state) {
+                refuse_detached(p);
+                refuse_estimated(p.category.get());
+                p.uncertainty = from_named_state(state);
+            },
+            "The standard uncertainty with what is known of it, read and set together: (\"known\", number), "
+            "(\"unknown\", None) when a fit could not give one, or (\"none\", None) when no fit gave one.")
         // The persisted pre-fit snapshot (diffraction-lib spelling); None = disengaged,
         // no fit state recorded.
         .def_prop_rw(
@@ -3552,12 +3581,20 @@ NB_MODULE(_edi, m) {
                 p.start_value = start_value;
             })
         .def_prop_rw(
-            "start_uncertainty", [](const edi::Parameter& p) { return p.start_uncertainty.get(); },
+            "start_uncertainty", [](const edi::Parameter& p) { return p.start_uncertainty.get().number(); },
             [](edi::Parameter& p, std::optional<double> start_uncertainty) {
                 refuse_detached(p);
                 refuse_estimated(p.category.get());
-                p.start_uncertainty = start_uncertainty;
+                p.start_uncertainty = given_uncertainty(start_uncertainty);
             })
+        .def_prop_rw(
+            "start_uncertainty_state", [](const edi::Parameter& p) { return named_state(p.start_uncertainty.get()); },
+            [](edi::Parameter& p, const NamedState& state) {
+                refuse_detached(p);
+                refuse_estimated(p.category.get());
+                p.start_uncertainty = from_named_state(state);
+            },
+            "The uncertainty before the last fit, as `uncertainty_state` gives it.")
         .def_prop_rw(
             "free", [](const edi::Parameter& p) { return p.free.get(); },
             [](edi::Parameter& p, bool free) {
@@ -5064,8 +5101,10 @@ NB_MODULE(_edi, m) {
         "current model; None when it takes no part or belongs to no project.");
     nb::class_<edi::DerivedQuantity>(m, "DerivedQuantity", "A derived value and its s.u., read-only.")
         .def_ro("value", &edi::DerivedQuantity::value, "The derived value.")
-        .def_ro("uncertainty", &edi::DerivedQuantity::uncertainty,
-                "Its standard uncertainty, or None when nothing determines one.");
+        .def_prop_ro("uncertainty", [](const edi::DerivedQuantity& self) { return self.uncertainty.number(); },
+                     "Its standard uncertainty, or None when it has none or it is unknown.")
+        .def_prop_ro("uncertainty_state", [](const edi::DerivedQuantity& self) { return named_state(self.uncertainty); },
+                     "The uncertainty with its state, as a parameter's `uncertainty_state` gives it.");
     nb::class_<edi::SphericalMoment>(m, "SphericalMoment", "A moment's spherical form, read-only.")
         .def_ro("modulus", &edi::SphericalMoment::modulus, "The moment's size, in uB.")
         .def_ro("polar", &edi::SphericalMoment::polar, "Its angle from +z (along c*), in degrees.")
@@ -5097,8 +5136,10 @@ NB_MODULE(_edi, m) {
     def_parameter_field(special_reflection, "calib_d_to_tof_offset", &edi::SpecialReflection::calib_d_to_tof_offset);
     nb::class_<edi::WeightFraction>(m, "WeightFraction", "A derived weight fraction, read-only.")
         .def_ro("value", &edi::WeightFraction::value, "The weight fraction, 0 to 1.")
-        .def_ro("uncertainty", &edi::WeightFraction::uncertainty,
-                "Its standard uncertainty, or None when no scale carries one.");
+        .def_prop_ro("uncertainty", [](const edi::WeightFraction& self) { return self.uncertainty.number(); },
+                     "Its standard uncertainty, or None when it has none or it is unknown.")
+        .def_prop_ro("uncertainty_state", [](const edi::WeightFraction& self) { return named_state(self.uncertainty); },
+                     "The uncertainty with its state, as a parameter's `uncertainty_state` gives it.");
 
     // The experiment's linked structures (phases), keyed by structure_id (R15).
     nb::class_<edi::views::LinkedStructuresView> linked_structures_view(
@@ -5272,7 +5313,7 @@ NB_MODULE(_edi, m) {
                 rows.reserve(self.extracted_intensities.size());
                 for (const auto& row : self.extracted_intensities) {
                     rows.push_back({row->structure_id.value(), row->index_h.get(), row->index_k.get(),
-                                    row->index_l.get(), row->f_squared.value.get(), row->f_squared.uncertainty.get()});
+                                    row->index_l.get(), row->f_squared.value.get(), row->f_squared.uncertainty.get().number()});
                 }
                 return rows;
             },
@@ -5451,7 +5492,7 @@ NB_MODULE(_edi, m) {
                 nb::dict out;
                 for (const auto& value : edi::crystallite_values(*project, self, structure_id)) {
                     out[nb::str(value.item.c_str())] =
-                        nb::make_tuple(value.value, value.uncertainty ? nb::cast(*value.uncertainty) : nb::none());
+                        nb::make_tuple(value.value, value.uncertainty.is_known() ? nb::cast(*value.uncertainty) : nb::none());
                 }
                 return out;
             },
@@ -6632,6 +6673,20 @@ NB_MODULE(_edi, m) {
     def_magnetic_analysis(m);
     def_parameter_walks(project);
     def_free_parameters(project);
+    project.def_prop_ro(
+        "fitted_parameters",
+        [](const edi::Project& self) -> nb::object {
+            if (!self.fit_result.members_recorded) return nb::none();
+            nb::dict out;
+            for (const auto& row : self.fit_result.members) {
+                const auto [state, number] = named_state(row->uncertainty.get());
+                out[row->unique_name.value().c_str()] = nb::make_tuple(row->value.get(), state, number);
+            }
+            return out;
+        },
+        "What the last fit varied, by unique name: each value, then 'known' and its uncertainty, or 'unknown' and None "
+        "when the fit could not give one. Kept as the fit left it, whatever is fixed, freed or changed since. Empty "
+        "without a fit; None for the result of an older file, which does not say.");
     // ADR-0087: experiment sets and their two switches, which write ordinary alias and constraint rows.
     // Each handle holds the project's Python object, so it cannot outlive the project it reads.
     struct ExperimentSetRef {

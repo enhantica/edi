@@ -157,9 +157,8 @@ void write_back(const std::vector<RefinedValue>& refined) {
         // disengaged optional and the reader maps '.' back, so absence round-trips as-is.
         item.resolved.target->start_uncertainty = item.resolved.target->uncertainty;
         item.resolved.target->value = item.value;
-        // An undefined s.u. (crysta's NaN for a singular covariance) leaves it without one.
-        item.resolved.target->uncertainty =
-            std::isfinite(item.uncertainty) ? std::optional<double>(item.uncertainty) : std::nullopt;
+        // An undefined s.u. (crysta's NaN for a singular covariance) is unknown.
+        item.resolved.target->uncertainty = crysta::Uncertainty::known(item.uncertainty);
     }
 }
 
@@ -964,6 +963,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         record.fitting_time += own.fitting_time;
         record.covariance_available = (first || record.covariance_available) && own.covariance_available;
         first = false;
+        for (const auto& row : own.members) record.members.push_back(*row);
         for (const auto& row : own.correlations) {
             FitParameterCorrelation copy = *row;
             copy.id = std::to_string(record.correlations.size() + 1);

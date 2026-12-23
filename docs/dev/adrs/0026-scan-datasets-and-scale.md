@@ -176,6 +176,12 @@ headers crysta's, every `results.csv` point having all its experiment rows, a la
 out while a run writes. A live point event carries both files' row offsets, so each new row is read from the end of
 its file. Reset and Undo set both files aside together.
 
+Every scan also writes `analysis/results_members.csv`: `point`, `parameter`, `value`, `uncertainty`, a row for each
+parameter the point's own fit varied, with the cells the results files give it. The results files say only how each
+value ended; the shown point's marks, correlations and width check read these rows (ADR-0152 point 2). A point without
+them, or whose cells differ, was fitted by an older program, and what it varied is not known. A refused point names
+what it attempted with `nan`; its row is no result, so the point shows no uncertainty and no mark.
+
 The scale gate extends to a series: a seeded series of 100 points × 5 patterns (the five WISH banks of the NCAF
 example), run on the producer path the app uses, with peak memory after point 100 within 10 % of the peak after point
 10, the median time per point over points 91 to 100 within 1.2 times the median over points 11 to 20, and no

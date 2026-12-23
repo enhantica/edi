@@ -996,7 +996,7 @@ private slots:
         // A new s.u. that leaves the value's text as it is still tells the table its s.u. changed.
         // One step of the s.u.'s last digit, as the rule rounds it up, never across a power of ten.
         const double unit = std::pow(10.0, -decimals(su));
-        core->uncertainty = su.toDouble() + (su.back().digitValue() <= 7 ? 0.5 * unit : -1.5 * unit);
+        core->uncertainty = crysta::Uncertainty::known(su.toDouble() + (su.back().digitValue() <= 7 ? 0.5 * unit : -1.5 * unit));
         QSignalSpy valueSpy(item, SIGNAL(fileValueChanged()));
         QSignalSpy suSpy(item, SIGNAL(fileSuChanged()));
         parameter->publish(true);
@@ -5892,7 +5892,7 @@ private slots:
         const auto results = [&place] {
             QMap<QString, QByteArray> all;
             for (const char* name : {"results.csv", "results-provenance.csv", "scan-run.json", "scan-notes.csv", "results_experiments.csv",
-                                     "results_intensities.csv", "results_intensity_counts.csv"}) {
+                                     "results_intensities.csv", "results_intensity_counts.csv", "results_members.csv"}) {
                 QFile file(place + QStringLiteral("/analysis/") + QString::fromLatin1(name));
                 if (file.open(QIODevice::ReadOnly)) all.insert(QString::fromLatin1(name), file.readAll());
             }

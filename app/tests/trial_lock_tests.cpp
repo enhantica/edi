@@ -2803,9 +2803,10 @@ private slots:
             if (item == nullptr || !item->isFree()) continue;
             if (item->suUndefined()) undefined << QString::fromStdString(slot.unique_name);
             if (expected) {
-                const std::optional<double> su = slot.parameter->uncertainty.get();
+                const std::optional<double> su = slot.parameter->uncertainty.get().number();
                 QString listed;
-                for (const auto& name : project.project().fit_result.undefined_su_names) listed += QString::fromStdString(name) + u' ';
+                for (const auto& row : project.project().fit_result.members)
+                    if (row->uncertainty.get().is_unknown()) listed += QString::fromStdString(row->unique_name.value()) + u' ';
                 QVERIFY2(item->suUndefined(), qPrintable(QStringLiteral("%1: s.u. %2, listed: %3").arg(QString::fromStdString(slot.unique_name),
                                                                                                        su ? QString::number(*su) : QStringLiteral("none"), listed)));
                 QCOMPARE(item->fileSu(), QStringLiteral("undefined"));

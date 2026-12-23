@@ -901,9 +901,18 @@ std::vector<Parameter*> share_parameters(Project& project, const std::vector<Par
     std::vector<Parameter*> sources;
     for (const NewGroup& group : plan) {
         create_group(project, group);
+        forget_fitted(project, shared_group(project, *group.source));
         sources.push_back(group.source);
     }
     return sources;
+}
+
+void forget_fitted(Project& project, const std::vector<Parameter*>& parameters) {
+    if (project.fit_result.members.empty()) return;
+    std::set<std::string> names;
+    for (const NamedSlot& slot : named_slots(project))
+        if (std::ranges::find(parameters, slot.parameter) != parameters.end()) names.insert(slot.unique_name);
+    project.fit_result.forget_members([&names](const std::string& name) { return names.contains(name); });
 }
 
 void set_parametric_shared(Project& project, Parameter& parameter, bool shared) {
@@ -915,6 +924,7 @@ void set_parametric_shared(Project& project, Parameter& parameter, bool shared) 
     if (!name) return;
     const std::string key = group_key(project, named_parameters(project), *name);
     if (const std::optional<std::size_t> row = shared_row(project, key)) {
+        forget_fitted(project, shared_group(project, parameter));
         project.sequential_fit.shared.erase_at(*row);
         // The group's start was the whole series' one; unshared it would become one point's, so it goes.
         erase_starts(project, key);

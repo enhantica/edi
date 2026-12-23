@@ -24,6 +24,9 @@ struct ScanPoints;
 }  // namespace crysta
 
 namespace edi {
+namespace detail {
+struct ScanViewValue;
+}
 
 /// A scan project's datasets, read for viewing one at a time: the files crysta's sequential driver fits, in its
 /// order, the measured pattern and extracted values of one of them, and the rows the driver wrote to
@@ -121,6 +124,10 @@ std::vector<std::string> scan_extract_values(const Project& project, const std::
 /// A number as `analysis/results.csv` spells it: the whole token, in the C locale whatever the process locale is.
 /// False for anything else (an empty or partial token, a decimal comma).
 bool parse_scan_number(std::string_view token, double& value);
+
+/// The s.u. cell beside a value in a scan's results: a number, `nan` for an unknown one, empty for none. It does not
+/// say whether the point's fit varied the value: settle_scan_point does. Nothing for any other text.
+std::optional<crysta::Uncertainty> scan_uncertainty(std::string_view cell);
 
 /// One fitted parameter's two columns in `analysis/results.csv`.
 struct ScanParameterColumns {
@@ -372,11 +379,11 @@ std::vector<double> series_point_scales(const Project& project, const std::strin
                                         const SeriesPointCheck& check);
 
 /// ADR-0088: what a series of joint fits' point wrote for its experiments' own parameters, from
-/// `analysis/results_experiments.csv`, by unique parameter name: the value and its s.u. (none where the row says `nan`).
+/// `analysis/results_experiments.csv`, by unique parameter name: the value and its s.u. as scan_uncertainty reads it.
 /// Empty before the point is fitted, or for a scan of one experiment.
 struct SeriesPointValue {
     double value = 0.0;
-    std::optional<double> uncertainty;
+    crysta::Uncertainty uncertainty;
 };
 std::map<std::string, SeriesPointValue> series_point_values(const Project& project, const std::string& point,
                                                             const SeriesPointCheck& check);
@@ -391,6 +398,15 @@ std::map<std::string, SeriesPointValue> series_point_values(const Project& proje
 std::optional<std::vector<std::vector<ExtractedIntensity>>> scan_point_intensities(const Project& project,
                                                                                     const std::string& point,
                                                                                     bool recorded);
+/// What the point's own fit varied, from `analysis/results_members.csv`, for `values`, the point's as its results rows
+/// give them. It also settles their uncertainties: a results cell of 0 beside a value the fit did not vary is no s.u.
+/// A point without rows there, or whose results rows another program has written since, is an older result: what its fit
+/// varied is not known (ADR-0152). A `refused` fit gave nothing: its row holds what it started from, so no value
+/// has an s.u. and the list is empty.
+FittedMembers settle_scan_point(const Project& project, const std::string& point, bool refused,
+                                std::vector<detail::ScanViewValue>& values);
+/// Whether a results row is a refused fit's: `nan` for its reduced chi-square.
+bool scan_row_refused(const ScanResultIndex& index, const std::vector<std::string>& row);
 /// Checks a recorded series point's per-experiment rows (`check`) by the rule: every experiment's row there and each
 /// admitted. Throws, saying why; changes nothing.
 void check_series_point_rows(const Project& project, const std::string& point, const SeriesPointCheck& check);

@@ -19,12 +19,14 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "edi/background_estimate.hpp"
 #include "edi/fit_job.hpp"
+#include "edi/fit_sequence.hpp"
 #include "edi/history.hpp"
 #include "edi/model.hpp"
 #include "edi/scan.hpp"
@@ -296,6 +298,9 @@ class FitViewModel : public QObject {
     int scanTotal() const { return scan_.files; }
     int roundDone() const { return round_done_; }
     bool anyUndefinedSu() const { return any_undefined_su_; }
+    // The unique names the last submitted fit was varying, taken as it was admitted; none for a staged fit, whose
+    // stages choose their own and say what refused them.
+    const std::optional<std::set<std::string>>& attempted() const { return attempted_; }
     // Follow is on only while a scan runs: off before one, after one and in the single and joint modes.
     bool following() const { return scanning_ && following_; }
     void setFollowing(bool following);
@@ -593,6 +598,7 @@ class FitViewModel : public QObject {
     };
     std::shared_ptr<const edi::Project> accepted_fit_;
     UndoTarget starting_, undo_target_;
+    std::optional<std::set<std::string>> attempted_;
     std::function<void(const std::vector<edi::FitSequenceStageOutcome>&)> staged_fit_ended_;
     bool staged_finishing_ = false;  // the next start of an open staged sequence finishes it
     bool staged_rows_ = false;       // the open staged sequence added background rows to the project

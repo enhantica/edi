@@ -95,7 +95,7 @@ void put_parameter(Output& out, const Parameter& parameter, Scope scope, bool co
         put_u64(out, parameter.epoch.value());  // review 9 F1: every admitted write
     }
     if (scope == Scope::Everything) {
-        if (companion) out += parameter.uncertainty.get().has_value() ? 'U' : '-';
+        if (companion) out += parameter.uncertainty.get().is_none() ? '-' : parameter.uncertainty.get().is_known() ? 'U' : '?';
         put_double(out, parameter.uncertainty.value_or(0.0));
         out += parameter.free ? '1' : '0';
     }
@@ -783,10 +783,14 @@ std::string conversion_text(const Structure& structure) {
         out += value.has_value() ? 'V' : '-';
         if (value.has_value()) put_double(out, *value);
     };
+    const auto put_uncertainty = [&](const crysta::Uncertainty& state) {
+        if (state.is_unknown()) out += '?';
+        put_number(state.number());
+    };
     const auto put_state = [&](const Parameter& parameter) {
-        put_number(parameter.uncertainty.get());
+        put_uncertainty(parameter.uncertainty.get());
         put_number(parameter.start_value.get());
-        put_number(parameter.start_uncertainty.get());
+        put_uncertainty(parameter.start_uncertainty.get());
         put_u64(out, static_cast<std::uint64_t>(parameter.dependence));
     };
     const Cell& cell = structure.cell;

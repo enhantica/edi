@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <set>
 #include <unordered_map>
 
 #include <QRegularExpression>
@@ -14,6 +15,7 @@
 #include "category_list_model.hpp"
 #include "edi/display.hpp"
 #include "label_registry.hpp"
+#include "edi/fit_sequence.hpp"
 #include "edi/fittability.hpp"
 #include "edi/parameter_spec.hpp"
 #include "edi/report.hpp"
@@ -60,7 +62,7 @@ ParameterItem::ParameterItem(const edi::DescriptorEntry& entry, ProjectEditor& e
       own_(std::make_unique<edi::Parameter>(entry.value)),
       parameter_(own_.get()),
       value_(entry.value),
-      uncertainty_(0.0),
+      uncertainty_(crysta::Uncertainty::none()),
       free_(false),
       refinable_(false),
       fittable_(false),
@@ -199,13 +201,13 @@ void ParameterItem::refreshFileText() {
     } else if (parameter_->spec != nullptr && !su_rule_.empty()) {
         const edi::FileText text = edi::file_text(*parameter_, su_rule_, exact_);
         const double number = parameter_->value.get();
-        const std::optional<double> uncertainty = parameter_->uncertainty.get();
+        const crysta::Uncertainty& uncertainty = parameter_->uncertainty.get();
         const bool mode_amplitude = category_.startsWith(QLatin1String("iso_")) &&
                                     category_.endsWith(QLatin1String("mode"));
         // An editor starts from the stored number, also where the file spells it with fewer digits.
         edit = QString::fromStdString(edi::edit_text(number));
         saved = edit;
-        if (uncertainty.has_value() && *uncertainty != 0.0 && std::isfinite(*uncertainty)) {
+        if (uncertainty.is_known() && *uncertainty != 0.0) {
             // A value the save writes with every digit (a cell that rounded would not load) still reads rounded by
             // its s.u., as every other fitted value does; the save keeps the exact text.
             const edi::FileText rounded = exact_ ? edi::file_text(*parameter_, su_rule_) : text;
@@ -255,26 +257,37 @@ void ParameterItem::refreshFileText() {
 }
 
 namespace {
-// The project's correlation marks (edi::su_marks), made again only when its fit's correlations change: every item of
-// the table asks after a fit.
-const edi::SuMarks* correlation_mark(const edi::Project& project, const edi::Parameter* parameter) {
+// What the project's fit says of its parameters: the names it varied and the correlation marks (edi::su_marks), made
+// again only when that fit's result changes: every item of the table asks after a fit.
+struct FitSays {
+    std::set<std::string> varied;
+    bool listed = false;  // whether the result says what its fit varied
+    std::unordered_map<const edi::Parameter*, edi::SuMarks> marks;
+};
+const FitSays& fit_says(const edi::Project& project) {
     struct Cache {
         const edi::Project* project = nullptr;
         const void* rows = nullptr;
         std::size_t count = 0;
-        std::unordered_map<const edi::Parameter*, edi::SuMarks> marks;
+        std::vector<edi::FittedParameter> members;
+        bool listed = false;
+        FitSays says;
     };
     static Cache cache;
     const auto& rows = project.fit_result.correlations;
     const void* first = rows.size() == 0 ? nullptr : static_cast<const void*>(rows.begin()->get());
-    if (cache.project != &project || cache.rows != first || cache.count != rows.size()) {
+    const bool listed = edi::names_fitted(project);
+    std::vector<edi::FittedParameter> members = project.fit_result.fitted().members;
+    if (cache.project != &project || cache.rows != first || cache.count != rows.size() || cache.listed != listed ||
+        cache.members != members) {
         cache.project = &project;
         cache.rows = first;
         cache.count = rows.size();
-        cache.marks = edi::su_marks(project);
+        cache.members = std::move(members);
+        cache.listed = listed;
+        cache.says = {edi::varied_by_fit(const_cast<edi::Project&>(project)), listed, edi::su_marks(project)};
     }
-    const auto found = cache.marks.find(parameter);
-    return found != cache.marks.end() && !found->second.partner.empty() ? &found->second : nullptr;
+    return cache.says;
 }
 }  // namespace
 
@@ -293,25 +306,29 @@ void ParameterItem::refreshStart() {
             if (!change.isEmpty()) direction = value > *before ? 1 : -1;
         }
     }
-    // The s.u.'s red and its reasons, after a fit of a free parameter.
+    // The s.u.'s red and its reasons, for a parameter the fit varied, whatever is free for the next one.
     QStringList reasons;
-    const std::optional<double> su = parameter_->uncertainty.get();
-    if (own_ == nullptr && parameter_->spec != nullptr && isFree() && su.has_value() && std::isfinite(*su) &&
-        *su != 0.0) {
-        const crysta::DictionaryItem* item = crysta::find_dictionary_item(uid_.toStdString());
-        if (item != nullptr && !item->near_zero && std::fabs(*su) > std::fabs(parameter_->value.get())) {
-            reasons << QString::fromStdString(edi::su_poor_text());
-        }
+    if (const crysta::Uncertainty& su = parameter_->uncertainty.get();
+        own_ == nullptr && parameter_->spec != nullptr && su.is_known() && *su != 0.0) {
         if (const edi::Project* project = editor_.currentProject(); project != nullptr) {
-            if (const edi::SuMarks* mark = correlation_mark(*project, parameter_); mark != nullptr) {
-                reasons << QString::fromStdString(edi::su_correlated_text(*mark));
+            const FitSays& says = fit_says(*project);
+            const crysta::DictionaryItem* item = crysta::find_dictionary_item(uid_.toStdString());
+            if (parameter_->dependence == edi::Dependence::Independent && item != nullptr && !item->near_zero &&
+                std::fabs(*su) > std::fabs(parameter_->value.get()) &&
+                (!says.listed || says.varied.contains(full_name_.toStdString()))) {
+                reasons << QString::fromStdString(edi::su_poor_text());
+            }
+            if (const auto mark = says.marks.find(parameter_); mark != says.marks.end() && !mark->second.partner.empty()) {
+                reasons << QString::fromStdString(edi::su_correlated_text(mark->second));
             }
         }
     }
     if (suUndefined()) {
         reasons << QString::fromUtf8(edi::kUndefinedSuNote.data(), static_cast<qsizetype>(edi::kUndefinedSuNote.size())) +
-                       tr(": it cannot be told apart from another parameter. Fix it, or constrain it to the other, and fit "
-                          "again.");
+                       (parameter_->dependence == edi::Dependence::Independent
+                            ? tr(": it cannot be told apart from another parameter. Fix it, or constrain it to the other, and fit "
+                                 "again.")
+                            : tr(": it follows from a parameter whose s.u. is undefined."));
     }
     const QString reason = reasons.join(QLatin1Char('\n'));
     if (start != start_text_ || change != change_text_ || direction != change_direction_ || reason != su_reason_) {
@@ -626,7 +643,6 @@ double ParameterItem::sliderUpper() const {
     return edi::slider_limits(value_, sliderHalfWidth(), sliderStep(), minimum_, maximum_).second;
 }
 
-// A free parameter whose s.u. the last fit could not compute: NaN, or named in the fit's record (crysta's su_undefined).
 QString parameter_short_name(const edi::Parameter& parameter) {
     if (parameter.spec == nullptr) return QString();
     const QString uid = QStringLiteral("%1.%2").arg(QString::fromUtf8(parameter.spec->category), QString::fromUtf8(parameter.spec->name));
@@ -636,15 +652,7 @@ QString parameter_short_name(const edi::Parameter& parameter) {
 }
 
 bool ParameterItem::suUndefined() const {
-    // The fit's record says it, whatever is free for the next one.
-    if (own_ != nullptr || parameter_ == nullptr) return false;
-    const std::optional<double> su = parameter_->uncertainty.get();
-    if (su.has_value() && std::isnan(*su)) return true;
-    if (su.has_value()) return false;
-    const edi::Project* project = editor_.currentProject();
-    if (project == nullptr) return false;
-    const auto& undefined = project->fit_result.undefined_su_names;
-    return std::find(undefined.begin(), undefined.end(), full_name_.toStdString()) != undefined.end();
+    return own_ == nullptr && parameter_ != nullptr && parameter_->uncertainty.get().is_unknown();
 }
 
 }  // namespace edi_app

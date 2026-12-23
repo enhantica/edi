@@ -161,7 +161,7 @@ void conform_peak_slots(PeakBase& peak, const std::string& token) {
         if (kappa != peak.storage_kappa.has_value()) {
             // In place, so a held reference to the slot stays valid.
             peak.decay_beta_1.value = 0.0;
-            peak.decay_beta_1.uncertainty = 0.0;
+            peak.decay_beta_1.uncertainty = crysta::Uncertainty::none();
             peak.decay_beta_1.free = false;
         }
         keep_if(peak.storage_kappa, kappa, spec::peak_storage_kappa);

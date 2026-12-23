@@ -1519,13 +1519,13 @@ private slots:
             if (slot.parameter->free) continue;
             if (fixed.empty()) {
                 fixed = slot.unique_name;
-                slot.parameter->uncertainty = 0.25;
+                slot.parameter->uncertainty = crysta::Uncertainty::known(0.25);
             }
         }
         QVERIFY(!fixed.empty());
         const auto uncertainty = [&fixed](edi::Project from) -> std::optional<double> {
             for (const edi::NamedSlot& slot : edi::named_slots(from))
-                if (slot.unique_name == fixed) return slot.parameter->uncertainty.get();
+                if (slot.unique_name == fixed) return slot.parameter->uncertainty.get().number();
             return std::nullopt;
         };
         ProjectViewModel model(std::move(held), nullptr);
@@ -4664,7 +4664,7 @@ private slots:
         // A zero the user sets is kept.
         edi::Parameter zero = angle();
         zero.value = 0.0;
-        zero.uncertainty = std::nullopt;
+        zero.uncertainty = crysta::Uncertainty::none();
         zero.free = false;
         project.experiments[0]->instrument.setup_monochromator_twotheta = zero;
         edi::save_project(project, root.string());

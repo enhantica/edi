@@ -296,7 +296,7 @@ bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& befo
     if (!(held > 0.) || !(loaded > 0.) || std::abs(std::log10(held / loaded / fullprof)) > .5) return false;
     const auto divide = [](Parameter& parameter) {
         parameter.value = parameter.value.get() / fullprof;
-        if (const auto su = parameter.uncertainty.get()) parameter.uncertainty = *su / fullprof;
+        if (const auto su = parameter.uncertainty.get(); su.is_known()) parameter.uncertainty = *su / fullprof;
     };
     for (const auto& link : experiment.linked_structures) divide(link->scale);
     for (const auto& point : experiment.background) divide(point->intensity);

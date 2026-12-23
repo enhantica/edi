@@ -64,8 +64,8 @@ auto members(Project& p, Part<Section::FitRecord> /*part*/) {
     FitResultRecord& r = p.fit_result;
     return std::tie(r.result_kind, r.success, r.message, r.iterations, r.fitting_time, r.reduced_chi_square,
                     r.objective_name, r.objective_value, r.n_data_points, r.n_parameters, r.n_free_parameters,
-                    r.degrees_of_freedom, r.covariance_available, r.exit_reason, r.start_adjustments, r.undefined_su,
-                    r.undefined_su_names, r.prof_wr_factor, r.prof_r_factor, r.prof_wr_expected, r.prof_cr_factor,
+                    r.degrees_of_freedom, r.covariance_available, r.exit_reason, r.start_adjustments, r.members,
+                    r.members_recorded, r.prof_wr_factor, r.prof_r_factor, r.prof_wr_expected, r.prof_cr_factor,
                     r.prof_cwr_factor, r.profile_function, r.background_function, r.descent, r.stopping_rule,
                     r.stopping_value, r.last_shift_su, r.scan_results);
 }
@@ -384,9 +384,9 @@ struct Values final : SectionState {
     struct Value {
         std::size_t index = 0;
         double value = 0.0;
-        std::optional<double> uncertainty;
+        crysta::Uncertainty uncertainty = crysta::Uncertainty::none();
         std::optional<double> start_value;
-        std::optional<double> start_uncertainty;
+        crysta::Uncertainty start_uncertainty = crysta::Uncertainty::none();
         bool free = false;
         bool placeholder = false;
     };

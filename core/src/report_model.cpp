@@ -19,6 +19,7 @@
 #include <unordered_map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <tuple>
@@ -31,6 +32,8 @@
 #include "edi/display.hpp"
 #include "edi/duration_text.hpp"
 #include "edi/edit.hpp"
+#include "edi/fit_sequence.hpp"
+#include "edi/pattern_export.hpp"
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
@@ -81,8 +84,8 @@ std::string local_now() {
 ReportValue value_of(const Parameter& parameter, const std::string& rule, std::string_view variant = {}) {
     ReportValue out;
     out.value = parameter.value.get();
-    const std::optional<double>& su = parameter.uncertainty.get();
-    if (su.has_value() && std::isfinite(*su) && *su != 0.0 && std::isfinite(out.value) &&
+    const crysta::Uncertainty& su = parameter.uncertainty.get();
+    if (su.is_known() && *su != 0.0 && std::isfinite(out.value) &&
         parameter.dependence != Dependence::SymmetryFixed) {
         out.su.emplace(*su);
     }
@@ -304,6 +307,7 @@ ScanTemplate scan_template_of(const Project& scan) {
     std::vector<Edit::ScanValue> values;
     // The template dataset's extracted intensities, as the app shows the dataset (edi ADR-0114 §6).
     Edit::ScanIntensities intensities;
+    std::optional<FittedMembers> fit;
     if (index.error.empty()) {
         for (const ScanResultIndex::Row& row : index.rows) {
             if (row.offset >= 0) {
@@ -316,29 +320,9 @@ ScanTemplate scan_template_of(const Project& scan) {
             out.row = index.rows[place->second];
             const std::vector<std::string> cells = read_scan_row(scan, out.row->offset);
             intensities = scan_point_intensities(out.project, cells.at(0), true);
-            std::map<std::string, const ScanParameterColumns*> columns;
-            for (const ScanParameterColumns& parameter : index.parameters) {
-                columns.emplace(parameter.name, &parameter);
-            }
-            for (const NamedSlot& slot : named_slots(out.project)) {
-                Edit::ScanValue value{slot.unique_name, slot.parameter->value.get(), slot.parameter->uncertainty.get(), std::nullopt};
-                if (const auto column = columns.find(scan_results_column(slot.unique_name)); column != columns.end()) {
-                    double number = 0.0, uncertainty = 0.0;
-                    const std::string& uncertainty_cell = cells.at(column->second->uncertainty);
-                    if (!parse_scan_number(cells.at(column->second->value), number) ||
-                        (uncertainty_cell != "nan" && !parse_scan_number(uncertainty_cell, uncertainty))) {
-                        throw std::invalid_argument("analysis/results.csv: the row's '" + column->second->name +
-                                                    "' cells are not numbers");
-                    }
-                    // The dataset's fit started from the template's value, as the app's Start column shows.
-                    value.start = value.value;
-                    value.value = number;
-                    // An undefined s.u. leaves the value without one, never 0.
-                    value.uncertainty =
-                        uncertainty_cell == "nan" ? std::optional<double>() : std::optional<double>(uncertainty);
-                }
-                values.push_back(std::move(value));
-            }
+            // The dataset's fit started from the template's value, as the app's Start column shows.
+            values = scan_dataset_values(out.project, index, cells, {}, true);
+            fit = settle_scan_point(out.project, cells.at(0), scan_row_refused(index, cells), values);
         }
     }
     ExperimentBase& experiment = out.project.experiment();
@@ -346,7 +330,7 @@ ScanTemplate scan_template_of(const Project& scan) {
     Edit::scan_view(out.project, experiment, std::move(values),
                     read_scan_dataset(datasets.directory, file, experiment.effective_beam_mode(),
                                       experiment_calibration(out.project.experiment())),
-                    std::move(intensities))();
+                    std::move(intensities), std::move(fit))();
     return out;
 }
 
@@ -1474,11 +1458,11 @@ ReportModel build_report(const Project& input, const ReportOptions& options, con
     for (const NamedParameter& named : named_parameters(project)) {
         if (!view.shown(named.parameter)) continue;
         const Parameter& parameter = *named.parameter;
-        const std::optional<double>& su = parameter.uncertainty.get();
+        const crysta::Uncertainty& su = parameter.uncertainty.get();
         const auto variant = variants.find(&parameter);
         const std::string type = variant != variants.end() ? variant->second : std::string();
         model.parameters.push_back({named.unique_name, label_of(parameter, named.unique_name, type),
-                                    parameter.value.get(), su && std::isfinite(*su) ? su : std::nullopt,
+                                    parameter.value.get(), su.number(),
                                     value_of(parameter, rule, type).text, units_of(parameter, type),
                                     parameter.start_value.get(), parameter.free.get(),
                                     !fittable.contains(named.unique_name) || fittable.at(named.unique_name)});
@@ -1515,14 +1499,9 @@ ReportModel build_report(const Project& input, const ReportOptions& options, con
             row.value_cell = table_number(row.value, shortest(row.value), true);
             if (row.su) row.su_cell = table_number(*row.su, shortest(*row.su), true);
         }
-        // An s.u. the fit could not compute (crysta's su_undefined; owner record 2026-11-08) reads "undefined", with
-        // one note under the table.
-        const auto& undefined = project.fit_result.undefined_su;
-        const std::string engine_name = row.entry.empty() ? row.name : row.entry + "." + row.name;
-        if ((row.su && std::isnan(*row.su)) ||
-            (parameter.dependence == Dependence::Independent && !row.su && std::find(undefined.begin(), undefined.end(), engine_name) != undefined.end())) {
-            row.su_cell = std::string(kUndefinedSu);
-        }
+        // An s.u. the fit could not compute, and that of what follows from such a value, reads "undefined", with one
+        // note under the table.
+        if (su.is_unknown()) row.su_cell = std::string(kUndefinedSu);
     }
     model.relations = relations_of(project);
     // Every item at its position in the palette, the app's when it gives them. A scan reports its template dataset at
@@ -1596,14 +1575,17 @@ std::unordered_map<const Parameter*, SuMarks> su_marks(const Project& project) {
     std::unordered_map<const Parameter*, SuMarks> marks;
     const std::unordered_map<const Parameter*, std::string> variants = parameter_variants(project);
     std::unordered_map<std::string, const Parameter*> by_name;
-    // A hidden parameter is no partner and gets no mark, by the one view.
+    // A hidden parameter is no partner and gets no mark, by the one view. The marks belong to what the fit varied,
+    // whatever is free for the next one.
+    const std::set<std::string> varied = varied_by_fit(const_cast<Project&>(project));
+    const bool listed = names_fitted(project);
     const ActiveView view(project);
     for (const NamedParameter& named : named_parameters(project)) {
         if (!view.shown(named.parameter)) continue;
         by_name.emplace(named.unique_name, named.parameter);
         const Parameter& parameter = *named.parameter;
-        const std::optional<double> su = parameter.uncertainty.get();
-        if (!parameter.free.get() || !su.has_value() || !std::isfinite(*su) || *su == 0.0 || parameter.spec == nullptr) {
+        const crysta::Uncertainty& su = parameter.uncertainty.get();
+        if (parameter.dependence != Dependence::Independent || (listed && !varied.contains(named.unique_name)) || !su.is_known() || *su == 0.0 || parameter.spec == nullptr) {
             continue;
         }
         const std::string uid = std::string(parameter.spec->category) + "." + parameter.spec->name;
@@ -1634,7 +1616,6 @@ std::unordered_map<const Parameter*, SuMarks> su_marks(const Project& project) {
         const auto j = by_name.find(row->parameter_unique_name_j.value());
         if (i == by_name.end() || j == by_name.end()) continue;
         for (const auto& [self, other] : {std::pair{i->second, j->second}, std::pair{j->second, i->second}}) {
-            if (!self->free.get() || !other->free.get()) continue;
             SuMarks& mark = marks[self];
             if (std::fabs(r) > std::fabs(mark.correlation)) {
                 mark.correlation = r;

@@ -906,7 +906,7 @@ void relate_widths_beside(const PCR& pcr, Project& project, const Refinement& re
     for (const auto& width : refinement.widths_beside) {
         const auto [group, direction] = codeword_shift(pcr, width.width);
         const auto members = groups.find(group);
-        width.term->uncertainty = std::nullopt;
+        width.term->uncertainty = crysta::Uncertainty::none();
         if (group == 0 || members == groups.end() || members->second.empty()) {
             if (group != 0 && !alone.insert(group).second) {
                 pcr.fail("FullProf phases share a refined peak width that the first phase of the pattern does not have");
@@ -943,7 +943,7 @@ void refinement_flags(const PCR& pcr, Project& project, const Refinement& refine
         }
         const auto [group, direction] = codeword_shift(pcr, it->second);
         entry.parameter->free = true;
-        entry.parameter->uncertainty = std::nullopt;
+        entry.parameter->uncertainty = crysta::Uncertainty::none();
         if (group != 0) {
             groups[group].push_back({entry, direction});
         }
@@ -1265,8 +1265,8 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
             if (!doublet) {
                 // Match the optional slots of a native single-wavelength
                 // X-ray experiment, including its omitted uncertainties.
-                instrument.setup_wavelength_2->uncertainty = std::nullopt;
-                instrument.setup_wavelength_2_to_1_ratio->uncertainty = std::nullopt;
+                instrument.setup_wavelength_2->uncertainty = crysta::Uncertainty::none();
+                instrument.setup_wavelength_2_to_1_ratio->uncertainty = crysta::Uncertainty::none();
             }
             if (cthm != 0. || polarization != 0.) {
                 if (pattern.polarization_model != 0) {

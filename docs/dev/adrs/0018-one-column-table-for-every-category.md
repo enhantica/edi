@@ -218,7 +218,8 @@ them.
 
 | Member | Type before | Type after |
 | --- | --- | --- |
-| `Parameter::uncertainty`, `start_value`, `start_uncertainty` | `std::optional<double>` | `detail::Written<std::optional<double>>` |
+| `Parameter::start_value` | `std::optional<double>` | `detail::Written<std::optional<double>>` |
+| `Parameter::uncertainty`, `start_uncertainty` | `std::optional<double>` | `detail::Written<crysta::Uncertainty>` (ADR-0152 point 4) |
 | `Parameter::free` | `bool` | `detail::Written<bool>` |
 | `AtomSite::wyckoff_letter` | `std::string` | `detail::WrittenText` |
 | `LineSegment::position` | `double` | `detail::Written<double>` |

@@ -334,7 +334,7 @@ std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const Scan
             // A parameter the results do not record keeps the template's value; its s.u. belonged to an
             // earlier fit, not to the one this row records. A fixed input the fit used is that fit's
             // value, without an s.u.
-            value.uncertainty.reset();
+            value.uncertainty = crysta::Uncertainty::none();
             if (const auto input = inputs.find(column);
                 input != inputs.end() && input->second < row.size() && !row[input->second].empty()) {
                 double number = 0.0;
@@ -347,10 +347,8 @@ std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const Scan
             continue;
         }
         double number = 0.0;
-        double uncertainty = 0.0;
-        const std::string& uncertainty_cell = row.at(found->second->uncertainty);
-        if (!parse_scan_number(row.at(found->second->value), number) ||
-            (uncertainty_cell != "nan" && !parse_scan_number(uncertainty_cell, uncertainty))) {
+        const std::optional<crysta::Uncertainty> uncertainty = scan_uncertainty(row.at(found->second->uncertainty));
+        if (!parse_scan_number(row.at(found->second->value), number) || !uncertainty) {
             throw std::invalid_argument("analysis/results.csv: the row's '" + found->second->name +
                                         "' cells are not numbers");
         }
@@ -363,9 +361,8 @@ std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const Scan
         }
         if (start_known) value.start = started;
         value.value = number;
-        // The row has a cell for each parameter its fit varied, whatever is free now. "nan": that one's s.u. is
-        // undefined (NaN, as a single fit leaves it, so the table marks it).
-        value.uncertainty = uncertainty_cell == "nan" ? std::numeric_limits<double>::quiet_NaN() : uncertainty;
+        // The row has a cell for each parameter its fit varied, whatever is free now.
+        value.uncertainty = *uncertainty;
     }
     return values;
 }

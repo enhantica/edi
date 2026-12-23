@@ -480,7 +480,7 @@ std::string with_output_categories(const std::string& edited, const std::string&
 
 std::string display_text(const Parameter& parameter, const std::string& su_rule, std::string_view variant) {
     const crysta::DictionaryItem& found = item(uid_of(spec_of(parameter)));
-    return crysta::display_text(parameter.value, parameter.uncertainty.get(),
+    return crysta::display_text(parameter.value, parameter.uncertainty.get().number(),
                                 parameter.dependence == Dependence::SymmetryFixed, found, rule_of(su_rule),
                                 variant);
 }
@@ -651,7 +651,7 @@ bool written_exactly(const SaveSpelling& spelling, const Project& project, const
 }
 
 std::string file_text(std::string_view uid, double value) {
-    return crysta::written_text(value, std::nullopt, false, crysta::Dependence::Independent, item(uid),
+    return crysta::written_text(value, crysta::Uncertainty::none(), false, crysta::Dependence::Independent, item(uid),
                                 crysta::SuRule::Iucr19)
         .value;
 }

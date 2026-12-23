@@ -63,7 +63,7 @@ namespace detail {
 struct ScanViewValue {
     std::string unique_name;
     double value = 0.0;
-    std::optional<double> uncertainty;
+    crysta::Uncertainty uncertainty;
     // The value the fit of this dataset started from (the template's), for the Start and Change columns; none for a
     // parameter its results do not record.
     std::optional<double> start;
@@ -71,7 +71,7 @@ struct ScanViewValue {
 // The existing scan-view operation split at its real write boundary. Scan Undo
 // prepares it before reversing files; ordinary Edit still resolves at execution.
 struct PreparedScanView {
-    struct Target { Parameter* parameter = nullptr; double value = 0.0; std::optional<double> uncertainty; std::optional<double> start; };
+    struct Target { Parameter* parameter = nullptr; double value = 0.0; crysta::Uncertainty uncertainty; std::optional<double> start; };
     ExperimentBase* experiment = nullptr;
     std::optional<PdDataBase> data;
     std::vector<Target> targets;
@@ -130,7 +130,7 @@ struct RelationsUndo {
     struct ParameterState {
         std::string unique_name;
         double value = 0.0;
-        std::optional<double> uncertainty;
+        crysta::Uncertainty uncertainty;
         bool free = false;
         bool placeholder = false;  // not yet supplied (edi ADR-0126): Undo of a confirmation restores it
     };
@@ -146,10 +146,13 @@ struct RelationsUndo {
         double value = 0.0;
     };
     std::vector<Start> starts;
+    // What the last fit varied: a parameter shared or constrained since is no longer in it.
+    std::optional<std::vector<FittedParameter>> fitted;
 };
 
 inline RelationsUndo capture_relations(Project& project) {
     RelationsUndo before;
+    before.fitted = project.fit_result.fitted().members;
     for (const auto& alias : project.aliases) {
         before.aliases.push_back(*alias);
     }
@@ -2748,14 +2751,17 @@ class Edit {
     // (edi ADR-0114 §6).
     using ScanValue = detail::ScanViewValue;
     using ScanIntensities = std::optional<std::vector<std::vector<ExtractedIntensity>>>;
+    // `fit`: what the point's own fit varied (settle_scan_point), which the shown model then names instead of the
+    // template's; none keeps what it names.
     static Edit scan_view(Project& project, ExperimentBase& experiment, std::vector<ScanValue> values, PdDataBase data,
-                          ScanIntensities intensities = std::nullopt) {
+                          ScanIntensities intensities = std::nullopt, std::optional<FittedMembers> fit = std::nullopt) {
         auto shown = std::make_shared<PdDataBase>(std::move(data));
         auto rows = std::make_shared<const ScanIntensities>(std::move(intensities));
-        return Edit(Footprint::none(), [&project, &experiment, values = std::move(values), shown, rows] {
+        return Edit(Footprint::none(), [&project, &experiment, values = std::move(values), shown, rows, fit = std::move(fit)] {
             auto prepared = detail::prepare_scan_view(project, experiment, values, *shown);
             prepared.commit();
             put_scan_intensities(project, *rows);
+            put_scan_fit(project, fit);
         });
     }
 
@@ -2763,10 +2769,10 @@ class Edit {
     // file of the point, `data` in project order, and each named parameter given its value. All are prepared before
     // any is written, so a point that does not match the project's experiments writes nothing.
     static Edit series_view(Project& project, std::vector<ScanValue> values, std::vector<PdDataBase> data,
-                            ScanIntensities intensities = std::nullopt) {
+                            ScanIntensities intensities = std::nullopt, std::optional<FittedMembers> fit = std::nullopt) {
         auto shown = std::make_shared<std::vector<PdDataBase>>(std::move(data));
         auto rows = std::make_shared<const ScanIntensities>(std::move(intensities));
-        return Edit(Footprint::none(), [&project, values = std::move(values), shown, rows] {
+        return Edit(Footprint::none(), [&project, values = std::move(values), shown, rows, fit = std::move(fit)] {
             if (shown->size() != project.experiments.size()) {
                 throw std::invalid_argument("a series point has " + std::to_string(shown->size()) +
                                             " datasets for " + std::to_string(project.experiments.size()) +
@@ -2781,7 +2787,13 @@ class Edit {
                 point.commit();
             }
             put_scan_intensities(project, *rows);
+            put_scan_fit(project, fit);
         });
+    }
+    static void put_scan_fit(Project& project, const std::optional<FittedMembers>& fit) {
+        if (!fit) return;
+        project.fit_result.set_members(fit->members);
+        project.fit_result.members_recorded = fit->recorded;
     }
     static void put_scan_intensities(Project& project, const ScanIntensities& intensities) {
         if (!intensities) return;
@@ -2848,6 +2860,7 @@ class Edit {
             project.constraints = std::move(prepared_constraints);
             project.sequential_fit.shared = std::move(prepared_shared);
             project.sequential_fit.starts = std::move(prepared_starts);
+            if (before.fitted) project.fit_result.set_members(*before.fitted);
             for (const auto& [parameter, state] : targets) {
                 restore(*parameter, *state);
             }

@@ -136,9 +136,12 @@ the next one is whole, but for the part in view, and a save always builds a whol
 which structure or experiment it shows, by its name, when each report is begun and after every scroll; that one is made
 first and takes its old place as soon as it is ready, and the rest follows at once. A place in the list is never used for
 this, as another structure or experiment can have it in the next report: with one before it removed, or the list in
-another order, the page stays at the same structure or experiment and the same category of it. One that is no longer in
-the project gives way to the start of the report, which is then made first. What the page asked of an earlier report does
-not count for the next.
+another order, the page stays at the same structure or experiment and the same category of it, at the
+same distance below its top, and each category keeps its own table, so one left out does not hand its place to the next.
+A category that is gone gives way to the top of its structure or experiment, and one of those that the report no
+longer shows, removed or its link disabled, to the start of the report, which is then made first. The page asks for a
+part with the category read in it, and an answer names what it is about, so one that comes late moves nothing. What
+the page asked of an earlier report does not count for the next.
 
 ## Consequences
 

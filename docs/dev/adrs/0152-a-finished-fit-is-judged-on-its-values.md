@@ -32,13 +32,19 @@ a negative width looked like a good one (the owner, 2026-12-18).
    documented range (ADR-0053) gets a line too. The marks and lines belong to the fit result shown and the data it
    describes: one function (`ProjectViewModel::syncFitMarks`) sets and clears them after a fit of any kind, when a
    project opens, after Undo and Redo, when another point of a scan is shown and when new data or an edit drops the
-   result. Which terms were fitted is that fit's own record: the parameters its correlations and start rows name
-   (`edi::varied_by_fit`), for a point of a scan the columns its results row has, and for a refused fit what was free
-   when it was refused. The Free boxes are the next fit's and change neither a mark nor a line. Both hold for the values
+   result. Which terms were fitted is that fit's own list: the result names every parameter it varied, with the value and the
+   uncertainty the fit gave it (`FitResultRecord::members`), written when the fit ends, saved in `analysis.edi` and
+   never derived later (`edi::varied_by_fit` reads it). A point of a scan has its own, in
+   `analysis/results_members.csv`, and the shown model names that one, never the template's. A project saved before the
+   list existed has none, and none is made up for it: its widths are not judged, and a line says that they cannot be
+   before a new fit. The Free boxes are the next fit's and change neither a mark nor a line. A change of a parameter's
+   sharing, or a constraint on it, ends its row, and Undo brings it back. Both hold for the values
    and the data they were judged on: a save that takes its rounded values, or anything else that changes them, has the
-   result judged again. Whether they changed is told by one number over the parameters' values and by the identity every
+   result judged again. The marks "poorly determined" and "correlated" belong to the same list.
+   Whether they changed is told by one number over the parameters' values, one over the list, and the identity every
    write to an experiment's data renews, never by a copy of the data. A fit stopped or refused without a result leaves the marks of
-   the one still shown. A result shown before its pattern is calculated is judged when that calculation is done. The staged fit and
+   the one still shown. The widths a fit was refused for are marked beside them, judged by what that fit was varying, until a value
+   or the data change or the next fit ends. A result shown before its pattern is calculated is judged when that calculation is done. The staged fit and
    the plain fit read one predicate per value and one width scan; the stage stops at its first finding, the plain fit
    reports every one. A Lorentzian width of 0 is a pure Gaussian, and fine, only where every Lorentzian term the width
    reads, a special reflection's own included, is 0 and none was fitted; else a width of 0, as terms that cancel or a
@@ -47,8 +53,21 @@ a negative width looked like a good one (the owner, 2026-12-18).
    very case this check is for: they are then placed by a copy of the project with plain widths, and the fitted widths
    are judged at them. After a fit the widths are judged at every measured point of the fitted range too, as a term can
    take them below 0 where the phase has no reflection; a stage is judged at its reflections alone.
-   A fit the calculation refuses for such a width marks its values the same way.
+   A fit the calculation refuses gave no result, so the marks stay those of the result still shown. Where a width is
+   why, Messages names it, judged by what that fit was varying, taken as it was admitted; the line goes with the next
+   fit or change of the values or the data.
 3. **Nothing is refused.** The result stands as the fit left it; the user decides. The staged fit keeps refusing.
+4. **An uncertainty is known, unknown or none.** A parameter holds crysta's own type for it, so the two programs cannot
+   read it differently: known is a number, 0 included; unknown is what a fit leaves where the data do not determine the
+   value, and what follows from such a value where it matters at the solution; none is what a value has that no fit varied, free or not. The free flag
+   and the relations never change it, and a save rounds a known one but changes no state. The Report and the table show
+   the number, "undefined" or nothing. Python's `Parameter.uncertainty` is the number, or `None` for the other two, and
+   `Parameter.uncertainty_state` reads and sets the state with its number in one step: `("known", 0.02)`,
+   `("unknown", None)` or `("none", None)`; the start values have the same pair of properties. Setting `uncertainty`
+   to a number makes it known, and to `None` none. It gave 0.0 for none before, and a parameter made without an
+   uncertainty has none now. `Project.fitted_parameters` gives the list of point 2, or `None` for a result that has
+   none. In a scan's results a 0 in an uncertainty column is a known one for a parameter that list names, or one that
+   follows from it, and none for any other.
 
 ## Consequences
 

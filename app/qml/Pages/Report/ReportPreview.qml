@@ -51,7 +51,12 @@ Flickable {
     }
     // The slots ask once the columns have placed them: before that every one is at the top, and all would be made.
     signal placed
+    // Set as the page is removed: a delayed call can still come after that, when its functions are gone.
+    property bool removed: false
+    Component.onDestruction: removed = true
     function placeSlots() {
+        if (preview.removed)
+            return;
         preview.layOut(column);
         if (preview.following)
             preview.toPlace();
@@ -67,7 +72,7 @@ Flickable {
     property bool keepingPlace: false
     // The same place by name: the structure or experiment read, its category (none above the first), and how far the
     // view's top is below that. A record is updated in place, so after one before it is removed or moved the block
-    // read stands in another structure or experiment.
+    // read stands in another structure or experiment: with every new model the place is looked up by its name.
     property var readName: null
     property bool following: false
     function nameOf(block: Item): var {
@@ -82,7 +87,7 @@ Flickable {
                     section: record.section,
                     id: record.modelData.id,
                     at: record.index,
-                    category: slot ? slot.latest?.id ?? "" : "",
+                    category: slot ? slot.name : "",
                     offset: contentY - top
                 };
             }
@@ -93,28 +98,34 @@ Flickable {
         const at = (model[section] ?? []).findIndex(item => item.id === id);
         return at < 0 ? null : (section === "structures" ? structureRecords : experimentRecords).itemAt(at) as Record;
     }
-    // A new model: the place read is found again when its structure or experiment has another number in the list.
+    // A new model: the place read is found again by its name.
     function followPlace() {
         if (!readName)
-            return;
-        const at = (model[readName.section] ?? []).findIndex(item => item.id === readName.id);
-        if (!following && at >= 0 && at === readName.at)
             return;
         following = true;
         readBlock = null;
         Qt.callLater(preview.placeSlots);
     }
-    // One no longer in the report gives way to the report's start.
+    // A category no longer there gives way to its record's top, a record to the report's start. One whose record is
+    // still being made is waited for.
     function toPlace() {
         const record = recordAt(readName.section, readName.id);
         const slot = record && readName.category ? record.slotOf(readName.category) : null;
-        const y = !record ? 0 : readName.category && !slot ? record.mapToItem(contentItem, 0, 0).y : (slot ?? record).mapToItem(contentItem, 0, 0).y + readName.offset;
-        keepingPlace = true;
-        contentY = Math.max(0, y);
-        keepingPlace = false;
+        const lost = readName.category !== "" && !slot;
+        const y = !record ? 0 : (slot ?? record).mapToItem(contentItem, 0, 0).y + (lost ? 0 : readName.offset);
+        // A view the reader is scrolling goes on from where it is while what they read has not moved in the list.
+        const scrolled = moving && record && !lost && record.index === readName.at;
+        if (!scrolled && Math.abs(Math.max(0, y) - contentY) >= 1) {
+            keepingPlace = true;
+            contentY = Math.max(0, y);
+            keepingPlace = false;
+        }
+        if (record && lost && !record.made)
+            return;
         following = false;
         takePlace();
     }
+    onMovementStarted: following = false
     function blockInView(item: Column, top: real): Item {
         for (const child of item.children) {
             const y = top + child.y;
@@ -159,7 +170,7 @@ Flickable {
         if (!report)
             return;
         if (following)
-            return report.showsPart(readName.section, readName.id);
+            return report.showsPart(readName.section, readName.id, readName.category);
         let next = null;
         let most = 0;
         for (let part = 0; part < structureRecords.count + experimentRecords.count; ++part) {
@@ -174,14 +185,26 @@ Flickable {
                 most = seen;
             }
         }
-        report.showsPart(next ? next.section : "", next ? next.modelData.id : "");
+        const read = next && readName && readName.section === next.section && readName.id === next.modelData.id;
+        report.showsPart(next ? next.section : "", next ? next.modelData.id : "", read ? readName.category : "");
     }
     Connections {
         target: preview.report
         function onPartsMadeChanged() {
             preview.tellPart();
         }
-        function onPartRemoved() {
+        // A category left out gives way to its record's top, a record to the report's start. An answer about another
+        // place than the one read moves nothing.
+        function onPartRemoved(section: string, id: string, category: string) {
+            const read = preview.readName;
+            if (read && (read.section !== section || read.id !== id || (category !== "" && read.category !== category)))
+                return;
+            if (read && category !== "") {
+                preview.followPlace();
+                return;
+            }
+            preview.following = false;
+            preview.readName = null;
             preview.contentY = 0;
         }
     }
@@ -365,6 +388,7 @@ Flickable {
 
     component CategorySlot: Loader {
         required property int index
+        required property string name
         property var latest: null
     }
 
@@ -478,16 +502,43 @@ Flickable {
         // Each category is made a slice at a time (asynchronous), so a long report's first show does not hold the
         // window: made all at once, the 44k scan's report took 1.2 s in one frame.
         function slotOf(category: string): Item {
-            return categorySlots.itemAt(modelData.categories.findIndex(item => item.id === category));
+            for (let at = 0; at < categoryNames.count; ++at) {
+                if (categoryNames.get(at).name === category)
+                    return categorySlots.itemAt(at);
+            }
+            return null;
+        }
+        // The names of the categories, each keeping its slot: one added or left out leaves the others as they are.
+        function nameCategories() {
+            const names = modelData.categories.map(item => item.id);
+            for (let at = categoryNames.count - 1; at >= 0; --at) {
+                if (!names.includes(categoryNames.get(at).name))
+                    categoryNames.remove(at);
+            }
+            names.forEach((name, place) => {
+                let at = place;
+                while (at < categoryNames.count && categoryNames.get(at).name !== name)
+                    ++at;
+                if (at === categoryNames.count)
+                    categoryNames.insert(place, {
+                        "name": name
+                    });
+                else if (at !== place)
+                    categoryNames.move(at, place, 1);
+            });
+        }
+        onModelDataChanged: nameCategories()
+        Component.onCompleted: nameCategories()
+        ListModel {
+            id: categoryNames
         }
         Repeater {
             id: categorySlots
-            // Counted, as the records are: a section added to the report leaves the others as they are.
-            model: record.modelData.categories.length
+            model: categoryNames
             delegate: CategorySlot {
                 id: categorySlot
                 objectName: `report.${record.section}.${record.index}.${index}`
-                latest: record.modelData.categories[index] ?? null
+                latest: record.modelData.categories.find(item => item.id === name) ?? null
                 // Kept while the report still being made repeats it: a new object would make the tables again.
                 property var modelData: null
                 onLatestChanged: if (JSON.stringify(latest) !== JSON.stringify(modelData))

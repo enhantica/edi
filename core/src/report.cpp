@@ -1043,8 +1043,8 @@ std::string summary_line(const FitResultBase& outcome, const std::string& varian
 }
 
 std::string crystallite_text(const CrystalliteQuantity& quantity, const std::string& su_rule) {
-    const std::optional<double>& su = quantity.uncertainty;
-    if (su && std::isfinite(*su) && *su > 0. && std::isfinite(quantity.value)) return value_su_text(quantity.value, *su, su_rule);
+    const crysta::Uncertainty& su = quantity.uncertainty;
+    if (su.is_known() && *su > 0. && std::isfinite(quantity.value)) return value_su_text(quantity.value, *su, su_rule);
     return display_text("microstructure_shape." + quantity.item, quantity.value);
 }
 

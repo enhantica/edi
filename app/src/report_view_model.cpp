@@ -176,11 +176,13 @@ void ReportViewModel::publishModel() {
     }
 }
 
-void ReportViewModel::showsPart(const QString& section, const QString& id) {
+void ReportViewModel::showsPart(const QString& section, const QString& id, const QString& category) {
     const Part part{section.toStdString(), id.toStdString()};
-    in_view_->set(part);
-    // Not waited for: the page goes to the report's start, which is then made first.
-    if (running_generation_ != 0 && !id.isEmpty() && !build_parts_.contains(part)) emit partRemoved();
+    in_view_->set({part, category.toStdString()});
+    // Not waited for: the page goes to the report's start, which is then made first. A build already replaced says
+    // nothing of the next one's parts.
+    if (running_generation_ != 0 && running_generation_ == build_generation_ && !id.isEmpty() && !build_parts_.contains(part))
+        emit partRemoved(section, id, {});
 }
 
 std::optional<std::size_t> ReportViewModel::placeOf(const edi::ReportModel& report, const Part& part) {
@@ -343,13 +345,13 @@ ReportViewModel::Built ReportViewModel::make(const Inputs& inputs, const Deliver
     std::optional<Part> renewed;
     const auto renew = [&](const edi::ReportModel& report, const edi::ReportOptions& options) {
         if (!inputs.wanted()) return false;
-        const Part asked = inputs.in_view->get();
+        const Place asked = inputs.in_view->get();
         const std::size_t structures = report.structures.size();
-        if (renewed && asked != *renewed) renewed.reset();  // asked for again later, it is shown again (see startBuild)
-        if (renewed || asked.first.empty() || structures + report.experiments.size() == 0) return true;
-        const std::size_t place = placeOf(report, asked).value_or(0);  // removed since: the start of the report
+        if (renewed && asked.part != *renewed) renewed.reset();  // asked for again later, it is shown again (see startBuild)
+        if (renewed || asked.part.first.empty() || structures + report.experiments.size() == 0) return true;
+        const std::size_t place = placeOf(report, asked.part).value_or(0);  // removed since: the start of the report
         if (place < structures ? report.structures[place].categories.empty() : report.experiments[place - structures].categories.empty()) return true;
-        renewed = asked;
+        renewed = asked.part;
         Built so_far;
         so_far.report = report;
         so_far.options = options;
@@ -391,7 +393,7 @@ ReportViewModel::Built ReportViewModel::make(const Inputs& inputs, const Deliver
             };
         const edi::ReportModel layout = deliver ? edi::report_layout(source, built.options) : edi::ReportModel{};
         built.report = edi::build_report(source, built.options, progress,
-                                         [&inputs, &layout] { return placeOf(layout, inputs.in_view->get()).value_or(0); });
+                                         [&inputs, &layout] { return placeOf(layout, inputs.in_view->get().part).value_or(0); });
         if (stopped) return built;  // a newer request replaced this one, which is then not shown
         built.figure_gaps = figure_gaps(source, built.report);
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — a project the builder refuses shows no report
@@ -492,8 +494,18 @@ void ReportViewModel::showRenewed(Built&& built) {
     // The report on view keeps its list until the whole one comes, so the part has a place in each, found by its id.
     const Part part = partAt(built.report, *built.renewed);
     const QPointer<ReportViewModel> self(this);
-    const auto tell_removed = qScopeGuard([&self, removed = part != built.asked] {
-        if (self && removed) emit self->partRemoved();
+    const auto has = [&asked = built.asked](const auto& record) {
+        return std::ranges::any_of(record.categories, [&asked](const auto& category) { return category.id == asked.category; });
+    };
+    const std::size_t structures = built.report.structures.size();
+    const bool gone = part != built.asked.part;
+    const bool left_out = !gone && !built.asked.category.empty() &&
+                          !(*built.renewed < structures ? has(built.report.structures[*built.renewed])
+                                                        : has(built.report.experiments[*built.renewed - structures]));
+    const auto tell_removed = qScopeGuard([&self, gone, left_out, asked = built.asked] {
+        if (self && (gone || left_out))
+            emit self->partRemoved(QString::fromStdString(asked.part.first), QString::fromStdString(asked.part.second),
+                                   left_out ? QString::fromStdString(asked.category) : QString());
     });
     const std::optional<std::size_t> held = placeOf(report_, part);
     if (!held) return;  // new in this report: shown with the whole
@@ -588,7 +600,7 @@ void ReportViewModel::startBuild(std::uint64_t generation) {
     shown_whole_ = false;
     made_parts_.clear();
     build_parts_.clear();
-    for (const auto& structure : reportInput().structures) build_parts_.insert({"structures", std::string(structure->name.value())});
+    for (const auto* structure : edi::ActiveView(reportInput()).structures()) build_parts_.insert({"structures", std::string(structure->name.value())});
     for (const auto& experiment : reportInput().experiments) build_parts_.insert({"experiments", std::string(experiment->name.value())});
     in_view_ = std::make_shared<InView>();
     const QPointer<ReportViewModel> self(this);
@@ -621,7 +633,7 @@ void ReportViewModel::startBuild(std::uint64_t generation) {
                         if (!self || generation != self->build_generation_ || !self->active_) return;
                         if (!part->renewed) self->showPart(std::move(*part));
                         // One scrolled out of view meanwhile gives way to the one in view now.
-                        else if (part->asked == self->in_view_->get()) self->showRenewed(std::move(*part));
+                        else if (part->asked.part == self->in_view_->get().part) self->showRenewed(std::move(*part));
                     },
                     Qt::QueuedConnection);
                 return wanted->load() == generation;

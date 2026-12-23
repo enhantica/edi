@@ -310,7 +310,7 @@ class ParameterItem : public QObject {
     std::unique_ptr<edi::Parameter> own_;  // a descriptor row's value; parameter_ points at it
     edi::Parameter* parameter_;
     double value_;
-    std::optional<double> uncertainty_;
+    crysta::Uncertainty uncertainty_;
     bool free_;
     bool shared_ = false;
     bool shared_follower_ = false;

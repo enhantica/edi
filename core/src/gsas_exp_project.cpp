@@ -412,7 +412,7 @@ Parameter phase_scale(const Exp& exp, const Histogram& histogram, int p, const S
     const double value = detail::gsas_phase_scale(exp.number(hscale, 0, 15), exp.number(fraction, 0, 15), structure,
                                                   histogram.type == "PNT");
     if (!(std::isfinite(value) && value > 0.)) exp.file.fail("the phase scale is not positive", fraction.second);
-    return Parameter(value, std::nullopt, histogram_free || phase_free);
+    return Parameter(value, {}, histogram_free || phase_free);
 }
 
 // What GSAS holds per histogram and phase that edi has no place for refuses the import.

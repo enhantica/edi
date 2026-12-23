@@ -44,10 +44,10 @@ fs::path analysis_dir(const edi::Project& project) { return working_root(project
 // cleared with the point rows, so every file always comes from the same run.
 // The files one results generation is stamped by, the run record last (writeRun updates its entry alone).
 const char* const kStampedFiles[] = {"results.csv", "results_experiments.csv", "scan-notes.csv", "results-provenance.csv",
-                                     "scan-run.json"};
+                                     "scan-run.json", "results_members.csv"};
 const char* const kResultFiles[] = {"results.csv",     "results-provenance.csv",  "scan-run.json",
                                     "scan-notes.csv",  "results_experiments.csv", "results_intensities.csv",
-                                    "results_intensity_counts.csv"};
+                                    "results_intensity_counts.csv", "results_members.csv"};
 
 // A file's bytes; nullopt when it does not exist; throws when it exists and cannot be read, or is not a regular
 // file (a directory would otherwise read as an empty file and be put back as one).

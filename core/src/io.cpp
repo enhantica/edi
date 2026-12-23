@@ -835,6 +835,13 @@ double scaled_uncertainty(const std::string& digits, int decimals, const std::st
     return value;
 }
 
+// An uncertainty in a cell of its own: a number, `?` for unknown, `.` for none.
+crysta::Uncertainty read_uncertainty_cell(const std::string& token, const std::string& where) {
+    if (token == "?") return crysta::Uncertainty::unknown();
+    if (token == ".") return crysta::Uncertainty::none();
+    return crysta::Uncertainty::known(to_double(token, where));
+}
+
 Parameter parse_parameter(const std::string& token, const std::string& where) {
     static const std::regex pattern(R"(^([+-]?(?:\d+\.?\d*|\.\d+))\((\d+|\d*\.\d+|\d+\.)?\)$)");
     std::smatch match;
@@ -843,7 +850,7 @@ Parameter parse_parameter(const std::string& token, const std::string& where) {
         const std::string uncertainty = match[2].str();
         const double value = to_double(mantissa, where);
         if (uncertainty.empty()) {
-            return Parameter(value, std::nullopt, true);  // refinable, no prior esd
+            return Parameter(value, crysta::Uncertainty::none(), true);  // refinable, no prior esd
         }
         const double esd = uncertainty.find('.') != std::string::npos
                                ? to_double(uncertainty, where)  // decimal su -> absolute
@@ -852,7 +859,7 @@ Parameter parse_parameter(const std::string& token, const std::string& where) {
     }
     // No (well-formed) bracket: a bare fixed value; a malformed bracket also lands here and to_double
     // rejects it as an invalid number.
-    return Parameter(to_double(token, where), 0.0, false);
+    return Parameter(to_double(token, where));
 }
 
 // , review-9 F13: a cell the engine's metric refuses is a physical domain it refuses at every
@@ -1524,7 +1531,7 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                     }
                     components[k]->uncertainty = su;
                 } else if (optional_moment_uncertainties && !components[k]->free.get()) {
-                    components[k]->uncertainty = std::nullopt;
+                    components[k]->uncertainty = crysta::Uncertainty::none();
                 }
             }
             moment.symmform = given(*loop, row, "_atom_site_moment.symmform");
@@ -1737,7 +1744,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
         if (const auto* value = block.find(tag); value && !block.bare_markers.contains(tag)) {
             read_fixed_target_uncertainty(*axes[k], *value, tag, where);
         } else if (optional_target_uncertainties && !axes[k]->free.get()) {
-            axes[k]->uncertainty = std::nullopt;
+            axes[k]->uncertainty = crysta::Uncertainty::none();
         }
     }
     require_realizable_cell(structure.cell, where);
@@ -1858,7 +1865,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
             if (column >= 0 && !loop->bare_markers.contains({row_index, static_cast<std::size_t>(column)})) {
                 read_fixed_target_uncertainty(*targets[k], row[static_cast<std::size_t>(column)], tag, where);
             } else if (optional_target_uncertainties && !targets[k]->free.get()) {
-                targets[k]->uncertainty = std::nullopt;
+                targets[k]->uncertainty = crysta::Uncertainty::none();
             }
         }
         Parameter adp = parse_parameter(
@@ -3584,7 +3591,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
             if (!found && instrument_check_deferred == nullptr) found = from_record(spec);
             if (!found && instrument_check_deferred == nullptr) {
                 found = Parameter{};
-                found->uncertainty = std::nullopt;  // the writer keeps a zero with an uncertainty
+                found->uncertainty = crysta::Uncertainty::none();  // the writer keeps a zero with an uncertainty
                 found->spec = &spec;
             }
             return found;
@@ -3625,7 +3632,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
             if (!found) {
                 found = Parameter{};
                 found->value = 0.0;
-                found->uncertainty = std::nullopt;
+                found->uncertainty = crysta::Uncertainty::none();
                 found->spec = polarization_spec;
             }
             *slot = found;
@@ -4905,6 +4912,52 @@ void refuse_older_parameter_name(Project& project, const std::string& name) {
         R"(^[^.]+\.(background\[[0-9]+\](\.[a-z_]+)?|background\.[0-9]+\.(coef|intensity))"
         R"(|(linked_structure|preferred_orientation)\.[0-9]+\.[a-z_]+|scale|march_r|march_random_fract)$)");
     refuse_older(name, older);
+}
+
+// The fit's own list of what it varied, crysta's read mirrored. One row of three `.` is a fit that varied no named
+// parameter; a result without the loop is an older file's, whose fit's parameters are not known.
+void read_fitted_parameters(const Block& block, Project& project, const std::map<std::string, std::string>& legacy,
+                            const std::map<std::string, int>& versions, const std::string& where) {
+    FitResultRecord& result = project.fit_result;
+    const Loop* loop = block.loop_with("_fit_result_parameter.id");
+    if (loop == nullptr) {
+        result.members_recorded = !result.held() && std::ranges::none_of(result.correlations, [](const auto& row) {
+            return row->file_path.value().empty();
+        });
+        return;
+    }
+    const auto cell = [&](const auto& cells, const char* item) { return loop_cell(*loop, cells, item, where); };
+    std::set<std::string> parameters;
+    for (const NamedSlot& slot : named_slots(project)) parameters.insert(slot.unique_name);
+    std::vector<FittedParameter> rows;
+    std::set<std::string> named;
+    for (const auto& cells : loop->rows) {
+        const std::string id = cell(cells, "_fit_result_parameter.id");
+        const std::string value = cell(cells, "_fit_result_parameter.value");
+        const std::string su = cell(cells, "_fit_result_parameter.uncertainty");
+        if (loop->rows.size() == 1 && id == "." && value == "." && su == ".") return;
+        FittedParameter& row = rows.emplace_back();
+        row.unique_name = detail::current_parameter_reference(legacy, versions, id);
+        row.value = to_double(value, where);
+        row.uncertainty = read_uncertainty_cell(su, where);
+        const std::string& name = row.unique_name.value();
+        const auto refuse = [&](const char* what) {
+            return IoError("_fit_result_parameter row '" + name + "' " + what + ": " + where);
+        };
+        const crysta::Uncertainty& given = row.uncertainty.get();
+        if (!std::isfinite(row.value.get()) || given.is_none() || given.number().value_or(0.0) < 0.0)
+            throw refuse("needs a finite value and an uncertainty that is `?` or not negative");
+        if (!parameters.contains(name)) throw refuse("does not name a parameter of the project");
+        if (!named.insert(name).second) throw refuse("is declared more than once");
+    }
+    result.set_members(rows);
+}
+
+// An uncertainty before a fit, in the rows an older program reads too: `.` is unknown, but in a row `_fit_start_state`
+// names, where the value had none.
+crysta::Uncertainty start_state(const std::string& token, bool none, const std::string& where) {
+    if (token != ".") return crysta::Uncertainty::known(to_double(token, where));
+    return none ? crysta::Uncertainty::none() : crysta::Uncertainty::unknown();
 }
 
 // A fit correlation's endpoint may name a parameter the project no longer has: the coefficient is history. Only the
@@ -6325,7 +6378,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             // Text edits keep the live basis and coefficients. The analysis file supplies the starts below.
             for (auto* parameter : structure.parameters()) {
                 if (parameter->start_value.get()) parameter->start_value = std::nullopt;
-                if (parameter->start_uncertainty.get()) parameter->start_uncertainty = std::nullopt;
+                if (!parameter->start_uncertainty.get().is_none()) parameter->start_uncertainty = crysta::Uncertainty::none();
             }
         }
         structure_source[datablock_key(structure.name, "structure")] = source;
@@ -7018,6 +7071,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             }
             project.fit_result.correlations.assign(std::move(rows));
         }
+        read_fitted_parameters(block, project, legacy_names, experiment_versions, analysis_file.string());
         // Read the persisted pre-fit snapshot back onto the model. Each row's id resolves
         // through the SAME slot walk the writer emits from, so the two cannot drift; an
         // unresolvable or duplicate id fails closed — a start state silently dropped would make
@@ -7043,7 +7097,20 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             // a file without the column seeds companions from their own coordinate su — under
             // the keep-prior rule that IS the prior.
             const bool has_tied = fit_rows->column("_fit_parameter.start_tied") >= 0;
-            std::vector<std::pair<Parameter*, std::optional<std::string>>> tied_rows;
+            std::vector<TiedStartRow> tied_rows;
+            std::map<std::string, bool> had_none;  // whether the row it names has been read
+            if (const Loop* states = block.loop_with("_fit_start_state.id")) {
+                for (const auto& row : states->rows) {
+                    const std::string id = detail::current_parameter_reference(
+                        legacy_ids, experiment_versions,
+                        loop_cell(*states, row, "_fit_start_state.id", analysis_file.string()));
+                    if (loop_cell(*states, row, "_fit_start_state.uncertainty", analysis_file.string()) != "none" ||
+                        !had_none.emplace(id, false).second) {
+                        throw IoError("analysis.edi: _fit_start_state row '" + id +
+                                      "' is given twice or is not `none`: " + analysis_file.string());
+                    }
+                }
+            }
             for (const auto& row : fit_rows->rows) {
                 // An older file's position name is refused, never guessed.
                 const std::string id = detail::current_parameter_reference(
@@ -7067,15 +7134,22 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                 const std::string su = loop_cell(*fit_rows, row,
                                                   "_fit_parameter.start_uncertainty",
                                                   analysis_file.string());
-                slot->second->start_uncertainty =
-                    su == "." ? std::optional<double>()
-                              : std::optional<double>(to_double(su, analysis_file.string()));
+                const auto stated = had_none.find(id);
+                const bool none = stated != had_none.end();
+                if (none) stated->second = true;
+                slot->second->start_uncertainty = start_state(su, none, analysis_file.string());
                 tied_rows.emplace_back(
-                    slot->second,
+                    slot->second, none,
                     has_tied ? std::optional<std::string>(loop_cell(
                                    *fit_rows, row, "_fit_parameter.start_tied",
                                    analysis_file.string()))
                              : std::optional<std::string>());
+            }
+            for (const auto& [id, read] : had_none) {
+                if (!read) {
+                    throw IoError("analysis.edi: _fit_start_state row '" + id + "' names no _fit_parameter row: " +
+                                  analysis_file.string());
+                }
             }
             seed_positional_start_companions(project, tied_rows, analysis_file.string());
         }
@@ -7516,6 +7590,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     // ADR-0116: a shared parameter counts as free; a name that cannot be shared is dropped. Settled first, so the
     // unfittable marks are cleared from the flags the groups end with, and a group stays one flag (the group rule).
     source.clear();
+    settle_read_uncertainties(project);
     for (const std::string& note : settle_parametric_shared(project)) {
         warn("crysta.domain.shared_ignored: " + note);
     }
@@ -7798,7 +7873,7 @@ void detail::discard_mode_starts(Structure& structure, const std::string& family
     }
     for (auto* parameter : targets) {
         if (parameter->start_value.get()) parameter->start_value = std::nullopt;
-        if (parameter->start_uncertainty.get()) parameter->start_uncertainty = std::nullopt;
+        if (!parameter->start_uncertainty.get().is_none()) parameter->start_uncertainty = crysta::Uncertainty::none();
     }
 }
 
@@ -7847,6 +7922,7 @@ void detail::discard_mode_relations(Structure& structure, const std::string& fam
     };
     drop_changed(project->sequential_fit.shared);
     drop_changed(project->sequential_fit.starts);
+    project->fit_result.forget_members(changed);
     auto& correlations = project->fit_result.correlations;
     for (std::size_t i = correlations.size(); i > 0; --i) {
         const auto& row = *correlations[i - 1];
@@ -8245,8 +8321,25 @@ bool adopt_values(Project& project, const Project& saved) {
             parameter.value = found->second->value.get();
             changed = true;
         }
-        if (parameter.uncertainty != found->second->uncertainty.get()) {
-            parameter.uncertainty = found->second->uncertainty.get();
+        // The number takes the written digits; the state is the parameter's own, which a value written bare does not
+        // take from it (ADR-0152).
+        const crysta::Uncertainty& written_su = found->second->uncertainty.get();
+        if (parameter.uncertainty.get().is_known() && written_su.is_known() && parameter.uncertainty.get() != written_su) {
+            parameter.uncertainty = written_su;
+            changed = true;
+        }
+    }
+    // And the fit's own list the digits written; which parameters it names never changes.
+    for (const auto& row : project.fit_result.members) {
+        const FittedParameter* stored = saved.fit_result.member(row->unique_name.value());
+        if (stored == nullptr) continue;
+        if (row->value.get() != stored->value.get()) {
+            row->value = stored->value.get();
+            changed = true;
+        }
+        const crysta::Uncertainty& written_su = stored->uncertainty.get();
+        if (row->uncertainty.get().is_unknown() == written_su.is_unknown() && row->uncertainty.get() != written_su) {
+            row->uncertainty = written_su;
             changed = true;
         }
     }
@@ -8292,8 +8385,9 @@ bool adopt_values(Project& project, const Project& saved) {
                     row.f_squared.value = file.f_squared.value.get();
                     changed = true;
                 }
-                if (row.f_squared.uncertainty != file.f_squared.uncertainty.get()) {
-                    row.f_squared.uncertainty = file.f_squared.uncertainty.get();
+                const crysta::Uncertainty& file_su = file.f_squared.uncertainty.get();
+                if (row.f_squared.uncertainty.get().is_known() && file_su.is_known() && row.f_squared.uncertainty.get() != file_su) {
+                    row.f_squared.uncertainty = file_su;
                     changed = true;
                 }
             }
@@ -8570,8 +8664,13 @@ void require_saved_parameters(const Project& project, const std::string& directo
     }
     for (const auto& slot : current) {
         const auto found = written.find(slot.unique_name);
+        const auto differs = [](const Parameter& held_here, const Parameter& in_file) {
+            const crysta::Uncertainty &mine = held_here.uncertainty.get(), &its = in_file.uncertainty.get();
+            // A fixed value is written bare, so its file cannot say what the open project still knows.
+            return mine != its && (held_here.free.get() || !its.is_none());
+        };
         if (found == written.end() || slot.parameter->value.get() != found->second->value.get() ||
-            slot.parameter->uncertainty.get() != found->second->uncertainty.get()) {
+            differs(*slot.parameter, *found->second)) {
             throw IoError("the final saved value or uncertainty differs from the adopted project: " +
                           slot.unique_name);
         }

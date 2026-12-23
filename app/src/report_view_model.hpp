@@ -170,8 +170,9 @@ class ReportViewModel : public QObject {
 
     // The page shows this part now and it is not made yet: the report being made makes it next. A part is named by its
     // section ("structures" or "experiments") and its id, as its place in the list can be another's in the next report.
-    // Empty for none. One the report being made does not have answers with partRemoved, whenever it is asked for.
-    Q_INVOKABLE void showsPart(const QString& section, const QString& id);
+    // `category` is the one read in it, empty above the first. Empty for none. What the report being made does not have
+    // answers with partRemoved, whenever it is asked for.
+    Q_INVOKABLE void showsPart(const QString& section, const QString& id, const QString& category = {});
     // Whether the page shows this part as the report being made has it; always, when none is being made.
     Q_INVOKABLE bool partMade(const QString& section, const QString& id) const {
         return running_generation_ == 0 || made_parts_.contains({section.toStdString(), id.toStdString()});
@@ -201,7 +202,9 @@ class ReportViewModel : public QObject {
 #endif
     void modelChanged();
     void partsMadeChanged();  // a report begins to be made, or a part of it is on view
-    void partRemoved();       // the part in view is not in the report being made: its start is shown instead
+    // What the page asked for is not in the report being made: the category, whose part is there still, or the whole
+    // part, `category` then empty. It names what it answers, as the page may read something else by now.
+    void partRemoved(const QString& section, const QString& id, const QString& category);
     void modelRevisionChanged();     // with modelChanged
     void headerChanged();            // with modelChanged
     void completeChanged();          // with modelChanged
@@ -222,20 +225,25 @@ class ReportViewModel : public QObject {
    private:
     // A structure or an experiment of a report: its section and its id.
     using Part = std::pair<std::string, std::string>;
-    // The part in view, written by the page and read by the build's thread.
+    // What the page reads: a part and the category in it.
+    struct Place {
+        Part part;
+        std::string category;
+    };
+    // The place in view, written by the page and read by the build's thread.
     struct InView {
-        Part get() const {
+        Place get() const {
             const std::lock_guard<std::mutex> lock(mutex);
-            return part;
+            return place;
         }
-        void set(Part next) {
+        void set(Place next) {
             const std::lock_guard<std::mutex> lock(mutex);
-            part = std::move(next);
+            place = std::move(next);
         }
 
        private:
         mutable std::mutex mutex;
-        Part part;
+        Place place;
     };
     // Where `report` has the part, counted as edi::ReportInView does; none when it is not in it.
     static std::optional<std::size_t> placeOf(const edi::ReportModel& report, const Part& part);
@@ -267,7 +275,7 @@ class ReportViewModel : public QObject {
         QStringList figure_gaps;           // see figureGaps()
         bool whole = false;                // for showPart: nothing of the report is missing
         std::optional<std::size_t> renewed = {};  // for showRenewed: where `report` has the part made for the view
-        Part asked = {};                   // for showRenewed: the part the page had asked for
+        Place asked = {};                  // for showRenewed: the place the page had asked for
     };
     Inputs prepare() const;
     // The part in view, one for each report being made: what the page asked of an earlier one does not steer the next.

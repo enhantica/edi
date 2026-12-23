@@ -92,14 +92,18 @@ ResultDefinition result_definition(edi::Project& project) {
     ResultDefinition result;
     result.model = edi::detail::canonical_encoding(project);
     const auto bits = [](double v) { return std::bit_cast<std::uint64_t>(v); };
+    const auto state_bits = [&bits](const crysta::Uncertainty& su) -> std::optional<std::uint64_t> {
+        if (su.is_none()) return std::nullopt;
+        return bits(su.value_or(std::numeric_limits<double>::quiet_NaN()));
+    };
     const auto optional_bits = [&bits](std::optional<double> v) -> std::optional<std::uint64_t> {
         return v ? std::optional{bits(*v)} : std::nullopt;
     };
     for (const auto& entry : edi::parameter_entries(project)) {
         const auto& p = *entry.parameter;
         result.parameters.emplace_back(entry.block_name, entry.path, bits(p.value.get()),
-            optional_bits(p.uncertainty.get()), p.free.get(), optional_bits(p.start_value.get()),
-            optional_bits(p.start_uncertainty.get()), p.dependence, p.spec,
+            state_bits(p.uncertainty.get()), p.free.get(), optional_bits(p.start_value.get()),
+            state_bits(p.start_uncertainty.get()), p.dependence, p.spec,
             p.value.written(), p.uncertainty.written(), p.free.written(),
             p.start_value.written(), p.start_uncertainty.written());
     }
