@@ -672,6 +672,30 @@ void link_phases(const Inp& inp, const Pattern& pattern, const Tchz& profile, co
     }
 }
 
+std::pair<double, double> measured_points(const std::string& path, const Source& file, const Pattern& pattern,
+                                          BraggPdExperiment& experiment) {
+    // The data file beside the input, by its name alone, read by the measured-data readers.
+    const fs::path data = detail::sibling_file(fs::path(path), detail::referenced_basename(pattern.file), [&] {
+        file.fail("several files beside the input match " + pattern.file, pattern.line);
+    });
+    if (data.empty()) file.fail("the data file " + pattern.file + " is not beside the input", pattern.line);
+    PlainDataLoad load = experiment_with_plain_data(experiment, data.string(), data.string(), false);
+    if (!load.more.empty()) file.fail(pattern.file + " holds several patterns; one is read", pattern.line);
+    experiment = std::move(load.experiment);
+    const std::vector<double> x = experiment.data ? experiment.data->two_theta.get().value_or(std::vector<double>{}) : std::vector<double>{};
+    if (x.size() < 2) file.fail(pattern.file + " holds fewer than two points", pattern.line);
+    const double first = x.front(), last = x.back();
+    const double low = pattern.start.value_or(first), high = pattern.finish.value_or(last);
+    // TOPAS fits the points from start_X to finish_X, both included, less those an `exclude` range covers.
+    std::vector<bool> fitted(x.size());
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        fitted[i] = x[i] >= low && x[i] <= high;
+        for (const auto& [from, to] : pattern.excluded) fitted[i] = fitted[i] && !(x[i] >= from && x[i] <= to);
+    }
+    if (!detail::exclude_unfitted(experiment, x, fitted)) file.fail("start_X, finish_X and exclude leave no point to fit", pattern.line);
+    return {low, high};
+}
+
 Project convert(const std::string& path) {
     Source file(path);
     Inp inp{file, tokens_of(file), 0};
@@ -725,25 +749,7 @@ Project convert(const std::string& path) {
         tracked.push_back({*pattern.displacement, {}, {}, "displacement", "experiment", -360. / std::numbers::pi / pattern.radius});
     }
 
-    // The data file beside the input, by its name alone, read by the measured-data readers.
-    const fs::path data = detail::sibling_file(fs::path(path), detail::referenced_basename(pattern.file), [&] {
-        file.fail("several files beside the input match " + pattern.file, pattern.line);
-    });
-    if (data.empty()) file.fail("the data file " + pattern.file + " is not beside the input", pattern.line);
-    PlainDataLoad load = experiment_with_plain_data(experiment, data.string(), data.string(), false);
-    if (!load.more.empty()) file.fail(pattern.file + " holds several patterns; one is read", pattern.line);
-    experiment = std::move(load.experiment);
-    const std::vector<double> x = experiment.data ? experiment.data->two_theta.get().value_or(std::vector<double>{}) : std::vector<double>{};
-    if (x.size() < 2) file.fail(pattern.file + " holds fewer than two points", pattern.line);
-    const double first = x.front(), last = x.back();
-    const double low = pattern.start.value_or(first), high = pattern.finish.value_or(last);
-    // TOPAS fits the points from start_X to finish_X, both included, less those an `exclude` range covers.
-    std::vector<bool> fitted(x.size());
-    for (std::size_t i = 0; i < x.size(); ++i) {
-        fitted[i] = x[i] >= low && x[i] <= high;
-        for (const auto& [from, to] : pattern.excluded) fitted[i] = fitted[i] && !(x[i] >= from && x[i] <= to);
-    }
-    if (!detail::exclude_unfitted(experiment, x, fitted)) file.fail("start_X, finish_X and exclude leave no point to fit", pattern.line);
+    const auto [low, high] = measured_points(path, file, pattern, experiment);
     // bkg is a Chebyshev series; it is taken over the fitted range, start_X to finish_X.
     experiment.background_type = "chebyshev";
     experiment.background_x_min = low;
