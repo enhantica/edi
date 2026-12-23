@@ -6804,6 +6804,19 @@ struct AssistantViewModel::State {
         viewport=widget_cutting_viewport(wholeRow);
         return true;
     }
+    void widget_reveal_in_table(const std::shared_ptr<NativeWidget>& run, const NativeWidget::ParameterEntry* entry,
+        const QPointer<QQuickItem>& viewport, const QPointer<QQuickItem>& wanted) {
+        const auto receiver=run->receiver;
+        bool revealed=false;
+        const bool invoked=QMetaObject::invokeMethod(viewport,"revealItem",Qt::DirectConnection,
+            Q_RETURN_ARG(bool,revealed),Q_ARG(QQuickItem*,wanted.data()));
+        if(!receiver || receiver->state_.get()!=this || !widget_entry_owned(run,entry))return;
+        if(!invoked || !revealed || !viewport || !wanted || !widget_entry_current(run,entry) || ++run->reveal_steps>64) {
+            widget_refuse(run,widget_outcome_error);return;
+        }
+        if(!receiver || receiver->state_.get()!=this || !widget_entry_owned(run,entry))return;
+        widget_resume_later(run,entry,shown_settle_ms);
+    }
     bool widget_reveal_parameter(const std::shared_ptr<NativeWidget>& run, QQuickItem* field) {
         const auto* entry=widget_parameter_entry(run);
         if (!widget_entry_current(run, entry) || !widget_input || !field || field->window() != run->window ||
@@ -6879,16 +6892,7 @@ struct AssistantViewModel::State {
             control_start(run->call,control_target(run),std::move(request)); return false;
         }
         if(viewport && viewport->property("tableRowHeight").isValid()) {
-            const auto receiver=run->receiver;
-            bool revealed=false;
-            const bool invoked=QMetaObject::invokeMethod(viewport,"revealItem",Qt::DirectConnection,
-                Q_RETURN_ARG(bool,revealed),Q_ARG(QQuickItem*,wanted.data()));
-            if(!receiver || receiver->state_.get()!=this || !widget_entry_owned(run,entry))return false;
-            if(!invoked || !revealed || !viewport || !wanted || !widget_entry_current(run,entry) || ++run->reveal_steps>64) {
-                widget_refuse(run,widget_outcome_error);return false;
-            }
-            if(!receiver || receiver->state_.get()!=this || !widget_entry_owned(run,entry))return false;
-            widget_resume_later(run,entry,shown_settle_ms);return false;
+            widget_reveal_in_table(run,entry,viewport,wanted);return false;
         }
         // A visible viewport receives real bounded wheel input. Read-only
         // geometry/currentness determines direction; never assign contentY,
