@@ -6444,6 +6444,33 @@ void forget_old_data(BraggPdExperiment& into) {
     into.instrument.name.clear();
     into.instrument.facility.clear();
 }
+
+// The reflections of a file as an experiment holds them: those of the dataset `code`, or all without one.
+ReflnDataBase reflection_rows(const crysta::ReflectionFile& file, std::optional<std::int32_t> code) {
+    std::vector<std::int32_t> h, k, l;
+    std::vector<double> f2, su, wavelength;
+    for (std::size_t i = 0; i < file.index_h.size(); ++i) {
+        if (code && file.dataset[i] != *code) {
+            continue;
+        }
+        h.push_back(file.index_h[i]);
+        k.push_back(file.index_k[i]);
+        l.push_back(file.index_l[i]);
+        f2.push_back(file.intensity[i]);
+        su.push_back(file.sigma[i]);
+        if (!file.wavelength.empty()) {
+            wavelength.push_back(file.wavelength[i]);
+        }
+    }
+    ReflnDataBase rows;
+    rows.index_h = std::move(h);
+    rows.index_k = std::move(k);
+    rows.index_l = std::move(l);
+    rows.intensity_meas = std::move(f2);
+    rows.intensity_meas_su = std::move(su);
+    rows.wavelength = std::move(wavelength);
+    return rows;
+}
 }  // namespace
 
 PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name,
@@ -6464,34 +6491,9 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         std::sort(codes.begin(), codes.end());
         codes.erase(std::unique(codes.begin(), codes.end()), codes.end());
         load.dataset_codes = codes;
-        const auto rows_of = [&file](std::optional<std::int32_t> code) {
-            std::vector<std::int32_t> h, k, l;
-            std::vector<double> f2, su, wavelength;
-            for (std::size_t i = 0; i < file.index_h.size(); ++i) {
-                if (code && file.dataset[i] != *code) {
-                    continue;
-                }
-                h.push_back(file.index_h[i]);
-                k.push_back(file.index_k[i]);
-                l.push_back(file.index_l[i]);
-                f2.push_back(file.intensity[i]);
-                su.push_back(file.sigma[i]);
-                if (!file.wavelength.empty()) {
-                    wavelength.push_back(file.wavelength[i]);
-                }
-            }
-            ReflnDataBase rows;
-            rows.index_h = std::move(h);
-            rows.index_k = std::move(k);
-            rows.index_l = std::move(l);
-            rows.intensity_meas = std::move(f2);
-            rows.intensity_meas_su = std::move(su);
-            rows.wavelength = std::move(wavelength);
-            return rows;
-        };
         const bool split = codes.size() > 1;
         load.points = file.index_h.size();
-        load.experiment.reflections = rows_of(split ? std::optional<std::int32_t>(codes.front()) : std::nullopt);
+        load.experiment.reflections = reflection_rows(file, split ? std::optional<std::int32_t>(codes.front()) : std::nullopt);
         // Measured once it holds a reflection, as crysta's setter has it.
         load.experiment.calculation_only = load.experiment.reflections->size() == 0;
         if (cw && file.file_wavelength > 0.0 && load.experiment.instrument.setup_wavelength) {
@@ -6516,7 +6518,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
             for (std::size_t c = 1; c < codes.size(); ++c) {
                 BraggPdExperiment next(load.experiment);
                 next.name = base + "_" + std::to_string(codes[c]);
-                next.reflections = rows_of(codes[c]);
+                next.reflections = reflection_rows(file, codes[c]);
                 load.more.push_back(std::move(next));
             }
         }
