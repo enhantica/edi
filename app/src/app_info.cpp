@@ -1244,6 +1244,41 @@ QJSValue messageFieldLength(const QPointer<QJSEngine>& engine, const QJSValue& f
     if (!messageScriptReady(engine)) return QJSValue();
     return messageField(engine, value, "length");
 }
+// Whether a sent file's record has every field of the kind and size a message may carry; none when a script threw.
+std::optional<bool> sentFileAdmitted(const QPointer<QJSEngine>& engine, const QJSValue& file) {
+    if (!file.toBool()) return false;
+    auto field = messageField(engine, file, "id");
+    if (!messageScriptReady(engine)) return std::nullopt;
+    if (!field.isString()) return false;
+    auto length = messageFieldLength(engine, file, "id");
+    if (!messageScriptReady(engine)) return std::nullopt;
+    if (length.strictlyEquals(QJSValue(0))) return false;
+    auto measured = messageNumber(engine, messageFieldLength(engine, file, "id"));
+    if (!measured) return std::nullopt;
+    if (*measured > static_cast<double>(edi::assistant::Limits::id_bytes)) return false;
+    field = messageField(engine, file, "name");
+    if (!messageScriptReady(engine)) return std::nullopt;
+    if (!field.isString()) return false;
+    measured = messageNumber(engine, messageFieldLength(engine, file, "name"));
+    if (!measured) return std::nullopt;
+    if (*measured > static_cast<double>(edi::assistant::SelectedFileLimits::name_bytes)) return false;
+    field = messageField(engine, file, "bytes");
+    if (!messageScriptReady(engine)) return std::nullopt;
+    if (!field.isNumber()) return false;
+    const auto finite = messageNumberIs(engine, "isFinite", file, "bytes");
+    if (!messageScriptReady(engine)) return std::nullopt;
+    if (!finite.toBool()) return false;
+    measured = messageNumber(engine, messageField(engine, file, "bytes"));
+    if (!measured) return std::nullopt;
+    if (*measured < 0) return false;
+    field = messageField(engine, file, "textReadable");
+    if (!messageScriptReady(engine)) return std::nullopt;
+    if (!field.isBool()) return false;
+    field = messageField(engine, file, "format");
+    if (!messageScriptReady(engine)) return std::nullopt;
+    if (!field.isString()) return false;
+    return true;
+}
 #endif  // EDI_APP_ASSISTANT
 }  // namespace
 
@@ -1278,37 +1313,9 @@ QJSValue ApplicationInfo::assistantHistoryInputFiles(const QString& kind, const 
         const auto file = files.isString() ? messageScriptIndex(engine, files, static_cast<quint32>(index))
                                            : messageScriptProperty(engine, files, QJSPrimitiveValue(index).toString());
         if (!messageScriptReady(engine)) return {};
-        if (!file.toBool()) return empty();
-        auto field = messageField(engine, file, "id");
-        if (!messageScriptReady(engine)) return {};
-        if (!field.isString()) return empty();
-        auto length = messageFieldLength(engine, file, "id");
-        if (!messageScriptReady(engine)) return {};
-        if (length.strictlyEquals(QJSValue(0))) return empty();
-        auto measured = messageNumber(engine, messageFieldLength(engine, file, "id"));
-        if (!measured) return {};
-        if (*measured > static_cast<double>(edi::assistant::Limits::id_bytes)) return empty();
-        field = messageField(engine, file, "name");
-        if (!messageScriptReady(engine)) return {};
-        if (!field.isString()) return empty();
-        measured = messageNumber(engine, messageFieldLength(engine, file, "name"));
-        if (!measured) return {};
-        if (*measured > static_cast<double>(edi::assistant::SelectedFileLimits::name_bytes)) return empty();
-        field = messageField(engine, file, "bytes");
-        if (!messageScriptReady(engine)) return {};
-        if (!field.isNumber()) return empty();
-        const auto finite = messageNumberIs(engine, "isFinite", file, "bytes");
-        if (!messageScriptReady(engine)) return {};
-        if (!finite.toBool()) return empty();
-        measured = messageNumber(engine, messageField(engine, file, "bytes"));
-        if (!measured) return {};
-        if (*measured < 0) return empty();
-        field = messageField(engine, file, "textReadable");
-        if (!messageScriptReady(engine)) return {};
-        if (!field.isBool()) return empty();
-        field = messageField(engine, file, "format");
-        if (!messageScriptReady(engine)) return {};
-        if (!field.isString()) return empty();
+        const auto admitted = sentFileAdmitted(engine, file);
+        if (!admitted) return {};
+        if (!*admitted) return empty();
         const auto push = messageField(engine, result, "push");
         if (!messageScriptReady(engine)) return {};
         messageScriptCall(engine, push, result, {file});
