@@ -389,6 +389,31 @@ struct OpenAiStream::State {
             if (part.kind != "reasoning_text") emit({{"type", "text_delta"}, {"text", delta}});
         }
     }
+    void part_event(const J& message, const std::string& type) {
+        const auto& original = message.at("part");
+        const auto kind = string(original, "type");
+        auto& owner = content_owner(message, kind);
+        const auto slot = index(message, "content_index");
+        if (type.ends_with(".done")) {
+            auto& part = started_content(owner, slot, kind);
+            completed_part(part, original);
+        } else {
+            if (const auto found = owner.parts.find(slot); found != owner.parts.end()) {
+                if (!found->second.started || json::write(canonical(found->second.declaration)) != json::write(canonical(original)))
+                    refuse("invalid_argument", "Provider content declaration changed");
+                return; // Matching declaration duplicates cannot republish text.
+            }
+            auto& part = declare_content(owner, slot, kind);
+            part.declaration = original; part.started = true;
+            part.text = string(original, kind == "refusal" ? "refusal" : "text", true);
+            retained();
+            if (!part.text.empty()) {
+                part.deltas = true;
+                if (kind == "refusal") refused = true;
+                if (kind != "reasoning_text") emit({{"type", "text_delta"}, {"text", part.text}});
+            }
+        }
+    }
     void event() {
         if (record.empty()) return;
         auto body = std::exchange(record, {}); if (body.back() == '\n') body.pop_back();
@@ -423,29 +448,7 @@ struct OpenAiStream::State {
             type == "response.reasoning_text.delta" || type == "response.reasoning_text.done") {
             text_event(message, type);
         } else if (type == "response.content_part.added" || type == "response.content_part.done") {
-            const auto& original = message.at("part");
-            const auto kind = string(original, "type");
-            auto& owner = content_owner(message, kind);
-            const auto slot = index(message, "content_index");
-            if (type.ends_with(".done")) {
-                auto& part = started_content(owner, slot, kind);
-                completed_part(part, original);
-            } else {
-                if (const auto found = owner.parts.find(slot); found != owner.parts.end()) {
-                    if (!found->second.started || json::write(canonical(found->second.declaration)) != json::write(canonical(original)))
-                        refuse("invalid_argument", "Provider content declaration changed");
-                    return; // Matching declaration duplicates cannot republish text.
-                }
-                auto& part = declare_content(owner, slot, kind);
-                part.declaration = original; part.started = true;
-                part.text = string(original, kind == "refusal" ? "refusal" : "text", true);
-                retained();
-                if (!part.text.empty()) {
-                    part.deltas = true;
-                    if (kind == "refusal") refused = true;
-                    if (kind != "reasoning_text") emit({{"type", "text_delta"}, {"text", part.text}});
-                }
-            }
+            part_event(message, type);
         } else if (type == "response.output_item.added" || type == "response.output_item.done") {
             item(message.at("item"), type == "response.output_item.done", index(message, "output_index"));
         } else if (type == "response.function_call_arguments.delta" || type == "response.function_call_arguments.done") {
