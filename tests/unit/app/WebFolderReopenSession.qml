@@ -316,7 +316,8 @@ OnlineLoadRefusalSession {
         checkScanDestination();
         SaveOutcome.verifySave(this, Session, () => Session.save(),
                                "Saving again records the undone cell edit and copied scan");
-        checkScanDestination();
+        compare(Session.projectLocation, scanSaveLocation,
+                "Ordinary Save writes the undone cell to the last persistent destination");
         tryVerify(() => project.scan && !project.hasLinkedData() && project.readyForEdit(), 8000,
                   "The saved scan still reads the included files");
     }
