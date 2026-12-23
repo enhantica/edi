@@ -5160,6 +5160,9 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     std::optional<double> fit_prof_cr_factor;
     std::optional<double> fit_prof_cwr_factor;
     std::optional<double> fit_chi_square;
+    // How this experiment's own fit ended, where each experiment was fitted alone; empty after any other fit, and
+    // where nothing of it was free.
+    std::string fit_exit_reason;
     // Whether the last fit recorded a share for this bank: any of the above, since a factor that was not a number
     // is none.
     bool fit_share_held() const {
@@ -6227,11 +6230,14 @@ struct FitResultRecord {
     // ADR-0034: a scan's results by file, each made once by that file's fit and shared, never rebuilt or copied. Not
     // saved: a save writes the template's rows above.
     std::map<std::string, std::shared_ptr<const ScanFileResult>> scan_results;
-    // Whether the record is of the values the project holds: a fit of this session wrote it, or it was read from a
-    // project that declared no scan; an older scan's holds its start file's factors. Set where the record is written
-    // or read, so scan settings changed since do not change it. Never persisted.
-    bool fitted_here = false;
+    // What was fitted: `single`, `joint`, `independent` (each experiment alone), `scan` or `series` (a scan as one
+    // fit). Saved with the record, so settings changed since do not change it. A record written before it takes its
+    // scope from the project once, when it is read.
+    std::string scope;
     bool held() const { return !result_kind.empty(); }
+    // Whether the record is of the values the project holds. A scan's or a series' is not: the project keeps its
+    // start values.
+    bool of_own_values() const { return held() && !scope.empty() && scope != "scan" && scope != "series"; }
     // ADR-0018: the row of this object's non-loop categories.
     detail::CategoryRow table_row;
 };
@@ -6240,7 +6246,7 @@ struct FitResultRecord {
 void record_outcome(FitResultRecord& record, const FitOutcome& outcome);
 
 /// Whether the fit whose values `experiment` holds ended not physical: the shown scan dataset's, else the recorded fit
-/// when the record is of the project's values (FitResultRecord::fitted_here). A curve or a structure of such a fit goes
+/// when the record is of the project's values (FitResultRecord::of_own_values). A curve or a structure of such a fit goes
 /// into no file that cannot say so, whatever its own sign.
 bool fit_not_physical(const Project& project, const ExperimentBase& experiment);
 
@@ -7371,14 +7377,14 @@ struct FitResultCategory {
         &FitResultRecord::prof_r_factor, &FitResultRecord::prof_wr_expected, &FitResultRecord::prof_cr_factor,
         &FitResultRecord::prof_cwr_factor, &FitResultRecord::profile_function, &FitResultRecord::background_function,
         &FitResultRecord::descent, &FitResultRecord::stopping_rule, &FitResultRecord::stopping_value,
-        &FitResultRecord::last_shift_su};
+        &FitResultRecord::last_shift_su, &FitResultRecord::scope};
     static constexpr std::array items{"result_kind", "success", "message", "iterations", "fitting_time",
                                       "reduced_chi_square", "objective_name", "objective_value", "n_data_points",
                                       "n_parameters", "n_free_parameters", "degrees_of_freedom",
                                       "covariance_available", "exit_reason", "prof_wr_factor", "prof_r_factor",
                                       "prof_wr_expected", "prof_cr_factor", "prof_cwr_factor", "profile_function",
                                       "background_function", "descent", "stopping_rule", "stopping_value",
-                                      "last_shift_su"};
+                                      "last_shift_su", "scope"};
 };
 static_assert(detail::one_entry_per_column(FitResultCategory::columns, FitResultCategory::items));
 
@@ -7389,9 +7395,9 @@ struct FitResultBankCategory {
         std::tuple{&ExperimentBase::fit_n_data_points,    &ExperimentBase::fit_prof_r_factor,
                    &ExperimentBase::fit_prof_wr_factor,   &ExperimentBase::fit_prof_wr_expected,
                    &ExperimentBase::fit_prof_cr_factor,   &ExperimentBase::fit_prof_cwr_factor,
-                   &ExperimentBase::fit_chi_square};
+                   &ExperimentBase::fit_chi_square,       &ExperimentBase::fit_exit_reason};
     static constexpr std::array items{"n_data_points",  "prof_r_factor",   "prof_wr_factor", "prof_wr_expected",
-                                      "prof_cr_factor", "prof_cwr_factor", "chi_square"};
+                                      "prof_cr_factor", "prof_cwr_factor", "chi_square",     "exit_reason"};
 };
 static_assert(detail::one_entry_per_column(FitResultBankCategory::columns, FitResultBankCategory::items));
 

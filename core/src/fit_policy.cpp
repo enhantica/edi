@@ -797,6 +797,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     bool first = true;
     int dof = 0;
     std::optional<FitOutcome> ending;
+    std::vector<std::pair<std::string, std::string>> exit_reasons;  // each fitted experiment and how its fit ended
     std::string message;
     for (One& one : fits) {
         if (one.held) {
@@ -880,6 +881,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         combined.intensity_columns += result.intensity_columns;
         const FitResultRecord& own = one.copy.fit_result;
         const int own_dof = std::max(0, own.degrees_of_freedom);
+        exit_reasons.emplace_back(fitted.name.value(), own.exit_reason);
         const FitFigures own_figures = figures_of(result, own);
         const double own_chi = own_figures.residual.value_or(std::numeric_limits<double>::quiet_NaN());
         combined.banks.push_back({fitted.name.value(), result.n_points_fitted, result.rwp, own_chi});
@@ -937,7 +939,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     record.result_kind = "deterministic";
     record_outcome(record, combined);
     record.message = message;
-    record.fitted_here = true;
+    record.scope = "independent";
     project.shown_dataset = project.shown_not_physical = false;
     record.iterations = combined.iterations;
     record.reduced_chi_square = dof > 0 && ended.complete ? std::optional<double>(ended.reduced()) : std::nullopt;
@@ -948,6 +950,12 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         record.prof_wr_factor = combined.rwp;
     }
     project.fit_result = std::move(record);
+    for (const auto& experiment : project.experiments) {
+        experiment->fit_exit_reason.clear();
+        for (const auto& [name, reason] : exit_reasons) {
+            if (name == experiment->name.value()) experiment->fit_exit_reason = reason;
+        }
+    }
     project.refresh_calculated_pattern(DueEstimates::Defer);  // the model the record describes
     return combined;
 }

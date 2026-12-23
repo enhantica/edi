@@ -100,6 +100,10 @@ struct PatternSource {
     std::vector<ExcludedBand> excluded;
     // A single crystal's calculated F², one per measured reflection in its order (it has no pattern).
     Column refln_calc;
+    // Whether the calculated curve is no specimen's pattern; nothing where there is no calculated curve.
+    std::optional<bool> calc_not_physical() const {
+        return calc ? std::optional<bool>(calc.negative_roughness()) : std::nullopt;
+    }
     std::size_t experiment_place = 0;  // the experiment's place in the project's list: its colour
     bool current = false;              // the computed columns describe the model now
     bool d_available = false;          // a current d column, so the pattern can be shown on the d axis
