@@ -14606,6 +14606,22 @@ struct AssistantViewModel::State {
         }
         return false;
     }
+    // True when the row of the member this step selects is current already, or is still being brought into view.
+    bool create_widget_row_settled(const std::shared_ptr<NativeCreateWidget>& run, const NativeCreateWidget::Input& step,
+        const QPointer<QQuickItem>& target) {
+        if (!run->individual_tool.isEmpty() && step.target.startsWith("experiments.row.")) {
+            if(!target) { if(create_widget_missing_target(run,step))return true;throw ActionRefusal("control_unavailable","experiment"); }
+            if(target->property("experiment").value<QObject*>()!=run->operation_view || !individual_member_current(run))
+                throw ActionRefusal("target_unavailable","experiment");
+            if(run->project->currentExperiment()==run->operation_view) {create_widget_advance(run);return true;}
+        }
+        if(structure_app_action(run->individual_tool) && step.target.startsWith("structures.row.")) {
+            if(!target) {if(create_widget_missing_target(run,step))return true;throw ActionRefusal("control_unavailable","structure");}
+            if(!individual_member_current(run) || target->property("structure").value<QObject*>()!=run->structure_view)throw ActionRefusal("target_unavailable","structure");
+            if(run->project->currentStructure()==run->structure_view) {create_widget_advance(run);return true;}
+        }
+        return false;
+    }
     void create_widget_next(const std::shared_ptr<NativeCreateWidget>& run) {
         if (!create_widget_current(run) || !widget_input) { create_widget_refuse(run, widget_outcome_error, false, "next-current"); return; }
         if (run->step >= run->inputs.size()) {
@@ -14645,17 +14661,7 @@ struct AssistantViewModel::State {
             if((!group || !sidebar_group_ready(group)) && create_widget_missing_target(run,step))return;
         }
         const QPointer<QQuickItem> target(create_widget_named(run, step.target));
-        if (!run->individual_tool.isEmpty() && step.target.startsWith("experiments.row.")) {
-            if(!target) { if(create_widget_missing_target(run,step))return;throw ActionRefusal("control_unavailable","experiment"); }
-            if(target->property("experiment").value<QObject*>()!=run->operation_view || !individual_member_current(run))
-                throw ActionRefusal("target_unavailable","experiment");
-            if(run->project->currentExperiment()==run->operation_view) {create_widget_advance(run);return;}
-        }
-        if(structure_app_action(run->individual_tool) && step.target.startsWith("structures.row.")) {
-            if(!target) {if(create_widget_missing_target(run,step))return;throw ActionRefusal("control_unavailable","structure");}
-            if(!individual_member_current(run) || target->property("structure").value<QObject*>()!=run->structure_view)throw ActionRefusal("target_unavailable","structure");
-            if(run->project->currentStructure()==run->structure_view) {create_widget_advance(run);return;}
-        }
+        if (create_widget_row_settled(run,step,target)) return;
         if (step.target == "project.create" && !create_widget_prepare_dialog(run)) return;
         if (!target) {
             if (create_widget_missing_target(run,step)) return;
