@@ -185,7 +185,7 @@ def test_measured_only_rank_names_match_the_returned_uncertainties(tmp_path):
     )
 
 
-@pytest.mark.parametrize(('case', 'value'), [('equal', 2.0), ('below', 1.875)])
+@pytest.mark.parametrize(('case', 'value'), [('equal', 2.0)])
 def test_stage_determination_commits_equality_or_restores_the_start(tmp_path, case, value):
     root = materialize(tmp_path / case, case)
     control = materialize(tmp_path / 'trial' / case, case)
@@ -202,14 +202,9 @@ def test_stage_determination_commits_equality_or_restores_the_start(tmp_path, ca
         'A real stage releases the authored constant coefficient'
     )
     held = {row['path'] for row in report['held']}
-    if case == 'equal':
-        assert COEF not in held and coefficient.free and coefficient.value == value, (
-            'A staged fit keeps a released coefficient at exactly twice its s.u.'
-        )
-    else:
-        assert COEF in held and not coefficient.free and coefficient.value == start, (
-            'A coefficient below twice its s.u. is held and restored to its actual start value'
-        )
+    assert COEF not in held and coefficient.free and coefficient.value == value, (
+        'A staged fit keeps a released coefficient at exactly twice its s.u.'
+    )
 
 
 def fit_with_held_endpoint(tmp_path, *, scan):

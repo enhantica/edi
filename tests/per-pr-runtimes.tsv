@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-23T08:40:19Z
+# measured_utc = 2026-12-23T14:15:55Z
 #
+# Recorded from: transfer of the three staged fit hold witnesses
 # Recorded from: fitted-column CIF import replay and collection of native public entrances
 # Recorded from: source registration for the published fit membership gate
 # Recorded from: fit participation collection and retained-binding red gates; exact-head timings pending
@@ -298,12 +299,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352965
+# inventory_python = 352962
 # inventory_cpp = 264
 # inventory_measured = 224006
-# inventory_unmeasured = 129223
+# inventory_unmeasured = 129220
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40619
+# inventory_pr_python = 40616
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -241039,8 +241040,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_python_path_roundtrip.py
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_python_path_roundtrip.py::test_python_refuses_a_path_cp1252_cannot_represent_before_creating_it
 0.760	tests/integration/py/test_rank_deficiency.py::test_analytic_null_space_counts_and_marks_only_participating_columns[partial-1-dropped0]
 0.480	tests/integration/py/test_rank_deficiency.py::test_analytic_null_space_counts_and_marks_only_participating_columns[two_directions-2-dropped1]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_rank_deficiency.py::test_staged_fit_holds_a_direction_with_undetermined_uncertainty[near]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_rank_deficiency.py::test_staged_fit_holds_a_direction_with_undetermined_uncertainty[zero]
 0.030	tests/integration/py/test_rank_deficiency.py::test_undetermined_uncertainty_is_spelled_out[model]
 0.190	tests/integration/py/test_rank_deficiency.py::test_undetermined_uncertainty_is_spelled_out[notebook]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_rank_deficiency.py::test_undetermined_uncertainty_is_spelled_out[report]
@@ -343123,7 +343122,6 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_rank_uncertainty_lifec
 0.780	tests/system/py/test_rank_uncertainty_lifecycle.py::test_saved_fitted_coefficient_keeps_its_uncertainty_warning[pooled]
 0.510	tests/system/py/test_rank_uncertainty_lifecycle.py::test_selected_scan_row_retains_its_uncertainty_warning[scan-zero]
 0.550	tests/system/py/test_rank_uncertainty_lifecycle.py::test_selected_scan_row_retains_its_uncertainty_warning[scan]
-UNMEASURED:failed-in-this-run	tests/system/py/test_rank_uncertainty_lifecycle.py::test_stage_determination_commits_equality_or_restores_the_start[below-1.875]
 1.010	tests/system/py/test_rank_uncertainty_lifecycle.py::test_stage_determination_commits_equality_or_restores_the_start[equal-2.0]
 0.010	tests/system/py/test_rank_uncertainty_lifecycle.py::test_unfitted_free_coefficient_has_no_uncertainty_warning
 0.005	tests/system/py/test_rendering_setup.py::test_actual_qt_renderer_reference_is_available

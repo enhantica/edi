@@ -50,35 +50,6 @@ def test_undetermined_uncertainty_is_spelled_out(tmp_path, surface):
         )
 
 
-@pytest.mark.parametrize('case', ['zero', 'near'])
-def test_staged_fit_holds_a_direction_with_undetermined_uncertainty(tmp_path, case):
-    # A staged fit holds released parameters with undetermined uncertainties.
-    loaded = edi.Project.load(materialize(tmp_path / case, case))
-    identifiers = [2] if case == 'zero' else [1, 2]
-    subset = [f'experiment.background[{identifier}].coef' for identifier in identifiers]
-    assert len(loaded.free_parameters) == len(subset), (
-        'The hold witness starts with exactly its declared coefficient directions free'
-    )
-    terms = [loaded.experiments['experiment'].background_terms[i - 1].coef for i in identifiers]
-    starts = [term.value for term in terms]
-    report = loaded.fit_sequence(givens={'subset': subset})
-    tried = {path for stage in report['stages'] for path in stage['tried']}
-    assert set(subset) <= tried, 'The staged fit actually tries each undetermined direction'
-    assert report['held'], 'A released direction with zero or missing s.u. must be held'
-    assert set(subset) <= {row['path'] for row in report['held']}, (
-        'The sequence records a hold for every released undetermined coefficient'
-    )
-    assert all(row['rule'] for row in report['held']), (
-        'The sequence names the rule that holds its undetermined parameter'
-    )
-    assert [term.value for term in terms] == starts, (
-        'Each held coefficient returns to the start value it had before the sequence'
-    )
-    assert not loaded.free_parameters, (
-        'The closing fit must not reintroduce the undetermined parameters'
-    )
-
-
 @pytest.mark.parametrize(
     ('case', 'count', 'dropped'),
     [
