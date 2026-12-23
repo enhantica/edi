@@ -1541,14 +1541,17 @@ Array fit_limits(const Records& record, Id limits_id) {
     return result;
 }
 
-}  // namespace
-
-json::Value decode_project(std::string_view bytes, const std::string& filename) {
-    Records record(bytes);
-    const auto roots = record.read();
+// The top-level sections of the file the import reads; `powders` holds each pattern under its name.
+struct ProjectSections {
     const Sequence* phases = nullptr;
     std::vector<std::pair<std::string, const Sequence*>> powders;
-    std::optional<Id> controls, constraints;
+    std::optional<Id> constraints;
+};
+
+// Finds the sections among the file's top-level entries, and refuses a file with others that matter to the fit.
+ProjectSections find_sections(const Records& record, const Sequence& roots) {
+    ProjectSections out;
+    std::optional<Id> controls;
     for (const auto id : roots) {
         const auto& members = record.sequence(id);
         require(!members.empty(), "empty GPX top-level entry");
@@ -1556,17 +1559,17 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
         require(head.size() == 2, "invalid GPX top-level entry");
         const auto& name = record.text(head[0]);
         if (name == "Phases") {
-            require(!phases, "duplicate GPX phases section");
-            phases = &members;
+            require(!out.phases, "duplicate GPX phases section");
+            out.phases = &members;
         } else if (name.starts_with("PWDR ")) {
-            powders.emplace_back(name, &members);
+            out.powders.emplace_back(name, &members);
         } else if (name == "Controls") {
             require(!controls && !active(record, head[1], "Seq Data"),
                     "unsupported GPX sequential setup");
             controls = head[1];
         } else if (name == "Constraints") {
-            require(!constraints, "duplicate GPX constraints");
-            constraints = head[1];
+            require(!out.constraints, "duplicate GPX constraints");
+            out.constraints = head[1];
         } else if (name == "Restraints") {
             require(!restraints_active(record, head[1]), "unsupported active GPX Restraints");
         } else {
@@ -1574,8 +1577,17 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
                     "unsupported GPX tree entry " + name);
         }
     }
-    require(phases && phases->size() > 1 && !powders.empty() && controls,
+    require(out.phases && out.phases->size() > 1 && !out.powders.empty() && controls,
             "expected at least one phase and powder histogram");
+    return out;
+}
+
+}  // namespace
+
+json::Value decode_project(std::string_view bytes, const std::string& filename) {
+    Records record(bytes);
+    const auto roots = record.read();
+    auto [phases, powders, constraints] = find_sections(record, roots);
     // Histograms another one adds as its fixed background are read with it, not as patterns of their own.
     std::vector<std::pair<std::string, const Sequence*>> backgrounds;
     for (const auto& [name, members] : powders) {
