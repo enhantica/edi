@@ -18040,6 +18040,27 @@ struct AssistantViewModel::State {
         userInput.append(Object{{"type","text"},{"text",contextData}});
         return userInput;
     }
+    // The model, the effort and the limits of a new turn.
+    void add_turn_settings(Object& params) {
+        params["model"] = model;
+        QString effectiveEffort = effort;
+        if (effectiveEffort.isEmpty()) {
+            for (const auto& value : generic_native.value("models").toArray()) {
+                const auto entry = value.toObject();
+                if (entry.value("id") == model) effectiveEffort = entry.value("default_effort").toString();
+            }
+            if (effectiveEffort.isEmpty() && (!agent || agent->providerId()==AssistantProviderId::ChatGpt))
+                throw std::runtime_error("The selected model has no supported default effort");
+        }
+        if (!effectiveEffort.isEmpty())
+            params["effort"] = effectiveEffort; // Explicit actual catalog default resets the sticky prior override.
+        if (!policy_current()) throw std::runtime_error("The actual thread settings are not verified; wait for readiness");
+        params["environments"]=QJsonArray{}; // Same environment-free turn after supported thread resume.
+        params["sandboxPolicy"] = Object{{"type", "readOnly"},{"networkAccess",false}};
+        params["approvalPolicy"] = "never"; params["approvalsReviewer"] = "user";
+        agent->settleOperation(); // A fresh task does not inherit a bootstrap/settings deadline.
+        agent->beginOperation(0,0); // Work continues until actual completion, Stop or owner retirement.
+    }
     QString generic_send(const QString& text, FileProjection& projection, bool* accountWaiting=nullptr) {
         if(!message_input_ready(text,projection))return {};
         if(!send_ready(accountWaiting))return {};
@@ -18112,26 +18133,7 @@ struct AssistantViewModel::State {
         const auto row = public_row("user", text, input_file_payload(), "pending");
         params["clientUserMessageId"] = row.value("id");
         if (steering) params["expectedTurnId"] = generic_turn;
-        else {
-            params["model"] = model;
-            QString effectiveEffort = effort;
-            if (effectiveEffort.isEmpty()) {
-                for (const auto& value : generic_native.value("models").toArray()) {
-                    const auto entry = value.toObject();
-                    if (entry.value("id") == model) effectiveEffort = entry.value("default_effort").toString();
-                }
-                if (effectiveEffort.isEmpty() && (!agent || agent->providerId()==AssistantProviderId::ChatGpt))
-                    throw std::runtime_error("The selected model has no supported default effort");
-            }
-            if (!effectiveEffort.isEmpty())
-                params["effort"] = effectiveEffort; // Explicit actual catalog default resets the sticky prior override.
-            if (!policy_current()) throw std::runtime_error("The actual thread settings are not verified; wait for readiness");
-            params["environments"]=QJsonArray{}; // Same environment-free turn after supported thread resume.
-            params["sandboxPolicy"] = Object{{"type", "readOnly"},{"networkAccess",false}};
-            params["approvalPolicy"] = "never"; params["approvalsReviewer"] = "user";
-            agent->settleOperation(); // A fresh task does not inherit a bootstrap/settings deadline.
-            agent->beginOperation(0,0); // Work continues until actual completion, Stop or owner retirement.
-        }
+        else add_turn_settings(params);
         if (!settings_current()) return {}; // beginOperation can synchronously supersede original input/settings.
         auto publicId = row.value("id").toString();
         const auto originalThread = generic_thread, originalTurn = generic_turn;
