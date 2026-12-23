@@ -2896,6 +2896,51 @@
       ]
     },
     {
+      "name": "_surface_roughness",
+      "form": "one row",
+      "columns": [
+        {
+          "member": "SurfaceRoughnessBase::type",
+          "type": "std::optional<std::string>",
+          "items": [
+            "type"
+          ]
+        },
+        {
+          "member": "SurfaceRoughnessBase::suortti_a",
+          "type": "OptionalParameter",
+          "items": [
+            "suortti_a"
+          ]
+        },
+        {
+          "member": "SurfaceRoughnessBase::suortti_b",
+          "type": "OptionalParameter",
+          "items": [
+            "suortti_b"
+          ]
+        },
+        {
+          "member": "SurfaceRoughnessBase::pitschke_a",
+          "type": "OptionalParameter",
+          "items": [
+            "pitschke_a"
+          ]
+        },
+        {
+          "member": "SurfaceRoughnessBase::pitschke_b",
+          "type": "OptionalParameter",
+          "items": [
+            "pitschke_b"
+          ]
+        }
+      ],
+      "owner": "SurfaceRoughnessBase",
+      "legacy": [
+        "_edi_surface_roughness"
+      ]
+    },
+    {
       "name": "_extinction",
       "form": "one row",
       "columns": [
@@ -6803,6 +6848,46 @@
       "part": "the row token of the object's non-loop categories"
     },
     {
+      "member": "SurfaceRoughnessBase::type",
+      "type": "std::optional<std::string>",
+      "category": "_surface_roughness"
+    },
+    {
+      "member": "SurfaceRoughnessBase::suortti_a",
+      "type": "OptionalParameter",
+      "category": "_surface_roughness"
+    },
+    {
+      "member": "SurfaceRoughnessBase::suortti_b",
+      "type": "OptionalParameter",
+      "category": "_surface_roughness"
+    },
+    {
+      "member": "SurfaceRoughnessBase::pitschke_a",
+      "type": "OptionalParameter",
+      "category": "_surface_roughness"
+    },
+    {
+      "member": "SurfaceRoughnessBase::pitschke_b",
+      "type": "OptionalParameter",
+      "category": "_surface_roughness"
+    },
+    {
+      "member": "SurfaceRoughnessBase::row",
+      "type": "detail::RowLink",
+      "part": "the row's link to its collection"
+    },
+    {
+      "member": "SurfaceRoughnessBase::epoch",
+      "type": "detail::Epoch",
+      "part": "the row's identity as a calculation input"
+    },
+    {
+      "member": "SurfaceRoughnessBase::table_row",
+      "type": "detail::CategoryRow",
+      "part": "the row token of the object's non-loop categories"
+    },
+    {
       "member": "PreparedAbsorptionRestore::target",
       "type": "AbsorptionBase*",
       "not_storage": "an absorption family Undo, prepared before it is written"
@@ -7473,6 +7558,13 @@
       "type": "AbsorptionBase",
       "holds": [
         "_absorption"
+      ]
+    },
+    {
+      "member": "ExperimentBase::surface_roughness",
+      "type": "SurfaceRoughnessBase",
+      "holds": [
+        "_surface_roughness"
       ]
     },
     {
@@ -9219,6 +9311,9 @@
     "_edi_structure": [
       "_structure"
     ],
+    "_edi_surface_roughness": [
+      "_surface_roughness"
+    ],
     "_evolution_chart": [
       "_evolution_chart"
     ],
@@ -9437,6 +9532,9 @@
     ],
     "_su_format": [
       "_su_format"
+    ],
+    "_surface_roughness": [
+      "_surface_roughness"
     ]
   }
 }

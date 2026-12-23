@@ -774,6 +774,12 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
             }
         } else if (listed.id == "instrument" || listed.id == "absorption") {
             add_fields(next.rows, listed.fields, rule);
+        } else if (listed.id == "surface_roughness") {
+            if (experiment.surface_roughness.declared()) {
+                next.rows.push_back({label("surface_roughness.type"),
+                                     option_label("surface_roughness.type", *experiment.surface_roughness.type), ""});
+                add_fields(next.rows, listed.fields, rule);
+            }
         } else if (listed.id == "extinction") {
             // The type's label, then its mosaic distribution and items (edi ADR-0049).
             const std::string type = experiment.extinction.type.value_or("none");

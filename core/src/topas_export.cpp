@@ -323,6 +323,7 @@ void check_experiment(const BraggPdExperiment& experiment, const Values& values)
         unsupported(name + "time-of-flight (TOF) patterns are not written to TOPAS");
     }
     if (experiment.absorption.type.value_or("none") != "none") unsupported(name + "absorption is not written to TOPAS");
+    if (experiment.surface_roughness.declared()) unsupported(name + "surface roughness is not written to TOPAS");
     if (program_export::textured(experiment)) {
         unsupported(name + "preferred orientation is not written to TOPAS");
     }

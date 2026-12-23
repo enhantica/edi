@@ -168,6 +168,7 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
     if (!zero(instrument.calib_sample_transparency)) refuse("cryspy has no sample transparency");
     if (!zero(instrument.setup_wavelength_2_to_1_ratio)) refuse("cryspy has no second wavelength");
     if (!zero(instrument.setup_polarization_coefficient)) refuse("cryspy has no polarization correction here");
+    if (experiment.surface_roughness.declared()) refuse("cryspy has no surface roughness correction");
     if (experiment.absorption.type.value_or("none") != "none" || !zero(experiment.absorption.mu_r) ||
         !zero(experiment.absorption.abscor1)) {
         refuse("cryspy has no absorption correction");

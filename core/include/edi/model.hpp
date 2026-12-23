@@ -4295,6 +4295,22 @@ struct AbsorptionBase {
     detail::CategoryRow table_row;
 };
 
+// The surface roughness of a flat specimen measured in reflection: the declared model and the parameters of both, of
+// which only the declared model's two take part. Another model's keep their values until the project is saved.
+struct SurfaceRoughnessBase {
+    std::optional<std::string> type;  // `_surface_roughness.type`: none, suortti or pitschke
+    OptionalParameter suortti_a;
+    OptionalParameter suortti_b;
+    OptionalParameter pitschke_a;
+    OptionalParameter pitschke_b;
+
+    bool declared() const { return type.value_or("none") != "none"; }
+    std::vector<Parameter*> parameters();  // the declared model's two, a then b
+    detail::RowLink row;
+    detail::Epoch epoch;
+    detail::CategoryRow table_row;
+};
+
 namespace detail {
 // Absorption uses the FIRST peak detached-cell transfer; all family construction
 // and retirement owners exist before commit, preserving retained coefficient IDs.
@@ -5008,6 +5024,7 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     LinkedStructure& linked_structure();
     const LinkedStructure& linked_structure() const;
     AbsorptionBase absorption;
+    SurfaceRoughnessBase surface_roughness;
     ItemVec<PrefOrient> preferred_orientation;  // One row per textured linked structure
     // ADR-0129: one row per linked structure with a size or strain model, and the models'
     // coefficients.
@@ -5280,12 +5297,14 @@ struct RowTraits<BraggPdExperiment> {
         experiment.peak.row.link(record);
         experiment.instrument.row.link(record);
         experiment.absorption.row.link(record);
+        experiment.surface_roughness.row.link(record);
         experiment.extinction.row.link(record);
     }
     static void unlink(BraggPdExperiment& experiment) noexcept {
         experiment.peak.row.unlink();
         experiment.instrument.row.unlink();
         experiment.absorption.row.unlink();
+        experiment.surface_roughness.row.unlink();
         experiment.extinction.row.unlink();
     }
     static const detail::RowLink* primary(const BraggPdExperiment& experiment) noexcept {
@@ -5698,6 +5717,10 @@ std::vector<std::string> reflns_absences_tokens();
 std::vector<std::string> excluded_region_axis_tokens();
 std::string absorption_file_token(BeamModeEnum mode, const std::string& token);
 std::string absorption_registry_token(BeamModeEnum mode, const std::string& file_token);
+// The surface roughness models, crysta's table, and crysta's reason an experiment cannot have one: it is not a
+// constant-wavelength powder Bragg experiment, or its absorption is a cylinder's. Empty when it can.
+std::vector<std::string> surface_roughness_tokens();
+std::string surface_roughness_refusal(const ExperimentBase& experiment);
 // The highest term order a background type admits, from crysta's table: 5 for `polynomial`, 23 for `chebyshev`,
 // -1 for `line-segment`, which has no terms.
 int background_max_order(const std::string& type);
@@ -6847,7 +6870,7 @@ inline std::optional<std::string> ParameterRenames::operator()(const std::string
     static const std::set<std::string> structure_categories{"cell", "atom_site", "atom_site_aniso",
                                                             "atom_site_moment", "magnetic_form_factor"};
     static const std::set<std::string> experiment_categories{
-        "peak_profile", "instrument_profile", "instrument", "absorption", "background", "linked_structure", "preferred_orientation"};
+        "peak_profile", "instrument_profile", "instrument", "absorption", "surface_roughness", "background", "linked_structure", "preferred_orientation"};
     if (block == from && (structure ? structure_categories : experiment_categories).contains(category)) {
         return to + "." + rest;
     }
@@ -7100,6 +7123,15 @@ struct AbsorptionCategory {
     static constexpr std::array legacy{"_easydiffraction_absorption"};
 };
 static_assert(detail::one_entry_per_column(AbsorptionCategory::columns, AbsorptionCategory::items));
+
+struct SurfaceRoughnessCategory {
+    using Owner = SurfaceRoughnessBase;
+    static constexpr const char* name = "_surface_roughness";
+    static constexpr auto columns = std::tuple{&SurfaceRoughnessBase::type, &SurfaceRoughnessBase::suortti_a, &SurfaceRoughnessBase::suortti_b, &SurfaceRoughnessBase::pitschke_a, &SurfaceRoughnessBase::pitschke_b};
+    static constexpr std::array items{"type", "suortti_a", "suortti_b", "pitschke_a", "pitschke_b"};
+    static constexpr std::array legacy{"_edi_surface_roughness"};
+};
+static_assert(detail::one_entry_per_column(SurfaceRoughnessCategory::columns, SurfaceRoughnessCategory::items));
 
 // A single crystal's Becker-Coppens extinction.
 struct ExtinctionCategory {
@@ -7768,6 +7800,14 @@ inline std::vector<Parameter*> AbsorptionBase::parameters() {
     for(auto member:optional_parameter_members)detail::push_optional(out,this->*member);
     return out;
 }
+inline std::vector<Parameter*> SurfaceRoughnessBase::parameters() {
+    std::vector<Parameter*> out;
+    if (!declared()) return out;
+    const bool suortti = *type == "suortti";
+    detail::push_optional(out, suortti ? suortti_a : pitschke_a);
+    detail::push_optional(out, suortti ? suortti_b : pitschke_b);
+    return out;
+}
 // The blocks in category order (peak, instrument, linked_structure, absorption), then the
 // background points — the same elements in the same order as before the blocks carried their own.
 // A zero offset: it belongs to each measurement (ADR-0129, I7).
@@ -7796,6 +7836,9 @@ inline std::vector<Parameter*> ExperimentBase::parameters() {
         if (link->has_extinction()) out.push_back(&link->extinction);
     }
     for (Parameter* parameter : absorption.parameters()) {
+        out.push_back(parameter);
+    }
+    for (Parameter* parameter : surface_roughness.parameters()) {
         out.push_back(parameter);
     }
     for (Parameter* parameter : extinction.parameters()) {
@@ -8224,6 +8267,7 @@ inline void point_parameters(SpecialReflection& row) { point_at_row(row); }
 inline void point_parameters(PeakBase& peak) { point_at_row(peak); }
 inline void point_parameters(InstrumentBase& instrument) { point_at_row(instrument); }
 inline void point_parameters(AbsorptionBase& absorption) { point_at_row(absorption); }
+inline void point_parameters(SurfaceRoughnessBase& roughness) { point_at_row(roughness); }
 inline void point_parameters(ExtinctionBase& extinction) { point_at_row(extinction); }
 inline void point_parameters(Structure& structure) {
     point_parameters(structure.cell);
@@ -8253,6 +8297,7 @@ inline void point_parameters(ExperimentBase& experiment) {
         point_parameters(*link);
     }
     point_parameters(experiment.absorption);
+    point_parameters(experiment.surface_roughness);
     point_parameters(experiment.extinction);
     for (const std::shared_ptr<PrefOrient>& row : experiment.preferred_orientation) {
         point_parameters(*row);

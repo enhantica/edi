@@ -1068,6 +1068,9 @@ class Edit {
     static Edit absorption(ExperimentBase& experiment, std::string token) {
         return Edit(Footprint::experiment(experiment), [&experiment, token = std::move(token)] { select_absorption(experiment, token); });
     }
+    static Edit surface_roughness(ExperimentBase& experiment, std::string token) {
+        return Edit(Footprint::experiment(experiment), [&experiment, token = std::move(token)] { select_surface_roughness(experiment, token); });
+    }
     static Edit extinction(ExperimentBase& experiment, std::string token) {
         return Edit(Footprint::experiment(experiment), [&experiment, token = std::move(token)] { select_extinction(experiment, token); });
     }

@@ -175,6 +175,14 @@ inline constexpr const char* kBackgroundCoef[] = {"_background.coef"};
 inline constexpr const char* kBackgroundCoefCif[] = {"_pd_background.Chebyshev_coef"};
 inline constexpr const char* kAbscor1[] = {"_absorption.abscor1"};
 inline constexpr const char* kMuR[] = {"_absorption.mu_r"};
+inline constexpr const char* kRoughness0[] = {"_surface_roughness.suortti_a"};
+inline constexpr const char* kRoughness0Cif[] = {"_edi_surface_roughness.suortti_a"};
+inline constexpr const char* kRoughness1[] = {"_surface_roughness.suortti_b"};
+inline constexpr const char* kRoughness1Cif[] = {"_edi_surface_roughness.suortti_b"};
+inline constexpr const char* kRoughness2[] = {"_surface_roughness.pitschke_a"};
+inline constexpr const char* kRoughness2Cif[] = {"_edi_surface_roughness.pitschke_a"};
+inline constexpr const char* kRoughness3[] = {"_surface_roughness.pitschke_b"};
+inline constexpr const char* kRoughness3Cif[] = {"_edi_surface_roughness.pitschke_b"};
 inline constexpr const char* kExtinctionDomainRadius[] = {"_extinction.domain_radius"};
 inline constexpr const char* kExtinctionDomainRadiusCif[] = {"_easydiffraction_extinction.domain_radius"};
 inline constexpr const char* kExtinctionMosaicSpread[] = {"_extinction.mosaic_spread"};
@@ -438,6 +446,12 @@ inline const ParameterSpec absorption_abscor1{"absorption", "abscor1", "reciproc
 // The CW cylinder body — upstream CylinderHewatAbsorption.mu_r (diffraction-lib tags and
 // ge-0 range mirrored; crysta dictionary row absorption.mu_r, family cwl).
 inline const ParameterSpec absorption_mu_r{"absorption", "mu_r", "dimensionless", {0.0, detail::kInf}, detail::kMuR, detail::kMuRCif};
+// The surface roughness of a flat specimen in reflection, two parameters per model. A fit may leave a model's range,
+// which crysta reports, so no value is refused here.
+inline const ParameterSpec surface_roughness_suortti_a{"surface_roughness", "suortti_a", "dimensionless", detail::kUnbounded, detail::kRoughness0, detail::kRoughness0Cif};
+inline const ParameterSpec surface_roughness_suortti_b{"surface_roughness", "suortti_b", "dimensionless", detail::kUnbounded, detail::kRoughness1, detail::kRoughness1Cif};
+inline const ParameterSpec surface_roughness_pitschke_a{"surface_roughness", "pitschke_a", "dimensionless", detail::kUnbounded, detail::kRoughness2, detail::kRoughness2Cif};
+inline const ParameterSpec surface_roughness_pitschke_b{"surface_roughness", "pitschke_b", "dimensionless", detail::kUnbounded, detail::kRoughness3, detail::kRoughness3Cif};
 // A single crystal's isotropic Becker-Coppens extinction (edi ADR-0049): the domain radius r in micrometres and the
 // mosaic spread g in inverse radians, the inverse width of the mosaic distribution (larger is narrower), a plain
 // number like any other.

@@ -178,6 +178,7 @@ void check_experiment(const BraggPdExperiment& experiment, const Values& values)
         unsupported(name + "neutron patterns are not written to MAUD, which takes X-ray patterns here");
     }
     if (experiment.absorption.type.value_or("none") != "none") unsupported(name + "absorption is not written to MAUD");
+    if (experiment.surface_roughness.declared()) unsupported(name + "surface roughness is not written to MAUD");
     if (program_export::textured(experiment)) {
         unsupported(name + "preferred orientation is not written to MAUD");
     }

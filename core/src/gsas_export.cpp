@@ -1411,6 +1411,9 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
                         experiment->effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT,
                         experiment->experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY};
         if (pattern.tof && pattern.xray) unsupported(name + "GSAS-II has no time-of-flight X-ray pattern");
+        if (experiment->surface_roughness.declared()) {
+            unsupported(name + "surface roughness is not written to GSAS-II");
+        }
         if (experiment->absorption.type.value_or("none") != "none") {
             unsupported(name + "absorption is not written to GSAS-II");
         }

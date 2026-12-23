@@ -674,6 +674,9 @@ double parse_edi_double(const std::string& text, const std::string& where);
 // std::invalid_argument. The factory and the public type setter route every supported
 // selection through this, so a mutated model always matches what both loaders accept.
 void apply_absorption_family(AbsorptionBase& absorption, const std::string& token);
+// The surface roughness model switched to `token`, its two parameters started at 0 when they hold no value yet; the other
+// model's keep theirs. An unknown word throws std::invalid_argument. The loader and the selector share it.
+void apply_surface_roughness_type(SurfaceRoughnessBase& roughness, const std::string& token);
 // A single crystal's extinction switched to `token`: the items of that type kept, a missing one
 // started at 0 (a missing distribution Gaussian), the rest removed; an unknown type throws
 // std::invalid_argument. The loader, the app's selector and the Python `type` setter share it.

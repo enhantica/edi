@@ -143,6 +143,7 @@ void check_experiment(const BraggPdExperiment& experiment, const Values& values)
     if (type.effective_polarisation() != "unpolarised") {
         unsupported(name + "a polarised beam is not written to Jana2020");
     }
+    if (experiment.surface_roughness.declared()) unsupported(name + "surface roughness is not written to Jana2020");
     if (experiment.absorption.type.value_or("none") != "none") {
         unsupported(name + "absorption is not written to Jana2020");
     }

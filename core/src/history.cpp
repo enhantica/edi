@@ -98,6 +98,7 @@ auto members(ExperimentBase& e, Part<Section::Links> /*part*/) {
                     e.size_coefficients, e.strain_coefficients);
 }
 auto members(ExperimentBase& e, Part<Section::Absorption> /*part*/) { return std::tie(e.absorption); }
+auto members(ExperimentBase& e, Part<Section::SurfaceRoughness> /*part*/) { return std::tie(e.surface_roughness); }
 auto members(ExperimentBase& e, Part<Section::Extinction> /*part*/) { return std::tie(e.extinction); }
 auto members(ExperimentBase& e, Part<Section::Background> /*part*/) {
     return std::tie(e.background, e.background_type, e.background_terms, e.background_origin, e.background_x_min,
@@ -154,6 +155,7 @@ auto with_part(Section section, F&& f) {
         EDI_PART(Instrument)
         EDI_PART(Links)
         EDI_PART(Absorption)
+        EDI_PART(SurfaceRoughness)
         EDI_PART(Extinction)
         EDI_PART(Background)
         EDI_PART(Exclusions)
@@ -208,6 +210,10 @@ struct Fields<InstrumentBase> {
 template <>
 struct Fields<AbsorptionBase> {
     static constexpr auto list = AbsorptionCategory::columns;
+};
+template <>
+struct Fields<SurfaceRoughnessBase> {
+    static constexpr auto list = SurfaceRoughnessCategory::columns;
 };
 template <>
 struct Fields<ExtinctionBase> {

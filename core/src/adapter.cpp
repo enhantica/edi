@@ -116,6 +116,7 @@
 #include "crysta/scattering.hpp"
 #include "crysta/single_crystal.hpp"
 #include "crysta/structure_geometry.hpp"
+#include "crysta/surface_roughness.hpp"
 #include "crysta/symmetry.hpp"
 #include "crysta/sample_broadening.hpp"
 #include "crysta/weight_fraction.hpp"
@@ -4691,6 +4692,16 @@ Index build_index(Project& model, crysta::Project& cproject) {
         index.emplace("experiment.absorption.mu_r",
                       Slot{&cexperiment.absorption[0], &*experiment.absorption.mu_r});
     }
+    // The declared surface roughness model's two; the other model's are in the engine's row and in no path.
+    if (SurfaceRoughnessBase& roughness = experiment.surface_roughness;
+        roughness.declared() && cexperiment.surface_roughness.size() == 4) {
+        const std::size_t slot = *roughness.type == "suortti" ? 0 : 2;
+        const std::vector<Parameter*> pair = roughness.parameters();
+        for (std::size_t k = 0; k < pair.size(); ++k) {
+            index.emplace(std::string("experiment.surface_roughness.") + pair[k]->spec->name,
+                          Slot{&cexperiment.surface_roughness[slot + k], pair[k]});
+        }
+    }
     // The one preferred-orientation row, crysta's [march_r, march_random_fract] layout.
     if (experiment.preferred_orientation.size() != 0 && cexperiment.texture() != nullptr) {
         PrefOrient& row = *experiment.preferred_orientation[0];
@@ -4874,6 +4885,10 @@ Index build_index(Project& model, crysta::Project& cproject) {
     if (!model.experiment().absorption.abscor1 && !model.experiment().absorption.mu_r &&
         !cexperiment.absorption.empty()) {
         allowed_unmapped.insert(&cexperiment.absorption[0]);  // absent in the model
+    }
+    for (std::size_t k = 0; k < cexperiment.surface_roughness.size(); ++k) {
+        const bool pitschke = model.experiment().surface_roughness.type.value_or("none") == "pitschke";
+        if ((k >= 2) != pitschke) allowed_unmapped.insert(&cexperiment.surface_roughness[k]);
     }
     for (const crysta::Parameter* parameter : cproject.collect_parameters()) {
         if (engines.count(parameter) != 0 || allowed_unmapped.count(parameter) != 0) continue;
@@ -10423,6 +10438,21 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
         built.absorption.push_back(
             param(e.absorption.mu_r.value_or(Parameter{}), crysta::CORRECTION, "mu_r"));
     }
+    // A surface roughness crosses with the parameters of both models, in crysta's order; only the declared model's can be
+    // free. The type is read in the constant-wavelength words, so crysta refuses another experiment with its reason.
+    if (const SurfaceRoughnessBase& roughness = e.surface_roughness; roughness.declared()) {
+        built.surface_roughness_type = crysta::model_token_from_file(
+            crysta::TokenField::SurfaceRoughnessType, crysta::BeamModeEnum::ConstantWavelength, *roughness.type);
+        built.surface_roughness.clear();
+        for (const auto& [model, field, name] :
+             {std::tuple{"suortti", &roughness.suortti_a, "suortti_a"}, std::tuple{"suortti", &roughness.suortti_b, "suortti_b"},
+              std::tuple{"pitschke", &roughness.pitschke_a, "pitschke_a"},
+              std::tuple{"pitschke", &roughness.pitschke_b, "pitschke_b"}}) {
+            Parameter held = field->has_value() ? **field : Parameter{};
+            if (*roughness.type != model) held.free = false;
+            built.surface_roughness.push_back(param(held, crysta::CORRECTION, name));
+        }
+    }
     // The linked structures (phases) cross row by row: id, scale and whether each takes part. The
     // first keeps the scale the experiment was built with; every other is converted the same way.
     std::vector<crysta::LinkedStructure> links;
@@ -12650,6 +12680,24 @@ std::vector<std::string> take_engine_warnings() {
     std::vector<std::string> taken;
     taken.swap(engine_warnings);
     return taken;
+}
+
+std::vector<std::string> surface_roughness_tokens() {
+    return crysta::file_tokens(crysta::TokenField::SurfaceRoughnessType, crysta::BeamModeEnum::ConstantWavelength);
+}
+
+std::string surface_roughness_refusal(const ExperimentBase& experiment) {
+    // crysta's one rule reads the type axes and the absorption's type, so they cross alone.
+    crysta::BraggPdExperiment asked({}, {}, param(Parameter{}, crysta::CORRECTION, "scale"), {});
+    asked.name = experiment.name.value();
+    asked.kind = crysta_kind(experiment.effective_beam_mode());
+    asked.sample_form = crossed(crysta::TokenField::SampleForm, asked,
+                                token(experiment.experiment_type.effective_sample_form()));
+    asked.scattering_type = crossed(crysta::TokenField::ScatteringType, asked,
+                                    token(experiment.experiment_type.effective_scattering_type()));
+    asked.absorption_type =
+        crossed(crysta::TokenField::AbsorptionType, asked, experiment.absorption.type.value_or("none"));
+    return crysta::surface_roughness_refusal(asked);
 }
 
 std::vector<std::string> extinction_type_tokens() {

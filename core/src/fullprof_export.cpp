@@ -397,6 +397,7 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
         }
         bank.intensity_scale = 0.5;
     }
+    if (experiment.surface_roughness.declared()) unsupported(prefix + "surface roughness");
     const auto absorption = experiment.absorption.type.value_or("none");
     if (absorption != "none" && absorption != (tof ? "cylinder" : "cylinder-hewat")) {
         unsupported(prefix + "absorption model " + absorption);

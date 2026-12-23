@@ -39,6 +39,7 @@ enum class Section : std::uint8_t {
     Instrument,
     Links,  // the linked structures with their texture, size and strain
     Absorption,
+    SurfaceRoughness,
     Extinction,
     Background,
     Exclusions,
@@ -85,8 +86,8 @@ inline constexpr Sections kAnyExperimentSection = kExperimentSections | Sections
 // Every part that holds a parameter.
 inline constexpr Sections kParameterSections{Section::Cell,       Section::Sites,      Section::Magnetic,
                                              Section::Peak,       Section::Instrument, Section::Links,
-                                             Section::Absorption, Section::Extinction, Section::Background,
-                                             Section::Reflections, Section::FitShare};
+                                             Section::Absorption, Section::SurfaceRoughness, Section::Extinction,
+                                             Section::Background, Section::Reflections, Section::FitShare};
 
 // What names a parameter by its path: the relations, the extraction rules and the fit record.
 inline constexpr Sections kNamingSections{Section::Relations, Section::Scan, Section::FitRecord};

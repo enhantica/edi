@@ -1019,7 +1019,7 @@ std::vector<ExcludedRegionText> excluded_region_rows(const Block& block, const s
 // transcribed from `crysta/data/dictionary/parameters.tsv` at the pinned commit. It was verified to
 // reject nothing across every `.edi` in the acceptance vehicle and in edi's fixtures.
 const std::set<std::string>& covered_categories() {
-    static const std::set<std::string> categories{"absorption", "atom_site", "atom_site_aniso",
+    static const std::set<std::string> categories{"absorption", "surface_roughness", "atom_site", "atom_site_aniso",
                                                   "atom_site_moment", "background",
                                                   "extinction",
                                                   "cell", "edi_cell", "edi_atom_site", "data_range", "experiment_type",
@@ -1072,6 +1072,8 @@ const std::set<std::string>& known_covered_tags() {
         "_instrument_correction.calib_crossover_width",
         // _absorption; abscor2 is an older file's tag, read only to warn that it is ignored
         "_absorption.abscor1", "_absorption.abscor2", "_absorption.mu_r", "_absorption.type",
+        "_surface_roughness.type", "_surface_roughness.suortti_a", "_surface_roughness.suortti_b",
+        "_surface_roughness.pitschke_a", "_surface_roughness.pitschke_b",
         // _extinction (a single crystal's)
         "_extinction.type", "_extinction.mosaic_distribution", "_extinction.domain_radius",
         "_extinction.mosaic_spread", "_extinction.crystal_radius", "_extinction.coefficient",
@@ -3066,6 +3068,36 @@ std::vector<std::shared_ptr<LinkedStructure>> read_linked_structures(const Block
     return links;
 }
 
+// The surface roughness of a powder experiment, once its type axes and absorption are read. A model carries its own two
+// items only, as crysta reads them.
+void read_surface_roughness(const Block& block, ExperimentBase& experiment, const std::string& where) {
+    const std::string* declared = block.find("_surface_roughness.type");
+    const std::string type = declared != nullptr ? *declared : "none";
+    const std::vector<std::string> known = surface_roughness_tokens();
+    if (std::find(known.begin(), known.end(), type) == known.end()) {
+        fail_schema(where, "unknown-surface-roughness-type",
+                    "_surface_roughness.type '" + type + "' is not a known type (expected " + spelled_tokens(known) + ")");
+    }
+    if (type != "none") {
+        if (const std::string why = surface_roughness_refusal(experiment); !why.empty()) {
+            fail_domain(where, "surface-roughness-refused", "_surface_roughness.type '" + type + "': " + why);
+        }
+    }
+    for (const auto& [model, field, specification] :
+         {std::tuple{"suortti", &experiment.surface_roughness.suortti_a, &spec::surface_roughness_suortti_a},
+          std::tuple{"suortti", &experiment.surface_roughness.suortti_b, &spec::surface_roughness_suortti_b},
+          std::tuple{"pitschke", &experiment.surface_roughness.pitschke_a, &spec::surface_roughness_pitschke_a},
+          std::tuple{"pitschke", &experiment.surface_roughness.pitschke_b, &spec::surface_roughness_pitschke_b}}) {
+        if (!block_has_tag(block, specification->edi_names[0])) continue;
+        if (type != model) {
+            fail_schema(where, "surface-roughness-item-of-another-type",
+                        std::string(specification->edi_names[0]) + " is not an item of _surface_roughness.type '" + type + "'");
+        }
+        *field = find_spec_parameter(block, *specification, where);
+    }
+    apply_surface_roughness_type(experiment.surface_roughness, type);
+}
+
 // A single crystal's block: its type axes, the wavelength (constant wavelength), the extinction,
 // the linked structure and the measured `_refln` rows. It has no profile, background or pattern.
 BraggPdExperiment single_crystal_from_block(const Block& block, const std::string& where) {
@@ -3785,6 +3817,8 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
             }
         }
     }
+
+    read_surface_roughness(block, experiment, where);
 
     // No loop: the experiment links no structure (one made before any structure existed, or whose structures were
     // removed); it calculates as background alone and cannot be fitted.
@@ -4766,6 +4800,10 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
         }
         if (experiment.absorption.mu_r) {
             absorption("mu_r", &*experiment.absorption.mu_r);
+        }
+        for (Parameter* parameter : experiment.surface_roughness.parameters()) {
+            const std::string name = parameter->spec->name;
+            add(parameter,[&] {return std::pair<std::string,std::string>{prefix() + name,prefix() + "surface_roughness." + name};});
         }
         // ADR-0129: the corrections after absorption, each named by its own category so it never takes the name of
         // the item it corrects.
@@ -7639,6 +7677,28 @@ void apply_absorption_family(AbsorptionBase& absorption, const std::string& toke
         absorption.abscor1.reset();
         absorption.mu_r.reset();
     }
+}
+
+void apply_surface_roughness_type(SurfaceRoughnessBase& roughness, const std::string& token) {
+    const std::vector<std::string> known = surface_roughness_tokens();
+    if (std::find(known.begin(), known.end(), token) == known.end()) {
+        throw std::invalid_argument("surface roughness type '" + token + "' is not supported (expected " +
+                                    spelled_tokens(known) + ")");
+    }
+    const auto start = [](OptionalParameter& field, const ParameterSpec& specification) {
+        if (field) return;
+        Parameter started = parse_parameter("0", "<surface-roughness-default>");
+        started.spec = &specification;
+        field = started;
+    };
+    if (token == "suortti") {
+        start(roughness.suortti_a, spec::surface_roughness_suortti_a);
+        start(roughness.suortti_b, spec::surface_roughness_suortti_b);
+    } else if (token == "pitschke") {
+        start(roughness.pitschke_a, spec::surface_roughness_pitschke_a);
+        start(roughness.pitschke_b, spec::surface_roughness_pitschke_b);
+    }
+    roughness.type = token;
 }
 
 std::vector<FitStartRow> fit_start_rows(const Project& project) {
