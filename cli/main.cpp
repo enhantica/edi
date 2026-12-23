@@ -155,6 +155,35 @@ std::filesystem::path private_folder(const std::filesystem::path& output, std::v
     throw std::runtime_error("cannot make a private folder beside " + output.string());
 }
 
+// The folder --output names, refused when something has that name or when it overlaps the input project.
+std::filesystem::path output_target(const std::string& output, const std::string& source) {
+    auto target = std::filesystem::absolute(output).lexically_normal();
+    if (!target.has_filename()) target = target.parent_path();
+    if (std::filesystem::exists(std::filesystem::symlink_status(target))) {
+        throw std::invalid_argument("--output must name a new project directory");
+    }
+    // A stopped save leaves its path empty with the earlier project beside it: not a free name (ADR-0137).
+    if (edi::stopped_save_beside(target.string())) {
+        throw std::invalid_argument("--output " + output + ": a save was stopped there; open that project to get "
+                                    "it back, or give a new folder");
+    }
+    // Never inside the input project, nor around it: the run would write into the tree it reads.
+    auto input = std::filesystem::absolute(source).lexically_normal();
+    if (std::filesystem::is_regular_file(input)) input = input.parent_path();
+    std::error_code ignored;
+    const auto inside = [](const std::filesystem::path& inner, const std::filesystem::path& outer) {
+        const auto relative = inner.lexically_relative(outer);
+        return !relative.empty() && *relative.begin() != "..";
+    };
+    const auto found = std::filesystem::weakly_canonical(target, ignored);
+    const auto read = std::filesystem::weakly_canonical(input, ignored);
+    if (inside(found, read) || inside(read, found)) {
+        throw std::invalid_argument("--output " + output +
+                                    " is the input project or overlaps it: give a new folder");
+    }
+    return target;
+}
+
 void fit(const std::string& source, const std::string& output, bool dry,
          edi::VerbosityEnum verbosity, bool machine) {
     auto project = edi::load_project(source, [](const std::string& warning) {
@@ -199,30 +228,7 @@ void fit(const std::string& source, const std::string& output, bool dry,
     std::filesystem::path stage;
     std::vector<std::filesystem::path> made;
     if (!output.empty()) {
-        target = std::filesystem::absolute(output).lexically_normal();
-        if (!target.has_filename()) target = target.parent_path();
-        if (std::filesystem::exists(std::filesystem::symlink_status(target))) {
-            throw std::invalid_argument("--output must name a new project directory");
-        }
-        // A stopped save leaves its path empty with the earlier project beside it: not a free name (ADR-0137).
-        if (edi::stopped_save_beside(target.string())) {
-            throw std::invalid_argument("--output " + output + ": a save was stopped there; open that project to get "
-                                        "it back, or give a new folder");
-        }
-        // Never inside the input project, nor around it: the run would write into the tree it reads.
-        auto input = std::filesystem::absolute(source).lexically_normal();
-        if (std::filesystem::is_regular_file(input)) input = input.parent_path();
-        std::error_code ignored;
-        const auto inside = [](const std::filesystem::path& inner, const std::filesystem::path& outer) {
-            const auto relative = inner.lexically_relative(outer);
-            return !relative.empty() && *relative.begin() != "..";
-        };
-        const auto found = std::filesystem::weakly_canonical(target, ignored);
-        const auto read = std::filesystem::weakly_canonical(input, ignored);
-        if (inside(found, read) || inside(read, found)) {
-            throw std::invalid_argument("--output " + output +
-                                        " is the input project or overlaps it: give a new folder");
-        }
+        target = output_target(output, source);
         stage = private_folder(target, made);
         try {
             edi::save_project_as(project, stage.string());
