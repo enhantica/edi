@@ -1013,6 +1013,26 @@ void FitViewModel::startPrepared(std::uint64_t attempt, std::optional<edi::FitSe
     startImpl(attempt ? attempt : beginAttempt(), std::move(sequence));
 }
 
+bool FitViewModel::mayStart(std::uint64_t attempt, bool staged) {
+    if (const QString critical = owner_.criticalEditRefusal(false, static_cast<bool>(native_completion_)); !critical.isEmpty()) {
+        refuse(critical);
+        return false;
+    }
+    if (!attempt || attempt != latest_attempt_ || scan_ending_ || !job_ || job_->running() ||
+        !(available_ || (staged && staged_ready_))) {
+        return false;
+    }
+    // A chosen dataset still being read: the model still shows the one before, which is not the one to fit. A scan
+    // runs from the template, whatever is shown.
+    if (const QString pending = owner_.editReadinessRefusal(false, static_cast<bool>(native_completion_));
+        !pending.isEmpty() && !edi::fits_a_scan(project_)) {
+        refuse(pending);
+        if (owner_.retired_) return false;
+        return false;
+    }
+    return true;
+}
+
 void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
     const ProjectViewModel::PublicationScope publication(owner_);
     const QPointer<FitViewModel> writing(this);
@@ -1020,22 +1040,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     const auto written = qScopeGuard([writing, counted = static_cast<bool>(native_completion_)] {
         if (writing && counted) --writing->fit_writing_;
     });
-    if (const QString critical = owner_.criticalEditRefusal(false, static_cast<bool>(native_completion_)); !critical.isEmpty()) {
-        refuse(critical);
-        return;
-    }
-    if (!attempt || attempt != latest_attempt_ || scan_ending_ || !job_ || job_->running() ||
-        !(available_ || (sequence && staged_ready_))) {
-        return;
-    }
-    // A chosen dataset still being read: the model still shows the one before, which is not the one to fit. A scan
-    // runs from the template, whatever is shown.
-    if (const QString pending = owner_.editReadinessRefusal(false, static_cast<bool>(native_completion_));
-        !pending.isEmpty() && !edi::fits_a_scan(project_)) {
-        refuse(pending);
-        if (owner_.retired_) return;
-        return;
-    }
+    if (!mayStart(attempt, sequence.has_value())) return;
     // A scan runs from the template. With no dataset fitted, or with outdated results (Refit), it starts afresh (the
     // previous result files, if any, are cleared); otherwise it continues from the first dataset without a row (edi
     // ADR-0017 §17, §19).

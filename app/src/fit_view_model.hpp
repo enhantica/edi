@@ -498,6 +498,8 @@ class FitViewModel : public QObject {
                         quint64 owner = 0);
     void startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence = std::nullopt);
     void startPrepared(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
+    // Whether this attempt may start now; an edit still under way is refused with its reason.
+    bool mayStart(std::uint64_t attempt, bool staged);
     void startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
     void refuse(const QString& why);
     void finishDataWait(edi::FitStatus status, const QString& reason);
