@@ -17267,6 +17267,97 @@ def test_original_skill_source_refuses_malformed_text_before_instruction_admissi
     )
 
 
+# The head of a SKILL.md follows the public description of the skill folder format: it stands
+# between two `---` lines, `name` is the folder's name in lowercase letters, digits and single
+# hyphens, and `description` is required. The quoted, folded, commented, repeated and bare-word
+# heads are YAML, which the app reads with its own small reader: these six pin today's result.
+_SKILL_HEAD_CASES = {
+    # tag: (folder name, bytes of SKILL.md, accepted)
+    'plain': ('head-case', b'---\nname: head-case\ndescription: Plain words\n---\nbody\n', True),
+    'double_quoted': (
+        'head-case',
+        b'---\nname: "head-case"\ndescription: "Plain words"\n---\nbody\n',
+        True,
+    ),
+    'single_quoted': (
+        'head-case',
+        b"---\nname: 'head-case'\ndescription: 'It''s plain'\n---\nbody\n",
+        True,
+    ),
+    'folded': (
+        'head-case',
+        b'---\nname: head-case\ndescription: >\n  first line\n  second line\n---\nbody\n',
+        True,
+    ),
+    'comment_and_version': (
+        'head-case',
+        b'---\n# note\nname: head-case\nversion: 1.0\ndescription: Plain words\n---\nbody\n',
+        True,
+    ),
+    'no_front_matter': ('head-case', b'name: head-case\ndescription: Plain words\n', False),
+    'unclosed': ('head-case', b'---\nname: head-case\ndescription: Plain words\n', False),
+    'repeated_name': (
+        'head-case',
+        b'---\nname: head-case\nname: head-case\ndescription: Plain words\n---\nbody\n',
+        False,
+    ),
+    'missing_description': ('head-case', b'---\nname: head-case\n---\nbody\n', False),
+    'bare_words': (
+        'head-case',
+        b'---\nname: head-case\njust words\ndescription: Plain words\n---\nbody\n',
+        False,
+    ),
+    'upper_case': (
+        'Head-Case',
+        b'---\nname: Head-Case\ndescription: Plain words\n---\nbody\n',
+        False,
+    ),
+    'double_hyphen': (
+        'head--case',
+        b'---\nname: head--case\ndescription: Plain words\n---\nbody\n',
+        False,
+    ),
+    'other_folder': (
+        'head-case',
+        b'---\nname: other-name\ndescription: Plain words\n---\nbody\n',
+        False,
+    ),
+}
+
+
+@pytest.mark.parametrize('case', sorted(_SKILL_HEAD_CASES))
+def test_skill_source_front_matter_rules(main_actor, tmp_path, case):
+    folder_name, original, accepted = _SKILL_HEAD_CASES[case]
+    actor = main_actor([[]])
+    _original_disable_configured_sources(actor)
+    folder = tmp_path / folder_name
+    folder.mkdir()
+    file = folder / 'SKILL.md'
+    file.write_bytes(original)
+    token = qml(actor, 'Session.assistant.beginSkillSourceSelection()')
+    assert token, 'The source chooser must open before the folder is offered'
+    added = qml(
+        actor,
+        'Session.assistant.addSkillSource('
+        + json.dumps(token)
+        + ','
+        + json.dumps(folder.as_uri())
+        + ')',
+    )
+    local = [
+        row
+        for row in _original_configured_source_rows(actor)
+        if str(row['id']).startswith('local-')
+    ]
+    assert bool(added) == accepted, 'The folder is added exactly when its SKILL.md head is valid'
+    assert len(local) == (1 if accepted else 0), 'Only an accepted folder becomes a source row'
+    if accepted:
+        assert local[0]['enabled'] and local[0]['label'] == folder_name
+    else:
+        assert qml(actor, 'Session.assistant.skillSourceError'), 'A refusal is shown to the user'
+    assert file.read_bytes() == original, 'Reading a source never changes it'
+
+
 # PRIVATE / UNRUN seq133. Same-call second alias after the first own write,
 # using FIRST ordinary offered-name/path mapping and its measured Undo states.
 @pytest.mark.parametrize('show_actions', [False, True], ids=['off', 'on'])
