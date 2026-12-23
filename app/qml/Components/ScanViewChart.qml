@@ -420,13 +420,13 @@ Item {
 
             property point start
 
-            // The dataset under the pointer, named while it hovers (the owner, 2026-10-24); -1 for none. Only once the
-            // pointer moves here: a menu that closes over the chart leaves it there unasked. Looked up again when the
-            // drawing changes under a pointer that stays.
-            property bool moved: false
+            // The dataset under the pointer, named while it hovers (the owner, 2026-10-24); -1 for none. Named by
+            // the pointer's move, and looked up again when the drawing changes under a pointer that stays; a redraw alone
+            // names none.
+            property bool named: false
             readonly property real atX: axisX.min + mouseX / width * (axisX.max - axisX.min)
             readonly property real atY: axisY.max - mouseY / height * (axisY.max - axisY.min)
-            readonly property int hovered: containsMouse && moved && layer.drawnRevision >= 0 ? layer.datasetNear(atX, atY) : -1
+            readonly property int hovered: containsMouse && named && layer.drawnRevision >= 0 ? layer.datasetNear(atX, atY) : -1
 
             objectName: "scanView." + chart.mode + ".pointer"
             anchors.fill: parent
@@ -437,9 +437,9 @@ Item {
             hoverEnabled: true
             cursorShape: Qt.CrossCursor
             onPressed: mouse => ApplicationInfo.scanPointer(mouse, 1)
-            onExited: moved = false
+            onExited: named = false
             onPositionChanged: mouse => {
-                moved = true;
+                named = layer.datasetNear(atX, atY) >= 0;
                 ApplicationInfo.scanPointer(mouse, 2);
             }
             onReleased: mouse => ApplicationInfo.scanPointer(mouse, 3)
