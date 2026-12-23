@@ -708,6 +708,18 @@ void want_file(QList<EntryFile>& wanted, const edi::online::Entry& e, const QStr
     const QString path = QString::fromStdString(base.empty() ? f.path : edi::online::location_url(base, f.path));
     wanted.append({QString::fromStdString(e.id), path, QString::fromStdString(edi::online::file_name(f)), QString::fromStdString(f.sha256), structure, f.bytes});
 }
+
+// Adds the structures `ids` that the experiment `own` links, as `index` lists them. The first one it does not list ends
+// this and is returned.
+std::optional<QString> want_structures(QList<EntryFile>& wanted, const edi::online::Index& index, const edi::online::Entry& own, const QStringList& ids) {
+    for (const QString& id : ids) {
+        const std::string wantedId = id.toStdString();
+        const auto found = std::find_if(index.entries.begin(), index.entries.end(), [&wantedId](const edi::online::Entry& e) { return e.id == wantedId; });
+        if (found == index.entries.end() || found->files.empty()) return id;
+        want_file(wanted, *found, id, own.index_base);  // a web address's files are named by their full URLs
+    }
+    return std::nullopt;
+}
 }  // namespace
 
 void OnlineSearch::load(int row, QObject* project, QObject* target) {
@@ -822,14 +834,9 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
             fail(error, unreachable);
             return;
         }
-        for (const QString& id : ids) {
-            const std::string wantedId = id.toStdString();
-            const auto found = std::find_if(index->entries.begin(), index->entries.end(), [&wantedId](const edi::online::Entry& e) { return e.id == wantedId; });
-            if (found == index->entries.end() || found->files.empty()) {
-                fail(tr("%1 needs the structure %2, which the collection does not list").arg(QString::fromStdString(own.name.empty() ? own.id : own.name), id), false);
-                return;
-            }
-            want_file(*wanted, *found, id, own.index_base);  // a web address's files are named by their full URLs
+        if (const std::optional<QString> missing = want_structures(*wanted, *index, own, ids)) {
+            fail(tr("%1 needs the structure %2, which the collection does not list").arg(QString::fromStdString(own.name.empty() ? own.id : own.name), *missing), false);
+            return;
         }
         want_file(*wanted, own, {});
         start();
