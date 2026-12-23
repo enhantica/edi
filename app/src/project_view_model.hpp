@@ -2603,6 +2603,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // What the load's popup shows of a read, and what it asks. Runs on the worker, as the three below.
     static void previewRead(ReadOutcome& outcome, const DataReadOrder& wanted,
                             const std::shared_ptr<std::atomic<bool>>& cancelled);
+    static void linkRead(ReadOutcome& outcome, const DataReadOrder& wanted, const std::optional<CollectionOrigin>& link,
+                         const std::shared_ptr<std::atomic<bool>>& cancelled);
     bool startDataLoad(DataLoadOrder order);
     static LoadChoices choicesFrom(const PendingLoad& pending, const LoadAnswer& answer);
     void finishDataLoad(int id, std::map<std::string, ReadOutcome> outcomes, const QString& copy_error);

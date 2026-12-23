@@ -6745,6 +6745,24 @@ void ProjectViewModel::previewRead(ReadOutcome& outcome, const DataReadOrder& wa
     }
 }
 
+// A downloaded series is linked to where it came from: the bank the read makes, its file kept in the data cache.
+void ProjectViewModel::linkRead(ReadOutcome& outcome, const DataReadOrder& wanted,
+                                const std::optional<CollectionOrigin>& link,
+                                const std::shared_ptr<std::atomic<bool>>& cancelled) {
+    if (link && !outcome.previews.empty() && outcome.layout && outcome.layout->shape.size() == 2 &&
+        !cancelled->load()) {
+        try {
+            auto bank = std::make_shared<edi::BraggPdExperiment>(*outcome.previews.front().experiment);
+            outcome.link_error = link_downloaded_series(*bank, *link, wanted.reader, outcome.linked_file);
+            if (outcome.link_error.isEmpty()) outcome.linked = std::move(bank);
+        } catch (const std::exception& problem) {
+            outcome.link_error = tr("%1 could not be loaded: %2")
+                                     .arg(QFileInfo(QString::fromStdString(wanted.reader)).fileName(),
+                                          QString::fromUtf8(problem.what()));
+        }
+    }
+}
+
 bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     dropDataLoad();  // a newer load replaces the one still reading, which settles as not loaded
     const QPointer<ProjectViewModel> alive(this);
@@ -6836,18 +6854,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
                 outcome.error = QString::fromUtf8(refusal.what());
             }
             previewRead(outcome, wanted, cancelled);
-            if (link && !outcome.previews.empty() && outcome.layout && outcome.layout->shape.size() == 2 &&
-                !cancelled->load()) {
-                try {
-                    auto bank = std::make_shared<edi::BraggPdExperiment>(*outcome.previews.front().experiment);
-                    outcome.link_error = link_downloaded_series(*bank, *link, wanted.reader, outcome.linked_file);
-                    if (outcome.link_error.isEmpty()) outcome.linked = std::move(bank);
-                } catch (const std::exception& problem) {
-                    outcome.link_error = tr("%1 could not be loaded: %2")
-                                             .arg(QFileInfo(QString::fromStdString(wanted.reader)).fileName(),
-                                                  QString::fromUtf8(problem.what()));
-                }
-            }
+            linkRead(outcome, wanted, link, cancelled);
             outcomes[wanted.reader] = std::move(outcome);
         }
         QMetaObject::invokeMethod(
