@@ -436,6 +436,11 @@ def check_colliding_pattern_ownership(root):
     resumed.fit()
     remaining = list(folder.glob('*.csv'))
     assert len(remaining) == 2, 'Only the surviving point has managed pattern files'
+    (specimen_csv,) = [path for path in remaining if '_bank' in path.name]
+    with specimen_csv.open(newline='') as stream:
+        measured = [float(row['intensity_meas']) for row in csv.DictReader(stream)]
+    expected = np.loadtxt(scan / 'negative-point.xye')[:, 1]
+    np.testing.assert_allclose(measured, expected, rtol=5e-6, atol=1e-8)
     (reference_csv,) = [path for path in remaining if 'reference' in path.name]
     with reference_csv.open(newline='') as stream:
         assert {float(row['intensity_meas']) for row in csv.DictReader(stream)} == {21.0}, (
@@ -980,6 +985,16 @@ def check_program_export_keeps_failed_fit_refusal(folder):
             assert project.fit().status == edi.FitStatus.NOT_PHYSICAL
         project.experiments['bank'].surface_roughness_type = 'none'
         project.save()
+        # The comparison requires a profile that every selected exporter supports.
+        bank = root / 'experiments/bank.edi'
+        text = bank.read_text()
+        assert text.count('_peak_profile.function cwl_gaussian') == 1
+        bank.write_text(
+            text.replace(
+                '_peak_profile.function cwl_gaussian',
+                '_peak_profile.function cwl_tch_pseudo_voigt',
+            )
+        )
     check_saved_signed_fit(source)
     prefix = standalone_command()
     for program in ('fullprof', 'jana', 'cryspy'):
