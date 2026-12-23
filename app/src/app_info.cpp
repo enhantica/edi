@@ -7803,7 +7803,7 @@ void ApplicationInfo::tableCombineWidths() const {
             if (own) sample = std::max(sample, projectInvoke(f, "metrics", "advanceWidth", {longest}).toNumber());
             // A parameter's value holds the badge after it besides (ValueBadge; the owner, 2026-12-08).
             const double badge = kind == QLatin1String("value") || kind == QLatin1String("displacement") ? badgeSpace : 0.0;
-            const double width = std::max(index < headings.size() ? headings[index] : 0.0, std::ceil(sample) + 2 * margin - (unit ? 0 : 1) + badge);
+            const double width = std::max(index < headings.size() ? headings[index] : 0.0, std::ceil(sample) + 2 * margin - (unit || own ? 0 : 1) + badge);
             const QString group = own ? QStringLiteral("%1 %2").arg(kind).arg(index) : kind;
             kindOf.insert(index, group);
             widest[group] = std::max(widest.value(group), width);
