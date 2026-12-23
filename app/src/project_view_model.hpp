@@ -1691,6 +1691,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Why applyText does not take `text`, read as `read`: an item the file does not hold, or one given twice.
     std::optional<QString> unappliedItemsRefusal(const edi::Project& read, const QString& file, const QString& text,
                                                  const edi::ModeFamilyTextResult& mode_families) const;
+    // Whether applyText may change the measured data of these experiments; if not, the user is asked.
+    bool agreedToChangeData(const QString& file, const QString& text, const std::vector<std::string>& changed_data);
     // The warnings a read of `file`'s text gives for the project as it is, as fileWarnings.
     void reportFileWarnings(const QString& file);
     struct WidgetFileInput {

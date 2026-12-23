@@ -14140,6 +14140,49 @@ std::optional<QString> ProjectViewModel::unappliedItemsRefusal(const edi::Projec
     return std::nullopt;
 }
 
+bool ProjectViewModel::agreedToChangeData(const QString& file, const QString& text,
+                                          const std::vector<std::string>& changed_data) {
+    const auto target = [this, changed_data, file, text] {
+        std::vector<std::size_t> blocks;
+        for (std::size_t at = 0; at < project_->experiments.size(); ++at)
+            if (std::ranges::find(changed_data, project_->experiments[at]->name.value()) != changed_data.end())
+                blocks.push_back(at);
+        return measuredTarget(blocks) + file.toUtf8() + '\n' +
+               QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256);
+    };
+    // Who asked for the text goes on, or stays, with the outcome (whenTextSettled).
+    const auto settled = std::make_shared<QJSValue>();
+    const auto tell = [settled](const QString& outcome) {
+        if (!settled->isCallable()) return false;
+        (void)QJSValue(*settled).call({QJSValue(outcome)});
+        return true;
+    };
+    const auto again = [this, file, text, settled, tell] {
+        const QPointer<ProjectViewModel> self(this);
+        // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): the analyzer takes this object for null; it is the one running
+        const QString refusal = applyText(file, text);
+        if (!self || retired_) return;
+        if (text_asked_) {  // the data changed since and it asks anew, or its calculation is due
+            if (text_settled_) *text_settled_ = *settled;
+            return;
+        }
+        if (tell(refusal) || refusal.isEmpty() || !self || retired_) return;
+        setLastError(refusal);
+        announceRefused(refusal);
+    };
+    const auto declined = [this, settled, tell] {
+        if (text_settled_ == settled) text_asked_ = false;
+        (void)tell(tr("The measured data were kept, so the text is not applied"));
+    };
+    if (!agreedOneWay({QStringLiteral("text.replaceData"), tr("Change the measured data"),
+                       tr("The text changes or removes measured data."), target, again, declined})) {
+        text_settled_ = settled;
+        text_asked_ = true;
+        return false;
+    }
+    return true;
+}
+
 QString ProjectViewModel::applyText(const QString& file, const QString& text) {
     text_asked_ = false;
     if (const auto refusal = unknown_category_refusal(file, text)) return *refusal;
@@ -14177,44 +14220,8 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
     auto extra = std::make_shared<StepExtra>();
     extra->file = file;
     if (!changed_data.empty()) {
-        const auto target = [this, changed_data, file, text] {
-            std::vector<std::size_t> blocks;
-            for (std::size_t at = 0; at < project_->experiments.size(); ++at)
-                if (std::ranges::find(changed_data, project_->experiments[at]->name.value()) != changed_data.end())
-                    blocks.push_back(at);
-            return measuredTarget(blocks) + file.toUtf8() + '\n' +
-                   QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256);
-        };
-        // Who asked for the text goes on, or stays, with the outcome (whenTextSettled).
-        const auto settled = std::make_shared<QJSValue>();
-        const auto tell = [settled](const QString& outcome) {
-            if (!settled->isCallable()) return false;
-            (void)QJSValue(*settled).call({QJSValue(outcome)});
-            return true;
-        };
-        const auto again = [this, file, text, settled, tell] {
-            const QPointer<ProjectViewModel> self(this);
-            // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): the analyzer takes this object for null; it is the one running
-            const QString refusal = applyText(file, text);
-            if (!self || retired_) return;
-            if (text_asked_) {  // the data changed since and it asks anew, or its calculation is due
-                if (text_settled_) *text_settled_ = *settled;
-                return;
-            }
-            if (tell(refusal) || refusal.isEmpty() || !self || retired_) return;
-            setLastError(refusal);
-            announceRefused(refusal);
-        };
-        const auto declined = [this, settled, tell] {
-            if (text_settled_ == settled) text_asked_ = false;
-            (void)tell(tr("The measured data were kept, so the text is not applied"));
-        };
-        if (!agreedOneWay({QStringLiteral("text.replaceData"), tr("Change the measured data"),
-                           tr("The text changes or removes measured data."), target, again, declined})) {
-            text_settled_ = settled;
-            text_asked_ = true;
+        if (!agreedToChangeData(file, text, changed_data))
             return tr("Confirm the change of the measured data to apply this text");
-        }
         edi::clear_fit_result(*read);  // it described the data as they were
     }
     const StepRecorder step(*this, edi::Footprint::loaded(), extra);
