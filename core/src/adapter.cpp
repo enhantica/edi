@@ -13271,6 +13271,49 @@ bool carry_sphere_as_terms(const ExperimentBase& experiment, SampleBroadening& n
     return from_sphere;
 }
 
+// Switching a model leaves the pattern as it was. A new shape takes over an Isotropic size
+// as a sphere with the same widths: crysta's sphere of diameter L has LA = 2L/3 and LV = 3L/4, so
+// βL = 1/(2 LA) fixes L and βV = 1/(τ LV) fixes τ, 16/9 for a pure Lorentzian. A size too Gaussian for τ ≥ 1 keeps its
+// integral breadth at τ = 1. The isotropic terms go to 0 and fixed, so the width moves to the shape rather
+// than being dropped. With no size the shape is so large that it adds no width. A switch adds its parameters
+// fixed: what is fitted stays the user's choice.
+// Returns the length (nm) and tau of the start.
+std::pair<double, double> new_shape_start(const ExperimentBase& experiment, const Structure& structure,
+                                          SampleBroadening& next, bool from_sphere, const std::string& inexact) {
+    double start = 0.;
+    double start_tau = 0.;
+    if (in_use(next.broad_gauss_size) || in_use(next.broad_lorentz_size)) {
+        const bool sized = next.broad_gauss_size.value.get() != 0. || next.broad_lorentz_size.value.get() != 0.;
+        if (sized && !from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
+        // The volume-weighted size (nm), 1/βV, admits the start; the same breadths seed it.
+        const auto breadths = isotropic_size_breadths(experiment, next);  // 1/Å
+        const double lvol = breadths ? 0.1 / (*breadths)[1] : std::numeric_limits<double>::quiet_NaN();
+        if (!breadths || !(lvol > 0.) || !std::isfinite(lvol)) {
+            throw std::invalid_argument("structure '" + structure.name +
+                                        "' has an isotropic size with no positive apparent size to start a "
+                                        "crystallite shape from; set its terms to 0 and fixed first");
+        }
+        const double beta_l = (*breadths)[0];
+        const double beta_v = (*breadths)[1];
+        const double tau = beta_l > 0. ? 16. * beta_l / (9. * beta_v) : 0.;
+        if (tau >= 1.) {
+            start = 0.1 * 3. / (4. * beta_l);
+            start_tau = std::min(tau, 16. / 9.);
+        } else {
+            start = 0.1 * 4. / (3. * beta_v);
+            start_tau = 1.;
+        }
+        for (Parameter* term : {&next.broad_gauss_size, &next.broad_lorentz_size}) {
+            term->value = 0.;
+            term->free = false;
+        }
+    } else {
+        start = kNoWidthSize * 1.e3;  // nm: a shape so large that it adds no width
+        start_tau = 1.;
+    }
+    return {start, start_tau};
+}
+
 }  // namespace
 
 void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
@@ -13297,44 +13340,10 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
                                 "or set the size terms to 0 and fixed";
     const bool from_sphere = carry_sphere_as_terms(experiment, next, held_shape.get(), item, token, inexact);
     const bool new_shape = item == "size_model" && token == "shape" && next.size_model.value() != "shape";
-    // Switching a model leaves the pattern as it was (owner, 2026-12-06). A new shape takes over an Isotropic size
-    // as a sphere with the same widths: crysta's sphere of diameter L has LA = 2L/3 and LV = 3L/4, so
-    // βL = 1/(2 LA) fixes L and βV = 1/(τ LV) fixes τ, 16/9 for a pure Lorentzian. A size too Gaussian for τ ≥ 1 keeps its
-    // integral breadth at τ = 1. The isotropic terms go to 0 and fixed, so the width moves to the shape rather
-    // than being dropped. With no size the shape is so large that it adds no width. A switch adds its parameters
-    // fixed: what is fitted stays the user's choice.
     std::optional<double> start;
     std::optional<double> start_tau;
     if (new_shape) {
-        if (in_use(next.broad_gauss_size) || in_use(next.broad_lorentz_size)) {
-            const bool sized = next.broad_gauss_size.value.get() != 0. || next.broad_lorentz_size.value.get() != 0.;
-            if (sized && !from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
-            // The volume-weighted size (nm), 1/βV, admits the start; the same breadths seed it.
-            const auto breadths = isotropic_size_breadths(experiment, next);  // 1/Å
-            const double lvol = breadths ? 0.1 / (*breadths)[1] : std::numeric_limits<double>::quiet_NaN();
-            if (!breadths || !(lvol > 0.) || !std::isfinite(lvol)) {
-                throw std::invalid_argument("structure '" + structure.name +
-                                            "' has an isotropic size with no positive apparent size to start a "
-                                            "crystallite shape from; set its terms to 0 and fixed first");
-            }
-            const double beta_l = (*breadths)[0];
-            const double beta_v = (*breadths)[1];
-            const double tau = beta_l > 0. ? 16. * beta_l / (9. * beta_v) : 0.;
-            if (tau >= 1.) {
-                start = 0.1 * 3. / (4. * beta_l);
-                start_tau = std::min(tau, 16. / 9.);
-            } else {
-                start = 0.1 * 4. / (3. * beta_v);
-                start_tau = 1.;
-            }
-            for (Parameter* term : {&next.broad_gauss_size, &next.broad_lorentz_size}) {
-                term->value = 0.;
-                term->free = false;
-            }
-        } else {
-            start = kNoWidthSize * 1.e3;  // nm: a shape so large that it adds no width
-            start_tau = 1.;
-        }
+        std::tie(start, start_tau) = new_shape_start(experiment, structure, next, from_sphere, inexact);
         // A new shape starts afresh: a shape left in memory by an earlier switch is never written, so it does not
         // come back either, with or without a save between.
         next_shape = MicrostructureShape();
