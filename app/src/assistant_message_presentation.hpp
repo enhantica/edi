@@ -81,6 +81,20 @@ inline QString commandCaption(const QString& category) {
     else if (category == "search") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Searched files"));
     else return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Ran command"));
 }
+inline QString activityTypeCaption(const ActivityInput& in, const QString& nativeCaption) {
+    if (in.type == "dynamicToolCall") {
+        // Repeated reads shown as one step say how many there were.
+        return in.steps > 1 ? QCoreApplication::translate("AssistantMessage", "%1 (%n times)", nullptr, in.steps).arg(nativeCaption)
+                            : nativeCaption;
+    }
+    else if (in.type == "fileChange") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Update files"));
+    else if (in.type == "webSearch") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Search the web"));
+    else if (in.type == "mcpToolCall") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Use external tool"));
+    else if (in.type == "collabAgentToolCall") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Coordinate assistant task"));
+    else if (in.type == "plan") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Update work plan"));
+    else if (in.type == "ediOutcome") return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Report project action"));
+    else return messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Perform assistant action"));
+}
 inline ActivityPresentation presentActivity(const ActivityInput& in) {
     ActivityPresentation out;
     out.commandActivity = in.kind == "activity" && in.type == "commandExecution";
@@ -98,18 +112,7 @@ inline ActivityPresentation presentActivity(const ActivityInput& in) {
     else if (out.decisionActivity) out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Review requested action"));
     else if (out.commandActivity) {
         out.caption = commandCaption(in.commandCategory);
-    } else if (in.type == "dynamicToolCall") {
-        // Repeated reads shown as one step say how many there were.
-        out.caption = in.steps > 1 ? QCoreApplication::translate("AssistantMessage", "%1 (%n times)", nullptr, in.steps).arg(out.nativeCaption)
-                                   : out.nativeCaption;
-    }
-    else if (in.type == "fileChange") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Update files"));
-    else if (in.type == "webSearch") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Search the web"));
-    else if (in.type == "mcpToolCall") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Use external tool"));
-    else if (in.type == "collabAgentToolCall") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Coordinate assistant task"));
-    else if (in.type == "plan") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Update work plan"));
-    else if (in.type == "ediOutcome") out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Report project action"));
-    else out.caption = messageText(QT_TRANSLATE_NOOP("AssistantMessage", "Perform assistant action"));
+    } else out.caption = activityTypeCaption(in, out.nativeCaption);
 
     out.state = activityState(in, out.commandActivity);
 
