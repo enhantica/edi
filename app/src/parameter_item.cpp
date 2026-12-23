@@ -542,6 +542,7 @@ constexpr double kLatticeConstantSliderHalfWidth = 0.05;
 // | extinction radii                   | extinction.domain_radius, crystal_radius| μm, mm    | 0.1            | a tenth of a unit                          |
 // | mosaic spread                      | extinction.mosaic_spread                | rad⁻¹     | 0.01           | small corrections                          |
 // | absorption                         | absorption.mu_r, absorption.abscor1     | —, Å⁻¹    | 0.1            | μR is usually 0-2                          |
+// | surface roughness                  | surface_roughness.*                     | —         | 0.05           | dimensionless, usually below 1             |
 // | lattice constants                  | cell.length_*                           | Å         | 0.05 (fixed)   | the owner, 2026-10-04: always ±0.05 Å      |
 // | anything else                      |                                         |           | 0.001          | the earlier floor                          |
 struct SliderFloor {
@@ -585,6 +586,7 @@ constexpr SliderFloor kSliderFloors[] = {
     {"extinction", "mosaic_spread", 0.01},
     {"absorption", "mu_r", 0.1},
     {"absorption", "abscor1", 0.1},
+    {"surface_roughness", "", 0.05},
 };
 constexpr double kDefaultSliderFloor = 1e-3;
 }  // namespace

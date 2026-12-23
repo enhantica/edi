@@ -37,6 +37,7 @@ WorkflowPage {
             "linked_structure": linkedStructureContent,
             "excluded_region": excludedRegionsContent,
             "absorption": absorptionContent,
+            "surface_roughness": surfaceRoughnessContent,
             "extinction": extinctionContent,
             "preferred_orientation": preferredOrientationContent,
             "scattering_source": scatteringSourceContent,
@@ -300,6 +301,12 @@ WorkflowPage {
     Component {
         id: absorptionContent
         AbsorptionGroup {
+            experiment: page.experiment
+        }
+    }
+    Component {
+        id: surfaceRoughnessContent
+        SurfaceRoughnessGroup {
             experiment: page.experiment
         }
     }

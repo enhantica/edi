@@ -400,6 +400,7 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Experiment/ReflectionColumnsGroup.qml
         qml/Pages/Experiment/ReflectionsGroup.qml
         qml/Pages/Experiment/ScatteringSourceGroup.qml
+        qml/Pages/Experiment/SurfaceRoughnessGroup.qml
         qml/Pages/Home/AboutDialog.qml
         qml/Pages/Home/CitationDialog.qml
         qml/Pages/Home/HomePage.qml

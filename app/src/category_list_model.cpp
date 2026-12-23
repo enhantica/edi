@@ -82,7 +82,8 @@ CategoryPresentation category_presentation(const QString& id) {
         {QStringLiteral("space_group_symop_magn_centering"), {T::Info}},
         {QStringLiteral("space_group_symop_magn_operation"), {T::Info}},
         // Every other category of the model, on Extra: settings, the program's records and blocks that show no group.
-        {QStringLiteral("absorption"), {T::Extras}}, {QStringLiteral("alias"), {T::Extras}},
+        {QStringLiteral("absorption"), {T::Extras}}, {QStringLiteral("surface_roughness"), {T::Extras}},
+        {QStringLiteral("alias"), {T::Extras}},
         {QStringLiteral("atom_type_scat"), {T::Extras}}, {QStringLiteral("calculator"), {T::Extras}},
         {QStringLiteral("carried_refln"), {T::Extras}}, {QStringLiteral("constraint"), {T::Extras}},
         {QStringLiteral("correlation_chart"), {T::Extras}}, {QStringLiteral("edi_crystal_identity"), {T::Extras}},

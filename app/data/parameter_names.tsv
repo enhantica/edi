@@ -81,6 +81,10 @@ instrument.calib_crossover_position	Crossover position Tc between the epithermal
 instrument.calib_crossover_width	Crossover width w of the epithermal-to-thermal switch	w	Crossover w
 absorption.abscor1	Cylinder absorption per wavelength μR/λ (μR at each reflection's wavelength)	μR/λ	Absorption μR/λ
 absorption.mu_r	Cylinder absorption μR: the linear absorption coefficient times the sample radius	μR	Absorption μR
+surface_roughness.suortti_a	Surface roughness a (Suortti): the part of the intensity that is never lost	a	Roughness a
+surface_roughness.suortti_b	Surface roughness b (Suortti): the strength of the loss at low angles	b	Roughness b
+surface_roughness.pitschke_a	Surface roughness a (Pitschke–Hermann–Mattern): the size of the loss at low angles	a	Roughness a
+surface_roughness.pitschke_b	Surface roughness b (Pitschke–Hermann–Mattern): the depth of the rough layer over the absorption length	b	Roughness b
 extinction.domain_radius	Mosaic-block (domain) radius r (Becker–Coppens)	Domain radius	Domain radius
 extinction.mosaic_spread	Mosaic spread g, the inverse width of the mosaic distribution (Becker–Coppens)	Mosaic spread	Mosaic spread
 extinction.coefficient	Larson isotropic extinction coefficient x	x	Extinct. x
