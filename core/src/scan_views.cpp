@@ -149,6 +149,45 @@ Inside points_inside(std::span<const double> x, std::span<const double> intensit
 
 }  // namespace
 
+ScanLine scan_line(std::span<const double> x, std::span<const double> intensity, std::span<const char> out,
+                   std::span<const char> breaks, bool included_only) {
+    constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+    const std::size_t points = std::min(x.size(), intensity.size());
+    ScanLine line;
+    line.x.reserve(points);
+    line.intensity.reserve(points);
+    for (std::size_t i = 0; i < points; ++i) {
+        if (included_only && i < out.size() && out[i] != 0) continue;
+        if (included_only && i < breaks.size() && breaks[i] != 0) {
+            line.x.push_back(kNaN);
+            line.intensity.push_back(kNaN);
+        }
+        line.x.push_back(x[i]);
+        line.intensity.push_back(intensity[i]);
+    }
+    return line;
+}
+
+double scan_line_value(const ScanLine& line, double at, double reach) {
+    constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+    if (!std::isfinite(at)) return kNaN;
+    double nearest = kNaN, distance = reach;
+    for (std::size_t i = 0; i < line.x.size(); ++i) {
+        const double xa = line.x[i], ya = line.intensity[i];
+        if (!std::isfinite(xa) || !std::isfinite(ya)) continue;
+        if (i + 1 < line.x.size()) {
+            const double xb = line.x[i + 1], yb = line.intensity[i + 1];
+            if (std::isfinite(xb) && std::isfinite(yb) && at >= std::min(xa, xb) && at <= std::max(xa, xb))
+                return xb == xa ? ya : ya + (yb - ya) * (at - xa) / (xb - xa);
+        }
+        if (std::abs(xa - at) <= distance) {
+            distance = std::abs(xa - at);
+            nearest = ya;
+        }
+    }
+    return nearest;
+}
+
 ScanTrace scan_trace(std::span<const double> x, std::span<const double> intensity, double x_min, double x_max,
                      std::size_t columns) {
     constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
@@ -310,21 +349,27 @@ std::vector<float> scan_pixel_values(std::span<const double> x, std::span<const 
             out[static_cast<std::size_t>(c)] = static_cast<float>(ya + (yb - ya) * (centre - xa) / (xb - xa));
         }
     }
-    // A point whose column no segment coloured colours it itself. Beside a break it does so in any case, at its own
-    // intensity, the highest of several: a break takes no point away.
+    // A column that no segment coloured, or with a point beside a break, takes the highest of its points, as a column of
+    // many does.
     const auto drawn = [&](std::size_t i) { return std::isfinite(x[i]) && std::isfinite(intensity[i]); };
-    std::vector<char> own(columns, 0);  // 1 where a point beside a break coloured the column
-    for (std::size_t i = 0; i < points; ++i) {
-        if (drawn(i) && x[i] >= x_min && x[i] <= x_max) {
-            const auto c = std::min(columns - 1, static_cast<std::size_t>((x[i] - x_min) / width));
-            const bool at_break = (i > 0 && !drawn(i - 1)) || (i + 1 < points && !drawn(i + 1));
-            const auto value = static_cast<float>(intensity[i]);
-            if (std::isnan(out[c]) || (at_break && (own[c] == 0 || value > out[c]))) {
-                out[c] = value;
+    const auto each_point = [&](const auto& take) {
+        for (std::size_t i = 0; i < points; ++i) {
+            if (drawn(i) && x[i] >= x_min && x[i] <= x_max) {
+                take(i, std::min(columns - 1, static_cast<std::size_t>((x[i] - x_min) / width)));
             }
-            if (at_break) own[c] = 1;
         }
+    };
+    std::vector<char> by_points(columns, 0);
+    each_point([&](std::size_t i, std::size_t c) {
+        if (std::isnan(out[c]) || (i > 0 && !drawn(i - 1)) || (i + 1 < points && !drawn(i + 1))) by_points[c] = 1;
+    });
+    for (std::size_t c = 0; c < columns; ++c) {
+        if (by_points[c] != 0) out[c] = kNaN;
     }
+    each_point([&](std::size_t i, std::size_t c) {
+        const auto value = static_cast<float>(intensity[i]);
+        if (by_points[c] != 0 && !(out[c] >= value)) out[c] = value;
+    });
     return out;
 }
 

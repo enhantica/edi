@@ -323,6 +323,12 @@ class ScanRefreshTests : public QObject {
         });
         QVERIFY(std::find(less.begin(), less.end(), widest) != less.end());
         QCOMPARE(breaks(), parted);
+        // No read follows another axis, and the ranges are placed again.
+        for (const char* axis : {"q", "sin_theta_over_lambda", "d_spacing"}) {
+            model.setXAxis(QString::fromLatin1(axis));
+            QVERIFY2(model.seriesBytes() <= budget, axis);
+            QCOMPARE(breaks(), parted);
+        }
         ask({0});
         QCOMPARE(model.patterns()[0].excluded, whole);
     }
@@ -445,19 +451,46 @@ class ScanRefreshTests : public QObject {
         QCOMPARE(few[3], 90.0F);
         const std::vector<float> many = edi::scan_pixel_values(x, y, 0.0, 4.0, 4);
         QCOMPARE(many[1], 90.0F);
+        // Not only the points next to the break: 100 is the highest of [1, 2).
+        const std::vector<double> rise{0.0, gap, 1.1, 1.5, 1.9}, peak{1.0, gap, 1.0, 100.0, 1.0};
+        const std::vector<float> centre = edi::scan_pixel_values(rise, peak, 0.0, 5.0, 5);
+        QCOMPARE(centre[1], 100.0F);
+        QVERIFY(std::isnan(centre[2]));
         QCOMPARE(edi::line_breaks({1, 2, 3, 4}, {0, 0, 1, 0}, {{3, 3}}), (std::vector<char>{0, 0, 0, 1}));
         QCOMPARE(edi::line_breaks({4, 3, 2, 1}, {0, 0, 0, 0}, {{2.4, 2.6}, {9, 9}}), (std::vector<char>{0, 0, 1, 0}));
         QCOMPARE(edi::line_breaks({1, 2, 3}, {0, 0, 0}, {{-5, 0}, {7, 8}}), (std::vector<char>{0, 0, 0}));
+    }
+
+    // The line that is drawn is the line that is read: no value in a gap, and each of its ends keeps its own.
+    void readoutFollowsTheDrawnLine() {
+        const std::vector<double> x{1, 2, 3, 5, 6}, y{10, 20, 900, 40, 60};
+        const std::vector<char> out{0, 0, 1, 0, 0}, breaks{0, 0, 0, 1, 0};
+        const edi::ScanLine included = edi::scan_line(x, y, out, breaks, true);
+        QCOMPARE(edi::scan_line_value(included, 1.5, 0.1), 15.0);
+        QCOMPARE(edi::scan_line_value(included, 2.0, 0.0), 20.0);
+        QCOMPARE(edi::scan_line_value(included, 2.05, 0.1), 20.0);
+        QVERIFY(std::isnan(edi::scan_line_value(included, 3.5, 0.1)));
+        QCOMPARE(edi::scan_line_value(included, 5.0, 0.0), 40.0);
+        QVERIFY(std::isnan(edi::scan_line_value(included, 6.5, 0.1)));
+        const edi::ScanLine whole = edi::scan_line(x, y, out, breaks, false);
+        QCOMPARE(edi::scan_line_value(whole, 4.0, 0.1), 470.0);
+        // A point alone between two breaks.
+        const edi::ScanLine lone = edi::scan_line(x, y, {}, std::vector<char>{0, 1, 1, 1, 0}, true);
+        QCOMPARE(edi::scan_line_value(lone, 2.05, 0.1), 20.0);
+        QVERIFY(std::isnan(edi::scan_line_value(lone, 2.5, 0.1)));
     }
 
     // Counts beside an uncertainty of zero neither change the unit of the scale and background nor hide a change of it.
     void unmeasuredCountsDoNotDecideTheIntensityUnit() {
         const std::vector<double> all{1, 1, 1, 1, 1}, dead{1, 0, 1, 1, 1};
         const auto follows = [](const std::vector<double>& held, const std::vector<double>& held_su,
-                                const std::vector<double>& loaded, const std::vector<double>& loaded_su, double& scale) {
-            const auto data = [](const std::vector<double>& y, const std::vector<double>& su) {
+                                const std::vector<double>& loaded, const std::vector<double>& loaded_su, double& scale,
+                                double first = 1000, double step = 1000) {
+            const auto data = [](const std::vector<double>& y, const std::vector<double>& su, double from, double by) {
                 edi::PdDataBase out;
-                out.time_of_flight = std::vector<double>{1000, 2000, 3000, 4000, 5000};
+                std::vector<double> x(y.size());
+                for (std::size_t i = 0; i < x.size(); ++i) x[i] = from + by * static_cast<double>(i);
+                out.time_of_flight = x;
                 out.intensity_meas = y;
                 out.intensity_meas_su = su;
                 return out;
@@ -466,8 +499,8 @@ class ScanRefreshTests : public QObject {
                                              edi::ProjectLoadMode::Construction);
             auto& experiment = *project.experiments.front();
             const double before = experiment.linked_structures.front()->scale.value.get();
-            experiment.data = data(loaded, loaded_su);
-            const bool changed = edi::follow_intensity_unit(experiment, data(held, held_su));
+            experiment.data = data(loaded, loaded_su, first, step);
+            const bool changed = edi::follow_intensity_unit(experiment, data(held, held_su, 1000, 1000));
             scale = experiment.linked_structures.front()->scale.value.get() / before;
             return changed;
         };
@@ -486,6 +519,17 @@ class ScanRefreshTests : public QObject {
         QCOMPARE(scale, 1.0 / 1000.0);
         QVERIFY(follows({1000, 1, 1000, 1000, 1000}, dead, {1, 1.0e6, 1, 1, 1}, all, scale));
         QCOMPARE(scale, 1.0 / 1000.0);
+        // FullProf's position is the bin's lower edge and the other's its centre, or the positions are rounded.
+        const std::vector<double> per_ms{1000, 2000, 5000, 2000, 1000}, per_us{1, 2, 5, 2, 1};
+        QVERIFY(follows(per_ms, all, per_us, all, scale, 1500));
+        QVERIFY(follows(per_ms, all, per_us, all, scale, 1000.4));
+        // Too few channels in both, or positions of another binning, tell nothing.
+        QVERIFY(!follows(per_ms, all, per_us, all, scale, 4000));
+        QVERIFY(!follows(per_ms, all, per_us, all, scale, 1300, 40));
+        // A peak in one of the patterns alone is no evidence, however the areas compare.
+        QVERIFY(!follows({7997, 1, 1, 1}, {1, 1, 1, 1}, {1, 1, 1}, {1, 1, 1}, scale, 1500));
+        QVERIFY(!follows({1, 1, 9.0e3, 1, 1}, all, {1, 1, 1, 1, 1}, all, scale));
+        QCOMPARE(scale, 1.0);
     }
 
    private:

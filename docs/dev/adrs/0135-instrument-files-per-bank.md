@@ -47,7 +47,10 @@ picking a bank from a menu, once per bank. The numbers do not help: Bank 1 of th
    A bank without files, or an unclear match, refuses the load. The experiments keep their model: nothing is
    estimated again. The GSAS files are converted into the project, per µs, as the fit of a series reads
    plain columns; the temperature a file states is read into each point's results. A FullProf import holds its ISIS intensities per ms (ADR-0096) and other files are per µs,
-   so then the scales and the background are divided by 1000.
+   so then the scales and the background are divided by 1000. The project does not record which unit its data have, so the
+   intensities must show it: at least half of the channels of the file with fewer are measured in both files, no more
+   than half a channel apart, and three in four of these are about 1000 times higher in the old data. In every other
+   case, such as another binning that gives no matching channels or a small overlap, the model stays as it is.
 
 ## Consequences
 

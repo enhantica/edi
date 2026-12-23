@@ -783,7 +783,8 @@ def pattern_closeness(
     Metrics are computed on the **absolute** intensities: the RMS and maximum differences are
     expressed as a percentage of the reference (its RMS and its peak), so the tolerances are
     dataset-independent; the integrated-intensity ratio is one only when the calculated areas
-    agree. With ``experiment`` the areas are integrated over its axis (``_areas``), which an
+    agree. With ``experiment`` every metric takes the points FullProf calculated and no others
+    (``restrict_to_included``), and the areas are integrated over its axis (``_areas``), which an
     uneven grid needs; without it they are sums over the points.
 
     Raises
@@ -803,6 +804,8 @@ def pattern_closeness(
     if experiment is None:
         reference_area, candidate_area = float(np.sum(reference)), float(np.sum(candidate))
     else:
+        reference = restrict_to_included(experiment, reference)
+        candidate = restrict_to_included(experiment, candidate)
         reference_area, candidate_area = _areas(experiment, reference, candidate)
     intensity_ratio = candidate_area / reference_area if reference_area else float('nan')
 
@@ -979,7 +982,8 @@ def assert_patterns_agree(
       known discrepancy may go: outside them it is no longer the one the reason explains, and
       the call raises.
 
-    ``experiment`` gives the axis the areas are integrated over (:func:`pattern_closeness`).
+    ``experiment`` gives the points compared and the axis the areas are integrated over
+    (:func:`pattern_closeness`).
 
     Raises
     ------
@@ -1136,7 +1140,7 @@ def plot_pattern_comparison(
 
     annotation_lines: tuple[str, ...] = ()
     if show_metrics:
-        metrics = pattern_closeness(reference, candidate)
+        metrics = pattern_closeness(reference, candidate, experiment)
         annotation_lines = tuple(closeness_annotation(metrics))
 
     fig = make_subplots(

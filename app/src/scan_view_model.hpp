@@ -235,8 +235,8 @@ class ScanViewModel : public QObject {
         // intensity was divided by.
         int bank = -1;
         double scale = 1.0;
-        // The bytes a series row was held to when its narrowest excluded ranges were left out (boundSeries); 0 with all.
-        std::size_t share = 0;
+        // The bytes a series row took before its narrowest excluded ranges were left out (boundSeries); 0 with all there.
+        std::size_t whole = 0;
         // Changes whenever the points or their place on the axis shown change: a view's cached reduction of the
         // pattern holds while it is the same.
         std::uint64_t generation = 0;
@@ -323,7 +323,7 @@ class ScanViewModel : public QObject {
     // datasets' values alone.
     void planReads();
     // Of the datasets a view asks for: one whose file could not be read is read again when the view did not ask for it
-    // before, and one held to half the share of the budget it has now, or less.
+    // before. And any shown row without its narrowest excluded ranges, once its share of the budget holds them all.
     void readAgain(const std::vector<std::size_t>& datasets, const std::vector<std::size_t>& before);
     std::map<std::size_t, QString> failures_;  // why a pattern could not be read
     void publishFailures();

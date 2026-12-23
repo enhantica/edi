@@ -56,6 +56,21 @@ class ScanSummaryCache {
     std::size_t bytes_ = 0;
 };
 
+/// One pattern's line, which every scan view draws, reduces, measures and reads (edi ADR-0041 §7): its points in their
+/// order, neighbours joined, a point with no finite x or intensity parting it. `scan_line` makes it; nothing else
+/// decides which points are joined.
+struct ScanLine {
+    std::vector<double> x, intensity;
+};
+/// `out` marks the points no fit takes and `breaks` those an excluded range parts from the fitted point before
+/// (line_breaks). With `included_only` the first are left out and a NaN goes before each of the second; otherwise every
+/// point is on the line, each at its own place.
+ScanLine scan_line(std::span<const double> x, std::span<const double> intensity, std::span<const char> out,
+                   std::span<const char> breaks, bool included_only);
+/// The line's intensity at `at`: between two joined points, or at a point within `reach` of it, the nearest. NaN in a gap
+/// and beyond the line's ends.
+double scan_line_value(const ScanLine& line, double at, double reach);
+
 /// What the Stacked view draws of one pattern over [x_min, x_max] at `columns` pixel columns, always from the measured
 /// points (never from a reduction made for another range): while the range holds no more points than columns, the
 /// points themselves, with the nearest one beyond each end so the line reaches the plot's edges; with more, each
@@ -81,8 +96,8 @@ ScanTrace scan_polyline(std::span<const double> x, std::span<const double> inten
 
 /// What the Map colours one pattern's pixel columns by over [x_min, x_max]: with more points than columns, each
 /// column's highest intensity; with no more, the line joining the measured points read at each column's centre, so a
-/// zoomed map follows the points and not a reduction, and a point beside a break no lower than it is. NaN where the
-/// pattern has no value.
+/// zoomed map follows the points and not a reduction. A column with a point beside a break, or with points and no line
+/// at its centre, takes its highest point. NaN where the pattern has no value.
 std::vector<float> scan_pixel_values(std::span<const double> x, std::span<const double> intensity, double x_min,
                                      double x_max, std::size_t columns);
 

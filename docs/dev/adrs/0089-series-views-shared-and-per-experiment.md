@@ -51,7 +51,9 @@ table to draw curves per dataset from. Displayed-resolution reductions are edi's
    in a cache of at most 64 MiB, dropped when the views are hidden. Nothing is stored in the project. A pattern read
    for a summary is released once summarised. The limit counts the excluded ranges of each row beside its points. Above
    it, the rows no view shows go first and are read again when shown. If the rows shown exceed it alone, each keeps its
-   widest excluded ranges for the shading and every break of its line. The others come back once fewer rows are shown.
+   widest excluded ranges for the shading and every break of its line. The others come back once the rows shown leave
+   room for them. The limit holds after every change of what a row keeps: a read, another axis, a new calculation or
+   background.
 6. **Derived values in the tables.** The Linked structures table keeps its weight fraction column; the moments table
    gains read-only |M|, θ and φ columns with their s.u. under the red s.u. rule (ADR-0085). Every derived value and
    s.u. the app shows (tables, Evolution, report) is crysta's one result for it, taken through the constraints from the

@@ -219,6 +219,7 @@ std::vector<std::pair<double, double>> shown_ranges(const std::vector<std::pair<
     const bool rising = std::is_sorted(x.begin(), x.end()) &&
                         std::none_of(x.begin(), x.end(), [](double v) { return std::isnan(v); });
     std::vector<std::pair<double, double>> out;
+    out.reserve(ranges.size());
     for (const auto& [a, b] : ranges) {
         double low = std::numeric_limits<double>::infinity(), high = -low;
         const auto cover = [&low, &high](double v) {
@@ -626,29 +627,37 @@ void ScanViewModel::request(const void* who, std::vector<std::size_t> datasets) 
         return;
     }
     std::vector<std::size_t> before = at == requests_.end() ? std::vector<std::size_t>() : at->second;
+    const std::vector<std::size_t> now = datasets;
     if (datasets.empty()) {
         requests_.erase(at);
     } else {
         requests_[who] = std::move(datasets);
-        std::sort(before.begin(), before.end());
-        readAgain(requests_[who], before);
     }
+    std::sort(before.begin(), before.end());
+    readAgain(now, before);
     placeRange();
     plan_.start();
 }
 
 void ScanViewModel::readAgain(const std::vector<std::size_t>& datasets, const std::vector<std::size_t>& before) {
-    const std::size_t share = series_budget_ / static_cast<std::size_t>(std::max(1, demandSize()));
     bool again = false, failure = false;
-    for (const std::size_t unit : datasets) {
-        if (unit >= state_.size() || state_[unit] != State::Read) continue;
-        const bool failed = failures_.contains(unit) && !std::binary_search(before.begin(), before.end(), unit);
-        if (!failed && !(patterns_[unit].share > 0 && share / 2 >= patterns_[unit].share)) continue;
-        if (failed) failures_.erase(unit);
-        failure = failure || failed;
+    const auto unread = [&](std::size_t unit) {
         state_[unit] = State::Unread;
         --loaded_;
         again = true;
+    };
+    for (const std::size_t unit : datasets) {
+        if (unit >= state_.size() || state_[unit] != State::Read || std::binary_search(before.begin(), before.end(), unit)) continue;
+        if (failures_.erase(unit) == 0) continue;
+        failure = true;
+        unread(unit);
+    }
+    const std::size_t share = series_budget_ / static_cast<std::size_t>(std::max(1, demandSize()));
+    for (const auto& [who, asked] : requests_) {
+        for (const std::size_t unit : asked) {
+            if (unit < state_.size() && state_[unit] == State::Read && patterns_[unit].whole > 0 && patterns_[unit].whole <= share)
+                unread(unit);
+        }
     }
     if (failure) publishFailures();
     if (again) emit loadedChanged();
@@ -702,9 +711,8 @@ void ScanViewModel::boundSeries() {
         ranges.resize(kept);
         ranges.shrink_to_fit();
         std::sort(ranges.begin(), ranges.end());
-        pattern.share = share;
+        if (pattern.whole == 0) pattern.whole = held;
         placePattern(pattern);
-        pattern.excluded_shown.shrink_to_fit();
     }
 }
 
@@ -1014,7 +1022,7 @@ void ScanViewModel::deliver(const std::vector<Unit>& units, std::vector<Read>& d
             value_problem_ = read.value_problem;
         }
         Pattern& pattern = patterns_[dataset];
-        pattern.share = 0;
+        pattern.whole = 0;
         pattern.x = std::move(read.x);
         pattern.intensity = std::move(read.intensity);
         // A series' point is read on d: its x is its d (placePattern takes it as such, with no copy), with what its banks
@@ -1476,6 +1484,12 @@ void ScanViewModel::placeAxis() {
     publish(d_shown_, d, &ScanViewModel::dShownChanged);
     for (Pattern& pattern : patterns_) {
         placePattern(pattern);
+    }
+    // The ranges placed and a background that came or went change what the rows take.
+    if (series_) {
+        const int loaded = loaded_;
+        boundSeries();
+        if (loaded_ != loaded) emit loadedChanged();
     }
     placeRange();
     publishBackground();
