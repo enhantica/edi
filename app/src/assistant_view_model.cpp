@@ -20292,6 +20292,22 @@ struct AssistantViewModel::State {
         }
         return true;
     }
+    // Ends the requests and the fit of the project that is being replaced. False: `current` no longer holds.
+    template<class Current>
+    bool retire_native_owner(const Current& current, const QPointer<ProjectViewModel>& target, bool preserveNativeSettlement) {
+        const bool replacedNativeOwner = target != project;
+        if (generic_mode) try { native_retire(true, true); } catch (...) { if (!current()) return false; generic_fail(QObject::tr("The native request could not be retired during project replacement.")); }
+        if (!current()) return false;
+        if (!preserveNativeSettlement) { native_fit.clear(); native_creation.reset(); native_attachment.reset(); }
+        if (generic_mode && replacedNativeOwner && native_discard_pending) {
+            // The explicit logical discard was already authorized. This owner entrance
+            // permanently retires the old worker/response, so no destroyed old
+            // ProjectVM callback is required to release its recovery fence.
+            native_call.reset(); native_complete_discard();
+            if (!current()) return false;
+        }
+        return true;
+    }
 #endif
     bool bind(ProjectViewModel* next, bool managedResult = false, bool preserveNativeSettlement = false, bool ordinaryEmptyCreate = false
 #ifndef __EMSCRIPTEN__
@@ -20377,17 +20393,7 @@ struct AssistantViewModel::State {
 #endif
             ; };
 #ifndef __EMSCRIPTEN__
-        const bool replacedNativeOwner = target != project;
-        if (generic_mode) try { native_retire(true, true); } catch (...) { if (!current()) return false; generic_fail(QObject::tr("The native request could not be retired during project replacement.")); }
-        if (!current()) return false;
-        if (!preserveNativeSettlement) { native_fit.clear(); native_creation.reset(); native_attachment.reset(); }
-        if (generic_mode && replacedNativeOwner && native_discard_pending) {
-            // The explicit logical discard was already authorized. This owner entrance
-            // permanently retires the old worker/response, so no destroyed old
-            // ProjectVM callback is required to release its recovery fence.
-            native_call.reset(); native_complete_discard();
-            if (!current()) return false;
-        }
+        if (!retire_native_owner(current, target, preserveNativeSettlement)) return false;
         generic_clear_pending = false;
         // The old context's issued interrupt belongs to its retained turn,
         // including after acknowledgement. Rebinding cannot erase that proof.
