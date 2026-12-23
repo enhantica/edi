@@ -156,6 +156,8 @@ struct MaudBlockReader {
     void open_object(std::size_t i);
     bool custom_object_marker(std::size_t i);
     void start_instrument(std::size_t i);
+    void read_name(const std::string& token, std::size_t i);
+    void read_value(const CifToken& cif, std::size_t i);
     std::vector<MaudBlock> read();
 };
 
@@ -335,8 +337,52 @@ void MaudBlockReader::start_instrument(std::size_t i) {
     rooted = !open.empty() && (top().instrument || top().name == instrument_object_name);
 }
 
-std::vector<MaudBlock> MaudBlockReader::read() {
+// A name, in lower case: a column of the loop that is open, else an item.
+void MaudBlockReader::read_name(const std::string& token, std::size_t i) {
+    if (in_loop && !loop_values) {
+        declare(owned(token), i);
+        loop_tags.push_back(owned(token));
+        return;
+    }
+    close_loop();
+    close_item();
+    if (token == "_diffrn_measurement_device") start_instrument(i);
+    declare(owned(token), i);
+    pending = owned(token);
+    pending_line = i;
+}
+
+// A value: of the loop that is open, else of the item before it.
+void MaudBlockReader::read_value(const CifToken& cif, std::size_t i) {
     auto& out = block.instruments;
+    if (in_loop) {
+        loop_values = true;
+        if (inside && !loop_tags.empty()) out.back().add(loop_tags[loop_column % loop_tags.size()], cif, i);
+        if (!open.empty() && !loop_tags.empty()) {
+            top().items[loop_tags[loop_column % loop_tags.size()]].push_back({cif, i});
+        }
+        ++loop_column;
+        return;
+    }
+    if (!pending.empty()) {
+        if (inside) {
+            if (pending == "_diffrn_measurement_device" && !open.empty() && top().device == out.size() - 1) {
+                // XRDcat writes the device label as both the item value and the enclosing marker's name.
+                top().instrument = rooted || top().name == object_name(cif.text);
+                rooted = top().instrument;
+            }
+            out.back().add(pending, cif, i);
+            out.back().scalars.insert(pending);
+        }
+        if (!open.empty()) top().items[pending].push_back({cif, i});
+        pending.clear();
+    } else {
+        // A second value after an item's one, or a value before any name: no name holds it.
+        record_error("a value stands without a name", i);
+    }
+}
+
+std::vector<MaudBlock> MaudBlockReader::read() {
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
         if (custom_object_marker(i) || skipping) continue;
         if (line_starts(file, i, "#end_subordinateObject_")) {
@@ -366,44 +412,10 @@ std::vector<MaudBlock> MaudBlockReader::read() {
             }
             if (!cif.quoted && token.front() == '_' &&
                 !(in_loop && loop_values && token.size() > 1 && std::isdigit(token[1]))) {
-                if (in_loop && !loop_values) {
-                    declare(owned(token), i);
-                    loop_tags.push_back(owned(token));
-                    continue;
-                }
-                close_loop();
-                close_item();
-                if (token == "_diffrn_measurement_device") start_instrument(i);
-                declare(owned(token), i);
-                pending = owned(token);
-                pending_line = i;
+                read_name(token, i);
                 continue;
             }
-            if (in_loop) {
-                loop_values = true;
-                if (inside && !loop_tags.empty()) out.back().add(loop_tags[loop_column % loop_tags.size()], cif, i);
-                if (!open.empty() && !loop_tags.empty()) {
-                    top().items[loop_tags[loop_column % loop_tags.size()]].push_back({cif, i});
-                }
-                ++loop_column;
-                continue;
-            }
-            if (!pending.empty()) {
-                if (inside) {
-                    if (pending == "_diffrn_measurement_device" && !open.empty() && top().device == out.size() - 1) {
-                        // XRDcat writes the device label as both the item value and the enclosing marker's name.
-                        top().instrument = rooted || top().name == object_name(cif.text);
-                        rooted = top().instrument;
-                    }
-                    out.back().add(pending, cif, i);
-                    out.back().scalars.insert(pending);
-                }
-                if (!open.empty()) top().items[pending].push_back({cif, i});
-                pending.clear();
-            } else {
-                // A second value after an item's one, or a value before any name: no name holds it.
-                record_error("a value stands without a name", i);
-            }
+            read_value(cif, i);
         }
     }
     finish_block(file.lines.size(), "file");
