@@ -112,6 +112,10 @@ static int assistantToolPeer() {
     Object policy, item;
     bool held = false;  // the last card's answers were read and are held unacknowledged
     const auto sequence = QJsonDocument::fromJson(qgetenv("EDI_UI_TOOL_SEQUENCE")).array();
+    // EDI_UI_REPLIES: whole replies by method, {"result": ...} or {"error": ...}, sent in place of this peer's own.
+    const auto replies = QJsonDocument::fromJson(qgetenv("EDI_UI_REPLIES")).object();
+    // EDI_UI_TURN_END: every turn ends at once with this status and error, without a tool call.
+    const auto turnEnd = QJsonDocument::fromJson(qgetenv("EDI_UI_TURN_END")).object();
     qsizetype step = 0;
     int turnCount = 0;  // a later turn of the same conversation gets ids of its own, as a real provider's
     QString turnId = QStringLiteral("load-turn");
@@ -180,6 +184,12 @@ static int assistantToolPeer() {
             continue;
         }
         if (!request.contains("id")) continue;
+        if (replies.contains(method)) {
+            auto reply = replies.value(method).toObject();
+            reply["id"] = request.value("id");
+            write(reply);
+            continue;
+        }
         Object result;
         if (method == "account/read")
             result = {{"account", Object{{"type", "chatgpt"}, {"email", "ui@example.invalid"}, {"planType", "plus"}}}, {"requiresOpenaiAuth", false}};
@@ -268,6 +278,12 @@ static int assistantToolPeer() {
         write({{"id", request.value("id")}, {"result", result}});
         if (method == "turn/start") {
             event("turn/started", {{"threadId", threadId}, {"turn", Object{{"id", turnId}, {"status", "inProgress"}}}});
+            if (!turnEnd.isEmpty()) {
+                auto turn = turnEnd;
+                turn["id"] = turnId;
+                event("turn/completed", {{"threadId", threadId}, {"turn", turn}});
+                continue;
+            }
             step = 0;
             issue();
         }
@@ -4745,6 +4761,174 @@ private slots:
         QVERIFY2(trial.at(2).value("status").toString() == "refused", kept.constData());
         QVERIFY2(!trial.at(2).contains("accepted_restored"), kept.constData());
         replies.clear();
+    }
+    // Each reply that opens the connection, refused or of the wrong kind: Connecting ends with the reason. The texts
+    // are pins of what edi shows today, except the runtime's own reason, which is the one the peer sent.
+    void wrongReplyEndsConnecting_data() {
+        QTest::addColumn<QJsonObject>("replies");
+        QTest::addColumn<QString>("error");
+        const auto refused = [](const QString& reason) {
+            return QJsonObject{{"error", QJsonObject{{"code", -32603}, {"message", reason}}}};
+        };
+        const auto result = [](const QJsonValue& value) { return QJsonObject{{"result", value}}; };
+        const QJsonObject text{{"result", "not an object"}};
+        const QString starting("ChatGPT could not connect while starting.");
+        QTest::newRow("initialize-kind") << QJsonObject{{"initialize", text}} << starting;
+        QTest::newRow("initialize-refused") << QJsonObject{{"initialize", refused("closed")}} << starting;
+        const QString unchecked("The account could not be checked.");
+        const QString unread("The account details could not be read.");
+        QTest::newRow("account-kind") << QJsonObject{{"account/read", text}} << unchecked;
+        QTest::newRow("account-refused") << QJsonObject{{"account/read", refused("closed")}} << unchecked;
+        QTest::newRow("account-number") << QJsonObject{{"account/read", result(QJsonObject{{"account", 1}})}} << unread;
+        QTest::newRow("account-email-number")
+            << QJsonObject{{"account/read", result(QJsonObject{{"account", QJsonObject{{"type", "chatgpt"}, {"email", 7}}}})}} << unread;
+        QTest::newRow("account-other-type")
+            << QJsonObject{{"account/read", result(QJsonObject{{"account", QJsonObject{{"type", "another"}}}})}}
+            << QString("This kind of sign-in is not supported. Sign in with a ChatGPT account.");
+        // No account yet, so edi asks for a sign-in page.
+        const auto signIn = [&](const QJsonObject& reply) {
+            return QJsonObject{{"account/read", result(QJsonObject{{"account", QJsonValue::Null}})}, {"account/login/start", reply}};
+        };
+        const auto page = [&](const QString& type, const QJsonValue& id, const QString& url) {
+            return signIn(result(QJsonObject{{"type", type}, {"loginId", id}, {"authUrl", url}}));
+        };
+        const QString address("https://auth.openai.com/authorize");
+        QTest::newRow("login-kind") << signIn(text) << QString("Agent reply result is invalid");
+        QTest::newRow("login-refused") << signIn(refused("The sign-in service is closed.")) << QString("The sign-in service is closed.");
+        QTest::newRow("login-other-type") << page("another", "login", address) << QString("Sign in with a ChatGPT account.");
+        QTest::newRow("login-without-id") << page("chatgpt", QJsonValue::Null, address)
+                                          << QString("Agent protocol identifier is unavailable");
+        QTest::newRow("login-other-host") << page("chatgpt", "login", "https://example.invalid/authorize")
+                                          << QString("Agent login URL is unavailable");
+        const QString models("ChatGPT could not connect while loading the models.");
+        QTest::newRow("models-kind") << QJsonObject{{"model/list", text}} << models;
+        QTest::newRow("models-refused") << QJsonObject{{"model/list", refused("closed")}} << models;
+        QTest::newRow("models-without-list") << QJsonObject{{"model/list", result(QJsonObject{{"data", 1}})}} << models;
+        // A dedicated runtime gets edi's skills with the conversation and is not asked for their list.
+        if (edi_app::CodexAgent::policyPatch().isEmpty()) {
+            const QString skills("ChatGPT could not connect while checking edi's skills.");
+            QTest::newRow("skills-kind") << QJsonObject{{"skills/list", text}} << skills;
+            QTest::newRow("skills-refused") << QJsonObject{{"skills/list", refused("closed")}} << skills;
+            QTest::newRow("skills-without-list") << QJsonObject{{"skills/list", result(QJsonObject{{"data", 1}})}} << skills;
+            QTest::newRow("skills-missing") << QJsonObject{{"skills/list", result(QJsonObject{{"data", QJsonArray{}}})}} << skills;
+        }
+        const QString conversation("ChatGPT could not connect while opening the conversation.");
+        QTest::newRow("thread-kind") << QJsonObject{{"thread/start", text}} << conversation;
+        QTest::newRow("thread-refused") << QJsonObject{{"thread/start", refused("closed")}} << conversation;
+        QTest::newRow("thread-without-settings") << QJsonObject{{"thread/start", result(QJsonObject{})}} << conversation;
+    }
+    void wrongReplyEndsConnecting() {
+        QFETCH(QJsonObject, replies);
+        QFETCH(QString, error);
+        const auto restore = offlinePeer({});
+        qputenv("EDI_UI_REPLIES", QJsonDocument(replies).toJson(QJsonDocument::Compact));
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_REPLIES"); });
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && (session->hasProject() || session->startUntitledProject()));
+        auto* assistant = session->assistant();
+        assistant->signIn();
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->lastError(), error, 10000);
+        QVERIFY(!assistant->connected());
+        QVERIFY(assistant->state() != "connecting");
+    }
+    // The runtime names the sign-in page's address: edi opens that page once, or leaves it to a runtime that says it
+    // opened the page itself, and offers the address while it waits.
+    void signInOpensTheRuntimesPage_data() {
+        QTest::addColumn<bool>("opened");
+        QTest::newRow("edi-opens") << false;
+        QTest::newRow("runtime-opened") << true;
+    }
+    void signInOpensTheRuntimesPage() {
+        QFETCH(bool, opened);
+        const QString address("https://auth.openai.com/authorize?client=edi-test");
+        const QJsonObject page{{"type", "chatgpt"}, {"loginId", "login"}, {"authUrl", address}, {"browserOpened", opened}};
+        const QJsonObject replies{{"account/read", QJsonObject{{"result", QJsonObject{{"account", QJsonValue::Null}}}}},
+                                  {"account/login/start", QJsonObject{{"result", page}}}};
+        const auto restore = offlinePeer({});
+        qputenv("EDI_UI_REPLIES", QJsonDocument(replies).toJson(QJsonDocument::Compact));
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_REPLIES"); });
+        SignInUrlCatcher pages;
+        QDesktopServices::setUrlHandler("https", &pages, "openUrl");
+        const auto restoreUrlHandler = qScopeGuard([] { QDesktopServices::unsetUrlHandler("https"); });
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && (session->hasProject() || session->startUntitledProject()));
+        auto* assistant = session->assistant();
+        assistant->signIn();
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->signInDetails().url, address, 10000);
+        QCOMPARE(assistant->signInDetails().browserOpened, opened);
+        QCOMPARE(pages.urls, opened ? QList<QUrl>{} : QList<QUrl>{QUrl(address)});
+        QCOMPARE(assistant->state(), QString("connecting"));
+        QCOMPARE(assistant->lastError(), QString());
+    }
+    // How a message ends: its refusal by the runtime, or the end of the reply. Only a refusal that proves the message
+    // never ran keeps the connection. The texts are pins of what edi shows today, except the runtime's own reason.
+    void messageOutcomeIsShown_data() {
+        QTest::addColumn<QJsonObject>("reply");
+        QTest::addColumn<QJsonObject>("end");
+        QTest::addColumn<QString>("error");
+        QTest::addColumn<bool>("connected");
+        const auto refused = [](const QJsonValue& code, const QString& reason) {
+            return QJsonObject{{"error", QJsonObject{{"code", code}, {"message", reason}}}};
+        };
+        const QString unreadable("The assistant sent a reply edi could not read.");
+        QTest::newRow("not-started")
+            << refused(-32600, "turn/start.additionalContext requires experimentalApi capability") << QJsonObject{}
+            << QString("The assistant did not take this message: it needs a feature this assistant does not offer. "
+                       "Your message is kept.") << true;
+        QTest::newRow("refused") << refused(-32603, "busy") << QJsonObject{}
+            << QString("The assistant did not take this message: the reason was not recognised. Your message is kept.") << false;
+        QTest::newRow("refused-code-text") << refused("busy", "busy") << QJsonObject{} << unreadable << false;
+        QTest::newRow("reply-kind") << QJsonObject{{"result", "not an object"}} << QJsonObject{} << unreadable << false;
+        QTest::newRow("completed") << QJsonObject{} << QJsonObject{{"status", "completed"}} << QString() << true;
+        QTest::newRow("interrupted") << QJsonObject{} << QJsonObject{{"status", "interrupted"}}
+            << QString("The reply was interrupted. Your work is kept.") << true;
+        QTest::newRow("failed") << QJsonObject{} << QJsonObject{{"status", "failed"}, {"error", QJsonValue::Null}}
+            << QString("The reply failed without a reason. Your work is kept.") << true;
+        QTest::newRow("failed-with-reason") << QJsonObject{}
+            << QJsonObject{{"status", "failed"}, {"error", QJsonObject{{"message", "The model is overloaded."}}}}
+            << QString("The model is overloaded.") << true;
+        QTest::newRow("unknown-end") << QJsonObject{} << QJsonObject{{"status", "paused"}}
+            << QString("edi could not read a message from the assistant. Your work is kept and you are still signed in.") << false;
+    }
+    void messageOutcomeIsShown() {
+        QFETCH(QJsonObject, reply);
+        QFETCH(QJsonObject, end);
+        QFETCH(QString, error);
+        QFETCH(bool, connected);
+        const auto restore = offlinePeer({});
+        if (!reply.isEmpty()) qputenv("EDI_UI_REPLIES", QJsonDocument(QJsonObject{{"turn/start", reply}}).toJson(QJsonDocument::Compact));
+        if (!end.isEmpty()) qputenv("EDI_UI_TURN_END", QJsonDocument(end).toJson(QJsonDocument::Compact));
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_REPLIES"); qunsetenv("EDI_UI_TURN_END"); });
+        // Every error as it was shown: after a lost connection edi reopens the conversation, which replaces the text.
+        QStringList shown;
+        const auto entry = [](const QString& text, bool online) { return text + (online ? " | connected" : " | not connected"); };
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && (session->hasProject() || session->startUntitledProject()));
+        auto* assistant = session->assistant();
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        QObject::connect(assistant, &edi_app::AssistantViewModel::lastErrorChanged, assistant,
+                         [&shown, entry, assistant] { shown.append(entry(assistant->lastError(), assistant->connected())); });
+        assistant->send("Describe this project.");
+        if (error.isEmpty()) {
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            QCOMPARE(assistant->lastError(), QString());
+        } else {
+            QTRY_VERIFY2_WITH_TIMEOUT(shown.contains(entry(error, connected)), qPrintable(shown.join(" / ")), 10000);
+        }
+        if (!connected) return;
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        QVERIFY(assistant->connected());
+        assistant->clearHistory();
     }
 #endif
     void sessionTitlesUseAvailableColumnWidth() {

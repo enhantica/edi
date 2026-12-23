@@ -16239,6 +16239,496 @@ struct AssistantViewModel::State {
         }
         return choices;
     }
+    void generic_reply_error(const QString& id, const QString& method, const Object& reply, const char*& reason_code, FileProjection& publication, quint64 settingsObservation) {
+        reason_code = "RESULT_SHAPE";
+        const auto failure = reply.value("error").toObject();
+        const auto code = failure.value("code"); const auto message = failure.value("message");
+        if (!reply.value("error").isObject() || !code.isDouble() || !std::isfinite(code.toDouble()) ||
+            std::floor(code.toDouble()) != code.toDouble() || code.toDouble() < -2147483648.0 || code.toDouble() > 2147483647.0 || !message.isString())
+            throw std::runtime_error("Agent request refusal has an invalid shape");
+        if (generic_bootstrap_stage(method)) { generic_response_failure(method, "RPC_REFUSED", message.toString()); return; }
+        const auto number = static_cast<qint32>(code.toDouble());
+        if(method=="thread/settings/update") {
+            const auto observation=settingsObservation;
+            settings_observe_receipt(observation,id,"ack_validation","refusal_validated");settings_observe_receipt(observation,id,"refusal_code",number);
+        }
+        const auto reason = message.toString();
+        native_pending.remove(id);
+        const auto origin = generic_rpc_turns.take(id);
+        const auto expectedTurn = origin.turn;
+        // Only exact pinned pre-dispatch/NotSubmitted reasons prove that
+        // this input did not execute. Numeric categories alone do not.
+        const bool contextGate = (method == "turn/start" && reason == "turn/start.additionalContext requires experimentalApi capability") ||
+            (method == "turn/steer" && reason == "turn/steer.additionalContext requires experimentalApi capability");
+        const bool steerReason = method == "turn/steer" && (reason == "no active turn to steer" ||
+            reason == "cannot steer a review turn" || reason == "cannot steer a compact turn" ||
+            reason == "active turn uses a different output schema" || reason == "input must not be empty" ||
+            reason == "expectedTurnId must not be empty");
+        bool turnMismatch = false;
+        if (method == "turn/steer" && !expectedTurn.isEmpty()) {
+            const auto prefix = QStringLiteral("expected active turn id `") + expectedTurn + QStringLiteral("` but found `");
+            if (reason.startsWith(prefix) && reason.endsWith('`')) {
+                const auto actual = reason.mid(prefix.size(), reason.size() - prefix.size() - 1);
+                turnMismatch = !actual.isEmpty() && !actual.contains('`') && actual.size() <= static_cast<qsizetype>(Limits::id_bytes) &&
+                    static_cast<quint64>(actual.toUtf8().size()) <= Limits::id_bytes;
+            }
+        }
+        const bool nonadmitted = number == -32600 && (contextGate || steerReason || turnMismatch);
+        const bool currentInput = generic_authenticated && !generic_retiring && (!generic_revoke_pending || generic_clear_pending || generic_context_pending || method == "turn/steer") &&
+            ((method == "turn/start" && generic_busy && generic_turn.isEmpty()) ||
+             (method == "turn/steer" && !expectedTurn.isEmpty() && origin.thread == generic_thread &&
+              ((generic_busy && expectedTurn == generic_turn) || origin.terminal_retained ||
+               ((generic_clear_pending || generic_context_pending) && origin.terminal_observed))));
+        const bool retainSession = nonadmitted && currentInput && generic_rpc_rows.contains(id);
+        // Display no arbitrary server prose/data, echoed input, path,
+        // credential, reasoning or stderr. Known explanations are app-owned.
+        const auto safeReason = contextGate ? QObject::tr("it needs a feature this assistant does not offer") :
+            turnMismatch ? QObject::tr("the reply changed before it arrived") :
+            steerReason ? QObject::tr("the current reply could not take a follow-up") : QObject::tr("the reason was not recognised");
+        const auto diagnostic = bounded_error(QObject::tr("The assistant did not take this message: %1. Your message is kept.")
+            .arg(safeReason));
+        if (generic_rpc_rows.contains(id)) {
+            const auto rowId = generic_rpc_rows.take(id);
+            bool retained = generic_clear_pending || generic_context_pending; // Its exact old input UI is retired; protocol proof remains.
+            for (const auto& value : history) if (value.toObject().value("id") == rowId) {
+                auto row = value.toObject(); row["status"] = retainSession ? "refused" : "interrupted";
+                retained = generic_present(row); break;
+            }
+            if (!publication.input_current()) return;
+            if (!retained) { generic_fail(storage_error); return; }
+        }
+        if (retainSession) {
+            if (method == "turn/start") { generic_busy = false; if (!generic_revoke_pending) agent->settleOperation(); }
+            if (!publication.input_current()) return;
+            error = diagnostic; generic_settle_revoke();
+            if (!publication.input_current()) return;
+            generic_advance_clear();
+            if (!publication.input_current()) return;
+            sync();
+            return;
+        }
+        // Unknown/uncertain, stale, account and handshake errors retain the
+        // existing revocation fence. This is not proof of lost credentials.
+        generic_fail(diagnostic); return;
+    }
+    bool generic_reply_account_read(const QString& id, const QJsonObject& result, const char*& reason_code, FileProjection& publication) {
+        if(id!=account_read_rpc)return false; // A newer readiness event owns its own actual read.
+        account_read_rpc.clear();
+        const auto accountStage=[&](const char* stage){reason_code=stage;session_account_observation["stage"]=QLatin1StringView(stage);};
+        accountStage("ACCOUNT_LOCAL_PROCESSING");
+        const auto account_value=result.value("account");const auto account=account_value.toObject();
+        const auto kind=account.value("type");const auto email=account.value("email");
+        const bool emailProof=email.isString() && !email.toString().isEmpty();
+        session_account_observation["read_role"]=account_read_check_only?"current_confirmation":session_account_preflight?"saved_preflight":generic_resuming?"saved_resume":"initial";
+        session_account_observation["account_shape"]=account_value.isNull()?"null":account_value.isObject()?"object":"invalid";
+        session_account_observation["account_kind"]=(kind==account_kind() || kind=="apiKey" || kind=="amazonBedrock")?kind:QJsonValue("unsupported");
+        session_account_observation["email_presence"]=email.isUndefined()?"missing":email.isNull()?"null":email.isString()?(emailProof?"string":"empty_string"):"invalid";
+        accountStage("ACCOUNT_SHAPE");
+        if((!account_value.isNull() && !account_value.isObject()) || (account_value.isObject() && !kind.isString()))
+            throw std::runtime_error("The account details could not be read.");
+        if(kind==account_kind()) {
+            accountStage("ACCOUNT_EMAIL_SHAPE");
+            if(!email.isNull() && !email.isString())throw std::runtime_error("The account email could not be read.");
+        }
+        accountStage("ACCOUNT_IDENTITY_COMPARE");
+        if(account_read_check_only) {
+            const auto expected=generic_native.value("account").toObject().value("email");
+            const bool expectedProof=expected.isString() && !expected.toString().isEmpty();
+            session_account_observation["expected_identity_present"]=expectedProof;
+            // A Claude credential that names no person stays the same unnamed credential while its connection
+            // lives; its runtime re-announces the account only to report organisation policy (ADR-0108 §4).
+            const bool sameUnnamed=kind==account_kind() && !expectedProof && !emailProof && identity_unidentified &&
+                active_provider_account.provider==AssistantProviderId::Claude;
+            if(kind==account_kind() && (!expectedProof || !emailProof) && !sameUnnamed) {
+                accountStage("ACCOUNT_IDENTITY_UNAVAILABLE");session_account_observation["same_identity"]="unknown";
+                account_confirmation_pending=true;
+                error=QObject::tr("The account could not be confirmed, so new actions are paused. Your conversation and work are kept; connect again with the same account to continue.");
+                notify();return false;
+            }
+            const bool same=sameUnnamed || (kind==account_kind() && expectedProof && emailProof && email==expected);
+            session_account_observation["same_identity"]=same;account_confirmation_pending=false;
+            if(!same) {
+                accountStage(kind==account_kind()?"ACCOUNT_CURRENT_MISMATCH":"ACCOUNT_MANAGED_UNAVAILABLE");
+                generic_fail(kind==account_kind()?QObject::tr("This is not the account the conversation started with. Connect with that account to continue."):
+                    QObject::tr("The account changed. Sign in with the account the conversation started with; your work is kept."));return false;
+            }
+            session_account_observation["stage"]="same_current_account";
+            // Policy a later process found (managed settings, a hook) reaches the Account dialog's note here.
+            update_managed_notice(account);
+            emit owner.managedSettingsNoticeChanged();
+            if(!managed_notice.isEmpty())notify();
+            if(account_bootstrap_reply) {
+                auto pending=std::move(*account_bootstrap_reply);account_bootstrap_reply.reset();
+                if(pending.proof.input_current() && agent && agent->outputGeneration()==pending.output) {
+                    const char* stage="ACCOUNT_CONFIRMED_BOOTSTRAP";generic_response(pending.id,pending.method,pending.reply,stage,pending.proof);
+                }
+            } else if(account_bootstrap_waiting) {account_bootstrap_waiting=false;generic_start_thread();}
+            if(publication.input_current())resume_account_admissions();
+            return false;
+        }
+        account_confirmation_pending=false;
+        if(session_account_preflight) {
+            const auto target=session_account_target;const auto operation=session_account_operation;const auto automatic=session_account_automatic;
+            if(operation!=session_operation || session_restore_target!=target) {
+                accountStage("ACCOUNT_SELECTION_CHANGED");
+                generic_fail(QObject::tr("The original conversation selection changed during account verification; no saved project was opened."));return false;
+            }
+            const auto expected=saved_session(target).value("email").toString();
+            session_account_observation["expected_identity_present"]=!expected.isEmpty();
+            if(kind!=account_kind() || !emailProof || expected.isEmpty()) {
+                accountStage("ACCOUNT_IDENTITY_UNAVAILABLE");
+                const auto reason=QObject::tr("The account this conversation belongs to could not be confirmed. Sign in with that account to reopen it.");
+                generic_fail(reason);return false;
+            }
+            if(email.toString()!=expected) {
+                accountStage("ACCOUNT_SAVED_MISMATCH");
+                const auto reason=QObject::tr("This conversation belongs to another account, so its project was not opened.");
+                generic_fail(reason);return false;
+            }
+            session_account_email=email.toString();session_account_preflight=false;
+            // A conversation from before the update: the account it was verified against gets its record now, so
+            // the default ChatGPT record exists before the conversation reopens (ADR-0108 §8).
+            accountStage("ACCOUNT_RECORD");
+            try {record_signed_in_account(email.toString(),account.value("planType").toString());}
+            catch(const std::exception& failure) {generic_fail(bounded_error(QString::fromUtf8(failure.what())));return false;}
+            if(!publication.input_current())return false;
+            generic_connecting=false;agent->settleOperation();
+            if(!publication.input_current())return false;
+            agent->retire();
+            if(!publication.input_current() || operation!=session_operation || session_restore_target!=target || session_selection_target!=target)return false;
+            // The account is confirmed; opening the saved project is a separate step with its own stage and cause.
+            accountStage("SAVED_PROJECT_REOPEN");
+            QString reason;
+            try {if(!begin_saved_session(target,automatic))reason=saved_session_refusal;}
+            catch(const std::exception& failure) {reason=bounded_error(QString::fromUtf8(failure.what()));}
+            if(!reason.isEmpty()) {
+                session_account_observation["reopen_failure"]=reason;
+                settle_reopen_failure(operation,target,reason);
+            }
+            return false;
+        }
+        if(kind==account_kind()) {
+            if(generic_resuming) {
+                const bool expected=resume_checkpoint && !resume_checkpoint->email.isEmpty();
+                session_account_observation["expected_identity_present"]=expected;
+                accountStage("ACCOUNT_IDENTITY_UNAVAILABLE");
+                if(!expected || !emailProof)throw std::runtime_error("The account this conversation belongs to could not be confirmed, so it was not reopened.");
+                accountStage("ACCOUNT_SAVED_MISMATCH");
+                if(email.toString()!=resume_checkpoint->email)throw std::runtime_error("This is another account, so the previous session was not reopened.");
+            }
+            accountStage("ACCOUNT_RECORD");
+            // Only an e-mail names the person; an organisation or a key's source does not (ADR-0108 §4).
+            identity_unidentified=!emailProof && active_provider_account.provider==AssistantProviderId::Claude;
+            const auto recordedBefore=active_provider_account;
+            try {record_signed_in_account(emailProof?email.toString():QString(),account.value("planType").toString());}
+            catch(const std::exception& failure) {
+                // The record's own reason is what the user needs (already added, another person signed in).
+                const auto reason=bounded_error(QString::fromUtf8(failure.what()));
+                if(std::exchange(logout_before_failure,false) && agent) {
+                    logout_failure_reason=reason;
+                    agent->beginOperation(Limits::revoke_ms,0);
+                    if(!publication.input_current())return false;
+                    try {generic_request("account/logout");}
+                    catch(...) {logout_failure_reason.clear();generic_fail(reason);}
+                    return false;
+                }
+                generic_fail(reason);
+                if(recordedBefore.provider!=active_provider_account.provider || recordedBefore.id!=active_provider_account.id)
+                    rebuild_provider_later();
+                return false;
+            }
+            update_managed_notice(account);
+            emit owner.managedSettingsNoticeChanged();
+            accountStage("ACCOUNT_PUBLIC_METADATA");
+            account_bootstrap_verified=true;usage_read_epoch=usage_epoch;
+            Object public_account;
+            for(const auto* field:{"email","planType","authMethod","organization","apiKeySource","tokenSource","apiProvider","login","host","managedSettings"})if(account.value(field).isString())public_account[field]=usage_text(account.value(field));
+            if(account.value("hooksRan").isBool())public_account["hooksRan"]=account.value("hooksRan");
+            generic_native["account"]=public_account;generic_native["accountEpoch"]=QString::number(usage_epoch);
+            generic_native["label"]=emailProof?email:QJsonValue(provider_label());generic_native["models"]=QJsonArray{};
+            generic_catalog_complete = false;
+            accountStage("REQUEST_ADMISSION");generic_request("model/list",{{"includeHidden",true}});
+        } else if(account_value.isNull() || (account_value.isObject() &&
+            (kind=="apiKey" || (kind=="amazonBedrock" && (!account.contains("usesCodexManagedCredentials") || account.value("usesCodexManagedCredentials").isBool()))))) {
+            accountStage("ACCOUNT_LOGIN_NOT_ESTABLISHED");
+            if(generic_login_attempted)throw std::runtime_error(QObject::tr("%1 sign-in did not finish.").arg(provider_label()).toStdString());
+            accountStage("ACCOUNT_DISCLOSURE_CHANGED");
+            const bool still_approved=disclosure_approved();if(!publication.input_current())return false;
+            if(!still_approved)throw std::runtime_error("The selected login disclosure changed");
+            accountStage("ACCOUNT_LOCAL_PROCESSING");
+            login_scope=std::make_shared<DisclosureScope>(*approved_scope);generic_login_attempted=true;
+            accountStage("REQUEST_ADMISSION");generic_request("account/login/start",{{"type",account_kind()}});
+        } else {accountStage("ACCOUNT_UNSUPPORTED_KIND");throw std::runtime_error(QObject::tr("Sign in with a %1 account.").arg(provider_label()).toStdString());}
+        return true;
+    }
+    bool generic_reply_skills(const QJsonObject& result, const char*& reason_code, FileProjection& publication) {
+        reason_code = "SKILL_SHAPE";
+        if (!result.value("data").isArray()) throw std::runtime_error("Agent skill catalog is unavailable");
+        reason_code = "BUNDLED_SKILL_READ";
+        const auto registration_scope=skill_registration_scope();
+        if(!publication.input_current())return false;
+        if(!staged_skills_match(registration_scope))throw std::runtime_error("The original registration skills changed");
+        const auto declarations=generic_skill_declarations;
+        const auto inventory=staged_skill_inventory;
+
+        const QPointer<AssistantProvider> transport(agent.get());
+
+        auto catalog=std::make_shared<NativeSkillCatalog>();
+        quint64 catalog_bytes=2;
+        QStringList found;found.reserve(generic_skill_paths.size());
+        for (const auto& entry : result.value("data").toArray()) {
+            const auto group = entry.toObject();
+            if (!edi_app::same_path(group.value("cwd"), generic_workspace)) continue;
+            reason_code = "SKILL_DISCOVERY";
+            if (!group.value("errors").isArray()) throw std::runtime_error("Agent skill discovery reported an error");
+            const auto ownedRoot = edi_app::comparable_path(generic_workspace);
+            for (const auto& value : group.value("errors").toArray()) {
+                const auto failure = value.toObject();
+                const auto path_value = failure.value("path");
+                if (!value.isObject() || !path_value.isString() || !failure.value("message").isString())
+                    throw std::runtime_error("Agent skill discovery error is malformed");
+                const auto error_path=path_value.toString();
+                if(error_path.isEmpty() || !QDir::isAbsolutePath(error_path))throw std::runtime_error("Agent skill discovery error is malformed");
+                const auto failedPath = edi_app::comparable_path(error_path);
+                if (failedPath == ownedRoot || failedPath.startsWith(ownedRoot + '/'))
+                    throw std::runtime_error("Bundled skill discovery reported an error");
+                // A valid error for an unrelated global/plugin skill is
+                // not the registration/contents of any required Edi skill.
+            }
+            reason_code = "SKILL_SHAPE";
+            if (!group.value("skills").isArray()) throw std::runtime_error("Agent skill catalog is unavailable");
+            for (const auto& value : group.value("skills").toArray()) {
+                const auto skill = value.toObject();
+                const auto offered_path=skill.value("path");
+                if(!offered_path.isString())throw std::runtime_error("Agent skill path is malformed");
+                const auto original_path=std::find_if(generic_skill_paths.cbegin(),generic_skill_paths.cend(),[&](const QString& expected){
+                    return edi_app::same_path(offered_path,expected);
+                });
+                if(original_path==generic_skill_paths.cend())continue;
+                // Only required Edi paths are decoded. Unrelated provider
+                // catalog text is not made into another local instruction owner.
+                const auto& path=*original_path;
+                const auto summary=skill.value("description");
+                const auto name_value=skill.value("name");
+                const auto name_units=skill_json_text_units(name_value);
+                if(name_units>Limits::id_bytes)throw std::length_error("Agent skill name exceeds capacity");
+                reason_code = "BUNDLED_SKILL_DISABLED";
+                if (!skill.value("enabled").isBool() || !skill.value("enabled").toBool()) throw std::runtime_error("A bundled skill is disabled");
+                reason_code = "BUNDLED_SKILL_CHANGED";
+                const auto name=name_value.toString();
+                if(name.isEmpty() || input_utf8_bytes(name)>Limits::id_bytes)throw std::runtime_error("Agent protocol identifier exceeds its limit");
+                if (found.contains(path)) throw std::runtime_error("A bundled skill registration is ambiguous");
+                const auto relative = QDir(generic_workspace + "/.agents/skills").relativeFilePath(path);
+                Object declaration;
+                for (const auto& item : declarations) if (item.toObject().value("path") == relative) { declaration = item.toObject(); break; }
+                if (declaration.value("id") != name || !declaration.value("sha256").isString())
+                    throw std::runtime_error("A bundled skill registration changed");
+                const auto captured=std::find_if(inventory->files.cbegin(),inventory->files.cend(),[&](const auto& file){return file.path==relative;});
+                if(captured==inventory->files.cend())throw std::runtime_error("The original captured skill is unavailable");
+                reason_code = "BUNDLED_SKILL_READ";
+                if(QFileInfo(path).canonicalFilePath()!=path)throw std::runtime_error("Staged skill path changed");
+                QFile file;open_selected_regular(file,path);
+                if(file.size()!=captured->bytes.size())throw std::runtime_error("Staged skill content changed");
+                // Compare with the original immutable bytes in the existing
+                // bounded read buffer; never allocate a second whole-file read.
+                std::array<char,edi::assistant::SelectedFileLimits::read_bytes> buffer{};
+                qsizetype offset=0;
+                for(;;) {
+                    const auto count=file.read(buffer.data(),buffer.size());
+                    if(count<0 || count>captured->bytes.size()-offset)throw std::runtime_error("Staged skill read failed or changed");
+                    if(!count)break;
+                    if(QByteArrayView(buffer.data(),count)!=QByteArrayView(captured->bytes.constData()+offset,count))throw std::runtime_error("Staged skill content changed");
+                    offset+=count;
+                }
+                if(offset!=captured->bytes.size())throw std::runtime_error("Staged skill content changed");
+                const auto content=QString::fromUtf8(captured->bytes);
+                quint64 row_bytes=sizeof("{\"id\":,\"title\":,\"version\":\"See content\",\"summary\":,\"path\":,\"content\":,\"available\":true,\"blocked_reason\":\"\",\"references\":[]}")-1;
+                for(const auto text:{QStringView(name),QStringView(name),QStringView(path),QStringView(content)}) {
+                    const auto bytes=skill_json_string_bytes(text);
+                    if(bytes>Limits::context_bytes-row_bytes)throw std::length_error("Skill catalog row exceeds capacity");
+                    row_bytes+=bytes;
+                }
+                if(!codex_encoded_size(summary,Limits::context_bytes,row_bytes))throw std::length_error("Skill catalog summary exceeds capacity");
+                const quint64 separator=catalog->rows.isEmpty()?0:1;
+                if(row_bytes>Limits::context_bytes-catalog_bytes || separator>Limits::context_bytes-catalog_bytes-row_bytes)throw std::length_error("Skill catalog exceeds capacity");
+
+                // The temporary row and the growing catalog are separate
+                // construction owners. The installed canonical snapshot is shared.
+                catalog->rows.append(Object{{"id",name},{"title",name},{"version","See content"},{"summary",summary},
+                    {"path",path},{"content",content},{"available",true},{"blocked_reason",""},{"references",QJsonArray{}}});
+                catalog_bytes+=separator+row_bytes;catalog->encoded_bytes=catalog_bytes;
+                found.append(path);
+            }
+        }
+        reason_code = "BUNDLED_SKILL_MISSING";
+        if (found.size() != generic_skill_paths.size()) throw std::runtime_error("Not all bundled skills are registered");
+        reason_code = "SKILL_CAPACITY";
+        if(catalog->encoded_bytes>Limits::context_bytes)throw std::length_error("Skill catalog exceeds capacity");
+        if(!skill_registration_current(publication,registration_scope,inventory))return false;
+        // Admit actual new table-key vectors before Rows constructs them;
+        // existing model keys remain counted independently until replaced.
+
+        native_skill_catalog=catalog;skill_catalog_rows=catalog->rows;
+        selected_skill.clear();
+        try { skills.assign(skill_catalog_rows); }
+        catch (...) { if (!publication.input_current()) return false; throw; }
+        if(!skill_registration_current(publication,registration_scope,inventory))return false;
+        reason_code = "REQUEST_ADMISSION";
+        generic_start_thread();
+        return true;
+    }
+    bool generic_reply_thread(const QString& method, const QJsonObject& result, const char*& reason_code, FileProjection& publication) {
+        reason_code = "THREAD_POLICY";
+        // The code names the field that differs (THREAD_POLICY_CWD, THREAD_POLICY_SANDBOX_NETWORK, ...).
+        if (const auto field=thread_settings_mismatch(result,generic_settings_model,generic_settings_effort,
+                                                      QStringLiteral("reasoningEffort"),QStringLiteral("sandbox")); !field.isEmpty()) {
+            reason_code = edi_app::thread_policy_code(field);
+            throw std::runtime_error("Agent effective read-only policy or actual model settings could not be verified");
+        }
+        reason_code = "THREAD_EPHEMERAL";
+        const auto thread = result.value("thread").toObject();
+        if (!thread.value("ephemeral").isBool() || thread.value("ephemeral").toBool())
+            throw std::runtime_error("Agent did not confirm the retained backend conversation");
+        reason_code = "THREAD_ROOTS"; // Preserve the existing following identity guard's diagnostic.
+        const auto actual_scope=current_disclosure();
+        if(!publication.input_current())return false;
+        const bool resumed=method==QStringLiteral("thread/resume");
+        const bool resume_only=resumed && generic_resuming && resume_checkpoint &&
+            !resume_checkpoint->share_approved;
+        if (!same_disclosure(bootstrap_scope, actual_scope) ||
+            (!resume_only && !same_disclosure(bootstrap_scope, approved_scope)))
+            throw std::runtime_error("The original bootstrap disclosure scope changed");
+        const auto actual_thread=generic_id(thread.value("id"));
+        if(resumed && (!generic_resuming || !resume_checkpoint || actual_thread!=resume_checkpoint->thread || !resume_identity_current()))
+            throw std::runtime_error("The provider did not resume the original project session");
+        if(!resumed && !native_blocked && !generic_context_retention_pending)native_first_failure={}; // Same-thread once ledger survives reconnect.
+        const auto policy=verified_runtime_policy(result.value("ediPolicy"),actual_thread,QJsonValue(QJsonValue::Null));
+        if(!publication.input_current())return false;
+        generic_thread = actual_thread;generic_thread_has_input=resumed && resume_checkpoint && resume_checkpoint->had_input;
+        release_reset_files();
+        if(owned_session(thread))session_metadata[actual_thread]=thread;
+        generic_durable=true;generic_resuming=false;
+        generic_native["resume_status"]=resumed?QStringLiteral("resumed"):QStringLiteral("started");
+        resume_checkpoint.reset();
+        backend_scope = std::move(bootstrap_scope); login_scope.reset();
+        generic_policy_verified=false;generic_runtime_policy={};
+        generic_policy_model=generic_settings_model; generic_policy_effort=generic_settings_effort;
+        generic_runtime_policy=policy;
+         // Transfer the preowned proof role to its persistent State slot.
+        generic_policy_verified=true;
+        generic_native["connection_id"] = generic_thread; generic_native["status"] = "ready";
+        generic_connecting = false; generic_authenticated = true; generic_retiring = false; agent->settleOperation();
+        prepare_work_account_notice();
+        const bool startupAccepted=resumed && restore_last_target==actual_thread;
+        if(startupAccepted) {
+            startup_restore_observation["accepted_method"]=method;
+            startup_restore_observation["accepted_target"]=actual_thread;
+            startup_restore_observation["history_owner_before"]=history_session;
+            startup_restore_observation["displayed_rows_before"]=messages.count();
+        }
+        history_for_session(actual_thread);
+        if(!publication.input_current() || generic_thread!=actual_thread)return false;
+        if(startupAccepted) {
+            startup_restore_observation["history_owner_after"]=history_session;
+            startup_restore_observation["displayed_rows_after"]=messages.count();
+            session_preparation_observation["stage"]="original_runtime_resumed";
+        }
+        session_name_after_first_turn=resumed?QString{}:actual_thread;
+        if(!publication.input_current() || !generic_authenticated || generic_retiring || generic_thread!=actual_thread)return false;
+        if(resumed && restore_last_target==actual_thread)retire_startup_restore();
+        if(session_selection_target==actual_thread) {
+            session_selection_target.clear();session_restore_target.clear();sessions_loading=false;
+            const auto record=saved_session(actual_thread);
+            observe_session_draft();
+            const QPointer<AssistantViewModel> draftOwner(&owner);
+            const auto draftChanged = qScopeGuard([draftOwner, originalState = this] {
+                if (draftOwner && draftOwner->state_.get() == originalState) originalState->publish_session_draft();
+            });
+            session_draft=record.value("draft").toString();
+            auto filesProof=file_projection();(void)flush_selected_rows(filesProof);
+            if(!publication.input_current())return false;
+            emit owner.sessionDraftRestored(actual_thread,session_draft);
+            if(!publication.input_current())return false;
+            emit owner.sessionsChanged();
+            if(!publication.input_current() || generic_thread!=actual_thread)return false;
+            emit owner.sessionSelected(actual_thread);
+        }
+        if(!publication.input_current())return false;
+        remember_current_session();
+        if(!publication.input_current())return false;
+        if(resumed)restore_runtime_history(actual_thread);
+        if(!publication.input_current() || !generic_authenticated || generic_retiring || generic_thread!=actual_thread)return false;
+        error.clear();
+        generic_card_text_notice=false;  // connected again: a later failure is not about that card's text
+        // Required skills/thread bootstrap has finished. A same-callback
+        // required write can no longer preempt this initial observation.
+        usage_refresh();
+        return true;
+    }
+    bool generic_reply_models(const QJsonObject& result, const char*& reason_code, FileProjection& publication) {
+        reason_code = "MODEL_SHAPE";
+        if (!result.value("data").isArray()) throw std::runtime_error("Agent model catalog is unavailable");
+        reason_code = "MODEL_CAPACITY";
+        const auto rawBytes = generic_size(result, Limits::http_json_bytes);
+        const quint64 separator = generic_catalog_bytes == 2 ? 0 : 1;
+        if (separator > Limits::http_json_bytes - generic_catalog_bytes || rawBytes > Limits::http_json_bytes - generic_catalog_bytes - separator)
+            throw std::length_error("The complete raw model catalog exceeds its aggregate limit");
+        generic_catalog_bytes += rawBytes + separator;
+        auto choices = generic_native.value("models").toArray();
+        const auto incoming = result.value("data").toArray();
+        choices = model_choices(incoming, choices, reason_code);
+        reason_code = "MODEL_CAPACITY";
+        generic_size(choices, Limits::http_json_bytes); generic_native["models"] = choices;
+        reason_code = "REQUEST_ADMISSION";
+        const auto cursor = result.value("nextCursor");
+        if (cursor.isString() && !cursor.toString().isEmpty())
+            generic_request("model/list", {{"includeHidden", true}, {"cursor", cursor}});
+        else {
+            generic_catalog_complete = (cursor.isNull() || cursor.isString()) &&
+                (agent->providerId() == AssistantProviderId::ChatGpt || result.value("catalogueComplete") == true);
+            native = generic_native; sync();
+            if (!publication.input_current()) return false;
+            if (!usage_epoch_exhausted && usage_read_epoch == usage_epoch) usage_account_ready = true;
+            if(!runtime_policy_patch().isEmpty()) {
+            if(prepare_dedicated_skills() && publication.input_current())generic_start_thread();
+        } else generic_request("skills/list", {{"cwds", QJsonArray{generic_workspace}}, {"forceReload", true}});
+        }
+        return true;
+    }
+    bool generic_reply_login_start(const QJsonObject& result, const char*& reason_code, FileProjection& publication) {
+        reason_code = "LOGIN_KIND";
+        if (result.value("type") != account_kind()) throw std::runtime_error(QObject::tr("Sign in with a %1 account.").arg(provider_label()).toStdString());
+        reason_code = "LOGIN_ID";
+        generic_login = generic_id(result.value("loginId"));
+        reason_code = "LOGIN_URL";
+        const QUrl url(result.value("authUrl").toString());
+        if (!url.isValid() || url.scheme() != "https" || !url.userInfo().isEmpty() || !sign_in_host_allowed(url.host())) throw std::runtime_error("Agent login URL is unavailable");
+        reason_code = "BROWSER_OPEN";
+        // A runtime that opened the page itself gets no second tab; the page stays offered as a link.
+        if (!result.value("browserOpened").toBool() && !QDesktopServices::openUrl(url))
+            throw std::runtime_error("The sign-in browser could not be opened");
+        generic_login_info = result;
+        // No deadline while the user signs in (an e-mail link can take minutes); Cancel ends it. The account
+        // read after the sign-in gets a fresh one.
+        agent->settleOperation();
+        if (!publication.input_current()) return false;
+        notify();
+        return true;
+    }
+    bool generic_reply_logout(FileProjection& publication) {
+        if (!generic_revoke_workspace(&publication, true)) return false;
+        generic_blocked = false; error.clear();
+        if (active_provider_account.provider == AssistantProviderId::Copilot && !active_provider_account.id.isEmpty()) {
+            // Copilot's account was removed from edi, not signed out of GitHub (ADR-0108 §5).
+            try { account_store().remove(AssistantProviderId::Copilot, active_provider_account.id); } catch (...) {}
+            error = copilot_removed_notice();
+            // The removed account does not stay active: another one takes its place (ADR-0108 §9).
+            activate_another_account();
+            rebuild_provider_later();
+            emit owner.accountsChanged();
+        }
+        return true;
+    }
     void generic_response(const QString& id, const QString& method, const Object& reply, const char*& reason_code, FileProjection& publication, quint64 settingsObservation=0) {
         if (!publishing || !generic_mode || (generic_retiring && method != "account/logout")) return;
         if (method == "account/rateLimits/read") { usage_response(id, reply); return; }
@@ -16282,76 +16772,7 @@ struct AssistantViewModel::State {
             generic_acknowledge(id,turn);return;
         }
         if (reply.contains("error")) {
-            reason_code = "RESULT_SHAPE";
-            const auto failure = reply.value("error").toObject();
-            const auto code = failure.value("code"); const auto message = failure.value("message");
-            if (!reply.value("error").isObject() || !code.isDouble() || !std::isfinite(code.toDouble()) ||
-                std::floor(code.toDouble()) != code.toDouble() || code.toDouble() < -2147483648.0 || code.toDouble() > 2147483647.0 || !message.isString())
-                throw std::runtime_error("Agent request refusal has an invalid shape");
-            if (generic_bootstrap_stage(method)) { generic_response_failure(method, "RPC_REFUSED", message.toString()); return; }
-            const auto number = static_cast<qint32>(code.toDouble());
-            if(method=="thread/settings/update") {
-                const auto observation=settingsObservation;
-                settings_observe_receipt(observation,id,"ack_validation","refusal_validated");settings_observe_receipt(observation,id,"refusal_code",number);
-            }
-            const auto reason = message.toString();
-            native_pending.remove(id);
-            const auto origin = generic_rpc_turns.take(id);
-            const auto expectedTurn = origin.turn;
-            // Only exact pinned pre-dispatch/NotSubmitted reasons prove that
-            // this input did not execute. Numeric categories alone do not.
-            const bool contextGate = (method == "turn/start" && reason == "turn/start.additionalContext requires experimentalApi capability") ||
-                (method == "turn/steer" && reason == "turn/steer.additionalContext requires experimentalApi capability");
-            const bool steerReason = method == "turn/steer" && (reason == "no active turn to steer" ||
-                reason == "cannot steer a review turn" || reason == "cannot steer a compact turn" ||
-                reason == "active turn uses a different output schema" || reason == "input must not be empty" ||
-                reason == "expectedTurnId must not be empty");
-            bool turnMismatch = false;
-            if (method == "turn/steer" && !expectedTurn.isEmpty()) {
-                const auto prefix = QStringLiteral("expected active turn id `") + expectedTurn + QStringLiteral("` but found `");
-                if (reason.startsWith(prefix) && reason.endsWith('`')) {
-                    const auto actual = reason.mid(prefix.size(), reason.size() - prefix.size() - 1);
-                    turnMismatch = !actual.isEmpty() && !actual.contains('`') && actual.size() <= static_cast<qsizetype>(Limits::id_bytes) &&
-                        static_cast<quint64>(actual.toUtf8().size()) <= Limits::id_bytes;
-                }
-            }
-            const bool nonadmitted = number == -32600 && (contextGate || steerReason || turnMismatch);
-            const bool currentInput = generic_authenticated && !generic_retiring && (!generic_revoke_pending || generic_clear_pending || generic_context_pending || method == "turn/steer") &&
-                ((method == "turn/start" && generic_busy && generic_turn.isEmpty()) ||
-                 (method == "turn/steer" && !expectedTurn.isEmpty() && origin.thread == generic_thread &&
-                  ((generic_busy && expectedTurn == generic_turn) || origin.terminal_retained ||
-                   ((generic_clear_pending || generic_context_pending) && origin.terminal_observed))));
-            const bool retainSession = nonadmitted && currentInput && generic_rpc_rows.contains(id);
-            // Display no arbitrary server prose/data, echoed input, path,
-            // credential, reasoning or stderr. Known explanations are app-owned.
-            const auto safeReason = contextGate ? QObject::tr("it needs a feature this assistant does not offer") :
-                turnMismatch ? QObject::tr("the reply changed before it arrived") :
-                steerReason ? QObject::tr("the current reply could not take a follow-up") : QObject::tr("the reason was not recognised");
-            const auto diagnostic = bounded_error(QObject::tr("The assistant did not take this message: %1. Your message is kept.")
-                .arg(safeReason));
-            if (generic_rpc_rows.contains(id)) {
-                const auto rowId = generic_rpc_rows.take(id);
-                bool retained = generic_clear_pending || generic_context_pending; // Its exact old input UI is retired; protocol proof remains.
-                for (const auto& value : history) if (value.toObject().value("id") == rowId) {
-                    auto row = value.toObject(); row["status"] = retainSession ? "refused" : "interrupted";
-                    retained = generic_present(row); break;
-                }
-                if (!publication.input_current()) return;
-                if (!retained) { generic_fail(storage_error); return; }
-            }
-            if (retainSession) {
-                if (method == "turn/start") { generic_busy = false; if (!generic_revoke_pending) agent->settleOperation(); }
-                if (!publication.input_current()) return;
-                error = diagnostic; generic_settle_revoke();
-                if (!publication.input_current()) return;
-                generic_advance_clear();
-                if (!publication.input_current()) return;
-                sync();
-                return;
-            }
-            // Unknown/uncertain, stale, account and handshake errors retain the
-            // existing revocation fence. This is not proof of lost credentials.
-            generic_fail(diagnostic); return;
+            generic_reply_error(id, method, reply, reason_code, publication, settingsObservation); return;
         }
         reason_code = "RESULT_SHAPE";
         if (!reply.value("result").isObject()) throw std::runtime_error("Agent reply result is invalid");
@@ -16368,399 +16789,15 @@ struct AssistantViewModel::State {
             reason_code = "REQUEST_ADMISSION";
             account_read_ready=true;request_account_read();
         } else if (method == "account/read") {
-            if(id!=account_read_rpc)return; // A newer readiness event owns its own actual read.
-            account_read_rpc.clear();
-            const auto accountStage=[&](const char* stage){reason_code=stage;session_account_observation["stage"]=QLatin1StringView(stage);};
-            accountStage("ACCOUNT_LOCAL_PROCESSING");
-            const auto account_value=result.value("account");const auto account=account_value.toObject();
-            const auto kind=account.value("type");const auto email=account.value("email");
-            const bool emailProof=email.isString() && !email.toString().isEmpty();
-            session_account_observation["read_role"]=account_read_check_only?"current_confirmation":session_account_preflight?"saved_preflight":generic_resuming?"saved_resume":"initial";
-            session_account_observation["account_shape"]=account_value.isNull()?"null":account_value.isObject()?"object":"invalid";
-            session_account_observation["account_kind"]=(kind==account_kind() || kind=="apiKey" || kind=="amazonBedrock")?kind:QJsonValue("unsupported");
-            session_account_observation["email_presence"]=email.isUndefined()?"missing":email.isNull()?"null":email.isString()?(emailProof?"string":"empty_string"):"invalid";
-            accountStage("ACCOUNT_SHAPE");
-            if((!account_value.isNull() && !account_value.isObject()) || (account_value.isObject() && !kind.isString()))
-                throw std::runtime_error("The account details could not be read.");
-            if(kind==account_kind()) {
-                accountStage("ACCOUNT_EMAIL_SHAPE");
-                if(!email.isNull() && !email.isString())throw std::runtime_error("The account email could not be read.");
-            }
-            accountStage("ACCOUNT_IDENTITY_COMPARE");
-            if(account_read_check_only) {
-                const auto expected=generic_native.value("account").toObject().value("email");
-                const bool expectedProof=expected.isString() && !expected.toString().isEmpty();
-                session_account_observation["expected_identity_present"]=expectedProof;
-                // A Claude credential that names no person stays the same unnamed credential while its connection
-                // lives; its runtime re-announces the account only to report organisation policy (ADR-0108 §4).
-                const bool sameUnnamed=kind==account_kind() && !expectedProof && !emailProof && identity_unidentified &&
-                    active_provider_account.provider==AssistantProviderId::Claude;
-                if(kind==account_kind() && (!expectedProof || !emailProof) && !sameUnnamed) {
-                    accountStage("ACCOUNT_IDENTITY_UNAVAILABLE");session_account_observation["same_identity"]="unknown";
-                    account_confirmation_pending=true;
-                    error=QObject::tr("The account could not be confirmed, so new actions are paused. Your conversation and work are kept; connect again with the same account to continue.");
-                    notify();return;
-                }
-                const bool same=sameUnnamed || (kind==account_kind() && expectedProof && emailProof && email==expected);
-                session_account_observation["same_identity"]=same;account_confirmation_pending=false;
-                if(!same) {
-                    accountStage(kind==account_kind()?"ACCOUNT_CURRENT_MISMATCH":"ACCOUNT_MANAGED_UNAVAILABLE");
-                    generic_fail(kind==account_kind()?QObject::tr("This is not the account the conversation started with. Connect with that account to continue."):
-                        QObject::tr("The account changed. Sign in with the account the conversation started with; your work is kept."));return;
-                }
-                session_account_observation["stage"]="same_current_account";
-                // Policy a later process found (managed settings, a hook) reaches the Account dialog's note here.
-                update_managed_notice(account);
-                emit owner.managedSettingsNoticeChanged();
-                if(!managed_notice.isEmpty())notify();
-                if(account_bootstrap_reply) {
-                    auto pending=std::move(*account_bootstrap_reply);account_bootstrap_reply.reset();
-                    if(pending.proof.input_current() && agent && agent->outputGeneration()==pending.output) {
-                        const char* stage="ACCOUNT_CONFIRMED_BOOTSTRAP";generic_response(pending.id,pending.method,pending.reply,stage,pending.proof);
-                    }
-                } else if(account_bootstrap_waiting) {account_bootstrap_waiting=false;generic_start_thread();}
-                if(publication.input_current())resume_account_admissions();
-                return;
-            }
-            account_confirmation_pending=false;
-            if(session_account_preflight) {
-                const auto target=session_account_target;const auto operation=session_account_operation;const auto automatic=session_account_automatic;
-                if(operation!=session_operation || session_restore_target!=target) {
-                    accountStage("ACCOUNT_SELECTION_CHANGED");
-                    generic_fail(QObject::tr("The original conversation selection changed during account verification; no saved project was opened."));return;
-                }
-                const auto expected=saved_session(target).value("email").toString();
-                session_account_observation["expected_identity_present"]=!expected.isEmpty();
-                if(kind!=account_kind() || !emailProof || expected.isEmpty()) {
-                    accountStage("ACCOUNT_IDENTITY_UNAVAILABLE");
-                    const auto reason=QObject::tr("The account this conversation belongs to could not be confirmed. Sign in with that account to reopen it.");
-                    generic_fail(reason);return;
-                }
-                if(email.toString()!=expected) {
-                    accountStage("ACCOUNT_SAVED_MISMATCH");
-                    const auto reason=QObject::tr("This conversation belongs to another account, so its project was not opened.");
-                    generic_fail(reason);return;
-                }
-                session_account_email=email.toString();session_account_preflight=false;
-                // A conversation from before the update: the account it was verified against gets its record now, so
-                // the default ChatGPT record exists before the conversation reopens (ADR-0108 §8).
-                accountStage("ACCOUNT_RECORD");
-                try {record_signed_in_account(email.toString(),account.value("planType").toString());}
-                catch(const std::exception& failure) {generic_fail(bounded_error(QString::fromUtf8(failure.what())));return;}
-                if(!publication.input_current())return;
-                generic_connecting=false;agent->settleOperation();
-                if(!publication.input_current())return;
-                agent->retire();
-                if(!publication.input_current() || operation!=session_operation || session_restore_target!=target || session_selection_target!=target)return;
-                // The account is confirmed; opening the saved project is a separate step with its own stage and cause.
-                accountStage("SAVED_PROJECT_REOPEN");
-                QString reason;
-                try {if(!begin_saved_session(target,automatic))reason=saved_session_refusal;}
-                catch(const std::exception& failure) {reason=bounded_error(QString::fromUtf8(failure.what()));}
-                if(!reason.isEmpty()) {
-                    session_account_observation["reopen_failure"]=reason;
-                    settle_reopen_failure(operation,target,reason);
-                }
-                return;
-            }
-            if(kind==account_kind()) {
-                if(generic_resuming) {
-                    const bool expected=resume_checkpoint && !resume_checkpoint->email.isEmpty();
-                    session_account_observation["expected_identity_present"]=expected;
-                    accountStage("ACCOUNT_IDENTITY_UNAVAILABLE");
-                    if(!expected || !emailProof)throw std::runtime_error("The account this conversation belongs to could not be confirmed, so it was not reopened.");
-                    accountStage("ACCOUNT_SAVED_MISMATCH");
-                    if(email.toString()!=resume_checkpoint->email)throw std::runtime_error("This is another account, so the previous session was not reopened.");
-                }
-                accountStage("ACCOUNT_RECORD");
-                // Only an e-mail names the person; an organisation or a key's source does not (ADR-0108 §4).
-                identity_unidentified=!emailProof && active_provider_account.provider==AssistantProviderId::Claude;
-                const auto recordedBefore=active_provider_account;
-                try {record_signed_in_account(emailProof?email.toString():QString(),account.value("planType").toString());}
-                catch(const std::exception& failure) {
-                    // The record's own reason is what the user needs (already added, another person signed in).
-                    const auto reason=bounded_error(QString::fromUtf8(failure.what()));
-                    if(std::exchange(logout_before_failure,false) && agent) {
-                        logout_failure_reason=reason;
-                        agent->beginOperation(Limits::revoke_ms,0);
-                        if(!publication.input_current())return;
-                        try {generic_request("account/logout");}
-                        catch(...) {logout_failure_reason.clear();generic_fail(reason);}
-                        return;
-                    }
-                    generic_fail(reason);
-                    if(recordedBefore.provider!=active_provider_account.provider || recordedBefore.id!=active_provider_account.id)
-                        rebuild_provider_later();
-                    return;
-                }
-                update_managed_notice(account);
-                emit owner.managedSettingsNoticeChanged();
-                accountStage("ACCOUNT_PUBLIC_METADATA");
-                account_bootstrap_verified=true;usage_read_epoch=usage_epoch;
-                Object public_account;
-                for(const auto* field:{"email","planType","authMethod","organization","apiKeySource","tokenSource","apiProvider","login","host","managedSettings"})if(account.value(field).isString())public_account[field]=usage_text(account.value(field));
-                if(account.value("hooksRan").isBool())public_account["hooksRan"]=account.value("hooksRan");
-                generic_native["account"]=public_account;generic_native["accountEpoch"]=QString::number(usage_epoch);
-                generic_native["label"]=emailProof?email:QJsonValue(provider_label());generic_native["models"]=QJsonArray{};
-                generic_catalog_complete = false;
-                accountStage("REQUEST_ADMISSION");generic_request("model/list",{{"includeHidden",true}});
-            } else if(account_value.isNull() || (account_value.isObject() &&
-                (kind=="apiKey" || (kind=="amazonBedrock" && (!account.contains("usesCodexManagedCredentials") || account.value("usesCodexManagedCredentials").isBool()))))) {
-                accountStage("ACCOUNT_LOGIN_NOT_ESTABLISHED");
-                if(generic_login_attempted)throw std::runtime_error(QObject::tr("%1 sign-in did not finish.").arg(provider_label()).toStdString());
-                accountStage("ACCOUNT_DISCLOSURE_CHANGED");
-                const bool still_approved=disclosure_approved();if(!publication.input_current())return;
-                if(!still_approved)throw std::runtime_error("The selected login disclosure changed");
-                accountStage("ACCOUNT_LOCAL_PROCESSING");
-                login_scope=std::make_shared<DisclosureScope>(*approved_scope);generic_login_attempted=true;
-                accountStage("REQUEST_ADMISSION");generic_request("account/login/start",{{"type",account_kind()}});
-            } else {accountStage("ACCOUNT_UNSUPPORTED_KIND");throw std::runtime_error(QObject::tr("Sign in with a %1 account.").arg(provider_label()).toStdString());}
+            if (!generic_reply_account_read(id, result, reason_code, publication)) return;
         } else if (method == "account/login/start") {
-            reason_code = "LOGIN_KIND";
-            if (result.value("type") != account_kind()) throw std::runtime_error(QObject::tr("Sign in with a %1 account.").arg(provider_label()).toStdString());
-            reason_code = "LOGIN_ID";
-            generic_login = generic_id(result.value("loginId"));
-            reason_code = "LOGIN_URL";
-            const QUrl url(result.value("authUrl").toString());
-            if (!url.isValid() || url.scheme() != "https" || !url.userInfo().isEmpty() || !sign_in_host_allowed(url.host())) throw std::runtime_error("Agent login URL is unavailable");
-            reason_code = "BROWSER_OPEN";
-            // A runtime that opened the page itself gets no second tab; the page stays offered as a link.
-            if (!result.value("browserOpened").toBool() && !QDesktopServices::openUrl(url))
-                throw std::runtime_error("The sign-in browser could not be opened");
-            generic_login_info = result;
-            // No deadline while the user signs in (an e-mail link can take minutes); Cancel ends it. The account
-            // read after the sign-in gets a fresh one.
-            agent->settleOperation();
-            if (!publication.input_current()) return;
-            notify();
+            if (!generic_reply_login_start(result, reason_code, publication)) return;
         } else if (method == "model/list") {
-            reason_code = "MODEL_SHAPE";
-            if (!result.value("data").isArray()) throw std::runtime_error("Agent model catalog is unavailable");
-            reason_code = "MODEL_CAPACITY";
-            const auto rawBytes = generic_size(result, Limits::http_json_bytes);
-            const quint64 separator = generic_catalog_bytes == 2 ? 0 : 1;
-            if (separator > Limits::http_json_bytes - generic_catalog_bytes || rawBytes > Limits::http_json_bytes - generic_catalog_bytes - separator)
-                throw std::length_error("The complete raw model catalog exceeds its aggregate limit");
-            generic_catalog_bytes += rawBytes + separator;
-            auto choices = generic_native.value("models").toArray();
-            const auto incoming = result.value("data").toArray();
-            choices = model_choices(incoming, choices, reason_code);
-            reason_code = "MODEL_CAPACITY";
-            generic_size(choices, Limits::http_json_bytes); generic_native["models"] = choices;
-            reason_code = "REQUEST_ADMISSION";
-            const auto cursor = result.value("nextCursor");
-            if (cursor.isString() && !cursor.toString().isEmpty())
-                generic_request("model/list", {{"includeHidden", true}, {"cursor", cursor}});
-            else {
-                generic_catalog_complete = (cursor.isNull() || cursor.isString()) &&
-                    (agent->providerId() == AssistantProviderId::ChatGpt || result.value("catalogueComplete") == true);
-                native = generic_native; sync();
-                if (!publication.input_current()) return;
-                if (!usage_epoch_exhausted && usage_read_epoch == usage_epoch) usage_account_ready = true;
-                if(!runtime_policy_patch().isEmpty()) {
-                if(prepare_dedicated_skills() && publication.input_current())generic_start_thread();
-            } else generic_request("skills/list", {{"cwds", QJsonArray{generic_workspace}}, {"forceReload", true}});
-            }
+            if (!generic_reply_models(result, reason_code, publication)) return;
         } else if (method == "skills/list") {
-            reason_code = "SKILL_SHAPE";
-            if (!result.value("data").isArray()) throw std::runtime_error("Agent skill catalog is unavailable");
-            reason_code = "BUNDLED_SKILL_READ";
-            const auto registration_scope=skill_registration_scope();
-            if(!publication.input_current())return;
-            if(!staged_skills_match(registration_scope))throw std::runtime_error("The original registration skills changed");
-            const auto declarations=generic_skill_declarations;
-            const auto inventory=staged_skill_inventory;
-
-            const QPointer<AssistantProvider> transport(agent.get());
-
-            auto catalog=std::make_shared<NativeSkillCatalog>();
-            quint64 catalog_bytes=2;
-            QStringList found;found.reserve(generic_skill_paths.size());
-            for (const auto& entry : result.value("data").toArray()) {
-                const auto group = entry.toObject();
-                if (!edi_app::same_path(group.value("cwd"), generic_workspace)) continue;
-                reason_code = "SKILL_DISCOVERY";
-                if (!group.value("errors").isArray()) throw std::runtime_error("Agent skill discovery reported an error");
-                const auto ownedRoot = edi_app::comparable_path(generic_workspace);
-                for (const auto& value : group.value("errors").toArray()) {
-                    const auto failure = value.toObject();
-                    const auto path_value = failure.value("path");
-                    if (!value.isObject() || !path_value.isString() || !failure.value("message").isString())
-                        throw std::runtime_error("Agent skill discovery error is malformed");
-                    const auto error_path=path_value.toString();
-                    if(error_path.isEmpty() || !QDir::isAbsolutePath(error_path))throw std::runtime_error("Agent skill discovery error is malformed");
-                    const auto failedPath = edi_app::comparable_path(error_path);
-                    if (failedPath == ownedRoot || failedPath.startsWith(ownedRoot + '/'))
-                        throw std::runtime_error("Bundled skill discovery reported an error");
-                    // A valid error for an unrelated global/plugin skill is
-                    // not the registration/contents of any required Edi skill.
-                }
-                reason_code = "SKILL_SHAPE";
-                if (!group.value("skills").isArray()) throw std::runtime_error("Agent skill catalog is unavailable");
-                for (const auto& value : group.value("skills").toArray()) {
-                    const auto skill = value.toObject();
-                    const auto offered_path=skill.value("path");
-                    if(!offered_path.isString())throw std::runtime_error("Agent skill path is malformed");
-                    const auto original_path=std::find_if(generic_skill_paths.cbegin(),generic_skill_paths.cend(),[&](const QString& expected){
-                        return edi_app::same_path(offered_path,expected);
-                    });
-                    if(original_path==generic_skill_paths.cend())continue;
-                    // Only required Edi paths are decoded. Unrelated provider
-                    // catalog text is not made into another local instruction owner.
-                    const auto& path=*original_path;
-                    const auto summary=skill.value("description");
-                    const auto name_value=skill.value("name");
-                    const auto name_units=skill_json_text_units(name_value);
-                    if(name_units>Limits::id_bytes)throw std::length_error("Agent skill name exceeds capacity");
-                    reason_code = "BUNDLED_SKILL_DISABLED";
-                    if (!skill.value("enabled").isBool() || !skill.value("enabled").toBool()) throw std::runtime_error("A bundled skill is disabled");
-                    reason_code = "BUNDLED_SKILL_CHANGED";
-                    const auto name=name_value.toString();
-                    if(name.isEmpty() || input_utf8_bytes(name)>Limits::id_bytes)throw std::runtime_error("Agent protocol identifier exceeds its limit");
-                    if (found.contains(path)) throw std::runtime_error("A bundled skill registration is ambiguous");
-                    const auto relative = QDir(generic_workspace + "/.agents/skills").relativeFilePath(path);
-                    Object declaration;
-                    for (const auto& item : declarations) if (item.toObject().value("path") == relative) { declaration = item.toObject(); break; }
-                    if (declaration.value("id") != name || !declaration.value("sha256").isString())
-                        throw std::runtime_error("A bundled skill registration changed");
-                    const auto captured=std::find_if(inventory->files.cbegin(),inventory->files.cend(),[&](const auto& file){return file.path==relative;});
-                    if(captured==inventory->files.cend())throw std::runtime_error("The original captured skill is unavailable");
-                    reason_code = "BUNDLED_SKILL_READ";
-                    if(QFileInfo(path).canonicalFilePath()!=path)throw std::runtime_error("Staged skill path changed");
-                    QFile file;open_selected_regular(file,path);
-                    if(file.size()!=captured->bytes.size())throw std::runtime_error("Staged skill content changed");
-                    // Compare with the original immutable bytes in the existing
-                    // bounded read buffer; never allocate a second whole-file read.
-                    std::array<char,edi::assistant::SelectedFileLimits::read_bytes> buffer{};
-                    qsizetype offset=0;
-                    for(;;) {
-                        const auto count=file.read(buffer.data(),buffer.size());
-                        if(count<0 || count>captured->bytes.size()-offset)throw std::runtime_error("Staged skill read failed or changed");
-                        if(!count)break;
-                        if(QByteArrayView(buffer.data(),count)!=QByteArrayView(captured->bytes.constData()+offset,count))throw std::runtime_error("Staged skill content changed");
-                        offset+=count;
-                    }
-                    if(offset!=captured->bytes.size())throw std::runtime_error("Staged skill content changed");
-                    const auto content=QString::fromUtf8(captured->bytes);
-                    quint64 row_bytes=sizeof("{\"id\":,\"title\":,\"version\":\"See content\",\"summary\":,\"path\":,\"content\":,\"available\":true,\"blocked_reason\":\"\",\"references\":[]}")-1;
-                    for(const auto text:{QStringView(name),QStringView(name),QStringView(path),QStringView(content)}) {
-                        const auto bytes=skill_json_string_bytes(text);
-                        if(bytes>Limits::context_bytes-row_bytes)throw std::length_error("Skill catalog row exceeds capacity");
-                        row_bytes+=bytes;
-                    }
-                    if(!codex_encoded_size(summary,Limits::context_bytes,row_bytes))throw std::length_error("Skill catalog summary exceeds capacity");
-                    const quint64 separator=catalog->rows.isEmpty()?0:1;
-                    if(row_bytes>Limits::context_bytes-catalog_bytes || separator>Limits::context_bytes-catalog_bytes-row_bytes)throw std::length_error("Skill catalog exceeds capacity");
-
-                    // The temporary row and the growing catalog are separate
-                    // construction owners. The installed canonical snapshot is shared.
-                    catalog->rows.append(Object{{"id",name},{"title",name},{"version","See content"},{"summary",summary},
-                        {"path",path},{"content",content},{"available",true},{"blocked_reason",""},{"references",QJsonArray{}}});
-                    catalog_bytes+=separator+row_bytes;catalog->encoded_bytes=catalog_bytes;
-                    found.append(path);
-                }
-            }
-            reason_code = "BUNDLED_SKILL_MISSING";
-            if (found.size() != generic_skill_paths.size()) throw std::runtime_error("Not all bundled skills are registered");
-            reason_code = "SKILL_CAPACITY";
-            if(catalog->encoded_bytes>Limits::context_bytes)throw std::length_error("Skill catalog exceeds capacity");
-            if(!skill_registration_current(publication,registration_scope,inventory))return;
-            // Admit actual new table-key vectors before Rows constructs them;
-            // existing model keys remain counted independently until replaced.
-
-            native_skill_catalog=catalog;skill_catalog_rows=catalog->rows;
-            selected_skill.clear();
-            try { skills.assign(skill_catalog_rows); }
-            catch (...) { if (!publication.input_current()) return; throw; }
-            if(!skill_registration_current(publication,registration_scope,inventory))return;
-            reason_code = "REQUEST_ADMISSION";
-            generic_start_thread();
+            if (!generic_reply_skills(result, reason_code, publication)) return;
         } else if (method == "thread/start" || method == "thread/resume") {
-            reason_code = "THREAD_POLICY";
-            // The code names the field that differs (THREAD_POLICY_CWD, THREAD_POLICY_SANDBOX_NETWORK, ...).
-            if (const auto field=thread_settings_mismatch(result,generic_settings_model,generic_settings_effort,
-                                                          QStringLiteral("reasoningEffort"),QStringLiteral("sandbox")); !field.isEmpty()) {
-                reason_code = edi_app::thread_policy_code(field);
-                throw std::runtime_error("Agent effective read-only policy or actual model settings could not be verified");
-            }
-            reason_code = "THREAD_EPHEMERAL";
-            const auto thread = result.value("thread").toObject();
-            if (!thread.value("ephemeral").isBool() || thread.value("ephemeral").toBool())
-                throw std::runtime_error("Agent did not confirm the retained backend conversation");
-            reason_code = "THREAD_ROOTS"; // Preserve the existing following identity guard's diagnostic.
-            const auto actual_scope=current_disclosure();
-            if(!publication.input_current())return;
-            const bool resumed=method==QStringLiteral("thread/resume");
-            const bool resume_only=resumed && generic_resuming && resume_checkpoint &&
-                !resume_checkpoint->share_approved;
-            if (!same_disclosure(bootstrap_scope, actual_scope) ||
-                (!resume_only && !same_disclosure(bootstrap_scope, approved_scope)))
-                throw std::runtime_error("The original bootstrap disclosure scope changed");
-            const auto actual_thread=generic_id(thread.value("id"));
-            if(resumed && (!generic_resuming || !resume_checkpoint || actual_thread!=resume_checkpoint->thread || !resume_identity_current()))
-                throw std::runtime_error("The provider did not resume the original project session");
-            if(!resumed && !native_blocked && !generic_context_retention_pending)native_first_failure={}; // Same-thread once ledger survives reconnect.
-            const auto policy=verified_runtime_policy(result.value("ediPolicy"),actual_thread,QJsonValue(QJsonValue::Null));
-            if(!publication.input_current())return;
-            generic_thread = actual_thread;generic_thread_has_input=resumed && resume_checkpoint && resume_checkpoint->had_input;
-            release_reset_files();
-            if(owned_session(thread))session_metadata[actual_thread]=thread;
-            generic_durable=true;generic_resuming=false;
-            generic_native["resume_status"]=resumed?QStringLiteral("resumed"):QStringLiteral("started");
-            resume_checkpoint.reset();
-            backend_scope = std::move(bootstrap_scope); login_scope.reset();
-            generic_policy_verified=false;generic_runtime_policy={};
-            generic_policy_model=generic_settings_model; generic_policy_effort=generic_settings_effort;
-            generic_runtime_policy=policy;
-             // Transfer the preowned proof role to its persistent State slot.
-            generic_policy_verified=true;
-            generic_native["connection_id"] = generic_thread; generic_native["status"] = "ready";
-            generic_connecting = false; generic_authenticated = true; generic_retiring = false; agent->settleOperation();
-            prepare_work_account_notice();
-            const bool startupAccepted=resumed && restore_last_target==actual_thread;
-            if(startupAccepted) {
-                startup_restore_observation["accepted_method"]=method;
-                startup_restore_observation["accepted_target"]=actual_thread;
-                startup_restore_observation["history_owner_before"]=history_session;
-                startup_restore_observation["displayed_rows_before"]=messages.count();
-            }
-            history_for_session(actual_thread);
-            if(!publication.input_current() || generic_thread!=actual_thread)return;
-            if(startupAccepted) {
-                startup_restore_observation["history_owner_after"]=history_session;
-                startup_restore_observation["displayed_rows_after"]=messages.count();
-                session_preparation_observation["stage"]="original_runtime_resumed";
-            }
-            session_name_after_first_turn=resumed?QString{}:actual_thread;
-            if(!publication.input_current() || !generic_authenticated || generic_retiring || generic_thread!=actual_thread)return;
-            if(resumed && restore_last_target==actual_thread)retire_startup_restore();
-            if(session_selection_target==actual_thread) {
-                session_selection_target.clear();session_restore_target.clear();sessions_loading=false;
-                const auto record=saved_session(actual_thread);
-                observe_session_draft();
-                const QPointer<AssistantViewModel> draftOwner(&owner);
-                const auto draftChanged = qScopeGuard([draftOwner, originalState = this] {
-                    if (draftOwner && draftOwner->state_.get() == originalState) originalState->publish_session_draft();
-                });
-                session_draft=record.value("draft").toString();
-                auto filesProof=file_projection();(void)flush_selected_rows(filesProof);
-                if(!publication.input_current())return;
-                emit owner.sessionDraftRestored(actual_thread,session_draft);
-                if(!publication.input_current())return;
-                emit owner.sessionsChanged();
-                if(!publication.input_current() || generic_thread!=actual_thread)return;
-                emit owner.sessionSelected(actual_thread);
-            }
-            if(!publication.input_current())return;
-            remember_current_session();
-            if(!publication.input_current())return;
-            if(resumed)restore_runtime_history(actual_thread);
-            if(!publication.input_current() || !generic_authenticated || generic_retiring || generic_thread!=actual_thread)return;
-            error.clear();
-            generic_card_text_notice=false;  // connected again: a later failure is not about that card's text
-            // Required skills/thread bootstrap has finished. A same-callback
-            // required write can no longer preempt this initial observation.
-            usage_refresh();
+            if (!generic_reply_thread(method, result, reason_code, publication)) return;
         } else if (method == "thread/settings/update") {
             if (!result.isEmpty()) throw std::runtime_error("Unexpected thread settings acknowledgment");
             settings_observe_receipt(settingsObservation,id,"ack_validation","empty_queue_ack_validated");
@@ -16782,17 +16819,7 @@ struct AssistantViewModel::State {
             generic_interrupt_rpc.clear();
         }
         else if (method == "account/logout") {
-            if (!generic_revoke_workspace(&publication, true)) return;
-            generic_blocked = false; error.clear();
-            if (active_provider_account.provider == AssistantProviderId::Copilot && !active_provider_account.id.isEmpty()) {
-                // Copilot's account was removed from edi, not signed out of GitHub (ADR-0108 §5).
-                try { account_store().remove(AssistantProviderId::Copilot, active_provider_account.id); } catch (...) {}
-                error = copilot_removed_notice();
-                // The removed account does not stay active: another one takes its place (ADR-0108 §9).
-                activate_another_account();
-                rebuild_provider_later();
-                emit owner.accountsChanged();
-            }
+            if (!generic_reply_logout(publication)) return;
         }
         reason_code = "BOOTSTRAP_PUBLICATION";
         if (!publication.input_current()) return;
@@ -17153,141 +17180,268 @@ struct AssistantViewModel::State {
         }
     }
 
+    bool generic_turn_completed(const Object& params, EventFailure& diagnostic, const FileProjection& publication) {
+        diagnostic.stage = "TURN_END_VALIDATE";
+        const auto turn = params.value("turn").toObject();
+        if (generic_id(turn.value("id")) != generic_turn) return false;
+        const auto status = turn.value("status").toString();
+        if (status != "completed" && status != "interrupted" && status != "failed") throw std::runtime_error("Agent terminal status is invalid");
+        diagnostic.stage="TURN_END_ERROR";
+        const auto originalThread=generic_thread,originalTurn=generic_turn;
+        const auto suppliedError=turn.value("error");
+        const auto errorPresence=suppliedError.isUndefined()?"absent":suppliedError.isNull()?"null":suppliedError.isObject()?"object":"invalid";
+        const auto observedError=retain_provider_error(suppliedError,"terminal",false);
+        if(!publication.input_current() || generic_thread!=originalThread || generic_turn!=originalTurn)return false;
+        diagnostic.stage = "TURN_END_NATIVE";
+        if (native_fit || native_worker_admitted()) {
+            if (status == "completed") throw std::runtime_error("Agent completed before its native action result");
+            native_retire(true);
+            if (!publication.input_current()) return false;
+            generic_revoke_pending = true; agent->beginOperation(Limits::revoke_ms, 0);
+            if (!publication.input_current()) return false;
+        }
+        if(status=="completed" && !generic_clear_pending && !generic_context_pending) {
+            chat_reveal_requested=true;
+            notify();
+            if(!publication.input_current() || generic_thread!=originalThread || generic_turn!=originalTurn)return false;
+        }
+        diagnostic.stage = "TURN_END_ITEMS";
+        if (turn.contains("items")) {
+            if (!turn.value("items").isArray()) throw std::runtime_error("Agent terminal snapshot is invalid");
+            for (const auto& value : turn.value("items").toArray()) {
+                diagnostic.stage = "TURN_END_ITEM_VALIDATE";
+                const auto item = value.toObject(); const auto type = generic_id(item.value("type"));
+                const bool final = status == "completed" || generic_final_items.contains(generic_id(item.value("id"))) ||
+                    (generic_status_item(type) && generic_final_status(type, item.value("status")));
+                diagnostic.stage = "TURN_END_ITEM_ENTER";
+                generic_item(item, final, true, diagnostic);
+                diagnostic.stage = "TURN_END_ITEMS";
+                if (!publication.input_current() || !generic_authenticated) return false;
+            }
+        }
+        diagnostic.stage = "TURN_END_UNFINISHED";
+        if (status == "completed") for (auto it = generic_items.constBegin(); it != generic_items.constEnd(); ++it)
+            if (generic_item_snapshot(it.key()).value("type") != "userMessage" && generic_item_snapshot(it.key()).value("type") != "reasoning" && !generic_final_items.contains(it.key()))
+                throw std::runtime_error("Agent terminal omitted an unfinished activity outcome");
+        diagnostic.stage = "TURN_END_HISTORY";
+        auto next = history;
+        for (qsizetype i = 0; i < next.size(); ++i) {
+            auto row = next[i].toObject();
+            if (row.value("status") == "in_progress" && owns_live_history_row(row)) { row["status"] = status; next[i] = row; }
+        }
+        // Retired UI context settles its real protocol without a new archive write.
+        const bool discarded = generic_clear_pending || generic_context_pending;
+        const bool retained = !discarded && publish(std::move(next));
+        if (!publication.input_current()) return false;
+        if (!discarded && !retained) { generic_fail(storage_error); return false; }
+        diagnostic.stage = "TURN_END_RECEIPTS";
+        if (retained && status == "completed" && !generic_revoke_pending) {
+            auto links=std::make_shared<ReportLinks>();links->workspace=generic_workspace;
+            for(const auto& record:native_records)if(record && record->thread==originalThread && record->turn==originalTurn &&
+                record->tool=="save_project" && record->completed && !record->retired && !record->discarded && record->saved_directory &&
+                record->outcome.value("saved")==true && record->outcome.value("committed")==true)
+                links->saved_projects.push_back(record->saved_directory);
+            for (auto it = generic_item_rows.constBegin(); it != generic_item_rows.constEnd(); ++it)
+                if (generic_item_snapshot(it.key()).value("type") == "agentMessage" && generic_final_items.contains(it.key()))
+                    generic_report_roots.insert(it.value(), links);
+        }
+        // This receipt follows validation AND durable original-outcome
+        // retention. Keep it only on still-pending owned steer requests;
+        // their definite refusals may arrive after this terminal event.
+        for (auto it = generic_rpc_turns.begin(); it != generic_rpc_turns.end(); ++it)
+            if (it->thread == generic_thread && it->turn == generic_turn) {
+                it->terminal_observed = true; it->terminal_retained = retained;
+            }
+        if (generic_interrupt_thread == generic_thread && generic_interrupt_turn == generic_turn) {
+            generic_interrupt_thread.clear(); generic_interrupt_turn.clear();
+        }
+        work_end(status=="completed"?"completed":status=="interrupted"?"interrupted":"failed",status=="completed"?QString{}:observedError.cause,
+            {{"provider_error_presence",QLatin1StringView(errorPresence)}});
+        if(!publication.input_current())return false;
+        generic_terminal_turn = generic_turn;
+        generic_busy = false; generic_turn.clear(); generic_items.clear(); generic_item_rows.clear(); generic_final_items.clear(); generic_item_bytes = 0; generic_progress_bytes = 2; generic_plan_progress = {}; generic_summary_parts.clear(); /* Explicit Stop remains the only input-caused revoke latch. */
+        diagnostic.stage = "TURN_END_SETTLE";
+        if (!generic_retire_question()) return false;
+        if (native_receipt) native_receipt->retired = true;
+        native_receipt.reset();
+        if (!publication.input_current()) return false;
+        if (generic_revoke_pending) generic_settle_revoke();
+        else agent->settleOperation();
+        if (!publication.input_current()) return false;
+        if(!generic_thread.isEmpty() && session_name_after_first_turn==generic_thread) {
+            session_name_after_first_turn.clear();
+            name_current_session(project && project->title()!=project->name()?project->title():QString());
+            if (!publication.input_current()) return false;
+        }
+        if(status!="completed" && !generic_clear_pending)error=!observedError.message.isEmpty()?observedError.message:
+            status=="interrupted"?QObject::tr("The reply was interrupted. Your work is kept."):
+            QObject::tr("The reply failed without a reason. Your work is kept.");
+        if(std::exchange(generic_stop_returned_card_text,false))
+            error=bounded_error(error+QObject::tr(" What you typed in the question card is in the message box."));
+        return true;
+    }
+    void generic_event_thread_settings(const Object& params, EventFailure& diagnostic, quint64 settingsObservation) {
+        diagnostic.stage = "THREAD_SETTINGS_VALIDATE";
+        const auto publication=file_projection();
+        const auto observation=params.value("threadId")==generic_thread?settingsObservation:0;
+        settings_observe(observation,"applied_notification","received_not_yet_validated");
+        if (!generic_authenticated || generic_retiring || generic_revoke_pending || generic_blocked ||
+            generic_thread.isEmpty() || params.value("threadId")!=generic_thread) return;
+        const auto settings=params.value("threadSettings").toObject();
+        if (const auto field=thread_settings_mismatch(settings,model,effective_effort(),QStringLiteral("effort"),
+                                                      QStringLiteral("sandboxPolicy")); !field.isEmpty())
+            throw std::runtime_error("The thread's effective settings changed outside its admitted read-only policy");
+        diagnostic.stage = "THREAD_SETTINGS_PUBLISH";
+        invalidate_policy();
+        generic_policy_model=model; generic_policy_effort=effective_effort(); generic_policy_verified=true;
+        settings_observe(observation,"applied_notification","actual_current_thread_policy_validated");
+        settings_observe(observation,"applied_model",generic_policy_model);settings_observe(observation,"applied_effort",generic_policy_effort);
+        if (generic_connecting && !generic_busy) {
+            generic_connecting=false;
+            settings_observe(observation,"settlement","ordinary_settle_called");
+            agent->settleOperation();
+            if (!publication.input_current()) return;
+            settings_observe(observation,"settlement","ordinary_settle_returned");
+            notify();
+        }
+        return;
+    }
+    void generic_event_thread_archived(const Object& params, EventFailure& diagnostic, const FileProjection& publication) {
+        diagnostic.stage="THREAD_ARCHIVED";
+        if(!generic_authenticated || generic_retiring || !agent || agent->outputOwnerState()!=AssistantProvider::OutputOwnerState::Live)return;
+        const auto id=generic_id(params.value("threadId"));
+        if(!settle_archived_session(id) || !publication.input_current())return;
+        publish_sessions(); // Notification is not the ACK of another outstanding operation.
+        if(publication.input_current())notify();
+        return;
+    }
+    void generic_event_rate_limits(EventFailure& diagnostic) {
+        diagnostic.stage = "USAGE_UPDATE";
+        if (usage_account_ready && !generic_retiring) usage_updated();
+        return;
+    }
+    void generic_event_login_updated(const Object& params, EventFailure& diagnostic) {
+        // A later line of the open sign-in: a device code, a question or the page's address.
+        diagnostic.stage = "LOGIN_VALIDATE";
+        if (generic_login.isEmpty() || params.value("loginId") != generic_login) return;
+        if (params.contains("authUrl")) {
+            const QUrl url(params.value("authUrl").toString());
+            if (!url.isValid() || url.scheme() != "https" || !url.userInfo().isEmpty() || !sign_in_host_allowed(url.host()))
+                throw std::runtime_error("Agent login URL is unavailable");
+        }
+        for (const auto* field : {"authUrl", "userCode", "prompt", "browserOpened"})
+            if (params.contains(field)) generic_login_info[field] = params.value(field);
+        notify();
+        return;
+    }
+    void generic_event_login_completed(const Object& params, EventFailure& diagnostic) {
+        diagnostic.stage = "LOGIN_VALIDATE";
+        if (params.value("loginId") != generic_login) return;
+        if (!params.value("success").toBool()) throw std::runtime_error("Agent sign-in was not completed");
+        diagnostic.stage = "LOGIN_ACCOUNT_READ";
+        generic_login.clear(); generic_login_info = {};
+        agent->beginOperation(Limits::sign_in_ms, 0);
+        request_account_read(); return;
+    }
+    void generic_event_models_updated(const Object& params, EventFailure& diagnostic) {
+        // edi's runtime translator only (Claude, Copilot): the provider changed the models it offers after edi read
+        // them. The offered list is replaced; the selection is the user's and stays (ADR-0108).
+        diagnostic.stage = "MODELS_UPDATE";
+        if (!agent || agent->providerId() == AssistantProviderId::ChatGpt) return;
+        if (!params.value("data").isArray()) throw std::runtime_error("Agent model catalog is unavailable");
+        const char* reason_code = "MODEL_CAPACITY";
+        generic_size(params, Limits::http_json_bytes);
+        const auto choices = model_choices(params.value("data").toArray(), {}, reason_code);
+        generic_catalog_complete = params.value("catalogueComplete") == true;
+        generic_native["models"] = choices; native["models"] = choices; sync();
+        return;
+    }
+    void generic_event_account_updated(const Object& params, EventFailure& diagnostic) {
+        diagnostic.stage="ACCOUNT_MODE_READ";
+        const auto mode=params.value("authMode");
+        if(!mode.isNull() && !mode.isString())throw std::runtime_error("Account readiness notification has invalid mode metadata");
+        session_account_observation={{"source","account/updated"},{"stage","awaiting_correlated_identity"},
+            {"auth_mode",mode},{"operation",QString::number(session_operation)}};
+        account_confirmation_pending=true;
+        request_account_read(); // No identity/epoch retirement from a mode-only event.
+        return;
+    }
+    void generic_event_request_resolved(const Object& params, EventFailure& diagnostic, const FileProjection& publication) {
+        diagnostic.stage = "REQUEST_RESOLVE";
+        if (native_call && native_call->rpc == params.value("requestId") &&
+            params.value("threadId").isString() && params.value("threadId") == native_call->record->thread) {
+            agent->resolved(params.value("requestId"));
+            native_call->receipt->retired = true; native_call->record->retired = true;
+            native_call->record->reserved = false;
+            native_call->resolved = true; native_call->retiring = true;
+            diagnostic.stage = "REQUEST_CANCEL";
+            if (native_fit) native_fit->cancel();
+            if (!publication.input_current()) return;
+            native_cancel_creation();
+            // cppcheck-suppress identicalConditionAfterEarlyExit ; the call above can re-enter and leave the input stale
+            if (!publication.input_current()) return;
+            native_cancel_save();
+            return; // The stored originating scope remains valid even after visible thread retirement.
+        }
+        if (!generic_authenticated || params.value("threadId") != generic_thread) return;
+        // A resolution confirms this card's answers only when it is for this request, its answers were sent and
+        // have left edi, and the runtime does not report it unanswered; anything else is the runtime giving up on
+        // it (cancelled, closed, or its connection went), and it takes no answer now.
+        const bool received = params.value("requestId") == generic_question_rpc && generic_question_sent &&
+            params.value("answered") != false && agent->answerAccepted(generic_question_rpc);
+        agent->resolved(params.value("requestId"));
+        if (params.value("requestId") == generic_question_rpc) {
+            if (received) { generic_confirm_question(); return; }
+            (void)generic_detach_question();
+            error = stopped_waiting_notice();
+        }
+        diagnostic.stage = "REQUEST_PRESENT";
+        notify(); return;
+    }
+    void generic_event_turn_started(const Object& params, EventFailure& diagnostic, const FileProjection& publication) {
+        diagnostic.stage = "TURN_START_VALIDATE";
+        if (!generic_authenticated || generic_retiring || params.value("threadId") != generic_thread || !generic_busy) return;
+        const auto id = generic_id(params.value("turn").toObject().value("id"));
+        if (!generic_turn.isEmpty() && generic_turn != id) throw std::runtime_error("Agent turn changed");
+        if (id == generic_terminal_turn || id == generic_turn) return;
+        diagnostic.stage = "TURN_START_PRESENT";
+        generic_turn = id; agent->activity();
+        if (!publication.input_current()) return;
+        generic_advance_clear();
+        // cppcheck-suppress identicalConditionAfterEarlyExit ; the call above can re-enter and leave the input stale
+        if (!publication.input_current()) return;
+        notify(); return;
+    }
     void generic_event(const QString& method, const Object& params, EventFailure& diagnostic, quint64 settingsObservation=0) {
         if (!publishing) return;
         if (method == "thread/settings/updated") {
-            diagnostic.stage = "THREAD_SETTINGS_VALIDATE";
-            const auto publication=file_projection();
-            const auto observation=params.value("threadId")==generic_thread?settingsObservation:0;
-            settings_observe(observation,"applied_notification","received_not_yet_validated");
-            if (!generic_authenticated || generic_retiring || generic_revoke_pending || generic_blocked ||
-                generic_thread.isEmpty() || params.value("threadId")!=generic_thread) return;
-            const auto settings=params.value("threadSettings").toObject();
-            if (const auto field=thread_settings_mismatch(settings,model,effective_effort(),QStringLiteral("effort"),
-                                                          QStringLiteral("sandboxPolicy")); !field.isEmpty())
-                throw std::runtime_error("The thread's effective settings changed outside its admitted read-only policy");
-            diagnostic.stage = "THREAD_SETTINGS_PUBLISH";
-            invalidate_policy();
-            generic_policy_model=model; generic_policy_effort=effective_effort(); generic_policy_verified=true;
-            settings_observe(observation,"applied_notification","actual_current_thread_policy_validated");
-            settings_observe(observation,"applied_model",generic_policy_model);settings_observe(observation,"applied_effort",generic_policy_effort);
-            if (generic_connecting && !generic_busy) {
-                generic_connecting=false;
-                settings_observe(observation,"settlement","ordinary_settle_called");
-                agent->settleOperation();
-                if (!publication.input_current()) return;
-                settings_observe(observation,"settlement","ordinary_settle_returned");
-                notify();
-            }
-            return;
+            generic_event_thread_settings(params, diagnostic, settingsObservation); return;
         }
         if (!publishing) return;
         const auto publication = file_projection();
         if(method=="thread/archived") {
-            diagnostic.stage="THREAD_ARCHIVED";
-            if(!generic_authenticated || generic_retiring || !agent || agent->outputOwnerState()!=AssistantProvider::OutputOwnerState::Live)return;
-            const auto id=generic_id(params.value("threadId"));
-            if(!settle_archived_session(id) || !publication.input_current())return;
-            publish_sessions(); // Notification is not the ACK of another outstanding operation.
-            if(publication.input_current())notify();
-            return;
+            generic_event_thread_archived(params, diagnostic, publication); return;
         }
         if (method == "account/rateLimits/updated") {
-            diagnostic.stage = "USAGE_UPDATE";
-            if (usage_account_ready && !generic_retiring) usage_updated();
-            return;
+            generic_event_rate_limits(diagnostic); return;
         }
         if (method == "account/login/updated") {
-            // A later line of the open sign-in: a device code, a question or the page's address.
-            diagnostic.stage = "LOGIN_VALIDATE";
-            if (generic_login.isEmpty() || params.value("loginId") != generic_login) return;
-            if (params.contains("authUrl")) {
-                const QUrl url(params.value("authUrl").toString());
-                if (!url.isValid() || url.scheme() != "https" || !url.userInfo().isEmpty() || !sign_in_host_allowed(url.host()))
-                    throw std::runtime_error("Agent login URL is unavailable");
-            }
-            for (const auto* field : {"authUrl", "userCode", "prompt", "browserOpened"})
-                if (params.contains(field)) generic_login_info[field] = params.value(field);
-            notify();
-            return;
+            generic_event_login_updated(params, diagnostic); return;
         }
         if (method == "account/login/completed") {
-            diagnostic.stage = "LOGIN_VALIDATE";
-            if (params.value("loginId") != generic_login) return;
-            if (!params.value("success").toBool()) throw std::runtime_error("Agent sign-in was not completed");
-            diagnostic.stage = "LOGIN_ACCOUNT_READ";
-            generic_login.clear(); generic_login_info = {};
-            agent->beginOperation(Limits::sign_in_ms, 0);
-            request_account_read(); return;
+            generic_event_login_completed(params, diagnostic); return;
         }
         if (method == "edi/models/updated") {
-            // edi's runtime translator only (Claude, Copilot): the provider changed the models it offers after edi read
-            // them. The offered list is replaced; the selection is the user's and stays (ADR-0108).
-            diagnostic.stage = "MODELS_UPDATE";
-            if (!agent || agent->providerId() == AssistantProviderId::ChatGpt) return;
-            if (!params.value("data").isArray()) throw std::runtime_error("Agent model catalog is unavailable");
-            const char* reason_code = "MODEL_CAPACITY";
-            generic_size(params, Limits::http_json_bytes);
-            const auto choices = model_choices(params.value("data").toArray(), {}, reason_code);
-            generic_catalog_complete = params.value("catalogueComplete") == true;
-            generic_native["models"] = choices; native["models"] = choices; sync();
-            return;
+            generic_event_models_updated(params, diagnostic); return;
         }
         if (method == "account/updated") {
-            diagnostic.stage="ACCOUNT_MODE_READ";
-            const auto mode=params.value("authMode");
-            if(!mode.isNull() && !mode.isString())throw std::runtime_error("Account readiness notification has invalid mode metadata");
-            session_account_observation={{"source","account/updated"},{"stage","awaiting_correlated_identity"},
-                {"auth_mode",mode},{"operation",QString::number(session_operation)}};
-            account_confirmation_pending=true;
-            request_account_read(); // No identity/epoch retirement from a mode-only event.
-            return;
+            generic_event_account_updated(params, diagnostic); return;
         }
         if (method == "serverRequest/resolved") {
-            diagnostic.stage = "REQUEST_RESOLVE";
-            if (native_call && native_call->rpc == params.value("requestId") &&
-                params.value("threadId").isString() && params.value("threadId") == native_call->record->thread) {
-                agent->resolved(params.value("requestId"));
-                native_call->receipt->retired = true; native_call->record->retired = true;
-                native_call->record->reserved = false;
-                native_call->resolved = true; native_call->retiring = true;
-                diagnostic.stage = "REQUEST_CANCEL";
-                if (native_fit) native_fit->cancel();
-                if (!publication.input_current()) return;
-                native_cancel_creation();
-                // cppcheck-suppress identicalConditionAfterEarlyExit ; the call above can re-enter and leave the input stale
-                if (!publication.input_current()) return;
-                native_cancel_save();
-                return; // The stored originating scope remains valid even after visible thread retirement.
-            }
-            if (!generic_authenticated || params.value("threadId") != generic_thread) return;
-            // A resolution confirms this card's answers only when it is for this request, its answers were sent and
-            // have left edi, and the runtime does not report it unanswered; anything else is the runtime giving up on
-            // it (cancelled, closed, or its connection went), and it takes no answer now.
-            const bool received = params.value("requestId") == generic_question_rpc && generic_question_sent &&
-                params.value("answered") != false && agent->answerAccepted(generic_question_rpc);
-            agent->resolved(params.value("requestId"));
-            if (params.value("requestId") == generic_question_rpc) {
-                if (received) { generic_confirm_question(); return; }
-                (void)generic_detach_question();
-                error = stopped_waiting_notice();
-            }
-            diagnostic.stage = "REQUEST_PRESENT";
-            notify(); return;
+            generic_event_request_resolved(params, diagnostic, publication); return;
         }
         if (method == "turn/started") {
-            diagnostic.stage = "TURN_START_VALIDATE";
-            if (!generic_authenticated || generic_retiring || params.value("threadId") != generic_thread || !generic_busy) return;
-            const auto id = generic_id(params.value("turn").toObject().value("id"));
-            if (!generic_turn.isEmpty() && generic_turn != id) throw std::runtime_error("Agent turn changed");
-            if (id == generic_terminal_turn || id == generic_turn) return;
-            diagnostic.stage = "TURN_START_PRESENT";
-            generic_turn = id; agent->activity();
-            if (!publication.input_current()) return;
-            generic_advance_clear();
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; the call above can re-enter and leave the input stale
-            if (!publication.input_current()) return;
-            notify(); return;
+            generic_event_turn_started(params, diagnostic, publication); return;
         }
         if (method == "turn/completed") {
             if (!generic_authenticated || generic_retiring || params.value("threadId") != generic_thread || generic_turn.isEmpty()) return;
@@ -17393,103 +17547,7 @@ struct AssistantViewModel::State {
                 generic_plan_progress = planObject; generic_progress_bytes = generic_progress_bytes - old + next; agent->activity();
             }
         } else if (method == "turn/completed") {
-            diagnostic.stage = "TURN_END_VALIDATE";
-            const auto turn = params.value("turn").toObject();
-            if (generic_id(turn.value("id")) != generic_turn) return;
-            const auto status = turn.value("status").toString();
-            if (status != "completed" && status != "interrupted" && status != "failed") throw std::runtime_error("Agent terminal status is invalid");
-            diagnostic.stage="TURN_END_ERROR";
-            const auto originalThread=generic_thread,originalTurn=generic_turn;
-            const auto suppliedError=turn.value("error");
-            const auto errorPresence=suppliedError.isUndefined()?"absent":suppliedError.isNull()?"null":suppliedError.isObject()?"object":"invalid";
-            const auto observedError=retain_provider_error(suppliedError,"terminal",false);
-            if(!publication.input_current() || generic_thread!=originalThread || generic_turn!=originalTurn)return;
-            diagnostic.stage = "TURN_END_NATIVE";
-            if (native_fit || native_worker_admitted()) {
-                if (status == "completed") throw std::runtime_error("Agent completed before its native action result");
-                native_retire(true);
-                if (!publication.input_current()) return;
-                generic_revoke_pending = true; agent->beginOperation(Limits::revoke_ms, 0);
-                if (!publication.input_current()) return;
-            }
-            if(status=="completed" && !generic_clear_pending && !generic_context_pending) {
-                chat_reveal_requested=true;
-                notify();
-                if(!publication.input_current() || generic_thread!=originalThread || generic_turn!=originalTurn)return;
-            }
-            diagnostic.stage = "TURN_END_ITEMS";
-            if (turn.contains("items")) {
-                if (!turn.value("items").isArray()) throw std::runtime_error("Agent terminal snapshot is invalid");
-                for (const auto& value : turn.value("items").toArray()) {
-                    diagnostic.stage = "TURN_END_ITEM_VALIDATE";
-                    const auto item = value.toObject(); const auto type = generic_id(item.value("type"));
-                    const bool final = status == "completed" || generic_final_items.contains(generic_id(item.value("id"))) ||
-                        (generic_status_item(type) && generic_final_status(type, item.value("status")));
-                    diagnostic.stage = "TURN_END_ITEM_ENTER";
-                    generic_item(item, final, true, diagnostic);
-                    diagnostic.stage = "TURN_END_ITEMS";
-                    if (!publication.input_current() || !generic_authenticated) return;
-                }
-            }
-            diagnostic.stage = "TURN_END_UNFINISHED";
-            if (status == "completed") for (auto it = generic_items.constBegin(); it != generic_items.constEnd(); ++it)
-                if (generic_item_snapshot(it.key()).value("type") != "userMessage" && generic_item_snapshot(it.key()).value("type") != "reasoning" && !generic_final_items.contains(it.key()))
-                    throw std::runtime_error("Agent terminal omitted an unfinished activity outcome");
-            diagnostic.stage = "TURN_END_HISTORY";
-            auto next = history;
-            for (qsizetype i = 0; i < next.size(); ++i) {
-                auto row = next[i].toObject();
-                if (row.value("status") == "in_progress" && owns_live_history_row(row)) { row["status"] = status; next[i] = row; }
-            }
-            // Retired UI context settles its real protocol without a new archive write.
-            const bool discarded = generic_clear_pending || generic_context_pending;
-            const bool retained = !discarded && publish(std::move(next));
-            if (!publication.input_current()) return;
-            if (!discarded && !retained) { generic_fail(storage_error); return; }
-            diagnostic.stage = "TURN_END_RECEIPTS";
-            if (retained && status == "completed" && !generic_revoke_pending) {
-                auto links=std::make_shared<ReportLinks>();links->workspace=generic_workspace;
-                for(const auto& record:native_records)if(record && record->thread==originalThread && record->turn==originalTurn &&
-                    record->tool=="save_project" && record->completed && !record->retired && !record->discarded && record->saved_directory &&
-                    record->outcome.value("saved")==true && record->outcome.value("committed")==true)
-                    links->saved_projects.push_back(record->saved_directory);
-                for (auto it = generic_item_rows.constBegin(); it != generic_item_rows.constEnd(); ++it)
-                    if (generic_item_snapshot(it.key()).value("type") == "agentMessage" && generic_final_items.contains(it.key()))
-                        generic_report_roots.insert(it.value(), links);
-            }
-            // This receipt follows validation AND durable original-outcome
-            // retention. Keep it only on still-pending owned steer requests;
-            // their definite refusals may arrive after this terminal event.
-            for (auto it = generic_rpc_turns.begin(); it != generic_rpc_turns.end(); ++it)
-                if (it->thread == generic_thread && it->turn == generic_turn) {
-                    it->terminal_observed = true; it->terminal_retained = retained;
-                }
-            if (generic_interrupt_thread == generic_thread && generic_interrupt_turn == generic_turn) {
-                generic_interrupt_thread.clear(); generic_interrupt_turn.clear();
-            }
-            work_end(status=="completed"?"completed":status=="interrupted"?"interrupted":"failed",status=="completed"?QString{}:observedError.cause,
-                {{"provider_error_presence",QLatin1StringView(errorPresence)}});
-            if(!publication.input_current())return;
-            generic_terminal_turn = generic_turn;
-            generic_busy = false; generic_turn.clear(); generic_items.clear(); generic_item_rows.clear(); generic_final_items.clear(); generic_item_bytes = 0; generic_progress_bytes = 2; generic_plan_progress = {}; generic_summary_parts.clear(); /* Explicit Stop remains the only input-caused revoke latch. */
-            diagnostic.stage = "TURN_END_SETTLE";
-            if (!generic_retire_question()) return;
-            if (native_receipt) native_receipt->retired = true;
-            native_receipt.reset();
-            if (!publication.input_current()) return;
-            if (generic_revoke_pending) generic_settle_revoke();
-            else agent->settleOperation();
-            if (!publication.input_current()) return;
-            if(!generic_thread.isEmpty() && session_name_after_first_turn==generic_thread) {
-                session_name_after_first_turn.clear();
-                name_current_session(project && project->title()!=project->name()?project->title():QString());
-                if (!publication.input_current()) return;
-            }
-            if(status!="completed" && !generic_clear_pending)error=!observedError.message.isEmpty()?observedError.message:
-                status=="interrupted"?QObject::tr("The reply was interrupted. Your work is kept."):
-                QObject::tr("The reply failed without a reason. Your work is kept.");
-            if(std::exchange(generic_stop_returned_card_text,false))
-                error=bounded_error(error+QObject::tr(" What you typed in the question card is in the message box."));
+            if (!generic_turn_completed(params, diagnostic, publication)) return;
         }
         diagnostic.stage = "EVENT_PRESENT";
         if (!publication.input_current()) return;
