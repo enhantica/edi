@@ -6304,6 +6304,21 @@ struct AssistantViewModel::State {
                     run->parameter_at=next;run->parameter_uncertain=false;run->parameter_group=false;run->input.reset();
                     widget_parameter_next(run);return;
     }
+    void widget_fit_input_finished(const std::shared_ptr<NativeWidget>& run, bool delivered, const QString& message) {
+                if (native_fit && native_fit->nativeActive()) {
+                    if (!delivered) {
+                        const QPointer<AssistantViewModel> receiver(&owner);
+                        try { native_fit->cancel(); }
+                        catch (...) {
+                            if (receiver && widget_owned(run)) native_fence();
+                            if (receiver && widget_owned(run)) widget_end(run);
+                        }
+                    }
+                    return; // Only the actual final report settles this worker/RPC.
+                }
+                widget_refuse(run, message.isEmpty() ? QObject::tr("The genuine fit button did not admit a worker") : message);
+                return;
+    }
     void widget_input_finished(const std::shared_ptr<NativeWidget>& run, bool delivered, const QString& message) noexcept {
         if (!widget_owned(run)) return;
         if (const auto parent = run->create_parent.lock()) {
@@ -6335,19 +6350,7 @@ struct AssistantViewModel::State {
                 return;
             }
             if (run->tool == "run_fit") {
-                if (native_fit && native_fit->nativeActive()) {
-                    if (!delivered) {
-                        const QPointer<AssistantViewModel> receiver(&owner);
-                        try { native_fit->cancel(); }
-                        catch (...) {
-                            if (receiver && widget_owned(run)) native_fence();
-                            if (receiver && widget_owned(run)) widget_end(run);
-                        }
-                    }
-                    return; // Only the actual final report settles this worker/RPC.
-                }
-                widget_refuse(run, message.isEmpty() ? QObject::tr("The genuine fit button did not admit a worker") : message);
-                return;
+                widget_fit_input_finished(run, delivered, message); return;
             }
             if (!run->parameter_entries.empty()) {
                 const auto* entry=widget_parameter_entry(run);
