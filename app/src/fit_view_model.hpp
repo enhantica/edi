@@ -494,6 +494,8 @@ class FitViewModel : public QObject {
     void ended(const edi::FitReport& given);
     // The ending of a fit that wrote nothing, `waited` seconds after it was asked for.
     void presentUnadopted(const edi::FitReport& report, bool automatic_results, double waited);
+    // Keeps what the Undo of an adopted fit restores, and the project to accept unless the fit was stopped.
+    void keepUndoTarget(edi::FitStatus status, std::uint64_t attempt);
     // The ending of a fit whose result the project now holds.
     void presentAdopted(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt, double waited);
     void presentEnded(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt);

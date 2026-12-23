@@ -2383,24 +2383,26 @@ void FitViewModel::presentUnadopted(const edi::FitReport& report, bool automatic
     }
 }
 
+void FitViewModel::keepUndoTarget(edi::FitStatus status, std::uint64_t attempt) {
+    undo_target_ = starting_.attempt == attempt ? starting_ : UndoTarget{};
+    replaced_backgrounds_.clear();
+    if (undo_target_.before) {
+        for (const auto& before : undo_target_.before->experiments)
+            for (const auto& now : project_.experiments)
+                if (now->name.value() == before->name.value() && estimated_again(*before, *now))
+                    replaced_backgrounds_.push_back({now->name.value(), earlier_background(*before),
+                                                     edi::background_estimate_basis(*now)});
+    }
+    // A fit stopped part way is not accepted: a candidate it ends goes back to the accepted state.
+    if (status != edi::FitStatus::CANCELLED) pending_accept_ = std::make_shared<const edi::Project>(project_);
+}
+
 void FitViewModel::presentAdopted(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt,
                                   double waited) {
     // The table, the χ², the chart and the texts all come from this one result, in this one step.
     owner_.publishFit(submitted_single_joint_ && attempt != 0);
     if (owner_.retired_) return;
-    if (submitted_single_joint_) {
-        undo_target_ = starting_.attempt == attempt ? starting_ : UndoTarget{};
-        replaced_backgrounds_.clear();
-        if (undo_target_.before) {
-            for (const auto& before : undo_target_.before->experiments)
-                for (const auto& now : project_.experiments)
-                    if (now->name.value() == before->name.value() && estimated_again(*before, *now))
-                        replaced_backgrounds_.push_back({now->name.value(), earlier_background(*before),
-                                                         edi::background_estimate_basis(*now)});
-        }
-        // A fit stopped part way is not accepted: a candidate it ends goes back to the accepted state.
-        if (report.status != edi::FitStatus::CANCELLED) pending_accept_ = std::make_shared<const edi::Project>(project_);
-    }
+    if (submitted_single_joint_) keepUndoTarget(report.status, attempt);
     if (!report.result) return;
     const edi::FitResultBase& result = *report.result;
     // The trial steps the solver took before its counted iterations are steps too (crysta's descent probes).
