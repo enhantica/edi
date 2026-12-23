@@ -9117,6 +9117,35 @@ struct NumberSyntax {
     QJSValue mul(const QJSValue& a, const QJSValue& b) { return viewArithmetic(f, a, b, 1); }
     QJSValue div(const QJSValue& a, const QJSValue& b) { return viewArithmetic(f, a, b, 2); }
     bool relation(const QJSValue& a, const QJSValue& b, int kind) { return assistantRelation(f, a, b, kind); }
+    QJSValue opRounded(const QJSValue& value, const QJSValue& second, const QJSValue& third, const QJSValue& fourth) {
+        if (!numberType(f, value)) return numberString(f, value);
+        if (!numberFinite(f, value)) return numberString(f, value);
+        const auto room = relation(third, QJSValue(0), 1) ? third : QJSValue(8);
+        const bool known = numberType(f, second) && numberFinite(f, second) && relation(second, QJSValue(0), 1);
+        const auto most = relation(fourth, QJSValue(0), 1) ? fourth : QJSValue(6); auto significant = most; QJSValue text;
+        if (known) {
+            auto place = named("exponentOf", {call(second, "toExponential", {QJSValue(0)})});
+            const auto digits = numberMath(f, "round", [&] { return QJSValueList{div(value, numberPower(f, [&] { return place; }))}; });
+            significant = value.strictlyEquals(QJSValue(0)) ? QJSValue(1) : numberMath(f, "max", [&] {
+                const auto floor = numberMath(f, "floor", [&] {
+                    return QJSValueList{numberMath(f, "log10", [&] { return QJSValueList{numberAbs(f, value)}; })};
+                });
+                return QJSValueList{QJSValue(1), add(sub(floor, place), QJSValue(1))};
+            });
+            if (relation(place, QJSValue(0), 0)) text = call(value, "toFixed", {numberMath(f, "min", [&] { return QJSValueList{numberNegate(f, place), QJSValue(100)}; })});
+            else if (relation(numberAbs(f, digits), QJSValue(1e21), 0)) {
+                if (digits.strictlyEquals(QJSValue(0))) text = zeroText;
+                else { const auto prefix = numberString(f, digits); text = add(prefix, call(zeroText, "repeat", {place})); }
+            } else text = named("exponent", {value, significant});
+        } else {
+            const auto precise = call(value, "toPrecision", {most}); text = numberString(f, named("Number", {precise}));
+        }
+        if (relation(read(text, "length"), room, 3)) return text;
+        const auto digits = numberMath(f, "min", [&] {
+            return QJSValueList{significant, numberMath(f, "max", [&] { return QJSValueList{QJSValue(1), sub(room, QJSValue(5))}; })};
+        });
+        return named("exponent", {value, digits});
+    }
 };
 } // namespace
 
@@ -9132,6 +9161,7 @@ QJSValue ApplicationInfo::numberPresentationRaw(NumberOperation operation, const
     const auto div = [&](const QJSValue& a, const QJSValue& b) { return viewArithmetic(f, a, b, 2); };
     const auto relation = [&](const QJSValue& a, const QJSValue& b, int kind) { return assistantRelation(f, a, b, kind); };
     QJSValue empty(QStringLiteral("")), zeroText(QStringLiteral("0")), dot(QStringLiteral(".")), e(QStringLiteral("e"));
+    NumberSyntax syntax(f);
     if (operation == NumberScientific) {
         if (!numberType(f, value) || !numberFinite(f, value) || value.strictlyEquals(QJSValue(0))) return QJSValue(false);
         return QJSValue(relation(numberAbs(f, value), QJSValue(1e6), 2) || relation(numberAbs(f, value), QJSValue(1e-4), 0));
@@ -9182,35 +9212,7 @@ QJSValue ApplicationInfo::numberPresentationRaw(NumberOperation operation, const
         const auto text = call(project, "suText", {value, second});
         return !read(text, "value").strictlyEquals(empty) ? text : consentNull();
     }
-    if (operation == NumberRounded) {
-        if (!numberType(f, value)) return numberString(f, value);
-        if (!numberFinite(f, value)) return numberString(f, value);
-        const auto room = relation(third, QJSValue(0), 1) ? third : QJSValue(8);
-        const bool known = numberType(f, second) && numberFinite(f, second) && relation(second, QJSValue(0), 1);
-        const auto most = relation(fourth, QJSValue(0), 1) ? fourth : QJSValue(6); auto significant = most; QJSValue text;
-        if (known) {
-            auto place = named("exponentOf", {call(second, "toExponential", {QJSValue(0)})});
-            const auto digits = numberMath(f, "round", [&] { return QJSValueList{div(value, numberPower(f, [&] { return place; }))}; });
-            significant = value.strictlyEquals(QJSValue(0)) ? QJSValue(1) : numberMath(f, "max", [&] {
-                const auto floor = numberMath(f, "floor", [&] {
-                    return QJSValueList{numberMath(f, "log10", [&] { return QJSValueList{numberAbs(f, value)}; })};
-                });
-                return QJSValueList{QJSValue(1), add(sub(floor, place), QJSValue(1))};
-            });
-            if (relation(place, QJSValue(0), 0)) text = call(value, "toFixed", {numberMath(f, "min", [&] { return QJSValueList{numberNegate(f, place), QJSValue(100)}; })});
-            else if (relation(numberAbs(f, digits), QJSValue(1e21), 0)) {
-                if (digits.strictlyEquals(QJSValue(0))) text = zeroText;
-                else { const auto prefix = numberString(f, digits); text = add(prefix, call(zeroText, "repeat", {place})); }
-            } else text = named("exponent", {value, significant});
-        } else {
-            const auto precise = call(value, "toPrecision", {most}); text = numberString(f, named("Number", {precise}));
-        }
-        if (relation(read(text, "length"), room, 3)) return text;
-        const auto digits = numberMath(f, "min", [&] {
-            return QJSValueList{significant, numberMath(f, "max", [&] { return QJSValueList{QJSValue(1), sub(room, QJSValue(5))}; })};
-        });
-        return named("exponent", {value, digits});
-    }
+    if (operation == NumberRounded) return syntax.opRounded(value, second, third, fourth);
     if (operation == NumberError) {
         if (!numberType(f, value) || !numberFinite(f, value) || relation(value, QJSValue(0), 3)) return empty;
         if (panelUsageTruth(named("scientific", {third}))) {
