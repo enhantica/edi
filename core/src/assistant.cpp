@@ -1431,6 +1431,20 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         return tool_evaluate_trial(active_plan);
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks) — std::function's own storage, freed by its destructor
     }
+    Reply user_select_skill(const J& command) {
+        shape(command, {"schema", "type", "id"});
+        if (!turn.empty() || !active_job.empty() || !question_call.empty() || (plan && plan->approved) ||
+            !holds.empty() || !retentions.empty() || trial)
+            refuse("busy", "Finish the current assistant operation before changing workflow");
+        const auto& proposed = command.at("id").string("id");
+        if (proposed.empty()) refuse("invalid_argument", "Workflow identity is empty");
+        (void)encoded_text(proposed, true);
+        auto next = proposed;
+        const auto prospective = context(next);
+        auto result = success(O{{"selected_id", next}});
+        selected_skill_id = std::move(next);
+        return result;
+    }
     Reply user(const J& command) {
         output_failure = OutputFailure::none;
         envelope(command); const auto type = string(command, "type");
@@ -1438,20 +1452,7 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
             shape(command, {"schema", "type"});
             return success(skill_catalog(selected_skill_id, !selected.files.empty(), manifest()));
         }
-        if (type == "select_skill") {
-            shape(command, {"schema", "type", "id"});
-            if (!turn.empty() || !active_job.empty() || !question_call.empty() || (plan && plan->approved) ||
-                !holds.empty() || !retentions.empty() || trial)
-                refuse("busy", "Finish the current assistant operation before changing workflow");
-            const auto& proposed = command.at("id").string("id");
-            if (proposed.empty()) refuse("invalid_argument", "Workflow identity is empty");
-            (void)encoded_text(proposed, true);
-            auto next = proposed;
-            const auto prospective = context(next);
-            auto result = success(O{{"selected_id", next}});
-            selected_skill_id = std::move(next);
-            return result;
-        }
+        if (type == "select_skill") return user_select_skill(command);
         if (type == "cancel") {
             shape(command, {"schema", "type"}); user_scope_committed = true;
             return stop() ? success() : output_refusal();
