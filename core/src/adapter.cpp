@@ -13364,6 +13364,37 @@ void tie_shape_lengths(const Structure& structure, MicrostructureShape& next_sha
     if (next_shape.size_tau.value.get() > most) next_shape.size_tau.value = most;
 }
 
+// The coefficients the new model drops are admitted as a phase's removal is: an alias reading one refuses before
+// anything changes, and a listed group of one goes after.
+std::function<void()> admit_dropped_terms(const ExperimentBase& experiment, const std::string& key_of_phase,
+                                          const std::shared_ptr<MicrostructureShape>& held_shape,
+                                          const SampleBroadening& next, const std::vector<std::string>& size_labels,
+                                          const std::vector<std::string>& strain_labels) {
+    std::function<void()> follow;
+    if (Project* project = experiment.sample_broadening.host()) {
+        std::set<const Parameter*> going;
+        const auto gone = [&](const auto& coefficients, const auto& labels) {
+            for (const auto& coefficient : coefficients) {
+                if (datablock_key(coefficient->structure_id.value(), "structure") != key_of_phase) continue;
+                if (std::find(labels.begin(), labels.end(), coefficient->label.value()) == labels.end())
+                    going.insert(&coefficient->value);
+            }
+        };
+        gone(experiment.size_coefficients, size_labels);
+        gone(experiment.strain_coefficients, strain_labels);
+        // A phase that leaves Shape drops its shape row, which a save would not write either.
+        if (held_shape && next.size_model.value() != "shape") {
+            for (Parameter MicrostructureShape::*member :
+                 {&MicrostructureShape::length_1, &MicrostructureShape::length_2, &MicrostructureShape::length_3,
+                  &MicrostructureShape::angle_1, &MicrostructureShape::angle_2, &MicrostructureShape::angle_3,
+                  &MicrostructureShape::size_tau})
+                going.insert(&((*held_shape).*member));
+        }
+        follow = admit_parameter_removal(*project, going);
+    }
+    return follow;
+}
+
 }  // namespace
 
 void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
@@ -13443,30 +13474,8 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     if (next.size_model.value() == "shape") {
         crystallite_shape_fields(structure, next_shape.shape.value());  // throws for a shape the class does not offer
     }
-    // The coefficients the new model drops are admitted as a phase's removal is: an alias reading one refuses before
-    // anything changes, and a listed group of one goes after.
-    std::function<void()> follow;
-    if (Project* project = experiment.sample_broadening.host()) {
-        std::set<const Parameter*> going;
-        const auto gone = [&](const auto& coefficients, const auto& labels) {
-            for (const auto& coefficient : coefficients) {
-                if (datablock_key(coefficient->structure_id.value(), "structure") != key_of_phase) continue;
-                if (std::find(labels.begin(), labels.end(), coefficient->label.value()) == labels.end())
-                    going.insert(&coefficient->value);
-            }
-        };
-        gone(experiment.size_coefficients, size_labels);
-        gone(experiment.strain_coefficients, strain_labels);
-        // A phase that leaves Shape drops its shape row, which a save would not write either.
-        if (held_shape && next.size_model.value() != "shape") {
-            for (Parameter MicrostructureShape::*member :
-                 {&MicrostructureShape::length_1, &MicrostructureShape::length_2, &MicrostructureShape::length_3,
-                  &MicrostructureShape::angle_1, &MicrostructureShape::angle_2, &MicrostructureShape::angle_3,
-                  &MicrostructureShape::size_tau})
-                going.insert(&((*held_shape).*member));
-        }
-        follow = admit_parameter_removal(*project, going);
-    }
+    const std::function<void()> follow =
+        admit_dropped_terms(experiment, key_of_phase, held_shape, next, size_labels, strain_labels);
     std::shared_ptr<SampleBroadening> row = held;
     if (!row) {
         row = std::make_shared<SampleBroadening>();
