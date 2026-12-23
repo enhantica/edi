@@ -472,6 +472,10 @@ jobs:
           if [ "$APP_PLATFORM" = Linux ]; then
             pixi run -e app --skip-deps cmake --install build/app --prefix "$GITHUB_WORKSPACE/build/edi-app-install"
           fi
+      # The built app read every file the pull request's compile jobs left to macOS (ADR-0153).
+      - name: Check the macOS build read the files left to it
+        if: ${{ !cancelled() && env.APP_PLATFORM == 'macOS' && steps.apphost.outcome == 'success' && steps.previous-app-verify.outcome != 'success' }}
+        run: pixi run -e app --skip-deps python tools/ci/portable_compile.py --project edi --built build/app --target edi_app --on mac/arm
       - &machine-after
         name: Print the machine after the build
         if: ${{ !cancelled() }}
@@ -3247,11 +3251,69 @@ jobs:
           pixi run --skip-deps python tools/ci/edi_native.py restore
           pixi run -e app --skip-deps python -m tools.ci.app_case_qualification
 
+  # Code that only GCC accepts is refused on the pull request, not in the installer build at night: the C++ it changes
+  # compiles with Clang and libc++, and with MSVC (ADR-0153).
+  portable:
+    timeout-minutes: 150  # new; no green run yet
+    name: compile · ${{ matrix.platform }}
+    if: ${{ !cancelled() && needs.lint.result == 'success' && needs.changes.outputs.mode == 'fast' && needs.crysta-sdk.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    needs: [changes, crysta-sdk, lint]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: Clang
+            platform: Linux
+            runner: ubuntu-24.04
+            environment: -e app
+          # The installer's environment, whose Qt and compiler settings build the Windows app.
+          - compiler: MSVC
+            platform: Windows
+            runner: windows-2022
+            environment: --manifest-path tools/installer/pixi.toml
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - *windows-git
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      # A pull request is checked out merged into its base, the first parent; a push names the commit before it.
+      # A run by hand has no change to read, so it compiles every source.
+      - name: The commit to compare with
+        id: base
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request) base=$(git rev-parse 'HEAD^1') ;;
+            push) if git fetch --quiet --depth 1 origin "$BEFORE"; then base=$BEFORE; else base=; fi ;;
+            *) base= ;;
+          esac
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+      - *windows-compiler
+      - uses: ./.github/actions/setup-pixi
+        with:
+          install: 'false'
+      - name: Install the build environment
+        run: pixi install ${{ matrix.environment }} --frozen
+      # Its headers alone are read, so both compilers take the Linux SDK, the one every pull request has.
+      - uses: ./.github/actions/crysta-sdk
+        with:
+          platform: linux-64
+      - name: Compile the changed C++
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: pixi run ${{ matrix.environment }} --frozen python tools/ci/portable_compile.py --project edi --work build/portable --base "$BASE"
+
   fast-gate:
     name: Fast gate
     timeout-minutes: 5
     runs-on: *linux
-    needs: [changes, lint, build-linux, test-linux]
+    needs: [changes, lint, build-linux, test-linux, portable]
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'fast' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     steps:
       - name: The Linux build and selected tests passed
@@ -3259,9 +3321,10 @@ jobs:
           LINT: ${{ needs.lint.result }}
           BUILD: ${{ needs.build-linux.result }}
           TESTS: ${{ needs.test-linux.result }}
+          PORTABLE: ${{ needs.portable.result }}
           EXPECTED: ${{ (needs.changes.outputs.fast_core == 'true' || needs.changes.outputs.fast_cli == 'true') && 'success' || 'skipped' }}
         run: |
-          test "$LINT" = success && test "$BUILD" = success && test "$TESTS" = "$EXPECTED"
+          test "$LINT" = success && test "$BUILD" = success && test "$PORTABLE" = success && test "$TESTS" = "$EXPECTED"
 
   # Each dev run replaces the caches it read, so the platforms only the night builds keep theirs (ADR-0147).
   prune-caches:
@@ -3288,7 +3351,7 @@ jobs:
   report:
     timeout-minutes: 5
     name: Report
-    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, cif-macos, selector-receipt, selector, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, fast-gate, prune-caches]
+    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, cif-macos, selector-receipt, selector, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, portable, fast-gate, prune-caches]
     if: always()
     runs-on: ubuntu-24.04
     steps:

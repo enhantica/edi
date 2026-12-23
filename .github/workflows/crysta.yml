@@ -23,6 +23,10 @@ on:
         description: Run the macOS suite too
         type: boolean
         default: false
+      existing:
+        description: The commit was pinned before this change or named by hand, so may predate a check here
+        type: boolean
+        default: false
       wheels:
         description: Build the wheels
         type: boolean
@@ -208,6 +212,18 @@ jobs:
           cd "$RUNNER_TEMP/crysta"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run check "$RUNNER_TEMP/findings/symop_shift_bound.log" -- \
             python3 tools/checks/symop_shift_bound.py
+      - name: C++ that every compiler accepts
+        if: ${{ (!cancelled() && matrix.platform == 'Linux') }}
+        env:
+          EXISTING: ${{ inputs.existing }}
+        run: |
+          cd "$RUNNER_TEMP/crysta"
+          if [ "$EXISTING" = true ] && [ ! -f tools/checks/cpp_portability.py ]; then
+            echo "this commit is older than the check"
+            exit 0
+          fi
+          python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run check "$RUNNER_TEMP/findings/cpp_portability.log" -- \
+            python3 tools/checks/cpp_portability.py
       - name: MAGNDATA examples carry their terms
         if: ${{ (!cancelled() && matrix.platform == 'Linux') }}
         run: |
@@ -387,6 +403,121 @@ jobs:
           cd "$RUNNER_TEMP/crysta"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run clang-tidy "$RUNNER_TEMP/findings/tidy.log" -- \
             pixi run -e lint python "$GITHUB_WORKSPACE/tools/ci/crysta_tidy_part.py" 1/1 .
+
+  # The files changed since the crysta commit the base pins compile with Clang and libc++, and with MSVC (ADR-0153).
+  portable:
+    needs: plan
+    if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux
+    name: compile · ${{ matrix.platform }}
+    environment: crysta-source
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: Clang
+            platform: Linux
+            runner: ubuntu-24.04
+          - compiler: MSVC
+            platform: Windows
+            runner: windows-2022
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150  # new; no green run yet
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    env:
+      CRYSTA_SHA: ${{ inputs.crysta-sha }}
+      CMAKE_GENERATOR: Ninja
+    steps:
+      - name: Enable long paths on Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: git config --global core.longpaths true
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/tests/
+            !/docs/
+            !/website/
+      - name: Set up the Windows compiler
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          toolset: '14.44'
+      # A run by hand compiles every source of the commit it tests.
+      - name: The crysta commit the base pins
+        id: base
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request) base='HEAD^1' ;;
+            push) if git fetch --quiet --depth 1 origin "$BEFORE"; then base=$BEFORE; else base=; fi ;;
+            *) base= ;;
+          esac
+          if [ -n "$base" ]; then
+            git show "$base:pixi.toml" > "$RUNNER_TEMP/base-pixi.toml"
+            base=$(python3 tools/ci/crysta_sdk.py pins "$RUNNER_TEMP/base-pixi.toml")
+          fi
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+      - *source
+      - *subject
+      - name: Set up pixi for crysta
+        uses: ./.github/actions/setup-pixi
+        with:
+          manifest-path: ${{ runner.temp }}/crysta/pixi.toml
+          environments: portable
+          cache: false
+          install: false
+      - name: Install crysta's compilers
+        env:
+          EXISTING: ${{ inputs.existing }}
+        run: |
+          if [ "$EXISTING" = true ] && ! grep -q '^portable = ' "$RUNNER_TEMP/crysta/pixi.toml"; then
+            echo "this commit is older than the check"
+            echo "OLDER=true" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          python3 tools/ci/crysta_findings.py run quiet "$RUNNER_TEMP/findings/install-portable.log" -- \
+            pixi install --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e portable --frozen
+      - name: Compile the changed C++
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: |
+          if [ "${OLDER:-}" = true ]; then
+            echo "this commit is older than the check"
+            exit 0
+          fi
+          python3 tools/ci/crysta_findings.py --root "$RUNNER_TEMP/crysta" run build "$RUNNER_TEMP/findings/portable.log" -- \
+            pixi run --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e portable --frozen \
+            python "$GITHUB_WORKSPACE/tools/ci/portable_compile.py" --project crysta --base "$BASE" \
+            --root "$RUNNER_TEMP/crysta" --work "$RUNNER_TEMP/crysta/build/portable" \
+            --record "$GITHUB_WORKSPACE/portable-result.txt"
+      # What the compiler did with the change from the base's crysta commit (or the whole commit): it
+      # compiled it, found nothing to compile, or skipped a commit older than the job. A new pin reuses a
+      # qualification only with these records from the same run (tools/ci/crysta_pin.py).
+      - name: Record what the compile checked
+        id: record
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: |
+          result=skipped
+          if [ "${OLDER:-}" != true ]; then result=$(cat portable-result.txt); fi
+          echo "$CRYSTA_SHA from ${BASE:-all}: $result" > portable.txt
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+      - name: Store the record
+        uses: ./.github/actions/store
+        with:
+          artifact: crysta-portable-${{ steps.record.outputs.result }}-${{ matrix.compiler }}-${{ inputs.crysta-sha }}-from-${{ steps.base.outputs.sha || 'all' }}
+          path: portable.txt
+          retention-days: 90
+          if-no-files-found: error
+          overwrite: true
 
   python-full-cache:
     name: Prepare Linux Python compiler cache

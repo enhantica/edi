@@ -56,7 +56,9 @@ if [ "${1:-all}" != style ]; then
         -o addopts= tests/fixtures/ci/check_cadence.py tests/fixtures/ci/check_workflow_conditions.py \
         tests/fixtures/ci/check_required_steps.py tests/fixtures/ci/check_outcomes.py tests/fixtures/ci/check_system_split.py \
         tests/fixtures/ci/check_caches.py tests/fixtures/ci/check_crysta_known_reds.py \
-        tests/fixtures/ci/check_job_rules.py -q; then
+        tests/fixtures/ci/check_job_rules.py tests/fixtures/ci/check_portable_compile.py \
+        tests/fixtures/ci/check_crysta_pin_existing.py tests/fixtures/ci/check_crysta_parts.py \
+        tests/fixtures/ci/check_cpp_portability.py -q; then
         status=1
         failed+=(ci-cadence)
     fi
@@ -83,13 +85,10 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(app-key-name)
     fi
-    # Pi is edi::kPi from core/include/edi/constants.hpp: M_PI is missing on Windows, and acos(-1) hides
-    # what it means. The hidden test tiers are left to their own lane.
-    if git grep -nE '\bM_PI\b|acos\(-1' -- '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' '*.mm' ':!third_party' \
-        ':!tests/unit' ':!tests/integration' ':!tests/system'; then
-        echo "lint: spell pi as edi::kPi (edi/constants.hpp), not M_PI or acos(-1)" >&2
+    # C++ that GCC, Clang and MSVC all accept, its constants from std::numbers (ADR-0153).
+    if ! python3 tools/checks/cpp_portability.py; then
         status=1
-        failed+=(pi-constant)
+        failed+=(cpp-portability)
     fi
 fi
 # edi's icon copies against motif's build at the pinned commit (ADR-0127). A fork's pull request cannot read
