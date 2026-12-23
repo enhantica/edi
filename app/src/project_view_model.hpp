@@ -2557,6 +2557,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::vector<ReadPreview> previews;
         GsasNotes gsas;
     };
+    // Groups the series' files, copies them if asked, declares the series and reads each experiment's first pattern.
+    static void prepareSeriesJob(SeriesJob& job, const std::shared_ptr<const edi::Project>& base, const QString& folder,
+                                 std::vector<std::string>& names, const std::vector<edi::SeriesBank>& banks, bool copy,
+                                 const std::shared_ptr<std::atomic<bool>>& cancelled);
     bool startDataLoad(DataLoadOrder order);
     static LoadChoices choicesFrom(const PendingLoad& pending, const LoadAnswer& answer);
     void finishDataLoad(int id, std::map<std::string, ReadOutcome> outcomes, const QString& copy_error);

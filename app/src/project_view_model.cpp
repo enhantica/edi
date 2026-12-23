@@ -4324,6 +4324,184 @@ std::vector<edi::SeriesBank> ProjectViewModel::seriesBanks() const {
     return banks;
 }
 
+// Runs on the worker: it has no access to the model.
+void ProjectViewModel::prepareSeriesJob(SeriesJob& job, const std::shared_ptr<const edi::Project>& base, const QString& folder,
+                                        std::vector<std::string>& names, const std::vector<edi::SeriesBank>& banks, bool copy,
+                                        const std::shared_ptr<std::atomic<bool>>& cancelled) {
+    auto& next = job.next;
+    QString &error = job.error, &freshRoot = job.freshRoot, &target = job.target, &left_out = job.left_out;
+    auto& produced = job.produced;
+    auto& firsts = job.firsts;
+    auto& rereads = job.rereads;
+    auto& previews = job.previews;
+    GsasNotes& gsas = job.gsas;
+    // A project of several banks takes the files by detector angle, the files of no bank left out.
+    std::vector<edi::SeriesGroup> groups;
+    std::map<std::string, std::string> chosen;  // the user's file behind each copy
+    try {
+        if (banks.empty()) {
+            groups = edi::group_series_files(names);
+        } else {
+            edi::BankSeries found = edi::group_series_by_bank(banks, folder.toStdString(), names);
+            groups = std::move(found.groups);
+            left_out = unmatched_files_text(found.left_out);
+        }
+    } catch (const std::exception& problem) {
+        error = tr("The files were not loaded: %1").arg(QString::fromUtf8(problem.what()));
+        return;
+    }
+    names.clear();
+    for (const edi::SeriesGroup& group : groups) names.insert(names.end(), group.files.begin(), group.files.end());
+    if (groups.size() < 2) {
+        error = tr("The file names do not split into one pattern per experiment: name each point's files alike, "
+                   "the point as the one number that changes");
+        return;
+    }
+    // Copied (edi ADR-0088 point 3, as a scan's): the files go into scans/<name> in the project's folder, or a
+    // working folder before the project has one; linked, the series reads the files' own folder.
+    QString declared = declared_folder(base->path, folder);
+    QString directory, from = folder;
+    if (copy) {
+        directory = QString::fromStdString(base->path.empty() ? base->scan_data_root : base->path);
+        if (directory.isEmpty()) {
+            try {
+                freshRoot = QString::fromStdString(edi::fresh_archive_directory("scan-data"));
+                directory = freshRoot;
+            } catch (const std::exception& problem) {
+                error = tr("A working folder for the datasets could not be made: %1").arg(QString::fromUtf8(problem.what()));
+                return;
+            }
+        }
+        if (!QFileInfo(directory).isDir()) {
+            error = tr("The project's data folder is unavailable");
+            return;
+        }
+        const QDir root(directory);
+        const QString name = QStringLiteral("series");
+        QString relative = QStringLiteral("scans/") + name;
+        for (int n = 2; root.exists(relative); ++n) relative = QStringLiteral("scans/%1_%2").arg(name).arg(n);
+        target = root.filePath(relative);
+        if (!root.mkpath(relative)) {
+            error = tr("The folder %1 could not be made in the project").arg(relative);
+            return;
+        }
+        if (!banks.empty()) {
+            // Each point of a bank is the one bank of its GSAS file, copied as text. Groups that only their
+            // extensions tell apart keep them in the copies' names and patterns, as a scan's do.
+            std::set<std::string> extensions;
+            for (const edi::SeriesGroup& group : groups)
+                for (const std::string& file : group.files)
+                    extensions.insert(QString::fromStdString(std::filesystem::path(file).extension().string()).toLower().toStdString());
+            const bool whole_names = extensions.size() > 1;
+            for (edi::SeriesGroup& group : groups) {
+                for (std::string& file : group.files) {
+                    if (cancelled->load()) {  // dropped: the result is only cleaned up
+                        error = tr("The series was cancelled");
+                        return;
+                    }
+                    try {
+                        const std::string path = QDir(from).filePath(QString::fromStdString(file)).toStdString();
+                        file = edi::copy_gsas_point(path, target.toStdString(), whole_names, spelled_as_pattern(file, group.pattern));
+                        gsas.bin_counts = gsas.bin_counts || divides_bin_counts(path, edi::BeamModeEnum::TIME_OF_FLIGHT);
+                    } catch (const std::exception& problem) {
+                        error = QString::fromUtf8(problem.what());
+                        return;
+                    }
+                }
+                group.pattern = (whole_names ? group.pattern : std::filesystem::path(group.pattern).stem().string()) + ".xye";
+            }
+        } else {
+            const edi::BeamModeEnum beam_mode = base->experiments.front()->effective_beam_mode();
+            // The groups stay as the dialog showed them: one kind of file in each, and extensions that tell groups
+            // apart stay in the copies' names.
+            std::set<std::string> extensions;
+            for (const edi::SeriesGroup& group : groups) {
+                std::vector<std::string> members;
+                members.reserve(group.files.size());
+                for (const std::string& file : group.files) members.push_back(QDir(from).filePath(QString::fromStdString(file)).toStdString());
+                if (const std::string refusal = edi::mixed_files_refusal(members); !refusal.empty()) {
+                    error = QString::fromStdString(refusal);
+                    return;
+                }
+                for (const std::string& file : group.files)
+                    extensions.insert(QString::fromStdString(std::filesystem::path(file).extension().string()).toLower().toStdString());
+            }
+            names.clear();
+            for (const edi::SeriesGroup& group : groups) {
+                // The copies of one experiment take the extension of its pattern, as a Joint fit finds its files by it.
+                for (const std::string& file : group.files) {
+                    if (cancelled->load()) {  // dropped: the result is only cleaned up
+                        error = tr("The series was cancelled");
+                        return;
+                    }
+                    const std::string spelled = spelled_as_pattern(file, group.pattern);
+                    try {
+                        const std::string path = QDir(from).filePath(QString::fromStdString(file)).toStdString();
+                        names.push_back(edi::copy_scan_file(path, target.toStdString(), beam_mode, extensions.size() > 1, spelled));
+                        chosen[names.back()] = path;
+                        // Every copy, not only each group's first, which the template is read from.
+                        gsas.bin_counts = gsas.bin_counts || divides_bin_counts(path, beam_mode);
+                    } catch (const std::exception& problem) {
+                        error = QString::fromUtf8(problem.what());
+                        return;
+                    }
+                }
+            }
+            groups = edi::group_series_files(names);  // a converted file has another name
+        }
+        from = target;
+        declared = relative;
+    }
+    next->sequential_fit = edi::SequentialFitConfig{};
+    if (copy && next->path.empty()) next->scan_data_root = directory.toStdString();
+    try {
+        std::vector<std::string> made;
+        if (banks.empty()) {
+            made = edi::declare_series_of_joint_fits(*next, next->experiments.front()->name,
+                                                     declared.toStdString(), groups, "series");
+        } else {
+            edi::declare_series_on_banks(*next, declared.toStdString(), groups);
+            for (const auto& loaded : next->experiments) made.push_back(loaded->name.value());
+        }
+        // Each experiment shows its first point's pattern; the fit reads every point from the folder.
+        std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held;
+        std::vector<bool> detectors;  // ReadPreview::own_detector
+        for (std::size_t g = 0; g < next->experiments.size(); ++g) {
+            if (g >= made.size()) {
+                held.push_back(next->experiments[g]);
+                continue;
+            }
+            const std::string path = (std::filesystem::path(from.toStdString()) / groups[g].files.front()).string();
+            // The user's own file gives the detector's angle and calibration too, where it has them.
+            const auto own = chosen.find(groups[g].files.front());
+            edi::PlainDataLoad read = edi::experiment_with_plain_data(
+                *next->experiments[g], own == chosen.end() ? path : own->second, path, false);
+            if (!banks.empty() && next->experiments[g]->data)
+                edi::follow_intensity_unit(read.experiment, *next->experiments[g]->data);
+            gsas.add(read, QString::fromStdString(std::filesystem::path(own == chosen.end() ? path : own->second).filename().string()));
+            detectors.push_back(read.bin_counts);
+            held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment)));
+        }
+        next->experiments.assign(std::move(held));
+        next->adopt_experiments();
+        next->fitting_mode = "single";  // a single fit until the user switches (the owner, 2026-12-19)
+        for (std::size_t g = 0; g < made.size() && g < next->experiments.size(); ++g) {
+            produced.push_back(g);
+            const std::string path = (std::filesystem::path(from.toStdString()) / groups[g].files.front()).string();
+            firsts.push_back(path);
+            rereads.push_back(fileReread(*next->experiments[g], false, {}));
+            auto snapshot = std::make_shared<const edi::BraggPdExperiment>(*next->experiments[g]);
+            ReadPreview preview{{path, 0}, std::move(snapshot), {}, {}, false, g < detectors.size() && detectors[g]};
+            for (const edi::DetectedRegion& found : edi::detect_excluded_regions(*preview.experiment))
+                preview.regions.emplace_back(found.start, found.end);
+            preview.missing = edi::missing_essential_values(*preview.experiment);
+            previews.push_back(std::move(preview));
+        }
+    } catch (const std::exception& problem) {
+        error = tr("The series could not be made: %1").arg(QString::fromUtf8(problem.what()));
+    }
+}
+
 bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, const QList<QUrl>& files, bool copy) {
     const LoadEntry entry(*this);
     // A fitting mode the last edit left inapplicable is replaced now, not under this load's read.
@@ -4410,173 +4588,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
         };
         GsasNotes& gsas = job.gsas;
         gsas.experiment = QString::fromStdString(base->experiments.front()->name.value());
-        [&] {
-            // A project of several banks takes the files by detector angle, the files of no bank left out.
-            std::vector<edi::SeriesGroup> groups;
-            std::map<std::string, std::string> chosen;  // the user's file behind each copy
-            try {
-                if (banks.empty()) {
-                    groups = edi::group_series_files(names);
-                } else {
-                    edi::BankSeries found = edi::group_series_by_bank(banks, folder.toStdString(), names);
-                    groups = std::move(found.groups);
-                    left_out = unmatched_files_text(found.left_out);
-                }
-            } catch (const std::exception& problem) {
-                error = tr("The files were not loaded: %1").arg(QString::fromUtf8(problem.what()));
-                return;
-            }
-            names.clear();
-            for (const edi::SeriesGroup& group : groups) names.insert(names.end(), group.files.begin(), group.files.end());
-            if (groups.size() < 2) {
-                error = tr("The file names do not split into one pattern per experiment: name each point's files alike, "
-                           "the point as the one number that changes");
-                return;
-            }
-            // Copied (edi ADR-0088 point 3, as a scan's): the files go into scans/<name> in the project's folder, or a
-            // working folder before the project has one; linked, the series reads the files' own folder.
-            QString declared = declared_folder(base->path, folder);
-            QString directory, from = folder;
-            if (copy) {
-                directory = QString::fromStdString(base->path.empty() ? base->scan_data_root : base->path);
-                if (directory.isEmpty()) {
-                    try {
-                        freshRoot = QString::fromStdString(edi::fresh_archive_directory("scan-data"));
-                        directory = freshRoot;
-                    } catch (const std::exception& problem) {
-                        error = tr("A working folder for the datasets could not be made: %1").arg(QString::fromUtf8(problem.what()));
-                        return;
-                    }
-                }
-                if (!QFileInfo(directory).isDir()) {
-                    error = tr("The project's data folder is unavailable");
-                    return;
-                }
-                const QDir root(directory);
-                const QString name = QStringLiteral("series");
-                QString relative = QStringLiteral("scans/") + name;
-                for (int n = 2; root.exists(relative); ++n) relative = QStringLiteral("scans/%1_%2").arg(name).arg(n);
-                target = root.filePath(relative);
-                if (!root.mkpath(relative)) {
-                    error = tr("The folder %1 could not be made in the project").arg(relative);
-                    return;
-                }
-                if (!banks.empty()) {
-                    // Each point of a bank is the one bank of its GSAS file, copied as text. Groups that only their
-                    // extensions tell apart keep them in the copies' names and patterns, as a scan's do.
-                    std::set<std::string> extensions;
-                    for (const edi::SeriesGroup& group : groups)
-                        for (const std::string& file : group.files)
-                            extensions.insert(QString::fromStdString(std::filesystem::path(file).extension().string()).toLower().toStdString());
-                    const bool whole_names = extensions.size() > 1;
-                    for (edi::SeriesGroup& group : groups) {
-                        for (std::string& file : group.files) {
-                            if (cancelled->load()) {  // dropped: the result is only cleaned up
-                                error = tr("The series was cancelled");
-                                return;
-                            }
-                            try {
-                                const std::string path = QDir(from).filePath(QString::fromStdString(file)).toStdString();
-                                file = edi::copy_gsas_point(path, target.toStdString(), whole_names, spelled_as_pattern(file, group.pattern));
-                                gsas.bin_counts = gsas.bin_counts || divides_bin_counts(path, edi::BeamModeEnum::TIME_OF_FLIGHT);
-                            } catch (const std::exception& problem) {
-                                error = QString::fromUtf8(problem.what());
-                                return;
-                            }
-                        }
-                        group.pattern = (whole_names ? group.pattern : std::filesystem::path(group.pattern).stem().string()) + ".xye";
-                    }
-                } else {
-                    const edi::BeamModeEnum beam_mode = base->experiments.front()->effective_beam_mode();
-                    // The groups stay as the dialog showed them: one kind of file in each, and extensions that tell groups
-                    // apart stay in the copies' names.
-                    std::set<std::string> extensions;
-                    for (const edi::SeriesGroup& group : groups) {
-                        std::vector<std::string> members;
-                        members.reserve(group.files.size());
-                        for (const std::string& file : group.files) members.push_back(QDir(from).filePath(QString::fromStdString(file)).toStdString());
-                        if (const std::string refusal = edi::mixed_files_refusal(members); !refusal.empty()) {
-                            error = QString::fromStdString(refusal);
-                            return;
-                        }
-                        for (const std::string& file : group.files)
-                            extensions.insert(QString::fromStdString(std::filesystem::path(file).extension().string()).toLower().toStdString());
-                    }
-                    names.clear();
-                    for (const edi::SeriesGroup& group : groups) {
-                        // The copies of one experiment take the extension of its pattern, as a Joint fit finds its files by it.
-                        for (const std::string& file : group.files) {
-                            if (cancelled->load()) {  // dropped: the result is only cleaned up
-                                error = tr("The series was cancelled");
-                                return;
-                            }
-                            const std::string spelled = spelled_as_pattern(file, group.pattern);
-                            try {
-                                const std::string path = QDir(from).filePath(QString::fromStdString(file)).toStdString();
-                                names.push_back(edi::copy_scan_file(path, target.toStdString(), beam_mode, extensions.size() > 1, spelled));
-                                chosen[names.back()] = path;
-                                // Every copy, not only each group's first, which the template is read from.
-                                gsas.bin_counts = gsas.bin_counts || divides_bin_counts(path, beam_mode);
-                            } catch (const std::exception& problem) {
-                                error = QString::fromUtf8(problem.what());
-                                return;
-                            }
-                        }
-                    }
-                    groups = edi::group_series_files(names);  // a converted file has another name
-                }
-                from = target;
-                declared = relative;
-            }
-            next->sequential_fit = edi::SequentialFitConfig{};
-            if (copy && next->path.empty()) next->scan_data_root = directory.toStdString();
-            try {
-                std::vector<std::string> made;
-                if (banks.empty()) {
-                    made = edi::declare_series_of_joint_fits(*next, next->experiments.front()->name,
-                                                             declared.toStdString(), groups, "series");
-                } else {
-                    edi::declare_series_on_banks(*next, declared.toStdString(), groups);
-                    for (const auto& loaded : next->experiments) made.push_back(loaded->name.value());
-                }
-                // Each experiment shows its first point's pattern; the fit reads every point from the folder.
-                std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held;
-                std::vector<bool> detectors;  // ReadPreview::own_detector
-                for (std::size_t g = 0; g < next->experiments.size(); ++g) {
-                    if (g >= made.size()) {
-                        held.push_back(next->experiments[g]);
-                        continue;
-                    }
-                    const std::string path = (std::filesystem::path(from.toStdString()) / groups[g].files.front()).string();
-                    // The user's own file gives the detector's angle and calibration too, where it has them.
-                    const auto own = chosen.find(groups[g].files.front());
-                    edi::PlainDataLoad read = edi::experiment_with_plain_data(
-                        *next->experiments[g], own == chosen.end() ? path : own->second, path, false);
-                    if (!banks.empty() && next->experiments[g]->data)
-                        edi::follow_intensity_unit(read.experiment, *next->experiments[g]->data);
-                    gsas.add(read, QString::fromStdString(std::filesystem::path(own == chosen.end() ? path : own->second).filename().string()));
-                    detectors.push_back(read.bin_counts);
-                    held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment)));
-                }
-                next->experiments.assign(std::move(held));
-                next->adopt_experiments();
-                next->fitting_mode = "single";  // a single fit until the user switches (the owner, 2026-12-19)
-                for (std::size_t g = 0; g < made.size() && g < next->experiments.size(); ++g) {
-                    produced.push_back(g);
-                    const std::string path = (std::filesystem::path(from.toStdString()) / groups[g].files.front()).string();
-                    firsts.push_back(path);
-                    rereads.push_back(fileReread(*next->experiments[g], false, {}));
-                    auto snapshot = std::make_shared<const edi::BraggPdExperiment>(*next->experiments[g]);
-                    ReadPreview preview{{path, 0}, std::move(snapshot), {}, {}, false, g < detectors.size() && detectors[g]};
-                    for (const edi::DetectedRegion& found : edi::detect_excluded_regions(*preview.experiment))
-                        preview.regions.emplace_back(found.start, found.end);
-                    preview.missing = edi::missing_essential_values(*preview.experiment);
-                    previews.push_back(std::move(preview));
-                }
-            } catch (const std::exception& problem) {
-                error = tr("The series could not be made: %1").arg(QString::fromUtf8(problem.what()));
-            }
-        }();
+        prepareSeriesJob(job, base, folder, names, banks, copy, cancelled);
         if (!error.isEmpty()) discard();
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
