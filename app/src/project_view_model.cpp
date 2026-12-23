@@ -6718,6 +6718,33 @@ QMetaObject::Connection ProjectViewModel::watchLoadTarget(ExperimentViewModel* m
     });
 }
 
+// The load as the popup will ask about it (edi ADR-0126), worked out here, off the GUI thread: the
+// experiments the read makes on its base, each with the detector's regions and the values it lacks.
+void ProjectViewModel::previewRead(ReadOutcome& outcome, const DataReadOrder& wanted,
+                                   const std::shared_ptr<std::atomic<bool>>& cancelled) {
+    if (outcome.read && wanted.base && !cancelled->load()) {
+        try {
+            edi::PlainDataLoad load =
+                edi::experiment_with_read(*wanted.base, edi::DataFileRead(*outcome.read), wanted.take_file_name, wanted.banks);
+            const bool detector = load.bin_counts;
+            const std::string dataset = detector ? load.banked_dataset.value_or(std::string()) : std::string();
+            const auto add = [&outcome, &wanted, &dataset, detector](edi::BraggPdExperiment&& experiment) {
+                const QString bank = dataset.empty() ? QString() : QString::fromStdString(experiment.name.value().substr(dataset.size() + 1));
+                auto snapshot = std::make_shared<const edi::BraggPdExperiment>(std::move(experiment));
+                ReadPreview preview{{wanted.reader, outcome.previews.size()}, std::move(snapshot), {}, {}, outcome.read->gsas, detector, bank};
+                for (const edi::DetectedRegion& found : edi::detect_excluded_regions(*preview.experiment))
+                    preview.regions.emplace_back(found.start, found.end);
+                preview.missing = edi::missing_essential_values(*preview.experiment);
+                outcome.previews.push_back(std::move(preview));
+            };
+            add(std::move(load.experiment));
+            for (auto& more : load.more) add(std::move(more));
+        } catch (const std::exception&) {
+            outcome.previews.clear();  // the second phase says why, on the project as it is then
+        }
+    }
+}
+
 bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     dropDataLoad();  // a newer load replaces the one still reading, which settles as not loaded
     const QPointer<ProjectViewModel> alive(this);
@@ -6808,29 +6835,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
             } catch (const std::exception& refusal) {
                 outcome.error = QString::fromUtf8(refusal.what());
             }
-            // The load as the popup will ask about it (edi ADR-0126), worked out here, off the GUI thread: the
-            // experiments the read makes on its base, each with the detector's regions and the values it lacks.
-            if (outcome.read && wanted.base && !cancelled->load()) {
-                try {
-                    edi::PlainDataLoad load =
-                        edi::experiment_with_read(*wanted.base, edi::DataFileRead(*outcome.read), wanted.take_file_name, wanted.banks);
-                    const bool detector = load.bin_counts;
-                    const std::string dataset = detector ? load.banked_dataset.value_or(std::string()) : std::string();
-                    const auto add = [&outcome, &wanted, &dataset, detector](edi::BraggPdExperiment&& experiment) {
-                        const QString bank = dataset.empty() ? QString() : QString::fromStdString(experiment.name.value().substr(dataset.size() + 1));
-                        auto snapshot = std::make_shared<const edi::BraggPdExperiment>(std::move(experiment));
-                        ReadPreview preview{{wanted.reader, outcome.previews.size()}, std::move(snapshot), {}, {}, outcome.read->gsas, detector, bank};
-                        for (const edi::DetectedRegion& found : edi::detect_excluded_regions(*preview.experiment))
-                            preview.regions.emplace_back(found.start, found.end);
-                        preview.missing = edi::missing_essential_values(*preview.experiment);
-                        outcome.previews.push_back(std::move(preview));
-                    };
-                    add(std::move(load.experiment));
-                    for (auto& more : load.more) add(std::move(more));
-                } catch (const std::exception&) {
-                    outcome.previews.clear();  // the second phase says why, on the project as it is then
-                }
-            }
+            previewRead(outcome, wanted, cancelled);
             if (link && !outcome.previews.empty() && outcome.layout && outcome.layout->shape.size() == 2 &&
                 !cancelled->load()) {
                 try {
