@@ -119,6 +119,17 @@ qsizetype closingMathAt(QStringView source,qsizetype i,qsizetype opening,const Q
     while(end>=0 && (escapedAt(source,end) || (opening==1 && (source[end-1].isSpace() || (end+1<source.size() && source[end+1].isDigit())))))end=source.indexOf(closing,end+closing.size());
     return end;
 }
+// The length of the formula opener at `i` (0: none), with its closer and whether it is a display formula.
+qsizetype mathOpening(QStringView source,qsizetype i,QString& closing,bool& display) {
+    qsizetype opening=0;
+    if(source[i]==u'\\' && i+1<source.size() && (source[i+1]==u'(' || source[i+1]==u'[')) {
+        opening=2;display=source[i+1]==u'[';closing=display?QStringLiteral("\\]"):QStringLiteral("\\)");
+    }else if(source[i]==u'$' && i+1<source.size()) {
+        display=source[i+1]==u'$';opening=display?2:1;closing=display?QStringLiteral("$$"):QStringLiteral("$");
+        if(!display && source[i+1].isSpace())return 0;
+    }
+    return opening;
+}
 MathSource captureMath(QStringView source) {
     MathSource result;const auto nonce=QUuid::createUuid().toString(QUuid::Id128);
     QChar fence;qsizetype fenceLength=0;
@@ -186,13 +197,8 @@ MathSource captureMath(QStringView source) {
             result.markdown+=source.mid(i,count);i+=count;continue;
         }
         if(escapedAt(source,i)){result.markdown+=source[i++];continue;}
-        qsizetype opening=0;QString closing;bool display=false;
-        if(source[i]==u'\\' && i+1<source.size() && (source[i+1]==u'(' || source[i+1]==u'[')) {
-            opening=2;display=source[i+1]==u'[';closing=display?QStringLiteral("\\]"):QStringLiteral("\\)");
-        }else if(source[i]==u'$' && i+1<source.size()) {
-            display=source[i+1]==u'$';opening=display?2:1;closing=display?QStringLiteral("$$"):QStringLiteral("$");
-            if(!display && source[i+1].isSpace()){result.markdown+=source[i++];continue;}
-        }
+        QString closing;bool display=false;
+        const auto opening=mathOpening(source,i,closing,display);
         if(!opening){result.markdown+=source[i++];continue;}
         const auto end=closingMathAt(source,i,opening,closing);
         if(end<0 && opening==1){result.markdown+=source[i++];continue;}
