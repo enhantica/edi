@@ -9746,6 +9746,56 @@ private slots:
         QVERIFY(std::abs(two_theta->front() - 14.084019367344904) < 1e-9);
     }
 
+    // A loaded file names an experiment that still has the name it was created with, unless another experiment has the
+    // file's name in any letter case; a name the user gave stays.
+    void aLoadedFileNamesOnlyAnExperimentWithoutAName_data() {
+        QTest::addColumn<QString>("own");  // empty: the name it was created with
+        QTest::addColumn<QString>("file");
+        QTest::addColumn<QString>("expected");  // empty: the name it was created with
+        QTest::newRow("name taken in another case") << QString() << QStringLiteral("A.xye") << QString();
+        QTest::newRow("name free") << QString() << QStringLiteral("c.xye") << QStringLiteral("c");
+        QTest::newRow("named by the user") << QStringLiteral("b") << QStringLiteral("c.xye") << QStringLiteral("b");
+    }
+    void aLoadedFileNamesOnlyAnExperimentWithoutAName() {
+        QFETCH(const QString, own);
+        QFETCH(const QString, file);
+        QFETCH(const QString, expected);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        // Folders of their own: a.xye and A.xye are one file where the file system ignores letter case.
+        QVERIFY(QDir(root.path()).mkpath(QStringLiteral("first")) && QDir(root.path()).mkpath(QStringLiteral("second")));
+        const QString first = root.filePath(QStringLiteral("first/a.xye"));
+        const QString second = root.filePath(QStringLiteral("second/") + file);
+        for (const QString& path : {first, second}) QVERIFY(write(path, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        const auto settled = [&] { return !project->calculating() && !project->editUndecided() && project->readyForEdit(); };
+        const auto& experiments = project->project().experiments;
+        QVERIFY(project->createExperiment());
+        const std::size_t named = experiments.size() - 1;
+        QVERIFY2(wait_for_load_answered(*project, project->loadData(static_cast<int>(named), QUrl::fromLocalFile(first))),
+                 qPrintable(project->lastError()));
+        QCOMPARE(experiments[named]->name.value(), std::string("a"));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+
+        QVERIFY(project->createExperiment());
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        const std::size_t target = experiments.size() - 1;
+        QCOMPARE(target, named + 1);
+        const std::string created = experiments[target]->name.value();
+        if (!own.isEmpty()) {
+            edi::Project& model = *project->project_;
+            QCOMPARE(project->apply(edi::Edit::rename_experiment(model, *model.experiments[target], own.toStdString()), true), QString());
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        }
+        QVERIFY2(wait_for_load_answered(*project, project->loadData(static_cast<int>(target), QUrl::fromLocalFile(second))),
+                 qPrintable(project->lastError()));
+        QCOMPARE(experiments.size(), target + 1);
+        QCOMPARE(experiments[named]->name.value(), std::string("a"));
+        QCOMPARE(experiments[target]->name.value(), expected.isEmpty() ? created : expected.toStdString());
+    }
+
     void singleFileReplacementChangesModeOnlyOnAdmission_data() {
         QTest::addColumn<QString>("answer");
         for (const char* answer : {"admit", "cancel", "refuse"})
