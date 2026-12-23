@@ -959,6 +959,20 @@ std::optional<std::map<std::string, std::string>> saved_list_members(const std::
     return members;
 }
 
+// Whether every member is a file in the entry with the bytes its digest names.
+bool holds_members(const fs::path& folder, const std::map<std::string, std::string>& members) {
+    std::error_code ec;
+    for (const auto& [name, sha256] : members) {
+        if (!fs::is_regular_file(fs::symlink_status(folder / name, ec))) return false;
+        try {
+            if (file_sha256((folder / name).string()) != sha256) return false;
+        } catch (const std::invalid_argument&) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // The entry when it holds every member its saved list `text` names, with everything else in it removed; nothing, and
 // nothing removed, when a member is missing or changed.
 std::optional<std::string> folder_by_saved_list(const fs::path& folder, const std::string& text, long long file_count) {
@@ -966,14 +980,7 @@ std::optional<std::string> folder_by_saved_list(const fs::path& folder, const st
     const std::optional<std::map<std::string, std::string>> members = saved_list_members(text);
     if (!members) return std::nullopt;
     if (static_cast<long long>(members->size()) != file_count) return std::nullopt;
-    for (const auto& [name, sha256] : *members) {
-        if (!fs::is_regular_file(fs::symlink_status(folder / name, ec))) return std::nullopt;
-        try {
-            if (file_sha256((folder / name).string()) != sha256) return std::nullopt;
-        } catch (const std::invalid_argument&) {
-            return std::nullopt;
-        }
-    }
+    if (!holds_members(folder, *members)) return std::nullopt;
     std::vector<fs::path> extra;
     for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
         if (members->count(it->path().filename().string()) == 0) extra.push_back(it->path());
