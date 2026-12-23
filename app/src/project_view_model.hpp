@@ -1919,9 +1919,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         return scan_template_.has_value() &&
                (extra == nullptr || (!extra->setting && !extra->shown_only && !extra->report));
     }
-    // What Undo and Redo share. Each says false when this model is gone, or is being closed, by the time it returns:
-    // the caller then returns at once.
-    // The fit record a step put back, shown.
+    // What Undo and Redo share. Where one says false, this model may be gone: the caller returns at once and touches
+    // no member.
+    // Applies the edit that puts a step back; `done` says whether it applied. False once this model is gone.
+    bool putStepBack(const edi::Edit& edit, const StepExtra* extra, bool& done);
+    // Shows the fit record a step put back. False once this model is gone or retired.
     bool showFitRecordPutBack();
     // The project as the running fit found it, and the shown model where a scan has no template for the fit to change.
     std::optional<edi::Capture> fit_start_, fit_shown_start_;

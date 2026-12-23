@@ -13430,6 +13430,20 @@ bool ProjectViewModel::showFitRecordPutBack() {
     return true;
 }
 
+bool ProjectViewModel::putStepBack(const edi::Edit& edit, const StepExtra* extra, bool& done) {
+    const QPointer<ProjectViewModel> self(this);
+    if (extra != nullptr && extra->report) {
+        done = write_report_settings(edit, true).isEmpty();
+    } else {
+        // As the edit went in: a setting leaves a shown dataset out of the template.
+        const bool setting = std::exchange(applying_setting_, extra != nullptr && extra->setting);
+        done = applyEdit(edit, !applying_setting_, true).applied;
+        if (!self) return false;
+        applying_setting_ = setting;
+    }
+    return !self.isNull();
+}
+
 void ProjectViewModel::undo() {
     const PublicationScope publication(*this);
     if (fit_undo_invoking_) return; // A completed/retired prearm never becomes a nested manual Undo.
@@ -13478,9 +13492,6 @@ void ProjectViewModel::undo() {
     });
     bool undone = false;
     QString edited;  // a Text-tab apply's file, when that is what goes back
-    const auto restore = [this](const edi::Edit& edit, bool structural) {
-        return applyEdit(edit, structural, true).applied;
-    };
     const bool whole_trial = input && fit_->undoesTrial();
     if (whole_trial || (extra != nullptr && extra->run)) {
         const edi::History::Step& step = *history_.next_undo();
@@ -13523,16 +13534,7 @@ void ProjectViewModel::undo() {
             template_step_ = [&changes, folder = step.folder](edi::Project& project) {
                 edi::restore_slots(project, changes, edi::Side::Before, folder);
             };
-        if (extra != nullptr && extra->report) {
-            undone = write_report_settings(edit, true).isEmpty();
-        } else {
-            // As the edit went in: a setting leaves a shown dataset out of the template.
-            const bool setting = std::exchange(applying_setting_, extra != nullptr && extra->setting);
-            undone = restore(edit, !applying_setting_);
-            if (!self) return;
-            applying_setting_ = setting;
-        }
-        if (!self) return;
+        if (!putStepBack(edit, extra, undone)) return;
         template_step_ = nullptr;
         // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
         if (retired_) return;
@@ -14058,15 +14060,7 @@ void ProjectViewModel::redo() {
     again.redo = true;
     again.missing = missing_parts(*project_);
     const std::uint64_t asked = preview_->newest_request();
-    if (extra != nullptr && extra->report) {
-        redone = write_report_settings(edit, true).isEmpty();
-    } else {
-        const bool setting = std::exchange(applying_setting_, extra != nullptr && extra->setting);
-        redone = applyEdit(edit, !applying_setting_, true).applied;
-        if (!self) return;
-        applying_setting_ = setting;
-    }
-    if (!self) return;
+    if (!putStepBack(edit, extra, redone)) return;
     template_step_ = nullptr;
     // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
     if (retired_) return;
