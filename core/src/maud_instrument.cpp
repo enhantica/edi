@@ -809,6 +809,250 @@ std::string listed(const Row& row) {
     return out;
 }
 
+// The items of one instrument as maud_bank reads them; each read refuses what the file may not hold.
+struct BankReader {
+    const Source& file;
+    const Instrument& instrument;
+
+    std::vector<CifToken> tokens(const std::string& tag) const {
+        if (const auto twice = instrument.redeclared.find(tag); twice != instrument.redeclared.end()) {
+            file.fail(tag + " is declared twice", twice->second);
+        }
+        const auto found = instrument.values.find(tag);
+        return found == instrument.values.end() ? std::vector<CifToken>{} : found->second;
+    }
+    std::size_t line_of(const std::string& tag) const {
+        const auto found = instrument.lines.find(tag);
+        return found == instrument.lines.end() ? instrument.start : found->second;
+    }
+    // A property MAUD holds as one value (a flag, a model, an angle): a loop giving it several states two values.
+    // It is an item, never a loop column, even one of one row (MAUD writes it as an item).
+    std::vector<CifToken> single(const std::string& tag) const {
+        const auto found = tokens(tag);
+        if (found.size() > 1) {
+            file.fail(tag + " is one value; the file gives " + std::to_string(found.size()), line_of(tag));
+        }
+        if (!found.empty() && !instrument.scalars.contains(tag)) {
+            file.fail(tag + " is one value, written as an item, not a loop column", line_of(tag));
+        }
+        return found;
+    }
+    std::vector<std::string> all(const std::string& tag) const {
+        std::vector<std::string> out;
+        for (const CifToken& token : single(tag)) out.push_back(token.text);
+        return out;
+    }
+    Row numbers(const std::string& tag) const {
+        Row out;
+        for (const CifToken& token : tokens(tag)) out.push_back(value_of(file, token, line_of(tag)));
+        return out;
+    }
+    // Coefficients past `keep` must be zero.
+    void beyond(const std::string& tag, const Row& row, std::size_t keep, const std::string& what) const {
+        for (std::size_t k = keep; k < row.size(); ++k) {
+            if (row[k] != 0.) file.fail(what, line_of(tag));
+        }
+    }
+    // A MAUD flag is `true` or `false` (any case); `?` or `.` leaves MAUD's default, and anything else is refused.
+    bool flag(const std::string& tag, bool fallback) const {
+        const auto found = single(tag);
+        if (found.empty() || (!found.front().quoted && (found.front().text == "?" || found.front().text == "."))) {
+            return fallback;
+        }
+        const std::string text = lower(found.front().text);
+        if (text != "true" && text != "false") file.fail(tag + " '" + found.front().text + "' is not true or false", line_of(tag));
+        return text == "true";
+    }
+
+    std::optional<double> angular_shift() const {
+        // MAUD's angular calibration corrects the measured axis, and each one reads its own coefficients:
+        //  - 'no ang' (AngularCalibration) the Instrument's: 2θ' = 2θ − Σ pᵢ 2θⁱ;
+        //  - 'Instrument disalignment' (AngularDisalignment, MAUD's default) its own: 2θ' = 2θ + Σ cⱼ 2θʲ;
+        //  - 'Polynomial Angular' (AngularPolCalibration) its own: 2θ' = Σ cⱼ 2θʲ.
+        // edi holds a constant shift: a correction 2θ' = 2θ + k puts a peak at 2θ_B − k, edi's zero −k. A coefficient
+        // of another calibration object is refused when it is not zero, never applied by another's rule.
+        // Without object markers a name is the selected calibration's when that calibration declares it, else the
+        // Instrument's (MAUD's default when none is selected).
+        const auto selectors = all("_inst_angular_calibration");
+        if (selectors.size() > 1) file.fail("the instrument selects two angular calibrations", line_of("_inst_angular_calibration"));
+        const std::string selected = selectors.empty() ? std::string("instrument disalignment") : lower(selectors.front());
+        const auto declares = [&](const std::string& tag) {
+            return (selected == "instrument disalignment" && tag == "_riet_par_2-theta_offset") ||
+                   (selected == "polynomial angular" && tag == "_inst_ang_calibration_coeff");
+        };
+        // The calibration's own coefficients and the Instrument's, `?` alone stating none.
+        const auto stated = [&](const std::string& key) {
+            const auto given = tokens(key);
+            const bool unknown = given.size() == 1 && decode(given.front()) && decode(given.front())->kind == Decoded::Kind::unknown;
+            return given.empty() || unknown ? Row{} : numbers(key);
+        };
+        const auto own = [&](const std::string& tag) {
+            if (instrument.marked) return stated(tag + "@" + selected);
+            return declares(tag) ? stated(tag) : Row{};
+        };
+        const auto parents = [&](const std::string& tag) {
+            if (instrument.marked || !declares(tag)) return stated(tag);
+            return Row{};
+        };
+        const auto key_of = [&](const std::string& tag) {
+            if (instrument.marked) return tokens(tag + "@" + selected).empty() ? tag : tag + "@" + selected;
+            return tag;
+        };
+        const auto unread = [&](const std::string& key, const Row& row, const std::string& owner) {
+            for (double c : row) {
+                if (c != 0.) {
+                    file.fail(key.substr(0, key.find('@')) + " of " + owner + " is not read by the selected angular calibration '" +
+                                  (selectors.empty() ? std::string("Instrument disalignment") : selectors.front()) + "'",
+                              line_of(key));
+                }
+            }
+        };
+        // Every owned coefficient outside the selected calibration is unread.
+        for (const auto& [key, values] : instrument.values) {
+            const auto at = key.find('@');
+            if (at == std::string::npos || key.substr(at + 1) == selected) continue;
+            unread(key, stated(key), "'" + key.substr(at + 1) + "'");
+        }
+        // The Instrument's offset list is declared whatever the calibration (MAUD writes it before its subordinates), and
+        // only 'no ang' reads it: under another calibration it is inert, as in MAUD. The Instrument declares no polynomial
+        // coefficient, so one outside the polynomial object belongs to nothing and is refused.
+        std::optional<double> shift;  // edi's zero; none when nothing states it
+        if (selected == "instrument disalignment") {
+            const Row c = own("_riet_par_2-theta_offset");
+            beyond(key_of("_riet_par_2-theta_offset"), c, 1, "a 2θ-dependent MAUD offset is not read");
+            if (!c.empty()) shift = -c[0];
+            unread("_inst_ang_calibration_coeff", parents("_inst_ang_calibration_coeff"), "the Instrument");
+        } else if (selected == "no ang") {
+            const Row p = parents("_riet_par_2-theta_offset");
+            beyond("_riet_par_2-theta_offset", p, 1, "a 2θ-dependent MAUD offset is not read");
+            if (!p.empty()) shift = p[0];
+            unread("_inst_ang_calibration_coeff", parents("_inst_ang_calibration_coeff"), "the Instrument");
+        } else if (selected == "polynomial angular") {
+            const Row c = own("_inst_ang_calibration_coeff");
+            bool constant = c.size() >= 2 && c[1] == 1.;
+            for (std::size_t k = 2; k < c.size(); ++k) constant = constant && c[k] == 0.;
+            if (!constant) {
+                file.fail("MAUD's polynomial angular calibration is read only as 2θ + c₀ (coefficients c₀, 1, 0…)",
+                          line_of(key_of("_inst_ang_calibration_coeff")));
+            }
+            shift = -c[0];
+        } else {
+            file.fail("MAUD angular calibration '" + selectors.front() +
+                          "' is not read ('Instrument disalignment', 'no ang' and 'Polynomial Angular' are)",
+                      line_of("_inst_angular_calibration"));
+        }
+        return shift;
+    }
+
+    void radiation(std::string& probe, bool& tube) const {
+        for (const std::string tag : {"_diffrn_radiation_type", "_pd_instr_geometry", "_diffrn_measurement_method"}) {
+            for (const auto& kind : all(tag)) {
+                const std::string text = lower(kind);
+                if (text.find("tof") != std::string::npos || text.find("time of flight") != std::string::npos) {
+                    file.fail("a time-of-flight MAUD instrument is not read (Caglioti PV is constant wavelength)",
+                              line_of(tag));
+                }
+                if (tag != "_diffrn_radiation_type") continue;
+                if (text.find("neutron") != std::string::npos) probe = "neutron";
+                if (text.find("tube") != std::string::npos) tube = true;
+                if (text.find("x-ray") != std::string::npos || text.find("xray") != std::string::npos ||
+                    text.find("synchrotron") != std::string::npos) {
+                    probe = "xray";
+                }
+            }
+        }
+    }
+
+    void fcj_items(const MaudBlock& block, const MaudAsymmetry& asymmetry, const Row& caglioti, double eta_0, double eta_1,
+                   bool tan_law, Bank& bank) const {
+        const auto term = [&](std::size_t k) { return k < caglioti.size() ? caglioti[k] : 0.; };
+        const Span span = data_span(file, block, instrument);
+        const auto width = [&](double two_theta) {
+            const double t = tan_law ? std::tan(two_theta * std::numbers::pi / 360.) : two_theta;
+            // MAUD keeps the mixing within [0, 1] at every angle.
+            return std::pair{std::sqrt(term(0) + term(1) * t + term(2) * t * t),
+                             std::clamp(eta_0 + eta_1 * two_theta, 0., 1.)};
+        };
+        FcjConversion fcj;
+        try {
+            fcj = convert_to_fcj(asymmetry, width, span.low, span.high, span.step, span.increasing);
+        } catch (const std::invalid_argument& error) {
+            file.fail(error.what(), line_of("_riet_par_asymmetry_value"));
+        }
+        const double s_l = fcj.s_l, d_l = fcj.d_l;
+        bank.item("_instrument_profile.asym_fcj_sl", s_l);
+        bank.item("_instrument_profile.asym_fcj_dl", d_l);
+        std::string note = "MAUD asymmetry (coefficients " + listed(asymmetry.value);
+        if (!asymmetry.exponent.empty()) note += ", exponent " + listed(asymmetry.exponent);
+        note += std::string(asymmetry.tan_dep ? ", times tan θ" : "") + (asymmetry.reciprocal ? ", reciprocal" : "") +
+                ", truncation " + number(asymmetry.truncation) + "°) converted to FCJ S/L " + fixed(s_l, 4) + ", D/L " +
+                fixed(d_l, 4) + " over 2θ " + fixed(span.low, 1) + "–" + fixed(span.high, 1) + "°" +
+                " in steps of " + number(span.step) + "°" +
+                (span.from_file ? "" : " (no pattern in the file: edi's default)") + "; residual " +
+                fixed(100. * fcj.residual, 1) + " %";
+        if (fcj.high_residual) {
+            note += ", " + fixed(100. * *fcj.high_residual, 1) +
+                    " % above 90°, where MAUD's tail stays on the low-angle side and FCJ's turns to the high-angle side";
+        }
+        bank.note = note + ". Refine S/L and D/L on a standard.";
+    }
+
+    void polarization(Bank& bank) const {
+        single("_pd_instr_2theta_monochr_pre");
+        single("_pd_instr_2theta_monochr_post");
+        single("_diffrn_radiation_polarisn_ratio");
+        const Row pre = numbers("_pd_instr_2theta_monochr_pre"), post = numbers("_pd_instr_2theta_monochr_post");
+        const double before = pre.empty() ? 0. : pre[0], after = post.empty() ? 0. : post[0];
+        if (before != 0. && after != 0.) {
+            file.fail("monochromators before and after the sample are not read", line_of("_pd_instr_2theta_monochr_pre"));
+        }
+        // MAUD's tube is unpolarised unless its polarisation ratio says otherwise (GeometryDiffractometer, ratio 0 by
+        // default); a stated ratio is a correction edi does not read, so it is refused, never replaced.
+        const Row ratio = numbers("_diffrn_radiation_polarisn_ratio");
+        if (!ratio.empty() && ratio[0] != 0.) {
+            file.fail("a polarised MAUD tube (_diffrn_radiation_polarisn_ratio " + number(ratio[0]) + ") is not read",
+                      line_of("_diffrn_radiation_polarisn_ratio"));
+        }
+        bank.item("_instrument.setup_polarization_coefficient", 0.5);
+        // An angle the file does not give stays the experiment's own; a stated one, zero included, is taken.
+        if (!pre.empty() || !post.empty()) {
+            bank.item("_instrument.setup_monochromator_twotheta", before != 0. ? before : after);
+        }
+    }
+
+    void wavelength_items(const Row& wavelengths, const Row& weights, const std::string& probe, Bank& bank) const {
+        if (wavelengths.empty()) {
+            bank.line("_instrument.setup_wavelength ?");
+        } else {
+            bank.item("_instrument.setup_wavelength", wavelengths[0]);
+            if (wavelengths.size() == 2) {
+                if (probe == "neutron") file.fail("a neutron instrument has one wavelength", line_of("_diffrn_radiation_wavelength"));
+                const double w1 = weights.size() > 0 ? weights[0] : 1., w2 = weights.size() > 1 ? weights[1] : 0.;
+                if (w1 <= 0. || w2 <= 0.) file.fail("the wavelengths need positive weights", line_of("_diffrn_radiation_wavelength_wt"));
+                bank.item("_instrument.setup_wavelength_2", wavelengths[1]);
+                bank.item("_instrument.setup_wavelength_2_to_1_ratio", w2 / w1);
+            }
+        }
+    }
+
+    void refuse_unread_models() const {
+        // An intensity calibration scales each point; edi reads none ('none cal').
+        for (const auto& kind : all("_inst_intensity_calibration")) {
+            const std::string name = lower(kind);
+            if (name != "none cal" && name != "none") {
+                file.fail("MAUD intensity calibration '" + kind + "' is not read ('none cal' is)",
+                          line_of("_inst_intensity_calibration"));
+            }
+        }
+        for (const auto& model : all("_diffrn_inst_broadening")) {
+            if (model != "Caglioti PV") {
+                file.fail("MAUD instrument broadening '" + model + "' is not read (Caglioti PV is)",
+                          line_of("_diffrn_inst_broadening"));
+            }
+        }
+    }
+};
+
 Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& instrument) {
     if (!block.error.empty()) file.fail(block.error, block.error_line);
     // Two instruments named on one line share their data set and every item after it: nothing says whose they are.
@@ -821,153 +1065,18 @@ Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& ins
                   instrument.start);
     }
     if (!instrument.error.empty()) file.fail(instrument.error, instrument.error_line);
-    const auto tokens = [&](const std::string& tag) {
-        if (const auto twice = instrument.redeclared.find(tag); twice != instrument.redeclared.end()) {
-            file.fail(tag + " is declared twice", twice->second);
-        }
-        const auto found = instrument.values.find(tag);
-        return found == instrument.values.end() ? std::vector<CifToken>{} : found->second;
-    };
-    const auto line_of = [&](const std::string& tag) {
-        const auto found = instrument.lines.find(tag);
-        return found == instrument.lines.end() ? instrument.start : found->second;
-    };
-    // A property MAUD holds as one value (a flag, a model, an angle): a loop giving it several states two values.
-    // It is an item, never a loop column, even one of one row (MAUD writes it as an item).
-    const auto single = [&](const std::string& tag) {
-        const auto found = tokens(tag);
-        if (found.size() > 1) {
-            file.fail(tag + " is one value; the file gives " + std::to_string(found.size()), line_of(tag));
-        }
-        if (!found.empty() && !instrument.scalars.contains(tag)) {
-            file.fail(tag + " is one value, written as an item, not a loop column", line_of(tag));
-        }
-        return found;
-    };
-    const auto all = [&](const std::string& tag) {
-        std::vector<std::string> out;
-        for (const CifToken& token : single(tag)) out.push_back(token.text);
-        return out;
-    };
-    const auto numbers = [&](const std::string& tag) {
-        Row out;
-        for (const CifToken& token : tokens(tag)) out.push_back(value_of(file, token, line_of(tag)));
-        return out;
-    };
-    // Coefficients past `keep` must be zero.
+    const BankReader reader{file, instrument};
+    const auto line_of = [&](const std::string& tag) { return reader.line_of(tag); };
+    const auto single = [&](const std::string& tag) { return reader.single(tag); };
+    const auto numbers = [&](const std::string& tag) { return reader.numbers(tag); };
     const auto beyond = [&](const std::string& tag, const Row& row, std::size_t keep, const std::string& what) {
-        for (std::size_t k = keep; k < row.size(); ++k) {
-            if (row[k] != 0.) file.fail(what, line_of(tag));
-        }
+        reader.beyond(tag, row, keep, what);
     };
-    // MAUD's angular calibration corrects the measured axis, and each one reads its own coefficients:
-    //  - 'no ang' (AngularCalibration) the Instrument's: 2θ' = 2θ − Σ pᵢ 2θⁱ;
-    //  - 'Instrument disalignment' (AngularDisalignment, MAUD's default) its own: 2θ' = 2θ + Σ cⱼ 2θʲ;
-    //  - 'Polynomial Angular' (AngularPolCalibration) its own: 2θ' = Σ cⱼ 2θʲ.
-    // edi holds a constant shift: a correction 2θ' = 2θ + k puts a peak at 2θ_B − k, edi's zero −k. A coefficient
-    // of another calibration object is refused when it is not zero, never applied by another's rule.
-    // Without object markers a name is the selected calibration's when that calibration declares it, else the
-    // Instrument's (MAUD's default when none is selected).
-    const auto selectors = all("_inst_angular_calibration");
-    if (selectors.size() > 1) file.fail("the instrument selects two angular calibrations", line_of("_inst_angular_calibration"));
-    const std::string selected = selectors.empty() ? std::string("instrument disalignment") : lower(selectors.front());
-    const auto declares = [&](const std::string& tag) {
-        return (selected == "instrument disalignment" && tag == "_riet_par_2-theta_offset") ||
-               (selected == "polynomial angular" && tag == "_inst_ang_calibration_coeff");
-    };
-    // The calibration's own coefficients and the Instrument's, `?` alone stating none.
-    const auto stated = [&](const std::string& key) {
-        const auto given = tokens(key);
-        const bool unknown = given.size() == 1 && decode(given.front()) && decode(given.front())->kind == Decoded::Kind::unknown;
-        return given.empty() || unknown ? Row{} : numbers(key);
-    };
-    const auto own = [&](const std::string& tag) {
-        if (instrument.marked) return stated(tag + "@" + selected);
-        return declares(tag) ? stated(tag) : Row{};
-    };
-    const auto parents = [&](const std::string& tag) {
-        if (instrument.marked || !declares(tag)) return stated(tag);
-        return Row{};
-    };
-    const auto key_of = [&](const std::string& tag) {
-        if (instrument.marked) return tokens(tag + "@" + selected).empty() ? tag : tag + "@" + selected;
-        return tag;
-    };
-    const auto unread = [&](const std::string& key, const Row& row, const std::string& owner) {
-        for (double c : row) {
-            if (c != 0.) {
-                file.fail(key.substr(0, key.find('@')) + " of " + owner + " is not read by the selected angular calibration '" +
-                              (selectors.empty() ? std::string("Instrument disalignment") : selectors.front()) + "'",
-                          line_of(key));
-            }
-        }
-    };
-    // Every owned coefficient outside the selected calibration is unread.
-    for (const auto& [key, values] : instrument.values) {
-        const auto at = key.find('@');
-        if (at == std::string::npos || key.substr(at + 1) == selected) continue;
-        unread(key, stated(key), "'" + key.substr(at + 1) + "'");
-    }
-    // The Instrument's offset list is declared whatever the calibration (MAUD writes it before its subordinates), and
-    // only 'no ang' reads it: under another calibration it is inert, as in MAUD. The Instrument declares no polynomial
-    // coefficient, so one outside the polynomial object belongs to nothing and is refused.
-    std::optional<double> shift;  // edi's zero; none when nothing states it
-    if (selected == "instrument disalignment") {
-        const Row c = own("_riet_par_2-theta_offset");
-        beyond(key_of("_riet_par_2-theta_offset"), c, 1, "a 2θ-dependent MAUD offset is not read");
-        if (!c.empty()) shift = -c[0];
-        unread("_inst_ang_calibration_coeff", parents("_inst_ang_calibration_coeff"), "the Instrument");
-    } else if (selected == "no ang") {
-        const Row p = parents("_riet_par_2-theta_offset");
-        beyond("_riet_par_2-theta_offset", p, 1, "a 2θ-dependent MAUD offset is not read");
-        if (!p.empty()) shift = p[0];
-        unread("_inst_ang_calibration_coeff", parents("_inst_ang_calibration_coeff"), "the Instrument");
-    } else if (selected == "polynomial angular") {
-        const Row c = own("_inst_ang_calibration_coeff");
-        bool constant = c.size() >= 2 && c[1] == 1.;
-        for (std::size_t k = 2; k < c.size(); ++k) constant = constant && c[k] == 0.;
-        if (!constant) {
-            file.fail("MAUD's polynomial angular calibration is read only as 2θ + c₀ (coefficients c₀, 1, 0…)",
-                      line_of(key_of("_inst_ang_calibration_coeff")));
-        }
-        shift = -c[0];
-    } else {
-        file.fail("MAUD angular calibration '" + selectors.front() +
-                      "' is not read ('Instrument disalignment', 'no ang' and 'Polynomial Angular' are)",
-                  line_of("_inst_angular_calibration"));
-    }
-    // An intensity calibration scales each point; edi reads none ('none cal').
-    for (const auto& kind : all("_inst_intensity_calibration")) {
-        const std::string name = lower(kind);
-        if (name != "none cal" && name != "none") {
-            file.fail("MAUD intensity calibration '" + kind + "' is not read ('none cal' is)",
-                      line_of("_inst_intensity_calibration"));
-        }
-    }
-    for (const auto& model : all("_diffrn_inst_broadening")) {
-        if (model != "Caglioti PV") {
-            file.fail("MAUD instrument broadening '" + model + "' is not read (Caglioti PV is)",
-                      line_of("_diffrn_inst_broadening"));
-        }
-    }
+    const std::optional<double> shift = reader.angular_shift();  // edi's zero; none when nothing states it
+    reader.refuse_unread_models();
     std::string probe;
     bool tube = false;
-    for (const std::string tag : {"_diffrn_radiation_type", "_pd_instr_geometry", "_diffrn_measurement_method"}) {
-        for (const auto& kind : all(tag)) {
-            const std::string text = lower(kind);
-            if (text.find("tof") != std::string::npos || text.find("time of flight") != std::string::npos) {
-                file.fail("a time-of-flight MAUD instrument is not read (Caglioti PV is constant wavelength)",
-                          line_of(tag));
-            }
-            if (tag != "_diffrn_radiation_type") continue;
-            if (text.find("neutron") != std::string::npos) probe = "neutron";
-            if (text.find("tube") != std::string::npos) tube = true;
-            if (text.find("x-ray") != std::string::npos || text.find("xray") != std::string::npos ||
-                text.find("synchrotron") != std::string::npos) {
-                probe = "xray";
-            }
-        }
-    }
+    reader.radiation(probe, tube);
     // MAUD writes its broadening and asymmetry coefficients as vectors, each a loop column
     // (InstrumentBroadeningPVCaglioti): one written as an item is not MAUD's record.
     for (const char* vector : {"_riet_par_caglioti_value", "_riet_par_gaussian_value", "_riet_par_asymmetry_value",
@@ -990,16 +1099,7 @@ Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& ins
         truncation.empty() ? 0.4 : value_of(file, truncation.front(), line_of("_riet_par_asymmetry_truncation"));
     asymmetry.value = numbers("_riet_par_asymmetry_value");
     asymmetry.exponent = numbers("_riet_par_asymmetry_exp");
-    // A MAUD flag is `true` or `false` (any case); `?` or `.` leaves MAUD's default, and anything else is refused.
-    const auto flag = [&](const std::string& tag, bool fallback) {
-        const auto found = single(tag);
-        if (found.empty() || (!found.front().quoted && (found.front().text == "?" || found.front().text == "."))) {
-            return fallback;
-        }
-        const std::string text = lower(found.front().text);
-        if (text != "true" && text != "false") file.fail(tag + " '" + found.front().text + "' is not true or false", line_of(tag));
-        return text == "true";
-    };
+    const auto flag = [&](const std::string& tag, bool fallback) { return reader.flag(tag, fallback); };
     asymmetry.tan_dep = flag("_riet_asymmetry_tan_dep", true);
     asymmetry.reciprocal = flag("_riet_par_asymmetry_reciprocal", false);
     for (const auto& [tag, what] : std::vector<std::pair<std::string, std::string>>{
@@ -1033,73 +1133,11 @@ Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& ins
     bank.item("_instrument_profile.broad_gauss_w", term(0));
     bank.item("_peak_profile.mixing_eta_0", eta_0, !mixing.empty());
     bank.item("_peak_profile.mixing_eta_1", eta_1, mixing.size() > 1);
-    if (asymmetry.on()) {
-        const Span span = data_span(file, block, instrument);
-        const auto width = [&](double two_theta) {
-            const double t = tan_law ? std::tan(two_theta * std::numbers::pi / 360.) : two_theta;
-            // MAUD keeps the mixing within [0, 1] at every angle.
-            return std::pair{std::sqrt(term(0) + term(1) * t + term(2) * t * t),
-                             std::clamp(eta_0 + eta_1 * two_theta, 0., 1.)};
-        };
-        FcjConversion fcj;
-        try {
-            fcj = convert_to_fcj(asymmetry, width, span.low, span.high, span.step, span.increasing);
-        } catch (const std::invalid_argument& error) {
-            file.fail(error.what(), line_of("_riet_par_asymmetry_value"));
-        }
-        const double s_l = fcj.s_l, d_l = fcj.d_l;
-        bank.item("_instrument_profile.asym_fcj_sl", s_l);
-        bank.item("_instrument_profile.asym_fcj_dl", d_l);
-        std::string note = "MAUD asymmetry (coefficients " + listed(asymmetry.value);
-        if (!asymmetry.exponent.empty()) note += ", exponent " + listed(asymmetry.exponent);
-        note += std::string(asymmetry.tan_dep ? ", times tan θ" : "") + (asymmetry.reciprocal ? ", reciprocal" : "") +
-                ", truncation " + number(asymmetry.truncation) + "°) converted to FCJ S/L " + fixed(s_l, 4) + ", D/L " +
-                fixed(d_l, 4) + " over 2θ " + fixed(span.low, 1) + "–" + fixed(span.high, 1) + "°" +
-                " in steps of " + number(span.step) + "°" +
-                (span.from_file ? "" : " (no pattern in the file: edi's default)") + "; residual " +
-                fixed(100. * fcj.residual, 1) + " %";
-        if (fcj.high_residual) {
-            note += ", " + fixed(100. * *fcj.high_residual, 1) +
-                    " % above 90°, where MAUD's tail stays on the low-angle side and FCJ's turns to the high-angle side";
-        }
-        bank.note = note + ". Refine S/L and D/L on a standard.";
-    }
+    if (asymmetry.on()) reader.fcj_items(block, asymmetry, caglioti, eta_0, eta_1, tan_law, bank);
     // An unpolarised tube with an analyser crystal: MAUD's (1 + Pm cos²2θ)/2 with Pm = cos²2θm is edi's K = 1/2
     // (GeometryDiffractometer.polarization at η = 0).
-    if (tube) {
-        single("_pd_instr_2theta_monochr_pre");
-        single("_pd_instr_2theta_monochr_post");
-        single("_diffrn_radiation_polarisn_ratio");
-        const Row pre = numbers("_pd_instr_2theta_monochr_pre"), post = numbers("_pd_instr_2theta_monochr_post");
-        const double before = pre.empty() ? 0. : pre[0], after = post.empty() ? 0. : post[0];
-        if (before != 0. && after != 0.) {
-            file.fail("monochromators before and after the sample are not read", line_of("_pd_instr_2theta_monochr_pre"));
-        }
-        // MAUD's tube is unpolarised unless its polarisation ratio says otherwise (GeometryDiffractometer, ratio 0 by
-        // default); a stated ratio is a correction edi does not read, so it is refused, never replaced.
-        const Row ratio = numbers("_diffrn_radiation_polarisn_ratio");
-        if (!ratio.empty() && ratio[0] != 0.) {
-            file.fail("a polarised MAUD tube (_diffrn_radiation_polarisn_ratio " + number(ratio[0]) + ") is not read",
-                      line_of("_diffrn_radiation_polarisn_ratio"));
-        }
-        bank.item("_instrument.setup_polarization_coefficient", 0.5);
-        // An angle the file does not give stays the experiment's own; a stated one, zero included, is taken.
-        if (!pre.empty() || !post.empty()) {
-            bank.item("_instrument.setup_monochromator_twotheta", before != 0. ? before : after);
-        }
-    }
-    if (wavelengths.empty()) {
-        bank.line("_instrument.setup_wavelength ?");
-    } else {
-        bank.item("_instrument.setup_wavelength", wavelengths[0]);
-        if (wavelengths.size() == 2) {
-            if (probe == "neutron") file.fail("a neutron instrument has one wavelength", line_of("_diffrn_radiation_wavelength"));
-            const double w1 = weights.size() > 0 ? weights[0] : 1., w2 = weights.size() > 1 ? weights[1] : 0.;
-            if (w1 <= 0. || w2 <= 0.) file.fail("the wavelengths need positive weights", line_of("_diffrn_radiation_wavelength_wt"));
-            bank.item("_instrument.setup_wavelength_2", wavelengths[1]);
-            bank.item("_instrument.setup_wavelength_2_to_1_ratio", w2 / w1);
-        }
-    }
+    if (tube) reader.polarization(bank);
+    reader.wavelength_items(wavelengths, weights, probe, bank);
     // The selected angular calibration's shift (above); `?`, or no coefficient, states none. edi's zero moves a peak
     // to 2θ_B + zero (crysta, FullProf).
     if (!shift) {

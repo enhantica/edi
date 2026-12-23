@@ -953,6 +953,59 @@ def test_maud_no_ang_masks_on_instrument_corrected_axis(tmp_path):
     _assert_source_mask(source, tmp_path, OBSERVATIONS, (2, 3, 5))
 
 
+MAUD_DISALIGNMENT = (
+    '#subordinateObject_Instrument disalignment\n\n'
+    "_inst_angular_calibration 'Instrument disalignment'\n\n\n"
+    'loop_\n_riet_par_2-theta_offset\n  -0.01233059 #min -5.679102 #max 0.1\n\n\n'
+    '#end_subordinateObject_Instrument disalignment'
+)
+
+
+def _maud_polynomial(rows):
+    return (
+        '#subordinateObject_Polynomial Angular\n'
+        "_inst_angular_calibration 'Polynomial Angular'\n"
+        f'loop_\n_inst_ang_calibration_coeff\n{rows}'
+        '#end_subordinateObject_Polynomial Angular'
+    )
+
+
+def test_maud_disalignment_offset_becomes_the_zero_with_its_sign_turned():
+    # MAUD AngularDisalignment adds c0 to the measured angle, so a peak stands at its Bragg
+    # angle minus c0; the fixture gives c0 = -0.01233059.
+    project = edi.Project.load(_entry('maud'))
+    zero = project.experiments[0].instrument.calib_twotheta_offset.value
+    assert zero == pytest.approx(0.01233059), 'The zero must be minus the MAUD offset.'
+
+
+def test_maud_polynomial_angular_constant_becomes_the_zero(tmp_path):
+    # MAUD AngularPolCalibration maps the angle x to c0 + c1 x + c2 x^2; with c1 = 1 and c2 = 0
+    # a peak stands at its Bragg angle minus c0.
+    polynomial = _maud_polynomial('  -0.02\n  1\n  0\n')
+    source = _edited_source(tmp_path, 'maud', 'one', [(MAUD_DISALIGNMENT, polynomial)])
+    project = edi.Project.load(source)
+    zero = project.experiments[0].instrument.calib_twotheta_offset.value
+    assert zero == pytest.approx(0.02), 'The zero must be minus the constant of the polynomial.'
+
+
+@pytest.mark.parametrize(
+    'rows', ['  -0.02\n  0.999\n  0\n', '  -0.02\n  1\n  0.001\n'], ids=['slope', 'square']
+)
+def test_maud_refuses_a_polynomial_angular_calibration_that_is_not_a_shift(rows, tmp_path):
+    # edi holds one constant zero; a slope or a square term is more than it can hold.
+    source = _edited_source(tmp_path, 'maud', 'one', [(MAUD_DISALIGNMENT, _maud_polynomial(rows))])
+    with pytest.raises(edi.IoError, match=r'polynomial angular calibration is read only as'):
+        edi.Project.load(source)
+
+
+def test_maud_refuses_a_disalignment_that_changes_with_the_angle(tmp_path):
+    # A second coefficient makes the offset depend on the angle; edi holds a constant only.
+    record = '  -0.01233059 #min -5.679102 #max 0.1\n'
+    source = _edited_source(tmp_path, 'maud', 'one', [(record, record + '  0.001\n')])
+    with pytest.raises(edi.IoError, match=r'dependent MAUD offset is not read'):
+        edi.Project.load(source)
+
+
 def test_maud_datafile_shift_is_applied_to_mask_or_named(tmp_path):
     # DiffrDataFile.getXDataForCalibration adds its own polynomial before instrument calibration.
     datafile = "_riet_meas_datafile_name 'observed.xye'"
