@@ -15815,6 +15815,24 @@ struct AssistantViewModel::State {
             }
         }
     }
+    // Runs inside the catch of an event: the exception is still active.
+    void generic_event_failed(EventFailure& diagnostic, const FileProjection& publication) {
+        capture_event_failure(diagnostic);
+        if (publication.input_current()) {
+            print_event_failure(diagnostic);
+            const auto explanation=retain_event_failure(diagnostic);
+            // cppcheck-suppress oppositeInnerCondition ; the call above can re-enter and leave the input stale
+            if(!publication.input_current())return;
+            const auto local=std::string_view(diagnostic.first_class)=="ALLOCATION" || std::string_view(diagnostic.first_class)=="CAPACITY";
+            if(local) {
+                // Local observation/storage is not transport or account
+                // revocation. Keep the channel and spend actual work once.
+                native_blocked=true;work_reports.missEvidence();
+                try {native_supersede_operation(explanation);}catch(...) {}
+                if(publication.input_current()){error=explanation;try{notify();}catch(...) {}}
+            } else generic_fail(explanation);
+        }
+    }
     void generic_initialize() {
         generic_stop_returned_card_text = false;  // a new connection carries no earlier Stop's notice
         generic_card_text_notice = false;  // nor another account's returned card text
@@ -15901,21 +15919,7 @@ struct AssistantViewModel::State {
 
             }
             catch (...) {
-                capture_event_failure(diagnostic);
-                if (publication.input_current()) {
-                    print_event_failure(diagnostic);
-                    const auto explanation=retain_event_failure(diagnostic);
-                    // cppcheck-suppress oppositeInnerCondition ; the call above can re-enter and leave the input stale
-                    if(!publication.input_current())return;
-                    const auto local=std::string_view(diagnostic.first_class)=="ALLOCATION" || std::string_view(diagnostic.first_class)=="CAPACITY";
-                    if(local) {
-                        // Local observation/storage is not transport or account
-                        // revocation. Keep the channel and spend actual work once.
-                        native_blocked=true;work_reports.missEvidence();
-                        try {native_supersede_operation(explanation);}catch(...) {}
-                        if(publication.input_current()){error=explanation;try{notify();}catch(...) {}}
-                    } else generic_fail(explanation);
-                }
+                generic_event_failed(diagnostic, publication);
             }
         });
         QObject::connect(agent.get(), &AssistantProvider::serverRequest, &owner,
