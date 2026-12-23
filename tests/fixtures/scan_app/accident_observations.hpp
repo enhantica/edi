@@ -25,10 +25,10 @@ QJsonObject scientific_state(edi_app::ProjectViewModel& view) {
             {"value", static_cast<double>(value.value)},
             {"free", static_cast<bool>(value.free)},
             {"uncertainty",
-             value.uncertainty.has_value() ? QJsonValue(*value.uncertainty) : QJsonValue()},
+             value.uncertainty.get().is_known() ? QJsonValue(*value.uncertainty) : QJsonValue()},
             {"start",
              value.start_value.has_value() ? QJsonValue(*value.start_value) : QJsonValue()},
-            {"startUncertainty", value.start_uncertainty.has_value()
+            {"startUncertainty", value.start_uncertainty.get().is_known()
                                      ? QJsonValue(*value.start_uncertainty)
                                      : QJsonValue()}};
     }

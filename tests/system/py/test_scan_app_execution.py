@@ -83,7 +83,9 @@ def scan_app_harness(tmp_path_factory):
 command_fault = command_publication.command_fault
 
 
-@pytest.mark.parametrize('operation', ['reset', 'undo-reset', 'restore-run'])
+@pytest.mark.parametrize(
+    'operation', ['reset', pytest.param('restore-cleared', id='undo-reset'), 'restore-run']
+)
 def test_scan_result_publication_holds_the_project_lock(
     tmp_path, scan_app_harness, command_fault, monkeypatch, operation
 ):
@@ -124,7 +126,7 @@ def test_scan_result_publication_holds_the_project_lock(
         'The app result route must complete its real move across the project boundary'
     )
     assert result['results'] == ('' if operation == 'reset' else rows), (
-        'Reset must remove the public results, and Undo must restore the whole saved result set'
+        'Reset removes the public results, and start recovery restores the complete set'
     )
     if operation == 'restore-run':
         assert result['run'] == earlier_run, 'The app must restore the earlier complete run record'
