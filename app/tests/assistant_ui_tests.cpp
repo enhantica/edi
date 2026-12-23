@@ -1966,6 +1966,7 @@ private slots:
         row("estimate-empty", "estimate_background", {{"experiment", ""}}, "target_unavailable/experiment");
         row("estimate-none", "estimate_background", {}, "invalid");
         row("load-data", "load_data", {{"experiment", "hrpt"}, {"file_id", "f1"}}, "ok");
+        row("load-data-extra", "load_data", {{"experiment", "hrpt"}, {"file_id", "f1"}, {"extra", 1}}, "invalid");
         row("load-data-no-file", "load_data", {{"experiment", "hrpt"}}, "input_required/file_id");
         row("load-data-no-experiment", "load_data", {{"file_id", "f1"}}, "target_unavailable/experiment");
         row("type-no-experiment", "set_experiment_type", {{"axis", "beamMode"}, {"token", "neutron"}}, "target_unavailable/experiment");
