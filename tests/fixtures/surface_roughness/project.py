@@ -129,35 +129,44 @@ def check_pattern_handoff(path):
     assert {'two_theta', 'intensity_meas', 'intensity_meas_su'} <= set(fields), (
         'The ordinary CSV reader retains the established measured columns'
     )
-    calculated = [name for name in fields if name.startswith('intensity_calc')]
-    assert any(name.startswith('intensity_calc_nuclear[alpha]') for name in calculated), (
+    calculated = [name for name in fields if 'intensity_calc' in name]
+    assert any('intensity_calc_nuclear[alpha]' in name for name in calculated), (
         'A qualified export still supplies the independently signed calculated component'
     )
-    statuses = [name for name in fields if name in {'calculation_status', 'fit_status', 'status'}]
+    meanings = (
+        Path(__file__).resolve().parents[3] / 'website/surfaces/docs/user-guide/data-formats.md'
+    )
+    section = meanings.read_text().split('## Saving a pattern or a structure', 1)[1]
+    description = section.split('\n## ', 1)[0].lower()
+    assert PHYSICAL_REASON.search(description), (
+        'The documented pattern reader explains the physical qualification'
+    )
+    statuses = [
+        name for name in fields if 'status' in name.lower() and name.lower() in description
+    ]
     if statuses:
         for row in rows:
             assert any(PHYSICAL_REASON.search(row[name]) for name in statuses), (
                 'Each numeric row that carries calculated data also carries its physical status'
             )
     else:
-        marked = all(PHYSICAL_REASON.search(name) for name in calculated)
-        assert marked or any(PHYSICAL_REASON.search(line) for line in annotations), (
-            'The file qualifies all calculated columns or the whole calculated pattern'
+        marked = 'header' in description and all(
+            PHYSICAL_REASON.search(name) for name in calculated
         )
-    meanings = (
-        Path(__file__).resolve().parents[3] / 'website/surfaces/docs/user-guide/data-formats.md'
-    )
-    assert PHYSICAL_REASON.search(meanings.read_text()), (
-        'The documented pattern reader explains the physical qualification'
-    )
-    (nuclear,) = [name for name in calculated if name.startswith('intensity_calc_nuclear[alpha]')]
+        commented = 'comment' in description and any(
+            PHYSICAL_REASON.search(line) for line in annotations
+        )
+        assert marked or commented, (
+            'The documented CSV convention qualifies all calculated columns or the whole pattern'
+        )
+    (nuclear,) = [name for name in calculated if 'intensity_calc_nuclear[alpha]' in name]
     assert min(float(row[nuclear]) for row in rows if row[nuclear]) < 0, (
         'The documented numeric series retains the actual inverted contribution'
     )
     (total,) = [
         name
         for name in calculated
-        if name == 'intensity_calc' or re.match(r'^intensity_calc[^_a-z]', name)
+        if name == 'intensity_calc' or re.search(r'intensity_calc(?:$|[^_a-z])', name)
     ]
     assert min(float(row[total]) for row in rows if row[total]) > 0, (
         'The total stays positive and cannot serve as the physical signal'
