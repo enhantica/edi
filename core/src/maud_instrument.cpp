@@ -753,6 +753,16 @@ Decoded bound_value(const Source& file, const Declared& entry) {
     return *value;
 }
 
+// The data set's tokens in order, so a bound's value may sit on the next line, as an item's may.
+std::vector<std::pair<const CifToken*, std::size_t>> scope_tokens(const Source& file, const Scope& scope) {
+    std::vector<std::pair<const CifToken*, std::size_t>> stream;
+    for (std::size_t i = scope.from; i < scope.to && i < file.lines.size(); ++i) {
+        if (scope.skips(i)) continue;
+        for (const CifToken& token : file.line_tokens[i]) stream.emplace_back(&token, i);
+    }
+    return stream;
+}
+
 Span data_span(const Source& file, const MaudBlock& block, const Instrument& instrument) {
     Span out;
     std::optional<double> low, high;
@@ -764,9 +774,7 @@ Span data_span(const Source& file, const MaudBlock& block, const Instrument& ins
     {
         std::optional<double> low_after, high_after;
         int seen_min = 0, seen_max = 0;
-        // The data set's tokens in order, so a bound's value may sit on the next line, as an item's may.
         // The instrument's own line is read too: a bound written after the device name is the data set's.
-        std::vector<std::pair<const CifToken*, std::size_t>> stream;
         std::size_t device = 0;
         for (const CifToken& token : file.line_tokens[start]) {
             if (is_word(token, "_diffrn_measurement_device")) {
@@ -774,10 +782,7 @@ Span data_span(const Source& file, const MaudBlock& block, const Instrument& ins
                 break;
             }
         }
-        for (std::size_t i = scope_from; i < scope_to && i < file.lines.size(); ++i) {
-            if (scope.skips(i)) continue;
-            for (const CifToken& token : file.line_tokens[i]) stream.emplace_back(&token, i);
-        }
+        const auto stream = scope_tokens(file, scope);
         const std::vector<Declared> declared = declared_items(stream);
         for (const Declared& entry : declared) {
             const bool min = is_word(*entry.name, "_pd_proc_2theta_range_min");
