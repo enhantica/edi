@@ -17,7 +17,8 @@ void exclusion_segments(bool descending, int columns) {
     }
     edi::PatternSource source;
     source.x = std::make_shared<const std::vector<double>>(x);
-    source.meas = source.calc = source.bkg = source.resid = std::make_shared<const std::vector<double>>(y);
+    source.meas = source.bkg = source.resid = std::make_shared<const std::vector<double>>(y);
+    source.calc = {source.meas, false};
     source.su = std::make_shared<const std::vector<double>>(64, 2.5);
     source.current = true;
     source.excluded = {{40.4, 40.6}};

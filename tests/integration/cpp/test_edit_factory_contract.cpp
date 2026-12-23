@@ -1613,7 +1613,7 @@ EDIT_WITNESS(scan_view, show_selected_dataset_parameters) {
     auto& bank = project.experiment();
     const auto expected = expect_shown_wavelength(project, outputs);
     check_unrecorded_change(project, outputs,
-                            Edit::scan_view(project, bank, {{"hrpt.instrument.setup_wavelength", 1.5, {}, {}}},
+                            Edit::scan_view(project, bank, {.each = {{"hrpt.instrument.setup_wavelength", 1.5, {}, {}}}},
                                             *bank.data),
                             expected, {{experiment, Section::Instrument}});
 }
@@ -1622,8 +1622,8 @@ EDIT_WITNESS(series_view, show_joint_dataset_parameters) {
     auto& bank = project.experiment();
     const auto expected = expect_shown_wavelength(project, outputs);
     check_unrecorded_change(project, outputs,
-                            Edit::series_view(project, {{"hrpt.instrument.setup_wavelength", 1.5, {}, {}}},
-                                              {*bank.data}),
+                            Edit::series_view(
+                                project, {.each = {{"hrpt.instrument.setup_wavelength", 1.5, {}, {}}}}, {*bank.data}),
                             expected, {{experiment, Section::Instrument}});
 }
 
