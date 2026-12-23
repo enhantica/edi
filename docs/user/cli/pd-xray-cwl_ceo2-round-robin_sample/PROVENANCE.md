@@ -28,7 +28,7 @@ structure starts at a = 5.41 Å, its displacements and the radiation as the stan
 | --- | --- | --- | --- |
 | `n_points_fitted` | reference | 13001 | the points of `lebailbr.xy` |
 | `n_free` | reference | 15 | this project's declaration |
-| `iterations`, `reduced_chi_square`, `rwp` | regression pin | 13, 2.538481766, 0.06733185865 | `crysta fit --dry` on this project, measured 2026-12-23 |
+| `iterations`, `reduced_chi_square`, `rwp` | regression pin | 13, 2.538481766, 0.06733185865 | `crysta fit --dry` on this project, crysta 9b8b1498a, 2026-12-23; the same with `--fast-descent` |
 | `param.microstructure.size_lorentz.value`, `param.microstructure.size_gauss.value` | regression pin | 0.1578431542°, 0.03890683649°² | the same run |
 | `param.Ce.adp_iso.value`, `param.O.adp_iso.value` | regression pin | 0.1911438085, 0.2568000519 Å² | the same run |
 | `param.pitschke_a.value`, `param.pitschke_b.value` | regression pin | 0.1677901907, 0.1147851085 | the same run |
