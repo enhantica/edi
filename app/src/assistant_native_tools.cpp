@@ -535,11 +535,7 @@ void check_edit_experiment(const Object& args) {
         } else throw ActionRefusal("unsupported_input","field");
         return;
 }
-} // namespace
-void assistant_native_arguments(const QString& name, const Object& args) {
-    (void)assistant_native_purpose(args);
-    if(name=="show_report"){shape(args,{"purpose"});return;}
-    if(name=="run_fit_sequence") {
+void check_run_fit_sequence(const Object& args) {
         QSet<QString> keys{"purpose"};
         for(const char* key:{"scope","givens"})if(args.contains(key))keys.insert(key);
         shape(args,keys);
@@ -547,9 +543,8 @@ void assistant_native_arguments(const QString& name, const Object& args) {
             if(args.contains(key) && !args.value(key).isObject())edi::assistant::detail::refuse("invalid_argument",std::string(key)+" must be an object");
         (void)assistant_fit_sequence_options(args);
         return;
-    }
-    if(name=="research"){check_research(args);return;}
-    if(name=="diagnostics") {
+}
+void check_diagnostics(const Object& args) {
         QSet<QString> fields{"purpose"};if(args.contains("developer_feedback"))fields.insert("developer_feedback");shape(args,fields);
         if(args.contains("developer_feedback")) {
             const auto feedback=args.value("developer_feedback");quint64 encoded=0;
@@ -557,22 +552,31 @@ void assistant_native_arguments(const QString& name, const Object& args) {
                 throw std::invalid_argument("Diagnostic developer feedback must be nonempty valid text");
         }
         return;
-    }
-    if(name=="inspect_data"){check_inspect_data(args);return;}
-    if(name=="create_project") {
+}
+void check_create_project(const Object& args) {
         QSet<QString> fields{"purpose"};if(args.contains("name"))fields.insert("name");if(args.contains("description"))fields.insert("description");if(args.contains("title"))fields.insert("title");shape(args,fields);
         if((args.contains("name") && (!args.value("name").isString() || args.value("name").toString().isEmpty())) ||
            (args.contains("description") && (!args.value("description").isString())) ||
            (args.contains("title") && (!args.value("title").isString())))
             throw ActionRefusal("unsupported_input","field");
         return;
-    }
-    if(name=="estimate_background") {
+}
+void check_estimate_background(const Object& args) {
         shape(args,{"purpose","experiment"});
         if(!args.value("experiment").isString() || args.value("experiment").toString().isEmpty())
             throw ActionRefusal("target_unavailable","experiment");
         return;
-    }
+}
+} // namespace
+void assistant_native_arguments(const QString& name, const Object& args) {
+    (void)assistant_native_purpose(args);
+    if(name=="show_report"){shape(args,{"purpose"});return;}
+    if(name=="run_fit_sequence"){check_run_fit_sequence(args);return;}
+    if(name=="research"){check_research(args);return;}
+    if(name=="diagnostics"){check_diagnostics(args);return;}
+    if(name=="inspect_data"){check_inspect_data(args);return;}
+    if(name=="create_project"){check_create_project(args);return;}
+    if(name=="estimate_background"){check_estimate_background(args);return;}
     if(individual_app_action(name)) {
         if((name=="load_structure" || name=="load_data") && (!args.value("file_id").isString() || args.value("file_id").toString().isEmpty()))
             throw ActionRefusal("input_required","file_id");
