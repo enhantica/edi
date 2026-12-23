@@ -687,6 +687,19 @@ void CodexAgent::resumeDeferredRequests(quint64 originalGeneration) {
         if(found!=server_requests_.end() && found->order==entry.first && found->deferred)return;
     }
 }
+void CodexAgent::failAtEnd() {
+    // How the guard reports the runtime's end: assistant_guard_end.
+    const auto end = assistant_guard_end(exit_code_);
+    if (end.kind == AssistantGuardExit::NotStarted) fail("The official agent could not be started by the system.");
+    else if (end.kind == AssistantGuardExit::Signal) {
+        exit_detail_ = QString::number(end.number);
+        fail("The official agent was stopped by the system (signal %1).");
+    } else if (end.kind == AssistantGuardExit::Refused) fail("The assistant lifetime guard refused to start the official agent.");
+    else if (end.kind == AssistantGuardExit::ExitCode) {
+        exit_detail_ = QString::number(end.number);
+        fail("The official agent process ended with exit code %1. Unfinished work was interrupted.");
+    } else fail("The official agent process ended. Unfinished work was interrupted.");
+}
 void CodexAgent::read(QProcess* process, quint64 scope, bool finished) {
     if (!process || process_ != process || generation_ != scope) return;
     // A nested finished notification records only this original process's EOF.
@@ -729,19 +742,7 @@ void CodexAgent::read(QProcess* process, quint64 scope, bool finished) {
     drain(); // All local record/parse/assembly owners settle before EOF effects.
     if (!current() || !eof_pending_) return;
     eof_pending_=false;
-    if (!failed_) {
-        // How the guard reports the runtime's end: assistant_guard_end.
-        const auto end = assistant_guard_end(exit_code_);
-        if (end.kind == AssistantGuardExit::NotStarted) fail("The official agent could not be started by the system.");
-        else if (end.kind == AssistantGuardExit::Signal) {
-            exit_detail_ = QString::number(end.number);
-            fail("The official agent was stopped by the system (signal %1).");
-        } else if (end.kind == AssistantGuardExit::Refused) fail("The assistant lifetime guard refused to start the official agent.");
-        else if (end.kind == AssistantGuardExit::ExitCode) {
-            exit_detail_ = QString::number(end.number);
-            fail("The official agent process ended with exit code %1. Unfinished work was interrupted.");
-        } else fail("The official agent process ended. Unfinished work was interrupted.");
-    }
+    if (!failed_) failAtEnd();
     if (!current()) return;
     retired_process_=original;
     process_=nullptr;
