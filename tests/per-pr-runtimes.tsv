@@ -311,6 +311,7 @@
 # E04-T105 first Create experiment chooser cases await CI.
 #
 # E04-T105 Create load question cases await CI.
+# E04-T105 Create load keyboard Escape cases await Linux CI measurement.
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -325,12 +326,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352601
+# inventory_python = 352605
 # inventory_cpp = 264
 # inventory_measured = 223701
-# inventory_unmeasured = 129164
+# inventory_unmeasured = 129168
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40573
+# inventory_pr_python = 40577
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -572,6 +573,8 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_trial_retirem
 0.190	tests/integration/app/test_container_crops.py::test_crossing_containers_use_texture_crops
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_load_questions.py::test_create_load_question_is_visible_and_answers[cwl-cancel-1280]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_load_questions.py::test_create_load_question_is_visible_and_answers[cwl-cancel-360]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_load_questions.py::test_create_load_question_is_visible_and_answers[cwl-escape-1280]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_load_questions.py::test_create_load_question_is_visible_and_answers[cwl-escape-360]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_load_questions.py::test_create_load_question_is_visible_and_answers[cwl-ok-1280]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_load_questions.py::test_create_load_question_is_visible_and_answers[cwl-ok-360]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_load_questions.py::test_create_load_question_is_visible_and_answers[files-cancel-1280]
@@ -594,6 +597,8 @@ UNMEASURED:awaiting-ci	tests/integration/app/test_create_load_questions.py::test
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_load_questions.py::test_create_load_question_is_visible_and_answers[series-ok-360]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_load_questions.py::test_create_load_question_is_visible_and_answers[tof-cancel-1280]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_load_questions.py::test_create_load_question_is_visible_and_answers[tof-cancel-360]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_load_questions.py::test_create_load_question_is_visible_and_answers[tof-escape-1280]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_load_questions.py::test_create_load_question_is_visible_and_answers[tof-escape-360]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_load_questions.py::test_create_load_question_is_visible_and_answers[tof-ok-1280]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_load_questions.py::test_create_load_question_is_visible_and_answers[tof-ok-360]
 0.000	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[create-move-folder-project]

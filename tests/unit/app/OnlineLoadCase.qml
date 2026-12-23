@@ -18,6 +18,7 @@ TestCase {
     property var onlineDialog
     property var renderedLoadMenu
     property bool loadGroupsOnly: false
+    property bool managedKeyboard: false
 
     Component { id: application; Main {} }
 

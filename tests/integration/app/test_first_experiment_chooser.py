@@ -48,6 +48,7 @@ def first_experiment_host(tmp_path_factory):
         collection_root=collection,
         failure_entries=False,
         request_timeout=90,
+        managed_display=True,
     ) as host:
         yield host
 

@@ -46,6 +46,10 @@ LoadFileMenuSession {
             .concat([dialog.standardButton(Dialog.Ok)]);
     }
 
+    // The computed powder types are Bragg only, with one dimensionality and
+    // polarisation. The undrafted template also lists types the engine cannot run.
+    readonly property var draftAvailability: [true, true, true, false, false, false, true, true, true]
+
     function chooserFor(route) {
         const owner = pageControl("group.experiments");
         const choices = route.name ? Probe.objectsNamed(owner, route.name) :
@@ -109,7 +113,8 @@ LoadFileMenuSession {
             click(findChild(chooser, route.cancel));
     }
 
-    function checkSource(project, dialog, route, baseline, outcome) {
+    function checkSource(project, dialog, route, outcome) {
+        const before = draftControls(dialog).map(item => item.enabled);
         const menu = openMenu("create-" + route.kind);
         const chooser = chooserFor(route);
         const first = project.draftExperiment === null;
@@ -133,8 +138,9 @@ LoadFileMenuSession {
             } catch (missing) {
                 tryVerify(() => {
                     settle();
+                    const available = project.draftExperiment ? draftAvailability : before;
                     return !menu.visible && !project.calculating && draftControls(dialog).every((item, index) =>
-                        item?.visible && item.enabled === baseline[index]);
+                        item?.visible && item.enabled === available[index]);
                 }, 5000, "Even if the chooser never appears, finished calculation returns the Create controls");
                 throw missing;
             }
@@ -170,12 +176,13 @@ LoadFileMenuSession {
                     settle();
                     return (!first || events.includes("finished")) && !project.calculating &&
                         !project.draftWaiting && dialog.opened &&
-                        draftControls(dialog).every((item, index) => item?.visible && item.enabled === baseline[index]);
+                        draftControls(dialog).every((item, index) => item?.visible && item.enabled === draftAvailability[index]);
                 }, 8000, "Create restores the available type selectors, both Load buttons and Create after the choice");
             } catch (failure) {
                 console.info("CREATE_PICKER_STATE " + JSON.stringify({
                     outcome, events, waiting: dialog.waiting, draftWaiting: project.draftWaiting,
                     calculating: project.calculating, opened: dialog.opened,
+                    visible: draftControls(dialog).map(item => item?.visible),
                     enabled: draftControls(dialog).map(item => item?.enabled)
                 }));
                 throw failure;
@@ -183,6 +190,10 @@ LoadFileMenuSession {
             settle();
             compare(events.filter(event => event === "asked"), ["asked"],
                     "The first calculation and chooser result cause exactly one request from this click");
+            console.info("CREATE_PICKER_RECOVERED " + JSON.stringify({
+                outcome, events, waiting: dialog.waiting,
+                enabled: draftControls(dialog).map(item => item?.enabled)
+            }));
             compare(draftField(dialog, "data").text, "", "The dismissed or refused choice did not publish data");
             compare(draftField(dialog, "instrument").text, "", "The dismissed or refused choice did not publish an instrument");
             return events;
@@ -213,7 +224,7 @@ LoadFileMenuSession {
             verify(baseline[0] && baseline[1] && baseline[2] && baseline.slice(6).every(Boolean),
                    "The default powder experiment offers its alternative types and all three actions");
             compare(project.experiments.count, 0, "Create has made no experiment before the source is chosen");
-            const events = checkSource(project, dialog, route, baseline, outcome);
+            const events = checkSource(project, dialog, route, outcome);
             verify(events.includes("started") && events.includes("finished"),
                    "The chosen source actually overlaps the first experiment's calculation lifecycle: " + JSON.stringify(events));
             if (data.size === "large" && outcome !== "choose") {
@@ -230,7 +241,7 @@ LoadFileMenuSession {
             const draft = project.draftExperiment;
             verify(draft && project.experiments.count === 1,
                    "The first successful handoff owns just one temporary experiment");
-            const again = checkSource(project, dialog, route, baseline, "cancel");
+            const again = checkSource(project, dialog, route, "cancel");
             verify(!again.includes("started"), "The settled re-open needs no new first calculation");
             compare(project.draftExperiment, draft, "The settled re-open belongs to the same draft");
             let dropped = 0;

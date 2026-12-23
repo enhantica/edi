@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from contextlib import contextmanager
@@ -13,6 +14,31 @@ from time import monotonic
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
+
+
+def managed_x_display():
+    """Only a window manager can return keyboard input after the chooser closes."""
+    xprop = shutil.which('xprop')
+    if not xprop or not os.environ.get('DISPLAY') or os.environ.get('QT_QPA_PLATFORM') != 'xcb':
+        return False
+    result = subprocess.run(
+        [xprop, '-root', '-notype', '_NET_SUPPORTING_WM_CHECK'],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    match = re.search(r'window id # (0x[0-9a-f]+)', result.stdout)
+    if result.returncode or not match or int(match[1], 16) == 0:
+        return False
+    owner = subprocess.run(
+        [xprop, '-id', match[1], '-notype', '_NET_SUPPORTING_WM_CHECK'],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    return owner.returncode == 0 and f'window id # {match[1]}' in owner.stdout
 
 
 class OnlineHost:
@@ -101,6 +127,7 @@ def run_online_host(  # noqa: PLR0913 - explicit selectors belong to the fixture
     hover_enabled=None,
     request_timeout=30,
     output_log=None,
+    managed_display=False,
 ):
     runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
     assert runner.is_file(), 'Online loading requires the built production Qt host'
@@ -109,11 +136,16 @@ def run_online_host(  # noqa: PLR0913 - explicit selectors belong to the fixture
     scratch = mailbox / 'tmp'
     scratch.mkdir(exist_ok=True)
     test_types = (ROOT / 'tests/unit/app').as_uri()
+    managed_keyboard = managed_display and managed_x_display()
+    keyboard_property = (
+        f'    managedKeyboard: {json.dumps(managed_keyboard)}\n' if managed_display else ''
+    )
     test_file.write_text(
         f'import "{test_types}" as Online\n'
         f'Online.{session_type} {{\n'
         '    mailbox: Qt.resolvedUrl(".")\n'
         f'    loadGroupsOnly: {json.dumps(load_groups_only)}\n'
+        f'{keyboard_property}'
         '}\n'
     )
     fixtures = ROOT / 'tests/fixtures/online_sources'
@@ -143,7 +175,7 @@ def run_online_host(  # noqa: PLR0913 - explicit selectors belong to the fixture
         'TMPDIR': str(scratch),
         'TMP': str(scratch),
         'TEMP': str(scratch),
-        'QT_QPA_PLATFORM': 'offscreen',
+        'QT_QPA_PLATFORM': 'xcb' if managed_keyboard else 'offscreen',
         'QT_QUICK_BACKEND': 'software',
         'EDI_ONLINE_SOURCES': sources,
         'OMP_NUM_THREADS': '1',
@@ -160,6 +192,7 @@ def run_online_host(  # noqa: PLR0913 - explicit selectors belong to the fixture
         text=True,
     ) as process:
         host = OnlineHost(process, mailbox, request_timeout, output_log)
+        host.managed_keyboard = managed_keyboard
         try:
             host.receive('ONLINE_READY')
             yield host

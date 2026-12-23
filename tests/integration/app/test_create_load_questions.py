@@ -20,6 +20,7 @@ def create_question_host(tmp_path_factory):
         session_type='CreateLoadQuestionsSession',
         failure_entries=False,
         request_timeout=90,
+        managed_display=True,
     ) as host:
         yield host
 
@@ -29,9 +30,16 @@ QUESTIONS = [
     for kind in ('cwl', 'tof', 'files', 'folder', 'series', 'replace', 'refused')
     for answer in (('ok',) if kind == 'refused' else ('ok', 'cancel'))
 ]
+QUESTIONS.extend(pytest.param(kind, 'escape', id=f'{kind}-escape') for kind in ('cwl', 'tof'))
 
 
 @pytest.mark.parametrize('width', [1280, 360])
 @pytest.mark.parametrize(('kind', 'answer'), QUESTIONS)
 def test_create_load_question_is_visible_and_answers(create_question_host, width, kind, answer):
+    if (
+        kind in {'cwl', 'tof'}
+        and answer in {'ok', 'escape'}
+        and not create_question_host.managed_keyboard
+    ):
+        pytest.skip('Calibration typing and Escape require an X display with a window manager')
     create_question_host.check('create_questions', f'{kind}-{answer}-{width}')

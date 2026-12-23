@@ -15,10 +15,10 @@ LoadFileMenuSession {
     name: "CreateLoadQuestionsSession"
 
     readonly property var calibration: ({
-        "instrument.setup_wavelength": "1.54",
-        "instrument.calib_d_to_tof_offset": "0",
-        "instrument.calib_d_to_tof_linear": "16000",
-        "instrument.calib_d_to_tof_quadratic": "0"
+        "instrument.setup_wavelength": "1.5473",
+        "instrument.calib_d_to_tof_offset": "37.25",
+        "instrument.calib_d_to_tof_linear": "16000.5",
+        "instrument.calib_d_to_tof_quadratic": "0.125"
     })
     readonly property var tofTerms: ["instrument.calib_d_to_tof_linear",
                                      "instrument.calib_d_to_tof_offset",
@@ -29,7 +29,8 @@ LoadFileMenuSession {
         const cases = [];
         for (const width of [1280, 360]) {
             for (const kind of ["cwl", "tof", "files", "folder", "series", "replace", "refused"]) {
-                for (const answer of kind === "refused" ? ["ok"] : ["ok", "cancel"])
+                for (const answer of kind === "refused" ? ["ok"] :
+                     ["cwl", "tof"].includes(kind) ? ["ok", "cancel", "escape"] : ["ok", "cancel"])
                     cases.push({tag: kind + "-" + answer + "-" + width, width, kind, answer});
             }
         }
@@ -156,16 +157,34 @@ LoadFileMenuSession {
 
     function answerQuestion(question, answer) {
         const frame = withinWindow(question);
-        const button = question.standardButton(answer === "ok" ? Dialog.Ok : Dialog.Cancel);
         const title = question.title;
         try {
-            pressInWindow(button, title + " " + answer);
+            if (answer === "escape")
+                verify(managedKeyboard && SettingsProof.key(question.contentItem, Qt.Key_Escape),
+                       "Escape goes through the keyboard to the open question's managed X window");
+            else
+                pressInWindow(question.standardButton(answer === "ok" ? Dialog.Ok : Dialog.Cancel),
+                              title + " " + answer);
             tryVerify(() => { settle(); return !question || !question.visible; }, 5000,
                       "The pointer answer closes its own question");
         } finally {
             verify(frame.contained, "The whole " + title + " dialog fits inside the " + app.width +
                    " px window: " + JSON.stringify(frame));
         }
+    }
+
+    function focusCalibration(question, key) {
+        const field = findChild(question.contentItem, "dataLoad.essential." + key);
+        Ui.scrollIntoView(field);
+        const point = Ui.clickPoint(field);
+        verify(point, "The calibration field exposes an actual pointer target");
+        const at = field.mapToItem(app.contentItem, point.x, point.y);
+        verify(at.x >= 0 && at.x < app.width && at.y >= 0 && at.y < app.height,
+               "The calibration field's pointer position is inside the real window");
+        mouseClick(app.contentItem, at.x, at.y, Qt.LeftButton);
+        tryVerify(() => { settle(); return field.activeFocus; }, 5000,
+                  "The clicked calibration field receives keyboard focus after the chooser closes");
+        return field;
     }
 
     function options(draft, answer, expectedEssentials, replacementSetup = false) {
@@ -180,22 +199,14 @@ LoadFileMenuSession {
             for (const essential of question.essentials) {
                 const value = calibration[essential.name] ?? calibration[essential.item];
                 verify(value !== undefined, "Each requested calibration has an authored numerical answer");
-                if (replacementSetup) {
+                if (replacementSetup || !managedKeyboard) {
                     // This prerequisite supplies the calibration through the real question's validation.
                     // CWL and TOF separately exercise pointer focus and keyboard input in these fields.
                     question.checkEssential(essential.item, value);
                     continue;
                 }
-                const field = findChild(question.contentItem, "dataLoad.essential." + essential.item);
-                Ui.scrollIntoView(field);
-                const point = Ui.clickPoint(field);
-                verify(point, "The calibration field accepts actual pointer focus");
-                const at = field.mapToItem(app.contentItem, point.x, point.y);
-                mouseClick(app.contentItem, at.x, at.y, Qt.LeftButton);
-                tryCompare(field, "activeFocus", true, 2000, "The topmost question receives calibration input");
-                keyClick(Qt.Key_A, Qt.ControlModifier);
-                for (const character of value)
-                    keyClick(character === "." ? Qt.Key_Period : Qt.Key_0 + Number(character));
+                const field = focusCalibration(question, essential.item);
+                verify(SettingsProof.type(field, value), "Typing reaches the focused calibration field in its real window");
                 compare(field.text, value, "The actual field contains the typed calibration");
             }
             for (const option of ["excludedRegions", "background", "scale"]) {
@@ -207,7 +218,32 @@ LoadFileMenuSession {
                 }
             }
         }
+        if (answer === "escape")
+            focusCalibration(question, question.essentials[0].item);
         answerQuestion(question, answer);
+    }
+
+    function saveCalibration(draft, project, keys) {
+        const parameters = project.draftExperiment.instrument;
+        for (const key of keys)
+            compare(parameters.parameterNamed(key.split(".")[1]).value, Number(calibration[key]),
+                    "The accepted draft holds the exact typed calibration for " + key);
+        pressInWindow(draft.standardButton(Dialog.Ok), "Create keeps the experiment with the typed calibration");
+        tryVerify(() => { settle(); return !draft.visible && !project.draftExperiment; }, 5000,
+                  "Creating the accepted experiment finishes the draft before saving");
+        const location = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "calibrated");
+        verify(Session.saveAs(location), "The ordinary Save As writes the project with its accepted measurement");
+        const tags = keys.map(key => new RegExp("^_" + key.replace(".", "\\.") + "[\\t ]+(\\S+)", "m"));
+        let tokens;
+        tryVerify(() => {
+            settle();
+            const file = SettingsProof.fileObservation(location, "experiments/experiment1.edi");
+            tokens = tags.map(tag => tag.exec(file.text));
+            return file.exists && tokens.every(Boolean);
+        }, 12000, "The saved experiment file publishes every required calibration tag");
+        for (let index = 0; index < keys.length; ++index)
+            compare(Number(tokens[index][1]), Number(calibration[keys[index]]),
+                    "The saved experiment keeps every typed digit of " + keys[index]);
     }
 
     function usable(draft, project, leaves, count = 1, tof = false) {
@@ -310,6 +346,10 @@ LoadFileMenuSession {
                     leaves = [tof ? "uncalibrated.gsa" : "values.xye"];
             }
             usable(draft, project, leaves, count, data.kind === "tof");
+            if (accepted && ["cwl", "tof"].includes(data.kind)) {
+                saveCalibration(draft, project, data.kind === "tof" ? tofTerms : ["instrument.setup_wavelength"]);
+                return;
+            }
             pressInWindow(draft.standardButton(Dialog.Cancel), "Create Cancel after the follow-up");
             tryCompare(project.experiments, "count", 0, 5000,
                        "Cancel returns the structure-only project after the follow-up path");
