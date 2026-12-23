@@ -305,17 +305,18 @@ void ExperimentListModel::setExperiments(const QList<ExperimentViewModel*>& expe
                                                     : QString::fromStdString(saved->second) + QStringLiteral(".edi");
         const auto* dataset = group == nullptr ? nullptr : &group->datasets[static_cast<std::size_t>(row)];
         const bool banked = dataset != nullptr && dataset->banked;
-        // A dataset of several banks is fitted when each of them is, and its outcome is the first that is no success.
+        // A dataset of several banks is fitted when each of them is, and its outcome is the worst, as a fit pools them.
         bool complete = fitted;
         QString outcome = experiment->fitOutcome();
         if (banked && dataset->blocks.size() > 1) {
+            edi::FitReading worst = fit;
             for (const std::size_t block : dataset->blocks) {
                 const edi::FitReading bank = edi::experiment_fit(project, block);
                 complete = complete && bank.held();
-                if (outcome.isEmpty() || outcome == QLatin1String("success")) {
-                    if (const QString other = recorded_outcome(bank); !other.isEmpty()) outcome = other;
-                }
+                if (bank.ended && (!worst.ended || edi::outcome_rank(bank.status) > edi::outcome_rank(worst.status)))
+                    worst = bank;
             }
+            outcome = recorded_outcome(worst);
         }
         const QString name = dataset == nullptr ? experiment->name() : QString::fromStdString(dataset->name);
         const QString data_file = dataset != nullptr && dataset->blocks.size() > 1
@@ -9219,7 +9220,7 @@ ExperimentListModel::Dataset ProjectViewModel::datasetRow(int index) const {
     }
     if (const edi::FitReading single = edi::start_dataset_fit(
             scanTemplateOrModel(), files[static_cast<std::size_t>(index)], scan_session_->run().single_file,
-            dataset.outcome.isEmpty() && dataset.is_template, scan_session_->index().fitted > 0);
+            dataset.is_template);
         single.held()) {
         dataset.outcome = recorded_outcome(single);
     }

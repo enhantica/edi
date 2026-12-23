@@ -351,7 +351,7 @@ std::optional<EvolutionViewModel::Point> EvolutionViewModel::templatePoint() con
         return std::nullopt;
     }
     // Only a single fit gives its dataset a fitted value here: the scan has no result (scanRows).
-    const edi::FitReading fit = edi::start_dataset_fit(model, file, single, true, false);
+    const edi::FitReading fit = edi::start_dataset_fit(model, file, single, true);
     if (!fit.held() || fit.status != edi::FitStatus::DONE) {
         return std::nullopt;
     }

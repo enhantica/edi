@@ -19,7 +19,8 @@ FitStatus status_of(std::string_view reason, bool success) {
 FitReading::Of of_record(const FitResultRecord& record) {
     if (!record.held()) return FitReading::Of::nothing;
     if (record.of_own_values()) return FitReading::Of::own_values;
-    return record.scope == "series" ? FitReading::Of::series : FitReading::Of::scan;
+    if (record.scope == "series") return FitReading::Of::series;
+    return record.scope == "scan" ? FitReading::Of::scan : FitReading::Of::nothing;
 }
 
 // Whether each experiment was fitted alone, with an outcome of its own.
@@ -74,6 +75,11 @@ FitReading whole(const FitResultRecord& record, FitReading::Of of) {
 
 }  // namespace
 
+int outcome_rank(FitStatus status) {
+    if (status == FitStatus::NOT_PHYSICAL) return 2;
+    return status == FitStatus::DONE ? 0 : 1;
+}
+
 FitReading recorded_fit(const Project& project) {
     return whole(project.fit_result, of_record(project.fit_result));
 }
@@ -90,9 +96,10 @@ FitReading recorded_share(const Project& project, std::size_t index) {
     const std::size_t held = shares_held(project);
     const bool own = experiment.fit_share_held();
     const bool alone = fitted_alone(project);
-    // A record without shares, saved before them, is of the first experiment, or of the one it
-    // names.
-    if (!own && (held > 0 || (alone ? experiment.fit_exit_reason.empty() : index != 0))) return {};
+    const bool several = project.experiments.size() > 1;
+    // Without a share of its own an experiment had a part only in a fit of all of them, or in the one that names it.
+    if (!own && (alone ? experiment.fit_exit_reason.empty() : held > 0 || (several && record.scope == "single")))
+        return {};
     FitReading reading;
     reading.of = FitReading::Of::own_values;
     if (!alone) {
@@ -106,7 +113,8 @@ FitReading recorded_share(const Project& project, std::size_t index) {
         if (record.scope != "independent") reading.stopping_rule = record.stopping_rule;
     }
     reading.reduced_chi_square = record.reduced_chi_square;
-    if (held > 1) reading.chi_square_over = record.scope == "independent" ? "pooled" : "joint";
+    if (held > 1 || (held == 0 && several && record.scope != "single"))
+        reading.chi_square_over = record.scope == "independent" ? "pooled" : "joint";
     reading.of_experiment = own;
     if (own) {
         reading.n_data_points = experiment.fit_n_data_points;
@@ -115,26 +123,17 @@ FitReading recorded_share(const Project& project, std::size_t index) {
         reading.prof_wr_expected = experiment.fit_prof_wr_expected;
         reading.prof_cr_factor = experiment.fit_prof_cr_factor;
         reading.prof_cwr_factor = experiment.fit_prof_cwr_factor;
-    } else {
+    } else if (!several) {
         take_factors(reading, record);
     }
     return reading;
 }
 
 FitReading start_dataset_fit(const Project& scan, const std::string& file,
-                             const std::string& single_file, bool is_start, bool scan_fitted) {
-    const FitResultRecord& record = scan.fit_result;
-    const FitReading::Of of = of_record(record);
-    if (of == FitReading::Of::nothing || of == FitReading::Of::series) return {};
-    if (of == FitReading::Of::scan) {
-        // Read from a file without `_fit_result.scope`, a single fit beside a scan is taken for
-        // the scan's. A scan's own record has no R factor, and a single fit's has.
-        const bool older =
-            record.prof_wr_factor.has_value() && (!single_file.empty() || !scan_fitted);
-        if (!older) return {};
-    }
+                             const std::string& single_file, bool is_start) {
+    if (of_record(scan.fit_result) != FitReading::Of::own_values) return {};
     if (single_file.empty() ? !is_start : file != single_file) return {};
-    return whole(record, FitReading::Of::own_values);
+    return whole(scan.fit_result, FitReading::Of::own_values);
 }
 
 bool fit_not_physical(const Project& project, const ExperimentBase& experiment) {

@@ -6933,17 +6933,16 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             result.scope = text("_fit_result.scope");
             const bool scoped = !result.scope.empty();
             if (!scoped) {
-                // A record written before the item: the one place the project's settings say what was fitted, as in
-                // crysta's read. The next save writes it.
-                const std::string fitted_as = fit_kind(project);
-                result.scope = project.sequential_fit.declared()      ? (fitted_as == "parametric" ? "series" : "scan")
+                // A record written before the item, as crysta reads it: beside a scan nothing says whether the scan or
+                // its template was fitted. The next save writes the answer, so no reader asks again.
+                result.scope = project.sequential_fit.declared()       ? "unknown"
                                : project.experiments.size() < 2       ? "single"
                                : project.fitting_mode == "independent" ? "independent"
                                                                        : "joint";
             } else if (result.scope != "single" && result.scope != "joint" && result.scope != "independent" &&
-                       result.scope != "scan" && result.scope != "series") {
+                       result.scope != "scan" && result.scope != "series" && result.scope != "unknown") {
                 throw IoError("malformed _fit_result.scope '" + result.scope +
-                              "' (need single, joint, independent, scan or series): " + where);
+                              "' (need single, joint, independent, scan, series or unknown): " + where);
             }
             // A result cell: '.' or a column written before it existed is not recorded.
             const auto cell = [&where](const Loop& loop, const std::vector<std::string>& row,
