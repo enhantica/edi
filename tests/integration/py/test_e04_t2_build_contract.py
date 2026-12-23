@@ -177,12 +177,14 @@ def test_qt_check_reads_committed_expectations_without_python_or_build(tmp_path)
     )
 
 
-def expanded_jobs():
-    document = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())
-    rows = []
-    from tests.fixtures.e09_t75_workflow import ci_jobs  # noqa: PLC0415
+def expanded_jobs(workflow_jobs=None):
+    if workflow_jobs is None:
+        from tests.fixtures.e09_t75_workflow import ci_jobs  # noqa: PLC0415
 
-    for key, job in ci_jobs(document['jobs']).items():
+        document = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())
+        workflow_jobs = ci_jobs(document['jobs'])
+    rows = []
+    for key, job in workflow_jobs.items():
         matrix = job.get('strategy', {}).get('matrix', {})
         if isinstance(matrix.get('shard'), str):
             # The table-backed matrices are replayed against changed counts in the shard gate.
@@ -235,17 +237,18 @@ def require_report(jobs):
 
 
 def test_ci_job_names_state_area_and_platform_and_share_matrices():
-    rows = expanded_jobs()
-    names = {
-        name
-        for _, name, _ in rows
-        if not name.startswith(('build · ', 'test · ', 'static · ', 'report · '))
-    }
     from tests.integration.py.test_e09_t75_native_workflow import (  # noqa: PLC0415
         jobs,
         public_profile,
     )
 
+    workflow_jobs = jobs()
+    rows = expanded_jobs(workflow_jobs)
+    names = {
+        name
+        for _, name, _ in rows
+        if not name.startswith(('build · ', 'test · ', 'static · ', 'report · '))
+    }
     required = {
         'crysta-sdk',
         'cli-native · Linux',
@@ -256,7 +259,7 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
         'audit',
         'changes',
     }
-    if public_profile(jobs()):
+    if public_profile(workflow_jobs):
         desktop_platforms = ('Linux', 'macOS', 'Windows')
         required |= {f'native · {platform}' for platform in desktop_platforms}
         for platform in ('Linux', 'macOS'):
@@ -268,6 +271,8 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
             'app inputs · Linux · onboarding',
             'app inputs · Linux · watchdog',
             'motif · Linux',
+            'compile · Linux',
+            'compile · Windows',
             'Fast gate',
             'Report',
             'older caches',
@@ -287,7 +292,6 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
             'The desktop replay jobs share one dispatch matrix'
         )
         replay = replay_rows[0][2]
-        workflow_jobs = jobs()
         event = 'workflow_dispatch'
         replay_route = ci_route(workflow_jobs, event, bindings={'inputs.replay_app_from': '123/1'})
         assert active(replay, event, **replay_route), 'A dev dispatch can replay a named attempt'
@@ -297,7 +301,7 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
             assert not active(replay, event, **route), (
                 f'{route_name} leaves replay idle when it names no producer attempt'
             )
-        require_report(jobs())
+        require_report(workflow_jobs)
         pages = yaml.safe_load((ROOT / '.github/workflows/pages.yml').read_text())
         assert {job.get('name') for job in pages['jobs'].values() if 'name' in job} == {
             'build documentation',
@@ -315,7 +319,7 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
         assert [(ident, name) for ident, name, _ in rows if name == title] == [
             (f'build-{key}', title)
         ], f'note 18: {platform} has one producer job identity'
-    assert_platform_routes(jobs())
+    assert_platform_routes(workflow_jobs)
     cli_keys = {key for key, name, _ in rows if name.startswith('cli-native · ')}
     assert cli_keys == {'cli-native'}, 'The native CLI placeholders share their dispatch matrix'
 

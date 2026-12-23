@@ -59,7 +59,7 @@ QStringList words(const QString& text) {
 // Test signals at a known level in dBFS: white noise from a fixed seed, digital silence.
 QList<float> noise(double seconds, double db) {
     QList<float> samples(static_cast<qsizetype>(std::lround(seconds * kRate)));
-    const double peak = std::pow(10.0, db / 20.0) * std::sqrt(3.0);  // uniform in [-peak, peak]
+    const double peak = std::pow(10.0, db / 20.0) * std::numbers::sqrt3;  // uniform in [-peak, peak]
     quint32 state = 12345U;
     for (auto& sample : samples) {
         state = state * 1664525U + 1013904223U;

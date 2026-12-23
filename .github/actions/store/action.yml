@@ -64,7 +64,7 @@ runs:
         SCRIPT: ${{ github.workspace }}/tools/ci/ccache_entries.py
       run: ${{ inputs.ccache }} "$SCRIPT" "$DIRECTORY"
     - if: inputs.artifact != ''
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
       with:
         name: ${{ inputs.artifact }}
         path: ${{ inputs.path }}
@@ -74,7 +74,7 @@ runs:
         compression-level: ${{ inputs.compression-level }}
         overwrite: ${{ inputs.overwrite == 'true' }}
     - if: inputs.key != ''
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
       with:
         path: ${{ inputs.path }}
         key: ${{ inputs.key }}

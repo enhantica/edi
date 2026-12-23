@@ -84,6 +84,11 @@ fi
 jobs=()
 [ -z "${CMAKE_BUILD_PARALLEL_LEVEL:-}" ] || jobs=(-j "$CMAKE_BUILD_PARALLEL_LEVEL")
 cmake --build "$WORK/build" "${jobs[@]}"
+if [ "$PLATFORM" = wasm32 ]; then
+  # The build read every file the pull request's compile jobs left to the browser (ADR-0153).
+  "$PYTHON" "$ROOT/tools/ci/portable_compile.py" --project crysta --root "$WORK/source" --built "$WORK/build" \
+    --on web/wasm
+fi
 cmake --install "$WORK/build" >/dev/null
 rm -rf "$WORK/build"  # the packed copy needs the space
 # The fetched Eigen installs itself too; the browser build has its own copy of that release (wasm-toolchain.sh).
