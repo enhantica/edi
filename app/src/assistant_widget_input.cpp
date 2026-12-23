@@ -1095,6 +1095,14 @@ void AssistantWidgetInput::releaseHeldButton(const QPointer<AssistantWidgetInput
         if (self && mouse_owner_) mouse_owner_->deferHeldCleanup(mouse_stamp_);
     } // Still owe draft/editor/completion cleanup.
 }
+// Each signal can delete this object or start another request.
+void AssistantWidgetInput::announceEnd(const QPointer<AssistantWidgetInput>& self, std::uint64_t id, bool& delivered) noexcept {
+    if (serial_ == id && !request_) {
+        try { emit pointerHidden(); } catch (...) { delivered = false; }
+        if (!self) return;
+        if (serial_ == id && !request_) try { emit activeChanged(false); } catch (...) { delivered = false; }
+    }
+}
 void AssistantWidgetInput::stop(const std::shared_ptr<Request>& expected, std::uint64_t expectedId,
                                 bool delivered, const QString& diagnostic, bool restore, ControlCause cause) noexcept {
     const QPointer<AssistantWidgetInput> self(this);
@@ -1119,11 +1127,7 @@ void AssistantWidgetInput::stop(const std::shared_ptr<Request>& expected, std::u
     const bool prepared = commit_prepared_; commit_prepared_ = false; draft_ = false; original_text_.clear(); choice_popup_.clear(); choice_content_.clear(); choice_row_.clear(); search_header_.clear(); search_editor_.clear(); choice_text_.clear();
     if (prepared) try { original->finishCommit(); } catch (...) { delivered = false; }
     if (!self) return;
-    if (serial_ == id && !request_) {
-        try { emit pointerHidden(); } catch (...) { delivered = false; }
-        if (!self) return;
-        if (serial_ == id && !request_) try { emit activeChanged(false); } catch (...) { delivered = false; }
-    }
+    announceEnd(self, id, delivered);
     if (!self) return;
     // Never alter a replacement's UI. The old completion still carries only
     // its original native record; its adapter must independently fence that ID.

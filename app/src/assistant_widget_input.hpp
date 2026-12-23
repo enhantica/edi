@@ -116,6 +116,7 @@ class AssistantWidgetInput final : public QObject {
     bool key(int code, Qt::KeyboardModifiers modifiers = Qt::NoModifier, const QString& text = {});
     void fail(const std::shared_ptr<Request>& expected, std::uint64_t expectedId, ControlCause cause, const char* diagnostic, bool restoreDraft);
     void releaseHeldButton(const QPointer<AssistantWidgetInput>& self, Kind kind, bool& delivered) noexcept;
+    void announceEnd(const QPointer<AssistantWidgetInput>& self, std::uint64_t id, bool& delivered) noexcept;
     void stop(const std::shared_ptr<Request>& expected, std::uint64_t expectedId, bool delivered, const QString& diagnostic,
               bool restoreDraft, ControlCause cause = ControlCause::None) noexcept;
     void restoreDraft() noexcept;
