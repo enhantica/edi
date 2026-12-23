@@ -320,7 +320,7 @@ Item {
             compare(state(item), before, "Accepting an untouched full token writes no scientific value or uncertainty");
             compare(Session.project.modified, false, "No-op acceptance cannot dirty the original project");
             input.popup.close();
-            tryCompare(input.popup, "opened", false, 2000, "The no-op popup closes before the second edit");
+            tryCompare(input.popup, "visible", false, 2000, "The no-op popup finishes closing before the second pointer click");
             input = openEditor();
             verify(SettingsProof.type(input.editor, "9.125"), "Actual key events supply an uncommitted numerical draft");
             compare(input.editor.text, "9.125", "The real input contains the manual draft");
@@ -329,7 +329,7 @@ Item {
             compare(input.editor.text, "9.125", "Display fitting cannot erase or reformat a live manual draft");
             compare(state(item), before, "A draft is not a scientific commit");
             verify(SettingsProof.key(input.editor, Qt.Key_Escape), "The original input receives a real cancel key");
-            tryCompare(input.popup, "opened", false, 2000, "Escape closes the value popup after cancelling its draft");
+            tryCompare(input.popup, "visible", false, 2000, "Escape finishes closing the value popup after cancelling its draft");
             compare(state(item), before, "Cancelling the manual draft retains the exact original pair and free flag");
             compare(Session.project.modified, false, "Cancelled manual input leaves the project unmodified");
             compare(SettingsProof.text(loaded.directory, loaded.file), loaded.source, "No-op and cancelled drafts cannot rewrite the project file");

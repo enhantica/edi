@@ -108,17 +108,32 @@ TestCase {
         return marks.length === 1 && marks[0][0] === expected.family && marks[0][1] === expected.text
             ? [] : [surface + " must render exactly the " + (sharedMark ? "chain link" : "head and shoulders") + " motif mark"];
     }
-    function checkboxInk(box) {
-        const indicator = box.indicator;
-        verify(indicator && Ui.rendered(indicator) && box.checked && box.enabled,
-               "The compared checkbox draws its enabled checked indicator");
-        verify(waitForRendering(indicator), "The actual checked indicator has a rendered frame");
+    function checkboxInk(box, description) {
+        const indicator = box?.indicator;
+        tryVerify(() => indicator && Ui.rendered(indicator) && box.checked && box.enabled
+                        && indicator.border.width >= indicator.width / 2 - 0.01,
+                  2000, description + " renders a settled, enabled and filled check indicator");
+        verify(waitForRendering(indicator), description + " paints its settled indicator");
         const image = grabImage(indicator);
-        verify(image.width > 0 && image.height > 0, "The checked indicator paints a measurable pixel");
+        verify(image.width > 0 && image.height > 0, description + " has a measurable rendered fill");
         return String(image.pixel(Math.floor(image.width * 0.15), Math.floor(image.height / 2)));
     }
 
-    function popupChecks(index, cell, popup, editor, ink) {
+    function tableCheckboxColours(index, ink) {
+        const colours = {};
+        for (const [part, expected] of [["shared", ink], ["free", Style.Colors.green]]) {
+            const box = findChild(table, "parameters." + part + "." + index);
+            verify(box && box.indicator, "The wide Analysis table exposes the real " + part + " indicator");
+            tryCompare(box.indicator.border, "color", expected, 2000,
+                       "The Analysis " + part + " indicator uses its approved palette colour");
+            colours[part] = {colour: String(expected), pixel: checkboxInk(box, "Analysis " + part)};
+            compare(colours[part].pixel, colours[part].colour,
+                    "The visible Analysis " + part + " indicator actually paints its approved fill");
+        }
+        return colours;
+    }
+
+    function popupChecks(cell, popup, editor, colours) {
         const labels = Render.texts(popup.contentItem);
         const sharedTitle = labels.find(item => item.text === "Shared");
         const freeTitle = labels.find(item => item.text === "Free");
@@ -128,16 +143,13 @@ TestCase {
             sharedTitle.leftPadding + sharedTitle.contentWidth, 0).x;
         const freeStart = freeTitle.mapToItem(popup.contentItem, freeTitle.leftPadding, 0).x;
         verify(freeStart - sharedEdge >= 1, "The drawn Shared and Free titles have a gap between them");
-        for (const [part, expected] of [["shared", ink], ["free", Style.Colors.green]]) {
+        for (const part of ["shared", "free"]) {
             const box = Ui.parameterPopupItem(test, cell, popup, part);
-            const tableBox = findChild(table, "parameters." + part + "." + index);
-            verify(box && tableBox && box.indicator && tableBox.indicator,
-                   "The same parameter exposes both rendered " + part + " controls");
-            tryVerify(() => String(tableBox.indicator.border.color) === String(expected) &&
-                          String(box.indicator.border.color) === String(tableBox.indicator.border.color),
-                      2000, "The drawn popup and Analysis " + part + " fills settle to the same table color");
-            compare(checkboxInk(box), checkboxInk(tableBox),
-                    "The filled popup " + part + " pixel matches the actual checked indicator in Analysis");
+            verify(box && box.indicator, "The popup exposes the same parameter's " + part + " control");
+            tryVerify(() => String(box.indicator.border.color) === colours[part].colour,
+                      2000, "The popup " + part + " fill settles to the actual table colour");
+            compare(checkboxInk(box, "Popup " + part), colours[part].pixel,
+                    "The popup " + part + " paints the same fill pixel as the visible Analysis indicator");
             const frame = box.parent;
             fuzzyCompare(frame.width, frame.height, 1, "The popup " + part + " frame is square");
             fuzzyCompare(frame.height, editor.height, 1, "The popup " + part + " frame matches the input field height");
@@ -194,6 +206,8 @@ TestCase {
                            surface + " names its own mark in the displayed tooltip" + mode);
             }
             const kind = sharedMark ? "shared" : "constraint";
+            // A narrow table can clip its indicator as the popup remains fully visible.
+            const checkboxColours = sharedMark ? tableCheckboxColours(index, ink) : null;
             for (const width of [1000, 360]) {
                 window.width = width;
                 AppSizes.appWidth = width;
@@ -232,7 +246,7 @@ TestCase {
                         keyClick(character === "." ? Qt.Key_Period : Qt.Key_0 + Number(character));
                     compare(editor.text, typed, "Typing replaces the selected number without altering the mark or unit");
                     Ui.checkPopupValueMark(test, target, popup, editor, kind);
-                    popupChecks(row, target, popup, editor, ink);
+                    popupChecks(target, popup, editor, checkboxColours);
                     keyClick(Qt.Key_Escape);
                     tryCompare(popup, "visible", false, 2000, "Escape closes the popup without committing the long draft");
                 } else {

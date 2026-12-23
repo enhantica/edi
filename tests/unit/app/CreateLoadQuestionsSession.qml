@@ -73,11 +73,17 @@ LoadFileMenuSession {
 
     function pressSource(entry) {
         verify(entry && entry.enabled && waitForPolish(entry), "The enabled source has settled menu geometry");
+        verify(TooltipClock.movePointer(app.contentItem, 1, 1),
+               "The pointer starts away from the newly opened menu row, including when reopening the same menu");
+        settle();
         const point = Ui.clickPoint(entry);
         verify(point, "The real source can be hovered before it is chosen");
         verify(TooltipClock.movePointer(entry, point.x, point.y), "The pointer hovers the actual source row");
+        tryVerify(() => { settle(); return entry.hovered; }, 3000,
+                  "The menu delegate receives the new hover through the real window");
         let tip;
         tryVerify(() => {
+            settle();
             tip = SettingsProof.tooltipObjects(app).find(item =>
                 TooltipClock.isTooltip(item) && item.text === entry.toolTip &&
                 (item.visible || TooltipClock.arm(item)));
@@ -246,7 +252,7 @@ LoadFileMenuSession {
             compare(Number(tokens[index][1]), Number(calibration[keys[index]]),
                     "The saved experiment keeps every typed digit of " + keys[index]);
         console.info("CREATE_CALIBRATION_SAVED " + JSON.stringify({
-            file: experimentFile, values: Object.fromEntries(keys.map((key, index) => [key, tokens[index][1]]))
+            file: experimentFile, values: keys.map((key, index) => [key, tokens[index][1]])
         }));
     }
 

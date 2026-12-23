@@ -109,6 +109,8 @@ Item {
                     verify(mark && Ui.rendered(mark) && mark.x >= cell.leftPadding + cell.contentWidth - 1,
                            "A separate computed mark is drawn after the plain equivalent value");
                     surface.forceActiveFocus();
+                    verify(waitForPolish(cell) && waitForRendering(cell),
+                           "The widened equivalent cell renders before opening its popup by pointer");
                     const popup = Ui.parameterPopup(test, cell, Qt.LeftButton);
                     const editor = Ui.parameterPopupItem(test, cell, popup, "value");
                     verify(editor && editor.readOnly, "The computed equivalent's real popup editor is read-only");

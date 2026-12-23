@@ -302,8 +302,9 @@ function openedParameterPopup(test, control) {
     let popup = null;
     test.tryVerify(() => {
         popup = test.findChild(control, parameterPopupName(control));
-        return popup !== null && popup.opened;
-    }, 2000, "Real pointer input opens the selected parameter's popup");
+        return popup !== null && popup.visible;
+    }, 2000, "Real pointer input shows the selected parameter's popup");
+    test.tryCompare(popup, "opened", true, 2000, "The selected parameter's popup finishes its opening animation");
     return popup;
 }
 

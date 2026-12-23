@@ -149,7 +149,9 @@ Rectangle {
             const share = step / 4;
             const height = 1 - share + share / count;
             const baseline = count > 1 ? index * (1 - height) / (count - 1) : 0;
-            return baseline + height * fraction;
+            // ADR-0041 keeps half an em on both edges of the rendered plot.
+            const margin = Style.Sizes.fontPixelSize / (2 * named("layer").height);
+            return margin + (1 - 2 * margin) * (baseline + height * fraction);
         }
         function selectionLabel(index) {
             const axes = named("axes"), coordinate = chart.mode === "stacked" ? stackedAt(index, chart.scan.count, 0) : chart.scan.rowOf(index);
@@ -3105,7 +3107,8 @@ Rectangle {
                 compare(rows.map((_, i) => scan.rowOf(i)), rows, "Height changes preserve the actual scientific dataset coordinates");
                 for (let i = 0; i < rows.length; ++i)
                     fuzzyCompare(layer.rowOf(i), stackedAt(i, rows.length, 0), 1e-9, "A changed height places each Stacked baseline at the closed-form spacing rule");
-                fuzzyCompare(layer.patternHeight, 1 - choice / 4 + choice / 12, 1e-9, "The actual height equals the closed-form height at the selected spacing");
+                const height = stackedAt(0, rows.length, 1) - stackedAt(0, rows.length, 0);
+                fuzzyCompare(layer.patternHeight, height, 1e-9, "The actual height equals the closed-form spacing height inside both half-em margins");
                 checkDatasetTicks(rows, Approved.colours(SettingsProof, "earth", "measured", 3, false, {
                     scan: true
                 }));
@@ -3277,7 +3280,10 @@ Rectangle {
                         width: item.width,
                         height: item.height
                     }))));
-            const step = data.mode === "stacked" ? stackedAt(1, count, 0) : data.kind === "value" ? 7 : 1, top = (axes.axisY.max - (row + 3 * step)) / (axes.axisY.max - axes.axisY.min) * pointer.height, bottom = (axes.axisY.max - (row - 3 * step)) / (axes.axisY.max - axes.axisY.min) * pointer.height;
+            const step = data.mode === "stacked" ? stackedAt(1, count, 0) - stackedAt(0, count, 0) :
+                data.kind === "value" ? 7 : 1;
+            const top = (axes.axisY.max - (row + 3 * step)) / (axes.axisY.max - axes.axisY.min) * pointer.height;
+            const bottom = (axes.axisY.max - (row - 3 * step)) / (axes.axisY.max - axes.axisY.min) * pointer.height;
             mouseDrag(pointer, pointer.width * .2, top, pointer.width * .6, bottom - top, Qt.LeftButton);
             verify(waitForRendering(chart), "Actual drag zoom gives the formerly crowded rows room to reappear");
             shown = visibleIndices();

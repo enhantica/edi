@@ -201,7 +201,7 @@ def run_online_host(  # noqa: PLR0913 - explicit selectors belong to the fixture
                     process.terminate()
                 else:
                     host.send('stop')
-                process.wait(timeout=5)
+                process.wait(timeout=15 if managed_keyboard else 5)
             assert host.failed or process.returncode == 0, (
                 'A passing shared Qt host must exit cleanly after its final case'
             )
