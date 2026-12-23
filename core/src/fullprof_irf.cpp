@@ -1037,7 +1037,6 @@ void write_irf_cw_law(std::ostringstream& out, const ExperimentBase& experiment,
 // A constant-wavelength file, Res=1 to 4.
 void write_irf_cw(std::ostringstream& out, const ExperimentBase& experiment, bool standalone, bool owns_wavelength) {
     const PeakBase& peak = experiment.peak;
-    const InstrumentBase& instrument = experiment.instrument;
     const bool table = peak.resolution_kind == "table";
     const std::string type = effective_peak_type(experiment);
     if (type != "cwl_tch_pseudo_voigt" && type != "cwl_tch_pseudo_voigt_fcj") {
