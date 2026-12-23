@@ -372,6 +372,17 @@ FilterEntries category_entries(const QList<FilterRow>& rows) {
     return entries;
 }
 
+// The parameters the datablock, the category and the name leave: all, free, fixed (could be freed), not fittable.
+QList<int> variability_counts(const QList<FilterRow>& rows, const QString& category) {
+    QList<int> counts{0, 0, 0, 0};
+    for (const FilterRow& row : rows) {
+        if (!row.named || !matches_group(category, row.kind, row.category, row.name)) continue;
+        ++counts[0];
+        ++counts[row.free ? 1 : row.fittable ? 2 : 3];
+    }
+    return counts;
+}
+
 }  // namespace
 
 void ParameterFilterModel::refresh() {
@@ -397,13 +408,7 @@ void ParameterFilterModel::refresh() {
         emit categoryFilterChanged();
     }
 
-    // The parameters the datablock, the category and the name leave: all, free, fixed (could be freed), not fittable.
-    QList<int> counts{0, 0, 0, 0};
-    for (const FilterRow& row : scoped) {
-        if (!row.named || !matches_group(category_filter_, row.kind, row.category, row.name)) continue;
-        ++counts[0];
-        ++counts[row.free ? 1 : row.fittable ? 2 : 3];
-    }
+    QList<int> counts = variability_counts(scoped, category_filter_);
 
     const bool datablocks_changed = datablocks != datablocks_;
     const bool datablock_groups_changed = datablock_groups != datablock_groups_;
