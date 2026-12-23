@@ -680,7 +680,8 @@ ExperimentWorkflowSession {
         const clean = load(fixture.clean).currentExperiment;
         const background = estimatedPoints(clean);
         const scale = clean.scale.value;
-        verify(background.length >= 2 && Number.isFinite(scale) && scale > 0 && scale !== 0.4,
+        verify(background.length >= 2 && background.every(row => row.every(value => Number.isFinite(value))) &&
+               Number.isFinite(scale) && scale > 0 && scale !== 0.4,
                "The omitted-channel control estimates both background and scale: " +
                background.length + " points, scale " + scale);
         const project = load(fixture.padded);

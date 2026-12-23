@@ -265,6 +265,8 @@ TestCase {
         for (let bank = 0; bank < 5; ++bank) {
             project.currentBank = bank;
             verify(project.currentExperiment.pattern.count > 0, "The rebinned data still load into each bank");
+            verify([before[bank][0], after[bank][0]].every(name => typeof name === "string" && name.length > 0),
+                "Both snapshots identify the detector bank by its defined, nonempty name");
             compare(after[bank][0], before[bank][0], "The incoming file reaches its matched detector bank");
             for (const value of [1, 2])
                 fuzzyCompare(after[bank][value], before[bank][value], Math.abs(before[bank][value]) * 1e-9,

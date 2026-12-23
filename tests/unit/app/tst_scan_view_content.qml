@@ -3342,7 +3342,15 @@ Rectangle {
             const hovered = () => tip.visible && intensity.visible && intensity.text !== "";
             const readsPeak = () => hovered() && Math.abs(tip.value - 100) < 1e-8;
             tryVerify(readsPeak, 3000, "The initial visible hover reports the authored 100-count plateau");
-            const fixed = [pointer.mouseX, pointer.mouseY, tip.atX];
+            function position() {
+                const coordinates = [pointer.mouseX, pointer.mouseY, pointer.atX];
+                verify(coordinates.every(value => Number.isFinite(value)),
+                    "The chart supplies both pointer pixels and a finite physical x coordinate");
+                verify(Math.abs(pointer.atX - 3) <= 2 / pointer.width + 1e-8,
+                    "The pointer is over the authored plateau at d = 3 within half a mouse pixel");
+                return coordinates;
+            }
+            const fixed = position();
 
             function afterDrawing(action, included, expected, description) {
                 const builds = layer.traceBuildCount;
@@ -3352,7 +3360,7 @@ Rectangle {
                     description + " settles and repaints the measured row");
                 tryVerify(() => expected ? readsPeak() : !hovered(), 3000,
                     description + " refreshes the visible read-out over the 100-count plateau");
-                compare([pointer.mouseX, pointer.mouseY, tip.atX], fixed,
+                compare(position(), fixed,
                     description + " leaves the pointer and the addressed physical coordinate in place");
             }
             tryVerify(() => project.readyForEdit(), 8000, "The template is ready before its ordinary region edit");
@@ -3363,6 +3371,55 @@ Rectangle {
             afterDrawing(() => { Preferences.chartIncludedOnly = false; }, false, true, "Showing the full range");
             afterDrawing(() => { Preferences.chartIncludedOnly = true; }, true, false, "Returning to Included only");
             afterDrawing(() => project.undo(), true, true, "Undoing the region edit");
+        }
+
+        function test_stationary_stacked_hover_survives_project_and_row_switch() {
+            Preferences.resetToDefaults();
+            Preferences.patternYScale = "linear";
+            Preferences.patternHoverShown = true;
+            Preferences.chartSubtractBackground = false;
+            const first = [[1, 5], [2, 17], [3, 17], [4, 5]];
+            const second = [[1, 9], [1.8, 63], [3.6, 63], [5, 9]];
+            const example = Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project");
+            const oldLocation = SettingsProof.copyProject(example), newLocation = SettingsProof.copyProject(example);
+            Input.reductionSeries(SettingsProof, oldLocation, [first, first], []);
+            Input.reductionSeries(SettingsProof, newLocation, [second, second], []);
+            verify(Session.openProject(oldLocation), "The first authored series opens before the chart gains a pointer");
+            const oldProject = Session.project;
+            oldProject.scanViews.rowsExperiment = 0;
+            oldProject.stackedSpacing = "separate";
+            oldProject.patternXAxis = "d_spacing";
+            chart = factory.createObject(surface, {project: Qt.binding(() => Session.project), mode: "stacked"});
+            ready(oldProject.scanViews);
+            const layer = named("layer"), pointer = named("pointer");
+            const tip = named("hover"), intensity = named("hover.intensity");
+            tryVerify(() => Math.abs(layer.xMin - 1) < 1e-8 && Math.abs(layer.xMax - 4) < 1e-8,
+                3000, "The first project has its authored plotted domain in d");
+            const ordinate = layer.curveAt(0, 2.5);
+            verify(Number.isFinite(ordinate), "The first project's plateau supplies a drawn Stacked stroke");
+            mouseMove(pointer, pointer.width / 2, (layer.yMax - ordinate) / (layer.yMax - layer.yMin) * pointer.height);
+            tryVerify(() => tip.visible && intensity.visible && tip.value === 17, 3000,
+                "The pointer begins on the first project's authored 17-count plateau");
+
+            const readNew = () => !pointer.containsMouse || !tip.visible || !intensity.visible || tip.value === 63;
+            verify(Session.openProject(newLocation), "Opening the second series replaces the chart model under the still pointer");
+            const project = Session.project, scan = project.scanViews;
+            verify(chart.project === project && project !== oldProject,
+                "The existing chart follows the replacement session project");
+            verify(readNew(), "Replacing the series makes any previously selected intensity unavailable immediately");
+            scan.rowsExperiment = 0;
+            project.stackedSpacing = "separate";
+            project.patternXAxis = "d_spacing";
+            tryVerify(() => scan.pending === 0 && scan.loaded > 0 && Math.abs(layer.xMax - 5) < 1e-8,
+                8000, "The replacement series reaches the chart with its different authored d range");
+            verify(readNew() && layer.valueAt(0, 3) === 63,
+                "Any visible hover and the actual replacement layer use the new 63-count plateau");
+            tryCompare(scan, "rowsByBank", false, 3000, "The replacement chart initially shows series points");
+            scan.rowsByBank = true;
+            verify(readNew(), "Switching to bank rows exposes no intensity from the retired drawing");
+            tryVerify(() => scan.rowsByBank && scan.pending === 0 && scan.loaded > 0 &&
+                layer.valueAt(0, 3) === 63, 8000, "The bank-row reduction rebuilds from the replacement series");
+            verify(readNew(), "The settled chart can report only the replacement bank's authored intensity");
         }
 
         function test_included_scan_hover_respects_a_dead_channel_data() {
@@ -3750,7 +3807,14 @@ Rectangle {
                 {tag: "half-of-measured-pairs-vote-on-same-grid",
                     ratio: 1000, held: [1, 2, 0, 0], incoming: [1, 2, 9, 9], heldDead: -1, incomingDead: -1},
                 {tag: "one-opposite-power-prevents-transfer",
-                    ratio: 1, held: [1000, 2000, 3000, 1], incoming: [1, 2, 3, 1000], heldDead: -1, incomingDead: -1}
+                    ratio: 1, held: [1000, 2000, 3000, 1], incoming: [1, 2, 3, 1000], heldDead: -1, incomingDead: -1},
+                {tag: "coincident-centres-with-different-widths",
+                    heldAxis: [1000, 1002, 1006, 1008, 1012, 1014, 1018], incomingStart: 1001, incomingStep: 3,
+                    ratio: 1, held: [1000, 1000, 1000, 400000, 400000, 400000, 400000],
+                    incoming: [1, 1, 1, 10000, 10000, 10000], heldDead: -1, incomingDead: -1},
+                {tag: "logarithmic-bins-and-real-unit-change",
+                    heldAxis: [1024, 1152, 1296, 1458, 1640.25], logarithmicBins: true,
+                    ratio: 1000, held: [1, 4, 2, 8, 1], incoming: [1, 4, 2, 8], heldDead: -1, incomingDead: -1}
             ];
             for (const [source, heldDead, incomingDead] of [["template", 1, -1], ["incoming", -1, 1]])
                 for (const ratio of [1, 1000])
@@ -3764,6 +3828,7 @@ Rectangle {
             const start = data.incomingStart ?? 1000;
             const step = data.incomingStep ?? 2;
             const masked = [].concat(data.heldDead), incomingMasked = [].concat(data.incomingDead);
+            const centre = i => data.logarithmicBins ? (data.heldAxis[i] + data.heldAxis[i + 1]) / 2 : start + step * i;
             const grid = bank => data.held.map((count, i) =>
                 [((data.heldAxis?.[i] ?? heldStart + 2 * i) - [13, -19][bank]) / [1000, 2500][bank],
                  masked.includes(i) ? count : count * data.ratio, masked.includes(i) ? 0 : 1]);
@@ -3774,13 +3839,24 @@ Rectangle {
                 for (const run of [1, 2]) {
                     const path = bank + "_" + run + ".gss";
                     const records = [];
-                    for (const [i, count] of data.incoming.entries())
-                        records[Math.floor(i / 5)] = (records[Math.floor(i / 5)] ?? "") +
-                            [step * count, incomingMasked.includes(i) ? 0 : step]
+                    let header;
+                    if (data.logarithmicBins) {
+                        for (const [i, count] of data.incoming.entries()) {
+                            const width = data.heldAxis[i + 1] - data.heldAxis[i];
+                            records.push([data.heldAxis[i], count * width, width].join(" "));
+                        }
+                        records.push(data.heldAxis[data.heldAxis.length - 1] + " 0 0");
+                        header = records.length + " " + records.length + " SLOG 1024.00000 1640.25000 0.125000 0 FXYE";
+                    } else {
+                        for (const [i, count] of data.incoming.entries()) {
+                            const record = Math.floor(i / 5);
+                            records[record] = (records[record] ?? "") + [step * count, incomingMasked.includes(i) ? 0 : step]
                                 .map(value => value.toFixed(1).padStart(8)).join("");
+                        }
+                        header = data.incoming.length + " " + records.length + " CONST " + (start - step / 2) + " " + step + " 0 0 ESD";
+                    }
                     const contents = "title\n# Total flight path 42.0m, tth " + angle.toFixed(1)
-                        + "deg, DIFC 1000.0\nBANK 1 " + data.incoming.length
-                        + " " + records.length + " CONST " + (start - step / 2) + " " + step + " 0 0 ESD\n"
+                        + "deg, DIFC 1000.0\nBANK 1 " + header + "\n"
                         + records.join("\n") + "\n";
                     verify(SettingsProof.write(root, path, contents), "The GSAS member has the authored bin centres and widths");
                     files.push(Qt.resolvedUrl(root + "/" + path));
@@ -3805,7 +3881,7 @@ Rectangle {
                 project.currentBank = bank;
                 compare(Probe.rows(project.currentExperiment.pattern)
                     .map(row => [row.x, row.intensityMeas, row.intensityMeasSu]),
-                    data.incoming.map((count, i) => [start + step * i, count, incomingMasked.includes(i) ? 0 : 1]),
+                    data.incoming.map((count, i) => [centre(i), count, incomingMasked.includes(i) ? 0 : 1]),
                     "The bank retains every authored channel and its supplied uncertainty");
                 const actual = modelValues();
                 const expected = before.map(group => group.map(value => value / data.ratio));
@@ -4178,7 +4254,13 @@ Rectangle {
             }
             function pixel(image, x, y) {
                 const at = layer.mapToItem(chart, x, y);
-                return image.pixel(Math.floor(at.x), Math.floor(at.y));
+                const column = Math.floor(at.x), row = Math.floor(at.y);
+                verify(column >= 0 && column < image.width && row >= 0 && row < image.height,
+                    "The chart witness maps to a pixel inside the captured image");
+                const colour = image.pixel(column, row);
+                verify(colour !== undefined && colour !== null && Number.isFinite(colour.a),
+                    "The chart witness samples a defined colour before comparing drawings");
+                return colour;
             }
             setIncluded(false);
             const full = logicalImage(chart);
