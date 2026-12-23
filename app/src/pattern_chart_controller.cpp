@@ -1182,25 +1182,36 @@ void PatternChartController::fillStructure(Fills& out, const edi::PatternSeries&
     out.put(target.outline, curve);
 }
 
+namespace {
+// The presented series by what they are: one of each curve or none, each structure's curve, and the ids of the Bragg rows.
+struct SeriesByKind {
+    const edi::PatternSeries *measured = nullptr, *calculated = nullptr, *background = nullptr, *residual = nullptr;
+    std::vector<const edi::PatternSeries*> structure_curves;
+    std::vector<std::string> bragg_ids;
+};
+SeriesByKind series_by_kind(const edi::PatternPresentation& shown) {
+    SeriesByKind out;
+    for (const edi::PatternSeries& series : shown.series) {
+        switch (series.kind) {
+            case edi::SeriesKind::Measured: out.measured = &series; break;
+            case edi::SeriesKind::Calculated: out.calculated = &series; break;
+            case edi::SeriesKind::Background: out.background = &series; break;
+            case edi::SeriesKind::Residual: out.residual = &series; break;
+            case edi::SeriesKind::StructureCurve: out.structure_curves.push_back(&series); break;
+            case edi::SeriesKind::BraggTicks: out.bragg_ids.push_back(series.id); break;
+        }
+    }
+    return out;
+}
+}  // namespace
+
 PatternChartController::Fills PatternChartController::fillsOf(const edi::PatternPresentation& shown, bool held,
                                                               bool clear_fills) const {
     // Every series buffer one drawing of `shown` gives, in the order refresh() gives them (a later one for the same
     // series replaces an earlier); an area a drag holds empty is left out. refresh() draws with it, and the
     // demo's trace compares what the series hold with it for the data it expects (traceMatches).
     Fills out;
-    const edi::PatternSeries *measured = nullptr, *calculated = nullptr, *background = nullptr, *residual = nullptr;
-    std::vector<const edi::PatternSeries*> structure_curves;
-    std::vector<std::string> bragg_ids;
-    for (const edi::PatternSeries& series : shown.series) {
-        switch (series.kind) {
-            case edi::SeriesKind::Measured: measured = &series; break;
-            case edi::SeriesKind::Calculated: calculated = &series; break;
-            case edi::SeriesKind::Background: background = &series; break;
-            case edi::SeriesKind::Residual: residual = &series; break;
-            case edi::SeriesKind::StructureCurve: structure_curves.push_back(&series); break;
-            case edi::SeriesKind::BraggTicks: bragg_ids.push_back(series.id); break;
-        }
-    }
+    const auto [measured, calculated, background, residual, structure_curves, bragg_ids] = series_by_kind(shown);
     // The measured style (the owner, 2026-10-22): the line, the markers with their bars, or the band, measured ± s.u.
     // with the residual drawn the same way. A report's chart draws all but the band, as the report does.
     const bool band = measured_drawing_ == QLatin1String("band") && !report_;
