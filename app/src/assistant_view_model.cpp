@@ -8110,6 +8110,51 @@ struct AssistantViewModel::State {
         else if(run->tool == "estimate_background")widget_estimate_background(run);
         else widget_reset_parameter_filters(run);
     }
+    // Names the points of an estimate by their positions, as a second edit with its own Undo, and answers the call.
+    template <typename Owns>
+    void native_estimate_name_points(const NativeCall& original, const QPointer<AssistantViewModel>& receiver,
+                                     const QPointer<ProjectViewModel>& target, const ProjectViewModel::EditOutcome& result, const Owns& owns) {
+        bool names_complete=false;bool names_applied=false;
+        QString naming_message=QObject::tr("Estimate completed; Id from position was not confirmed");
+        try {
+            const auto names=edi::position_point_ids(*original.record->estimate_member);
+            const auto& points=original.record->estimate_member->background;
+            bool equal=names.size()==points.size();
+            for(std::size_t i=0;equal && i<points.size();++i)equal=names[i]==points[i]->id.value();
+            {
+                if(!owns())return;
+                if(native_call->retiring || !native_estimate_target_current(original)) {
+                    naming_message=QObject::tr("Estimate completed; the original Id from position owner changed before its edit");
+                } else {
+                    const auto edit_scope=begin_own_edit();
+                    const auto close=qScopeGuard([receiver,this,edit_scope]{if(receiver && receiver->state_.get()==this)end_own_edit(edit_scope);});
+                    const auto input=target->prepareWidgetBackgroundNames(*original.record->estimate_member);
+                    const auto finish=qScopeGuard([target,input]{if(target)target->finishWidgetBackground(input);});
+                    if(owns() && native_call && !native_call->retiring && native_estimate_target_current(original)) {
+                        const bool accepted=target->namePointsByPosition();
+                        names_applied=input->outcome.applied;
+                        names_complete=accepted && input->consumed && (equal || (names_applied && input->outcome.published));
+                        if(!input->outcome.message.isEmpty())naming_message=input->outcome.message;
+                    }
+                }
+            }
+            if(!owns())return;
+            if(names_applied && target && project==target && native_call)native_refresh(*native_call);
+            if(!owns())return;
+            names_complete=names_complete && native_estimate_target_current(original) && native_call && !native_call->retiring;
+            if(names_complete) {
+                const auto pointIds=edi::position_point_ids(*original.record->estimate_member);
+                const auto& anchors=original.record->estimate_member->background;
+                names_complete=pointIds.size()==anchors.size();
+                for(std::size_t i=0;names_complete && i<anchors.size();++i)names_complete=pointIds[i]==anchors[i]->id.value();
+            }
+        } catch(...) {} // The real estimated prefix and any naming receipt remain factual.
+        if(!owns())return;
+        native_finish(names_complete,{{"status",names_complete?"completed":"partial"},{"applied",true},
+            {"published",result.published},{"complete",names_complete},{"atomic",false},
+            {"steps_completed",1+(names_applied?1:0)},
+            {"message",names_complete?QObject::tr("Background estimated and IDs assigned from positions with separate ordinary Undo steps"):bounded_error(naming_message)}});
+    }
     void native_apply_estimate() {
         if(!native_call || !project)return;
         const auto original=*native_call;const QPointer<AssistantViewModel> receiver(&owner);const QPointer<ProjectViewModel> target(project);
@@ -8159,46 +8204,7 @@ struct AssistantViewModel::State {
                 else if(widget_owned(run))widget_refuse(run,QObject::tr("Estimate completed; Id from position could not continue under its original owner"));
                 return;
             }
-            bool names_complete=false;bool names_applied=false;
-            QString naming_message=QObject::tr("Estimate completed; Id from position was not confirmed");
-            try {
-                const auto names=edi::position_point_ids(*original.record->estimate_member);
-                const auto& points=original.record->estimate_member->background;
-                bool equal=names.size()==points.size();
-                for(std::size_t i=0;equal && i<points.size();++i)equal=names[i]==points[i]->id.value();
-                {
-                    if(!owns())return;
-                    if(native_call->retiring || !native_estimate_target_current(original)) {
-                        naming_message=QObject::tr("Estimate completed; the original Id from position owner changed before its edit");
-                    } else {
-                        const auto edit_scope=begin_own_edit();
-                        const auto close=qScopeGuard([receiver,this,edit_scope]{if(receiver && receiver->state_.get()==this)end_own_edit(edit_scope);});
-                        const auto input=target->prepareWidgetBackgroundNames(*original.record->estimate_member);
-                        const auto finish=qScopeGuard([target,input]{if(target)target->finishWidgetBackground(input);});
-                        if(owns() && native_call && !native_call->retiring && native_estimate_target_current(original)) {
-                            const bool accepted=target->namePointsByPosition();
-                            names_applied=input->outcome.applied;
-                            names_complete=accepted && input->consumed && (equal || (names_applied && input->outcome.published));
-                            if(!input->outcome.message.isEmpty())naming_message=input->outcome.message;
-                        }
-                    }
-                }
-                if(!owns())return;
-                if(names_applied && target && project==target && native_call)native_refresh(*native_call);
-                if(!owns())return;
-                names_complete=names_complete && native_estimate_target_current(original) && native_call && !native_call->retiring;
-                if(names_complete) {
-                    const auto pointIds=edi::position_point_ids(*original.record->estimate_member);
-                    const auto& anchors=original.record->estimate_member->background;
-                    names_complete=pointIds.size()==anchors.size();
-                    for(std::size_t i=0;names_complete && i<anchors.size();++i)names_complete=pointIds[i]==anchors[i]->id.value();
-                }
-            } catch(...) {} // The real estimated prefix and any naming receipt remain factual.
-            if(!owns())return;
-            native_finish(names_complete,{{"status",names_complete?"completed":"partial"},{"applied",true},
-                {"published",result.published},{"complete",names_complete},{"atomic",false},
-                {"steps_completed",1+(names_applied?1:0)},
-                {"message",names_complete?QObject::tr("Background estimated and IDs assigned from positions with separate ordinary Undo steps"):bounded_error(naming_message)}});
+            native_estimate_name_points(original,receiver,target,result,owns);
             return;
         }
         native_finish(result.applied && result.published,{{"status",result.applied?(result.published?"completed":"applied_unconfirmed"):"refused"},
