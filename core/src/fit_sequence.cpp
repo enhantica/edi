@@ -2336,6 +2336,20 @@ void write_report_parameters(std::ostream& out, const FitSequenceReport& report)
     }
 }
 
+void write_undone_trial(std::ostream& out, const FitSequenceStageOutcome& stage) {
+    // The cause comes first and only from the retry record: the check the reason names, the strongest pair
+    // when the retry removed one of its members. A reader took the trial's stopping rule for the cause.
+    std::vector<std::string> causes;
+    if (stage.reason.find("physical_check:") != std::string::npos) causes.push_back("the check its reason names");
+    if (contains(stage.retry_removed, stage.pair_first) || contains(stage.retry_removed, stage.pair_second))
+        causes.push_back("the strongest pair above");
+    out << "  Undid trial " << report_number(stage.chi_square_trial);
+    if (!causes.empty()) out << " for " << causes.front() << (causes.size() > 1 ? " and " + causes.back() : "");
+    out << " (trial stopped by " << stage.first_stopping_rule << "), retry held ";
+    write_list(out, stage.retry_removed);
+    out << "\n";
+}
+
 }  // namespace
 
 std::string fit_sequence_report_text(const FitSequenceReport& report) {
@@ -2380,19 +2394,7 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
         if (!stage.pair_first.empty())
             out << "  Strongest pair " << stage.pair_first << " / " << stage.pair_second
                 << " (" << report_number(stage.pair_correlation) << ")\n";
-        if (stage.undone) {
-            // The cause comes first and only from the retry record: the check the reason names, the strongest pair
-            // when the retry removed one of its members. A reader took the trial's stopping rule for the cause.
-            std::vector<std::string> causes;
-            if (stage.reason.find("physical_check:") != std::string::npos) causes.push_back("the check its reason names");
-            if (contains(stage.retry_removed, stage.pair_first) || contains(stage.retry_removed, stage.pair_second))
-                causes.push_back("the strongest pair above");
-            out << "  Undid trial " << report_number(stage.chi_square_trial);
-            if (!causes.empty()) out << " for " << causes.front() << (causes.size() > 1 ? " and " + causes.back() : "");
-            out << " (trial stopped by " << stage.first_stopping_rule << "), retry held ";
-            write_list(out, stage.retry_removed);
-            out << "\n";
-        }
+        if (stage.undone) write_undone_trial(out, stage);
         for (const auto& window : stage.residual_windows) {
             const auto summary = json::parse(window);
             const auto& background = summary.get("background");
