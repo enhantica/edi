@@ -13593,6 +13593,18 @@ struct AssistantViewModel::State {
         // do not construct a second scientific model merely for admission.
         return true;
     }
+    // The attached text file the call names, in `file_id`. False: refused.
+    template<class Refuse>
+    static bool individual_admit_file(const NativeReceipt& receipt,const Object& args,QString& file_id,const Refuse& prepare_refusal) {
+        if(!args.value("file_id").isString() || args.value("file_id").toString().isEmpty()) {prepare_refusal("input_required","file_id");return false;}
+        file_id=generic_id(args.value("file_id"));bool found=false,readable=false;
+        for(const auto& value:receipt.selected_context.value("files").toArray()) {
+            const auto row=value.toObject();if(row.value("id")==file_id){found=true;readable=row.value("text_readable").toBool();break;}
+        }
+        if(!found){prepare_refusal("input_unavailable","file_id",QObject::tr("No attached file has this file_id now. Use a file_id from the current attached files."));return false;}
+        if(!readable){prepare_refusal("unsupported_input","file_id",QObject::tr("The file is not text, so it cannot be loaded. Attach a text file instead."));return false;}
+        return true;
+    }
     void native_start_individual(const QJsonValue& rpc,const QString& id,const QString& purpose,
                                  const Object& original,const Object& args,const QString& name) {
         const auto publication=file_projection();const auto receipt=native_receipt;
@@ -13631,13 +13643,7 @@ struct AssistantViewModel::State {
         }
         QString file_id;
         if(name=="load_structure" || name=="load_data") {
-            if(!args.value("file_id").isString() || args.value("file_id").toString().isEmpty()) {prepare_refusal("input_required","file_id");return;}
-            file_id=generic_id(args.value("file_id"));bool found=false,readable=false;
-            for(const auto& value:receipt->selected_context.value("files").toArray()) {
-                const auto row=value.toObject();if(row.value("id")==file_id){found=true;readable=row.value("text_readable").toBool();break;}
-            }
-            if(!found){prepare_refusal("input_unavailable","file_id",QObject::tr("No attached file has this file_id now. Use a file_id from the current attached files."));return;}
-            if(!readable){prepare_refusal("unsupported_input","file_id",QObject::tr("The file is not text, so it cannot be loaded. Attach a text file instead."));return;}
+            if(!individual_admit_file(*receipt,args,file_id,prepare_refusal))return;
         }
         if(selection_action(run) && !no_change && widget_input && widget_input->manualDraftPresent()) {
             prepare_refusal("manual_input_pending","project");return;
