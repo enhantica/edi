@@ -225,6 +225,33 @@ int operator_number(const json::Value& names, const Matrix& m, bool invert) {
     return static_cast<int>(name.array("operator name")[1].number("operator number"));
 }
 
+// The number of directions every stabilizing rotation keeps: three less the rank of the stacked R - 1.
+int kept_directions(const std::vector<Matrix>& stabilizer) {
+    std::vector<std::array<double, 3>> rows;
+    for (const auto& r : stabilizer) {
+        for (std::size_t i = 0; i < 3; ++i) {
+            rows.push_back({r[i][0] - (i == 0 ? 1. : 0.), r[i][1] - (i == 1 ? 1. : 0.), r[i][2] - (i == 2 ? 1. : 0.)});
+        }
+    }
+    int rank = 0;
+    for (std::size_t col = 0; col < 3 && static_cast<std::size_t>(rank) < rows.size(); ++col) {
+        auto pivot = static_cast<std::size_t>(rank);
+        for (std::size_t i = pivot; i < rows.size(); ++i) {
+            if (std::abs(rows[i][col]) > std::abs(rows[pivot][col])) pivot = i;
+        }
+        if (std::abs(rows[pivot][col]) < 1.e-9) continue;
+        std::swap(rows[pivot], rows[static_cast<std::size_t>(rank)]);
+        const auto& lead = rows[static_cast<std::size_t>(rank)];
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            if (i == static_cast<std::size_t>(rank)) continue;
+            const double f = rows[i][col] / lead[col];
+            for (std::size_t k = 0; k < 3; ++k) rows[i][k] -= f * lead[k];
+        }
+        ++rank;
+    }
+    return 3 - rank;
+}
+
 Site site_symmetry(const json::Value& data, std::array<double, 3> xyz, const json::Value& tables) {
     const auto& operators = data.at("SGOps").array("SGOps");
     const auto& centres = data.at("SGCen").array("SGCen");
@@ -277,30 +304,7 @@ Site site_symmetry(const json::Value& data, std::array<double, 3> xyz, const jso
     site.multiplicity = static_cast<int>(ops.size() * used_centres * static_cast<std::size_t>(inversions)) / duplicates;
     const auto& code = tables.at("site_symmetries").get(std::to_string(symmetry));
     site.code = code.is_null() ? "sp" : code.string("site symmetry");
-    // The directions every stabilizing rotation keeps: three less the rank of the stacked R - 1.
-    std::vector<std::array<double, 3>> rows;
-    for (const auto& r : stabilizer) {
-        for (std::size_t i = 0; i < 3; ++i) {
-            rows.push_back({r[i][0] - (i == 0 ? 1. : 0.), r[i][1] - (i == 1 ? 1. : 0.), r[i][2] - (i == 2 ? 1. : 0.)});
-        }
-    }
-    int rank = 0;
-    for (std::size_t col = 0; col < 3 && static_cast<std::size_t>(rank) < rows.size(); ++col) {
-        auto pivot = static_cast<std::size_t>(rank);
-        for (std::size_t i = pivot; i < rows.size(); ++i) {
-            if (std::abs(rows[i][col]) > std::abs(rows[pivot][col])) pivot = i;
-        }
-        if (std::abs(rows[pivot][col]) < 1.e-9) continue;
-        std::swap(rows[pivot], rows[static_cast<std::size_t>(rank)]);
-        const auto& lead = rows[static_cast<std::size_t>(rank)];
-        for (std::size_t i = 0; i < rows.size(); ++i) {
-            if (i == static_cast<std::size_t>(rank)) continue;
-            const double f = rows[i][col] / lead[col];
-            for (std::size_t k = 0; k < 3; ++k) rows[i][k] -= f * lead[k];
-        }
-        ++rank;
-    }
-    site.free_directions = 3 - rank;
+    site.free_directions = kept_directions(stabilizer);
     return site;
 }
 
