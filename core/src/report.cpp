@@ -205,9 +205,13 @@ bool su_rank_undetermined_in(const FitResultRecord& record, const Parameter& par
 }
 
 bool su_undetermined(const Parameter& parameter, std::string_view name, const FitResultRecord& record) {
-    const bool fitted = parameter.fitted.get() || shown_fitted(record, name);
+    // A scan dataset's fit says itself what it fitted, whatever is free now.
+    if (shown_fitted(record, name)) {
+        return su_undetermined(parameter.uncertainty.get(), name,
+                               record.shown_undefined_su_names.value_or(std::vector<std::string>()), true);
+    }
     return parameter.free.get() && (su_rank_undetermined_in(record, parameter, name) ||
-                                    su_undetermined(parameter.uncertainty.get(), name, {}, fitted));
+                                    su_undetermined(parameter.uncertainty.get(), name, {}, parameter.fitted.get()));
 }
 
 std::string change_percent(double current, double previous) {

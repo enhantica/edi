@@ -15,6 +15,7 @@
 #include "edi/instrument_file.hpp"
 
 #include "edi/project_import.hpp"
+#include "fit_policy.hpp"
 #include "utc_time.hpp"
 #include <type_traits>
 #include "edi/project_archive.hpp"
@@ -8216,10 +8217,8 @@ void hold_template_rows(FitResultRecord& record, const std::vector<FitParameterC
 }
 
 void clear_fit_result(Project& project) {
-    project.fit_result = FitResultRecord{};
-    for (const auto& experiment_item : project.experiments) {
-        clear_fit_share(*experiment_item);
-    }
+    detail::clear_fit_record(project);
+    detail::clear_fit_marks(project);
 }
 
 static void save_project_impl(const Project& project, const std::string& directory,

@@ -356,6 +356,10 @@ Edit::ScanValues scan_dataset_values(const Project& scan, const ScanResultIndex&
     for (const ScanFactorColumn& input : index.inputs) inputs.emplace(input.name, input.value);
     std::map<std::string, std::size_t> starts;
     for (const ScanFactorColumn& start : index.starts) starts.emplace(start.name, start.value);
+    // What the row's fit refined: the parameters it has a start for, whatever is free now. A row without starts, of an
+    // older project, is read with the free flags of now.
+    const bool recorded = std::ranges::any_of(
+        starts, [&row](const auto& start) { return start.second < row.size() && !row[start.second].empty(); });
     for (Edit::ScanValue& value : values) {
         const std::string column = scan_results_column(value.unique_name);
         // What this dataset's fit started from, where crysta saved it with the row (a bank's own too); never inferred.
@@ -394,11 +398,11 @@ Edit::ScanValues scan_dataset_values(const Project& scan, const ScanResultIndex&
                                         "' cells are not numbers");
         }
         value.value = number;
-        value.fitted = free.contains(value.unique_name);
-        // "nan": the fit gave this parameter no s.u.; a free one's is undefined (NaN, as a single fit leaves it, so
-        // the table marks it), a fixed one has none.
+        value.fitted = recorded ? value.start.has_value() : free.contains(value.unique_name);
+        // "nan": the fit gave this parameter no s.u.; a fitted one's is undefined (NaN, as a single fit leaves it, so
+        // the table marks it), a held one has none.
         if (uncertainty_cell == "nan") {
-            value.uncertainty = free.contains(value.unique_name)
+            value.uncertainty = value.fitted
                                     ? std::optional<double>(std::numeric_limits<double>::quiet_NaN())
                                     : std::nullopt;
         } else {
@@ -525,11 +529,15 @@ void overlay_series_point(Edit::ScanValues& values, const Project& scan, const S
                           int place, const SeriesPointCheck& own_check) {
     if (!listing.joint() || place < 0 || place >= static_cast<int>(listing.files.size())) return;
     const auto own = series_point_values(scan, listing.files[static_cast<std::size_t>(place)], own_check);
+    // A bank's column also holds the values of the banks that held the parameter; the starts say which fitted it.
+    const bool recorded =
+        std::ranges::any_of(values, [](const Edit::ScanValue& value) { return value.start.has_value(); });
     for (Edit::ScanValue& value : values) {
         if (const auto found = own.find(value.unique_name); found != own.end()) {
             value.value = found->second.value;
             value.uncertainty = found->second.uncertainty;
-            value.fitted = true;
+            value.fitted = !recorded || value.start.has_value();
+            if (!value.fitted && value.uncertainty && std::isnan(*value.uncertainty)) value.uncertainty.reset();
         }
     }
 }

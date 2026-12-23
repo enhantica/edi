@@ -108,8 +108,9 @@ struct ValueCells {
     }
 };
 
-ValueCells value_cells(const Project& project, const std::string& rule) {
+ValueCells value_cells(const Project& project, const std::string& rule, bool marked) {
     ValueCells out{rule, {}};
+    if (!marked) return out;
     for (const NamedParameter& named : named_parameters(project)) {
         if (su_undetermined(*named.parameter, named.unique_name, project.fit_result)) {
             out.undetermined.insert(named.parameter);
@@ -1493,7 +1494,10 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
             return shortest(bound);
         }
     };
-    const std::unordered_map<const Parameter*, SuMarks> marks = su_marks(project);
+    // The marks and starts of a fit of data the project does not hold are not the shown values' (ADR 0154).
+    const bool marked = scan_mode || recorded_fit(project).of != FitReading::Of::dataset;
+    const std::unordered_map<const Parameter*, SuMarks> marks =
+        marked ? su_marks(project) : std::unordered_map<const Parameter*, SuMarks>();
     for (const NamedParameter& named : named_parameters(project)) {
         if (!view.shown(named.parameter)) continue;
         const Parameter& parameter = *named.parameter;
@@ -1503,7 +1507,8 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
         model.parameters.push_back({named.unique_name, label_of(parameter, named.unique_name, type),
                                     parameter.value.get(), su && std::isfinite(*su) ? su : std::nullopt,
                                     value_of(parameter, rule, type).text, units_of(parameter, type),
-                                    parameter.start_value.get(), parameter.free.get(),
+                                    marked || !parameter.fitted.get() ? parameter.start_value.get() : std::nullopt,
+                                    parameter.free.get(),
                                     !fittable.contains(named.unique_name) || fittable.at(named.unique_name)});
         ReportParameter& row = model.parameters.back();
         if (const auto mark = marks.find(&parameter); mark != marks.end()) {
@@ -1540,13 +1545,13 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
         }
         // An s.u. the fit could not compute (crysta's su_undefined; owner record 2026-11-08) reads "undetermined" (owner record 2026-12-20), with
         // one note under the table.
-        if (su_undetermined(parameter, named.unique_name, project.fit_result)) {
+        if (marked && su_undetermined(parameter, named.unique_name, project.fit_result)) {
             row.su_cell = std::string(kUndefinedSu);
             row.su_rank = su_rank_undetermined_in(project.fit_result, parameter, named.unique_name);
         }
     }
     model.relations = relations_of(project);
-    const ValueCells cells = value_cells(project, rule);
+    const ValueCells cells = value_cells(project, rule, marked);
     for (const Structure* structure : view.structures()) {
         ReportStructure built = structure_of(*structure, cells);
         if (charts) {

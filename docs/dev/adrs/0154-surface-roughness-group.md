@@ -73,9 +73,15 @@ one by now. No page, report or export takes it for the fit of the project's own 
 dataset and says that its numbers are the fit's and were not checked on the saved, rounded values. The Evolution page
 gives it no point, because the project no longer holds its unrounded values.
 
-This holds for the one saved fit result, not for the finished rows of a scan. Those stay in `analysis/results.csv` when
-the folder is linked or located, and they are matched to the data by file name only. If the files were replaced by
-others of the same names, the rows of the earlier data are shown for them, and a resumed scan skips them, until Reset.
+What removes a fit result also removes what the fit left on the parameters: the mark that it fitted them, their starts
+and undefined uncertainties. A start value the user set stays. A report of a project whose fit is history shows none of
+them. What a scan's row fitted is read from the starts in the row, not from the parameters that are free now; a row
+without starts, of an older project, is read with those.
+
+Only the saved fit result is removed, not the finished rows of a scan. Those stay in `analysis/results.csv` when the
+folder is linked or located, and they are matched to the data by the path or name they were saved with, not by the
+content of the files. If the files were replaced by others under the same path, the rows of the earlier data are shown
+for them, and a resumed scan skips them, until Reset.
 
 A result saved by an older version takes its scope once, when it is opened, and the next save writes it. Without scan
 settings it is the project's own fit. Beside a scan the file does not say whether the scan or its template was fitted,

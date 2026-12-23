@@ -163,15 +163,43 @@ void write_back(const std::vector<RefinedValue>& refined) {
     }
 }
 
+namespace {
+template <class Visit>
+void each_fit_parameter(Project& project, const Visit& visit) {
+    for (const NamedSlot& slot : named_slots(project)) visit(*slot.parameter);
+    for (const auto& experiment : project.experiments) {
+        for (const auto& row : experiment->extracted_intensities) visit(row->f_squared);
+    }
+}
+}  // namespace
+
 void publish_fitted(Project& project, const std::set<const Parameter*>& population) {
-    const auto mark = [&population](Parameter& parameter) {
+    each_fit_parameter(project, [&population](Parameter& parameter) {
         const bool fitted = population.contains(&parameter);
         if (parameter.fitted.get() != fitted) parameter.fitted = fitted;
-    };
-    for (const NamedSlot& slot : named_slots(project)) mark(*slot.parameter);
-    for (const auto& experiment : project.experiments) {
-        for (const auto& row : experiment->extracted_intensities) mark(row->f_squared);
-    }
+    });
+}
+
+void clear_undefined_uncertainties(Project& project) {
+    each_fit_parameter(project, [](Parameter& parameter) {
+        if (const std::optional<double> su = parameter.uncertainty.get(); su && std::isnan(*su))
+            parameter.uncertainty = std::nullopt;
+    });
+}
+
+void clear_fit_record(Project& project) {
+    project.fit_result = FitResultRecord{};
+    for (const auto& experiment : project.experiments) clear_fit_share(*experiment);
+    clear_undefined_uncertainties(project);
+}
+
+void clear_fit_marks(Project& project) {
+    each_fit_parameter(project, [](Parameter& parameter) {
+        if (!parameter.fitted.get() && !parameter.start_uncertainty.get()) return;
+        parameter.start_value = std::nullopt;
+        parameter.start_uncertainty = std::nullopt;
+        parameter.fitted = false;
+    });
 }
 
 }  // namespace detail

@@ -16767,7 +16767,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // results.csv is the resume point. A scan fit never writes the template: the model keeps its
         // values and the results are in the results files, which a shown dataset reads.
         if (!result.cancelled) {
-            clear_fit_result(*this);  // an earlier fit's, each experiment's and phase's factors included
+            detail::clear_fit_record(*this);  // an earlier fit's, each experiment's and phase's factors included
             detail::publish_fitted(*this, {});  // each point's own results row says what its fit refined
             if (result.series) {
                 // The result the caller receives is the series': its counts, not one dataset's, and no R factor.
