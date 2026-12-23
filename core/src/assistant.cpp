@@ -1315,6 +1315,99 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         status("awaiting_answer");
         return admitted();
     }
+    Reply tool_fit_trial(const J& event, Plan& active_plan) {
+        if (trial->report) refuse("invalid_argument", "This trial has already been fitted");
+        const auto mode = fit_kind(*trial->project);
+        if (is_scan_fitting_mode(mode))
+            refuse("out_of_scope", "Assistant scan trials require the pending checked result-artifact unit");
+        const auto max_iterations = static_cast<int>(active_plan.max_iterations);
+        const auto job_id = id("job"); preflight(success(O{{"job_id", job_id}}), true);
+        auto next_call = admitting_call; auto next_scope = event;
+        auto next_job = job_id; auto next_candidate_job = job_id; auto next_active_call = admitting_call;
+        const auto self = shared_from_this();
+        FitJob::Hooks callbacks;
+        // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+        callbacks.iterated = [self, job_id](const IterationRecord& iteration) {
+            if (self->open && self->active_job == job_id)
+                self->safe_emit("job_progress", [&] { return O{{"job_id", job_id}, {"objective", iteration.objective_value ? J(*iteration.objective_value) : J(nullptr)}, {"reduced_chi_square", iteration.reduced_chi_square}}; }, self->trial ? &self->trial->scope : nullptr);
+        };
+        // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+        callbacks.finished = [self, job_id](const FitReport& report) noexcept { self->settle_fit(job_id, report); };
+        const auto now = hooks.monotonic_ms();
+        const auto elapsed = now >= active_plan.started ? now - active_plan.started : active_plan.max_ms;
+        const auto remaining = active_plan.max_ms - std::min(active_plan.max_ms, elapsed);
+        const auto wall_start = std::chrono::steady_clock::now();
+#if EDI_WORKER_OWNER_THREAD
+        // The owner-thread build also stops at the policy clock's limit.
+        const auto policy_start = hooks.monotonic_ms();
+        const auto clock = hooks.monotonic_ms;
+#endif
+        const auto expired = [=]() noexcept {
+            try {
+#if EDI_WORKER_OWNER_THREAD
+            const auto value = clock();
+            if (value < policy_start || value - policy_start >= remaining) return true;
+#endif
+            return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - wall_start).count() >= static_cast<std::int64_t>(std::min<std::uint64_t>(remaining, INT64_MAX));
+            } catch (...) { return true; }
+        };
+        auto prepared_job = std::make_unique<FitJob>(*trial->project, worker, std::move(callbacks), FitJob::Seams{}, expired);
+        auto baseline = std::make_shared<Project>(*trial->accepted);
+        const auto candidate_slots = named_slots(*trial->project);
+        const auto baseline_slots = named_slots(*baseline);
+        if (candidate_slots.size() != baseline_slots.size()) refuse("stale_revision", "Baseline parameter identities changed");
+        for (std::size_t i = 0; i < candidate_slots.size(); ++i) {
+            if (candidate_slots[i].unique_name != baseline_slots[i].unique_name) refuse("stale_revision", "Baseline parameter identities changed");
+            baseline_slots[i].parameter->free = candidate_slots[i].parameter->free.get();
+        }
+        const auto candidate_id = trial->id;
+        struct BaselineEvidence { std::optional<double> objective; bool error = false, cancelled = false; };
+        auto evidence = std::make_shared<BaselineEvidence>();
+        // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+        work::Delivery completion = [self, candidate_id, job_id, evidence]() noexcept {
+            if (!self->open || !self->trial || self->trial->id != candidate_id || self->trial->job_id != job_id) return;
+            auto& candidate = *self->trial; candidate.baseline_ticket = 0;
+            if (!evidence->objective || !std::isfinite(*evidence->objective) || evidence->error || self->turn.empty() || evidence->cancelled) {
+                self->local_fit_failure(job_id, self->turn.empty() || evidence->cancelled ? FitStatus::CANCELLED : FitStatus::ERROR,
+                    evidence->error ? "The accepted baseline could not be evaluated" : "The baseline was interrupted or unavailable");
+                return;
+            }
+            candidate.baseline = *evidence->objective;
+            try {
+                if (!candidate.job->start()) {
+                    if (candidate.job->running()) {
+                        candidate.quarantined = true; self->publication_failed(OutputFailure::interrupted);
+                    } else self->local_fit_failure(job_id, FitStatus::ERROR, "The candidate fit could not start");
+                }
+            } catch (...) {
+                if (candidate.job->running()) {
+                    candidate.quarantined = true; self->publication_failed(OutputFailure::interrupted);
+                } else self->local_fit_failure(job_id, FitStatus::ERROR, "The candidate fit could not be prepared");
+            }
+        };
+        const auto baseline_ticket = worker.submit("assistant-baseline",
+            // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+            [baseline, evidence, expired, mode, completion = std::move(completion)](const work::CancelToken& token, const work::Emit&) mutable -> work::Delivery {
+                try {
+                    evidence->cancelled = token.cancelled() || expired();
+                    if (!evidence->cancelled) {
+                        const auto started = [&evidence](const FitPreamble& facts) { evidence->objective = facts.pre_fit.objective_value; };
+                        if (mode == "joint") baseline->fit_joint(IterationCallback{}, started, [] { return true; });
+                        else baseline->fit(IterationCallback{}, started, [] { return true; });
+                    }
+                } catch (...) { evidence->error = true; }
+                return std::move(completion);
+            });
+        trial->call_id = std::move(next_call); trial->scope = std::move(next_scope); trial->job_id = std::move(next_candidate_job);
+        trial->job = std::move(prepared_job); trial->baseline_ticket = baseline_ticket;
+        if (trial->project->minimizer_max_iterations == 0 || trial->project->minimizer_max_iterations > max_iterations)
+            trial->project->minimizer_max_iterations = max_iterations;
+        active_job = std::move(next_job); active_call = std::move(next_active_call);
+        if (!safe_emit("job_started", [&] { return O{{"job_id", job_id}, {"trial_id", trial->id}}; })) return admitted();
+        status("executing");
+        return admitted();
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks) — std::function's own storage, freed by its destructor
+    }
     Reply tool(const J& event) {
         const auto name = string(event, "name");
         const J& args = event.at("arguments"); args.object("arguments");
@@ -1334,98 +1427,7 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         if (!trial || string(args, "trial_id") != trial->id) refuse("unknown_trial", "Unknown trial");
         if (!active_job.empty()) refuse("busy", "Wait for the fit to settle");
         if (name == "discard_trial") { preflight(success(O{{"discarded", true}})); trial.reset(); return admitted(); }
-        if (name == "fit_trial") {
-            if (trial->report) refuse("invalid_argument", "This trial has already been fitted");
-            const auto mode = fit_kind(*trial->project);
-            if (is_scan_fitting_mode(mode))
-                refuse("out_of_scope", "Assistant scan trials require the pending checked result-artifact unit");
-            const auto max_iterations = static_cast<int>(active_plan.max_iterations);
-            const auto job_id = id("job"); preflight(success(O{{"job_id", job_id}}), true);
-            auto next_call = admitting_call; auto next_scope = event;
-            auto next_job = job_id; auto next_candidate_job = job_id; auto next_active_call = admitting_call;
-            const auto self = shared_from_this();
-            FitJob::Hooks callbacks;
-            // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-            callbacks.iterated = [self, job_id](const IterationRecord& iteration) {
-                if (self->open && self->active_job == job_id)
-                    self->safe_emit("job_progress", [&] { return O{{"job_id", job_id}, {"objective", iteration.objective_value ? J(*iteration.objective_value) : J(nullptr)}, {"reduced_chi_square", iteration.reduced_chi_square}}; }, self->trial ? &self->trial->scope : nullptr);
-            };
-            // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-            callbacks.finished = [self, job_id](const FitReport& report) noexcept { self->settle_fit(job_id, report); };
-            const auto now = hooks.monotonic_ms();
-            const auto elapsed = now >= active_plan.started ? now - active_plan.started : active_plan.max_ms;
-            const auto remaining = active_plan.max_ms - std::min(active_plan.max_ms, elapsed);
-            const auto wall_start = std::chrono::steady_clock::now();
-#if EDI_WORKER_OWNER_THREAD
-            // The owner-thread build also stops at the policy clock's limit.
-            const auto policy_start = hooks.monotonic_ms();
-            const auto clock = hooks.monotonic_ms;
-#endif
-            const auto expired = [=]() noexcept {
-                try {
-#if EDI_WORKER_OWNER_THREAD
-                const auto value = clock();
-                if (value < policy_start || value - policy_start >= remaining) return true;
-#endif
-                return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - wall_start).count() >= static_cast<std::int64_t>(std::min<std::uint64_t>(remaining, INT64_MAX));
-                } catch (...) { return true; }
-            };
-            auto prepared_job = std::make_unique<FitJob>(*trial->project, worker, std::move(callbacks), FitJob::Seams{}, expired);
-            auto baseline = std::make_shared<Project>(*trial->accepted);
-            const auto candidate_slots = named_slots(*trial->project);
-            const auto baseline_slots = named_slots(*baseline);
-            if (candidate_slots.size() != baseline_slots.size()) refuse("stale_revision", "Baseline parameter identities changed");
-            for (std::size_t i = 0; i < candidate_slots.size(); ++i) {
-                if (candidate_slots[i].unique_name != baseline_slots[i].unique_name) refuse("stale_revision", "Baseline parameter identities changed");
-                baseline_slots[i].parameter->free = candidate_slots[i].parameter->free.get();
-            }
-            const auto candidate_id = trial->id;
-            struct BaselineEvidence { std::optional<double> objective; bool error = false, cancelled = false; };
-            auto evidence = std::make_shared<BaselineEvidence>();
-            // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-            work::Delivery completion = [self, candidate_id, job_id, evidence]() noexcept {
-                if (!self->open || !self->trial || self->trial->id != candidate_id || self->trial->job_id != job_id) return;
-                auto& candidate = *self->trial; candidate.baseline_ticket = 0;
-                if (!evidence->objective || !std::isfinite(*evidence->objective) || evidence->error || self->turn.empty() || evidence->cancelled) {
-                    self->local_fit_failure(job_id, self->turn.empty() || evidence->cancelled ? FitStatus::CANCELLED : FitStatus::ERROR,
-                        evidence->error ? "The accepted baseline could not be evaluated" : "The baseline was interrupted or unavailable");
-                    return;
-                }
-                candidate.baseline = *evidence->objective;
-                try {
-                    if (!candidate.job->start()) {
-                        if (candidate.job->running()) {
-                            candidate.quarantined = true; self->publication_failed(OutputFailure::interrupted);
-                        } else self->local_fit_failure(job_id, FitStatus::ERROR, "The candidate fit could not start");
-                    }
-                } catch (...) {
-                    if (candidate.job->running()) {
-                        candidate.quarantined = true; self->publication_failed(OutputFailure::interrupted);
-                    } else self->local_fit_failure(job_id, FitStatus::ERROR, "The candidate fit could not be prepared");
-                }
-            };
-            const auto baseline_ticket = worker.submit("assistant-baseline",
-                // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-                [baseline, evidence, expired, mode, completion = std::move(completion)](const work::CancelToken& token, const work::Emit&) mutable -> work::Delivery {
-                    try {
-                        evidence->cancelled = token.cancelled() || expired();
-                        if (!evidence->cancelled) {
-                            const auto started = [&evidence](const FitPreamble& facts) { evidence->objective = facts.pre_fit.objective_value; };
-                            if (mode == "joint") baseline->fit_joint(IterationCallback{}, started, [] { return true; });
-                            else baseline->fit(IterationCallback{}, started, [] { return true; });
-                        }
-                    } catch (...) { evidence->error = true; }
-                    return std::move(completion);
-                });
-            trial->call_id = std::move(next_call); trial->scope = std::move(next_scope); trial->job_id = std::move(next_candidate_job);
-            trial->job = std::move(prepared_job); trial->baseline_ticket = baseline_ticket;
-            if (trial->project->minimizer_max_iterations == 0 || trial->project->minimizer_max_iterations > max_iterations)
-                trial->project->minimizer_max_iterations = max_iterations;
-            active_job = std::move(next_job); active_call = std::move(next_active_call);
-            if (!safe_emit("job_started", [&] { return O{{"job_id", job_id}, {"trial_id", trial->id}}; })) return admitted();
-            status("executing");
-            return admitted();
-        }
+        if (name == "fit_trial") return tool_fit_trial(event, active_plan);
         return tool_evaluate_trial(active_plan);
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks) — std::function's own storage, freed by its destructor
     }
