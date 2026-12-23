@@ -853,6 +853,7 @@ def human_fit(
         if state['measured'] == 0 or tty:
             final = _row(tally.last_chi2, tally.last_file, state['measured'], final_row=True)
             put(final + '\n')
+        put(edi._edi._scan_outcome_line(outcome))
         for line in (_skipped_line(project), *_pattern_lines(outcome)):
             put(line + '\n' if line else '')
         sys.stdout.flush()

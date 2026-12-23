@@ -140,6 +140,9 @@ std::string stream_header(const FitPreamble& preamble, const std::string& projec
 // dictionary labels and units.
 std::string summary_line(const FitResultBase& outcome, const std::string& variant = {});
 
+/// The line a finished scan adds when a dataset's fit ended on values of no specimen, naming the first; else empty.
+std::string scan_outcome_line(const FitResultBase& outcome);
+
 // The sample form a fit's metrics are named by (edi ADR-0051): `single crystal` when every experiment is one, so its
 // profile factors read R(F²) and wR(F²) as the app and the report name them; empty (the powder names) otherwise.
 std::string metric_variant(const Project& project);

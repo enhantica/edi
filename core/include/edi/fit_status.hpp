@@ -3,6 +3,8 @@
 #define EDI_FIT_STATUS_HPP
 
 #include <cstdint>
+#include <limits>
+#include <string>
 
 namespace edi {
 
@@ -25,6 +27,22 @@ enum class FitStatus : std::uint8_t {
     UNAVAILABLE,
     SUPERSEDED,
     NOT_PHYSICAL
+};
+
+/// How a fit ended, one record carried whole from the engine's result to edi's result, its reports and the saved fit
+/// result, as crysta's own FitOutcome.
+struct FitOutcome {
+    /// Why the fit stopped, as the machine record reports it, distinct from `converged`: a fit that hit the iteration
+    /// cap is told apart from one that could not take a step.
+    FitStatus status = FitStatus::DONE;
+    bool converged = false;
+    /// What stopped the fit (a stop rule's token, max_iterations, or another stop), its value, and the last step's
+    /// largest shift over its s.u., as crysta reports them.
+    std::string stopping_rule;
+    double stopping_value = std::numeric_limits<double>::quiet_NaN();
+    double last_shift_su = std::numeric_limits<double>::quiet_NaN();
+    /// Which of several fits this is the outcome of (a scan's dataset, an experiment); empty for one fit.
+    std::string where;
 };
 
 }  // namespace edi

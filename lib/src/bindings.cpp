@@ -6352,6 +6352,7 @@ NB_MODULE(_edi, m) {
           "The header line + iteration-table header + pre-fit starting row, from a FitPreamble.");
     m.def("sample_broadening_summary", &edi::sample_broadening_summary, "project"_a,
           "Per experiment and phase with a size or strain model: the models and a shape's LVol and LArea per axis.");
+    m.def("_scan_outcome_line", &edi::scan_outcome_line, "outcome"_a);
     m.def("summary_line", &edi::summary_line, "outcome"_a, "variant"_a = "",
           "The trailing `done · …` summary line.");
     m.def("_metric_variant", &edi::metric_variant, "project"_a,

@@ -425,6 +425,19 @@ void FitRecordLater::keep(std::function<void()> write) {
 }
 
 namespace {
+// Takes one experiment's outcome into the pooled one, whole and with its name: a negative surface roughness factor
+// outranks every other failure, and a failure a success, as crysta pools them. Among equals the first one stands.
+void pool_outcome(std::optional<FitOutcome>& pooled, const FitOutcome& outcome, const std::string& where) {
+    const auto rank = [](const FitOutcome& each) {
+        return each.status == FitStatus::NOT_PHYSICAL ? 2 : (each.status == FitStatus::DONE ? 0 : 1);
+    };
+    if (pooled && rank(outcome) <= rank(*pooled)) return;
+    pooled = outcome;
+    pooled->where = outcome.status == FitStatus::DONE ? std::string() : where;
+}
+}  // namespace
+
+namespace {
 
 // One experiment's fit figures. A residual of zero is a measurement like any other; an absent one is not.
 struct FitFigures {
@@ -783,8 +796,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     std::vector<FitFigures> started;
     bool first = true;
     int dof = 0;
-    std::string stopped;
-    bool converged_so_far = true;
+    std::optional<FitOutcome> pooled;
     std::string message;
     for (One& one : fits) {
         if (one.held) {
@@ -872,9 +884,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         const double own_chi = own_figures.residual.value_or(std::numeric_limits<double>::quiet_NaN());
         combined.banks.push_back({fitted.name.value(), result.n_points_fitted, result.rwp, own_chi});
         ended.add(own_figures);
-        if (combined.status == FitStatus::DONE && result.status != FitStatus::DONE) {
-            combined.status = result.status;
-        }
+        pool_outcome(pooled, result, fitted.name.value());
         // Each experiment's iterations, numbered on from the previous experiment's, in project order.
         started.push_back(figures_of(result.pre_fit));
         if (result.pre_fit.objective_value) {
@@ -913,30 +923,19 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         // within one experiment, and none across two, which the independent fits never correlate.
         combined.correlations.insert(combined.correlations.end(), result.correlations.begin(),
                                      result.correlations.end());
-        // Why the pooled fit stopped: the first experiment that did not converge names it, else the first one's rule.
-        if (stopped.empty() || (converged_so_far && !result.converged)) stopped = result.stopping_rule;
-        converged_so_far = converged_so_far && result.converged;
         message += (message.empty() ? "" : "; ") + fitted.name.value() + ": " + own.exit_reason +
                    ", reduced chi-square " +
                    (own.reduced_chi_square ? four_digits(*own.reduced_chi_square) : std::string("undefined"));
         record.descent = own.descent;
     }
-    combined.converged = combined.status == FitStatus::DONE;
-    combined.stopping_rule = stopped;
+    if (pooled) static_cast<FitOutcome&>(combined) = *pooled;
     combined.mode = "independent";
     combined.pre_fit = pooled_record({}, started);
     combined.rwp = ended.rwp();
     combined.observation_weight = ended.weight;
     combined.reduced_chi_square = ended.reduced();
     record.result_kind = "deterministic";
-    record.success = combined.status == FitStatus::DONE;
-    record.exit_reason = "done";
-    for (const One& one : fits) {
-        if (one.fitted && !one.copy.fit_result.success) {
-            record.exit_reason = one.copy.fit_result.exit_reason;
-            break;
-        }
-    }
+    record_outcome(record, combined);
     record.message = message;
     record.iterations = combined.iterations;
     record.reduced_chi_square = dof > 0 && ended.complete ? std::optional<double>(ended.reduced()) : std::nullopt;
