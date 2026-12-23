@@ -1740,6 +1740,21 @@ json::Array pattern_links(const Records& record, const std::string& name, const 
     return links;
 }
 
+// A pattern's background, with the observations of the fixed background pattern it names.
+Object pattern_background(const Records& record, const Sequence& members,
+                          const std::vector<std::pair<std::string, const Sequence*>>& backgrounds) {
+    auto background = background_model(record, entry(record, members, "Background"));
+    for (auto& [key, value] : background) {
+        if (key != "pattern") continue;
+        const auto& target = value.string("background pattern");
+        const auto& other = *std::find_if(backgrounds.begin(), backgrounds.end(),
+                                          [&](const auto& item) { return item.first == target; })->second;
+        background.emplace_back("pattern_observations", observations(record, entry(record, other, target)));
+        break;
+    }
+    return background;
+}
+
 }  // namespace
 
 json::Value decode_project(std::string_view bytes, const std::string& filename) {
@@ -1771,15 +1786,7 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
             instrument_model(record, entry(record, *members, "Instrument Parameters"), mode);
         auto sample = sample_model(record, entry(record, *members, "Sample Parameters"));
         auto links = pattern_links(record, name, mode, phase_ids, magnetics);
-        auto background = background_model(record, entry(record, *members, "Background"));
-        for (auto& [key, value] : background) {
-            if (key != "pattern") continue;
-            const auto& target = value.string("background pattern");
-            const auto& other = *std::find_if(backgrounds.begin(), backgrounds.end(),
-                                              [&](const auto& item) { return item.first == target; })->second;
-            background.emplace_back("pattern_observations", observations(record, entry(record, other, target)));
-            break;
-        }
+        auto background = pattern_background(record, *members, backgrounds);
         experiments.emplace_back(
             Object{{"name", name},
                    {"type", mode},
