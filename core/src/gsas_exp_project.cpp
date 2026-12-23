@@ -311,7 +311,7 @@ PhaseProfile phase_profile(const Exp& exp, const Histogram& histogram, int p) {
                 const int terms = exp.whole(record, 5, 10);
                 for (int t = 0; t < terms; ++t) out.free.push_back(Exp::flag(value, 25 + static_cast<std::size_t>(t), 'Y'));
                 out.line = record.second;
-                value = value.substr(0, std::min<std::size_t>(20, value.size()));
+                value.resize(std::min<std::size_t>(20, value.size()));
             }
             lines[record.second] = detail::joined({"INS  1", rest, value});
         }

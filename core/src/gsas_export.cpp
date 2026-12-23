@@ -181,7 +181,7 @@ struct Site {
 
 double python_mod(double x) { return x - std::floor(x); }
 
-Site site_symmetry(const json::Value& data, std::array<double, 3> xyz, const json::Value& tables) {
+Site site_symmetry(const json::Value& data, const std::array<double, 3>& xyz, const json::Value& tables) {
     const auto& operators = data.at("SGOps").array("SGOps");
     const auto& centres = data.at("SGCen").array("SGCen");
     const std::string laue = data.at("SGLaue").string("SGLaue");
