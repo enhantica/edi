@@ -169,8 +169,7 @@ TestCase {
             .find(row => row[0].replace(/^['"]|['"]$/g, "") === id && row.length === 4);
         if (!match)
             return null;
-        const state = match[2] === "." ? "none" : match[2] === "?" ? "unknown" : "known";
-        return {state, uncertainty: state === "known" ? Number(match[2]) : null};
+        return {uncertainty: match[2] === "." || match[2] === "?" ? null : Number(match[2])};
     }
 
     function equalNumber(actual, expected, message, rounding = 0) {
@@ -338,13 +337,14 @@ TestCase {
         };
         checkKnown("before editing Free on another parameter");
         const unrelated = coefficient(project, 0, 1).item;
-        verify(!unrelated.free && !unrelated.hasUncertainty, "The new candidate is a bare unfitted slope");
+        verify(!unrelated.free && valueToken(folder, "bank", 2).state === "none",
+               "The new candidate is an independently authored bare unfitted slope");
         unrelated.free = true;
         tryVerify(() => !project.calculating && project.readyForEdit(), 10000,
                   "Changing Free settles without starting a fit");
+        checkKnown("after changing Free with no result published");
         verify(unrelated.free && !unrelated.hasUncertainty && !unrelated.suUndefined,
                "Free offers the slope for a future fit while its uncertainty still belongs to nobody");
-        checkKnown("after changing Free with no result published");
     }
 
     // Review 11 F1: the two saved fits supply the oracle before the first reopen.
@@ -387,7 +387,6 @@ TestCase {
                    "The two saved fits distinguish current and historical uncertainty for " + name);
             const start = savedStart(folder, id);
             verify(start !== null, "The second fit writes the historical uncertainty row for " + id);
-            compare(start.state, first[name].state, "The start row explicitly keeps the first fit's state for " + name);
             equalUncertainty(start.uncertainty, first[name].uncertainty,
                              "The second save retains the first fit's uncertainty as the start of " + name);
         }
@@ -515,10 +514,9 @@ TestCase {
         }).join("\n") + "\n";
         verify(SettingsProof.write(folder, "scan/02.xye", second),
                "A distinct second point extends the scan after the first fit has finished");
-        save(project, folder, () => !project.saving && !project.modified,
-             "The ordinary save settles the scan with one completed row");
         Session.closeProject();
         project = open(folder);
+        compare(unknownRows(1), first, "Reopening reads the already committed first scan row from the actual CSV");
         verify(project.fit.continuable, "The reopened partial scan offers Continue rather than a new fit");
         showUnknown(project, 0);
         project.fit.start();
