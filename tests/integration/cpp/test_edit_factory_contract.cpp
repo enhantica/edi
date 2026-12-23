@@ -306,7 +306,7 @@ EDIT_WITNESS(stop_rules, choose_shift) {
     project.minimizer_stop_rules = "chi_square_change";
     check_recorded_edit(project, outputs, Edit::stop_rules(project, "shift_su"),
                         {{0, Section::Settings}}, [&](SavedFiles& expected) {
-        expect_item(expected, analysis_file, "_minimizer.stop_rules", "\"chi_square_change\"", "\"shift_su\"");
+        expect_item(expected, analysis_file, "_minimizer.stop_rules", "chi_square_change", "shift_su");
     });
 }
 

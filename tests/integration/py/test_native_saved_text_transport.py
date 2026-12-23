@@ -64,7 +64,7 @@ def test_historical_fit_record_checks_live_diagnostics_without_replacing_origina
         b'_fit_result.objective_value 16751\n'
     )
     additions = (
-        b'_minimizer.descent ladder\n_minimizer.stop_rules "chi_square_change"\n'
+        b'_minimizer.descent ladder\n_minimizer.stop_rules chi_square_change\n'
         b'_fit_result.stopping_rule chi_square_change\n'
         b'_fit_result.stopping_value 0.0000000000033344\n_fit_result.last_shift_su 0.000026342\n'
     )
