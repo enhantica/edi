@@ -133,13 +133,15 @@ TestCase {
         }
     }
 
-    function test_save_single_dataset_fit() {
-        open(inputs.fitOwnerHandoff);
+    function fit_non_template_dataset(location) {
+        open(location);
         const project = Session.project;
         verify(project.scan, "The project has the two real scan datasets");
         const index = Probe.rows(project.datasets).findIndex(row => row.name === "negative-02");
         verify(index >= 0, "The second dataset is in the experiment selector");
+        verify(index !== project.templateIndex, "The fit is of a dataset other than the template");
         project.currentExperimentIndex = index;
+        project.includeDataOnSave = "linked";
         project.analysis.fittingMode = "single";
         tryVerify(() => project.readyForEdit() && project.fit.available, 8000,
                   "Single fit is ready on the selected dataset");
@@ -151,19 +153,45 @@ TestCase {
                    && dataset.fitOutcome !== "notPhysical";
         }, 12000, "The selected dataset actually acquires its own physical fit outcome");
         SaveOutcome.verifySave(this, Session, () => Session.save(), "Save writes the dataset fit");
-        verify(Probe.appendNotes(SettingsProof.childUrl(mailbox, "earlier.jsonl"),
-                                 JSON.stringify({name: dataset.name, outcome: dataset.fitOutcome}) + "\n"),
-               "The app records the exact earlier dataset outcome for the reopen check");
+        return {name: dataset.name, outcome: dataset.fitOutcome};
+    }
 
-        const earlier = Probe.rows(project.datasets);
-        compare(earlier.length, 2, "The original data folder lists both datasets");
-        verify(project.setDataFolder(inputs.replacementData), "The replacement data folder is linked");
+    function test_save_single_dataset_fit() {
+        const earlier = fit_non_template_dataset(inputs.fitOwnerHandoff);
+        verify(Probe.appendNotes(SettingsProof.childUrl(mailbox, "earlier.jsonl"),
+                                 JSON.stringify(earlier) + "\n"),
+               "The app records the exact earlier dataset outcome for the reopen check");
+    }
+
+    function verify_no_fit(names, message) {
         tryVerify(() => {
+            const project = Session.project;
+            if (!project || !project.readyForEdit())
+                return false;
             const rows = Probe.rows(project.datasets);
-            return project.readyForEdit() && rows.length === earlier.length
-                && rows.every((row, index) => row.name === earlier[index].name
-                                             && !row.fitted && row.fitOutcome === "");
-        }, 8000, "Neither identically named dataset in the second folder inherits an earlier fit");
+            return rows.length === names.length
+                && rows.every((row, index) => row.name === names[index]
+                                             && !row.fitted && row.fitOutcome === "")
+                && project.fit.outcome === "";
+        }, 8000, message);
+    }
+
+    function test_relink_clears_the_project_fit() {
+        for (const input of inputs.relinkCases) {
+            fit_non_template_dataset(input.project);
+            const project = Session.project;
+            const names = Probe.rows(project.datasets).map(row => row.name);
+            compare(names.length, 2, "Both data points exist before choosing a folder");
+            const changed = input.locate ? project.locateDataFolder(input.folderUrl)
+                                         : project.setDataFolder(input.folderPath);
+            verify(changed, "The production " + input.action + " accepts the data folder");
+            verify_no_fit(names, input.action + " clears the project and dataset fit outcomes");
+            SaveOutcome.verifySave(this, Session, () => Session.save(), "Save writes the cleared fit");
+            Session.closeProject();
+            open(input.project);
+            verify_no_fit(names, input.action + " remains not fitted after reopening");
+            Session.closeProject();
+        }
     }
 
     function test_reopen_after_ordinary_fit() {

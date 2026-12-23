@@ -136,20 +136,16 @@ def check_dataset_fit_then_project_fit(folder):
     folder.mkdir()
     source = folder / 'dataset-then-project'
     specimen(source, 'mixed-outcome', route='sequential', alternate=0)
-    replacement_data = folder / 'other-data'
-    shutil.copytree(source / 'experiments/scan', replacement_data)
+    check_relinked_dataset_fits(folder / 'relink', source)
     (folder / 'input.json').write_text(
-        json.dumps({
-            'fitOwnerHandoff': source.as_uri(),
-            'replacementData': str(replacement_data),
-        }),
-        encoding='utf-8',
+        json.dumps({'fitOwnerHandoff': source.as_uri()}), encoding='utf-8'
     )
     (folder / 'earlier.jsonl').touch()
     run_notice_case(folder, 'test_save_single_dataset_fit')
     (earlier,) = map(json.loads, (folder / 'earlier.jsonl').read_text().splitlines())
     register_dataset_handoff(source)
     project = edi.Project.load(source)
+    check_non_template_fit_report(project, source, earlier['name'])
     project.analysis.fitting_mode = 'single'
     coefficient(project).value = 0.8
     fit = project.analysis.fit()
@@ -176,6 +172,107 @@ def check_dataset_fit_then_project_fit(folder):
         json.dumps({'fitOwnerHandoff': source.as_uri(), 'earlier': earlier}), encoding='utf-8'
     )
     run_notice_case(reopen, 'test_reopen_after_ordinary_fit')
+
+
+def check_relinked_dataset_fits(folder, source):
+    folder.mkdir()
+    different_data = folder / 'other-data'
+    shutil.copytree(source / 'experiments/scan', different_data)
+    changed_data = different_data / 'negative-02.xye'
+    lines = changed_data.read_text().splitlines()
+    angle, intensity, uncertainty = lines[-1].split()
+    lines[-1] = f'{angle} {Decimal(intensity) + 1} {uncertainty}'
+    changed_data.write_text('\n'.join(lines) + '\n')
+    cases = []
+    for action in ('Link', 'Locate'):
+        for same_path in (False, True):
+            identity = f'{action.lower()}-{"same" if same_path else "other"}'
+            root = folder / identity
+            shutil.copytree(source, root)
+            data = root / 'experiments/scan' if same_path else different_data
+            cases.append({
+                'action': identity,
+                'project': root.as_uri(),
+                'folderUrl': data.as_uri(),
+                'folderPath': str(data),
+                'locate': action == 'Locate',
+            })
+    (folder / 'input.json').write_text(json.dumps({'relinkCases': cases}), encoding='utf-8')
+    run_notice_case(folder, 'test_relink_clears_the_project_fit')
+    for case in cases:
+        saved = folder / case['action']
+        project = edi.Project.load(saved)
+        link = saved / project.analysis.sequential_fit.data_dir
+        assert link.resolve() == Path(case['folderPath']).resolve(), (
+            f'{case["action"]} saves the actual selected folder before checking its fit state'
+        )
+        rows = fit_report_rows(project)
+        assert any(row['text'] == 'Not fitted yet' for row in rows), (
+            f'{case["action"]} leaves the saved project itself without an earlier fit'
+        )
+        assert not any(
+            re.search(
+                r'iterations|r\W*w\W*p|weighted profile|goodness of fit',
+                row['label'],
+                re.IGNORECASE,
+            )
+            for row in rows
+        ), 'The saved report has no agreement or history from the earlier dataset'
+
+
+def fit_report_rows(project):
+    rendered = project.report.as_html(excluded=['charts'])
+    match = re.search(
+        r'<script(?=[^>]*\bid="edi-report-model")(?=[^>]*\btype="application/json")[^>]*>(.*?)</script>',
+        rendered,
+        re.DOTALL,
+    )
+    assert match, 'The HTML report contains its displayed fit record'
+    (fit,) = [
+        row for row in json.loads(match[1])['analysis_categories'] if row['id'] == 'fit_result'
+    ]
+    return fit['rows']
+
+
+def check_non_template_fit_report(project, source, owner):
+    rows = fit_report_rows(project)
+    named_owner = re.compile(rf'(?<![\w-]){re.escape(owner)}(?:\.xye)?(?![\w-])')
+    assert any(named_owner.search(row['text']) for row in rows), (
+        'The report names the stored fit of the other dataset'
+    )
+    assert any(
+        re.search(
+            r'before rounding|(?:not|without).*?(?:checked|recalculat).*?(?:saved|round)',
+            row['text'],
+            re.IGNORECASE,
+        )
+        for row in rows
+    ), 'The report says that the historical fit was unchecked on the saved values'
+    assert not any(re.search(r'project.s own', row['text'], re.IGNORECASE) for row in rows), (
+        'The report attributes history exclusively to the non-template dataset that was fitted'
+    )
+
+    stored = gemmi.cif.read_string(
+        'data_analysis\n' + (source / 'analysis/analysis.edi').read_text()
+    ).sole_block()
+    saved = Decimal(stored.find_value('_fit_result.reduced_chi_square'))
+    quality_label = r'(?:reduced.*?(?:χ²|chi.square)|goodness of fit)'
+    number = r'[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?'
+    (agreement,) = [
+        match.group(1)
+        for row in rows
+        if (
+            match := re.search(
+                rf'{quality_label}\s*[:=]?\s*({number})',
+                row['label'] + ' ' + row['text'],
+                re.IGNORECASE,
+            )
+        )
+    ]
+    shown = Decimal(agreement)
+    assert shown == saved.quantize(shown), (
+        'The displayed quality is the saved historical fit value'
+    )
 
 
 def check_scan_templates_do_not_claim_project_fit(folder):
@@ -313,16 +410,7 @@ def stage_banked_outcomes(independent, root):
 
 
 def check_saved_series_report(project, measures):
-    html = project.report.as_html(excluded=['charts'])
-    match = re.search(
-        r'<script(?=[^>]*\bid="edi-report-model")(?=[^>]*\btype="application/json")[^>]*>(.*?)</script>',
-        html,
-        re.DOTALL,
-    )
-    assert match, 'The report publishes its recorded fit model'
-    (fit,) = [
-        row for row in json.loads(match[1])['analysis_categories'] if row['id'] == 'fit_result'
-    ]
+    rows = fit_report_rows(project)
     patterns = {
         'iterations': r'iterations',
         'observations': r'observations|(?:data )?points',
@@ -332,7 +420,7 @@ def check_saved_series_report(project, measures):
     for key, pattern in patterns.items():
         (metric,) = [
             entry
-            for entry in fit['rows']
+            for entry in rows
             if re.search(pattern, entry['label'], re.IGNORECASE)
             and re.fullmatch(r'[-+0-9.eE]+', entry['text'])
         ]
@@ -342,9 +430,9 @@ def check_saved_series_report(project, measures):
             assert saved.quantize(shown) == shown, 'Series quality matches at written precision'
         else:
             assert saved == shown, f'The report shows the series own {key}'
-    assert not any(
-        re.search(r'\bRwp\b|R.w.p.', row['label'], re.IGNORECASE) for row in fit['rows']
-    ), 'The whole-series summary has no point Rwp'
+    assert not any(re.search(r'\bRwp\b|R.w.p.', row['label'], re.IGNORECASE) for row in rows), (
+        'The whole-series summary has no point Rwp'
+    )
 
 
 def resumed_scan_receipt(root, signed_point):
