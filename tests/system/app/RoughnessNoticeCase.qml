@@ -43,6 +43,56 @@ TestCase {
                   "Opening finishes calculation before inspecting the messages");
     }
 
+    function saveFitAs(source, destination) {
+        tryVerify(() => ["results.csv", "results_experiments.csv"].every(name => {
+            const record = SettingsProof.fileObservation(source, "analysis/" + name);
+            return record.exists && record.text !== "";
+        }), 5000, "The fit publishes its result tables before starting the save");
+        SaveOutcome.verifySave(this, Session, () => {
+            let saved = false;
+            let resolved = false;
+            tryVerify(() => {
+                if (resolved) return true;
+                Session.setNextSaveData("linked");
+                saved = Session.saveProjectAs(destination, false, false);
+                resolved = saved || Session.saveGoesOn() ||
+                    Session.lastError !== "The project cannot be saved while a fit is being finished";
+                return resolved;
+            }, 5000, "The fit publisher releases Save As after its records are written");
+            return saved;
+        }, "Save As publishes the fit outcome");
+        tryCompare(Session.project, "modified", false, 5000, "The retained fit is saved before reopening");
+    }
+
+    function verifySignedStatus() {
+        const fit = Session.project.fit;
+        tryVerify(() => !fit.running && fit.outcome !== "", 10000,
+                  "The fit's retained outcome is available");
+        verify(fit.outcome !== "success", "The app cannot call the signed result successful");
+        tryVerify(() => {
+            const status = findChild(window, "statusBar.fit.outcome");
+            return status && status.visible &&
+                /not.physical|negative.surface.roughness/i.test(status.valueText + " " + status.meaning);
+        }, 5000, "The rendered status names the physical reason");
+    }
+
+    function checkSignedFit() {
+        Session.closeProject();
+        open(inputs.signed);
+        const fit = Session.project.fit;
+        tryCompare(fit, "available", true, 10000, "The independently signed fit can run");
+        fit.start();
+        verifySignedStatus();
+        saveFitAs(inputs.signed, inputs.signedSaved);
+        const record = SettingsProof.text(inputs.signedSaved, "analysis/analysis.edi");
+        verify(/_fit_result\.success\s+false/i.test(record), "The saved fit is unsuccessful");
+        verify(/_fit_result\.stopping_rule\s+negative_surface_roughness/.test(record),
+               "The saved fit names the reason before reopen");
+        Session.closeProject();
+        open(inputs.signedSaved);
+        verifySignedStatus();
+    }
+
     function test_fit_and_reopen_warning() {
         open(inputs.source);
         compare(coefficientWarnings().length, 0,
@@ -69,24 +119,7 @@ TestCase {
         verify(/pitschke_a\s*=\s*-\d/.test(completed), "The fit message gives the signed coefficient");
         verify(/\[0,\s*1\]/.test(completed), "The fit message gives the physical limits");
 
-        tryVerify(() => ["results.csv", "results_experiments.csv"].every(name => {
-            const record = SettingsProof.fileObservation(inputs.source, "analysis/" + name);
-            return record.exists && record.text !== "";
-        }), 5000, "The fit publishes its result tables before starting the save");
-        SaveOutcome.verifySave(this, Session, () => {
-            let saved = false;
-            let resolved = false;
-            tryVerify(() => {
-                if (resolved) return true;
-                Session.setNextSaveData("linked");
-                saved = Session.saveProjectAs(inputs.saved, false, false);
-                resolved = saved || Session.saveGoesOn() ||
-                    Session.lastError !== "The project cannot be saved while a fit is being finished";
-                return resolved;
-            }, 5000, "The fit publisher releases Save As after its records are written");
-            return saved;
-        }, "Save As publishes the fitted coefficient");
-        tryCompare(Session.project, "modified", false, 5000, "The accepted fit is saved before reopening");
+        saveFitAs(inputs.source, inputs.saved);
         Session.closeProject();
         open(inputs.saved);
         tryVerify(() => coefficientWarnings().length === 1, 5000,
@@ -95,5 +128,7 @@ TestCase {
         verify(/loaded as saved/.test(reopened), "The reopen message identifies the saved value");
         verify(/pitschke_a\s*=\s*-\d/.test(reopened), "The reopen message gives the signed coefficient");
         verify(/\[0,\s*1\]/.test(reopened), "The reopen message repeats the physical limits");
+        if (inputs.signed !== undefined)
+            checkSignedFit();
     }
 }

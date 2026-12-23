@@ -10,8 +10,12 @@ from tests.system.app.test_edit_history import run_qt
 def test_desktop_notices_the_fitted_and_reopened_coefficient(tmp_path):
     source, saved = tmp_path / 'smooth', tmp_path / 'saved'
     reference = specimen(source, 'smooth')
+    signed = tmp_path / 'signed'
+    signed_saved = tmp_path / 'signed-saved'
+    specimen(signed, 'signed')
+    paths = {'source': source, 'saved': saved, 'signed': signed, 'signedSaved': signed_saved}
     (tmp_path / 'input.json').write_text(
-        json.dumps({'source': source.as_uri(), 'saved': saved.as_uri()}), encoding='utf-8'
+        json.dumps({name: path.as_uri() for name, path in paths.items()}), encoding='utf-8'
     )
     driver = tmp_path / 'tst_roughness_driver.qml'
     types = Path(__file__).parent.as_uri()
