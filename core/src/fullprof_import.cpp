@@ -2958,6 +2958,16 @@ void write_mode_references(std::ostream& text, const Structure& structure, const
     }
 }
 
+void write_mode_matrix(std::ostream& text, const std::vector<ModeColumn>& columns, const std::string& kind) {
+    text << "loop_\n_iso_" << kind << "modematrix_row\n_iso_" << kind << "modematrix_col\n_iso_" << kind
+         << "modematrix_value\n";
+    for (std::size_t i = 0; i < columns.size(); ++i) {
+        for (const auto& [row, value] : columns[i].entries) {
+            text << row + 1 << " " << i + 1 << " " << number_text(value) << "\n";
+        }
+    }
+}
+
 ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::size_t start, std::size_t end,
                                     const std::array<double, 3>& reference_cell,
                                     const std::map<std::string, std::array<int, 9>>& site_rotations) {
@@ -3046,13 +3056,7 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
         for (std::size_t i = 0; i < modes.size(); ++i) text << i + 1 << " " << number_text(columns[i].norm) << "\n";
         write_mode_deltas(text, deltas, shifts, moments);
         write_mode_references(text, structure, deltas, moments);
-        text << "loop_\n_iso_" << kind << "modematrix_row\n_iso_" << kind << "modematrix_col\n_iso_" << kind
-             << "modematrix_value\n";
-        for (std::size_t i = 0; i < columns.size(); ++i) {
-            for (const auto& [row, value] : columns[i].entries) {
-                text << row + 1 << " " << i + 1 << " " << number_text(value) << "\n";
-            }
-        }
+        write_mode_matrix(text, columns, kind);
         // The structure shows what the amplitudes give: the reference coordinates shifted, the moments set.
         for (const auto& [id, shift] : shifts) {
             AtomSite& site = mode_atom_site(pcr, structure, id, start);
