@@ -247,6 +247,17 @@ void put_microstructure(Output& out, const ExperimentBase& experiment, Scope sco
     coefficients(experiment.strain_coefficients);
 }
 
+// The scattering-source selectors choose the form factors, dispersion and scattering
+// lengths a calculation reads.
+template<class Output>
+void put_scattering_sources(Output& out, const ExperimentBase& experiment) {
+    for (const auto* selector : {&experiment.xray_form_factor, &experiment.xray_dispersion,
+                                 &experiment.neutron_scattering_length}) {
+        out += selector->has_value() ? 'S' : '-';
+        if (selector->has_value()) put_text(out, **selector);
+    }
+}
+
 template<class Output>
 void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) {
     for (const auto& slot : detail::kPeakSlots) {
@@ -269,13 +280,7 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     out += experiment.absorption.type ? 'T' : '-';
     if (experiment.absorption.type) put_text(out, *experiment.absorption.type);
     put_text(out, experiment.name.value());
-    // The scattering-source selectors choose the form factors, dispersion and scattering
-    // lengths a calculation reads.
-    for (const auto* selector : {&experiment.xray_form_factor, &experiment.xray_dispersion,
-                                 &experiment.neutron_scattering_length}) {
-        out += selector->has_value() ? 'S' : '-';
-        if (selector->has_value()) put_text(out, **selector);
-    }
+    put_scattering_sources(out, experiment);
     out += experiment.peak.type ? 'P' : '-';
     if (experiment.peak.type) put_text(out, *experiment.peak.type);
     // The four typed axes and all seven CW fields are part of the calculation-affecting source
