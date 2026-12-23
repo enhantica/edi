@@ -639,9 +639,8 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         if (added.size() > SelectedFileLimits::files || removed.size() > SelectedFileLimits::files)
             refuse("resource_exhausted", "Selected-file count exceeds limit");
     }
-    Reply update_files(std::string collection_id, std::uint64_t expected_generation,
-                       std::vector<SelectedFile> added, const std::vector<std::string>& removed) {
-        check_files_request(collection_id, expected_generation, added, removed);
+    /// The positions of the selected files that stay, once the whole change is allowed.
+    std::vector<std::size_t> kept_files(const std::vector<SelectedFile>& added, const std::vector<std::string>& removed) const {
         std::set<std::string> old_ids, remove_ids, final_names, new_ids;
         for (const auto& file : selected.files) old_ids.insert(file.id);
         for (const auto& id : removed) {
@@ -672,6 +671,12 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
                 refuse("invalid_argument", "Conflicting selected-file identity or name");
             add_bytes(file);
         }
+        return kept;
+    }
+    Reply update_files(std::string collection_id, std::uint64_t expected_generation,
+                       std::vector<SelectedFile> added, const std::vector<std::string>& removed) {
+        check_files_request(collection_id, expected_generation, added, removed);
+        const auto kept = kept_files(added, removed);
         std::size_t pending = added.size();
         std::set<std::string> next_consumed;
         for (const auto index : kept) {
