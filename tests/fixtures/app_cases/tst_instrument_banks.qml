@@ -233,19 +233,17 @@ TestCase {
         tryVerify(() => !project.fit.running, 60000);
     }
 
-    // Each bank's scale, as files of another intensity unit need it: the data of these are 1000 times less (a
-    // project from FullProf holds its ISIS intensities per ms, the files are per microsecond), or of the same order.
+    // Both file sets use different bin widths from the held project near 20000 µs.
+    // Keep the model on these grids, including the files whose counts suggest a different unit (ADR-0135).
     function test_scales_follow_the_intensity_unit_data() {
         return [
             {
                 "tag": "per microsecond",
-                "folder": "series_per_us",
-                "factor": 1000
+                "folder": "series_per_us"
             },
             {
                 "tag": "same unit",
-                "folder": "series",
-                "factor": 1
+                "folder": "series"
             }
         ];
     }
@@ -265,9 +263,12 @@ TestCase {
         verify(project.series);
         const after = read();
         for (let bank = 0; bank < 5; ++bank) {
-            compare(after[bank][0], before[bank][0]);
+            project.currentBank = bank;
+            verify(project.currentExperiment.pattern.count > 0, "The rebinned data still load into each bank");
+            compare(after[bank][0], before[bank][0], "The incoming file reaches its matched detector bank");
             for (const value of [1, 2])
-                fuzzyCompare(after[bank][value] * data.factor, before[bank][value], Math.abs(before[bank][value]) * 1e-9);
+                fuzzyCompare(after[bank][value], before[bank][value], Math.abs(before[bank][value]) * 1e-9,
+                    "Different bin widths leave each phase scale and manual background unchanged");
         }
     }
 }

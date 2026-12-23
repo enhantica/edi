@@ -3260,41 +3260,62 @@ Rectangle {
         }
 
         function test_scan_readout_stops_at_the_painted_endpoint_data() {
-            return [{tag: "map", mode: "map"}, {tag: "stacked", mode: "stacked"}];
+            return [
+                {tag: "map", mode: "map"},
+                {tag: "stacked", mode: "stacked"},
+                {tag: "stacked-flat-cap-within-half-pixel", mode: "stacked", kind: "flat"},
+                {tag: "stacked-isolated-stroke", mode: "stacked", kind: "isolated"}
+            ];
         }
 
         function test_scan_readout_stops_at_the_painted_endpoint(data) {
-            const endpoint = 2.0015, adjacent = 2.0105;
-            const bank = [[1, 20], [endpoint, 20], [2.02, 0, 0], [2.045, 80], [5, 80]];
+            const isolated = data.kind === "isolated";
+            const pixel = 4 / (400 * surface.Screen.devicePixelRatio);
+            const endpoint = isolated ? 1 + 100.1 * pixel : data.kind ? 1 + 100.9 * pixel : 2.0015;
+            const probe = data.kind ? endpoint + 0.3 * pixel : 2.0105;
+            const bank = isolated
+                ? [[1, 20], [endpoint - 8 * pixel, 0, 0], [endpoint, 60], [endpoint + 8 * pixel, 0, 0], [5, 80]]
+                : [[1, 20], [endpoint, 20], [data.kind ? endpoint + 2 * pixel : 2.02, 0, 0],
+                   [data.kind ? endpoint + 5 * pixel : 2.045, 80], [5, 80]];
             const scan = reductionProject([bank, bank], []).scanViews;
             scan.rowsExperiment = 0;
             scan.xAxis = "d_spacing";
             const layer = reductionPlot(scan, data.mode, [1, 5]);
             surface.Window.window.update();
             tryVerify(() => layer.redrawCount > 0, 5000, "The endpoint witness observes an actual completed reduction");
-            const frame = logicalImage(layer);
-            const column = x => Math.floor((x - 1) * layer.width / 4);
-            compare(column(adjacent), column(endpoint) + 1,
-                "The pointer is in the pixel immediately after the fitted endpoint's pixel");
-            verify(adjacent - endpoint < 4 / layer.width,
-                "The adjacent pixel probes within one pixel width of the same endpoint");
+            const frame = data.kind ? grabImage(layer) : logicalImage(layer);
+            const column = x => Math.floor((x - 1) * frame.width / 4);
             function painted(x) {
                 if (data.mode === "map")
-                    return reductionInk(frame.pixel(column(x), Math.floor(layer.height / 2))) > 0.05;
-                for (let y = 0; y < layer.height; ++y)
+                    return reductionInk(frame.pixel(column(x), Math.floor(frame.height / 2))) > 0.05;
+                for (let y = 0; y < frame.height; ++y)
                     if (reductionInk(frame.pixel(column(x), y)) > 0.05)
                         return true;
                 return false;
             }
             verify(painted(endpoint), "The fitted endpoint supplies a Map pixel or Stacked stroke");
-            verify(!painted(adjacent), "The adjacent column is empty in the actual chart image");
+            if (data.kind) {
+                verify((probe - endpoint) * frame.width / 4 < 0.5,
+                    "The read-out probe is less than half a rendered pixel from the authored observation");
+            }
+            if (isolated) {
+                verify(painted(probe), "The short stroke for the isolated sample paints under the off-centre probe");
+                compare(layer.valueAt(0, probe), 60,
+                    "The isolated sample remains readable along its actual painted stroke");
+                return;
+            }
+            compare(column(probe), column(endpoint) + 1,
+                "The pointer is in the pixel immediately after the fitted endpoint's pixel");
+            verify(probe - endpoint < 4 / frame.width,
+                "The adjacent pixel probes within one pixel width of the same endpoint");
+            verify(!painted(probe), "The adjacent column is empty in the actual chart image");
             compare(layer.valueAt(0, endpoint), 20, "The drawn endpoint keeps its authored count");
-            verify(Number.isNaN(layer.valueAt(0, adjacent)),
+            verify(Number.isNaN(layer.valueAt(0, probe)),
                 "The read-out has no value where the next Map column or Stacked stroke is empty");
         }
 
         function test_stationary_scan_hover_follows_the_drawn_row_data() {
-            return test_scan_readout_stops_at_the_painted_endpoint_data();
+            return [{tag: "map", mode: "map"}, {tag: "stacked", mode: "stacked"}];
         }
 
         function test_stationary_scan_hover_follows_the_drawn_row(data) {
@@ -3713,7 +3734,23 @@ Rectangle {
                 {tag: "different-binning-without-corresponding-channels", incomingStart: 1001, incomingStep: 4,
                     ratio: 1, held: [1000, 1000, 1000, 1000], incoming: [1, 1], heldDead: -1, incomingDead: -1},
                 {tag: "one-pair-in-overlap", incomingStart: 1006,
-                    ratio: 1, held: [1000, 1000, 1000, 1000], incoming: [1, 1, 1], heldDead: -1, incomingDead: -1}
+                    ratio: 1, held: [1000, 1000, 1000, 1000], incoming: [1, 1, 1], heldDead: -1, incomingDead: -1},
+                {tag: "piecewise-grid-tied-alignments", heldAxis: [1000, 1002, 1004, 1005, 1007, 1009],
+                    ratio: 1, held: [1000, 1000, 1, 10000, 10000, 10000],
+                    incoming: [1, 1, 1, 10000, 10000], heldDead: -1, incomingDead: 2},
+                {tag: "piecewise-grid-extra-pair-is-dead", heldAxis: [1000, 1002, 1004, 1005, 1007, 1009],
+                    ratio: 1, held: [1, 1, 1, 10000, 10000, 1],
+                    incoming: [1, 1, 1, 10, 10, 1], heldDead: 5, incomingDead: [2, 5]},
+                {tag: "measured-zeros-count-toward-coverage",
+                    ratio: 1, held: [1000, 1000, 0, 0, 0, 0],
+                    incoming: [1, 1, 10000, 10000, 10000, 10000], heldDead: -1, incomingDead: -1},
+                {tag: "partial-grid-with-unanimous-ratios", heldAxis: [1000, 1002, 1004, 1006, 1007, 1009],
+                    ratio: 1, held: [1000, 1000, 1000, 1000, 1000, 1000],
+                    incoming: [1, 1, 1, 1, 1], heldDead: -1, incomingDead: -1},
+                {tag: "half-of-measured-pairs-vote-on-same-grid",
+                    ratio: 1000, held: [1, 2, 0, 0], incoming: [1, 2, 9, 9], heldDead: -1, incomingDead: -1},
+                {tag: "one-opposite-power-prevents-transfer",
+                    ratio: 1, held: [1000, 2000, 3000, 1], incoming: [1, 2, 3, 1000], heldDead: -1, incomingDead: -1}
             ];
             for (const [source, heldDead, incomingDead] of [["template", 1, -1], ["incoming", -1, 1]])
                 for (const ratio of [1, 1000])
@@ -3726,9 +3763,9 @@ Rectangle {
             const heldStart = data.heldStart ?? 1000;
             const start = data.incomingStart ?? 1000;
             const step = data.incomingStep ?? 2;
-            const masked = [].concat(data.heldDead);
+            const masked = [].concat(data.heldDead), incomingMasked = [].concat(data.incomingDead);
             const grid = bank => data.held.map((count, i) =>
-                [(heldStart + 2 * i - [13, -19][bank]) / [1000, 2500][bank],
+                [((data.heldAxis?.[i] ?? heldStart + 2 * i) - [13, -19][bank]) / [1000, 2500][bank],
                  masked.includes(i) ? count : count * data.ratio, masked.includes(i) ? 0 : 1]);
             const project = reductionProject([grid(0), grid(1)], [], true, {ferrite: 4000, austenite: 2000});
             const root = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/scan_template/project"));
@@ -3736,13 +3773,15 @@ Rectangle {
             for (const [bank, angle] of [["north", 60], ["south", 90]])
                 for (const run of [1, 2]) {
                     const path = bank + "_" + run + ".gss";
-                    const fields = [];
+                    const records = [];
                     for (const [i, count] of data.incoming.entries())
-                        fields.push(step * count, i === data.incomingDead ? 0 : step);
-                    const row = fields.map(value => value.toFixed(1).padStart(8)).join("");
+                        records[Math.floor(i / 5)] = (records[Math.floor(i / 5)] ?? "") +
+                            [step * count, incomingMasked.includes(i) ? 0 : step]
+                                .map(value => value.toFixed(1).padStart(8)).join("");
                     const contents = "title\n# Total flight path 42.0m, tth " + angle.toFixed(1)
                         + "deg, DIFC 1000.0\nBANK 1 " + data.incoming.length
-                        + " 1 CONST " + (start - step / 2) + " " + step + " 0 0 ESD\n" + row + "\n";
+                        + " " + records.length + " CONST " + (start - step / 2) + " " + step + " 0 0 ESD\n"
+                        + records.join("\n") + "\n";
                     verify(SettingsProof.write(root, path, contents), "The GSAS member has the authored bin centres and widths");
                     files.push(Qt.resolvedUrl(root + "/" + path));
                 }
@@ -3766,11 +3805,11 @@ Rectangle {
                 project.currentBank = bank;
                 compare(Probe.rows(project.currentExperiment.pattern)
                     .map(row => [row.x, row.intensityMeas, row.intensityMeasSu]),
-                    data.incoming.map((count, i) => [start + step * i, count, i === data.incomingDead ? 0 : 1]),
+                    data.incoming.map((count, i) => [start + step * i, count, incomingMasked.includes(i) ? 0 : 1]),
                     "The bank retains every authored channel and its supplied uncertainty");
                 const actual = modelValues();
                 const expected = before.map(group => group.map(value => value / data.ratio));
-                compare(actual, expected, "Only the measured counts determine scale and background transfer for bank " + bank);
+                compare(actual, expected, "A unique full overlap and consistent measured votes decide scale and background transfer for bank " + bank);
             }
         }
 
