@@ -1511,6 +1511,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
                                     parameter.free.get(),
                                     !fittable.contains(named.unique_name) || fittable.at(named.unique_name)});
         ReportParameter& row = model.parameters.back();
+        row.fitted = dataset_fit ? shown_fitted(project.fit_result, named.unique_name) : row.free;
         if (const auto mark = marks.find(&parameter); mark != marks.end()) {
             row.su_poor = mark->second.poorly_determined;
             row.su_partner = mark->second.partner;
@@ -1621,7 +1622,8 @@ std::unordered_map<const Parameter*, SuMarks> su_marks(const Project& project) {
         by_name.emplace(named.unique_name, named.parameter);
         const Parameter& parameter = *named.parameter;
         const std::optional<double> su = parameter.uncertainty.get();
-        if (!parameter.free.get() || !su.has_value() || !std::isfinite(*su) || *su == 0.0 || parameter.spec == nullptr) {
+        const bool fitted = parameter.free.get() || shown_fitted(project.fit_result, named.unique_name);
+        if (!fitted || !su.has_value() || !std::isfinite(*su) || *su == 0.0 || parameter.spec == nullptr) {
             continue;
         }
         const std::string uid = std::string(parameter.spec->category) + "." + parameter.spec->name;

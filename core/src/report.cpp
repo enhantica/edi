@@ -173,12 +173,11 @@ std::string iteration_header(const std::string& variant) {
            right_aligned(metric_header("fit_result.reduced_chi_square"), kChiWidth) + "   change";
 }
 
-// Whether a shown scan dataset's stored fit gave the parameter's value and s.u.
+}  // namespace
+
 bool shown_fitted(const FitResultRecord& record, std::string_view name) {
     return std::ranges::find(record.shown_fitted_names, name) != record.shown_fitted_names.end();
 }
-
-}  // namespace
 
 // The seam-S18 presentation contract; see report.hpp for the rule. This is its ONE implementation,
 // shared by the streaming progress line and the `full` parameter table — and it is public so the

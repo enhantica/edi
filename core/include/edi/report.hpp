@@ -102,6 +102,8 @@ bool su_rank_undetermined(const Parameter& parameter, std::string_view name, con
 // The same for a model parameter of a project whose fit record is `record`: in a scan dataset's view, by the names that
 // hold for it (`shown_undefined_su_names`).
 bool su_rank_undetermined_in(const FitResultRecord& record, const Parameter& parameter, std::string_view name);
+// Whether a shown scan dataset's stored fit gave the parameter's value and s.u., free now or not.
+bool shown_fitted(const FitResultRecord& record, std::string_view name);
 // Whether a parameter's s.u. reads undetermined: the fit named it among `undetermined` (by the name the caller holds it
 // by), its s.u. is NaN, or it was fitted and its s.u. is zero or missing. `fitted` tells a fitted parameter from a free
 // one no fit has reached yet, whose zero or missing s.u. means nothing. Every surface that shows an s.u. asks this.
