@@ -126,6 +126,8 @@ class GeneratedCategory : public QObject {
     QVariantMap property_notifications_;
     quint64 notification_publication_ = 0;
     void read();
+    // Holds the values shown now as the last signalled ones, where none was signalled yet.
+    void rememberNotified();
     // The options of a selector, made at its first read and kept.
     OptionListModel* selectorOptions(const std::string& uid);
 

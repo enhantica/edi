@@ -198,11 +198,7 @@ OptionListModel* GeneratedCategory::selectorOptions(const std::string& uid) {
     return held;
 }
 
-void GeneratedCategory::read() {
-    const QPointer<GeneratedCategory> receiver(this);
-    // A value is signalled against the one last signalled, once the read is complete and only by the latest read, so
-    // a read started from a notification never has an older one signal after it. What did not change is not
-    // signalled; the values always are (rowCount).
+void GeneratedCategory::rememberNotified() {
     const auto remember = [this](const char* name, const QVariant& value) {
         if (!property_notifications_.contains(name)) property_notifications_[name] = value;
     };
@@ -216,6 +212,14 @@ void GeneratedCategory::read() {
     remember("kinds", QVariant::fromValue(kinds_));
     remember("options", option_identities(options_));
     remember("cells", QVariant::fromValue(cells()));
+}
+
+void GeneratedCategory::read() {
+    const QPointer<GeneratedCategory> receiver(this);
+    // A value is signalled against the one last signalled, once the read is complete and only by the latest read, so
+    // a read started from a notification never has an older one signal after it. What did not change is not
+    // signalled; the values always are (rowCount).
+    rememberNotified();
     quint64 publication = 0;
     const auto propertyNotifications = qScopeGuard([receiver, &publication] {
         const auto current = [&] {
