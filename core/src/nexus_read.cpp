@@ -416,6 +416,22 @@ Layout danmax_pattern(const HighFive::Group& group, const std::string& base, con
     return pattern_in(group, base, signal, degrees ? two_theta : "q", degrees ? "deg" : "", {error});
 }
 
+// DanMAX's files from before NXazint1d, where plaid-xrd reads them; none when the entry holds neither signal.
+std::optional<Layout> older_danmax_layout(const HighFive::Group& entry_group, const std::string& entry,
+                                          const std::string& path) {
+    for (const auto& [group, signal, two_theta] :
+         {std::array<const char*, 3>{"data1d", "I", "2th"}, std::array<const char*, 3>{"dataxrd1d", "xrd", "tth"}}) {
+        if (!entry_group.exist(group) || entry_group.getObjectType(group) != HighFive::ObjectType::Group ||
+            !entry_group.getGroup(group).exist(signal))
+            continue;
+        Layout found = danmax_pattern(entry_group.getGroup(group), "/" + entry + "/" + group, signal,
+                                      two_theta, std::string(signal) + "_error");
+        found.key_prefix = plaid_prefix(path);
+        return found;
+    }
+    return std::nullopt;
+}
+
 }  // namespace
 
 static Layout read_layout(const std::string& path, const std::string& wanted = {}) {
@@ -428,17 +444,7 @@ static Layout read_layout(const std::string& path, const std::string& wanted = {
             const HighFive::Group entry_group = root.getGroup(entry);
             const bool azint = definition_of(entry_group) == "nxazint1d";
             if (wanted.empty() && !azint) {
-                // DanMAX's files from before NXazint1d, where plaid-xrd reads them.
-                for (const auto& [group, signal, two_theta] :
-                     {std::array<const char*, 3>{"data1d", "I", "2th"}, std::array<const char*, 3>{"dataxrd1d", "xrd", "tth"}}) {
-                    if (!entry_group.exist(group) || entry_group.getObjectType(group) != HighFive::ObjectType::Group ||
-                        !entry_group.getGroup(group).exist(signal))
-                        continue;
-                    Layout found = danmax_pattern(entry_group.getGroup(group), "/" + entry + "/" + group, signal,
-                                                  two_theta, std::string(signal) + "_error");
-                    found.key_prefix = plaid_prefix(path);
-                    return found;
-                }
+                if (std::optional<Layout> older = older_danmax_layout(entry_group, entry, path)) return *std::move(older);
             }
             const std::string data = wanted.empty() ? child_of_class(entry_group, "NXdata", "/" + entry) : wanted;
             const HighFive::Group data_group = entry_group.getGroup(data);
