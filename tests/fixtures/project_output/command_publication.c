@@ -26,75 +26,6 @@ static void record(const char* phase) {
     }
 }
 
-// These observations run in the command's thread at the filesystem boundary.
-static int result_table_path(const char* path) {
-    const char* table = getenv("EDI_COMMAND_FIT_TABLE");
-    return table && strcmp(path, table) == 0;
-}
-
-static int saved_fit_is_not_physical(void) {
-    const char* analysis = getenv("EDI_COMMAND_FIT_ANALYSIS");
-    FILE* in = analysis ? fopen(analysis, "r") : NULL;
-    if (!in) return 0;
-    char line[512], tag[64], value[64];
-    int signed_fit = 0;
-    while (fgets(line, sizeof line, in)) {
-        if (sscanf(line, "%63s %63s", tag, value) == 2 &&
-            strcmp(tag, "_fit_result.exit_reason") == 0 &&
-            strcmp(value, "not_physical") == 0) {
-            signed_fit = 1;
-            break;
-        }
-    }
-    fclose(in);
-    return signed_fit;
-}
-
-static void observe_saved_fit_table(void) {
-    const char* table = getenv("EDI_COMMAND_FIT_TABLE");
-    const char* earlier = getenv("EDI_COMMAND_FIT_EARLIER");
-    if (!table || !earlier || !saved_fit_is_not_physical()) return;
-    FILE* current_file = fopen(table, "rb");
-    FILE* earlier_file = fopen(earlier, "rb");
-    if (!earlier_file) {
-        if (current_file) fclose(current_file);
-        record("could not read the earlier table witness\n");
-        return;
-    }
-    int equal = current_file != NULL;
-    if (current_file) {
-        int byte;
-        do {
-            byte = fgetc(current_file);
-            equal = byte == fgetc(earlier_file);
-        } while (equal && byte != EOF);
-        fclose(current_file);
-    }
-    fclose(earlier_file);
-    record(equal ? "saved failure visible with earlier success\n"
-                 : "saved failure visible without earlier success\n");
-}
-
-static int table_returned_from_preflight;
-
-static int refuse_table_removal(const char* path) {
-    const char* phase = getenv("EDI_COMMAND_FIT_FAILURE");
-    if (!phase || !result_table_path(path)) return 0;
-    if (strcmp(phase, "early") == 0) {
-        record("earlier table removal refused\n");
-    } else if (strcmp(phase, "late") == 0 && table_returned_from_preflight) {
-        const char notice[] = "fixture: earlier table removal refused after preflight\n";
-        // All three commands flush each progress line. Put the marker on their
-        // channel too, so the test can prove the solve reached an iteration first.
-        (void)write(STDOUT_FILENO, notice, sizeof notice - 1);
-        record("earlier table removal refused after preflight\n");
-    } else {
-        return 0;
-    }
-    errno = EACCES;
-    return 1;
-}
-
 static int save_scan_prefix(const char* path) {
     FILE* in = fopen(path, "r");
     FILE* out = fopen(getenv("EDI_COMMAND_PUBLICATION_PREFIX"), "w");
@@ -175,7 +106,6 @@ static void record_move_lock(const char* from, const char* to) {
 int FAULT(rename)(const char* from, const char* to) {
     int (*original)(const char*, const char*) = REAL(rename);
     static int fired = 0, restore_failed = 0;
-    if (refuse_table_removal(from)) return -1;
     const char* save_parent = getenv("EDI_COMMAND_PUBLICATION_FIRST_SAVE_PARENT");
     const char* archive = getenv("EDI_COMMAND_PUBLICATION_ARCHIVE");
     const char* trace = getenv("EDI_COMMAND_PUBLICATION_TRACE");
@@ -244,12 +174,6 @@ int FAULT(rename)(const char* from, const char* to) {
     record_move_lock(from, to);
     const int result = original(from, to);
     const int saved_errno = errno;
-    if (result == 0) {
-        if (result_table_path(to) && !saved_fit_is_not_physical()) {
-            table_returned_from_preflight = 1;
-        }
-        observe_saved_fit_table();
-    }
     const char* first = getenv("EDI_COMMAND_PUBLICATION_FIRST");
     if (result == 0 && !fired && first && ends_with(to, first))
         record("first experiment replaced\n");
@@ -290,14 +214,7 @@ static void replace_parent(const char* path) {
 
 int FAULT(remove)(const char* path) {
     int (*original)(const char*) = REAL(remove);
-    if (refuse_table_removal(path)) return -1;
     replace_parent(path);
-    return original(path);
-}
-
-int FAULT(unlink)(const char* path) {
-    int (*original)(const char*) = REAL(unlink);
-    if (refuse_table_removal(path)) return -1;
     return original(path);
 }
 
@@ -372,5 +289,4 @@ INTERPOSE(close)
 INTERPOSE(mkdir)
 INTERPOSE(realpath)
 INTERPOSE(remove)
-INTERPOSE(unlink)
 INTERPOSE(rmdir)
