@@ -1088,6 +1088,33 @@ void PatternChartController::fillBand(Fills& out, const edi::PatternSeries* seri
     out.put(target.bottom, drawn.bottom);
 }
 
+namespace {
+// One bar per point, `half` wide either side of it, between `zero` and its value: the line that fills it and the
+// outline drawn round it.
+struct Bars {
+    QList<QPointF> fill, outline;
+};
+Bars bars_of(const edi::PatternSeries& series, double half, double zero, bool filled) {
+    Bars out;
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    for (const auto& point : series.points) {
+        if (!std::isfinite(point.x) || !std::isfinite(point.y)) continue;
+        const double low = std::min(point.y, zero), high = std::max(point.y, zero);
+        if (filled) {
+            out.fill.append(QPointF(point.x, low));
+            out.fill.append(QPointF(point.x, high));
+            out.fill.append(QPointF(nan, nan));
+        }
+        for (const QPointF& corner : {QPointF(point.x - half, low), QPointF(point.x - half, high),
+                                      QPointF(point.x + half, high), QPointF(point.x + half, low),
+                                      QPointF(point.x - half, low), QPointF(nan, nan)}) {
+            out.outline.append(corner);
+        }
+    }
+    return out;
+}
+}  // namespace
+
 PatternChartController::Fills PatternChartController::fillsOf(const edi::PatternPresentation& shown, bool held,
                                                               bool clear_fills) const {
     // Every series buffer one drawing of `shown` gives, in the order refresh() gives them (a later one for the same
@@ -1139,38 +1166,24 @@ PatternChartController::Fills PatternChartController::fillsOf(const edi::Pattern
     const auto fill_bars = [&](const edi::PatternSeries* series, std::size_t pane, double low_edge, double high_edge) {
         if (pane >= band_series_.size() || (held && pane == 0)) return;
         const BandSeries& target = band_series_[pane];
-        const double nan = std::numeric_limits<double>::quiet_NaN();
         const double pixel = plot_width_ > 0.0 ? (shown_x_max_ - shown_x_min_) / plot_width_ : 0.0;
         // 0.006 Å⁻¹ either side in Q, the same width in sinθ/λ = Q / (4π).
         const double fixed = axis_ == edi::PatternAxis::Q ? 0.006 : 0.006 / (4.0 * std::numbers::pi);
         const double half = thin_bars_ ? 0.5 * pixel : std::max(fixed, 0.5 * pixel);
         const double zero = std::clamp(0.0, low_edge, high_edge);
         if (pixel > 0.0 && half > 0.0) out.bar_width = std::max(1.0, 2.0 * half / pixel);
-        QList<QPointF> fill, outline;
+        Bars bars_drawn;
         // With its parts drawn as bars of their own, the total is its outline alone; in thin lines, the parts alone.
         const bool parts = pane == 2 && (component_bars || contribution_hidden);
         if (bars && series != nullptr && half > 0.0 && !(parts && thin_bars_)) {
-            for (const auto& point : series->points) {
-                if (!std::isfinite(point.x) || !std::isfinite(point.y)) continue;
-                const double low = std::min(point.y, zero), high = std::max(point.y, zero);
-                if (!parts) {
-                    fill.append(QPointF(point.x, low));
-                    fill.append(QPointF(point.x, high));
-                    fill.append(QPointF(nan, nan));
-                }
-                for (const QPointF& corner : {QPointF(point.x - half, low), QPointF(point.x - half, high),
-                                              QPointF(point.x + half, high), QPointF(point.x + half, low),
-                                              QPointF(point.x - half, low), QPointF(nan, nan)}) {
-                    outline.append(corner);
-                }
-            }
+            bars_drawn = bars_of(*series, half, zero, !parts);
         }
         if (clear_fills || !held) {
             out.put(target.upper, {});
             out.put(target.lower, {});
         }
-        out.put(target.top, outline);
-        out.put(target.bottom, fill);
+        out.put(target.top, bars_drawn.outline);
+        out.put(target.bottom, bars_drawn.fill);
     };
     // Measured values stay points with their error bars (the marks above); the residual is drawn as bars.
     if (bars) {
