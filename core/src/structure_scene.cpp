@@ -1010,6 +1010,35 @@ void finish_atoms(StructureScene& scene, const SceneSource& source, const SceneO
     scene.substituted_elements = std::move(substituted);
 }
 
+// One polyhedron per centre atom whose shell encloses a volume.
+void build_polyhedra(StructureScene& scene, const SceneOptions& options, const std::vector<std::vector<Vec3>>& shells,
+                     const std::set<std::string>& centres) {
+    const auto centre_element = [&](const std::string& element) {
+        return !element.empty() && centres.count(element) != 0;
+    };
+    for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
+        const SceneAtom& atom = scene.atoms[i];
+        const ScenePart& part = atom.parts[atom.major];
+        if ((!atom.drawn && options.atoms != AtomSubset::None) || shells[i].size() < 4 || !centre_element(part.element)) {
+            continue;
+        }
+        std::vector<Vec3> corners;
+        for (const Vec3& point : shells[i]) {
+            if (std::none_of(corners.begin(), corners.end(),
+                             [&](const Vec3& kept) { return norm(sub(kept, point)) < 1e-6; })) {
+                corners.push_back(point);
+            }
+        }
+        auto faces = convex_hull(corners);
+        // Corners all in one plane (a square or a hexagon of bonds) enclose nothing: no polyhedron.
+        if (faces.empty()) {
+            continue;
+        }
+        const Rgb grey{0xA0, 0xA0, 0xA0};
+        scene.polyhedra.push_back({i, options.polyhedra_grey ? grey : part.color, std::move(corners), std::move(faces)});
+    }
+}
+
 // The coordination polyhedra round the centres the options name, or round the ones chosen by default.
 void add_polyhedra(StructureScene& scene, const SceneSource& source, const SceneOptions& options, std::size_t n,
                    const std::unordered_map<std::string, std::string>& type_of_site) {
@@ -1190,30 +1219,7 @@ void add_polyhedra(StructureScene& scene, const SceneSource& source, const Scene
         }
     }
     scene.polyhedra_centres.assign(centres.begin(), centres.end());
-    const auto centre_element = [&](const std::string& element) {
-        return !element.empty() && centres.count(element) != 0;
-    };
-    for (std::size_t i = 0; i != scene.atoms.size(); ++i) {
-        const SceneAtom& atom = scene.atoms[i];
-        const ScenePart& part = atom.parts[atom.major];
-        if ((!atom.drawn && options.atoms != AtomSubset::None) || shells[i].size() < 4 || !centre_element(part.element)) {
-            continue;
-        }
-        std::vector<Vec3> corners;
-        for (const Vec3& point : shells[i]) {
-            if (std::none_of(corners.begin(), corners.end(),
-                             [&](const Vec3& kept) { return norm(sub(kept, point)) < 1e-6; })) {
-                corners.push_back(point);
-            }
-        }
-        auto faces = convex_hull(corners);
-        // Corners all in one plane (a square or a hexagon of bonds) enclose nothing: no polyhedron.
-        if (faces.empty()) {
-            continue;
-        }
-        const Rgb grey{0xA0, 0xA0, 0xA0};
-        scene.polyhedra.push_back({i, options.polyhedra_grey ? grey : part.color, std::move(corners), std::move(faces)});
-    }
+    build_polyhedra(scene, options, shells, centres);
 }
 
 }  // namespace
