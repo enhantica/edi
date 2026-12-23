@@ -380,12 +380,11 @@ std::vector<std::pair<std::string, std::string>> LoadOptionCheck::refusals(const
     return refusals;
 }
 
-DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options) {
-    if (index >= project.experiments.size()) throw std::out_of_range("the experiment is not in the project");
-    ExperimentBase& experiment = *project.experiments[index];
-    DataLoadOutcome outcome;
-    check_regions(options);
-    // The essential values, each checked before any is written, only where the experiment does not know its own.
+namespace {
+
+// The essential values, each checked before any is written, only where the experiment does not know its own.
+std::vector<std::pair<std::string, double>> checked_essentials(const Project& project, ExperimentBase& experiment,
+                                                               const DataLoadOptions& options) {
     std::vector<std::pair<std::string, double>> writes;
     for (const auto& [item, value] : options.essentials) {
         if (item_known(experiment, item)) continue;
@@ -399,6 +398,17 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
         if (const auto refusals = calibration_refusals(experiment, checked); !refusals.empty())
             throw std::invalid_argument(refusals.front().second);
     }
+    return writes;
+}
+
+}  // namespace
+
+DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options) {
+    if (index >= project.experiments.size()) throw std::out_of_range("the experiment is not in the project");
+    ExperimentBase& experiment = *project.experiments[index];
+    DataLoadOutcome outcome;
+    check_regions(options);
+    const std::vector<std::pair<std::string, double>> writes = checked_essentials(project, experiment, options);
     // The loaded grid under the calibration the answers complete, before any is written.
     if (const BraggPdExperiment& powder = *project.experiments[index];
         powder.data.has_value() && !powder.calculation_only) {
