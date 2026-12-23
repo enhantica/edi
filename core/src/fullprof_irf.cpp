@@ -506,6 +506,17 @@ struct TofFields {
     std::optional<double> twoth;
 };
 
+void write_tof_table(Bank& bank, const LookupTable& table) {
+    bank.line("_instrument_profile.kind table");
+    bank.line("loop_\n_instrument_profile_table.id\n_instrument_profile_table.d_spacing\n_instrument_profile_table.broad_gauss_variance\n"
+              "_instrument_profile_table.broad_lorentz_fwhm\n_instrument_profile_table.rise_alpha\n_instrument_profile_table.decay_beta\n_instrument_profile_table.centre_shift");
+    for (std::size_t k = 0; k < table.rows.size(); ++k) {
+        std::string row = std::to_string(k + 1);
+        for (double value : table.rows[k]) row += " " + number(value);
+        bank.line(row);
+    }
+}
+
 Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_t from, std::size_t to, int res) {
     Bank bank;
     TofFields fields;
@@ -733,14 +744,7 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
                       "heading or N_POINTS declares it, and its bank's TOFRG does not place it",
                       list_line);
         }
-        bank.line("_instrument_profile.kind table");
-        bank.line("loop_\n_instrument_profile_table.id\n_instrument_profile_table.d_spacing\n_instrument_profile_table.broad_gauss_variance\n"
-                  "_instrument_profile_table.broad_lorentz_fwhm\n_instrument_profile_table.rise_alpha\n_instrument_profile_table.decay_beta\n_instrument_profile_table.centre_shift");
-        for (std::size_t k = 0; k < table.rows.size(); ++k) {
-            std::string row = std::to_string(k + 1);
-            for (double value : table.rows[k]) row += " " + number(value);
-            bank.line(row);
-        }
+        write_tof_table(bank, table);
     }
     return bank;
 }
