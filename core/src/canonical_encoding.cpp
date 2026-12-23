@@ -424,6 +424,40 @@ void put_background_estimate(Output& out, const ExperimentBase& experiment) {
 }
 
 template<class Output>
+void put_reflection_choice(Output& out, const ExperimentBase& experiment, Scope scope) {
+    // A single crystal's observed threshold (edi ADR-0050): it changes the observed counts and R(gt), never a
+    // calculated value, so it is no calculation input.
+    if (scope == Scope::Everything) {
+        out += experiment.reflns_threshold_sigma.has_value() ? 'G' : '-';
+        if (experiment.reflns_threshold_sigma.has_value()) {
+            put_double(out, *experiment.reflns_threshold_sigma);
+        }
+        put_text(out, experiment.reflns_threshold_basis.value_or(""));
+    }
+    // Which reflections a single crystal's fit uses: not a calculated value either, and written only when declared.
+    if (scope == Scope::Everything) {
+        if (experiment.reflns_merge.has_value()) {
+            out += 'M';
+            put_text(out, *experiment.reflns_merge);
+        }
+        if (experiment.reflns_absences.has_value()) {
+            out += 'A';
+            put_text(out, *experiment.reflns_absences);
+        }
+        if (!experiment.excluded_reflections.empty()) {
+            out += 'X';
+            put_u64(out, experiment.excluded_reflections.size());
+            for (const auto& row : experiment.excluded_reflections) {
+                put_text(out, row->id.value());
+                put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_h.get())));
+                put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_k.get())));
+                put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_l.get())));
+            }
+        }
+    }
+}
+
+template<class Output>
 void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) {
     for (const auto& slot : detail::kPeakSlots) {
         put_text(out, slot.first);
@@ -474,36 +508,7 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
         out += 'S';
         put_double(out, *experiment.sin_theta_over_lambda_max);
     }
-    // A single crystal's observed threshold (edi ADR-0050): it changes the observed counts and R(gt), never a
-    // calculated value, so it is no calculation input.
-    if (scope == Scope::Everything) {
-        out += experiment.reflns_threshold_sigma.has_value() ? 'G' : '-';
-        if (experiment.reflns_threshold_sigma.has_value()) {
-            put_double(out, *experiment.reflns_threshold_sigma);
-        }
-        put_text(out, experiment.reflns_threshold_basis.value_or(""));
-    }
-    // Which reflections a single crystal's fit uses: not a calculated value either, and written only when declared.
-    if (scope == Scope::Everything) {
-        if (experiment.reflns_merge.has_value()) {
-            out += 'M';
-            put_text(out, *experiment.reflns_merge);
-        }
-        if (experiment.reflns_absences.has_value()) {
-            out += 'A';
-            put_text(out, *experiment.reflns_absences);
-        }
-        if (!experiment.excluded_reflections.empty()) {
-            out += 'X';
-            put_u64(out, experiment.excluded_reflections.size());
-            for (const auto& row : experiment.excluded_reflections) {
-                put_text(out, row->id.value());
-                put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_h.get())));
-                put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_k.get())));
-                put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_l.get())));
-            }
-        }
-    }
+    put_reflection_choice(out, experiment, scope);
     // `ExperimentBase::data` is DELIBERATELY NOT ENCODED: the encoding fingerprints the
     // model content, and embedded data alters nothing a forward calculation computes.
 }
