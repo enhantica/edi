@@ -996,6 +996,44 @@ void write_irf_wave(std::ostringstream& out, const ExperimentBase& experiment, b
         << row({first, doublet ? second : first, doublet ? ratio : 0.}) << "\n";
 }
 
+void write_irf_cw_table(std::ostringstream& out, const ExperimentBase& experiment) {
+    if (experiment.peak_table.size() > 60) throw IoError("FullProf's Res=4 table holds at most 60 points");
+    out << "! 2theta(deg)  HG(deg)  HL(deg)\n" << experiment.peak_table.size() << "\n";
+    for (const auto& knot : experiment.peak_table) {
+        if (knot->centre_shift.get() != 0.) throw IoError("FullProf's Res=4 table has no peak shift column");
+        out << row({knot->two_theta.get(), knot->broad_gauss_fwhm.get(), knot->broad_lorentz_fwhm.get()}) << "\n";
+    }
+}
+
+// CTHM, PROF, ASYM and the width row.
+void write_irf_cw_law(std::ostringstream& out, const ExperimentBase& experiment, const std::string& type) {
+    const PeakBase& peak = experiment.peak;
+    const InstrumentBase& instrument = experiment.instrument;
+    if (held(instrument.setup_polarization_coefficient) != 0.) {
+        if (held(instrument.setup_polarization_coefficient) != 0.5) {
+            throw IoError("FullProf's CTHM is a monochromator with K = 0.5; this experiment's K is " +
+                          number(held(instrument.setup_polarization_coefficient)));
+        }
+        const double c = std::cos(held(instrument.setup_monochromator_twotheta) * std::numbers::pi / 180.);
+        out << "!    CTHM\nCTHM" << row({c * c}) << "\n";
+    }
+    out << "!    NPROF    Shape1    Shape2   Shape3\nPROF    7  0.0  0.0  0.0\n";
+    if (type == "cwl_tch_pseudo_voigt_fcj") {
+        // FullProf reads one nonzero aperture as two equal halves, a different profile: refused here, where
+        // the apertures are written, for a standalone and a paired export alike.
+        if ((held(peak.asym_fcj_1) == 0.) != (held(peak.asym_fcj_2) == 0.)) {
+            throw IoError("FullProf interprets a single nonzero FCJ aperture as an equal-aperture model; this "
+                          "experiment has S/L " + number(held(peak.asym_fcj_1)) + ", D/L " +
+                          number(held(peak.asym_fcj_2)));
+        }
+        out << "!       S_L      D_L\nASYM" << row({held(peak.asym_fcj_1), held(peak.asym_fcj_2)}) << "\n";
+    }
+    out << "!   Uins     Vins      Wins      Xins      Yins      Zins\n"
+        << row({held(peak.broad_gauss_u), held(peak.broad_gauss_v), held(peak.broad_gauss_w),
+                held(peak.broad_lorentz_x), held(peak.broad_lorentz_y), held(peak.broad_lorentz_z)})
+        << "\n";
+}
+
 // A constant-wavelength file, Res=1 to 4.
 void write_irf_cw(std::ostringstream& out, const ExperimentBase& experiment, bool standalone, bool owns_wavelength) {
     const PeakBase& peak = experiment.peak;
@@ -1012,39 +1050,12 @@ void write_irf_cw(std::ostringstream& out, const ExperimentBase& experiment, boo
     out << "! Instrument resolution written by EasyDiffraction\n";
     out << "! To be used with IRESO=" << res << " in FullProf\n";
     if (table) {
-        if (experiment.peak_table.size() > 60) throw IoError("FullProf's Res=4 table holds at most 60 points");
-        out << "! 2theta(deg)  HG(deg)  HL(deg)\n" << experiment.peak_table.size() << "\n";
-        for (const auto& knot : experiment.peak_table) {
-            if (knot->centre_shift.get() != 0.) throw IoError("FullProf's Res=4 table has no peak shift column");
-            out << row({knot->two_theta.get(), knot->broad_gauss_fwhm.get(), knot->broad_lorentz_fwhm.get()}) << "\n";
-        }
+        write_irf_cw_table(out, experiment);
         // FullProf's Res=4 reader expects the counted rows first.
         write_irf_wave(out, experiment, standalone, owns_wavelength);
     } else {
         write_irf_wave(out, experiment, standalone, owns_wavelength);
-        if (held(instrument.setup_polarization_coefficient) != 0.) {
-            if (held(instrument.setup_polarization_coefficient) != 0.5) {
-                throw IoError("FullProf's CTHM is a monochromator with K = 0.5; this experiment's K is " +
-                              number(held(instrument.setup_polarization_coefficient)));
-            }
-            const double c = std::cos(held(instrument.setup_monochromator_twotheta) * std::numbers::pi / 180.);
-            out << "!    CTHM\nCTHM" << row({c * c}) << "\n";
-        }
-        out << "!    NPROF    Shape1    Shape2   Shape3\nPROF    7  0.0  0.0  0.0\n";
-        if (type == "cwl_tch_pseudo_voigt_fcj") {
-            // FullProf reads one nonzero aperture as two equal halves, a different profile: refused here, where
-            // the apertures are written, for a standalone and a paired export alike.
-            if ((held(peak.asym_fcj_1) == 0.) != (held(peak.asym_fcj_2) == 0.)) {
-                throw IoError("FullProf interprets a single nonzero FCJ aperture as an equal-aperture model; this "
-                              "experiment has S/L " + number(held(peak.asym_fcj_1)) + ", D/L " +
-                              number(held(peak.asym_fcj_2)));
-            }
-            out << "!       S_L      D_L\nASYM" << row({held(peak.asym_fcj_1), held(peak.asym_fcj_2)}) << "\n";
-        }
-        out << "!   Uins     Vins      Wins      Xins      Yins      Zins\n"
-            << row({held(peak.broad_gauss_u), held(peak.broad_gauss_v), held(peak.broad_gauss_w),
-                    held(peak.broad_lorentz_x), held(peak.broad_lorentz_y), held(peak.broad_lorentz_z)})
-            << "\n";
+        write_irf_cw_law(out, experiment, type);
     }
     if (standalone && experiment.experiment_type.radiation_probe) {
         out << "JOBT " << token(experiment.experiment_type.effective_radiation_probe()) << "\n";
