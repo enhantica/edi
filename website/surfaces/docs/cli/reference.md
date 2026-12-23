@@ -4,7 +4,7 @@ icon: fa5/book-open
 
 # Command reference
 
-The standalone executable supports `fit`. The Python package's command line supports `fit`, `calc`, `report`, `export`, `undo`, and `collection`. Use your installed version's help to see its options.
+Both command lines support `fit`, `export`, `instrument`, `bonds` and the [data and tutorial downloads](data.md). Only the Python package's command line has `calc`, `report`, `undo`, `magnetic` and `collection`. Use your installed version's help to see its options.
 
 === "Standalone executable"
 
@@ -61,10 +61,14 @@ python -m edi report PROJECT [--check] [--output PATH]
 ## Export
 
 ```text
+edi export PROGRAM PROJECT DIRECTORY [--fixed]
+python -m edi export PROGRAM PROJECT DIRECTORY [--fixed]
 python -m edi export PROJECT --output FILE.zip
 ```
 
-`-o` is the short output spelling. This packages the project folder as last saved. [Files and output](files.md).
+With a program's name, such as `GSAS-II`, export writes a copy of the project for that program; `--fixed` fixes every parameter in the copy. [Other programs](../user-guide/data-formats.md#export-to-gsas-ii).
+
+With `--output`, or `-o` for short, the Python package's command line packages the project folder as last saved. [Files and output](files.md).
 
 ## Undo the last saved fit
 
