@@ -349,6 +349,20 @@ void cw_table_row(const Source& file, const Record& record, const Row& values, b
     table.push_back(Row(values.begin(), values.begin() + 3));
 }
 
+void cw_n_points(const Source& file, const Record& record, int res, std::optional<std::size_t>& count) {
+    const std::size_t i = record.line;
+    const Row& values = numbers(file, record);
+    if (res != 4) file.fail("N_POINTS starts a table, which only Res=4 reads", i);
+    if (count) file.fail("the table's count is given twice", i);
+    if (values.size() != 1 || !integer_word(record.values.spelled[0], Grammar::fortran) || values[0] < 1.) {
+        file.fail("N_POINTS is the table's number of points", i);
+    }
+    // CrysFML sizes its table from this count, so FullProf's 60-point limit on its bare table is no bound
+    // here; the bound only keeps the count a size.
+    if (values[0] > 1e6) file.fail("N_POINTS " + record.values.spelled[0] + " is no table's size", i);
+    count = static_cast<std::size_t>(values[0]);
+}
+
 Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
     Bank bank;
     // The first wavelength's widths and the second's: CrysFML's UVWXYZ (or UVWXYZ1) sets both, UVWXYZ2 the second
@@ -441,16 +455,7 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
             continue;
         }
         if (record.is("n_points")) {
-            const Row& values = numbers(file, record);
-            if (res != 4) file.fail("N_POINTS starts a table, which only Res=4 reads", i);
-            if (count) file.fail("the table's count is given twice", i);
-            if (values.size() != 1 || !integer_word(record.values.spelled[0], Grammar::fortran) || values[0] < 1.) {
-                file.fail("N_POINTS is the table's number of points", i);
-            }
-            // CrysFML sizes its table from this count, so FullProf's 60-point limit on its bare table is no bound
-            // here; the bound only keeps the count a size.
-            if (values[0] > 1e6) file.fail("N_POINTS " + record.values.spelled[0] + " is no table's size", i);
-            count = static_cast<std::size_t>(values[0]);
+            cw_n_points(file, record, res, count);
             crysfml_table = true;
             continue;
         }
