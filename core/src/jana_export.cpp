@@ -186,6 +186,43 @@ void check_experiment(const BraggPdExperiment& experiment, const Values& values)
     if (!(value(instrument.setup_wavelength) > 0.)) unsupported(name + "the wavelength must be positive");
 }
 
+// One operator as Jana writes it, its rotation alone, and how many of its components are shifted.
+struct OperatorRow {
+    std::string line, rotation;
+    std::size_t shifted = 0;
+};
+
+// `operation` is x,y,z text with a comma after each component, the last one too.
+OperatorRow operator_row(const std::string& operation) {
+    std::string line = "symmetry", rotation;
+    std::string component;
+    std::size_t shifted = 0;
+    for (const char c : operation) {
+        if (c == ' ') continue;
+        if (c != ',') {
+            component += c;
+            continue;
+        }
+        // The terms in x, y and z first, then the translation, as Jana writes them: x+1/2.
+        std::string axes, shift;
+        for (std::size_t at = 0; at < component.size();) {
+            std::size_t end = component.find_first_of("+-", at + 1);
+            if (end == std::string::npos) end = component.size();
+            std::string term = component.substr(at, end - at);
+            const bool axis = term.find_first_of("xyzXYZ") != std::string::npos;
+            if (term.front() != '+' && term.front() != '-') term.insert(0, "+");
+            (axis ? axes : shift) += term;
+            at = end;
+        }
+        if (axes.starts_with('+')) axes.erase(0, 1);
+        line += detail::joined({" ", axes, shift});
+        shifted += shift.empty() ? 0U : 1U;
+        rotation += axes + ",";
+        component.clear();
+    }
+    return {line, rotation, shifted};
+}
+
 // The space group's symbol without spaces, its number, the lattice letter and one operator for each rotation: Jana adds
 // the lattice's centring itself.
 std::string symmetry_text(Structure& structure) {
@@ -229,33 +266,7 @@ std::string symmetry_text(Structure& structure) {
     std::vector<std::size_t> shifts;
     const auto& operations = structure.current_geometry().space_group_symop.operation_xyz;
     for (std::size_t i = 0; i < operations.size(); ++i) {
-        std::string line = "symmetry", rotation;
-        std::string component;
-        std::size_t shifted = 0;
-        const std::string operation = std::string(operations[i]) + ",";
-        for (const char c : operation) {
-            if (c == ' ') continue;
-            if (c != ',') {
-                component += c;
-                continue;
-            }
-            // The terms in x, y and z first, then the translation, as Jana writes them: x+1/2.
-            std::string axes, shift;
-            for (std::size_t at = 0; at < component.size();) {
-                std::size_t end = component.find_first_of("+-", at + 1);
-                if (end == std::string::npos) end = component.size();
-                std::string term = component.substr(at, end - at);
-                const bool axis = term.find_first_of("xyzXYZ") != std::string::npos;
-                if (term.front() != '+' && term.front() != '-') term.insert(0, "+");
-                (axis ? axes : shift) += term;
-                at = end;
-            }
-            if (axes.starts_with('+')) axes.erase(0, 1);
-            line += detail::joined({" ", axes, shift});
-            shifted += shift.empty() ? 0U : 1U;
-            rotation += axes + ",";
-            component.clear();
-        }
+        const auto [line, rotation, shifted] = operator_row(std::string(operations[i]) + ",");
         const auto found = std::find(rotations.begin(), rotations.end(), rotation);
         const auto at = static_cast<std::size_t>(found - rotations.begin());
         if (found == rotations.end()) {
