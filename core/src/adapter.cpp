@@ -16067,6 +16067,38 @@ void give_scan_points(const Project& project, crysta::Project& engine, const Can
         if (const auto given = respelled_scan_points(project)) engine.scan_points = given;
     }
 }
+
+// What a scan's start event reports: its number of files and the rows it already has. Empty when the files cannot be
+// counted.
+std::optional<ScanPreamble> scan_start_facts(const Project& project, const crysta::Project& engine,
+                                             const SequentialFitConfig& runtime, const std::string& working_root,
+                                             const std::filesystem::path& data_root,
+                                             const std::filesystem::path& csv_path) {
+    const crysta::ScanPoints* source = engine.scan_points.get().get();
+    const std::optional<int> total_files =
+        source != nullptr && source->series ? std::optional<int>(static_cast<int>(source->series->points.size()))
+        : source != nullptr && source->files ? std::optional<int>(static_cast<int>(source->files->names.size()))
+        : project.sequential_fit.joint() ? count_series_points(project, engine.sequential_fit, working_root)
+        : engine.scan_points.get() != nullptr
+            ? std::optional<int>(static_cast<int>(engine.scan_points.get()->keys.size()))
+            : count_scan_files(data_root / runtime.data_dir, runtime.file_pattern);
+    if (total_files.has_value()) {
+        ScanPreamble scan_preamble;
+        scan_preamble.total_files = *total_files;
+        // The rows THEMSELVES, not counts over them: a consumer needs the prior
+        // failures' NAMES and χ² values to report the scan it is resuming (gate 6),
+        // and counts alone could only ever be paired with this call's facts.
+        // A dry run's results under `path` start as the loaded project's committed rows
+        // (crysta seeds them when absent), so its resume state is read from there.
+        const std::filesystem::path resume_csv =
+            scan_state_present(csv_path, "analysis/results.csv") || project.scan_data_root.empty()
+                ? csv_path
+                : data_root / "analysis" / "results.csv";
+        scan_preamble.completed_rows = read_scan_rows(resume_csv, csv_path);
+        return scan_preamble;
+    }
+    return std::nullopt;
+}
 }  // namespace
 
 FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
@@ -16166,34 +16198,9 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 scan_state_present(data_root / "analysis" / name, std::string("analysis/") + name);
             }
         }
-        bool preamble_delivered = false;
         std::optional<ScanPreamble> held_preamble;  // sent at the scan's own decision (crysta::ScanPassScope)
-        if (on_scan_start) {
-            const crysta::ScanPoints* source = cproject.scan_points.get().get();
-            const std::optional<int> total_files =
-                source != nullptr && source->series ? std::optional<int>(static_cast<int>(source->series->points.size()))
-                : source != nullptr && source->files ? std::optional<int>(static_cast<int>(source->files->names.size()))
-                : joint ? count_series_points(*this, cproject.sequential_fit, working_root)
-                : cproject.scan_points.get() != nullptr
-                    ? std::optional<int>(static_cast<int>(cproject.scan_points.get()->keys.size()))
-                    : count_scan_files(data_root / runtime.data_dir, runtime.file_pattern);
-            if (total_files.has_value()) {
-                ScanPreamble scan_preamble;
-                scan_preamble.total_files = *total_files;
-                // The rows THEMSELVES, not counts over them: a consumer needs the prior
-                // failures' NAMES and χ² values to report the scan it is resuming (gate 6),
-                // and counts alone could only ever be paired with this call's facts.
-                // A dry run's results under `path` start as the loaded project's committed rows
-                // (crysta seeds them when absent), so its resume state is read from there.
-                const std::filesystem::path resume_csv =
-                    scan_state_present(csv_path, "analysis/results.csv") || scan_data_root.empty()
-                        ? csv_path
-                        : data_root / "analysis" / "results.csv";
-                scan_preamble.completed_rows = read_scan_rows(resume_csv, csv_path);
-                held_preamble = std::move(scan_preamble);
-                preamble_delivered = true;
-            }
-        }
+        if (on_scan_start) held_preamble = scan_start_facts(*this, cproject, runtime, working_root, data_root, csv_path);
+        const bool preamble_delivered = held_preamble.has_value();
         // The preamble goes out when crysta's scan driver takes its decision, before its first fit: a new pass
         // (a complete scan, a pending start on a fitted point, a Joint fit of the scan) carries none of the rows there.
         const crysta::ScanPassScope scan_pass([&held_preamble, &on_scan_start](bool new_pass) {
