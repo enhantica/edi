@@ -14520,6 +14520,34 @@ struct AssistantViewModel::State {
         }
         return false;
     }
+    // What the project and the control show after the input is what the step asked for, or this throws. `branch` names
+    // the check for the refusal.
+    void create_widget_confirm(const std::shared_ptr<NativeCreateWidget>& run, const NativeCreateWidget::Input& step,
+        const QPointer<QQuickItem>& target, int option, const char*& branch) {
+        branch="control.tab";
+        if (target && ((step.target.startsWith("appBar.tab.") && !widget_workflow_page_current(target,run->project)) ||
+            (side_step(step) && !target->property("checked").toBool()))) {
+            const auto stepCause=step.target.startsWith("appBar.tab.")?ControlCause::WorkflowPage:side_cause(step);
+            control_failure(run,stepCause);throw std::runtime_error("The original tab was not selected");
+        }
+        branch="control.choice";
+        if (target && step.kind == AssistantWidgetInput::Kind::Choose && target->property("currentIndex").toInt() != option) { control_failure(run,ControlCause::Commit); throw std::runtime_error("The original choice was refused"); };
+        branch="control.text";
+        if (target && step.kind == AssistantWidgetInput::Kind::FormText && target->property("text").toString() != step.text) { control_failure(run,ControlCause::Commit); throw std::runtime_error("The original text was refused"); };
+        if (step.kind == AssistantWidgetInput::Kind::Text) {
+            const auto* controlInput=run->control_input.get();
+            const auto* session=result_session();
+            if (!controlInput || !controlInput->consumed || !controlInput->outcome.applied || !controlInput->outcome.published ||
+                !create_widget_owned(run) || !run->project || project!=run->project || !session || session->project()!=run->project ||
+                !creation_text_matches(*run->project->assistantProject(),controlInput->expected))
+                { control_failure(run,ControlCause::Commit); throw std::runtime_error("The original text model action was not confirmed"); };
+        }
+        if(step.structure_action && !setup_structure_matches(run,step)){ control_failure(run,ControlCause::Commit); throw std::runtime_error("The original setup Structure action was not confirmed"); };
+        branch="control.receipt";
+        if (run->control_input && (!run->control_input->consumed || !run->control_input->outcome.applied || !run->control_input->outcome.published)) { control_failure(run,ControlCause::Commit); throw std::runtime_error("The original model action was not confirmed"); };
+        branch="parameter.receipt";
+        if (run->parameter_input && (!run->parameter_input->consumed || !run->parameter_input->outcome.applied || !run->parameter_input->outcome.published || !run->control_parameter || run->control_parameter->value() != step.text.toDouble())) { control_failure(run,ControlCause::Commit); throw std::runtime_error("The original parameter action was not confirmed"); };
+    }
     void create_widget_next(const std::shared_ptr<NativeCreateWidget>& run) {
         if (!create_widget_current(run) || !widget_input) { create_widget_refuse(run, widget_outcome_error, false, "next-current"); return; }
         if (run->step >= run->inputs.size()) {
@@ -14709,29 +14737,7 @@ struct AssistantViewModel::State {
                 // its control went away with it.
                 const bool there=run->control_input && run->control_input->consumed && run->control_input->outcome.applied && run->control_input->outcome.published;
                 if ((!delivered || !target) && !there) { if(delivered)control_failure(run,ControlCause::Commit); create_widget_refuse(run, message.isEmpty() ? widget_outcome_error : message, false, "control-delivery", int(delivered), int(bool(target))); return; }
-                branch="control.tab";
-                if (target && ((step.target.startsWith("appBar.tab.") && !widget_workflow_page_current(target,run->project)) ||
-                    (side_step(step) && !target->property("checked").toBool()))) {
-                    const auto stepCause=step.target.startsWith("appBar.tab.")?ControlCause::WorkflowPage:side_cause(step);
-                    control_failure(run,stepCause);throw std::runtime_error("The original tab was not selected");
-                }
-                branch="control.choice";
-                if (target && step.kind == AssistantWidgetInput::Kind::Choose && target->property("currentIndex").toInt() != option) { control_failure(run,ControlCause::Commit); throw std::runtime_error("The original choice was refused"); };
-                branch="control.text";
-                if (target && step.kind == AssistantWidgetInput::Kind::FormText && target->property("text").toString() != step.text) { control_failure(run,ControlCause::Commit); throw std::runtime_error("The original text was refused"); };
-                if (step.kind == AssistantWidgetInput::Kind::Text) {
-                    const auto* controlInput=run->control_input.get();
-                    const auto* session=result_session();
-                    if (!controlInput || !controlInput->consumed || !controlInput->outcome.applied || !controlInput->outcome.published ||
-                        !create_widget_owned(run) || !run->project || project!=run->project || !session || session->project()!=run->project ||
-                        !creation_text_matches(*run->project->assistantProject(),controlInput->expected))
-                        { control_failure(run,ControlCause::Commit); throw std::runtime_error("The original text model action was not confirmed"); };
-                }
-                if(step.structure_action && !setup_structure_matches(run,step)){ control_failure(run,ControlCause::Commit); throw std::runtime_error("The original setup Structure action was not confirmed"); };
-                branch="control.receipt";
-                if (run->control_input && (!run->control_input->consumed || !run->control_input->outcome.applied || !run->control_input->outcome.published)) { control_failure(run,ControlCause::Commit); throw std::runtime_error("The original model action was not confirmed"); };
-                branch="parameter.receipt";
-                if (run->parameter_input && (!run->parameter_input->consumed || !run->parameter_input->outcome.applied || !run->parameter_input->outcome.published || !run->control_parameter || run->control_parameter->value() != step.text.toDouble())) { control_failure(run,ControlCause::Commit); throw std::runtime_error("The original parameter action was not confirmed"); };
+                create_widget_confirm(run,step,target,option,branch);
                 branch="control.cleanup";
                 run->control_input.reset(); run->parameter_input.reset(); run->control_parameter.clear();
                 branch="control.create-dialog";
