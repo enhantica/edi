@@ -2283,10 +2283,8 @@ void write_list(std::ostream& out, const std::vector<std::string>& values) {
     for (std::size_t i = 0; i < values.size(); ++i) out << (i == 0 ? "" : ", ") << values[i];
 }
 
-}  // namespace
-
-std::string fit_sequence_report_text(const FitSequenceReport& report) {
-    std::ostringstream out;
+// The status, the datasets and the figures of the whole fit.
+void write_report_figures(std::ostream& out, const FitSequenceReport& report) {
     out << "Fit: " << report.status;
     if (!report.reason.empty()) out << " (" << report.reason << ")";
     out << "\n";
@@ -2309,6 +2307,13 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
     out << "Weighted sum of squares " << report_number(report.weighted_sum_of_squares) << "\n";
     if (single_crystal(report)) out << "R(F²) " << report_percent(report.rp) << "  wR(F²) " << report_percent(report.rwp) << "\n";
     else out << "Rp " << report_percent(report.rp) << "  Rwp " << report_percent(report.rwp) << "  Rexp " << report_percent(report.rexp) << "\n";
+}
+
+}  // namespace
+
+std::string fit_sequence_report_text(const FitSequenceReport& report) {
+    std::ostringstream out;
+    write_report_figures(out, report);
     for (const auto& bank : report.banks) {
         out << "  " << bank.name << "  ";
         if (single_crystal(report))
