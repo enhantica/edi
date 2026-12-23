@@ -1024,6 +1024,25 @@ struct AssistantViewModel::State {
         }}catch(...){counts.known=false;}return counts;
     }
 #ifndef __EMSCRIPTEN__
+    // The versions, commits and digests of the running app, as far as the app itself knows them.
+    static void work_add_build(Object& build) {
+        const auto builtCommit=QString::fromUtf8(edi::build_commit());
+        if(builtCommit!="unknown")build["edi_commit"]=work_report_observed(builtCommit);
+        build["edi_version"]=work_report_observed(QString::fromUtf8(edi_app::app_version()));
+        if(!QStringLiteral(EDI_APP_CRYSTA_VERSION).isEmpty())build["sdk_version"]=work_report_observed(QStringLiteral(EDI_APP_CRYSTA_VERSION));
+        build["sdk_source_kind"]=QStringLiteral(EDI_APP_SDK_SOURCE_KIND);
+        if(QStringLiteral(EDI_APP_SDK_SOURCE_KIND)=="manifest")build["sdk_source_commit"]=work_report_observed(QStringLiteral(EDI_APP_CRYSTA_COMMIT));
+        // The original build_commit witness does not stamp dirtiness. A
+        // configure-time git describe is not proof of the later build state.
+        build["edi_dirty"]=work_report_missing("not_observed");
+        build["gui_declared_commit"]=work_report_observed(QStringLiteral(EDI_APP_GUI_COMMIT));
+        build["gui_archive_sha256"]=work_report_observed(QStringLiteral(EDI_APP_GUI_ARCHIVE_SHA256));
+        build["gui_source_sha256"]=work_report_observed(QStringLiteral(EDI_APP_GUI_SOURCE_SHA256));
+        build["qt_loaded_version"]=work_report_observed(QString::fromLatin1(qVersion()));
+        // No extra platform query or mutable source read is needed to report
+        // a missing native build witness honestly.
+        build["platform"]=work_report_missing();build["architecture"]=work_report_missing();
+    }
     AssistantWorkReportSnapshot work_snapshot(quint64) {
         AssistantWorkReportSnapshot snapshot;snapshot.scope=work_reports.scope();snapshot.revision=work_reports.revision();
         const auto counts=work_counts();
@@ -1063,22 +1082,7 @@ struct AssistantViewModel::State {
         }
         if(native_first_failure.stage)gap("native_first_cause","unbound_owner");
         auto identities=document.value("identity_inputs").toObject();auto build=identities.value("build").toObject();
-        const auto builtCommit=QString::fromUtf8(edi::build_commit());
-        if(builtCommit!="unknown")build["edi_commit"]=work_report_observed(builtCommit);
-        build["edi_version"]=work_report_observed(QString::fromUtf8(edi_app::app_version()));
-        if(!QStringLiteral(EDI_APP_CRYSTA_VERSION).isEmpty())build["sdk_version"]=work_report_observed(QStringLiteral(EDI_APP_CRYSTA_VERSION));
-        build["sdk_source_kind"]=QStringLiteral(EDI_APP_SDK_SOURCE_KIND);
-        if(QStringLiteral(EDI_APP_SDK_SOURCE_KIND)=="manifest")build["sdk_source_commit"]=work_report_observed(QStringLiteral(EDI_APP_CRYSTA_COMMIT));
-        // The original build_commit witness does not stamp dirtiness. A
-        // configure-time git describe is not proof of the later build state.
-        build["edi_dirty"]=work_report_missing("not_observed");
-        build["gui_declared_commit"]=work_report_observed(QStringLiteral(EDI_APP_GUI_COMMIT));
-        build["gui_archive_sha256"]=work_report_observed(QStringLiteral(EDI_APP_GUI_ARCHIVE_SHA256));
-        build["gui_source_sha256"]=work_report_observed(QStringLiteral(EDI_APP_GUI_SOURCE_SHA256));
-        build["qt_loaded_version"]=work_report_observed(QString::fromLatin1(qVersion()));
-        // No extra platform query or mutable source read is needed to report
-        // a missing native build witness honestly.
-        build["platform"]=work_report_missing();build["architecture"]=work_report_missing();
+        work_add_build(build);
         identities["build"]=build;auto runtime=identities.value("runtime").toObject();
 #ifndef __EMSCRIPTEN__
         runtime["adapter"]=generic_mode?"official":"restricted";
