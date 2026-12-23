@@ -510,10 +510,14 @@ def skill_state(tmp_path, monkeypatch, *, guides=None, only_guide=None, disabled
                 actor.until(lambda row: DRIVER._unique_input_control(row, 'home.start') is None)
             if DRIVER.qml(actor, 'assistantPanelShown'):
                 guide_click(actor, 'assistant.toggle', receipts)
+                actor.until(
+                    lambda _row, actor=actor: not DRIVER.qml(actor, 'assistantPanelVisible')
+                )
             guide_click(actor, 'assistant.toggle', receipts)
-            actor.until(lambda _row, actor=actor: DRIVER.qml(actor, 'assistantPanelVisible'))
-            assert guide_item(actor, 'assistant.popup', 'item.visible && item.opened'), (
-                'The documented Show Assistant step must open its actual sidebar'
+            actor.until(
+                lambda _row, actor=actor: guide_item(
+                    actor, 'assistant.popup', 'item.visible && item.opened'
+                )
             )
             workflows.append({'name': 'show-assistant-before-asking', 'completed': True})
             guide_click(actor, 'assistant.toggle', receipts)
