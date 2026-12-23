@@ -11,6 +11,7 @@ from tests.fixtures.rank_deficiency.selected_points import (
     fitted_point_project,
     refused_export_scan,
     rowless_other_file,
+    scan_history,
     select_scan_point,
 )
 from tests.integration.py.test_parameter_table_notation import HEADERS
@@ -254,8 +255,8 @@ def test_report_projects_the_same_selected_scan_point(tmp_path, kind, surface):
         )
 
 
-def test_rowless_report_does_not_assign_the_other_files_rank_warning(tmp_path):
-    source = rowless_other_file(tmp_path / 'rowless-other-file')
+def fit_other_file(root):
+    source = rowless_other_file(root)
     fitted = edi.Project.load(source)
     result = fitted.analysis.fit()
     assert result._rank_deficiency == 1 and len(result._undetermined_columns) == 2, (
@@ -263,14 +264,74 @@ def test_rowless_report_does_not_assign_the_other_files_rank_warning(tmp_path):
     )
     fitted.analysis.fitting_mode = 'sequential'
     fitted.analysis.template_file = 'p0.xy'
-    assert not (source / 'analysis/results.csv').exists(), (
-        'No scan row establishes any fitted uncertainty for the selected start file'
-    )
+    return source, fitted
+
+
+def check_report_omits_foreign_rank(fitted):
     soup = document(fitted.report.as_html(offline=False, excluded=['data', 'reflections']))
     rows = table_rows(named_table(soup, ['order', 'coefficient']))
     assert [row[0] for row in rows] == ['0', '1'], (
-        'The rowless report still presents both polynomial coefficients'
+        'The report still presents both polynomial coefficients'
     )
     assert all('undetermined' not in row[1].casefold() for row in rows), (
         'The standalone covariance for another file cannot mark the start file in the report'
     )
+
+
+def test_rowless_report_does_not_assign_the_other_files_rank_warning(tmp_path):
+    source, fitted = fit_other_file(tmp_path / 'rowless-other-file')
+    assert not (source / 'analysis/results.csv').exists(), (
+        'No scan row establishes any fitted uncertainty for the selected start file'
+    )
+    check_report_omits_foreign_rank(fitted)
+
+
+@pytest.mark.parametrize('refusal', ['measured-file', 'results-table'])
+def test_refused_scan_report_does_not_assign_the_other_files_rank_warning(tmp_path, refusal):
+    source, fitted = fit_other_file(tmp_path / 'rowless-other-file')
+    if refusal == 'measured-file':
+        (source / 'scan/p0.xy').write_text('no usable diffraction measurements\n')
+    else:
+        (source / 'analysis/results.csv').write_text('bad_scan_header\n')
+        with pytest.raises(ValueError, match=r'analysis/results\.csv'):
+            fitted._scan_notes()
+    check_report_omits_foreign_rank(fitted)
+
+
+def test_report_derives_fcj_change_from_the_positive_saved_start(tmp_path):
+    source = scan_history(tmp_path / 'fcj-start', mode='sequential')
+    bank = source / 'experiments/experiment.edi'
+    profile = '_peak.type cwl-tch-pseudo-voigt'
+    text = bank.read_text()
+    assert profile + '\n' in text
+    bank.write_text(
+        text.replace(
+            profile + '\n',
+            profile + '-fcj\n_instrument_profile.asym_fcj_sl -0.021()\n'
+            '_instrument_profile.asym_fcj_dl 0.073\n',
+        )
+    )
+    column = 'experiment.instrument_profile.asym_fcj_sl'
+    with (source / 'analysis/results.csv').open('w', newline='') as stream:
+        writer = csv.writer(stream)
+        writer.writerow([
+            'file_path',
+            'fit_result.reduced_chi_square',
+            'fit_result.success',
+            'fit_result.iterations',
+            column,
+            f'{column}.uncertainty',
+            f'start.{column}',
+        ])
+        writer.writerow(['scan/p0.xy', 1.7, 'True', 1, 0.028, 0.001, 0.021])
+    project = edi.Project.load(source)
+    project.report.html_offline = False
+    notebook = project.display.fit.results()
+    for report in (BeautifulSoup(notebook.html, 'html.parser'), document(notebook)):
+        rows = table_rows(named_table(report, FIT_HEADERS))
+        [aperture] = [row for row in rows if row[1:3] == ['experiment', 'instrument_profile']]
+        start, value, su, change = aperture[6:]
+        assert [float(start), float(value), float(su)] == pytest.approx([0.021, 0.028, 0.001])
+        assert float(change.removesuffix('↑').strip().removesuffix('%')) == pytest.approx(
+            100 * (0.028 - 0.021) / 0.021, abs=0.05
+        ), 'Change uses the saved positive aperture rather than the negative instrument value'
