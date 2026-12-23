@@ -183,6 +183,22 @@ void admit_sample(const BraggPdExperiment& experiment, const Refuse& refuse) {
     if (experiment.extinction.type.value_or("none") != "none") refuse("cryspy's powder experiment has no extinction");
 }
 
+void admit_peak(const PeakBase& peak, const Refuse& refuse) {
+    const std::string type = peak.type.value_or("cwl_tch_pseudo_voigt");
+    if (type == "cwl_pseudo_voigt_berar_baldinozzi") {
+        if (!zero(peak.mixing_eta_0) || !zero(peak.mixing_eta_1)) {
+            refuse("cryspy's Bérar–Baldinozzi peak is a Gaussian; the pseudo-Voigt mixing must be zero and fixed");
+        }
+        if (peak.asym_beba_limit && peak.asym_beba_limit->value.get() < 180.) {
+            refuse("cryspy applies the Bérar–Baldinozzi asymmetry at every angle; "
+                   "the angular limit must be 180 (instrument_profile.asym_bb_limit)");
+        }
+    } else if (type != "cwl_tch_pseudo_voigt") {
+        refuse("the peak profile " + type + " has no cryspy counterpart; cryspy has the Thompson-Cox-Hastings "
+               "pseudo-Voigt and its Gaussian with Bérar–Baldinozzi asymmetry");
+    }
+}
+
 void admit_experiment(const BraggPdExperiment& experiment, const Project& project) {
     const auto where = "experiment " + experiment.name.value() + ": ";
     const auto refuse = [&](const std::string& what) { unsupported(where + what); };
@@ -197,20 +213,7 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
     if (project.experiments.size() > 1 && experiment.dataset_weight != 1.0) {
         refuse("cryspy weighs every experiment of a joint fit equally");
     }
-    const auto& peak = experiment.peak;
-    const std::string type = peak.type.value_or("cwl_tch_pseudo_voigt");
-    if (type == "cwl_pseudo_voigt_berar_baldinozzi") {
-        if (!zero(peak.mixing_eta_0) || !zero(peak.mixing_eta_1)) {
-            refuse("cryspy's Bérar–Baldinozzi peak is a Gaussian; the pseudo-Voigt mixing must be zero and fixed");
-        }
-        if (peak.asym_beba_limit && peak.asym_beba_limit->value.get() < 180.) {
-            refuse("cryspy applies the Bérar–Baldinozzi asymmetry at every angle; "
-                   "the angular limit must be 180 (instrument_profile.asym_bb_limit)");
-        }
-    } else if (type != "cwl_tch_pseudo_voigt") {
-        refuse("the peak profile " + type + " has no cryspy counterpart; cryspy has the Thompson-Cox-Hastings "
-               "pseudo-Voigt and its Gaussian with Bérar–Baldinozzi asymmetry");
-    }
+    admit_peak(experiment.peak, refuse);
     if (experiment.background_type != "line-segment" || experiment.background.empty()) {
         refuse("cryspy's background is a set of line-segment points");
     }
