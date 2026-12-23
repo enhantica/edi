@@ -1240,86 +1240,11 @@ double PatternChartController::axisStep(double low, double high, bool horizontal
                                            : round_step(low, high);
 }
 
-void PatternChartController::refresh() {
-    dirty_ = false;
-    // The first drawing waits for the chart's layout: its axes, panes, legend and titles change the plot's size, and
-    // drawing the series at each size drew a new chart two or three times. Until a pass leaves the size where the one
-    // before left it (a few passes at most), a pass publishes everything but the series' points, and the next turn
-    // passes again. New data in between (a running scan) is drawn at once.
-    const QSizeF plot_size(plot_width_, plot_height_);
-    const bool laying_out = !drawn_once_ && !animating_ && plot_size != laid_out_size_ &&
-                            layout_passes_ < kFirstLayoutPasses && (layout_passes_ == 0 || changes_ == laid_out_changes_);
-    const bool was_drawing = std::exchange(drawing_, true);
-    const auto drawn_out = qScopeGuard([this, was_drawing] { drawing_ = was_drawing; });
-    presentShown();
-
-    const edi::PatternSeries* measured = nullptr;
-    const edi::PatternSeries* calculated = nullptr;
-    const edi::PatternSeries* residual = nullptr;
-    std::vector<QList<QPointF>> ticks(static_cast<std::size_t>(bragg_series_.size()));
-    std::vector<const edi::PatternSeries*> structure_curves;
-    std::vector<std::string> bragg_ids;
-    QList<ChartLegendModel::Entry> legend;
-    // The style table, built once for the whole drawing.
-    const std::vector<edi::SeriesStyle> table = styles();
-    const auto colour_of = [&](const std::string& key) { return style_colour(table, key, dark_); };
-    const auto entry = [&](const edi::PatternSeries& series) {
-        const bool bragg = series.kind == edi::SeriesKind::BraggTicks;
-        double width = 1.0;
-        for (const edi::SeriesStyle& style : table) {
-            if (style.key == series.style) {
-                width = style.width_px;
-            }
-        }
-        // The label's pieces, each in its style's colour; a plain piece (no style) is drawn in the theme's colour.
-        QStringList texts, colours;
-        for (const edi::TitleSegment& segment : edi::legend_label(shown_, series)) {
-            texts.append(QString::fromStdString(segment.text));
-            colours.append(segment.style.empty() ? QString() : colour_of(segment.style).name(QColor::HexArgb));
-        }
-        const QColor mark = colour_of(series.style);
-        // A dashed series has a dashed sample.
-        bool dashed = false;
-        for (const edi::SeriesStyle& style : table) {
-            dashed = dashed || (style.key == series.style && style.mark.find("dash") != std::string::npos);
-        }
-        legend.append({QString::fromStdString(series.label), mark,
-                       bragg    ? QStringLiteral("tick")
-                       : dashed ? QStringLiteral("dash")
-                                : QStringLiteral("line"),
-                       bragg, width, texts, colours});
-        legend.back().key = QString::fromStdString(series.id);
-        legend.back().hidden = hidden_.contains(legend.back().key);
-        legend.back().magnetic = bragg && series.id.ends_with("/magnetic");
-    };
-    int rows = 0, shown_rows = 0;
-    for (const edi::PatternSeries& series : shown_.series) {
-        switch (series.kind) {
-            case edi::SeriesKind::Measured: measured = &series; break;
-            case edi::SeriesKind::Calculated: calculated = &series; break;
-            case edi::SeriesKind::Background: break;
-            case edi::SeriesKind::Residual: residual = &series; break;
-            case edi::SeriesKind::StructureCurve:
-                // A structure is in the legend once, as its Bragg peaks.
-                structure_curves.push_back(&series);
-                continue;
-            case edi::SeriesKind::BraggTicks: {
-                // A structure's ticks join the series of its colour, its own row kept.
-                if (const std::size_t place = bragg_place(series.style); place < ticks.size()) {
-                    ticks[place] += points_of(series);
-                }
-                ++rows;
-                shown_rows += hiddenId(series.id) ? 0 : 1;
-                bragg_ids.push_back(series.id);
-                break;
-            }
-        }
-        entry(series);
-    }
-
-    // The ranges and their ticks (edi ADR-0017 §15). A fitted main y range is what is presented and a tenth of
-    // its span beyond each end; a range the user chose keeps its bounds. Either takes about five round ticks
-    // inside it, as the x range does. The residual's range follows the main pane's (`scaleResidual`).
+// The ranges and their ticks (edi ADR-0017 §15). A fitted main y range is what is presented and a tenth of
+// its span beyond each end; a range the user chose keeps its bounds. Either takes about five round ticks
+// inside it, as the x range does. The residual's range follows the main pane's (`scaleResidual`).
+PatternChartController::ShownRanges PatternChartController::mainRanges(const edi::PatternSeries* measured,
+                                                                       const edi::PatternSeries* calculated) {
     const double x_low = shown_.x.min, x_high = shown_.x.max > shown_.x.min ? shown_.x.max : shown_.x.min + 1.0;
     double y_low = y_min_.value_or(shown_.y_main.min), y_high = y_max_.value_or(shown_.y_main.max);
     if (!(y_high > y_low)) {
@@ -1399,6 +1324,87 @@ void PatternChartController::refresh() {
     } else if (!fitted) {
         held_range_.reset();
     }
+    return {x_low, x_high, y_low, y_high, y_step, y_anchor};
+}
+
+void PatternChartController::refresh() {
+    dirty_ = false;
+    // The first drawing waits for the chart's layout: its axes, panes, legend and titles change the plot's size, and
+    // drawing the series at each size drew a new chart two or three times. Until a pass leaves the size where the one
+    // before left it (a few passes at most), a pass publishes everything but the series' points, and the next turn
+    // passes again. New data in between (a running scan) is drawn at once.
+    const QSizeF plot_size(plot_width_, plot_height_);
+    const bool laying_out = !drawn_once_ && !animating_ && plot_size != laid_out_size_ &&
+                            layout_passes_ < kFirstLayoutPasses && (layout_passes_ == 0 || changes_ == laid_out_changes_);
+    const bool was_drawing = std::exchange(drawing_, true);
+    const auto drawn_out = qScopeGuard([this, was_drawing] { drawing_ = was_drawing; });
+    presentShown();
+
+    const edi::PatternSeries* measured = nullptr;
+    const edi::PatternSeries* calculated = nullptr;
+    const edi::PatternSeries* residual = nullptr;
+    std::vector<QList<QPointF>> ticks(static_cast<std::size_t>(bragg_series_.size()));
+    std::vector<const edi::PatternSeries*> structure_curves;
+    std::vector<std::string> bragg_ids;
+    QList<ChartLegendModel::Entry> legend;
+    // The style table, built once for the whole drawing.
+    const std::vector<edi::SeriesStyle> table = styles();
+    const auto colour_of = [&](const std::string& key) { return style_colour(table, key, dark_); };
+    const auto entry = [&](const edi::PatternSeries& series) {
+        const bool bragg = series.kind == edi::SeriesKind::BraggTicks;
+        double width = 1.0;
+        for (const edi::SeriesStyle& style : table) {
+            if (style.key == series.style) {
+                width = style.width_px;
+            }
+        }
+        // The label's pieces, each in its style's colour; a plain piece (no style) is drawn in the theme's colour.
+        QStringList texts, colours;
+        for (const edi::TitleSegment& segment : edi::legend_label(shown_, series)) {
+            texts.append(QString::fromStdString(segment.text));
+            colours.append(segment.style.empty() ? QString() : colour_of(segment.style).name(QColor::HexArgb));
+        }
+        const QColor mark = colour_of(series.style);
+        // A dashed series has a dashed sample.
+        bool dashed = false;
+        for (const edi::SeriesStyle& style : table) {
+            dashed = dashed || (style.key == series.style && style.mark.find("dash") != std::string::npos);
+        }
+        legend.append({QString::fromStdString(series.label), mark,
+                       bragg    ? QStringLiteral("tick")
+                       : dashed ? QStringLiteral("dash")
+                                : QStringLiteral("line"),
+                       bragg, width, texts, colours});
+        legend.back().key = QString::fromStdString(series.id);
+        legend.back().hidden = hidden_.contains(legend.back().key);
+        legend.back().magnetic = bragg && series.id.ends_with("/magnetic");
+    };
+    int rows = 0, shown_rows = 0;
+    for (const edi::PatternSeries& series : shown_.series) {
+        switch (series.kind) {
+            case edi::SeriesKind::Measured: measured = &series; break;
+            case edi::SeriesKind::Calculated: calculated = &series; break;
+            case edi::SeriesKind::Background: break;
+            case edi::SeriesKind::Residual: residual = &series; break;
+            case edi::SeriesKind::StructureCurve:
+                // A structure is in the legend once, as its Bragg peaks.
+                structure_curves.push_back(&series);
+                continue;
+            case edi::SeriesKind::BraggTicks: {
+                // A structure's ticks join the series of its colour, its own row kept.
+                if (const std::size_t place = bragg_place(series.style); place < ticks.size()) {
+                    ticks[place] += points_of(series);
+                }
+                ++rows;
+                shown_rows += hiddenId(series.id) ? 0 : 1;
+                bragg_ids.push_back(series.id);
+                break;
+            }
+        }
+        entry(series);
+    }
+
+    const auto [x_low, x_high, y_low, y_high, y_step, y_anchor] = mainRanges(measured, calculated);
     // The areas whose axes move are emptied before anything is published; the others are valid on the axes they have.
     // While a value is dragged the costly ones are emptied once and stay so until the release (edi ADR-0070).
     const bool x_moves = x_low != shown_x_min_ || x_high != shown_x_max_;
