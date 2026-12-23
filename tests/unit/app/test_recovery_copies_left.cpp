@@ -15,7 +15,7 @@
 
 #include "recovery_copy.hpp"
 
-class RecoveryFolderLeft final : public QObject {
+class RecoveryFolderLeft : public QObject {
     Q_OBJECT
 
    public:
