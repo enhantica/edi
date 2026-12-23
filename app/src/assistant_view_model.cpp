@@ -20005,6 +20005,14 @@ struct AssistantViewModel::State {
             model = value.toObject().value("id").toString(); break;
         }
     }
+    // The row of a model that the catalogue offers, or an empty one.
+    static Object available_model(const QJsonArray& choices, const QString& id) {
+        for (const auto& value : choices) {
+            const auto row = value.toObject();
+            if (row.value("id") == id && row.value("available").toBool()) return row;
+        }
+        return Object{};
+    }
     bool select_from_catalog(const QJsonArray& choices, bool starting_thread = false) {
         const auto projection = file_projection();
         const auto current = [&] {
@@ -20038,11 +20046,7 @@ struct AssistantViewModel::State {
         if (generic_mode) complete = generic_catalog_complete;
 #endif
         const auto available = [&](const QString& id) {
-            for (const auto& value : choices) {
-                const auto row = value.toObject();
-                if (row.value("id") == id && row.value("available").toBool()) return row;
-            }
-            return Object{};
+            return available_model(choices, id);
         };
         saved_choice_warning.clear();
         bool prefer_default = restore_choice_pending && remembered_model.isEmpty();
