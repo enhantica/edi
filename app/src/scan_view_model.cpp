@@ -692,6 +692,19 @@ std::vector<ScanViewModel::Unit> ScanViewModel::nextUnits() {
     return chosen_units;
 }
 
+void ScanViewModel::readPattern(const std::string& directory, const std::string& file, edi::BeamModeEnum mode,
+                                const edi::InstrumentPreset& known, Read& read) {
+    const edi::PdDataBase data = edi::read_scan_dataset(directory, file, mode, known);
+    const std::vector<double>& x = data.axis();
+    const std::vector<double>& y = data.intensity_meas.get();
+    if (std::none_of(x.begin(), x.end(), [](double value) { return std::isfinite(value); })) {
+        throw std::runtime_error("the pattern has no x range");
+    }
+    read.x.assign(x.begin(), x.end());
+    read.intensity.assign(y.begin(), y.end());
+    read.intensity.resize(read.x.size(), kNaN);
+}
+
 void ScanViewModel::readNext() {
     if (reading_ || !started_ || (stop_ && stop_->load()) || shown_.empty()) {
         return;
@@ -766,15 +779,7 @@ void ScanViewModel::readNext() {
             // The pattern: unreadable, it is not drawn and is counted as such.
             if (!datasets && !value_only) {
                 try {
-                    const edi::PdDataBase data = edi::read_scan_dataset(directory, file, mode, known);
-                    const std::vector<double>& x = data.axis();
-                    const std::vector<double>& y = data.intensity_meas.get();
-                    if (std::none_of(x.begin(), x.end(), [](double value) { return std::isfinite(value); })) {
-                        throw std::runtime_error("the pattern has no x range");
-                    }
-                    read.x.assign(x.begin(), x.end());
-                    read.intensity.assign(y.begin(), y.end());
-                    read.intensity.resize(read.x.size(), kNaN);
+                    readPattern(directory, file, mode, known, read);
                 } catch (const std::exception& refusal) {
                     read.error = QString::fromStdString(file) + QStringLiteral(": ") + QString::fromUtf8(refusal.what());
                     done.push_back(std::move(read));
