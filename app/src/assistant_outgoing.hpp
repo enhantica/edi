@@ -181,6 +181,15 @@ inline QJsonValue fit_reason_value(const QJsonValue& value,quint64& size,bool ma
         throw std::invalid_argument("Outgoing fit reason is not app-owned");
     add(size,scalar_size(value));return materialize?value:QJsonValue();
 }
+// Only a listed error or field of an action refusal.
+inline QJsonValue action_refusal_value(const QJsonValue& value,const Field& field,quint64& size,bool materialize) {
+    if(!value.isString())throw std::invalid_argument("Outgoing action refusal has an invalid type");
+    bool known=false;
+    if(field.type==Type::ActionError)for(const auto* token:action_errors)known=known || value.toString()==QLatin1StringView(token);
+    else for(const auto* token:action_fields)known=known || value.toString()==QLatin1StringView(token);
+    if(!known)throw std::invalid_argument("Outgoing action refusal is not app-owned");
+    add(size,scalar_size(value));return materialize?value:QJsonValue();
+}
 inline QJsonValue field_value(const QJsonValue& value,const Field& field,quint64& size,bool materialize) {
     if(value.isNull()) {
         refuse_required_null(field);
@@ -189,14 +198,7 @@ inline QJsonValue field_value(const QJsonValue& value,const Field& field,quint64
     switch(field.type) {
     case Type::RecipeGuidance:return recipe_guidance_value(value,size,materialize);
     case Type::FitReason:return fit_reason_value(value,size,materialize);
-    case Type::ActionError:case Type::ActionField: {
-        if(!value.isString())throw std::invalid_argument("Outgoing action refusal has an invalid type");
-        bool known=false;
-        if(field.type==Type::ActionError)for(const auto* token:action_errors)known=known || value.toString()==QLatin1StringView(token);
-        else for(const auto* token:action_fields)known=known || value.toString()==QLatin1StringView(token);
-        if(!known)throw std::invalid_argument("Outgoing action refusal is not app-owned");
-        add(size,scalar_size(value));return materialize?value:QJsonValue();
-    }
+    case Type::ActionError:case Type::ActionField:return action_refusal_value(value,field,size,materialize);
     case Type::RecipeField:case Type::RecipeReason: {
         if(!value.isString())throw std::invalid_argument("Outgoing recipe refusal has an invalid native type");
         bool known=false;
