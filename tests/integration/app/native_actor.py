@@ -57,6 +57,9 @@ class NativeActor:
                 *selections,
                 '-o',
                 str(self.log_path) + ',txt',
+                # QtTest's message cap can suppress the ready/done protocol mid-stream.
+                '-maxwarnings',
+                '0',
             ],
             stdout=self.console,
             stderr=subprocess.STDOUT,

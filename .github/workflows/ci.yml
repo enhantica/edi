@@ -785,19 +785,7 @@ jobs:
           EDI_RUN_NIGHTLY_ONLY: ${{ needs.changes.outputs.test_cadence == 'night' }}
       - name: Scan rank, persistence and report rendering
         if: ${{ !cancelled() && env.APP_PLATFORM == 'Linux' && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_core == 'true' && steps.shard.outputs.cpp_unit == 'true' && steps.build.outcome == 'success' }}
-        env:
-          EDI_OUTCOME_PART: rank report
-        run: >-
-          pixi run --skip-deps python -m pytest -q -p tools.ci.outcomes
-          tests/system/py/test_rank_deficiency_result.py
-          tests/system/py/test_rank_result_identity.py
-          tests/system/py/test_rank_selected_report.py
-          tests/system/py/test_rank_fit_legend.py
-          tests/system/py/test_rank_uncertainty_lifecycle.py::test_live_near_fit_labels_absent_named_uncertainties
-          tests/system/py/test_rank_uncertainty_lifecycle.py::test_only_fitted_endpoint_is_marked_after_release
-          tests/system/py/test_rank_uncertainty_lifecycle.py::test_reopened_undo_restores_the_held_endpoints_earlier_uncertainty
-          tests/integration/py/test_parameter_table_notation.py::test_plain_value_and_start_use_the_shorter_form
-          tests/integration/py/test_parameter_table_notation.py::test_fitted_zero_uncertainty_keeps_plain_value_and_mark
+        run: pixi run --skip-deps bash tools/ci/rank-tests.sh
       - name: Keep this shard's test times
         if: ${{ (needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true') && !cancelled() && steps.build.outcome == 'success' }}
         uses: ./.github/actions/store
@@ -1059,18 +1047,20 @@ jobs:
         id: scan-archive
         if: ${{ (matrix.input == 'watchdog' && !cancelled() && inputs.scheduled == true && steps.apphost.outcome == 'success') }}
         run: |
-          sha256="$(python3 -c "import json; print(json.load(open('tests/fixtures/ui_responsiveness/scan-source.json'))['archive_sha256'])")"
-          echo "sha256=$sha256" >>"$GITHUB_OUTPUT"
+          if python3 -c "import json; raise SystemExit(not json.load(open('tests/fixtures/ui_responsiveness/contract.json')).get('nightly_scenarios'))"; then
+            sha256="$(python3 -c "import json; print(json.load(open('tests/fixtures/ui_responsiveness/scan-source.json'))['archive_sha256'])")"
+            echo "sha256=$sha256" >>"$GITHUB_OUTPUT"
+          fi
       - name: Restore the nightly scan archive
         id: scan-archive-cache
-        if: ${{ (!cancelled() && steps.scan-archive.outcome == 'success') }}
+        if: ${{ (!cancelled() && steps.scan-archive.outputs.sha256 != '') }}
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/scan-archive/44k.zip
           key: edi-scan-archive-${{ steps.scan-archive.outputs.sha256 }}
       - name: Fetch the nightly scan archive from edi-data
         id: scan-archive-fetch
-        if: ${{ (!cancelled() && steps.scan-archive.outcome == 'success' && steps.scan-archive-cache.outputs.cache-hit != 'true') }}
+        if: ${{ (!cancelled() && steps.scan-archive.outputs.sha256 != '' && steps.scan-archive-cache.outputs.cache-hit != 'true') }}
         env:
           ARCHIVE: ${{ runner.temp }}/scan-archive/44k.zip
           SHA256: ${{ steps.scan-archive.outputs.sha256 }}
@@ -1090,8 +1080,8 @@ jobs:
         with:
           path: ${{ runner.temp }}/scan-archive/44k.zip
           key: edi-scan-archive-${{ steps.scan-archive.outputs.sha256 }}
-      # R1 reports GUI pauses on the nightly schedule and still verifies the injected controls. Without the archive, or
-      # with another one, the step ends red before any scenario starts.
+      # R1 reports GUI pauses and verifies the injected controls. A declared nightly scenario requires the signed-off
+      # archive. While the nightly scenario set is empty, the script runs the ordinary watchdog and reports the gap.
       - name: Report the nightly GUI watchdog scenarios
         if: ${{ (matrix.input == 'watchdog' && !cancelled() && inputs.scheduled == true && steps.apphost.outcome == 'success') }}
         env:

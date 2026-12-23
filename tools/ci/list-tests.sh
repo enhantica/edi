@@ -42,6 +42,7 @@ else
       if [ -x "$binary" ]; then run python tools/ci/cpp_outcomes.py list "$binary" "cpp $tier" "$EDI_TEST_LIST"; fi
     done
     run core-tests
+    if [ "$MODE" = fast ] && [ "$APP_PLATFORM" = Linux ]; then run bash tools/ci/rank-tests.sh; fi
   fi
   if cohort lessons && { [ "$MODE" = full ] || [ "${FAST_LESSONS:-}" = true ]; }; then
     run python tools/docs/lesson_cli.py "$work" --list "$EDI_TEST_LIST"

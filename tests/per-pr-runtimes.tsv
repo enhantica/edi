@@ -47,6 +47,9 @@
 # Collected tests: 344824; with a reported duration: 117585
 # Module-scoped fixture costs recorded: 267
 # #
+# measured_utc = 2026-12-23T13:35:54Z
+#
+# Recorded from: CI outcome records from run 51284541607 for 18 dev audit nodes
 # measured_utc = 2026-12-22T08:20:52Z
 #
 # Recorded from: portable-pr-contract-runtimes.log (6 existing PR contract nodes, focused serial Linux pytest).
@@ -328,12 +331,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 353077
+# inventory_python = 353078
 # inventory_cpp = 264
 # inventory_measured = 224080
-# inventory_unmeasured = 129261
+# inventory_unmeasured = 129262
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40731
+# inventory_pr_python = 40732
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -337154,6 +337157,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_usage_theme_ori
 0.330	tests/system/py/test_experiment_create_and_replace.py::test_measured_menu_requires_creation_and_names_load_or_replace[loaded]
 0.137	tests/system/py/test_experiment_create_and_replace.py::test_measured_menu_requires_creation_and_names_load_or_replace[none]
 1.230	tests/system/py/test_experiment_create_and_replace.py::test_replace_preserves_parameters_matches_fresh_and_undoes
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_experiment_create_and_replace.py::test_replace_retains_parameters_and_earlier_undo
 0.140	tests/system/py/test_experiment_create_and_replace.py::test_retired_new_experiment_type_group_is_absent[none]
 0.080	tests/system/py/test_experiment_create_and_replace.py::test_retired_new_experiment_type_group_is_absent[selected]
 0.620	tests/system/py/test_experiment_create_and_replace.py::test_wrong_type_data_is_refused_without_changing_the_target[powder-target]

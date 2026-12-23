@@ -30,6 +30,9 @@
 #include <optional>
 #include <thread>
 #include <vector>
+#ifdef Q_OS_WIN
+#include "recovery_folder_acl_windows.hpp"
+#endif
 
 #include "analysis_view_model.hpp"
 #include "assistant_native_tools.hpp"
@@ -59,6 +62,70 @@
 #include "structure_view_model.hpp"
 
 namespace edi_app {
+namespace {
+
+class RecoveryFolderRefusal {
+public:
+    explicit RecoveryFolderRefusal(const QString& folder) : folder_(folder) {}
+    RecoveryFolderRefusal(const RecoveryFolderRefusal&) = delete;
+    RecoveryFolderRefusal& operator=(const RecoveryFolderRefusal&) = delete;
+
+    ~RecoveryFolderRefusal() {
+        if (!restore()) qCritical() << "Could not restore recovery test folder access:" << folder_;
+    }
+
+    bool refuse() {
+        const QTemporaryDir source(QFileInfo(folder_).absolutePath() + QStringLiteral("/recovery-probe-XXXXXX"));
+        if (!source.isValid() || !restrictFolder()) return false;
+        const QString destination = QDir(folder_).filePath(QFileInfo(source.path()).fileName());
+        QFile probe(destination + QStringLiteral(".file"));
+        const bool canWrite = probe.open(QIODevice::WriteOnly | QIODevice::NewOnly);
+        if (canWrite) probe.close();
+        const bool canRename = QDir().rename(source.path(), destination);
+        if (!canWrite && !canRename) return true;
+        if (restore()) {
+            if (canWrite) probe.remove();
+            if (canRename) QDir().rmdir(destination);
+        }
+        return false;
+    }
+
+    bool restore() {
+        if (!restricted_) return true;
+#ifdef Q_OS_WIN
+        if (!acl_.restore(QDir::toNativeSeparators(folder_).toStdWString())) return false;
+#else
+        if (!QFile::setPermissions(folder_, originalPermissions_)) return false;
+#endif
+        restricted_ = false;
+        return true;
+    }
+
+private:
+    bool restrictFolder() {
+#ifdef Q_OS_WIN
+        restricted_ = acl_.restrictFolder(QDir::toNativeSeparators(folder_).toStdWString());
+#else
+        originalPermissions_ = QFile::permissions(folder_);
+        restricted_ = QFile::setPermissions(folder_, QFileDevice::ReadOwner | QFileDevice::ExeOwner);
+#endif
+        return restricted_;
+    }
+
+    const QString folder_;
+    bool restricted_ = false;
+#ifdef Q_OS_WIN
+    RecoveryFolderAcl acl_;
+#else
+    QFileDevice::Permissions originalPermissions_{};
+#endif
+};
+
+constexpr auto recoveryRefusalFailure =
+    "The recovery test folder must reject both a new file and a directory rename";
+
+}  // namespace
+
 class TrialLockTests : public QObject {
     Q_OBJECT
     static edi::Project model() {
@@ -1502,13 +1569,12 @@ private slots:
         const QString entryDir = QFileInfo(folder).absolutePath();
         const QString earlierDir = entryDir + QStringLiteral("/.earlier");
         QVERIFY(QDir().rename(folder, earlierDir));
-        QFile entryFolder(entryDir);
-        const auto permissions = entryFolder.permissions();
-        QVERIFY(entryFolder.setPermissions(QFileDevice::ReadOwner | QFileDevice::ExeOwner));
         {
-            const auto restore = qScopeGuard([&] { entryFolder.setPermissions(permissions); });
+            RecoveryFolderRefusal refusal(entryDir);
+            QVERIFY2(refusal.refuse(), recoveryRefusalFailure);
             Session refused(nullptr);
             QVERIFY(refused.recoveryOffers().isEmpty());
+            QVERIFY(refusal.restore());
         }
         QVERIFY(QFileInfo::exists(earlierDir + QStringLiteral("/project.edi")));
 
@@ -1658,14 +1724,12 @@ private slots:
         QVERIFY(entry);
         entry->write(edi::empty_project("fifth-4805", {}));
         entry->join();
-        QFile root(recoveryRoot);
-        const auto permissions = root.permissions();
-        QVERIFY(root.setPermissions(QFileDevice::ReadOwner | QFileDevice::ExeOwner));
-        const auto restorePermissions = qScopeGuard([&] { root.setPermissions(permissions); });
+        RecoveryFolderRefusal refusal(recoveryRoot);
+        QVERIFY2(refusal.refuse(), recoveryRefusalFailure);
         QVERIFY(!entry->close());
         QTRY_VERIFY_WITH_TIMEOUT(entry->idle(), 30000);
         QVERIFY(!entry->removed() && holds(entry->project(), "fifth-4805"));
-        QVERIFY(root.setPermissions(permissions));
+        QVERIFY(refusal.restore());
         QVERIFY(entry->close());
         QTRY_VERIFY_WITH_TIMEOUT(entry->idle() && entry->removed() && empty(recoveryRoot), 30000);
     }
@@ -1689,26 +1753,25 @@ private slots:
         QVERIFY(holds(entry->project(), "old-4901"));
         const QString folder = QFileInfo(entry->project()).absolutePath();
         const QString earlier = folder + QStringLiteral("/.earlier");
-        QFile entryFolder(folder);
-        const auto permissions = entryFolder.permissions();
-        const auto restore = qScopeGuard([&] { entryFolder.setPermissions(permissions); });
+        RecoveryFolderRefusal refusal(folder);
+        bool refusedWrites = false;
+        const auto refuseDuringPut = [&] { refusedWrites = refusal.refuse(); };
 
         // Refused between the two renames: neither the new copy nor the earlier one can be put at the copy's place.
-        entry->during_put_for_test = [&entryFolder] {
-            entryFolder.setPermissions(QFileDevice::ReadOwner | QFileDevice::ExeOwner);
-        };
+        entry->during_put_for_test = refuseDuringPut;
         entry->write(edi::empty_project("new-4902", {}));
         entry->join();
+        entry->during_put_for_test = nullptr;
+        QVERIFY2(refusedWrites, recoveryRefusalFailure);
         QVERIFY(!QFileInfo::exists(entry->project()));
         QVERIFY(holds(earlier, "old-4901"));
-        entry->during_put_for_test = nullptr;
         // Still refused at the next write: the earlier copy stays.
         entry->write(edi::empty_project("next-4903", {}));
         entry->join();
         QVERIFY(holds(earlier, "old-4901"));
 
         // Allowed again: the next write puts the earlier copy back first, so it is the one set aside as it publishes.
-        QVERIFY(entryFolder.setPermissions(permissions));
+        QVERIFY(refusal.restore());
         bool earlierKept = false;
         entry->during_put_for_test = [&] { earlierKept = holds(earlier, "old-4901"); };
         entry->write(edi::empty_project("last-4904", {}));
@@ -1719,14 +1782,14 @@ private slots:
 
         // Refused again, so only the earlier copy is left; a write that started before the entry is deleted never
         // puts it back afterwards.
-        entry->during_put_for_test = [&entryFolder] {
-            entryFolder.setPermissions(QFileDevice::ReadOwner | QFileDevice::ExeOwner);
-        };
+        refusedWrites = false;
+        entry->during_put_for_test = refuseDuringPut;
         entry->write(edi::empty_project("refused-4905", {}));
         entry->join();
-        QVERIFY(entryFolder.setPermissions(permissions));
-        QVERIFY(!QFileInfo::exists(entry->project()) && holds(earlier, "last-4904"));
         entry->during_put_for_test = nullptr;
+        QVERIFY2(refusedWrites, recoveryRefusalFailure);
+        QVERIFY(refusal.restore());
+        QVERIFY(!QFileInfo::exists(entry->project()) && holds(earlier, "last-4904"));
         std::atomic<bool> reached{false}, go{false}, restored{true};
         const auto releaseAtEnd = qScopeGuard([&go] { go = true; });
         entry->before_put_for_test = [&reached, &go] {
@@ -1842,10 +1905,8 @@ private slots:
 
         // The intact copy: its Discard cannot be recorded, and the offer says so and waits.
         const QString root = home + QStringLiteral("/recovery");
-        QFile rootFolder(root);
-        const auto permissions = rootFolder.permissions();
-        const auto restore = qScopeGuard([&] { rootFolder.setPermissions(permissions); });
-        QVERIFY(rootFolder.setPermissions(QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+        RecoveryFolderRefusal refusal(root);
+        QVERIFY2(refusal.refuse(), recoveryRefusalFailure);
         QVERIFY(press("discard"));
         QTRY_VERIFY_WITH_TIMEOUT(asking(intact, "refused"), 30000);
         QTRY_VERIFY_WITH_TIMEOUT(namesItsFolder(intact), 30000);
@@ -1853,7 +1914,7 @@ private slots:
         QVERIFY(asking(intact, "refused"));  // until OK
         QVERIFY(press("ok"));
         QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("opened").toBool(), 30000);
-        QVERIFY(rootFolder.setPermissions(permissions));
+        QVERIFY(refusal.restore());
 
         // A copy with no readable time is offered without one, not with an empty time.
         dialog->setProperty("refused", false);
