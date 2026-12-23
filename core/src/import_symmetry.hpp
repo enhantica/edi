@@ -18,11 +18,13 @@ namespace detail {
 std::string inferred_wyckoff_letter(const Structure& structure,const AtomSite& site);
 // Puts each site of a crystal structure on its Wyckoff position's representative (crysta::place_sites): a site written
 // at another image of its position moves there with its s.u.s, free flags and tensor, and a rounded special coordinate
-// becomes exact. A magnetic structure and one with mode families stay as written. Returns the ids of the moved sites.
-std::vector<std::string> place_sites(Structure& structure);
-// Refuses a project whose relations name a coordinate place_sites moved: such a relation holds for the point as it was
-// written. Forgets the moves.
-void check_moved_relations(Project& project);
+// becomes exact. A magnetic structure and one with mode families stay as written.
+void place_sites(Structure& structure);
+// The same for a whole project, once its relations and saved results are read: a site one of them names stays at the
+// image it is written at, where its relations, starts and s.u.s hold.
+void place_sites(Project& project);
+// Gives each site without a letter the one its coordinates have, and moves none.
+void assign_letters(Structure& structure);
 // File import dialects may use a known alternate spelling of one exact setting.
 std::optional<SpaceGroupSettingName> unambiguous_space_group_alias(const std::string& name);
 std::optional<double> import_atomic_mass(const std::string& type_symbol);

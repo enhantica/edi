@@ -3273,9 +3273,6 @@ struct Structure : std::enable_shared_from_this<Structure> {
     detail::WrittenText calc_method;
     // Keep the cell and site values of a Crystal report exact when saving it as native.
     bool preserve_crystal_identity = false;
-    // The coordinates a load moved to their Wyckoff representative, as "O1.y", until the project's relations are
-    // checked against them. Never saved.
-    std::vector<std::string> moved_coordinates;
     // The enabled mode families, in popup and file order.
     std::vector<std::string> mode_families;
     // The fixed target companion tags the file declared, including blank items.
@@ -3335,7 +3332,6 @@ inline Structure::Structure(const Structure& other)
       view(other.view),
       calc_method(other.calc_method),
       preserve_crystal_identity(other.preserve_crystal_identity),
-      moved_coordinates(other.moved_coordinates),
       mode_families(other.mode_families),
       fixed_target_uncertainty_companions(other.fixed_target_uncertainty_companions),
       epoch(other.epoch),

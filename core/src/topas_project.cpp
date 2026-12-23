@@ -394,7 +394,7 @@ Phase phase(Inp& inp, std::vector<Tracked>& tracked, std::size_t count) {
     }
     out.tracked_to = tracked.size();
     for (auto& atom : out.structure.atom_sites) atom->wyckoff_letter = detail::inferred_wyckoff_letter(out.structure, *atom);
-    detail::place_sites(out.structure);
+    detail::assign_letters(out.structure);
     for (const auto& tie : structure_ties(out.structure)) {
         if (tie.kind != TieKind::Independent) const_cast<Parameter*>(tie.parameter)->free = false;
     }
@@ -799,7 +799,9 @@ Project convert(const std::string& path) {
         detail::add_shared_shift_relations(project, groups, [&](const std::string& member) {
             file.fail("the shared parameter " + member + " has no name", 0);
         });
-        detail::check_moved_relations(project);
+    }
+    detail::place_sites(project);
+    if (!groups.empty()) {
         if (!apply_relations(project)) file.fail("the TOPAS shared parameters cannot be held as EasyDiffraction relations: " + relation_problem(project), 0);
         refresh_relations(project);
     }

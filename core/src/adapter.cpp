@@ -1752,7 +1752,52 @@ void adopt_sites(Structure& structure, const crysta::Structure& engine, const Wh
 }
 }  // namespace
 
-std::vector<std::string> detail::place_sites(Structure& structure) {
+namespace {
+std::set<std::string> every_site(const Structure& structure) {
+    std::set<std::string> ids;
+    for (const auto& site : structure.atom_sites) ids.insert(site->id.value());
+    return ids;
+}
+
+// The sites whose coordinates or tensor an alias, a saved correlation or a scan's results name, by either spelling.
+std::set<std::string> named_sites(Project& project, const Structure& structure) {
+    std::set<std::string> names;
+    for (const auto& alias : project.aliases) names.insert(alias->parameter_unique_name.value());
+    const auto pair_names = [&names](const FitParameterCorrelation& pair) {
+        names.insert(pair.parameter_unique_name_i.value());
+        names.insert(pair.parameter_unique_name_j.value());
+    };
+    for (const auto& pair : project.fit_result.correlations) pair_names(*pair);
+    for (const auto& [file, result] : project.fit_result.scan_results) {
+        if (result == nullptr) continue;
+        if (result->correlations != nullptr && result->correlations->names != nullptr) {
+            names.insert(result->correlations->names->begin(), result->correlations->names->end());
+        }
+        for (const auto& row : result->read_rows) {
+            if (row != nullptr) pair_names(*row);
+        }
+    }
+    std::set<const Parameter*> named;
+    if (!names.empty()) {
+        for (const NamedSlot& slot : named_slots(project)) {
+            if (names.contains(slot.unique_name) || names.contains(slot.id)) named.insert(slot.parameter);
+        }
+    }
+    const bool scanned = project.sequential_fit.declared();  // its results name each free parameter
+    const auto refers = [&](const Parameter* parameter) {
+        return named.contains(parameter) || (scanned && parameter->free.get());
+    };
+    std::set<std::string> out;
+    for (const auto& site : structure.atom_sites) {
+        if (refers(&site->fract_x) || refers(&site->fract_y) || refers(&site->fract_z)) out.insert(site->id.value());
+    }
+    for (const auto& tensor : structure.atom_site_aniso) {
+        if (std::ranges::any_of(tensor->parameters(), refers)) out.insert(tensor->id.value());
+    }
+    return out;
+}
+
+std::vector<std::string> place_sites_except(Structure& structure, const std::set<std::string>& keep) {
     // A mode family's coordinates are its reference plus its amplitudes, so they stay as written.
     if (!structure.magnetic->operations.empty() || !structure.magnetic->kept_iso.empty() || structure.atom_sites.empty()) {
         return {};
@@ -1763,59 +1808,43 @@ std::vector<std::string> detail::place_sites(Structure& structure) {
         return {};
     }
     crysta::Structure engine(cell, resolve_group(structure), to_crysta_atom_sites(structure.atom_sites));
-    engine.atom_site_aniso = to_crysta_atom_site_aniso(structure);
-    std::vector<std::string> moved = crysta::place_sites(engine);
-    for (std::size_t i = 0; i < structure.atom_sites.size(); ++i) {
-        const AtomSite& site = *structure.atom_sites[i];
-        if (std::ranges::find(moved, site.id.value()) == moved.end()) continue;
-        const Parameter* const written[3] = {&site.fract_x, &site.fract_y, &site.fract_z};
-        for (std::size_t axis = 0; axis < 3; ++axis) {
-            if (std::abs(written[axis]->value.get() - engine.atom_sites[i].fract[axis].value()) > 1e-6) {
-                structure.moved_coordinates.push_back(site.id.value() + "." + "xyz"[axis]);
-            }
-        }
+    engine.atom_site_aniso = detail::to_crysta_atom_site_aniso(structure);
+    std::vector<std::string> moved = crysta::place_sites(engine, 0.01, keep);
+    const auto whole = [&moved](const std::string& id) { return std::ranges::find(moved, id) != moved.end(); };
+    if (moved.empty()) {
+        adopt_sites(structure, engine, whole);
+        return moved;
     }
-    adopt_sites(structure, engine, [&moved](const std::string& id) { return std::ranges::find(moved, id) != moved.end(); });
+    // Where no tied component was marked free before the move, none is after it.
+    const auto tied_free = [&structure] {
+        std::vector<Parameter*> out;
+        for (const auto& tie : structure_ties(structure)) {
+            if (tie.kind != TieKind::Independent && tie.parameter->free.get()) out.push_back(const_cast<Parameter*>(tie.parameter));
+        }
+        return out;
+    };
+    for (std::size_t i = 0; i < structure.atom_sites.size(); ++i) {
+        AtomSite& site = *structure.atom_sites[i];
+        if (site.wyckoff_letter.value().empty()) site.wyckoff_letter = engine.atom_sites[i].wyckoff_letter.get();
+    }
+    const bool marked = !tied_free().empty();
+    adopt_sites(structure, engine, whole);
+    if (!marked) {
+        for (Parameter* parameter : tied_free()) parameter->free = false;
+    }
     return moved;
 }
+}  // namespace
 
-void detail::check_moved_relations(Project& project) {
-    std::set<std::string> related;
-    for (const auto& constraint : project.constraints) {
-        if (!constraint->enabled.get()) continue;
-        try {
-            for (const std::string& name : constraint_names(constraint->expression.value())) related.insert(name);
-        } catch (const std::invalid_argument&) {
-            // a rule crysta cannot parse is reported where the relations are read
-        }
-    }
-    const auto slots = named_slots(project);
+void detail::assign_letters(Structure& structure) { place_sites_except(structure, every_site(structure)); }
+
+void detail::place_sites(Structure& structure) {
+    if (!place_sites_except(structure, {}).empty()) complete_atom_site_aniso(structure);
+}
+
+void detail::place_sites(Project& project) {
     for (auto& structure : project.structures) {
-        const std::vector<std::string> moved = std::exchange(structure->moved_coordinates, {});
-        for (const std::string& coordinate : moved) {
-            const std::size_t dot = coordinate.rfind('.');
-            for (const auto& site : structure->atom_sites) {
-                if (site->id.value() != coordinate.substr(0, dot)) continue;
-                const char axis = coordinate.back();
-                const Parameter* const held = axis == 'x' ? &site->fract_x : axis == 'y' ? &site->fract_y : &site->fract_z;
-                for (const auto& alias : project.aliases) {
-                    if (!related.contains(alias->id.value())) continue;
-                    const std::string& name = alias->parameter_unique_name.value();
-                    if (std::ranges::none_of(slots, [&](const NamedSlot& slot) {
-                            return slot.parameter == held && slot.unique_name == name;
-                        })) {
-                        continue;
-                    }
-                    std::ostringstream at;
-                    at.imbue(std::locale::classic());
-                    at << site->fract_x.value.get() << ", " << site->fract_y.value.get() << ", " << site->fract_z.value.get();
-                    throw std::invalid_argument(
-                        "the relation on " + coordinate + " of the structure '" + structure->name.value() +
-                        "' was made for another image of its Wyckoff position; write the atom at (" + at.str() +
-                        ") and the relation for that point");
-                }
-            }
-        }
+        if (!place_sites_except(*structure, named_sites(project, *structure)).empty()) complete_atom_site_aniso(*structure);
     }
 }
 
@@ -3904,8 +3933,9 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
     // Back to Crystal: the crystal the atoms form, in the present cell when a table setting has its group there, else in
     // the group's standard setting; no magnetic data. A new cell carries what the experiments hold for this structure.
     const crysta::Structure engine = to_crysta_structure(s);
-    const crysta::CrystalOfMagnetic crystal = crysta::crystal_of_magnetic(engine);
     Project* const project = project_holding(s);
+    const crysta::CrystalOfMagnetic crystal =
+        crysta::crystal_of_magnetic(engine, project == nullptr ? std::set<std::string>{} : named_sites(*project, s));
     if (!crystal.same_axes) {
         if (const std::string refusal = setting_change_refusal(project, s, true); !refusal.empty()) {
             throw std::invalid_argument("Crystal needs the axes of " + crystal.structure.space_group->name_h_m + ", but " + refusal);

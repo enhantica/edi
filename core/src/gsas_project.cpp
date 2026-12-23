@@ -307,8 +307,7 @@ Structure structure_model(const Value& phase, bool nuclear_neutron_only) {
     }
     if (!structure.atom_site_aniso.empty()) complete_atom_site_aniso(structure);
     apply_magnetic_model(structure, group, phase.get("magnetic"));
-    // The moments are given at the atoms as the file writes them, so only a crystal's sites move.
-    if (!detail::place_sites(structure).empty()) complete_atom_site_aniso(structure);
+    detail::assign_letters(structure);
     return structure;
 }
 
@@ -1301,7 +1300,7 @@ Project convert(const Value& bundle) {
     }
     apply_adp_ties(project, bundle.get("adp_ties"));
     apply_relations(project, bundle.get("relations"), histograms);
-    detail::check_moved_relations(project);
+    detail::place_sites(project);
     // Symmetry's ties and the relations above, as every other import ends.
     refresh_relations(project);
     check_magnetic_pairs(project, phases);

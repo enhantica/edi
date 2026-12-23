@@ -180,7 +180,7 @@ Structure structure_model(const Maud& maud, std::size_t phase, std::vector<Track
         structure.atom_sites.push_back(site);
     }
     if (structure.atom_sites.empty()) maud.file.fail("the phase " + name + " has no atoms", maud.objects[phase].first);
-    detail::place_sites(structure);
+    detail::assign_letters(structure);
     for (const auto& tie : structure_ties(structure)) {
         if (tie.kind != TieKind::Independent) const_cast<Parameter*>(tie.parameter)->free = false;
     }
@@ -652,7 +652,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
         detail::add_volume_scale_relations(project, "maud_intensity_" + std::to_string(k + 1), members, 2,
                                            incident_free[k] && members.size() > 1, unnamed);
     }
-    detail::check_moved_relations(project);
+    detail::place_sites(project);
     if (!project.constraints.empty()) {
         if (!apply_relations(project)) file.fail("the MAUD relations cannot be held as EasyDiffraction relations: " + relation_problem(project), 0);
         refresh_relations(project);

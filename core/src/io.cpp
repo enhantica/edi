@@ -1946,7 +1946,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
     // An anisotropic site without a tensor row gets the tensor of its isotropic value, and every tensor loads as
     // its resolved site symmetry ties it, with adp_iso its equivalent (ADR 0027).
     add_missing_aniso_rows(structure);
-    detail::place_sites(structure);
+    detail::assign_letters(structure);
     complete_atom_site_aniso(structure);
     // crysta's one acceptance rule for a magnetic structure, as its own load applies it.
     if (!structure.magnetic->operations.empty() || !structure.magnetic->radial_coefficients.empty()) {
@@ -5233,8 +5233,9 @@ static Structure named_for_saving(Structure structure, const WarningSink& on_war
 
 Structure structure_from_edi_text(const std::string& text, const std::string& where,
                                   const WarningSink& on_warning) {
-    return named_for_saving(
-        structure_from_block(edi_text_block(text, where, false, on_warning), where, on_warning), on_warning);
+    Structure structure = structure_from_block(edi_text_block(text, where, false, on_warning), where, on_warning);
+    detail::place_sites(structure);
+    return named_for_saving(std::move(structure), on_warning);
 }
 
 BraggPdExperiment experiment_from_edi_text(const std::string& text, const std::string& where,
@@ -5433,7 +5434,9 @@ static Structure load_structure_as_named(const std::string& path, const WarningS
 }
 
 Structure load_structure_file(const std::string& path, const WarningSink& on_warning) {
-    return named_for_saving(load_structure_as_named(path, on_warning), on_warning);
+    Structure structure = load_structure_as_named(path, on_warning);
+    detail::place_sites(structure);
+    return named_for_saving(std::move(structure), on_warning);
 }
 
 Structure load_structure_edi_file(const std::string& path) { return load_structure_file(path); }
@@ -6810,11 +6813,6 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                 project.constraints.push_back(constraint);
             }
         }
-        try {
-            detail::check_moved_relations(project);
-        } catch (const std::invalid_argument& error) {
-            fail_domain(analysis_file.string(), "relation-of-moved-atom", error.what());
-        }
         // edi ADR-0081: independent without a scan fits each experiment alone; sequential needs one.
         if (project.fitting_mode == "sequential" &&
             !project.sequential_fit.declared()) {
@@ -7067,6 +7065,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             seed_positional_start_companions(project, tied_rows, analysis_file.string());
         }
     }
+    detail::place_sites(project);
 
     // The completeness count: a successful return proves every experiment declared what it
     // computes over — measured data (fit-ready; per-bank validity — non-empty, required columns,
