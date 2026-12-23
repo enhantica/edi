@@ -56,7 +56,9 @@ if [ "${1:-all}" != style ]; then
         -o addopts= tests/fixtures/ci/check_cadence.py tests/fixtures/ci/check_workflow_conditions.py \
         tests/fixtures/ci/check_required_steps.py tests/fixtures/ci/check_outcomes.py tests/fixtures/ci/check_system_split.py \
         tests/fixtures/ci/check_caches.py tests/fixtures/ci/check_crysta_known_reds.py \
-        tests/fixtures/ci/check_job_rules.py -q; then
+        tests/fixtures/ci/check_job_rules.py tests/fixtures/ci/check_portable_compile.py \
+        tests/fixtures/ci/check_crysta_pin_existing.py tests/fixtures/ci/check_crysta_parts.py \
+        tests/fixtures/ci/check_cpp_portability.py -q; then
         status=1
         failed+=(ci-cadence)
     fi
@@ -72,24 +74,21 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(lesson-timing)
     fi
-    # The workflows read crysta's source with CRYSTA_SOURCE_KEY in the environment crysta-source, and mint
-    # every other app token with EDI_APP_KEY. The old names are closed when the repositories are renamed, so
-    # an older branch must not bring them back, nor spell the source repository's address (ADR-0148).
+    # Every workflow signs in to the one GitHub App with the repository secret CRYSTA_READ_KEY and asks for a
+    # token of the one repository and right it needs. No branch may bring back another name for that key, nor
+    # the old environment, nor spell the source repository's address (ADR-0148).
     # One required step's name still does; it leaves with crysta-pin.yml.
-    if grep -rnE 'ENHANTICA_APP_KEY|CRYSTA_READ_KEY|environment: crysta-sdk|crysta-sdk'"'"' \}\}' .github \
+    if grep -rnE 'ENHANTICA_APP_KEY|CRYSTA_SOURCE_KEY|EDI_APP_KEY|environment: crysta-sdk|crysta-sdk'"'"' \}\}' .github \
         || grep -rnE 'enhantica/crysta\b|repositories: crysta$' .github tools/ci --exclude=lint.sh \
             | grep -v 'Refuse a commit enhantica/crysta does not have'; then
-        echo "lint: read crysta with CRYSTA_SOURCE_KEY and vars.CRYSTA_SOURCE in the environment crysta-source (ADR-0148)" >&2
+        echo "lint: sign in with CRYSTA_READ_KEY and read crysta by vars.CRYSTA_SOURCE in the environment crysta-source (ADR-0148)" >&2
         status=1
         failed+=(app-key-name)
     fi
-    # Pi is edi::kPi from core/include/edi/constants.hpp: M_PI is missing on Windows, and acos(-1) hides
-    # what it means. The hidden test tiers are left to their own lane.
-    if git grep -nE '\bM_PI\b|acos\(-1' -- '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' '*.mm' ':!third_party' \
-        ':!tests/unit' ':!tests/integration' ':!tests/system'; then
-        echo "lint: spell pi as edi::kPi (edi/constants.hpp), not M_PI or acos(-1)" >&2
+    # C++ that GCC, Clang and MSVC all accept, its constants from std::numbers (ADR-0153).
+    if ! python3 tools/checks/cpp_portability.py; then
         status=1
-        failed+=(pi-constant)
+        failed+=(cpp-portability)
     fi
 fi
 # edi's icon copies against motif's build at the pinned commit (ADR-0127). A fork's pull request cannot read

@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "258c78ddc48b7a8269c658768b26d032995f4ba6"
+CRYSTA_COMMIT = "fc7ae66d5191e9a6c841ac35e82e4cfd97f69792"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -228,6 +228,8 @@ mesa-llvmpipe = "26.*"
 # libraries, and the Vulkan loader it loads is the environment's libvulkan-loader.
 libgles-devel = "1.7.*"
 libglu = "9.0.*"
+# Clang's own standard library, for the pull request's compile with Clang and libc++ (ADR-0153).
+libcxx-devel = "22.*"
 
 # CMake initialises its compiler launcher from these at configure time, so app-build and the app
 # environment's crysta build (build-crysta.sh) both compile through ccache.
@@ -574,7 +576,7 @@ wasm-parallel-check = { cmd = ["bash", "tools/ci/wasm-parallel-check.sh"] }
 # The cadence entry points: `verify-quick` — the static checks, the core build, the audit and
 # the quick group — runs ONCE before handing to review; `verify-full` (== `verify`, the mount
 # `verify:` command and the x-ship gate) runs ONCE when ready to merge, after the accept.
-verify-quick = { depends-on = ["check", "format-check", "weakref-policy", "entity-path-check", "tutorial-exclusions", "tutorial-code", "notebook-outputs", "wheel-packages", "report-pattern-panes", "issue-forms", "cli-stream-parity", "category-census-check", "label-registry-check", "core-build", "python-surface-superset", "python-surface-check", "cli-vocabulary-check", "display-sources-check", "per-pr-audit", "crysta-consumer", "cli-projects", "group-quick", "py-cov-unit", "generated-regions", "app-verify"] }
+verify-quick = { depends-on = ["check", "format-check", "weakref-policy", "entity-path-check", "cpp-portability-check", "tutorial-exclusions", "tutorial-code", "notebook-outputs", "wheel-packages", "report-pattern-panes", "issue-forms", "cli-stream-parity", "category-census-check", "label-registry-check", "core-build", "python-surface-superset", "python-surface-check", "cli-vocabulary-check", "display-sources-check", "per-pr-audit", "crysta-consumer", "cli-projects", "group-quick", "py-cov-unit", "generated-regions", "app-verify"] }
 # Gate the audit: every collected test must have a recorded runtime backing its tier. Collection
 # imports `edi._edi`, so without core-build the audit dies with
 # `ImportError: edi's compiled extension ... is not importable`. It passed locally and inside
@@ -585,6 +587,8 @@ weakref-policy = { cmd = ["python", "tools/checks/weakref_policy.py"] }
 # ADR-0016: no entity path is composed from a name in edi — in verify-quick,
 # verify-full and the CI lint step, so the two gate sets stay equal.
 entity-path-check = { cmd = ["python", "tools/checks/entity_path_convention.py"] }
+# ADR-0153: standard C++20 that every compiler accepts; the CI lint job runs it through tools/ci/lint.sh.
+cpp-portability-check = { cmd = ["python", "tools/checks/cpp_portability.py"] }
 # ADR-0018: every category has its schema, and the committed census is the generated one —
 # in verify-quick, verify-full and the CI lint job's static policy step.
 category-census-check = { cmd = ["python", "tools/checks/category_census.py"] }
@@ -717,7 +721,7 @@ verify = { depends-on = ["verify-full"] }
 # `verify-full` is the merge-time FULL chain (the `full` group replaces the former per-commit
 # selection; `verify` == `verify-full` — the mount `verify:` command and the x-ship gate, run
 # ONCE after the accept). `verify-quick` is the review-time chain.
-verify-full = { depends-on = ["check", "format-check", "weakref-policy", "entity-path-check", "tutorial-exclusions", "tutorial-code", "notebook-outputs", "wheel-packages", "report-pattern-panes", "issue-forms", "cli-stream-parity", "category-census-check", "label-registry-check", "core-build", "python-surface-superset", "python-surface-check", "cli-vocabulary-check", "display-sources-check", "per-pr-audit", "crysta-consumer", "cli-projects", "group-full", "py-cov-unit", "notebook-tests", "generated-regions", "docs-build", "tsan-worker", "app-verify"] }
+verify-full = { depends-on = ["check", "format-check", "weakref-policy", "entity-path-check", "cpp-portability-check", "tutorial-exclusions", "tutorial-code", "notebook-outputs", "wheel-packages", "report-pattern-panes", "issue-forms", "cli-stream-parity", "category-census-check", "label-registry-check", "core-build", "python-surface-superset", "python-surface-check", "cli-vocabulary-check", "display-sources-check", "per-pr-audit", "crysta-consumer", "cli-projects", "group-full", "py-cov-unit", "notebook-tests", "generated-regions", "docs-build", "tsan-worker", "app-verify"] }
 # The merge-Linux equivalence set: the full chain itself (`verify` now IS the full chain,
 # so the two are one). `tools/ci/local-ci.sh` runs this.
 merge-tasks = { depends-on = ["verify-full"] }

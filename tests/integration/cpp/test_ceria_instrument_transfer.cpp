@@ -160,7 +160,7 @@ double apparent_size(const edi::ExperimentBase& experiment, const edi::SampleBro
         lorentz_breadth = lorentz * pi / 2;
         geometry = experiment.instrument.calib_d_to_tof_linear.value.get();
     } else {
-        gaussian_breadth = gaussian * pi / 180 * std::sqrt(pi / std::log(2.0)) / 2;
+        gaussian_breadth = gaussian * pi / 180 * std::sqrt(pi / std::numbers::ln2) / 2;
         lorentz_breadth = lorentz * pi * pi / 360;
         geometry = measurement.wavelength;
     }
