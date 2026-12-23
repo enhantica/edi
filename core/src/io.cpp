@@ -7288,6 +7288,83 @@ static void read_experiment_files(Project& project, const std::string& directory
     source.clear();
 }
 
+// Every structure file is a structure (phase), in file order; two declaring one name refuse.
+// Each is read as crysta reads one, so a CIF written in one is refused.
+static void read_structure_files(Project& project, const fs::path& root,
+                                 const std::vector<std::string>& structure_files, const PreparedTextEdit* prepared,
+                                 std::string& source, const WarningSink& warn,
+                                 std::map<std::string, std::string>& structure_source) {
+    for (const std::string& path : structure_files) {
+        const fs::path file(path);
+        source = fs::path(path).lexically_relative(root).generic_string();
+        const Structure* edited = prepared && prepared->relative == source ? prepared->edited : nullptr;
+        const Structure* untouched = nullptr;
+        if (prepared && !edited) {
+            const auto& live = prepared->live.structures;
+            const auto match = std::ranges::find_if(live, [&source](const auto& item) {
+                return !item->mode_amplitudes.empty() &&
+                       fs::path(entity_path("", "structure", item->name.value())).generic_string() == source;
+            });
+            if (match != live.end()) untouched = match->get();
+        }
+        const Structure* input = edited ? edited : untouched;
+        Structure structure = input ? *input : load_structure_as_named(file.string(), warn);
+        if (untouched) {
+            // Text edits keep the live basis and coefficients. The analysis file supplies the starts below.
+            for (auto* parameter : structure.parameters()) {
+                if (parameter->start_value.get()) parameter->start_value = std::nullopt;
+                if (parameter->start_uncertainty.get()) parameter->start_uncertainty = std::nullopt;
+            }
+        }
+        structure_source[datablock_key(structure.name, "structure")] = source;
+        if (std::any_of(project.structures.begin(), project.structures.end(),
+                        [&](const std::shared_ptr<Structure>& held) {
+                            return datablock_key(held->name, "structure") ==
+                                   datablock_key(structure.name, "structure");
+                        })) {
+            throw IoError("two structure files declare the datablock '" +
+                          datablock_key(structure.name, "structure") + "' (" + file.string() +
+                          "): a project's structures need distinct names");
+        }
+        project.structures.push_back(structure);
+    }
+}
+
+// ADR-0036 §7: reports/report.edi, the report's settings and its saved-report rows, each checked by crysta's rules:
+// a value an item does not take, an item the category does not have and a row without a known format are refused,
+// naming them.
+static void read_report_settings(Project& project, const fs::path& root, bool assistant_result, std::string& source) {
+    const fs::path report_settings = root / "reports" / "report.edi";
+    if (fs::is_regular_file(report_settings)) {
+        source = "reports/report.edi";
+        const std::string where = report_settings.string();
+        const ReadingScope reading(where);  // its reading and every check of its values
+        const Block block = parse_block(read_file(where), where, false);
+        try {
+            for (const auto& [tag, value] : block.items) {
+                if (tag.rfind("_report.", 0) == 0) {
+                    detail::read_report_item(std::string_view(tag).substr(std::string_view("_report.").size()), value,
+                                             project);
+                }
+            }
+            if (const Loop* files = block.loop_with("_report_file.name")) {
+                if (assistant_result && !files->rows.empty()) throw IoError("assistant result external report files are unsupported");
+                for (const auto& row : files->rows) {
+                    ReportFile file;
+                    file.name = loop_cell(*files, row, "_report_file.name", where);
+                    file.format = detail::read_report_file_format(loop_cell(*files, row, "_report_file.format", where));
+                    file.saved = loop_cell(*files, row, "_report_file.saved", where);
+                    file.project_last_modified = loop_cell(*files, row, "_report_file.project_last_modified", where);
+                    file.digest = loop_cell(*files, row, "_report_file.digest", where);
+                    project.report_files.push_back(file);
+                }
+            }
+        } catch (const std::invalid_argument& error) {
+            throw IoError(std::string(error.what()) + ": " + where);
+        }
+    }
+}
+
 static Project load_project_folder(const std::string& directory, const WarningSink& on_warning,
                                    ProjectLoadPolicy policy=ProjectLoadPolicy::Complete, bool assistant_result=false,
                                    const std::string& data_root = {}, const PreparedTextEdit* prepared = nullptr) {
@@ -7344,80 +7421,14 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     // surviving next to loaded banks would be a phantom nameless block.
     project.structures.clear();
     project.experiments.clear();
-    // Every structure file is a structure (phase), in file order; two declaring one name refuse.
-    // Each is read as crysta reads one, so a CIF written in one is refused.
-    for (const std::string& path : structure_files) {
-        const fs::path file(path);
-        source = relative_to_root(path);
-        const Structure* edited = prepared && prepared->relative == source ? prepared->edited : nullptr;
-        const Structure* untouched = nullptr;
-        if (prepared && !edited) {
-            const auto& live = prepared->live.structures;
-            const auto match = std::ranges::find_if(live, [&source](const auto& item) {
-                return !item->mode_amplitudes.empty() &&
-                       fs::path(entity_path("", "structure", item->name.value())).generic_string() == source;
-            });
-            if (match != live.end()) untouched = match->get();
-        }
-        const Structure* input = edited ? edited : untouched;
-        Structure structure = input ? *input : load_structure_as_named(file.string(), file_warning);
-        if (untouched) {
-            // Text edits keep the live basis and coefficients. The analysis file supplies the starts below.
-            for (auto* parameter : structure.parameters()) {
-                if (parameter->start_value.get()) parameter->start_value = std::nullopt;
-                if (parameter->start_uncertainty.get()) parameter->start_uncertainty = std::nullopt;
-            }
-        }
-        structure_source[datablock_key(structure.name, "structure")] = source;
-        if (std::any_of(project.structures.begin(), project.structures.end(),
-                        [&](const std::shared_ptr<Structure>& held) {
-                            return datablock_key(held->name, "structure") ==
-                                   datablock_key(structure.name, "structure");
-                        })) {
-            throw IoError("two structure files declare the datablock '" +
-                          datablock_key(structure.name, "structure") + "' (" + file.string() +
-                          "): a project's structures need distinct names");
-        }
-        project.structures.push_back(structure);
-    }
+    read_structure_files(project, root, structure_files, prepared, source, file_warning, structure_source);
 
     detail::LegacyWidthTerms legacy_isotropic;  // ADR-0129
     std::map<std::string, int> experiment_versions;
     read_experiment_files(project, directory, root, experiment_files, policy, assistant_result, source, file_warning,
                           legacy_isotropic, experiment_versions, experiment_source);
 
-    // ADR-0036 §7: reports/report.edi, the report's settings and its saved-report rows, each checked by crysta's rules:
-    // a value an item does not take, an item the category does not have and a row without a known format are refused,
-    // naming them.
-    const fs::path report_settings = root / "reports" / "report.edi";
-    if (fs::is_regular_file(report_settings)) {
-        source = "reports/report.edi";
-        const std::string where = report_settings.string();
-        const ReadingScope reading(where);  // its reading and every check of its values
-        const Block block = parse_block(read_file(where), where, false);
-        try {
-            for (const auto& [tag, value] : block.items) {
-                if (tag.rfind("_report.", 0) == 0) {
-                    detail::read_report_item(std::string_view(tag).substr(std::string_view("_report.").size()), value,
-                                             project);
-                }
-            }
-            if (const Loop* files = block.loop_with("_report_file.name")) {
-                if (assistant_result && !files->rows.empty()) throw IoError("assistant result external report files are unsupported");
-                for (const auto& row : files->rows) {
-                    ReportFile file;
-                    file.name = loop_cell(*files, row, "_report_file.name", where);
-                    file.format = detail::read_report_file_format(loop_cell(*files, row, "_report_file.format", where));
-                    file.saved = loop_cell(*files, row, "_report_file.saved", where);
-                    file.project_last_modified = loop_cell(*files, row, "_report_file.project_last_modified", where);
-                    file.digest = loop_cell(*files, row, "_report_file.digest", where);
-                    project.report_files.push_back(file);
-                }
-            }
-        } catch (const std::invalid_argument& error) {
-            throw IoError(std::string(error.what()) + ": " + where);
-        }
-    }
+    read_report_settings(project, root, assistant_result, source);
 
     const fs::path analysis_file = root / "analysis" / "analysis.edi";
     source = "analysis/analysis.edi";
