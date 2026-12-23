@@ -190,6 +190,15 @@ inline QJsonValue action_refusal_value(const QJsonValue& value,const Field& fiel
     if(!known)throw std::invalid_argument("Outgoing action refusal is not app-owned");
     add(size,scalar_size(value));return materialize?value:QJsonValue();
 }
+// Only a listed field or reason of a recipe refusal.
+inline QJsonValue recipe_refusal_value(const QJsonValue& value,const Field& field,quint64& size,bool materialize) {
+    if(!value.isString())throw std::invalid_argument("Outgoing recipe refusal has an invalid native type");
+    bool known=false;
+    if(field.type==Type::RecipeField)for(const auto* token:recipe_fields)known=known || value.toString()==QLatin1StringView(token);
+    else for(const auto* token:recipe_reasons)known=known || value.toString()==QLatin1StringView(token);
+    if(!known)throw std::invalid_argument("Outgoing recipe refusal is not app-owned");
+    add(size,scalar_size(value));return materialize?value:QJsonValue();
+}
 inline QJsonValue field_value(const QJsonValue& value,const Field& field,quint64& size,bool materialize) {
     if(value.isNull()) {
         refuse_required_null(field);
@@ -199,14 +208,7 @@ inline QJsonValue field_value(const QJsonValue& value,const Field& field,quint64
     case Type::RecipeGuidance:return recipe_guidance_value(value,size,materialize);
     case Type::FitReason:return fit_reason_value(value,size,materialize);
     case Type::ActionError:case Type::ActionField:return action_refusal_value(value,field,size,materialize);
-    case Type::RecipeField:case Type::RecipeReason: {
-        if(!value.isString())throw std::invalid_argument("Outgoing recipe refusal has an invalid native type");
-        bool known=false;
-        if(field.type==Type::RecipeField)for(const auto* token:recipe_fields)known=known || value.toString()==QLatin1StringView(token);
-        else for(const auto* token:recipe_reasons)known=known || value.toString()==QLatin1StringView(token);
-        if(!known)throw std::invalid_argument("Outgoing recipe refusal is not app-owned");
-        add(size,scalar_size(value));return materialize?value:QJsonValue();
-    }
+    case Type::RecipeField:case Type::RecipeReason:return recipe_refusal_value(value,field,size,materialize);
     case Type::Text:
         if(!value.isString())throw std::invalid_argument("Outgoing text has an invalid native type");
         add(size,scalar_size(value));return materialize?value:QJsonValue();
