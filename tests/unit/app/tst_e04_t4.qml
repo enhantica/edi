@@ -10,6 +10,7 @@ import EasyApplication.Gui.Style as Style
 import "UiInteraction.js" as Ui
 import "E04Review.js" as Review
 import "RenderedTable.js" as Render
+import "TooltipSettings.js" as TooltipSettings
 
 // Oracle: development hub 's owner quotations and FINAL feedback, not screenshots
 // or values extracted from the implementation. Synthetic .edi axes are in
@@ -221,44 +222,95 @@ TestCase {
     }
 
     function test_measured_cwl_points_keep_the_authored_digits() {
-        check_measured_point_digits({
+        checkMeasuredPointDigits({
             source: "tests/fixtures/loop_parameter_ids/line-segment", file: "bank.edi",
-            first: "40 5.0484848484848488 1", coordinate: "40.1234", intensity: "1234.56789"
+            rows: ["40 5.0484848484848488 1", "44 5.1087878787878793 1"],
+            positions: ["40.123400", "40.123401"]
         });
     }
 
     function test_measured_tof_points_keep_the_authored_digits() {
-        check_measured_point_digits({
+        checkMeasuredPointDigits({
             source: "docs/user/cli/pd-neut-tof_si-sepd/project", file: "sepd.edi",
-            first: "2000. 213.8 3.3", coordinate: "2000.123456", intensity: "98765.4321"
+            rows: ["2000. 213.8 3.3", "2005. 213.8 3.3"],
+            positions: ["2000.123400", "2000.123401"]
         });
     }
 
-    function check_measured_point_digits(data) {
+    function numericToken(text) {
+        return text.replace(/[\s\u202f]/g, "").replace(/−/g, "-");
+    }
+
+    function checkMeasuredPointDigits(data) {
+        // The 04:31 owner decision keeps the position's written token and uses six significant digits for I and s.u.
+        const full = ["1234.56789", "0.123456789"];
+        const shown = ["1234.57", "0.123457"];
         const directory = SettingsProof.copyProject(Probe.repoUrl(data.source));
         const file = "experiments/" + data.file;
         const saved = SettingsProof.fileObservation(directory, file);
-        const point = "\n" + data.first + "\n";
-        verify(saved.exists && saved.text.includes(point), "The private fixture contains the authored first point's source row");
-        const edited = saved.text.replace(point, "\n" + data.coordinate + " " + data.intensity + " 1\n");
-        verify(SettingsProof.write(directory, file, edited), "The fixture stores the independently chosen coordinate and intensity");
+        let edited = saved.text;
+        for (const [index, original] of data.rows.entries()) {
+            const row = "\n" + original + "\n";
+            verify(saved.exists && edited.includes(row), "The private fixture contains each authored source row");
+            edited = edited.replace(row, "\n" + data.positions[index] + " " + full.join(" ") + "\n");
+        }
+        verify(SettingsProof.write(directory, file, edited), "The fixture stores adjoining positions and independent values");
         verify(Session.openProject(directory), "The edited measured project opens");
-        tryCompare(Session.project, "calculating", false, 5000, "The real pattern settles before reading the table");
+        tryCompare(Session.project, "calculating", false, 10000, "The real pattern settles before reading the table");
+        appWindow.width = 1280;
         pane("experiment", "info");
         const table = named(group("data"), "data.list");
-        table.positionViewAtBeginning();
-        table.forceLayout();
-        let cells;
-        tryVerify(() => {
-            cells = Render.cells(table.itemAtIndex(0));
-            return cells.length >= 3;
-        }, 5000, "The actual Measured data table lays out the first observation");
-        for (const [cell, expected] of [[cells[1], data.coordinate], [cells[2], data.intensity]]) {
-            const displayed = cell.text.replace(/[\s\u202f]/g, "").replace(/−/g, "-");
-            compare(Number(displayed), Number(expected), "The visible cell retains every authored digit: " + expected);
-            verify(Ui.rendered(cell) && !cell.truncated && cell.paintedWidth <= cell.width + 1,
-                   "The table paints the complete measured value at its normal font size");
+        const priorLevel = TooltipSettings.level(Preferences);
+        TooltipSettings.setLevel(Preferences, "All");
+        try {
+            for (const width of [1280, 360]) {
+                appWindow.width = width;
+                tryCompare(appWindow, "width", width, 5000, "The owner decision covers both requested viewport widths");
+                verify(waitForPolish(appWindow), "The measured table reflows at the selected width");
+                table.positionViewAtBeginning();
+                table.forceLayout();
+                for (const [index, position] of data.positions.entries()) {
+                    let cells;
+                    tryVerify(() => (cells = Render.cells(table.itemAtIndex(index))).length >= 4, 5000,
+                              "The actual measured row lays out position, intensity and uncertainty");
+                    compare(cells[1].text, position, "The coordinate keeps the file's digits including trailing zeros");
+                    for (const [offset, expected] of shown.entries())
+                        compare(numericToken(cells[offset + 2].text), expected, "The measured value uses six significant digits");
+                    for (const cell of cells.slice(1, 4))
+                        verify(Ui.rendered(cell) && !cell.truncated && cell.paintedWidth <= cell.width - cell.leftPadding - cell.rightPadding + 1,
+                               "Each complete token fits its own visible column without overlap");
+                    for (const [left, right] of [[cells[1], cells[2]], [cells[2], cells[3]]]) {
+                        const edge = left.mapToItem(table, left.width, 0).x;
+                        verify(edge <= right.mapToItem(table, 0, 0).x + 1,
+                               "Neighbouring measured columns do not overlap at the tested width");
+                    }
+                    if (index === 0)
+                        for (const [offset, expected] of full.entries())
+                            checkFullMeasuredValue(cells[offset + 2], expected);
+                }
+            }
+        } finally {
+            TooltipSettings.setLevel(Preferences, priorLevel);
         }
+    }
+
+    function checkFullMeasuredValue(cell, expected) {
+        const point = Ui.clickPoint(cell);
+        verify(point, "The measured value that fits its column exposes a pointer target");
+        const screen = cell.mapToItem(appWindow.contentItem, point.x, point.y);
+        mouseMove(appWindow.contentItem, screen.x, screen.y);
+        tryVerify(() => SettingsProof.tooltipObjects(cell).some(tip => tip.visible && numericToken(tip.text) === expected),
+                  2000, "Hover shows the full authored value even though its rounded token fits");
+        mouseClick(appWindow.contentItem, screen.x, screen.y);
+        let popup;
+        tryVerify(() => {
+            popup = Ui.itemsWithProperty(Ui.windowRoot(appWindow), "owner").map(item => item.owner)
+                .find(owner => owner && owner.opened && owner.contentItem &&
+                    Render.texts(owner.contentItem).some(item => numericToken(item.text) === expected && Ui.rendered(item)));
+            return !!popup;
+        }, 2000, "A pointer click opens the real popup showing the full authored value");
+        popup.close();
+        tryCompare(popup, "visible", false, 2000, "Dismiss the value popup before inspecting the next point");
     }
     function test_experiment_sidebar_columns() {
         open();

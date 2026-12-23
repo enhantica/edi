@@ -110,6 +110,15 @@ thread_local Image firstPublished;
 std::mutex readMutex;
 std::condition_variable readRelease;
 bool holdRead = false, readEntered = false, readReleased = false;
+void holdObservedRead() {
+    if (probeMainThread) return;
+    std::unique_lock lock(readMutex);
+    if (!holdRead) return;
+    holdRead = false;
+    readEntered = true;
+    if (!readRelease.wait_for(lock, std::chrono::seconds(15), [] { return readReleased; }))
+        throw std::runtime_error("The controlled file read was not released");
+}
 void releaseRead() {
     std::lock_guard lock(readMutex);
     readReleased = true;
@@ -1971,20 +1980,18 @@ bool save_report_settings(const Project& p, const std::string& path) {
 edi::PdDataBase transaction_real_read_scan_dataset(const std::string&, const std::string&,
                                                  edi::BeamModeEnum, const edi::InstrumentPreset&)
     TRANSACTION_SYMBOL(transaction_real_read_scan_dataset);
+edi::DataFileRead transaction_real_read_data_file(const edi::DataKind&, const std::string&, const std::string&)
+    TRANSACTION_SYMBOL(transaction_real_read_data_file);
 #undef TRANSACTION_SYMBOL
 namespace edi {
 PdDataBase read_scan_dataset(const std::string& dir, const std::string& file, BeamModeEnum mode,
-                             const InstrumentPreset& known) {
-    if (!probeMainThread) {
-        std::unique_lock lock(readMutex);
-        if (holdRead) {
-            holdRead = false;
-            readEntered = true;
-            if (!readRelease.wait_for(lock, std::chrono::seconds(15), [] { return readReleased; }))
-                throw std::runtime_error("The controlled dataset read was not released");
-        }
-    }
+                            const InstrumentPreset& known) {
+    holdObservedRead();
     return transaction_real_read_scan_dataset(dir, file, mode, known);
+}
+DataFileRead read_data_file(const DataKind& kind, const std::string& reader, const std::string& source) {
+    holdObservedRead();
+    return transaction_real_read_data_file(kind, reader, source);
 }
 }  // namespace edi
 namespace {

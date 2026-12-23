@@ -8,7 +8,7 @@ function page(window) {
 }
 
 function windowRoot(window) {
-    let root = window.contentItem;
+    let root = window.contentItem ?? window;
     while (root.parent) root = root.parent;
     return root;
 }
@@ -252,7 +252,7 @@ function experimentDialog(testCase, window, name) {
         dialog = itemsWithProperty(windowRoot(window), "owner").map(item => item.owner)
             .find(owner => owner && owner.objectName === name && owner.opened);
         return !!dialog;
-    }, 2000, "The experiment action opens its real dialog: " + name);
+    }, 2000, "Pointer input opens the real dialog: " + name);
     return dialog;
 }
 
@@ -295,10 +295,7 @@ function openAtomType(test, root, cell) {
     test.tryVerify(() => cell && cell.enabled && (point = clickPoint(cell)) !== null,
                    3000, "The atom site's Type cell is an exposed click target");
     test.mouseClick(cell, point.x, point.y);
-    const dialog = test.findChild(root, "atomType.dialog");
-    test.verify(dialog !== null, "The Type cell opens the Atom type dialog");
-    test.tryCompare(dialog, "opened", true, 2000, "The Atom type dialog completes opening");
-    return dialog;
+    return experimentDialog(test, root, "atomType.dialog");
 }
 
 function openedParameterPopup(test, control) {

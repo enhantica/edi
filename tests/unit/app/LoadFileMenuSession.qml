@@ -492,6 +492,7 @@ OnlineLoadSession {
             app.height = data.width === 360 ? 640 : 760;
             tryCompare(app, "width", data.width, 5000, "The pointer check uses the requested window width");
             verify(waitForPolish(app), "The application completes layout at the requested width");
+            checkDraftTypeMenus();
             for (const [kind, destinations] of [
                 ["instrument", ["file"]],
                 ["data", ["file", "folder", "onlineLoad", "webAddress"]]
@@ -534,6 +535,68 @@ OnlineLoadSession {
             Style.Colors.theme = theme;
             app.width = size[0];
             app.height = size[1];
+        }
+    }
+
+    function draftPointer(item) {
+        const point = Ui.clickPoint(item);
+        verify(point, "Review 8 F3: the selector or popup item exposes its real pointer position");
+        const screen = item.mapToItem(app.contentItem, point.x, point.y);
+        verify(screen.x >= 0 && screen.x < app.width && screen.y >= 0 && screen.y < app.height,
+               "The selector or popup item is inside the window");
+        return screen;
+    }
+
+    function checkDraftTypeMenus() {
+        for (const [axis, choice] of [
+            ["sampleForm", "single crystal"],
+            ["beamMode", "time-of-flight"]
+        ]) {
+            const dialog = createDialog();
+            const field = Ui.experimentTypeField(this, dialog, axis);
+            const index = field.options.indexOf(choice);
+            verify(field.enabled && field.token !== choice && index >= 0,
+                   "The selected draft has an enabled, different alternative for " + axis);
+            Ui.scrollIntoView(field);
+            let point = draftPointer(field);
+            mouseClick(app.contentItem, point.x, point.y);
+            tryCompare(field.popup, "opened", true, 2000, "Left click opens the Create selector's option list");
+            const list = field.popup.contentItem;
+            list.positionViewAtIndex(index, ListView.Contain);
+            let option;
+            tryVerify(() => (option = list.itemAtIndex(index)) && option.enabled && Ui.clickPoint(option),
+                      2000, "The alternative is exposed at its position in the actual list");
+            point = draftPointer(option);
+            mouseClick(app.contentItem, point.x, point.y);
+            tryCompare(field, "token", choice, 2000, "A pointer click at the list option selects the authored alternative");
+            tryCompare(field.popup, "visible", false, 2000, "The list closes after the pointer selection");
+
+            point = draftPointer(field);
+            mouseClick(app.contentItem, point.x, point.y, Qt.RightButton);
+            const name = field.category + "." + field.name;
+            let menu, link;
+            tryVerify(() => {
+                menu = Ui.itemsWithProperty(Ui.windowRoot(app), "owner").map(item => item.owner)
+                    .find(owner => owner && owner.opened && owner !== dialog && owner.contentItem &&
+                        Render.texts(owner.contentItem).some(item => item.text === name));
+                link = menu && Render.descendants(menu.contentItem).find(item =>
+                    item.text === name && typeof item.clicked === "function" && Ui.clickPoint(item));
+                return !!link;
+            }, 2000, "Right click exposes the selected field's CIF context menu");
+            point = draftPointer(link);
+            // Press the documentation button through the window's popup stack and cancel the click by leaving it.
+            mousePress(app.contentItem, point.x, point.y);
+            try {
+                tryCompare(link, "pressed", true, 2000, "The context menu receives pointer input above Create experiment");
+            } finally {
+                mouseMove(app.contentItem, 1, 1);
+                mouseRelease(app.contentItem, 1, 1);
+            }
+            menu.close();
+            tryCompare(menu, "visible", false, 2000, "The context menu closes before the next trial");
+            verify(dialog.opened, "Both selector popups leave the Create dialog open");
+            dialog.reject();
+            tryCompare(dialog, "visible", false, 3000, "Each selector is tested from the original draft defaults");
         }
     }
 

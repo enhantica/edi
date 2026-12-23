@@ -336,12 +336,14 @@ Item {
             compare(JSON.stringify(appearance()), JSON.stringify(expected), message);
         }
         function expectGlobalViewOnDisk(project, scale) {
-            const record = SettingsProof.text(project, "project.edi");
-            const entry = record.match(/^_structure_view\.moment_scale\s+(["']?)([0-9.]+)\1\s*$/m);
-            verify(entry !== null, "The project record itself contains the saved scale");
-            compare(Number(entry[2]), scale, "The project record carries the scale actually chosen");
-            for (const filename of ["structure.edi", "zz_second.edi"])
-                verify(!/^_structure_view\./m.test(SettingsProof.text(project, "structures/" + filename)), "Appearance settings are absent from " + filename);
+            tryVerify(() => {
+                const record = SettingsProof.fileObservation(project, "project.edi");
+                const scaleEntry = record.exists && record.text.match(/^_structure_view\.moment_scale\s+(["']?)([0-9.]+)\1\s*$/m);
+                const structures = ["structure.edi", "zz_second.edi"].map(filename =>
+                    SettingsProof.fileObservation(project, "structures/" + filename));
+                return record.exists && scaleEntry && Number(scaleEntry[2]) === scale &&
+                    structures.every(file => file.exists && !/^_structure_view\./m.test(file.text));
+            }, 10000, "Save publishes the chosen scale in project.edi and clears appearance from both saved structures");
         }
         function isolatedAppearanceProject() {
             const root = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/project_text/project"));
@@ -440,6 +442,11 @@ Item {
             verify(lengths.setTypeSymbol(0, "Li"), "The override witness chooses an actual element");
             verify(lengths.setLengthFm(0, 12.3456), "The override witness supplies a nondefault value in femtometres");
             verify(Session.save(), "The normal project save persists user scattering overrides");
+            tryVerify(() => {
+                const file = SettingsProof.fileObservation(proof.project(), "structures/structure.edi");
+                return file.exists && /_scattering_length\./.test(file.text) &&
+                    /^Li\s+12\.3456\s*$/m.test(file.text);
+            }, 10000, "Save publishes the authored lithium override before closing");
             Session.closeProject();
             verify(Session.openProject(proof.project()), "The ordinary reader reopens the saved scattering override");
             const rows = Probe.rows(Session.project.currentStructure.scatteringLengths);

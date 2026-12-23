@@ -33,6 +33,12 @@ Item {
             verify(checks[0][1].includes("unbundled-precondition"), "Example precondition: the failure names the requested identity");
             compare(opened, false, "Example precondition: refusal cannot reach a native load or later behavioural assertion");
         }
+        function waitForSavedExperiment(destination, expectedRows, reason) {
+            tryVerify(() => {
+                const file = SettingsProof.fileObservation(destination, "experiments/d20.edi");
+                return file.exists && expectedRows.test(file.text);
+            }, 10000, reason);
+        }
         function test_background_identity_delete_and_roundtrip() {
             let points = Session.project.currentExperiment.background;
             verify(points.count >= 2);
@@ -49,6 +55,8 @@ Item {
             compare(points.text(0, "id"), 'low "angle"');
             const destination = SettingsProof.childUrl(files.directory(), "background");
             verify(Session.saveAs(destination), Session.lastError);
+            waitForSavedExperiment(destination, /^'low "angle"'\s+\S+\s+\S+\s*$/m,
+                                   "Save as writes the edited quoted background ID before reopen");
             verify(Session.openProject(destination), Session.lastError);
             points = Session.project.currentExperiment.background;
             compare(points.text(0, "id"), 'low "angle"');
@@ -71,6 +79,8 @@ Item {
             compare(regions.text(before, "id"), "left edge");
             const destination = SettingsProof.childUrl(files.directory(), "excluded-regions");
             verify(Session.saveAs(destination), Session.lastError);
+            waitForSavedExperiment(destination, /^(?:"left edge"|'left edge')\s+15(?:\.0*)?\s+12(?:\.0*)?\s*$/m,
+                                   "Save as writes the edited excluded-region ID and bounds before reopen");
             verify(Session.openProject(destination), Session.lastError);
             regions = Session.project.currentExperiment.excludedRegions;
             compare(regions.text(before, "id"), "left edge");

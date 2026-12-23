@@ -314,12 +314,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352554
+# inventory_python = 352558
 # inventory_cpp = 259
 # inventory_measured = 223701
-# inventory_unmeasured = 129112
+# inventory_unmeasured = 129116
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40529
+# inventory_pr_python = 40530
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -244341,6 +244341,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_gate_repair_models.py
 0.090	tests/integration/py/test_wasm_ci_inputs.py::test_shared_cache_route_cannot_select_any_retired_operation[upload]
 0.110	tests/integration/py/test_wasm_ci_inputs.py::test_survey_browser_checks_run_after_the_shared_chrome_toolchain_is_installed
 0.577	tests/integration/py/test_weight_fraction_app.py::test_linked_structure_table_displays_weight_fraction_without_an_editor
+UNMEASURED:awaiting-ci	tests/integration/py/test_weight_fraction_app.py::test_shared_scale_fraction_in_live_table_derived_result_and_saved_project
 0.200	tests/integration/py/test_weight_fraction_app.py::test_single_fraction_cell_renders_unity_and_preserves_multiphase_formatting
 0.020	tests/integration/py/test_weight_fraction_app.py::test_weight_fraction_role_and_menu_preserve_live_uncertainty_and_single_phase_unity
 0.070	tests/integration/py/test_weight_fractions.py::test_derived_weight_fraction_and_su_are_written_to_edi[False]
@@ -245602,7 +245603,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.p
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_read_only_tensor_marks_explain_their_different_origins]
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_shared_value_mark_surfaces_dark]
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_shared_value_mark_surfaces_light]
-UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_unchanged_report_survives_switching_pages]
+UNMEASURED:awaiting-ci	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_unchanged_report_survives_switching_pages]
 UNMEASURED:failed-in-this-run	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_unshareable_rows_explain_why]
 UNMEASURED:unlisted-threshold-breach	tests/system/app/test_report_and_parameter_views.py::test_native_workflow[test_wide_stack_keeps_clearance_at_both_extremes]
 UNMEASURED:failed-in-this-run	tests/system/app/test_series_edit_history.py::test_moved_linked_series_keeps_the_link_after_template_undo
@@ -342409,6 +342410,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-as-folder-dirty]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-save-zip-clean]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-save-zip-dirty]
+UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_refused_create_rollback_preserves_the_original_file_operation[browser]
+UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_refused_create_rollback_preserves_the_original_file_operation[question]
+UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_refused_create_rollback_preserves_the_original_file_operation[read]
 UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_refused_link_in_create_preserves_other_saved_data[default]
 UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_refused_link_in_create_preserves_other_saved_data[earlier-link]
 UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_refused_link_in_create_preserves_other_saved_data[explicit]

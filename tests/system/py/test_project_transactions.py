@@ -152,6 +152,16 @@ def test_project_exit_waits_when_create_cannot_be_rolled_back(observer, tmp_path
     assert result['explained'], f'{route} must surface the reason the draft could not be restored'
 
 
+@pytest.mark.parametrize('operation', ['read', 'question', 'browser'])
+def test_refused_create_rollback_preserves_the_original_file_operation(
+    observer, tmp_path, operation
+):
+    (result,) = observe(observer, f'draft-exit/preserve-{operation}', tmp_path)
+    assert result == {'draftFile': 'draft-observations.xye', 'draftCount': 1, 'completed': 1}, (
+        'Review 8 F1 and packet item 7: the original request completes on the same draft'
+    )
+
+
 def test_late_browser_file_reply_after_an_abandoned_close_is_ignored(observer, tmp_path):
     (result,) = observe(observer, 'draft-exit/late-browser', tmp_path)
     assert result['sameProject'] and result['title'] == 'Accepted work before the draft', (

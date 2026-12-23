@@ -71,7 +71,7 @@ def observe_fallible_core(prefix, output, core_observed, probe_defined):
                 'adopt_saved_project',
             ),
         ),
-        ('adapter.cpp.o', ('save_report_settings', 'read_scan_dataset')),
+        ('adapter.cpp.o', ('save_report_settings', 'read_scan_dataset', 'read_data_file')),
     ):
         io_member = output / member_name
         with io_member.open('wb') as stream:

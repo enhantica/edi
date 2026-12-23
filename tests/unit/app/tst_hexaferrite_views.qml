@@ -34,6 +34,12 @@ TestCase {
     }
 
     function test_unchanged_report_survives_switching_pages() {
+        // The tutorial's project.edi supplies the title and description. It has no author, so add one through
+        // the public project property before any Report has been opened.
+        const expectedTitle = "SrCo₂Fe₁₆O₂₇ and CoFe₂O₄ · SuperHRPD and synchrotron";
+        const expectedAuthors = "Ada Example and Lin Example";
+        const expectedSummary = "Joint neutron time-of-flight and synchrotron X-ray powder diffraction";
+        Session.project.authors = expectedAuthors;
         const opening = Date.now();
         Ui.click(test, Probe, app, "appBar.tab.report");
         tryVerify(() => Ui.control(Probe, app, "report.preview") !== null, 15000,
@@ -42,8 +48,15 @@ TestCase {
         const original = Ui.page(app).item;
         verify(waitForRendering(top), "The Report preview reaches a rendered frame");
         const title = findChild(top, "report.preview.title");
-        verify(title && Ui.rendered(title) && title.text.length > 0,
-               "The first rendered preview frame contains the report title");
+        verify(title && Ui.rendered(title), "Packet item 3: the first rendered frame paints the title");
+        compare(title.text.replace(/\u00a0/g, " "), expectedTitle, "The first frame names the actual tutorial project");
+        for (const expected of [expectedAuthors, expectedSummary])
+            verify(Render.texts(top).some(item => Ui.rendered(item) && item.text.replace(/\u00a0/g, " ") === expected),
+                   "Packet item 3: the first frame paints the authored metadata: " + expected);
+        verify(Render.texts(top).some(item => Ui.rendered(item) && /Project summary$/.test(item.text)),
+               "The summary heading is already visible in the first frame");
+        compare((top.model.experiments ?? []).length, 0,
+                "Review 8 F5: the first populated header arrives before the experiment tables");
         console.info("HEXAFERRITE_REPORT_FIRST_FRAME_MS " + (Date.now() - opening));
         const patternName = /^report\.pattern\.\d+$/;
         const patterns = () => Render.descendants(top).filter(item => patternName.test(item.objectName));

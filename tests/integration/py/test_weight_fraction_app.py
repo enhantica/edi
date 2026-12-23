@@ -9,12 +9,14 @@ import sys
 import time
 from pathlib import Path
 
+import edi
 import pytest
 
 from tests.fixtures.multiphase import support
 from tests.fixtures.native_process import native_executable, native_static_library
 from tests.fixtures.native_ui_script.runner import require_runner
 from tests.fixtures.table_display import gui_base
+from tests.integration.py.test_anisotropic_adps import loop_rows
 from tests.integration.py.test_scan_app_contract import (
     block,
     control_type,
@@ -234,24 +236,17 @@ def test_linked_structure_table_displays_weight_fraction_without_an_editor(fract
             check_cell(cell, derived.replace(old, new, 1))
 
 
-def check_live_fraction_role_and_menu(tmp_path):
+def run_fraction_workflow(tmp_path, case):
     runner = Path(
         os.environ.get(
             'EDI_APP_TEST_RUNNER', native_executable(ROOT / 'build/app/app/edi_app_tests')
         )
     )
     require_runner(runner)
-    project = support.write_project(
-        tmp_path / 'project', scales={'alpha': '3.0(1)', 'beta': '5.00(19)'}
-    )
-    # Equal cell volumes and masses reduce the Hill-Howard fractions to scale ratios.
-    alpha = (project / 'structures/alpha.edi').read_text()
-    (project / 'structures/beta.edi').write_text(alpha.replace('data_alpha', 'data_beta', 1))
-    (project / 'project.edi').write_text('_edi.schema_version 3\n_su_format.rule iucr_19\n')
     witness = tmp_path / 'tst_weight_fraction_role.qml'
     shutil.copyfile(ROOT / 'tests/fixtures/fraction_display_native' / witness.name, witness)
     observed = subprocess.run(
-        [str(runner), '-input', str(witness), '-o', '-,txt'],
+        [str(runner), '-input', str(witness), '-o', '-,txt', f'WeightFractionRole::{case}'],
         capture_output=True,
         text=True,
         check=False,
@@ -265,12 +260,83 @@ def check_live_fraction_role_and_menu(tmp_path):
         )
     assert (
         observed.returncode == 0
-        and 'PASS   : edi_app::WeightFractionRole::test_live_fraction_and_uncertainty()'
-        in observed.stdout
-    ), (
-        'The actual linked role and its menu preserve live uncertainty and single-phase unity:\n'
-        + (observed.stdout + observed.stderr)
+        and f'PASS   : edi_app::WeightFractionRole::{case}()' in observed.stdout
+    ), 'The real Linked structures workflow reaches its independent oracle:\n' + (
+        observed.stdout + observed.stderr
     )
+
+
+def check_live_fraction_role_and_menu(tmp_path):
+    project = support.write_project(
+        tmp_path / 'project', scales={'alpha': '3.0(1)', 'beta': '5.00(19)'}
+    )
+    # Equal cell volumes and masses reduce the Hill-Howard fractions to scale ratios.
+    alpha = (project / 'structures/alpha.edi').read_text()
+    (project / 'structures/beta.edi').write_text(alpha.replace('data_alpha', 'data_beta', 1))
+    (project / 'project.edi').write_text('_edi.schema_version 3\n_su_format.rule iucr_19\n')
+    run_fraction_workflow(tmp_path, 'test_live_fraction_and_uncertainty')
+
+
+def test_shared_scale_fraction_in_live_table_derived_result_and_saved_project(tmp_path):
+    project = support.write_project(
+        tmp_path / 'sharedProject', scales={'alpha': '2.00(25)', 'beta': '2'}
+    )
+    alpha = (project / 'structures/alpha.edi').read_text(encoding='utf-8')
+    (project / 'structures/beta.edi').write_text(
+        alpha.replace('data_alpha', 'data_beta', 1), encoding='utf-8'
+    )
+    bank = project / 'experiments/pattern.edi'
+    authored = bank.read_text(encoding='utf-8')
+    bank.unlink()
+    for name in ('a', 'b'):
+        text = authored.replace('data_pattern', f'data_{name}', 1)
+        if name == 'b':
+            text = text.replace('alpha 2.00(25)\nbeta 2', 'alpha 2\nbeta 6')
+        (project / f'experiments/{name}.edi').write_text(text, encoding='utf-8')
+    (project / 'project.edi').write_text(
+        '_edi.schema_version 3\n_su_format.rule iucr_99\n', encoding='utf-8'
+    )
+    (project / 'analysis/analysis.edi').write_text(
+        '_edi.schema_version 3\n_fitting_mode.type joint\n'
+        '_fit_result.result_kind deterministic\n_fit_result.success true\n'
+        '_fit_result.n_free_parameters 1\n_fit_result.covariance_available true\n'
+        'loop_\n_parametric_fit_shared.parameter_unique_name\na.linked_structure.alpha.scale\n',
+        encoding='utf-8',
+    )
+    model = edi.Project.load(project)
+    a, b = [support.links(model.experiments[name]) for name in ('a', 'b')]
+    assert [row.scale.free for row in (a['alpha'], a['beta'], b['alpha'], b['beta'])] == [
+        True,
+        False,
+        False,
+        False,
+    ], 'Packet item 9: only the leader scale owns the variable with variance 1/16'
+    run_fraction_workflow(tmp_path, 'test_shared_scale_fraction_before_save_and_after_reopen')
+
+    saved = tmp_path / 'sharedSaved'
+    for bank_name, expected, uncertainty, tokens in (
+        ('a', (1 / 2, 1 / 2), 1 / 32, ('0.500(32)', '0.500(32)')),
+        ('b', (1 / 4, 3 / 4), 3 / 128, ('0.250(24)', '0.750(24)')),
+    ):
+        for source in (model, edi.Project.load(saved)):
+            links = support.links(source.experiments[bank_name])
+            for phase, value in zip(('alpha', 'beta'), expected, strict=True):
+                fraction = links[phase].weight_fraction
+                assert fraction is not None, 'The derived result includes each enabled phase'
+                assert fraction.value == pytest.approx(value), 'Each bank uses its own denominator'
+                assert fraction.uncertainty == pytest.approx(uncertainty), (
+                    'The original and reopened derived results propagate the shared variance'
+                )
+        rows = loop_rows(
+            (saved / f'experiments/{bank_name}.edi').read_text(encoding='utf-8'),
+            '_linked_structure',
+        )
+        assert {
+            row['_linked_structure.structure_id']: row['_linked_structure.weight_fraction']
+            for row in rows
+        } == dict(zip(('alpha', 'beta'), tokens, strict=True)), (
+            'ADR-0092: each linked phase saves the independently rounded two-digit s.u.'
+        )
 
 
 def test_weight_fraction_role_and_menu_preserve_live_uncertainty_and_single_phase_unity(

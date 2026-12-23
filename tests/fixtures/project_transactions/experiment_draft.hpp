@@ -128,7 +128,8 @@ QJsonObject saveExperimentOrder(const QString& source) {
 }
 
 QJsonObject draftExit(const QString& source, const QString& route) {
-    browser = route == "late-browser";
+    const bool preserve = route.startsWith("preserve-");
+    browser = route == "late-browser" || route == "preserve-browser";
     holdDraftBrowser = browser;
     const auto releaseChooser = qScopeGuard([] { holdDraftBrowser = false; });
     jobs.clear();
@@ -155,7 +156,7 @@ QJsonObject draftExit(const QString& source, const QString& route) {
     };
 
     owner->setTitle("Accepted work before the draft");
-    if (browser) {
+    if (browser || preserve) {
         evaluate(window.get(), "AppState.open(AppState.Page.Experiment)");
         QObject* create = nullptr;
         need(recoveryEvent([&] {
@@ -163,14 +164,122 @@ QJsonObject draftExit(const QString& source, const QString& route) {
             return create && create->property("enabled").toBool();
         }, 6000), "The Experiment page exposes its Create button");
         need(QMetaObject::invokeMethod(create, "clicked"), "The ordinary Create button opens its dialog");
-        auto* button = window->findChild<QObject*>("experiments.createDialog.loadData");
-        need(button && QMetaObject::invokeMethod(button, "clicked"), "Create opens its own data source menu");
-        auto* menu = window->findChild<QObject*>("experiments.load.dataMenu");
-        need(menu, "The live Create menu routes data files");
-        evaluate(menu, "filesChosen(families)");
+        auto* dialog = window->findChild<QObject*>("experiments.createDialog");
+        need(dialog, "The ordinary Create button has opened the real dialog");
         const QPointer<QObject> group(window->findChild<QObject*>("group.experiments"));
-        need(group && group->property("webRequest").toInt() == heldDraftChooser && owner->draftExperiment(),
-             "The browser boundary has a real file request for the live draft");
+        if (browser) {
+            auto* button = window->findChild<QObject*>("experiments.createDialog.loadData");
+            need(button && QMetaObject::invokeMethod(button, "clicked"), "Create opens its own data source menu");
+            auto* menu = window->findChild<QObject*>("experiments.load.dataMenu");
+            need(menu, "The live Create menu routes data files");
+            evaluate(menu, "filesChosen(families)");
+            need(group && group->property("webRequest").toInt() == heldDraftChooser && owner->draftExperiment(),
+                 "The browser boundary has a real file request for the live draft");
+        }
+        if (preserve) {
+            const bool reading = route == "preserve-read";
+            const auto path = QUrl::fromLocalFile(temp.filePath("draft-observations.xye"));
+            QFile input(path.toLocalFile());
+            const QByteArray points = "40 17 1\n44 19 1\n48 23 1\n52 31 1\n";
+            need(input.open(QIODevice::WriteOnly) && input.write(points) == points.size(),
+                 "The chooser reply contains four independently authored powder observations");
+            input.close();
+            evaluate(window.get(), "Preferences.askDataLoadOptions = true");
+            auto* question = window->findChild<QObject*>("dataLoad.options");
+            need(question, "The real window owns the data load options dialog");
+            const ReadReleaseGuard releaseWorker;
+            int request = 0;
+            if (!browser) {
+                need(owner->beginExperimentDraft(), "The real Create dialog starts its working draft");
+                settle(*session);
+                if (reading) {
+                    std::lock_guard lock(readMutex);
+                    holdRead = true;
+                    readEntered = false;
+                    readReleased = false;
+                }
+                need(owner->loadDataStored(owner->draftExperiment(), path, {}, true),
+                     "The local measurement starts through the actual draft loader");
+                request = owner->startedDataLoad();
+                need(request > 0, "The actual loader assigned a request identity");
+                if (reading) {
+                    pumpUntil([] {
+                        std::lock_guard lock(readMutex);
+                        return readEntered;
+                    }, "The worker reaches the real measurement reader before Cancel");
+                } else {
+                    need(recoveryEvent([&] {
+                        return owner->dataLoadQuestion().active && question->property("opened").toBool();
+                    }, 6000), "The actual data options dialog is open before Cancel");
+                }
+            }
+
+            const QString wavelength = "instrument.setup_wavelength";
+            const auto supplyWavelength = [&] {
+                evaluate(question, "checkEssential('instrument.setup_wavelength', '1.54')");
+                need(question->property("acceptable").toBool(),
+                     "The authored wavelength answers the draft's real data question");
+            };
+            if (!browser && !reading) supplyWavelength();
+            const auto originalQuestion = owner->dataLoadQuestion();
+            const QPointer<ExperimentViewModel> draft(owner->draftExperiment());
+            need(draft, "The file operation belongs to the shown draft");
+            QSignalSpy settled(owner, &ProjectViewModel::dataLoadSettled);
+            const QString reason = "The draft result record cannot be read back";
+            owner->record_unsettled_ = reason;
+            need(QMetaObject::invokeMethod(dialog, "reject"), "The real Create dialog receives Cancel");
+            need(recoveryEvent([&] { return dialog->property("opened").toBool(); }, 6000),
+                 "Create stays available when its rollback is refused");
+            need(session->project() == owner && draft && owner->draftExperiment() == draft.data(),
+                 "The refused rollback must keep the original project's exact draft object");
+            need(owner->lastError().contains(reason), "The failed rollback surfaces its authored refusal");
+            need(settled.isEmpty(), "Cancel cannot settle or replace the live request on a refused rollback");
+            if (browser) {
+                need(group && group->property("webRequest").toInt() == heldDraftChooser,
+                     "Cancel keeps the browser chooser's original request and draft purpose");
+            } else {
+                need(owner->loadingData() && owner->startedDataLoad() == request,
+                     "Cancel keeps the original local load live");
+                need(owner->dataLoadQuestion() == originalQuestion &&
+                         question->property("opened").toBool() == originalQuestion.active,
+                     "Cancel keeps the exact current question and whether its dialog is open");
+            }
+
+            owner->record_unsettled_.clear();
+            if (reading) releaseRead();
+            if (browser) {
+                auto* chooser = engine.singletonInstance<WebFiles*>("edi.app", "WebFiles");
+                need(chooser, "The actual browser file boundary can deliver its held reply");
+                emit chooser->filesOpened(heldDraftChooser, {path});
+                need(recoveryEvent([&] { return owner->startedDataLoad() > 0; }, 6000),
+                     "The original browser reply starts a measurement load on the surviving draft");
+                request = owner->startedDataLoad();
+            }
+            need(recoveryEvent([&] {
+                return owner->dataLoadQuestion().active && question->property("opened").toBool();
+            }, 6000), "The same load reaches or retains its open options question");
+            if (browser || reading) {
+                supplyWavelength();
+            } else {
+                need(evaluate(question, "essentialTexts['" + wavelength + "']").toString() == "1.54",
+                     "The same options dialog keeps the user's wavelength through the refused rollback");
+            }
+            for (const QString& name : {QStringLiteral("dataLoad.background"), QStringLiteral("dataLoad.scale")}) {
+                auto* choice = question->findChild<QObject*>(name);
+                need(choice && choice->setProperty("checked", false), "The tiny authored pattern needs no automatic estimates");
+            }
+            need(QMetaObject::invokeMethod(question, "accept"), "The user answers the real options dialog");
+            need(recoveryEvent([&] { return !settled.isEmpty(); }, 10000),
+                 "The original load reports its actual terminal outcome");
+            need(settled.size() == 1 && settled.first().at(0).toInt() == request &&
+                     settled.first().at(1).toBool(),
+                 "The original load completes exactly once and applies the data");
+            need(draft && owner->draftExperiment() == draft.data() && owner->draftDataCount() == 1,
+                 "The measured file lands on the very same draft");
+            return {{"draftFile", QFileInfo(owner->draftDataFile()).fileName()},
+                    {"draftCount", owner->draftDataCount()}, {"completed", int(settled.size())}};
+        }
+
         evaluate(window.get(), "AppState.afterChanges(function() { Session.closeProject(); })");
         need(recoveryEvent([&] { return changes->property("opened").toBool(); }, 6000),
              "The attempted close asks about earlier accepted work");

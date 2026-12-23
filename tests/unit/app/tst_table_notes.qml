@@ -205,8 +205,8 @@ Item {
         function test_explicit_digit_caps(data) {
             compare(NumberText.parameter(data.value, 0, data.digits), data.text, "The original no-SU decimal cap rounds the authored sign, scale and carry cases");
         }
-        function test_pixel_room_preserves_all_digits_by_scaling_the_font() {
-            const text = "12500000";
+        function test_pixel_room_shortens_the_number_at_fixed_font_size() {
+            const text = "125000000000";
             const label = createTemporaryObject(numberLabel, surface, {number: text, width: 240});
             verify(label !== null && waitForPolish(label), "The shared numeric label reaches its ordinary layout");
             compare(label.text, text, "A roomy label displays the complete selected decimal token");
@@ -215,12 +215,14 @@ Item {
             const room = Math.ceil(ordinary * 0.65);
             verify(room < ordinary, "The narrowed label has less room than the full-size decimal needs");
             label.width = room + label.leftPadding + label.rightPadding;
-            tryVerify(() => label.font.pixelSize < normalSize, 2000, "The narrow label reduces its live font size");
-            compare(label.text, text, "The narrow label keeps the chosen decimal and all its digits");
-            verify(label.contentWidth <= room + 0.5, "The complete numeric token fits after scaling");
+            tryVerify(() => label.shortened && label.text !== text, 2000,
+                      "Packet item 1: the narrow label shortens the visible token");
+            compare(label.font.pixelSize, normalSize, "Packet item 1: the rendered font stays fixed");
+            compare(label.full, text, "Packet item 1: the full chosen token remains available");
+            verify(label.contentWidth <= room + 0.5, "The shortened numeric token fits");
             label.width = 240;
-            tryVerify(() => label.font.pixelSize === normalSize, 2000, "The wider label restores the ordinary font");
-            compare(label.text, text, "Widening keeps the same chosen token");
+            tryCompare(label, "text", text, 2000, "Widening restores the complete token");
+            compare(label.font.pixelSize, normalSize, "Widening uses the same fixed font");
         }
         function test_scientific_uncertainty_editing_and_clipping() {
             verify(Session.openProject(Qt.resolvedUrl("../../fixtures/table_display")), Session.lastError);
