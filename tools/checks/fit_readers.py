@@ -43,7 +43,7 @@ ALLOWED = {
     'core/include/edi/edit.hpp': (2, 'the edit history keeps the record'),
     'core/include/edi/io.hpp': (2, "a scan's results by file"),
     'core/include/edi/model.hpp': (4, 'the fields themselves'),
-    'core/include/edi/report.hpp': (2, 'which parameters the fit left undetermined'),
+    'core/include/edi/report.hpp': (3, 'which parameters the fit left undetermined'),
     'core/src/adapter.cpp': (43, 'the record to and from crysta, and as a fit makes it'),
     'core/src/assistant.cpp': (2, 'the objective of the trial it just fitted'),
     'core/src/fit_policy.cpp': (5, 'makes the record of an independent fit'),

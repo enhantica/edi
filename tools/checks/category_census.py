@@ -196,6 +196,7 @@ NOT_STORAGE = {
     'Project::fitted_dataset': 'the dataset a single fit is about to fit; its record names it',
     'Project::shown_dataset': 'whether the values shown are a fitted scan dataset',
     'Project::shown_not_physical': 'how the fit of the shown scan dataset ended',
+    'Project::message_scope': 'which open project crysta messages are printed for',
     'ExperimentBase::description_chosen': 'whether the user may choose its description (ADR-0054)',
     'ExperimentBase::pending_axis': "a NeXus axis held until the load's answers convert it",
     'ExperimentBase::admission': 'the reflections its last fit admitted, never saved',
