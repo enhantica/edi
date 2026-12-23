@@ -133,7 +133,7 @@ def check_selector_and_saved_series(folder):
     specimen(independent, 'rounding-hides-line', route='joint')
     banks = edi.Project.load(independent)
     banks.analysis.fitting_mode = 'independent'
-    assert banks.fit().status == edi.FitStatus.NOT_PHYSICAL
+    assert banks.analysis.fit().status == edi.FitStatus.NOT_PHYSICAL
     banks.save()
     legacy = folder / 'legacy'
     specimen(legacy, 'legacy-factors', route='sequential')
@@ -156,7 +156,7 @@ def check_selector_and_saved_series(folder):
     series = folder / 'series'
     specimen(series, 'parametric-factors')
     aggregate = edi.Project.load(series)
-    result = aggregate.fit()
+    result = aggregate.fit_joint_scan()
     assert result.scan_outcome is not None, 'The fixture really produces a saved parametric fit'
     aggregate.save()
     block = gemmi.cif.read_string(

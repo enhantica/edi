@@ -221,7 +221,12 @@ def check_signed_python(root, saved, capfd):
     check_signed_warning(observed_messages(capfd, caught))
     loaded.save_as(saved)
     check_saved_signed_fit(saved)
-    reopened = edi.Project.load(saved)
+    capfd.readouterr()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        reopened = edi.Project.load(saved)
+        reopened.analysis.calculate()
+    check_signed_warning(observed_messages(capfd, caught))
     report = saved / 'reports/signed.cif'
     reopened.report.save_cif(report)
     blocks = gemmi.cif.read_file(str(report))
@@ -229,11 +234,6 @@ def check_signed_python(root, saved, capfd):
     assert record.find_value('_edi_fit_result.success') == 'false'
     assert record.find_value('_edi_fit_result.exit_reason') == 'not_physical'
     assert record.find_value('_edi_fit_result.stopping_rule') == 'negative_surface_roughness'
-    capfd.readouterr()
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
-        reopened.analysis.calculate()
-    check_signed_warning(observed_messages(capfd, caught))
     bank = reopened.experiments['bank']
     signed = np.asarray(bank.data.intensity_calc).copy()
     baseline = bank.background[0].intensity.value
@@ -940,8 +940,9 @@ def test_cli_reports_fit_completion_and_reopen(tmp_path):
         )
         check_signed_warning(fit.stderr)
         check_saved_signed_fit(signed)
-        operation = 'calc' if label == 'module' else 'fit'
-        reopened = command(operation, '--dry', project=signed, prefix=prefix)
+        # The module's calc command reopens the project written by each fit
+        # command. The standalone command has no calc verb.
+        reopened = command('calc', '--dry', project=signed, prefix=module)
         check_signed_warning(reopened.stderr)
         human_source = tmp_path / (label + '-human')
         specimen(human_source, 'signed')
@@ -1167,7 +1168,7 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
 def check_scan_report_without_template(root):
     specimen(root, 'mixed-outcome', route='sequential', alternate=2)
     project = edi.Project.load(root)
-    assert project.fit().status == edi.FitStatus.NOT_PHYSICAL
+    assert project.fit_sequential().status == edi.FitStatus.NOT_PHYSICAL
     project.save()
     point = 'negative-02.xye'
     with (root / 'analysis/results.csv').open(newline='') as stream:
@@ -1260,10 +1261,12 @@ def check_legacy_and_new_scan_factors(root, route):
             assert_legacy_qualities(scan_record(Path(project.location)), legacy)
 
         check_archive_scope_twice(saved, root.parent, check_archived_legacy)
-    new = edi.Project.load(root)
-    new.fit()
+    fresh = root.parent / 'replacement' / root.name
+    specimen(fresh, 'legacy-factors', route=route)
+    new = edi.Project.load(fresh)
+    new.fit_sequential()
     new.save()
-    check_unscoped_factors_are_gone(scan_record(root))
+    check_unscoped_factors_are_gone(scan_record(fresh))
 
 
 def assert_legacy_qualities(record, legacy):
@@ -1290,7 +1293,7 @@ def check_unscoped_factors_are_gone(record):
 def check_series_scopes(root):
     specimen(root, 'parametric-factors')
     p = edi.Project.load(root)
-    series = p.fit()
+    series = p.fit_joint_scan()
     p.save()
     record = scan_record(root)
     check_unscoped_factors_are_gone(record)
@@ -1410,7 +1413,7 @@ def check_python_resume_and_exports(
     root = first.with_name(first.name + '-python-resume')
     stage_scan_gap(first, root, early)
     resumed_project = edi.Project.load(root)
-    python_resume = resumed_project.fit()
+    python_resume = resumed_project.fit_sequential()
     with (root / 'analysis/results.csv').open(newline='') as stream:
         after_python = {next(iter(row.values())): row for row in csv.DictReader(stream)}
     assert after_python[terminal] == points[terminal], 'Python resume also keeps the terminal row'
@@ -1579,9 +1582,13 @@ def check_returned_scope(result, terminal_row, deciding_row, deciding, signed_po
             assert at_written_precision(value, deciding_row[f'fit_result.{metric}']), (
                 f'The Python deciding result reports only its own {item}'
             )
-    coefficient_path = 'experiments[bank].background[constant].intensity'
+    coefficient_paths = (
+        'experiment.background[constant].intensity',
+        'experiments[bank].background[constant].intensity',
+    )
     for fit, expected in ((result, 10), (outcome, 8 + signed_point)):
         if fit.values:
-            assert fit.values[coefficient_path] == pytest.approx(expected, abs=0.005), (
+            (background,) = [fit.values[name] for name in coefficient_paths if name in fit.values]
+            assert background == pytest.approx(expected, abs=0.005), (
                 'The returned background belongs to the point named with that fit'
             )
