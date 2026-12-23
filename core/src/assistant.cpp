@@ -1648,19 +1648,7 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         if (!continue_turn()) return output_refusal();
         return success();
     }
-    Reply provider(const J& event) {
-        output_failure = OutputFailure::none;
-        envelope(event); const auto type = string(event, "type");
-        if (type == "connection") return provider_connection(event);
-        if (type != "text_delta" && type != "tool_call" && type != "turn_finished") refuse("invalid_argument", "Unknown provider event");
-        if (type == "text_delta") shape(event, {"schema", "type", "connection_id", "turn_id", "request_id", "text"});
-        else if (type == "turn_finished") shape(event, {"schema", "type", "connection_id", "turn_id", "request_id", "status"}, {"message"});
-        else shape(event, {"schema", "type", "connection_id", "turn_id", "request_id", "call_id", "name", "project_id", "revision", "arguments"}, {"plan_id"});
-        if (!ready || string(event, "connection_id") != connection) refuse("connection_required", "Connection changed");
-        if (turn.empty() || string(event, "turn_id") != turn || string(event, "request_id") != request)
-            refuse(type == "tool_call" && !turn.empty() ? "invalid_argument" : "interrupted", "Provider event does not belong to the active request");
-        if (type == "text_delta") return provider_text_delta(event);
-        if (type == "turn_finished") return provider_turn_finished(event);
+    Reply provider_tool_call(const J& event) {
         const auto call = string(event, "call_id");
         const auto binding = json::write(canonical(event));
         if (const auto old = calls.find(call); old != calls.end()) {
@@ -1720,6 +1708,21 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         if (!safe_emit("tool_result", [&] { return O{{"call_id", call}, {"ok", result.ok}, {"code", result.code}, {"result", parse(result.value)}, {"pending", pending}}; }, &event))
             return output_refusal();
         return result;
+    }
+    Reply provider(const J& event) {
+        output_failure = OutputFailure::none;
+        envelope(event); const auto type = string(event, "type");
+        if (type == "connection") return provider_connection(event);
+        if (type != "text_delta" && type != "tool_call" && type != "turn_finished") refuse("invalid_argument", "Unknown provider event");
+        if (type == "text_delta") shape(event, {"schema", "type", "connection_id", "turn_id", "request_id", "text"});
+        else if (type == "turn_finished") shape(event, {"schema", "type", "connection_id", "turn_id", "request_id", "status"}, {"message"});
+        else shape(event, {"schema", "type", "connection_id", "turn_id", "request_id", "call_id", "name", "project_id", "revision", "arguments"}, {"plan_id"});
+        if (!ready || string(event, "connection_id") != connection) refuse("connection_required", "Connection changed");
+        if (turn.empty() || string(event, "turn_id") != turn || string(event, "request_id") != request)
+            refuse(type == "tool_call" && !turn.empty() ? "invalid_argument" : "interrupted", "Provider event does not belong to the active request");
+        if (type == "text_delta") return provider_text_delta(event);
+        if (type == "turn_finished") return provider_turn_finished(event);
+        return provider_tool_call(event);
     }
 };
 
