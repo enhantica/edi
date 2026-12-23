@@ -14507,22 +14507,21 @@ struct AssistantViewModel::State {
         run->creating_project = false;
         if (run->edit_scope) { const auto scope = run->edit_scope; run->edit_scope = 0; if (run->receiver && run->receiver->state_.get() == this) end_own_edit(scope); }
     }
+    static bool creation_text_matches(const edi::Project& model, const ProjectEditor::CreationAction& action) {
+        using Action=ProjectEditor::CreationAction;
+        // Compare membership before dereferencing a possibly retired original member.
+        for (const auto& experiment : model.experiments) {
+            if (action.kind==Action::Kind::ExperimentName && static_cast<const edi::ExperimentBase*>(experiment.get())==action.row)
+                return QStringView(action.text).compare(QUtf8StringView(experiment->name.value()))==0;
+            if (action.kind==Action::Kind::ExclusionStart || action.kind==Action::Kind::ExclusionEnd)
+                for (const auto& region : experiment->excluded_regions)
+                    if (region.get()==action.row)
+                        return (action.kind==Action::Kind::ExclusionStart?region->first.get():region->second.get())==action.number;
+        }
+        return false;
+    }
     void create_widget_next(const std::shared_ptr<NativeCreateWidget>& run) {
         if (!create_widget_current(run) || !widget_input) { create_widget_refuse(run, widget_outcome_error, false, "next-current"); return; }
-        // These captureless local predicates add no per-request callback owner.
-        static constexpr auto text_matches=[](const edi::Project& model, const ProjectEditor::CreationAction& action) {
-            using Action=ProjectEditor::CreationAction;
-            // Compare membership before dereferencing a possibly retired original member.
-            for (const auto& experiment : model.experiments) {
-                if (action.kind==Action::Kind::ExperimentName && static_cast<const edi::ExperimentBase*>(experiment.get())==action.row)
-                    return QStringView(action.text).compare(QUtf8StringView(experiment->name.value()))==0;
-                if (action.kind==Action::Kind::ExclusionStart || action.kind==Action::Kind::ExclusionEnd)
-                    for (const auto& region : experiment->excluded_regions)
-                        if (region.get()==action.row)
-                            return (action.kind==Action::Kind::ExclusionStart?region->first.get():region->second.get())==action.number;
-            }
-            return false;
-        };
         if (run->step >= run->inputs.size()) {
             if(run->normal_project_only){native_finish_normal_project(run->owner_handoff);return;}
             native_finish(true, create_widget_progress(run, true, QObject::tr("Created through the original Project, Structure and Experiment controls; edits retain their ordinary Undo. No files were saved.")));
@@ -14624,7 +14623,7 @@ struct AssistantViewModel::State {
             const auto* experiment=!run->individual_tool.isEmpty()?run->operation_member:projectModel->experiments.empty()?nullptr:projectModel->experiments[0].get();
             const auto action=create_text_action(experiment,step);
             if (!action) throw std::runtime_error("The original text model action is unavailable");
-            if (text_matches(*projectModel,*action)) { create_widget_advance(run); return; }
+            if (creation_text_matches(*projectModel,*action)) { create_widget_advance(run); return; }
         }
         if ((!widget_input->usableTarget(*target) || !widget_full_row_visible(target)) && !create_widget_reveal(run, target)) return;
         AssistantWidgetInput::Request input;
@@ -14725,7 +14724,7 @@ struct AssistantViewModel::State {
                     const auto* session=result_session();
                     if (!controlInput || !controlInput->consumed || !controlInput->outcome.applied || !controlInput->outcome.published ||
                         !create_widget_owned(run) || !run->project || project!=run->project || !session || session->project()!=run->project ||
-                        !text_matches(*run->project->assistantProject(),controlInput->expected))
+                        !creation_text_matches(*run->project->assistantProject(),controlInput->expected))
                         { control_failure(run,ControlCause::Commit); throw std::runtime_error("The original text model action was not confirmed"); };
                 }
                 if(step.structure_action && !setup_structure_matches(run,step)){ control_failure(run,ControlCause::Commit); throw std::runtime_error("The original setup Structure action was not confirmed"); };
