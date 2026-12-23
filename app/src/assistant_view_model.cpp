@@ -12370,6 +12370,26 @@ struct AssistantViewModel::State {
         }
         return false;
     }
+    template<class RetainFailure>
+    static bool native_save_write(const std::shared_ptr<NativeSave>& task,const QPointer<Session>& session,std::uint64_t own,
+        const QUrl& destination,bool zip,bool copy,const RetainFailure& retain_failure) {
+        bool saved=false;
+        try {
+            auto* const live=session.data();  // the save may end the session, which is checked after it
+            live->queued_replan_.reset(); // An earlier save's replan stays queued; only this one's is taken.
+            saved=task->ordinary_current?live->save():live->saveProjectAsFresh(destination,zip,copy);
+            // A changed project is planned again (edi ADR-0069), here and once, so this call answers with that save.
+            if(const auto again=!saved && session?session->takeReplan():nullptr) {
+                if(task->project)task->project->assistant_save_origin_=own;
+                saved=again();
+                if(!saved && session && session->takeReplan())
+                    retain_failure(QObject::tr("The project kept changing while it was being saved: nothing was saved."));
+            }
+        }
+        catch(const std::exception& failure) {try{retain_failure(QString::fromUtf8(failure.what()));}catch(...) {}}
+        catch(...) {try{retain_failure(QObject::tr("Save raised an unclassified local exception; its write result is unconfirmed."));}catch(...) {}}
+        return saved;
+    }
     bool native_execute_save(const std::shared_ptr<NativeSave>& task,const QUrl& destination={},bool zip=false,bool copy=false) {
         if(!native_save_current(task)){native_pending_save_cancelled(task);return false;}
         // Check the trial before the Save takes ownership of its publication notifications.
@@ -12392,21 +12412,7 @@ struct AssistantViewModel::State {
                 task->failure_size=static_cast<std::size_t>(bytes.size());
             }catch(...) {} // Optional evidence cannot replace the actual Save outcome.
         };
-        bool saved=false;
-        try {
-            auto* const live=session.data();  // the save may end the session, which is checked after it
-            live->queued_replan_.reset(); // An earlier save's replan stays queued; only this one's is taken.
-            saved=task->ordinary_current?live->save():live->saveProjectAsFresh(destination,zip,copy);
-            // A changed project is planned again (edi ADR-0069), here and once, so this call answers with that save.
-            if(const auto again=!saved && session?session->takeReplan():nullptr) {
-                if(task->project)task->project->assistant_save_origin_=own;
-                saved=again();
-                if(!saved && session && session->takeReplan())
-                    retain_failure(QObject::tr("The project kept changing while it was being saved: nothing was saved."));
-            }
-        }
-        catch(const std::exception& failure) {try{retain_failure(QString::fromUtf8(failure.what()));}catch(...) {}}
-        catch(...) {try{retain_failure(QObject::tr("Save raised an unclassified local exception; its write result is unconfirmed."));}catch(...) {}}
+        const bool saved=native_save_write(task,session,own,destination,zip,copy,retain_failure);
         try {
             if(!saved && task->failure_size==0 && session && task->project && session->project()==task->project &&
                 session->replacement_generation_==replacement && !session->lastError().isEmpty())
