@@ -7205,6 +7205,27 @@ std::vector<bool> tableNumberColumns(const std::vector<double>& columns, double 
                                 typeOf(index) == QLatin1String("change"));
     return numberColumns;
 }
+// A table whose parameter columns are reserved by kind narrows them together: one floor per kind, the widest of its
+// titles and the two-digit decimal, so a kind's columns stay equal and no title is cut; an empty column gives way as
+// a full one does (the owner's case 80, 2026-11-23: only Iso narrowed while empty components kept their room and
+// the row ran past the table).
+void tableKindFloors(const PanelUsageFrame& f, const std::vector<double>& columns, const std::vector<bool>& numberColumns, double leastNumber,
+                     const QJSValue& types, const QString& fallback, std::vector<double>& numberFloors) {
+    const auto typeOf = [&](std::size_t index) { return tableColumnType(types, fallback, index); };
+    if (panelUsageTruth(panelUsageContextRead(f, "kindFloors"))) {
+        const auto headings = tableNumbers(panelUsageContextRead(f, "kindHeadings"));
+        QHash<QString, double> kindFloor;
+        for (std::size_t index = 1; index < columns.size(); ++index) {
+            const QString kind = typeOf(index);
+            if (!numberColumns[index] || (kind != QLatin1String("value") && kind != QLatin1String("uncertainty") && kind != QLatin1String("change") &&
+                                          kind != QLatin1String("displacement") && kind != QLatin1String("number")))
+                continue;
+            kindFloor[kind] = std::max({kindFloor.value(kind), leastNumber, index < headings.size() ? std::ceil(headings[index]) : 0.0});
+        }
+        for (std::size_t index = 1; index < columns.size(); ++index)
+            if (kindFloor.contains(typeOf(index)) && numberColumns[index]) numberFloors[index] = kindFloor.value(typeOf(index));
+    }
+}
 }  // namespace
 QJSValue ApplicationInfo::tableColumnWidths() const {
     const auto f = panelUsageEngine(this);
@@ -7242,23 +7263,7 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
     for (std::size_t index = 0; index < columns.size() && index < fitted.size(); ++index)
         if (index < measuredContent.size() && measuredContent[index] < leastNumber) numberFloors[index] = std::max(leastNumber, fitted[index]);
     const auto numberColumns = tableNumberColumns(columns, iconWidth, types, fallback);
-    // A table whose parameter columns are reserved by kind narrows them together: one floor per kind, the widest of its
-    // titles and the two-digit decimal, so a kind's columns stay equal and no title is cut; an empty column gives way as
-    // a full one does (the owner's case 80, 2026-11-23: only Iso narrowed while empty components kept their room and
-    // the row ran past the table).
-    if (panelUsageTruth(panelUsageContextRead(f, "kindFloors"))) {
-        const auto headings = tableNumbers(panelUsageContextRead(f, "kindHeadings"));
-        QHash<QString, double> kindFloor;
-        for (std::size_t index = 1; index < columns.size(); ++index) {
-            const QString kind = typeOf(index);
-            if (!numberColumns[index] || (kind != QLatin1String("value") && kind != QLatin1String("uncertainty") && kind != QLatin1String("change") &&
-                                          kind != QLatin1String("displacement") && kind != QLatin1String("number")))
-                continue;
-            kindFloor[kind] = std::max({kindFloor.value(kind), leastNumber, index < headings.size() ? std::ceil(headings[index]) : 0.0});
-        }
-        for (std::size_t index = 1; index < columns.size(); ++index)
-            if (kindFloor.contains(typeOf(index)) && numberColumns[index]) numberFloors[index] = kindFloor.value(typeOf(index));
-    }
+    tableKindFloors(f, columns, numberColumns, leastNumber, types, fallback, numberFloors);
     const bool kindModel = panelUsageRead(f, panelUsageContextRead(f, "columnKinds"), "length").toInt() > 0;
     // The spacings between the columns that take width: a column held at almost nothing (0.001) has its cells hidden,
     // and a row places no spacing beside a hidden cell.
