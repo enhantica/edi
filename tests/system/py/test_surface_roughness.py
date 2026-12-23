@@ -184,6 +184,7 @@ def check_saved_signed_fit(root):
     assert record.find_value('_fit_result.stopping_rule') == 'negative_surface_roughness', (
         'The saved analysis preserves the specific terminal reason'
     )
+    return record
 
 
 def check_signed_python(root, saved, capfd):
@@ -386,7 +387,7 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
         retained = {next(iter(row.values())): row for row in csv.DictReader(stream)}
     assert early in retained, 'The machine route actually fills the missing row'
     assert retained[terminal] == points[terminal], 'The retained terminal row is unchanged'
-    check_saved_signed_fit(root)
+    check_saved_scan_fit(root, deciding, retained[deciding])
     machine = dict(line.split('=', 1) for line in resumed.stdout.splitlines() if '=' in line)
     assert deciding in machine.get('x-edi.where', ''), (
         'The machine record identifies the named fit that decides the scan'
@@ -399,11 +400,38 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
     assert at_written_precision(
         machine['reduced_chi_square'], deciding_row['fit_result.reduced_chi_square']
     ), 'The machine report gives the deciding fit quality'
-    assert result.success == (points[terminal]['fit_result.success'] == 'True'), (
+    check_returned_scope(result, points[terminal], points[deciding], deciding, signed_point)
+
+    remove_result_point(root, early)
+    python_resume = edi.Project.load(root).fit()
+    with ledger.open(newline='') as stream:
+        after_python = {next(iter(row.values())): row for row in csv.DictReader(stream)}
+    assert after_python[terminal] == points[terminal], 'Python resume also keeps the terminal row'
+    assert early in after_python, 'Python resume fills the actual gap'
+    check_returned_scope(
+        python_resume, after_python[terminal], after_python[deciding], deciding, signed_point
+    )
+
+
+def check_saved_scan_fit(root, deciding, deciding_row):
+    record = check_saved_signed_fit(root)
+    assert deciding in (record.find_value('_fit_result.message') or ''), (
+        'The saved analysis names the same deciding fit as the scan'
+    )
+    for metric in ('reduced_chi_square', 'iterations'):
+        stored = record.find_value(f'_fit_result.{metric}')
+        if stored not in {None, '', '.', '?'}:
+            assert at_written_precision(stored, deciding_row[f'fit_result.{metric}']), (
+                'Each saved metric belongs to the named deciding fit'
+            )
+
+
+def check_returned_scope(result, terminal_row, deciding_row, deciding, signed_point):
+    assert result.success == (terminal_row['fit_result.success'] == 'True'), (
         'Edi Python still describes the last point in its point result fields'
     )
     assert at_written_precision(
-        result.reduced_chi_square, points[terminal]['fit_result.reduced_chi_square']
+        result.reduced_chi_square, terminal_row['fit_result.reduced_chi_square']
     ), 'The result quality describes that same point'
     outcome = getattr(result, 'scan_outcome', None)
     assert outcome is not None, 'Edi Python separately exposes the deciding scan outcome'
@@ -416,9 +444,15 @@ def test_edi_scan_keeps_point_metrics_separate_from_the_deciding_outcome(
     assert outcome.status == edi.FitStatus.NOT_PHYSICAL, (
         'The Edi scan outcome is a full fit result with the same public status as a direct fit'
     )
-    assert outcome.iterations == int(points[deciding]['fit_result.iterations']), (
+    assert outcome.iterations == int(deciding_row['fit_result.iterations']), (
         'The full deciding result includes its own iterations'
     )
     assert at_written_precision(
-        outcome.reduced_chi_square, points[deciding]['fit_result.reduced_chi_square']
+        outcome.reduced_chi_square, deciding_row['fit_result.reduced_chi_square']
     ), 'The full deciding result includes its own quality'
+    coefficient_path = 'experiments[bank].background[constant].intensity'
+    for fit, expected in ((result, 10), (outcome, 8 + signed_point)):
+        if fit.values:
+            assert fit.values[coefficient_path] == pytest.approx(expected, abs=0.005), (
+                'The returned background belongs to the point named with that fit'
+            )
