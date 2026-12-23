@@ -311,18 +311,19 @@ std::string browser_rgba(const std::string& hex, double alpha) {
 std::string bragg_name(const std::string& name, bool magnetic) {
     return magnetic ? name + " (magnetic)" : name;
 }
+// Whether a style's marks, joined by '+', hold `part`; a series without a style is a line.
+bool style_marked(const SeriesStyle* style, std::string_view part) {
+    const std::string marks = style ? style->mark : "line";
+    std::size_t start = 0;
+    for (;;) {
+        const auto end = marks.find('+', start);
+        if (std::string_view(marks).substr(start, end == std::string::npos ? end : end - start) == part) return true;
+        if (end == std::string::npos) return false;
+        start = end + 1;
+    }
+}
 Value browser_trace(const ReportPattern& report, const PatternSeries& series, std::size_t index, const std::vector<SeriesStyle>& styles) {
     const auto* style = browser_style(styles, series.style);
-    const auto marked = [style](std::string_view part) {
-        const std::string marks = style ? style->mark : "line";
-        std::size_t start = 0;
-        for (;;) {
-            const auto end = marks.find('+', start);
-            if (std::string_view(marks).substr(start, end == std::string::npos ? end : end - start) == part) return true;
-            if (end == std::string::npos) return false;
-            start = end + 1;
-        }
-    };
     std::string name = browser_colour(series.label, style);
     if (series.kind == SeriesKind::Residual && !report.presentation.y_residual.segments.empty()) name = browser_colour("Residual (", style) + browser_axis_title(report.presentation.y_residual, styles) + browser_colour(")", style);
     Array x, y;
@@ -330,26 +331,26 @@ Value browser_trace(const ReportPattern& report, const PatternSeries& series, st
     // A structure's curve as the app draws it: its outline over a soft fill down to the background (bar_low), one
     // closed shape, the outline back along the background. The page closes it: `fill_back` is the lower edge, in x
     // order.
-    const bool filled = marked("fill") && series.bar_low.size() == series.points.size();
+    const bool filled = style_marked(style, "fill") && series.bar_low.size() == series.points.size();
     Array back;
     if (filled) {
         for (const double low : series.bar_low) back.emplace_back(chart_number(low));
     }
-    Object line{{"dash", marked("dash") ? "dash" : "solid"}};
+    Object line{{"dash", style_marked(style, "dash") ? "dash" : "solid"}};
     if (style) { line.emplace_back("color", style->light); line.emplace_back("width", style->width_px); }
     const char* pane = series.pane == Pane::Bragg ? "y2" : series.pane == Pane::Residual ? "y3" : "y";
     Object trace{{"type", "scatter"}, {"name", name}, {"x", std::move(x)}, {"y", std::move(y)}, {"xaxis", "x"}, {"yaxis", pane},
-        {"mode", marked("markers") ? "lines+markers" : "lines"}, {"connectgaps", false}, {"opacity", style && std::isfinite(style->opacity) ? style->opacity : 1.0}, {"line", std::move(line)}, {"hovertemplate", "%{x}, %{y}<extra>%{fullData.name}</extra>"}};
+        {"mode", style_marked(style, "markers") ? "lines+markers" : "lines"}, {"connectgaps", false}, {"opacity", style && std::isfinite(style->opacity) ? style->opacity : 1.0}, {"line", std::move(line)}, {"hovertemplate", "%{x}, %{y}<extra>%{fullData.name}</extra>"}};
     if (filled && style) {
         for (auto& [key, value] : trace) if (key == "opacity") value = 1.0;
         trace.emplace_back("fill", "toself");
         trace.emplace_back("fill_back", std::move(back));
         trace.emplace_back("fillcolor", browser_rgba(style->light, std::isfinite(style->opacity) ? style->opacity : 0.25));
     }
-    if (marked("markers")) {
+    if (style_marked(style, "markers")) {
         Object marker; if (style) { marker.emplace_back("color", style->light); marker.emplace_back("size", style->marker_px); } trace.emplace_back("marker", std::move(marker));
     }
-    if (marked("bars") && series.bar_high.size() == series.points.size()) {
+    if (style_marked(style, "bars") && series.bar_high.size() == series.points.size()) {
         Array high, low;
         for (std::size_t i = 0; i < series.points.size(); ++i) {
             const double value = series.points[i].y;
