@@ -946,6 +946,38 @@ void write_file_list(const fs::path& folder, const std::vector<ListedFile>& memb
     std::ofstream list(list_path, std::ios::binary | std::ios::trunc);
     list << file_list_text(members);
 }
+
+// The entry when it holds every member its saved list `text` names, with everything else in it removed; nothing, and
+// nothing removed, when a member is missing or changed.
+std::optional<std::string> folder_by_saved_list(const fs::path& folder, const std::string& text, long long file_count) {
+    std::error_code ec;
+    std::map<std::string, std::string> members;
+    std::istringstream lines(text);
+    for (std::string line; std::getline(lines, line);) {
+        const std::size_t tab = line.find('\t');
+        if (tab == std::string::npos || !admitted_name(line.substr(0, tab))) return std::nullopt;
+        members[line.substr(0, tab)] = line.substr(tab + 1);
+    }
+    if (static_cast<long long>(members.size()) != file_count) return std::nullopt;
+    for (const auto& [name, sha256] : members) {
+        if (!fs::is_regular_file(fs::symlink_status(folder / name, ec))) return std::nullopt;
+        try {
+            if (file_sha256((folder / name).string()) != sha256) return std::nullopt;
+        } catch (const std::invalid_argument&) {
+            return std::nullopt;
+        }
+    }
+    std::vector<fs::path> extra;
+    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
+        if (members.count(it->path().filename().string()) == 0) extra.push_back(it->path());
+    if (ec) return std::nullopt;
+    for (const fs::path& path : extra) {
+        remove_cached(path, ec, true);
+        if (ec) return std::nullopt;
+    }
+    touch(folder);
+    return folder.string();
+}
 }  // namespace
 
 std::optional<std::string> cached_files(const DataLink& link) {
@@ -958,34 +990,7 @@ std::optional<std::string> cached_files(const DataLink& link) {
     // else in the entry goes, so the scan reads exactly the members (I13), however many strangers there are.
     if (const std::optional<std::string> text = edi::detail::whole_file(fs::path(folder.string() + ".files"));
         text && fs::is_regular_file(fs::symlink_status(fs::path(folder.string() + ".files"), ec))) {
-        if (sha256_hex(*text) == wanted) {
-            std::map<std::string, std::string> members;
-            std::istringstream lines(*text);
-            for (std::string line; std::getline(lines, line);) {
-                const std::size_t tab = line.find('\t');
-                if (tab == std::string::npos || !admitted_name(line.substr(0, tab))) return std::nullopt;
-                members[line.substr(0, tab)] = line.substr(tab + 1);
-            }
-            if (static_cast<long long>(members.size()) != link.file_count) return std::nullopt;
-            for (const auto& [name, sha256] : members) {
-                if (!fs::is_regular_file(fs::symlink_status(folder / name, ec))) return std::nullopt;
-                try {
-                    if (file_sha256((folder / name).string()) != sha256) return std::nullopt;
-                } catch (const std::invalid_argument&) {
-                    return std::nullopt;
-                }
-            }
-            std::vector<fs::path> extra;
-            for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
-                if (members.count(it->path().filename().string()) == 0) extra.push_back(it->path());
-            if (ec) return std::nullopt;
-            for (const fs::path& path : extra) {
-                remove_cached(path, ec, true);
-                if (ec) return std::nullopt;
-            }
-            touch(folder);
-            return folder.string();
-        }
+        if (sha256_hex(*text) == wanted) return folder_by_saved_list(folder, *text, link.file_count);
     }
     std::vector<ListedFile> files;
     for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
