@@ -124,6 +124,24 @@ inline std::optional<std::string> python_ascii(std::string_view text) {
     return out.substr(first, out.find_last_not_of(' ') - first + 1);
 }
 
+// The digits of `text` from `at` on, which moves past them. With `underscores`, one between two digits is skipped, and
+// one anywhere else marks the number as `broken`.
+inline std::string digit_run(std::string_view text, std::size_t& at, bool underscores, bool& broken) {
+    const auto is_digit = [&](std::size_t i) { return i < text.size() && text[i] >= '0' && text[i] <= '9'; };
+    std::string run;
+    while (at < text.size()) {
+        if (is_digit(at)) {
+            run += text[at++];
+        } else if (underscores && text[at] == '_' && !run.empty() && is_digit(at + 1)) {
+            ++at;
+        } else {
+            break;
+        }
+    }
+    if (underscores && at < text.size() && text[at] == '_') broken = true;
+    return run;
+}
+
 inline std::optional<Written> scan_number(std::string_view raw, Grammar grammar, bool integer = false) {
     std::string ascii;
     if (grammar == Grammar::python) {
@@ -144,26 +162,11 @@ inline std::optional<Written> scan_number(std::string_view raw, Grammar grammar,
     Written out;
     out.negative = at < text.size() && text[at] == '-';
     if (at < text.size() && (text[at] == '+' || text[at] == '-')) ++at;
-    const auto is_digit = [&](std::size_t i) { return i < text.size() && text[i] >= '0' && text[i] <= '9'; };
-    const auto digits = [&] {
-        std::string run;
-        while (at < text.size()) {
-            if (is_digit(at)) {
-                run += text[at++];
-            } else if (underscores && text[at] == '_' && !run.empty() && is_digit(at + 1)) {
-                ++at;
-            } else {
-                break;
-            }
-        }
-        if (underscores && at < text.size() && text[at] == '_') broken = true;
-        return run;
-    };
-    const std::string whole = digits();
+    const std::string whole = digit_run(text, at, underscores, broken);
     std::string fraction;
     if (!integer && at < text.size() && text[at] == '.') {
         ++at;
-        fraction = digits();
+        fraction = digit_run(text, at, underscores, broken);
     }
     if (whole.empty() && fraction.empty()) return std::nullopt;
     std::string power;
@@ -177,7 +180,7 @@ inline std::optional<Written> scan_number(std::string_view raw, Grammar grammar,
         if (marker || (grammar == Grammar::fortran && (letter == '+' || letter == '-'))) {
             down = at < text.size() && text[at] == '-';
             if (at < text.size() && (text[at] == '+' || text[at] == '-')) ++at;
-            power = digits();
+            power = digit_run(text, at, underscores, broken);
             if (power.empty()) return std::nullopt;
         }
     }
