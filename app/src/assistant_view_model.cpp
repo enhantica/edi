@@ -13554,6 +13554,25 @@ struct AssistantViewModel::State {
         step.route=route && *route->page?route:inputs.isEmpty()?nullptr:inputs.last().route;
         inputs.push_back(std::move(step));
     }
+    // The experiment the call names, as the run's target. False: refused.
+    template<class Refuse>
+    bool individual_admit_experiment(const std::shared_ptr<NativeCreateWidget>& run,const Object& args,const QString& name,const Refuse& prepare_refusal) {
+        if(!args.value("experiment").isString()){prepare_refusal("target_unavailable","experiment");return false;}
+        const auto target=generic_id(args.value("experiment"));
+        for(std::size_t i=0;i<project->assistantProject()->experiments.size();++i) {
+            const auto* member=project->assistantProject()->experiments[i].get();
+            if(member->name.value().size()<=Limits::id_bytes && QString::fromStdString(edi::KeyTraits<edi::BraggPdExperiment>::canonical(member->name.value()))==target) {
+                if(selection_action(run) && run->operation_member){prepare_refusal("target_unavailable","experiment");return false;}
+                run->operation_member=member;run->operation_view=project->experiment_models_.value(static_cast<int>(i));
+                if(!selection_action(run))break;
+            }
+        }
+        if(!individual_member_current(run) || !run->operation_member){prepare_refusal("target_unavailable","experiment");return false;}
+        if(name!="edit_experiment" && !run->operation_member->calculation_only) {
+            prepare_refusal(name=="load_data"?"data_already_present":"type_locked","experiment");return false;
+        }
+        return true;
+    }
     void native_start_individual(const QJsonValue& rpc,const QString& id,const QString& purpose,
                                  const Object& original,const Object& args,const QString& name) {
         const auto publication=file_projection();const auto receipt=native_receipt;
@@ -13578,20 +13597,7 @@ struct AssistantViewModel::State {
         run->members_before=name=="create_experiment"?project->assistantProject()->experiments.size():project->assistantProject()->structures.size();
         if(!result_session() || result_session()->project()!=project){prepare_refusal("operation_superseded","project");return;}
         if(name=="load_data" || name=="set_experiment_type" || name=="edit_experiment") {
-            if(!args.value("experiment").isString()){prepare_refusal("target_unavailable","experiment");return;}
-            const auto target=generic_id(args.value("experiment"));
-            for(std::size_t i=0;i<project->assistantProject()->experiments.size();++i) {
-                const auto* member=project->assistantProject()->experiments[i].get();
-                if(member->name.value().size()<=Limits::id_bytes && QString::fromStdString(edi::KeyTraits<edi::BraggPdExperiment>::canonical(member->name.value()))==target) {
-                    if(selection_action(run) && run->operation_member){prepare_refusal("target_unavailable","experiment");return;}
-                    run->operation_member=member;run->operation_view=project->experiment_models_.value(static_cast<int>(i));
-                    if(!selection_action(run))break;
-                }
-            }
-            if(!individual_member_current(run) || !run->operation_member){prepare_refusal("target_unavailable","experiment");return;}
-            if(name!="edit_experiment" && !run->operation_member->calculation_only) {
-                prepare_refusal(name=="load_data"?"data_already_present":"type_locked","experiment");return;
-            }
+            if(!individual_admit_experiment(run,args,name,prepare_refusal))return;
         }
         bool no_change=false;
         if(name=="edit_experiment") {experiment_admit_target(run);no_change=experiment_action_equal(run);}
