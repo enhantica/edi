@@ -3205,6 +3205,118 @@ void single_crystal_phase(const PCR& pcr, Pattern& pattern, std::size_t begin, s
     }
 }
 
+// A phase's profile in a time-of-flight pattern: widths, absorption, special reflections, size and strain.
+void tof_phase_profile(const PCR& pcr, Pattern& pattern, const std::shared_ptr<LinkedStructure>& link,
+                       Refinement& refine, const std::shared_ptr<Structure>& structure, std::size_t begin,
+                       std::size_t limit, const CodedRow& shape, const std::vector<int>& special_counts,
+                       std::size_t i, bool quadratic, bool stephens) {
+    const auto sigma = pair_after(pcr, pcr.require("sigma-2 ", begin, limit), limit, 7);
+    const auto gamma = pair_after(pcr, pcr.require("gamma-2 ", begin, limit), limit, 5);
+    CodedRow sigma_instrument = sigma;
+    CodedRow gamma_instrument = gamma;
+    tof_instrument_part(sigma_instrument, gamma_instrument);
+    auto signature = profile_signature(sigma_instrument, shape, gamma_instrument);
+    const auto shape_start = pcr.require("pref1 ", begin, limit);
+    auto shape_codes = pcr.next(pcr.next(shape_start + 1, limit) + 1, limit);
+    CodedRow thermal;
+    if (pattern.profile == 10) {
+        const auto thermal_start = pcr.require("alph0t", shape_codes + 1, limit);
+        thermal = pair_after(pcr, thermal_start, limit, 4);
+        shape_codes = pcr.next(pcr.next(thermal_start + 1, limit) + 1, limit);
+        signature.push_back(thermal.values);
+        signature.push_back(thermal.codes);
+    }
+    const auto last = pcr.lines.begin() + static_cast<std::ptrdiff_t>(limit);
+    const auto absorption_line = std::find_if(
+        pcr.lines.begin() + static_cast<std::ptrdiff_t>(shape_codes + 1), last,
+        [](const auto& line) { return !line.text.empty(); });
+    CodedRow absorption;
+    if (absorption_line != last && lower(absorption_line->text).find("abs:") != std::string::npos) {
+        const auto tokens = words(absorption_line->text);
+        if (tokens.size() < 5) {
+            pcr.fail("Incomplete FullProf TOF absorption row");
+        }
+        absorption.values = numbers(Words(tokens.begin(), tokens.begin() + 4), pcr.path.string());
+        if (!pcr.refinement_enabled) {
+            absorption.values[1] = 0.;
+            absorption.values[3] = 0.;
+        }
+    }
+    const bool first = pattern.instrument_profile_rows.empty();
+    const auto absorption_values = absorption.values.empty() ? Row(4, 0.) : absorption.values;
+    if (first) {
+        pattern.tof_absorption = absorption_values;
+    } else if (pattern.tof_absorption != absorption_values) {
+        note("FullProf absorption of phase '" + structure->name.value() + "' in experiment '" +
+             pattern.model->name.value() + "' differs from the first phase's absorption");
+    }
+    // The special reflections follow: h k l nvk, then D-HG^2, D-HL, Shift, Del_alpha and Del_beta, each with
+    // its code. They add to sigma_0^2, gamma_0 and the zero of their reflection.
+    auto special_line = absorption_line != last && !absorption.values.empty()
+                            ? absorption_line + 1
+                            : pcr.lines.begin() + static_cast<std::ptrdiff_t>(shape_codes + 1);
+    for (int n = 0; n < special_counts[i]; ++n) {
+        special_line = std::find_if(special_line, last, [](const auto& line) { return !line.text.empty(); });
+        if (special_line == last) {
+            pcr.fail("FullProf special reflections end before their count", begin);
+        }
+        const auto tokens = words(special_line->text);
+        if (tokens.size() < 10) {
+            pcr.fail("Incomplete FullProf special reflection row");
+        }
+        const auto field_count =
+            static_cast<Words::difference_type>(std::min<Words::size_type>(tokens.size(), 14));
+        const Row values = numbers(Words(tokens.begin(), tokens.begin() + field_count), pcr.path.string());
+        if (values[3] != 0. || (values.size() > 10 && values[10] != 0.) ||
+            (values.size() > 12 && values[12] != 0.)) {
+            pcr.fail("Unsupported FullProf special reflection of a propagation vector or with Del_alpha or "
+                     "Del_beta");
+        }
+        auto row = std::make_shared<SpecialReflection>();
+        row->structure_id = structure->name.value();
+        row->index_h = integer(values[0], pcr.path.string());
+        row->index_k = integer(values[1], pcr.path.string());
+        row->index_l = integer(values[2], pcr.path.string());
+        refine.set(row->broad_gauss_sigma_0, Coded{values[4], pcr.refinement_enabled ? values[5] : 0.});
+        refine.set(row->broad_lorentz_gamma_0, Coded{values[6], pcr.refinement_enabled ? values[7] : 0.});
+        refine.set(row->calib_d_to_tof_offset, Coded{values[8], pcr.refinement_enabled ? values[9] : 0.});
+        pattern.model->special_reflections.push_back(row);
+        ++special_line;
+    }
+    auto terms = tof_sample_terms(sigma, gamma);
+    import_phase_peak(pcr, pattern, *link, refine, std::move(signature), begin,
+                      [&](BraggPdExperiment& experiment, Refinement& profile_refine) {
+                          tof_profile(pcr, pattern, experiment, profile_refine, sigma, gamma, shape, thermal,
+                                      first ? absorption : CodedRow{});
+                      }, &terms);
+    anisotropic_size(pcr, pattern, refine, *structure, begin, limit,
+                     sigma.values.size() > 7 ? sigma.values[7] : 0., sigma.at(6));
+    if (quadratic) {
+        if (sigma.values.size() > 7 && sigma.values[7] != 0.) {
+            pcr.fail("FullProf phase '" + structure->name.value() +
+                         "' has both the quadratic size (Str) and a Size-Model; EDI reads one size model",
+                     begin);
+        }
+        if ((terms[0].value != 0. || terms[0].code != 0. || terms[2].value != 0. || terms[2].code != 0.)) {
+            pcr.fail("FullProf isotropic size of phase '" + structure->name.value() +
+                         "' beside its quadratic size is not read on time of flight",
+                     begin);
+        }
+        quadratic_size(pcr, pattern, refine, *structure, begin, limit, {});
+    }
+    // TOF Str=1 is the constant-wavelength form in d* (measured with fp2k), so the same reader serves.
+    if (stephens) stephens_strain(pcr, pattern, refine, *structure, begin, limit);
+    // The phase's own isotropic size and strain terms; a code two phases share ties them.
+    if (std::any_of(terms.begin(), terms.end(),
+                    [](const SampleTerm& term) { return term.value != 0. || term.code != 0.; })) {
+        SampleBroadening& row = broadening_row(pattern, *structure);
+        refine.set_sample(row.broad_gauss_size, terms[0]);
+        refine.set_sample(row.broad_gauss_strain, terms[1]);
+        refine.set_sample(row.broad_lorentz_size, terms[2]);
+        refine.set_sample(row.broad_lorentz_strain, terms[3]);
+    }
+}
+
 void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& patterns,
                      Refinement& refine, std::size_t start, std::size_t end, bool multi,
                      std::size_t ordinal, std::vector<ReflectionList>& lists) {
@@ -3732,111 +3844,8 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             refine.set(row->march_random_fract, shape.at(1));
         }
         if (pattern.tof()) {
-            const auto sigma = pair_after(pcr, pcr.require("sigma-2 ", begin, limit), limit, 7);
-            const auto gamma = pair_after(pcr, pcr.require("gamma-2 ", begin, limit), limit, 5);
-            CodedRow sigma_instrument = sigma;
-            CodedRow gamma_instrument = gamma;
-            tof_instrument_part(sigma_instrument, gamma_instrument);
-            auto signature = profile_signature(sigma_instrument, shape, gamma_instrument);
-            const auto shape_start = pcr.require("pref1 ", begin, limit);
-            auto shape_codes = pcr.next(pcr.next(shape_start + 1, limit) + 1, limit);
-            CodedRow thermal;
-            if (pattern.profile == 10) {
-                const auto thermal_start = pcr.require("alph0t", shape_codes + 1, limit);
-                thermal = pair_after(pcr, thermal_start, limit, 4);
-                shape_codes = pcr.next(pcr.next(thermal_start + 1, limit) + 1, limit);
-                signature.push_back(thermal.values);
-                signature.push_back(thermal.codes);
-            }
-            const auto last = pcr.lines.begin() + static_cast<std::ptrdiff_t>(limit);
-            const auto absorption_line = std::find_if(
-                pcr.lines.begin() + static_cast<std::ptrdiff_t>(shape_codes + 1), last,
-                [](const auto& line) { return !line.text.empty(); });
-            CodedRow absorption;
-            if (absorption_line != last && lower(absorption_line->text).find("abs:") != std::string::npos) {
-                const auto tokens = words(absorption_line->text);
-                if (tokens.size() < 5) {
-                    pcr.fail("Incomplete FullProf TOF absorption row");
-                }
-                absorption.values = numbers(Words(tokens.begin(), tokens.begin() + 4), pcr.path.string());
-                if (!pcr.refinement_enabled) {
-                    absorption.values[1] = 0.;
-                    absorption.values[3] = 0.;
-                }
-            }
-            const bool first = pattern.instrument_profile_rows.empty();
-            const auto absorption_values = absorption.values.empty() ? Row(4, 0.) : absorption.values;
-            if (first) {
-                pattern.tof_absorption = absorption_values;
-            } else if (pattern.tof_absorption != absorption_values) {
-                note("FullProf absorption of phase '" + structure->name.value() + "' in experiment '" +
-                     pattern.model->name.value() + "' differs from the first phase's absorption");
-            }
-            // The special reflections follow: h k l nvk, then D-HG^2, D-HL, Shift, Del_alpha and Del_beta, each with
-            // its code. They add to sigma_0^2, gamma_0 and the zero of their reflection.
-            auto special_line = absorption_line != last && !absorption.values.empty()
-                                    ? absorption_line + 1
-                                    : pcr.lines.begin() + static_cast<std::ptrdiff_t>(shape_codes + 1);
-            for (int n = 0; n < special_counts[i]; ++n) {
-                special_line = std::find_if(special_line, last, [](const auto& line) { return !line.text.empty(); });
-                if (special_line == last) {
-                    pcr.fail("FullProf special reflections end before their count", begin);
-                }
-                const auto tokens = words(special_line->text);
-                if (tokens.size() < 10) {
-                    pcr.fail("Incomplete FullProf special reflection row");
-                }
-                const auto field_count =
-                    static_cast<Words::difference_type>(std::min<Words::size_type>(tokens.size(), 14));
-                const Row values = numbers(Words(tokens.begin(), tokens.begin() + field_count), pcr.path.string());
-                if (values[3] != 0. || (values.size() > 10 && values[10] != 0.) ||
-                    (values.size() > 12 && values[12] != 0.)) {
-                    pcr.fail("Unsupported FullProf special reflection of a propagation vector or with Del_alpha or "
-                             "Del_beta");
-                }
-                auto row = std::make_shared<SpecialReflection>();
-                row->structure_id = structure->name.value();
-                row->index_h = integer(values[0], pcr.path.string());
-                row->index_k = integer(values[1], pcr.path.string());
-                row->index_l = integer(values[2], pcr.path.string());
-                refine.set(row->broad_gauss_sigma_0, Coded{values[4], pcr.refinement_enabled ? values[5] : 0.});
-                refine.set(row->broad_lorentz_gamma_0, Coded{values[6], pcr.refinement_enabled ? values[7] : 0.});
-                refine.set(row->calib_d_to_tof_offset, Coded{values[8], pcr.refinement_enabled ? values[9] : 0.});
-                pattern.model->special_reflections.push_back(row);
-                ++special_line;
-            }
-            auto terms = tof_sample_terms(sigma, gamma);
-            import_phase_peak(pcr, pattern, *link, refine, std::move(signature), begin,
-                              [&](BraggPdExperiment& experiment, Refinement& profile_refine) {
-                                  tof_profile(pcr, pattern, experiment, profile_refine, sigma, gamma, shape, thermal,
-                                              first ? absorption : CodedRow{});
-                              }, &terms);
-            anisotropic_size(pcr, pattern, refine, *structure, begin, limit,
-                             sigma.values.size() > 7 ? sigma.values[7] : 0., sigma.at(6));
-            if (quadratic) {
-                if (sigma.values.size() > 7 && sigma.values[7] != 0.) {
-                    pcr.fail("FullProf phase '" + structure->name.value() +
-                                 "' has both the quadratic size (Str) and a Size-Model; EDI reads one size model",
-                             begin);
-                }
-                if ((terms[0].value != 0. || terms[0].code != 0. || terms[2].value != 0. || terms[2].code != 0.)) {
-                    pcr.fail("FullProf isotropic size of phase '" + structure->name.value() +
-                                 "' beside its quadratic size is not read on time of flight",
-                             begin);
-                }
-                quadratic_size(pcr, pattern, refine, *structure, begin, limit, {});
-            }
-            // TOF Str=1 is the constant-wavelength form in d* (measured with fp2k), so the same reader serves.
-            if (stephens) stephens_strain(pcr, pattern, refine, *structure, begin, limit);
-            // The phase's own isotropic size and strain terms; a code two phases share ties them.
-            if (std::any_of(terms.begin(), terms.end(),
-                            [](const SampleTerm& term) { return term.value != 0. || term.code != 0.; })) {
-                SampleBroadening& row = broadening_row(pattern, *structure);
-                refine.set_sample(row.broad_gauss_size, terms[0]);
-                refine.set_sample(row.broad_gauss_strain, terms[1]);
-                refine.set_sample(row.broad_lorentz_size, terms[2]);
-                refine.set_sample(row.broad_lorentz_strain, terms[3]);
-            }
+            tof_phase_profile(pcr, pattern, link, refine, structure, begin, limit, shape, special_counts, i, quadratic,
+                              stephens);
         } else {
             const auto width = pair_after(pcr, pcr.require("u ", begin, limit), limit, 7);
             pcr.zero(width.values, 8, width.values.size(), "CWL width row");
