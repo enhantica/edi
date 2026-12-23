@@ -6,6 +6,7 @@ import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "../../unit/app/MeasuredLoad.js" as MeasuredLoad
+import "../../unit/app/SaveOutcome.js" as SaveOutcome
 import "../../unit/app/UiInteraction.js" as Ui
 
 TestCase {
@@ -61,6 +62,10 @@ TestCase {
                   8000, "The selected measured pattern has the authored centre, intensity and uncertainty");
     }
 
+    function replacementQuestion() {
+        return findChild(app, "datasets.replaceData") ?? findChild(app, "datasets.replaceScan");
+    }
+
     function test_copies_gsas(data) {
         const input = fixture();
         const project = Session.project;
@@ -69,11 +74,11 @@ TestCase {
         const banks = Number(data.name.split("-")[0]);
         MeasuredLoad.run(test, null, project, () => {
             if (data.multiple) {
-                verify(project.loadDatasets(project.currentExperiment, [input.plain, file], false, true),
-                       "The text and GSAS files enter the ordinary copied separate-experiment route");
+                project.loadDatasets(project.currentExperiment, [input.plain, file], false, true);
+                MeasuredLoad.answerOneWay(test, replacementQuestion(), true);
             } else {
-                verify(project.loadDataInto(project.currentExperiment, file),
-                       "GSAS contents reach the ordinary local measured-data route");
+                project.loadDataInto(project.currentExperiment, file);
+                MeasuredLoad.answerOneWay(test, replacementQuestion(), true);
                 const dialog = findChild(app, "dataLoad.options");
                 tryVerify(() => dialog?.opened, 8000, "The local GSAS load reaches measured-data options");
                 const copy = findChild(dialog.contentItem, "dataLoad.copy");
@@ -105,6 +110,9 @@ TestCase {
         const error = findChild(app, "refusal.dialog");
         const options = findChild(app, "dataLoad.options");
         start(project);
+        const replacement = replacementQuestion();
+        if (replacement)
+            MeasuredLoad.answerOneWay(test, replacement, true);
         tryVerify(() => (error && error.opened) || (options && options.opened) ||
                        project.scan !== before[3] || project.experiments.count !== before[2],
                   8000, "The measured-data workflow returns a visible result for the input");
@@ -257,6 +265,7 @@ TestCase {
                 chooseFolderScan(project, data.tag === "raw-folder" ? input.rawFolder : input.scanFolder);
             else
                 project.loadDatasets(project.currentExperiment, input.scanFiles, true, true);
+            MeasuredLoad.answerOneWay(test, replacementQuestion(), true);
         }, {uncheck: ["excludedRegions", "background", "scale"]});
         // Grouped files formerly enabled Sequential. Both explicit organizations load in Single.
         compare(project.analysis.fittingMode, "single", "Analysis starts in Single after the measurements load");
@@ -270,7 +279,8 @@ TestCase {
             compare(project.experiments.count, 2, "A GSAS folder reads its two measured files and ignores the binary RAW");
         }
         checkPattern(input.normalized[0]);
-        verify(Session.save(), "Ordinary Save records the copied GSAS series");
+        SaveOutcome.verifySave(this, Session, () => Session.save(),
+                               "Ordinary Save records the copied GSAS series");
         const location = Session.projectDirectoryUrl(project.path);
         const analysis = SettingsProof.text(location, "analysis/analysis.edi");
         const record = /^_sequential_fit\.data_dir\s+(.+)$/m.exec(analysis);
@@ -312,8 +322,8 @@ TestCase {
         const input = fixture();
         const project = Session.project;
         for (const file of [input.plain, input.comment, input.title]) {
-            verify(project.loadDataInto(project.currentExperiment, file),
-                   "An ordinary column file enters the measured-data workflow");
+            project.loadDataInto(project.currentExperiment, file);
+            MeasuredLoad.answerOneWay(test, replacementQuestion(), true);
             const dialog = findChild(app, "dataLoad.options");
             tryVerify(() => dialog && dialog.opened, 8000,
                       "The plain file is accepted and asks its ordinary measured-data questions");
