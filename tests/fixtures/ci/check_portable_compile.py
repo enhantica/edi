@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import ntpath
 import subprocess
 import sys
 from pathlib import Path
@@ -332,3 +333,43 @@ def test_the_job_reads_only_its_own_records_in_a_reused_folder(project):
     own = portable_compile.read_files(root, build, ('portable_changed',))
     assert 'core/two.cpp' in everything
     assert own == {'core/one.cpp', 'core/shared.hpp'}
+
+
+# What Ninja 1.13 prints on Windows: `-t inputs` keeps the build file's backslashes, `-t deps`
+# writes slashes, and cl may name a header by another case or by its full path.
+WINDOWS_INPUTS = r"""CMakeFiles\small.dir\core\one.cpp.obj
+CMakeFiles\small.dir\core\stale.cpp.obj
+D:\a\_temp\project\core\one.cpp
+portable\0.obj
+"""
+WINDOWS_DEPS = """\
+CMakeFiles/small.dir/core/one.cpp.obj: #deps 4, deps mtime 7981234567 (VALID)
+    ../../core/one.cpp
+    ../../core/shared.hpp
+    d:/A/_Temp/Project/core/Inner.hpp
+    C:/Program Files/Microsoft Visual Studio/include/yvals_core.h
+
+portable/0.obj: #deps 1, deps mtime 7981234567 (VALID)
+    D:/a/_temp/project/core/outer.hpp
+
+CMakeFiles/small.dir/core/stale.cpp.obj: #deps 1, deps mtime 7981234567 (STALE)
+    ../../core/unused.hpp
+
+CMakeFiles/small.dir/core/two.cpp.obj: #deps 1, deps mtime 7981234567 (VALID)
+    ../../core/unused.hpp
+
+"""
+
+
+def test_windows_records_name_the_headers_the_compiler_read(project):
+    root, _ = project
+    where = 'D:\\a\\_temp\\project'
+    read = portable_compile.recorded(
+        where, where + '\\build\\portable', WINDOWS_DEPS, WINDOWS_INPUTS, paths=ntpath
+    )
+    headers = {'core/shared.hpp', 'core/inner.hpp', 'core/outer.hpp'}
+    assert read == {'core/one.cpp', *headers}
+    # One header stands only in a stale record and in an object this job did not ask for.
+    changed = sorted({*headers, 'core/unused.hpp'})
+    problems = portable_compile.unread(changed, read, portable_compile.Tree(root), 'edi')
+    assert [problem.split()[0] for problem in problems] == ['core/unused.hpp']
