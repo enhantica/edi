@@ -1537,6 +1537,17 @@ void CopilotSession::nameCall(ToolCall& call, const QJsonObject& update) const {
     }
 }
 
+void CopilotSession::logUnnamedCall(ToolCall& call, const QString& status, const QJsonObject& update) {
+    // ACP's `name` is optional and the pinned CLI may send a call with neither it nor a title; the closed tool
+    // list keeps every other tool out, so such a call is logged, not stopped, and a later update that names a
+    // foreign tool still stops the turn.
+    call.unnamedLogged = true;
+    qInfo().noquote() << "copilot: a tool call names no tool; status" << status << "kind"
+                      << update.value(QStringLiteral("kind")).toString() << "fields"
+                      << update.keys().join(QLatin1Char(',')) << "input"
+                      << call.arguments.keys().join(QLatin1Char(','));
+}
+
 void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
     const auto id = update.value(QStringLiteral("toolCallId")).toString();
     if (id.isEmpty()) return;
@@ -1556,16 +1567,7 @@ void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
     if (!completedTool.isEmpty()) call.completed = true;
 
     if (call.name.isEmpty()) {
-        if (started && !call.unnamedLogged) {
-            // ACP's `name` is optional and the pinned CLI may send a call with neither it nor a title; the closed tool
-            // list keeps every other tool out, so such a call is logged, not stopped, and a later update that names a
-            // foreign tool still stops the turn.
-            call.unnamedLogged = true;
-            qInfo().noquote() << "copilot: a tool call names no tool; status" << status << "kind"
-                              << update.value(QStringLiteral("kind")).toString() << "fields"
-                              << update.keys().join(QLatin1Char(',')) << "input"
-                              << call.arguments.keys().join(QLatin1Char(','));
-        }
+        if (started && !call.unnamedLogged) logUnnamedCall(call, status, update);
         return;
     }
     if (call.reported) {

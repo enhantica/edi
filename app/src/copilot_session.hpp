@@ -145,6 +145,7 @@ private:
     void flushThought(Thread& thread);
     static void logFirstUpdate(ToolCall& call, const QString& id, const QJsonObject& update);
     void nameCall(ToolCall& call, const QJsonObject& update) const;
+    static void logUnnamedCall(ToolCall& call, const QString& status, const QJsonObject& update);
     void toolUpdate(Thread& thread, const QJsonObject& update);
 
     void loginOutput();
