@@ -3924,6 +3924,36 @@ struct ProjectViewModel::LinkedReaders {
     }
 };
 
+namespace {
+// Runs the core's preparation of `copy`, with why it failed in `error`.
+// On the GUI thread (the single-thread browser build) a read that is not here yet comes back as
+// RangePending, and the whole preparation runs again once it has come: what it checked is kept.
+void run_preparation(edi::online::PreparedData& prepared, QString& error, bool& pending, edi::Project& copy,
+                     const edi::online::CollectionReader& reader, const edi::online::Transport& transport,
+                     const edi::online::RangeTransport& ranges, const QPointer<RangeFetcher>& fetcher,
+                     std::uint64_t operation) {
+    const bool gui = QThread::currentThread() == QCoreApplication::instance()->thread();
+    if (gui && fetcher) fetcher->setOperation(operation);
+    const auto unwait = qScopeGuard([gui, fetcher] {
+        if (gui && fetcher) fetcher->setOperation(0);
+    });
+    try {
+#ifdef Q_OS_WASM
+        const edi::online::FileTransport to_file;  // in memory, within the browser's bound
+#else
+        const edi::online::FileTransport to_file = &edi_app::download_to_file;  // on this worker thread
+#endif
+        prepared = edi::online::prepare_linked_data(copy, reader, transport, ranges, to_file);
+    } catch (const RangePending&) {
+        pending = true;
+    } catch (const edi::online::Unreachable& problem) {
+        error = ProjectViewModel::tr("The linked data could not be downloaded: %1").arg(QString::fromUtf8(problem.what()));
+    } catch (const std::exception& problem) {
+        error = QString::fromUtf8(problem.what());
+    }
+}
+}  // namespace
+
 void ProjectViewModel::prepareLinkedData(const std::function<void(const QString& error, bool filled)>& done,
                                          std::uint64_t operation) {
     if (range_fetcher_ == nullptr) range_fetcher_ = new RangeFetcher(this);
@@ -3960,29 +3990,7 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
         edi::online::PreparedData prepared;
         QString error;
         bool pending = false;
-        {
-            // On the GUI thread (the single-thread browser build) a read that is not here yet comes back as
-            // RangePending, and the whole preparation runs again once it has come: what it checked is kept.
-            const bool gui = QThread::currentThread() == QCoreApplication::instance()->thread();
-            if (gui && fetcher) fetcher->setOperation(operation);
-            const auto unwait = qScopeGuard([gui, fetcher] {
-                if (gui && fetcher) fetcher->setOperation(0);
-            });
-            try {
-#ifdef Q_OS_WASM
-                const edi::online::FileTransport to_file;  // in memory, within the browser's bound
-#else
-                const edi::online::FileTransport to_file = &edi_app::download_to_file;  // on this worker thread
-#endif
-                prepared = edi::online::prepare_linked_data(*copy, reader, transport, ranges, to_file);
-            } catch (const RangePending&) {
-                pending = true;
-            } catch (const edi::online::Unreachable& problem) {
-                error = tr("The linked data could not be downloaded: %1").arg(QString::fromUtf8(problem.what()));
-            } catch (const std::exception& problem) {
-                error = QString::fromUtf8(problem.what());
-            }
-        }
+        run_preparation(prepared, error, pending, *copy, reader, transport, ranges, fetcher, operation);
         QMetaObject::invokeMethod(QCoreApplication::instance(), [self, copy, ran, prepared, error, pending, fetcher, seen, done,
                                                                  operation] {
             if (!self || self->retired_) return;
