@@ -74,7 +74,11 @@ EaComponents.ListViewParameter {
     property int significantDigits: 6
     // The room for the digits: the mark after them takes its own width, kept in the right padding (the columns hold
     // it besides), so the text is laid out in the room the mark leaves and the two sit together where the text alone did.
-    readonly property real badgeSpace: Math.ceil(mark.implicitWidth)
+    // Where a narrowed column leaves the mark and a two-digit number no room side by side, the mark gives way: the colour
+    // and the tooltip still say what it means.
+    readonly property real markWidth: Math.ceil(mark.implicitWidth)
+    readonly property bool markFits: width - leftPadding - padding - markWidth >= fullMetrics.advanceWidth("0.1")
+    readonly property real badgeSpace: markFits ? markWidth : 0
     rightPadding: padding + badgeSpace
     readonly property real room: width - leftPadding - rightPadding
     // The value as the project file and the Text tab spell it (edi ADR-0051); a parameter the dictionary does not know
@@ -111,7 +115,7 @@ EaComponents.ListViewParameter {
     // The value as written, at the full size, and its padding: the column fits its content, never the field's
     // background (the owner, 2026-11-23). A width that followed a shortened text would change the room it is
     // shortened for. The mark's room is its fixed space, not the reserve, which follows the cell's own width.
-    implicitWidth: Math.ceil(NumberText.renderedWidth(valueText, fullMetrics)) + leftPadding + rightPadding
+    implicitWidth: Math.ceil(NumberText.renderedWidth(valueText, fullMetrics)) + leftPadding + padding + markWidth
     font.pixelSize: EaStyle.Sizes.fontPixelSize
     readonly property bool overflows: contentWidth > width - leftPadding - rightPadding
     horizontalAlignment: overflows ? Text.AlignLeft : columnAlignment
@@ -148,7 +152,7 @@ EaComponents.ListViewParameter {
         color: cell.color
         pixelSize: cell.font.pixelSize
         // After the idle text only, never beside the text being edited.
-        visible: !cell.activeFocus && cell.valueBadge.shown
+        visible: !cell.activeFocus && cell.valueBadge.shown && cell.markFits
         x: mark.textEnd(cell)
         y: mark.lineTop(cell)
     }
