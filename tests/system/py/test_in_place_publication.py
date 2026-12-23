@@ -1,5 +1,6 @@
 """Public project writes preserve the inputs and every competing writer's files."""
 
+import csv
 import errno
 import re
 import shutil
@@ -8,9 +9,11 @@ import sys
 from pathlib import Path
 
 import edi
+import gemmi
 import pytest
 from edi import __main__ as cli
 
+from tests.conftest import crysta_reference_prefix
 from tests.fixtures.project_output import command_publication
 from tests.fixtures.project_output.command_publication import (
     invoke,
@@ -377,3 +380,109 @@ def check_refused_live_fit_publish(source, command_fault, name, prefix):
     assert _snapshot(source) == before, (
         f'{name} preserves the original project and adds no result row after failed publication'
     )
+
+
+@pytest.mark.parametrize('command', ['crysta', 'edi', 'module'])
+@pytest.mark.parametrize('phase', ['early', 'late', 'normal'])
+def test_saving_fit_does_not_leave_earlier_success_current(
+    tmp_path, command_fault, command, phase
+):
+    source = tmp_path / 'project'
+    specimen(source, 'rounding-sign')
+    args, solve_started = fit_arguments(command, source)
+    table, earlier = start_with_earlier_success(source, args)
+    analysis = source / 'analysis/analysis.edi'
+    receipt = tmp_path / 'publication.txt'
+    before = _snapshot(source)
+    result = invoke(
+        args,
+        **command_fault,
+        EDI_COMMAND_PUBLICATION_RECEIPT=str(receipt),
+        EDI_COMMAND_FIT_TABLE=str(table.resolve()),
+        EDI_COMMAND_FIT_EARLIER=str(earlier.resolve()),
+        EDI_COMMAND_FIT_ANALYSIS=str(analysis.resolve()),
+        EDI_COMMAND_FIT_FAILURE=phase,
+    )
+    witnessed = receipt.read_text().splitlines() if receipt.is_file() else []
+    output = result.stdout + result.stderr
+    if phase == 'early':
+        assert 'earlier table removal refused' in witnessed, (
+            'The fault blocks removal of the exact prior live results table'
+        )
+        assert result.returncode != 0 and table.name in output, (
+            'A failed preflight stops the command and names the blocked table'
+        )
+        assert not solve_started(result.stdout), 'Rejected table retirement stops before any solve'
+        assert _snapshot(source) == before, 'A refused preflight leaves every project byte intact'
+        return
+
+    assert solve_started(result.stdout), 'The saving command actually enters the solve'
+    record = gemmi.cif.read_string('data_analysis\n' + analysis.read_text()).sole_block()
+    assert record.find_value('_fit_result.exit_reason') == 'not_physical', (
+        'The command committed the physically unsuccessful rounded fit to the project'
+    )
+    assert 'saved failure visible without earlier success' in witnessed, (
+        'The synchronous observer actually sees the newly saved physical failure'
+    )
+    assert 'saved failure visible with earlier success' not in witnessed, (
+        'Every observed live publication boundary keeps the earlier success from the saved failure'
+    )
+    if phase == 'late':
+        assert 'results replacement refused after saved physical failure' in witnessed, (
+            'The fault blocks publishing the specific new table only after Save succeeded'
+        )
+        assert result.returncode != 0 and table.name in output, (
+            'A failed post-fit publication returns an error naming the results table'
+        )
+        assert any(
+            table.name in line
+            and re.search(
+                r'\bold\b|stale|previous|earlier|not updated|out.of.date', line, re.IGNORECASE
+            )
+            for line in output.splitlines()
+        ), 'The diagnostic names the table and explains that it may be from an earlier fit'
+    else:
+        assert result.returncode == 0, 'Without a filesystem fault the command completes normally'
+        with table.open(newline='') as stream:
+            (row,) = list(csv.DictReader(stream))
+        assert row['fit_result.success'].lower() == 'false', (
+            'The new CSV gives the unsuccessful rounded outcome'
+        )
+        assert row['fit_result.termination'] == 'not_physical', (
+            'The new CSV names the physical failure that the saved project records'
+        )
+
+
+def fit_arguments(command, source):
+    if command == 'crysta':
+        binary = crysta_reference_prefix() / 'bin/crysta'
+        return [binary, 'fit', source, '--verbosity', 'compact', '--stream'], (
+            lambda output: 'record=progress' in output
+        )
+    if command == 'module':
+        return [sys.executable, '-m', 'edi', 'fit', source, '--report', 'machine', '--stream'], (
+            lambda output: 'record=progress' in output
+        )
+    return [*standalone_command(), 'fit', source, '--report', 'human', '--verbosity', 'full'], (
+        lambda output: bool(re.search(r'^\s*[1-9]\d* +\d+\.\d+ +', output, re.MULTILINE))
+    )
+
+
+def start_with_earlier_success(source, args):
+    experiment = source / 'experiments/bank.edi'
+    authored = experiment.read_text()
+    original = '_surface_roughness.pitschke_a 0.4899966'
+    assert authored.count(original) == 1, 'The fixture starts just below the independent sign edge'
+    experiment.write_text(authored.replace(original, '_surface_roughness.pitschke_a 0.48999'))
+    seeded = invoke(args)
+    assert seeded.returncode == 0, 'A clearly physical precursor fit completes: ' + seeded.stderr
+    table = source / 'analysis/results.csv'
+    with table.open(newline='') as stream:
+        (prior,) = list(csv.DictReader(stream))
+    assert prior['fit_result.success'].lower() == 'true', (
+        'The held live table really reports a previous successful fit'
+    )
+    earlier = source.parent / 'earlier.csv'
+    earlier.write_bytes(table.read_bytes())
+    experiment.write_text(authored)
+    return table, earlier
