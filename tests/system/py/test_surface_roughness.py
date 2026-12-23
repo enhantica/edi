@@ -235,7 +235,7 @@ def check_signed_scan(root):
     saved = root / 'reports/scan.html'
     project.report.save_html(saved, offline=False)
     embedded = re.search(
-        r'<script id="edi-report-model" type="application/json">(.*?)</script>',
+        r'<script(?=[^>]*\bid="edi-report-model")(?=[^>]*\btype="application/json")[^>]*>(.*?)</script>',
         saved.read_text(),
         re.DOTALL,
     )
