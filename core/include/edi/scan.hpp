@@ -43,6 +43,13 @@ struct ScanDatasets {
         std::string reason;
     };
     std::vector<IncompletePoint> incomplete;
+    /// Whether `key` is an incomplete point's. A row an earlier run wrote for it is the scan's own, not another scan's,
+    /// and counts for nothing: the next fit takes it out.
+    bool is_incomplete(const std::string& key) const {
+        for (const IncompletePoint& point : incomplete)
+            if (point.key == key) return true;
+        return false;
+    }
     /// What keeps the checked views of linked data this listing names (online::VerifiedView): a worker reading
     /// through a copy of the listing keeps its files whatever cache upkeep runs meanwhile. Empty for local data.
     std::shared_ptr<const void> hold;

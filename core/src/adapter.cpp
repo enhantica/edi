@@ -5805,6 +5805,8 @@ std::shared_ptr<const crysta::ScanPoints> given_scan_points(const ScanDatasets& 
             series->points.push_back({datasets.files[i], datasets.point_files[i]});
             files_of->emplace(datasets.files[i], datasets.point_files[i]);
         }
+        for (const ScanDatasets::IncompletePoint& point : datasets.incomplete)
+            series->incomplete.push_back({point.key, point.files, point.reason});
         points->series = std::move(series);
         points->ready = [ready_file, files_of](const std::string& key) {
             for (const std::string& file : files_of->at(key)) ready_file(file);
@@ -5840,6 +5842,16 @@ std::shared_ptr<const crysta::ScanPoints> respelled_scan_points(const Project& p
             if (member == config.experiments.end()) continue;
             for (const std::vector<std::string>& files : datasets.point_files)
                 if (file.empty() && other((*member)->file_pattern, files[e])) file = files[e];
+        }
+        // A point crysta's own listing would not know at all, so that no one hears of the file it lacks. A Joint fit of
+        // the scan leaves such a point out either way.
+        if (fit_kind(project) != "parametric") {
+            for (const ScanDatasets::IncompletePoint& point : datasets.incomplete)
+                for (const std::string& name : point.files)
+                    if (file.empty() && std::ranges::all_of(config.experiments, [&](const auto& row) {
+                            return other(row->file_pattern, name);
+                        }))
+                        file = name;
         }
     } else {
         for (const std::string& name : datasets.files)
@@ -7376,6 +7388,9 @@ void check_series_bank_rows(const Project& project, const ScanDatasets& datasets
             refuse(where + " has " + std::to_string(cells.size()) + " cells for " + std::to_string(recorded_header.width) +
                    " columns");
         }
+        if (datasets.is_incomplete(cells[0])) {
+            continue;
+        }
         const auto place = places.find(cells[0]);
         if (place == places.end() || place->second >= datasets.point_files.size()) {
             refuse(where + " names " + cells[0] + ", which is not a point of the series");
@@ -7519,6 +7534,12 @@ ScanResultIndex index_scan_rows(const Project& project, const ScanDatasets& data
             }
             const std::int64_t next = input.tellg();
             const std::vector<std::string> cells = split_scan_row(line);
+            if (cells.size() == index.header.size() && datasets.is_incomplete(cells[index.file])) {
+                if (!inline_conditions) reasons.next(cells[index.file]);
+                offset = next;
+                index.end = next;
+                continue;
+            }
             auto [dataset, row] = scan_row_facts(project, places, index, cells);
             if (index.rows[dataset].offset >= 0) {
                 throw std::invalid_argument("analysis/results.csv: '" + datasets.files[dataset] +
@@ -15327,8 +15348,11 @@ bool take_saved_outcome(const Project& project, FitResultBase& outcome) {
     outcome.converged = false;
     outcome.stopping_rule = ended.stopping_rule;
     outcome.stopping_value = ended.stopping_value;
+    const bool alone = std::any_of(project.experiments.begin(), project.experiments.end(),
+                                   [](const auto& each) { return !each->fit_exit_reason.empty(); });
     for (const auto& experiment : project.experiments) {
         if (project.experiments.size() < 2 || !experiment->data || !experiment->data->negative_roughness) continue;
+        if (alone && experiment->fit_exit_reason.empty()) continue;  // not fitted
         outcome.where = experiment->name.value();
         break;
     }
@@ -16371,6 +16395,15 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                         ? csv_path
                         : data_root / "analysis" / "results.csv";
                 scan_preamble.completed_rows = read_scan_rows(resume_csv, csv_path);
+                if (joint) {
+                    // A point that has lost a file since it was fitted is not fitted now.
+                    try {
+                        const ScanDatasets listed = scan_datasets(*this);
+                        std::erase_if(scan_preamble.completed_rows,
+                                      [&](const ScanFileRecord& row) { return listed.is_incomplete(row.file_name); });
+                    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the fit refuses with its reason
+                    }
+                }
                 held_preamble = std::move(scan_preamble);
                 preamble_delivered = true;
             }
