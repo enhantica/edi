@@ -1034,6 +1034,23 @@ struct BankReader {
             }
         }
     }
+
+    void refuse_unread_models() const {
+        // An intensity calibration scales each point; edi reads none ('none cal').
+        for (const auto& kind : all("_inst_intensity_calibration")) {
+            const std::string name = lower(kind);
+            if (name != "none cal" && name != "none") {
+                file.fail("MAUD intensity calibration '" + kind + "' is not read ('none cal' is)",
+                          line_of("_inst_intensity_calibration"));
+            }
+        }
+        for (const auto& model : all("_diffrn_inst_broadening")) {
+            if (model != "Caglioti PV") {
+                file.fail("MAUD instrument broadening '" + model + "' is not read (Caglioti PV is)",
+                          line_of("_diffrn_inst_broadening"));
+            }
+        }
+    }
 };
 
 Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& instrument) {
@@ -1051,26 +1068,12 @@ Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& ins
     const BankReader reader{file, instrument};
     const auto line_of = [&](const std::string& tag) { return reader.line_of(tag); };
     const auto single = [&](const std::string& tag) { return reader.single(tag); };
-    const auto all = [&](const std::string& tag) { return reader.all(tag); };
     const auto numbers = [&](const std::string& tag) { return reader.numbers(tag); };
     const auto beyond = [&](const std::string& tag, const Row& row, std::size_t keep, const std::string& what) {
         reader.beyond(tag, row, keep, what);
     };
     const std::optional<double> shift = reader.angular_shift();  // edi's zero; none when nothing states it
-    // An intensity calibration scales each point; edi reads none ('none cal').
-    for (const auto& kind : all("_inst_intensity_calibration")) {
-        const std::string name = lower(kind);
-        if (name != "none cal" && name != "none") {
-            file.fail("MAUD intensity calibration '" + kind + "' is not read ('none cal' is)",
-                      line_of("_inst_intensity_calibration"));
-        }
-    }
-    for (const auto& model : all("_diffrn_inst_broadening")) {
-        if (model != "Caglioti PV") {
-            file.fail("MAUD instrument broadening '" + model + "' is not read (Caglioti PV is)",
-                      line_of("_diffrn_inst_broadening"));
-        }
-    }
+    reader.refuse_unread_models();
     std::string probe;
     bool tube = false;
     reader.radiation(probe, tube);
