@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-23T02:08:08Z
+# measured_utc = 2026-12-23T03:11:18Z
 #
+# Recorded from: two draft Python report boundary gates prepared against edi 98492533f
 # Recorded from: merge of runtime banks d79f1906d and 732b2e830 (dev); existing measurements retained
 # Recorded from: timed scoped native report gate for due scan-template backgrounds
 # Recorded from: timed exact correlation controls and four expected-red scan saves at edi 58034dbe8
@@ -281,12 +282,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352604
+# inventory_python = 352606
 # inventory_cpp = 261
 # inventory_measured = 223779
-# inventory_unmeasured = 129086
+# inventory_unmeasured = 129088
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40578
+# inventory_pr_python = 40580
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -342703,6 +342704,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_rank_result_identity.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_rank_result_identity.py::test_continue_reports_the_retained_terminal_outcome[refused-single-refused]
 UNMEASURED:failed-in-this-run	tests/system/py/test_rank_result_identity.py::test_full_rank_series_keeps_both_points_and_counts_each_coefficient_once[machine]
 UNMEASURED:failed-in-this-run	tests/system/py/test_rank_result_identity.py::test_full_rank_series_keeps_both_points_and_counts_each_coefficient_once[python]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_rank_result_identity.py::test_ranked_scan_renders_comparison_and_undetermined_pair
 0.970	tests/system/py/test_rank_result_identity.py::test_scan_saves_only_numeric_correlations_and_reopens_all_results[determined-independent]
 1.200	tests/system/py/test_rank_result_identity.py::test_scan_saves_only_numeric_correlations_and_reopens_all_results[determined-sequential]
 UNMEASURED:failed-in-this-run	tests/system/py/test_rank_result_identity.py::test_scan_saves_only_numeric_correlations_and_reopens_all_results[first-independent]
@@ -342716,6 +342718,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_rank_result_identity.py::test
 0.850	tests/system/py/test_rank_result_identity.py::test_whole_series_points_and_numeric_uncertainties_agree[machine]
 1.500	tests/system/py/test_rank_result_identity.py::test_whole_series_points_and_numeric_uncertainties_agree[python]
 0.720	tests/system/py/test_rank_result_identity.py::test_whole_series_points_and_numeric_uncertainties_agree[text]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_rank_selected_report.py::test_python_scan_report_runs_initially_due_estimate
 UNMEASURED:failed-in-this-run	tests/system/py/test_rank_selected_report.py::test_refused_scan_report_does_not_assign_the_other_files_rank_warning[measured-file]
 UNMEASURED:failed-in-this-run	tests/system/py/test_rank_selected_report.py::test_refused_scan_report_does_not_assign_the_other_files_rank_warning[results-table]
 UNMEASURED:failed-in-this-run	tests/system/py/test_rank_selected_report.py::test_refused_template_point_has_status_without_fitted_values[html]

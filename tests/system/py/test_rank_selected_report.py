@@ -1,7 +1,10 @@
 """Rendered scan reports follow the selected point and its saved measurements."""
 
 import csv
+import json
 import re
+import shutil
+from pathlib import Path
 
 import edi
 import pytest
@@ -335,3 +338,56 @@ def test_report_derives_fcj_change_from_the_positive_saved_start(tmp_path):
         assert float(change.removesuffix('↑').strip().removesuffix('%')) == pytest.approx(
             100 * (0.028 - 0.021) / 0.021, abs=0.05
         ), 'Change uses the saved positive aperture rather than the negative instrument value'
+
+
+def test_python_scan_report_runs_initially_due_estimate(tmp_path):
+    fixture = (
+        Path(__file__).resolve().parents[2]
+        / 'fixtures/background_estimate/projects/fitted-auto-polynomial'
+    )
+    source = tmp_path / 'scan-report-due'
+    shutil.copytree(fixture, source)
+    bank = source / 'experiments/d20.edi'
+    text = bank.read_text()
+    assert '_background_estimate.max_terms 3\n' in text, (
+        'The held estimate starts with the authored three-term setting'
+    )
+    bank.write_text(
+        text.replace('_background_estimate.max_terms 3\n', '_background_estimate.max_terms 1\n')
+    )
+    analysis = source / 'analysis/analysis.edi'
+    analysis.write_text(
+        analysis.read_text().replace('_fitting_mode.type single', '_fitting_mode.type sequential')
+        + '\n_sequential_fit.data_dir scan\n_sequential_fit.file_pattern *.xy\n'
+    )
+    (source / 'scan').mkdir()
+    (source / 'scan/p0.xy').write_text('20 10 1\n30 12 1\n')
+    (source / 'analysis/results.csv').write_text('bad_scan_header\n')
+    control = edi.Project.load(source)
+    check = edi.Project.load(source)
+
+    def coefficients(project):
+        return [term.coef.value for term in project.experiment.background_terms]
+
+    assert len(coefficients(check)) == 3, 'Loading leaves the authored old estimate intact'
+    control.analysis.calculate()
+    expected = coefficients(control)
+    assert len(expected) == 1, 'The independently calculated control applies the one-term setting'
+    with pytest.raises(ValueError, match=r'analysis/results\.csv'):
+        check._scan_notes()
+    before = {path: path.read_bytes() for path in source.rglob('*') if path.is_file()}
+    html = BeautifulSoup(
+        check.report.as_html(offline=False, excluded=['data', 'reflections']), 'html.parser'
+    )
+    rows = json.loads(html.select_one('script#edi-report-model').string)['parameters']
+    reported = [row for row in rows if row['unique_name'].startswith('d20.background.')]
+    assert coefficients(check) == expected, 'The Python report applies the initial due estimate'
+    assert [row['value'] for row in reported] == expected, (
+        'The refused row report carries the same estimate as the calculated control'
+    )
+    assert all(not row.get('start_cell') and not row.get('su_rank') for row in reported), (
+        'The estimate does not supply a fitted Start or a rank mark'
+    )
+    assert {path: path.read_bytes() for path in source.rglob('*') if path.is_file()} == before, (
+        'Rendering a report leaves all saved project files intact'
+    )

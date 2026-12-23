@@ -1,6 +1,7 @@
 """A whole-series consumer associates each rank warning with its own uncertainty."""
 
 import csv
+import json
 import math
 import re
 from itertools import combinations
@@ -19,6 +20,7 @@ from tests.fixtures.rank_deficiency.selected_points import (
 )
 from tests.fixtures.report_units.iucr_reference import rounded_correlation
 from tests.integration.py.test_parameter_correlations import correlations
+from tests.system.py.test_tutorial_display_tables import document
 
 COEFFICIENTS = ('background[1].coef', 'background[2].coef')
 ENGINE_LABELS = ('background[0]', 'background[1]')
@@ -353,3 +355,47 @@ def test_continue_reports_the_retained_terminal_outcome(tmp_path, kind, banks, s
     assert machine['status'] == status, (
         'The terminal report uses the public status for the retained outcome'
     )
+
+
+def test_ranked_scan_renders_comparison_and_undetermined_pair(tmp_path):
+    source = correlation_scan(tmp_path / 'correlation-rank-sequential-p0', 'sequential', 'p0')
+    project = edi.Project.load(source)
+    project.analysis.fit()
+    project.report.html_offline = False
+    report = document(project.report.as_html(excluded=['data', 'reflections']))
+    chart = json.loads(report.select_one('script#edi-report-model').string)['correlations']
+    labels = [f'experiment.background.{name}.intensity' for name in 'abcd']
+    assert chart['labels'] == labels, 'The matrix keeps the four authored parameter labels'
+    # The disjoint last segment has correlation -2/3. All other pairs
+    # touch a null participant, so every other lower cell is missing.
+    assert [i for i, value in enumerate(chart['values']) if value is not None] == [14], (
+        'Only the pair from the disjoint segment has a numeric correlation'
+    )
+    assert chart['values'][14] == pytest.approx(-2 / 3), (
+        'The surviving pair keeps the disjoint segment correlation'
+    )
+
+    correlations_view = document(project.display.fit.correlations())
+    rendered = correlations_view.select('table.correlations tbody td')
+    assert [cell.get_text(strip=True) for cell in rendered] == [
+        '-0.67' if i == 14 else '' for i in range(16)
+    ], 'The notebook shows one numeric lower cell and leaves unavailable cells blank'
+    results = document(project.display.fit.results())
+    assert 'the data cannot tell it apart from another parameter' in results.get_text(
+        ' ', strip=True
+    ), 'The fitted project keeps its rank legend beside the Comparison view'
+    view = project.display.pattern_comparison(
+        'experiment',
+        x=[24, 28, 32],
+        reference=[1, 4, 9],
+        candidate=[2, 3, 9],
+        reference_label='Authored reference',
+        candidate_label='Authored candidate',
+    )
+    figure = document(view).select_one('.comparison-figure')
+    assert json.loads(figure['data-comparison']) == {
+        'x': [24, 28, 32],
+        'reference': {'name': 'Authored reference', 'y': [1, 4, 9]},
+        'candidate': {'name': 'Authored candidate', 'y': [2, 3, 9]},
+        'difference': {'name': 'Difference', 'y': [1, -1, 0]},
+    }, 'Comparison preserves the authored x grid, labels, curves and difference'

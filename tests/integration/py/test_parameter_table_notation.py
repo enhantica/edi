@@ -72,6 +72,9 @@ def cells(loaded, surface):
             ]
             if coordinate != '10.011':  # pA in the authored line-segment fixture
                 continue
+            mark = '(undetermined)'
+            if token.endswith(mark):
+                return token.removesuffix(mark).rstrip(), 'undetermined', None
             match = re.fullmatch(r'([^()]+)\(([^()]+)\)(.*)', token)
             if not match:
                 return token, '', None
@@ -107,10 +110,18 @@ def check_plain(text, value):
 def test_plain_value_and_start_use_the_shorter_form(tmp_path, surface, value):
     loaded, parameter = project(tmp_path, value, 0.0, 'iucr_19')
     before = parameter.value.hex()
-    shown, _su, start = cells(loaded, surface)
+    shown, uncertainty, start = cells(loaded, surface)
     check_plain(shown, value)
     if surface == 'model':
         check_plain(start, value)
+    if surface == 'report':
+        assert uncertainty == 'undetermined', (
+            'A saved Start and zero s.u. mark the fitted value as undetermined'
+        )
+        parameter.start_value = None
+        shown, uncertainty, _ = cells(loaded, surface)
+        check_plain(shown, value)
+        assert not uncertainty, 'An unfitted value with zero s.u. stays unmarked'
     assert parameter.value.hex() == before, (
         'Parameter notation: rendering cannot replace the stored double '
         'with its displayed rounding'
