@@ -14622,57 +14622,8 @@ struct AssistantViewModel::State {
         }
         return false;
     }
-    void create_widget_next(const std::shared_ptr<NativeCreateWidget>& run) {
-        if (!create_widget_current(run) || !widget_input) { create_widget_refuse(run, widget_outcome_error, false, "next-current"); return; }
-        if (run->step >= run->inputs.size()) {
-            if(run->normal_project_only){native_finish_normal_project(run->owner_handoff);return;}
-            native_finish(true, create_widget_progress(run, true, QObject::tr("Created through the original Project, Structure and Experiment controls; edits retain their ordinary Undo. No files were saved.")));
-            if (create_widget_owned(run)) create_widget_end(run);
-            return;
-        }
-        if (run->project && run->project->calculating()) {
-            // Existing calculation completion, original call and its deadline;
-            // no pseudo-idle/property write or independent polling lifecycle.
-            if (run->calculation_wait) return;
-            run->calculation_wait = QObject::connect(run->project, &ProjectViewModel::recalculated, &owner, [this, run] {
-                QObject::disconnect(run->calculation_wait); run->calculation_wait = {};
-                if (!create_widget_current(run)) return;
-                try { create_widget_next(run); } catch (...) { if (create_widget_owned(run)) create_widget_refuse(run, widget_caught(), false, "calculation-next-catch"); }
-            });
-            return;
-        }
-        const auto step = run->inputs.at(run->step);
-        ++gui_moves;
-        step_control(step.target);
-        if(!step.target.startsWith("appBar.tab.") && !run->page.isEmpty() &&
-            ((step.route && !step.target.startsWith(u'$') && run->page!=QLatin1StringView(step.route->page)) ||
-             !widget_workflow_page_current(widget_workflow_tab("appBar.tab."+run->page),run->project))) {
-            control_failure(run,ControlCause::WorkflowPage);
-            create_widget_refuse(run,QObject::tr("The original workflow page is not current; no control input was sent"));return;
-        }
-        if(step.structure_action && *step.structure_action!=ProjectEditor::CreationAction::Kind::StructureAppend &&
-            *step.structure_action!=ProjectEditor::CreationAction::Kind::AtomAppend && setup_structure_matches(run,step)) {create_widget_advance(run);return;}
-        if (step.target.startsWith("$value.") || step.target.startsWith("$background.") || step.target=="$background_names") { create_widget_child(run, step); return; }
-        if((structure_app_action(run->individual_tool) || run->individual_tool=="edit_experiment") && step.kind==AssistantWidgetInput::Kind::FileLoadCue) {structure_cue(run,step);return;}
-        if (step.target.startsWith("appBar.tab.")) run->page = step.target.mid(11);
-        if (step.target == "structures.load.file" || step.target == data_line) { create_widget_load_structure(run); return; }
-        if (const auto* route=side_step(step) || step.target.startsWith("appBar.tab.")?nullptr:step.route; route && *route->group) {
-            const QPointer<QQuickItem> group(sidebar_group(*route));
-            if((!group || !sidebar_group_ready(group)) && create_widget_missing_target(run,step))return;
-        }
-        const QPointer<QQuickItem> target(create_widget_named(run, step.target));
-        if (create_widget_row_settled(run,step,target)) return;
-        if (step.target == "project.create" && !create_widget_prepare_dialog(run)) return;
-        if (!target) {
-            if (create_widget_missing_target(run,step)) return;
-            const auto cause=step.target.startsWith("appBar.tab.")?ControlCause::WorkflowPage:side_step(step)?side_cause(step):ControlCause::Unavailable;
-            control_failure(run,cause);
-            throw std::runtime_error("The original human control is unavailable");
-        }
-        if(step.target.startsWith("appBar.tab.") && create_widget_waits_for_page(run,step,target))return;
-        int option = step.option;
-        if (create_widget_already_set(run,step,target,option)) return;
-        if ((!widget_input->usableTarget(*target) || !widget_full_row_visible(target)) && !create_widget_reveal(run, target)) return;
+    void create_widget_start_control(const std::shared_ptr<NativeCreateWidget>& run, const NativeCreateWidget::Input& step,
+        const QPointer<QQuickItem>& target, int option) {
         AssistantWidgetInput::Request input;
         input.kind = step.structure_action || step.kind==AssistantWidgetInput::Kind::Text || step.kind==AssistantWidgetInput::Kind::Value ? AssistantWidgetInput::Kind::FileLoadCue : step.kind;
         input.target = target; input.value = step.text; input.option = option;
@@ -14780,6 +14731,59 @@ struct AssistantViewModel::State {
 
         if(!run->receiver || run->receiver->state_.get()!=this || !create_widget_current(run) || !widget_input)return;
         control_start(run->call,control_target(run),std::move(input));
+    }
+    void create_widget_next(const std::shared_ptr<NativeCreateWidget>& run) {
+        if (!create_widget_current(run) || !widget_input) { create_widget_refuse(run, widget_outcome_error, false, "next-current"); return; }
+        if (run->step >= run->inputs.size()) {
+            if(run->normal_project_only){native_finish_normal_project(run->owner_handoff);return;}
+            native_finish(true, create_widget_progress(run, true, QObject::tr("Created through the original Project, Structure and Experiment controls; edits retain their ordinary Undo. No files were saved.")));
+            if (create_widget_owned(run)) create_widget_end(run);
+            return;
+        }
+        if (run->project && run->project->calculating()) {
+            // Existing calculation completion, original call and its deadline;
+            // no pseudo-idle/property write or independent polling lifecycle.
+            if (run->calculation_wait) return;
+            run->calculation_wait = QObject::connect(run->project, &ProjectViewModel::recalculated, &owner, [this, run] {
+                QObject::disconnect(run->calculation_wait); run->calculation_wait = {};
+                if (!create_widget_current(run)) return;
+                try { create_widget_next(run); } catch (...) { if (create_widget_owned(run)) create_widget_refuse(run, widget_caught(), false, "calculation-next-catch"); }
+            });
+            return;
+        }
+        const auto step = run->inputs.at(run->step);
+        ++gui_moves;
+        step_control(step.target);
+        if(!step.target.startsWith("appBar.tab.") && !run->page.isEmpty() &&
+            ((step.route && !step.target.startsWith(u'$') && run->page!=QLatin1StringView(step.route->page)) ||
+             !widget_workflow_page_current(widget_workflow_tab("appBar.tab."+run->page),run->project))) {
+            control_failure(run,ControlCause::WorkflowPage);
+            create_widget_refuse(run,QObject::tr("The original workflow page is not current; no control input was sent"));return;
+        }
+        if(step.structure_action && *step.structure_action!=ProjectEditor::CreationAction::Kind::StructureAppend &&
+            *step.structure_action!=ProjectEditor::CreationAction::Kind::AtomAppend && setup_structure_matches(run,step)) {create_widget_advance(run);return;}
+        if (step.target.startsWith("$value.") || step.target.startsWith("$background.") || step.target=="$background_names") { create_widget_child(run, step); return; }
+        if((structure_app_action(run->individual_tool) || run->individual_tool=="edit_experiment") && step.kind==AssistantWidgetInput::Kind::FileLoadCue) {structure_cue(run,step);return;}
+        if (step.target.startsWith("appBar.tab.")) run->page = step.target.mid(11);
+        if (step.target == "structures.load.file" || step.target == data_line) { create_widget_load_structure(run); return; }
+        if (const auto* route=side_step(step) || step.target.startsWith("appBar.tab.")?nullptr:step.route; route && *route->group) {
+            const QPointer<QQuickItem> group(sidebar_group(*route));
+            if((!group || !sidebar_group_ready(group)) && create_widget_missing_target(run,step))return;
+        }
+        const QPointer<QQuickItem> target(create_widget_named(run, step.target));
+        if (create_widget_row_settled(run,step,target)) return;
+        if (step.target == "project.create" && !create_widget_prepare_dialog(run)) return;
+        if (!target) {
+            if (create_widget_missing_target(run,step)) return;
+            const auto cause=step.target.startsWith("appBar.tab.")?ControlCause::WorkflowPage:side_step(step)?side_cause(step):ControlCause::Unavailable;
+            control_failure(run,cause);
+            throw std::runtime_error("The original human control is unavailable");
+        }
+        if(step.target.startsWith("appBar.tab.") && create_widget_waits_for_page(run,step,target))return;
+        int option = step.option;
+        if (create_widget_already_set(run,step,target,option)) return;
+        if ((!widget_input->usableTarget(*target) || !widget_full_row_visible(target)) && !create_widget_reveal(run, target)) return;
+        create_widget_start_control(run,step,target,option);
     }
     void start_prepared_visible_creation(const std::shared_ptr<NativeCreation>& creation) {
         if(!native_creation_current(creation) || !creation->candidate || !action_window || !widget_input ||
