@@ -679,6 +679,18 @@ QString command_guidance(bool inWorkflow,bool refining) {
     return inWorkflow && refining?QObject::tr("Read assistant workflow and fitting instructions"):
         inWorkflow?QObject::tr("Read assistant workflow instructions"):QObject::tr("Read assistant fitting instructions");
 }
+bool command_actions_valid(const QJsonArray& actions) {
+    for(const auto& value:actions) {
+        if(!value.isObject())return false;
+        const auto action=value.toObject();const auto type=action.value("type").toString();
+        if(!action.value("command").isString())return false;
+        if(type=="read") { if(!action.value("name").isString() || !action.value("path").isString())return false; }
+        else if(type=="listFiles" || type=="search") {
+            for(const auto* key:{"path","query"})if(action.contains(key) && !action.value(key).isNull() && !action.value(key).isString())return false;
+        } else if(type!="unknown")return false;
+    }
+    return true;
+}
 // The original human command formatter resolves closed instruction identities
 // and typed read/list/search metadata here; raw shell bytes never enter QML.
 QString command_human_description(const Object& source) {
@@ -691,15 +703,7 @@ QString command_human_description(const Object& source) {
        command==refinement+" .agents/skills/project-assistance/SKILL.md")return command_guidance(true,true);
     const auto actions=source.value("commandActions").toArray();
     if(actions.isEmpty())return {};
-    for(const auto& value:actions) {
-        if(!value.isObject())return {};
-        const auto action=value.toObject();const auto type=action.value("type").toString();
-        if(!action.value("command").isString())return {};
-        if(type=="read") { if(!action.value("name").isString() || !action.value("path").isString())return {}; }
-        else if(type=="listFiles" || type=="search") {
-            for(const auto* key:{"path","query"})if(action.contains(key) && !action.value(key).isNull() && !action.value(key).isString())return {};
-        } else if(type!="unknown")return {};
-    }
+    if(!command_actions_valid(actions))return {};
     if(actions.size()==1 && actions.first().toObject().value("type")=="unknown") {
         const auto raw=actions.first().toObject().value("command").toString();
         const QString marker="# Edi purpose: ";
