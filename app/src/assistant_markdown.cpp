@@ -166,24 +166,28 @@ qsizetype bracketLabelLength(QStringView source,qsizetype i) {
     }
     return end<source.size()?end-i:0;
 }
+// At a line start: the length of a fence line, a line inside a fence or an indented code line (0: none of them).
+qsizetype codeLineLength(QStringView source,qsizetype i,QChar& fence,qsizetype& fenceLength) {
+    qsizetype first=i;while(first<source.size() && source[first]==u' ')++first;
+    const auto end=source.indexOf(u'\n',i);const auto lineEnd=end<0?source.size():end+1;
+    const auto marker=first<source.size()?source[first]:QChar{};
+    qsizetype count=0;while(first+count<source.size() && source[first+count]==marker)++count;
+    if(first-i<=3 && (marker==u'`' || marker==u'~') && count>=3) {
+        if(fence.isNull()){fence=marker;fenceLength=count;}
+        else if(fence==marker && count>=fenceLength && source.mid(first+count,lineEnd-first-count).trimmed().isEmpty()){fence=QChar{};fenceLength=0;}
+        return lineEnd-i;
+    }
+    if(!fence.isNull() || (first-i>=4 || marker==u'\t'))return lineEnd-i;
+    return 0;
+}
 MathSource captureMath(QStringView source) {
     MathSource result;const auto nonce=QUuid::createUuid().toString(QUuid::Id128);
     QChar fence;qsizetype fenceLength=0;
     for(qsizetype i=0;i<source.size();) {
         const bool lineStart=i==0 || source[i-1]==u'\n';
         if(lineStart) {
-            qsizetype first=i;while(first<source.size() && source[first]==u' ')++first;
-            const auto end=source.indexOf(u'\n',i);const auto lineEnd=end<0?source.size():end+1;
-            const auto marker=first<source.size()?source[first]:QChar{};
-            qsizetype count=0;while(first+count<source.size() && source[first+count]==marker)++count;
-            if(first-i<=3 && (marker==u'`' || marker==u'~') && count>=3) {
-                if(fence.isNull()){fence=marker;fenceLength=count;}
-                else if(fence==marker && count>=fenceLength && source.mid(first+count,lineEnd-first-count).trimmed().isEmpty()){fence=QChar{};fenceLength=0;}
-                result.markdown+=source.mid(i,lineEnd-i);i=lineEnd;continue;
-            }
-            if(!fence.isNull() || (first-i>=4 || marker==u'\t')) {
-                result.markdown+=source.mid(i,lineEnd-i);i=lineEnd;continue;
-            }
+            const auto length=codeLineLength(source,i,fence,fenceLength);
+            if(length){result.markdown+=source.mid(i,length);i+=length;continue;}
         }
         // Reference identities must reach Qt unchanged at EVERY occurrence:
         // full/collapsed/shortcut references and image labels use the same rule.
