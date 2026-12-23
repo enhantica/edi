@@ -111,9 +111,10 @@ struct Tracked {
     const MaudItem* item = nullptr;
     std::string structure, atom, field;  // a structure's cell or atom value, or an experiment's phase scale
     std::string experiment;
-    // The project holds factor × the MAUD value + offset, the offset only for a coordinate moved to another image of
-    // its position. A phase scale's factor holds the incident intensity, the phase
-    // quantity and the cell volume; `factor_fixed` says the first two are fixed, the cell is checked once ties resolve.
+    // The project holds factor × the MAUD value + offset, the offset only for a coordinate moved
+    // to another image of its position. A phase scale's factor holds the incident intensity, the
+    // phase quantity and the cell volume; `factor_fixed` says the first two are fixed, the cell is
+    // checked once ties resolve.
     double factor = 1.;
     bool factor_fixed = true;
     bool free = false;  // the project's value is refined (for a scale, the phase scale or its quantity)
@@ -179,10 +180,11 @@ Structure structure_model(const Maud& maud, std::size_t phase, std::vector<Track
                 maud.file.fail("anisotropic displacements of atom " + site.id.value() + " are not read", value->line);
             }
         }
-        const auto rotation = detail::place_on_wyckoff_position(structure, site);
+        const auto turn = detail::place_on_wyckoff_position(structure, site);
         for (std::size_t t = first; t < tracked.size(); ++t) {
             Tracked& entry = tracked[t];
-            detail::carry_coordinate(rotation, site, maud.number(*entry.item), entry.field, entry.factor, entry.offset);
+            detail::carry_coordinate(turn, site, maud.number(*entry.item), entry.field,
+                                     entry.factor, entry.offset);
         }
         structure.atom_sites.push_back(site);
     }
@@ -518,7 +520,9 @@ std::map<std::string, detail::SharedShiftGroup> tied_groups(const Maud& maud, co
         Parameter* leading = leader->second.first;
         // MAUD computes the follower from its leader, so the follower starts at c + r × leader in MAUD's units.
         follower.parameter->value =
-            own.factor * (follower.offset + follower.ratio * (leading->value.get() - lead.offset) / lead.factor) + own.offset;
+            own.factor * (follower.offset +
+                          follower.ratio * (leading->value.get() - lead.offset) / lead.factor) +
+            own.offset;
         auto& group = tied[follower.reference];
         if (group.members.empty()) group = {"maud_ref" + follower.reference, {{leading, 1., "#ref" + follower.reference}}};
         group.members.push_back({follower.parameter, follower.ratio * own.factor / lead.factor, follower.path});

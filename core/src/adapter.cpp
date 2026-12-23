@@ -1714,94 +1714,220 @@ std::string detail::inferred_wyckoff_letter(const Structure& structure, const At
                                          : std::string{};
 }
 
-std::array<int, 9> detail::place_on_wyckoff_position(Structure& structure, AtomSite& site) {
-    constexpr std::array<int, 9> identity{1, 0, 0, 0, 1, 0, 0, 0, 1};
-    if (letter_source(structure) != LetterSource::Table) {
-        site.wyckoff_letter = "";
-        return identity;
-    }
-    const auto match = native_wyckoff_match(structure, site, resolve_group(structure));
-    site.wyckoff_letter = match.letter;
-    const std::array<double, 3> fract{site.fract_x.value.get(), site.fract_y.value.get(), site.fract_z.value.get()};
-    if (match.fract == fract) {
-        return identity;
-    }
-    // Each value follows those it is made from: free when one of them is, with their combined uncertainty.
-    const auto turn = [](const std::vector<Parameter*>& parameters, const std::vector<double>& values,
-                         const std::function<double(std::size_t, std::size_t)>& factor) {
-        std::vector<bool> free;
-        std::vector<std::optional<double>> uncertainty;
-        for (const Parameter* parameter : parameters) {
-            free.push_back(parameter->free.get());
-            uncertainty.push_back(parameter->uncertainty.get());
-        }
-        for (std::size_t to = 0; to < parameters.size(); ++to) {
-            bool moves = false;
-            std::optional<double> combined;
-            for (std::size_t from = 0; from < parameters.size(); ++from) {
-                const double weight = factor(to, from);
-                if (weight == 0.) continue;
-                moves = moves || free[from];
-                if (uncertainty[from]) combined = std::hypot(combined.value_or(0.), weight * *uncertainty[from]);
+namespace {
+// The operation that puts a site on the image of its point that the letter's constraints describe,
+// and that image. An operation that only swaps and inverts axes comes first, so that each
+// coordinate stays one coordinate.
+std::pair<crysta::SymmetryOperation, std::array<double, 3>> wyckoff_image(
+    const Structure& structure, const AtomSite& site, const crysta::SpaceGroup& group,
+    const std::string& letter) {
+    const std::array<double, 3> fract{site.fract_x.value.get(), site.fract_y.value.get(),
+                                      site.fract_z.value.get()};
+    const auto operations = crysta::symmetry_operations(group);
+    for (const bool keeps_axes : {true, false}) {
+        for (const crysta::SymmetryOperation& operation : operations) {
+            const auto terms = std::count_if(operation.rotation.begin(), operation.rotation.end(),
+                                             [](int entry) { return entry != 0; });
+            if ((terms == 3) != keeps_axes) continue;
+            std::array<double, 3> image = operation.translation;
+            for (std::size_t row = 0; row < 3; ++row) {
+                for (std::size_t col = 0; col < 3; ++col)
+                    image[row] += operation.rotation[row * 3 + col] * fract[col];
+                image[row] -= std::floor(image[row]);
             }
-            parameters[to]->value = values[to];
-            parameters[to]->free = moves;
-            parameters[to]->uncertainty = combined;
+            AtomSite trial;
+            trial.fract_x.value = image[0];
+            trial.fract_y.value = image[1];
+            trial.fract_z.value = image[2];
+            const auto match = native_wyckoff_match(structure, trial, group);
+            if (match.letter == letter && match.fract == image) return {operation, image};
         }
-    };
-    turn({&site.fract_x, &site.fract_y, &site.fract_z}, {match.fract.begin(), match.fract.end()},
-         [&match](std::size_t to, std::size_t from) { return static_cast<double>(match.rotation[to * 3 + from]); });
-    if (match.rotation == identity || !is_anisotropic_adp_type(site.adp_type.value())) {
-        return match.rotation;
     }
+    throw std::invalid_argument("no image of site " + site.id.value() +
+                                " fits its Wyckoff position " + letter);
+}
+
+// Which placed coordinate moves with each coordinate of the file. The constraints give the placed
+// point as a constant plus B * u, u its free values; the file's point is then a constant plus R^-1
+// * B * u. The first coordinate of the file that moves with a free value goes with the first
+// placed one, the next with the next. In every table setting, each coordinate of a point on a
+// special position moves with one free value at most.
+std::array<std::optional<detail::CarriedAxis>, 3> carried_axes(
+    const crysta::SpecialPosition& position, const std::array<int, 9>& rotation) {
+    const auto minor = [&rotation](std::size_t row, std::size_t col) {
+        const std::size_t r1 = (row + 1) % 3, r2 = (row + 2) % 3, c1 = (col + 1) % 3,
+                          c2 = (col + 2) % 3;
+        return rotation[r1 * 3 + c1] * rotation[r2 * 3 + c2] -
+               rotation[r1 * 3 + c2] * rotation[r2 * 3 + c1];
+    };
+    const int determinant =
+        rotation[0] * minor(0, 0) + rotation[1] * minor(0, 1) + rotation[2] * minor(0, 2);
+    std::array<std::optional<detail::CarriedAxis>, 3> carried;
+    std::array<bool, 3> used{};
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        std::array<double, 3> slopes{};  // of this coordinate of the file by each free value
+        for (std::size_t to = 0; to < 3; ++to) {
+            if (!position.axis_is_basic(to)) continue;
+            slopes[position.axis_basic_index(to)] +=
+                determinant * minor(to, axis) * position.axis_sign(to);
+        }
+        const auto moves = [](double slope) { return std::abs(slope) > 1e-9; };
+        const auto first = std::find_if(slopes.begin(), slopes.end(), moves);
+        if (std::count_if(slopes.begin(), slopes.end(), moves) > 1) continue;
+        for (std::size_t to = 0; to < 3; ++to) {
+            const bool basic = position.axis_is_basic(to);
+            if (used[to] || basic != (first != slopes.end())) continue;
+            if (basic &&
+                position.axis_basic_index(to) != static_cast<std::size_t>(first - slopes.begin()))
+                continue;
+            used[to] = true;
+            carried[axis] = detail::CarriedAxis{to, basic ? position.axis_sign(to) / *first : 1.};
+            break;
+        }
+    }
+    return carried;
+}
+
+// The tensor of an anisotropic site turned by a rotation, with its flags and uncertainties.
+void turn_tensor(Structure& structure, const AtomSite& site, const std::array<int, 9>& rotation) {
     const auto form = crysta::adp_form_of(site.adp_type.value());
     const auto metric = crysta::CellMetric::from_cell(completed_cell(structure));
     const auto turned = [&](const crysta::AdpTensor& components) {
-        return crysta::components_of(form, crysta::rotated(crysta::u_star_of(form, components, metric), match.rotation),
-                                     metric);
+        return crysta::components_of(
+            form, crysta::rotated(crysta::u_star_of(form, components, metric), rotation), metric);
     };
     for (const auto& tensor : structure.atom_site_aniso) {
         if (tensor->id.value() != site.id.value()) continue;
         const std::vector<Parameter*> parameters = tensor->parameters();
-        crysta::AdpTensor given{};
-        std::array<crysta::AdpTensor, 6> columns{};
-        for (std::size_t k = 0; k < given.size(); ++k) {
-            given[k] = parameters[k]->value.get();
+        crysta::AdpTensor components{};
+        std::array<bool, 6> moves{};
+        std::array<std::optional<double>, 6> combined;
+        for (std::size_t from = 0; from < 6; ++from) {
+            components[from] = parameters[from]->value.get();
             crysta::AdpTensor unit{};
-            unit[k] = 1.;
-            columns[k] = turned(unit);
+            unit[from] = 1.;
+            const auto column = turned(unit);
+            const auto held = parameters[from]->uncertainty.get();
+            for (std::size_t to = 0; to < 6; ++to) {
+                if (std::abs(column[to]) < 1e-9) continue;
+                moves[to] = moves[to] || parameters[from]->free.get();
+                if (held) combined[to] = std::hypot(combined[to].value_or(0.), column[to] * *held);
+            }
         }
-        const auto values = turned(given);
-        turn(parameters, {values.begin(), values.end()},
-             [&columns](std::size_t to, std::size_t from) { return columns[from][to]; });
+        const auto values = turned(components);
+        for (std::size_t to = 0; to < 6; ++to) {
+            parameters[to]->value = values[to];
+            parameters[to]->free = moves[to];
+            parameters[to]->uncertainty = combined[to];
+        }
     }
-    return match.rotation;
+}
+}  // namespace
+
+detail::SiteTurn detail::place_on_wyckoff_position(Structure& structure, AtomSite& site) {
+    SiteTurn turn;
+    if (letter_source(structure) != LetterSource::Table) {
+        site.wyckoff_letter = "";
+        return turn;
+    }
+    const auto group = resolve_group(structure);
+    const auto match = native_wyckoff_match(structure, site, group);
+    site.wyckoff_letter = match.letter;
+    const std::array<Parameter*, 3> coordinates{&site.fract_x, &site.fract_y, &site.fract_z};
+    const std::array<double, 3> fract{site.fract_x.value.get(), site.fract_y.value.get(),
+                                      site.fract_z.value.get()};
+    if (match.fract == fract) return turn;
+    const auto [operation, image] = wyckoff_image(structure, site, group, match.letter);
+    const crysta::SpecialPosition position(group.wyckoff_for(match.letter).representative);
+    turn.rotation = operation.rotation;
+    turn.translation = operation.translation;
+    turn.axes = carried_axes(position, operation.rotation);
+    turn.moved = true;
+    // A coordinate takes the flag and the uncertainty of the one it moves with. One that only
+    // follows another placed coordinate is not free and takes that one's uncertainty, times the
+    // factor between them.
+    std::array<bool, 3> free{};
+    std::array<std::optional<double>, 3> uncertainty;
+    std::array<bool, 3> given{};
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        if (!turn.axes[axis]) continue;
+        const std::size_t to = turn.axes[axis]->axis;
+        given[to] = true;
+        free[to] = coordinates[axis]->free.get();
+        if (const auto held = coordinates[axis]->uncertainty.get()) {
+            uncertainty[to] = std::abs(turn.axes[axis]->factor) * *held;
+        }
+    }
+    for (std::size_t to = 0; to < 3; ++to) {
+        if (given[to] || !position.axis_is_basic(to)) continue;
+        for (std::size_t lead = 0; lead < to; ++lead) {
+            if (!position.axis_is_basic(lead) ||
+                position.axis_basic_index(lead) != position.axis_basic_index(to))
+                continue;
+            if (uncertainty[lead]) {
+                uncertainty[to] = std::abs(position.axis_sign(to) / position.axis_sign(lead)) *
+                                  *uncertainty[lead];
+            }
+            break;
+        }
+    }
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        coordinates[axis]->value = image[axis];
+        coordinates[axis]->free = free[axis];
+        coordinates[axis]->uncertainty = uncertainty[axis];
+    }
+    if (is_anisotropic_adp_type(site.adp_type.value()))
+        turn_tensor(structure, site, turn.rotation);
+    return turn;
 }
 
-std::optional<detail::CarriedAxis> detail::carried_axis(const std::array<int, 9>& rotation, std::size_t axis) {
-    for (std::size_t row = 0; row < 3; ++row) {
-        const int sign = rotation[row * 3 + axis];
-        if (sign != 0 && rotation[row * 3 + (axis + 1) % 3] == 0 && rotation[row * 3 + (axis + 2) % 3] == 0) {
-            return CarriedAxis{row, sign};
-        }
-    }
-    return std::nullopt;
+std::array<double, 3> detail::turned_moment(const Structure& structure, const SiteTurn& turn,
+                                            const std::array<double, 3>& moment) {
+    if (!turn.moved) return moment;
+    const crysta::Structure engine = to_crysta_structure(structure, StructureModes::None);
+    return crysta::image_moment(engine, crysta::magnetic_operations(engine), moment, turn.rotation,
+                                turn.translation);
 }
 
-void detail::carry_coordinate(const std::array<int, 9>& rotation, const AtomSite& placed, double value,
+std::optional<detail::CarriedAxis> detail::carried_tensor_component(const SiteTurn& turn,
+                                                                    std::size_t component) {
+    static constexpr std::array<std::array<std::size_t, 2>, 6> pairs{
+        {{0, 0}, {1, 1}, {2, 2}, {0, 1}, {0, 2}, {1, 2}}};
+    // The placed axis that one axis of the file alone goes to, and its sign.
+    const auto alone = [&turn](std::size_t axis) -> std::optional<CarriedAxis> {
+        for (std::size_t row = 0; row < 3; ++row) {
+            const int sign = turn.rotation[row * 3 + axis];
+            if (sign != 0 && turn.rotation[row * 3 + (axis + 1) % 3] == 0 &&
+                turn.rotation[row * 3 + (axis + 2) % 3] == 0) {
+                return CarriedAxis{row, static_cast<double>(sign)};
+            }
+        }
+        return std::nullopt;
+    };
+    const auto first = alone(pairs.at(component)[0]), second = alone(pairs.at(component)[1]);
+    if (!first || !second) return std::nullopt;
+    const std::array<std::size_t, 2> placed{std::min(first->axis, second->axis),
+                                            std::max(first->axis, second->axis)};
+    const auto found = std::find(pairs.begin(), pairs.end(), placed);
+    return CarriedAxis{static_cast<std::size_t>(found - pairs.begin()),
+                       first->factor * second->factor};
+}
+
+void detail::carry_coordinate(const SiteTurn& turn, const AtomSite& placed, double value,
                               std::string& field, double& factor, double& offset) {
-    const std::array<const Parameter*, 3> coordinates{&placed.fract_x, &placed.fract_y, &placed.fract_z};
+    const std::array<const Parameter*, 3> coordinates{&placed.fract_x, &placed.fract_y,
+                                                      &placed.fract_z};
     static const std::array<std::string, 3> names{"x", "y", "z"};
     const auto name = std::find(names.begin(), names.end(), field);
-    if (name == names.end()) return;
-    const auto carried = carried_axis(rotation, static_cast<std::size_t>(name - names.begin()));
+    if (!turn.moved || name == names.end()) return;
+    const auto& carried = turn.axes.at(static_cast<std::size_t>(name - names.begin()));
     if (!carried) {
-        field += " of a symmetry image";
+        field += " that follows another coordinate";
         return;
     }
-    field = names[carried->axis];
-    factor *= carried->sign;
-    offset = coordinates[carried->axis]->value.get() - factor * value;
+    field = names.at(carried->axis);
+    factor *= carried->factor;
+    offset = coordinates.at(carried->axis)->value.get() - factor * value;
 }
 
 detail::FullProfSiteGeometry detail::fullprof_site_geometry(const Structure& structure, const AtomSite& site) {

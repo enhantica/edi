@@ -2056,7 +2056,19 @@ Structure structure_from_block(const Block& block, const std::string& where,
     }
     if (structure.magnetic->operations.empty()) {
         for (const std::size_t index : sites_without_letter) {
-            detail::place_on_wyckoff_position(structure, *structure.atom_sites[index]);
+            AtomSite& site = *structure.atom_sites[index];
+            if (!detail::place_on_wyckoff_position(structure, site).moved) continue;
+            std::ostringstream message;
+            message.imbue(std::locale::classic());
+            message << "Atom " << site.id.value() << " of structure " << structure.name.value()
+                    << " has no Wyckoff letter in its file. It is now written at ("
+                    << site.fract_x.value.get() << ", " << site.fract_y.value.get() << ", "
+                    << site.fract_z.value.get() << "), the equivalent point of position "
+                    << site.wyckoff_letter.value() << " that the space-group table lists first.";
+            if (on_warning)
+                on_warning(message.str());
+            else
+                std::cerr << "Warning: " << message.str() << '\n';
         }
     }
     // An anisotropic site without a tensor row gets the tensor of its isotropic value, and every tensor loads as

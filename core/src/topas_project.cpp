@@ -395,11 +395,12 @@ Phase phase(Inp& inp, std::vector<Tracked>& tracked, std::size_t count) {
     }
     out.tracked_to = tracked.size();
     for (auto& atom : out.structure.atom_sites) {
-        const auto rotation = detail::place_on_wyckoff_position(out.structure, *atom);
+        const auto turn = detail::place_on_wyckoff_position(out.structure, *atom);
         for (std::size_t t = out.tracked_from; t < out.tracked_to; ++t) {
             Tracked& entry = tracked[t];
             if (entry.atom != atom->id.value()) continue;
-            detail::carry_coordinate(rotation, *atom, entry.value.number, entry.field, entry.factor, entry.offset);
+            detail::carry_coordinate(turn, *atom, entry.value.number, entry.field, entry.factor,
+                                     entry.offset);
         }
     }
     for (const auto& tie : structure_ties(out.structure)) {
@@ -734,8 +735,10 @@ std::vector<detail::SharedShiftGroup> shared_groups(const Source& file, Project&
             if (leader == nullptr) {
                 leader = parameter;
             } else {
-                parameter->value = factors ? (leader->value.get() - lead.offset) / lead.factor * entry->factor + entry->offset
-                                           : leader->value.get();
+                parameter->value =
+                    factors ? (leader->value.get() - lead.offset) / lead.factor * entry->factor +
+                                  entry->offset
+                            : leader->value.get();
             }
             group.members.push_back({parameter, direction, shared});
         }

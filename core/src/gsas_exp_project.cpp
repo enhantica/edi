@@ -574,9 +574,9 @@ BraggPdExperiment experiment_model(const Exp& exp, const Histogram& histogram, c
 // GSAS's atom constraints (`LNCN`): each ties the shifts of atom parameters, across phases too, each by its own
 // factor. They become edi relations as FullProf's shared codewords do. A term names its phase, its atom (hexadecimal)
 // and the parameter, then the factor (manual, LNCN; EXPGUI constrinfo).
-std::vector<detail::SharedShiftGroup> atom_constraints(const Exp& exp, Project& project,
-                                                       const std::map<int, Structure>& structures,
-                                                       const std::map<int, detail::SiteTurns>& turns) {
+std::vector<detail::SharedShiftGroup> atom_constraints(
+    const Exp& exp, Project& project, const std::map<int, Structure>& structures,
+    const std::map<int, detail::SiteTurns>& turns) {
     std::map<int, std::vector<std::pair<const Record*, std::string>>> rows;  // constraint → its records, in order
     for (const auto& [key, record] : exp.records) {
         if (!key.starts_with("LNCN")) continue;
@@ -606,22 +606,33 @@ std::vector<detail::SharedShiftGroup> atom_constraints(const Exp& exp, Project& 
                 std::string field = name;
                 double direction = *factor;
                 if (name == "X" || name == "Y" || name == "Z") {
-                    const auto carried = detail::carried_axis(turns.at(structure->first).at(site.id.value()),
-                                                              static_cast<std::size_t>(name[0] - 'X'));
+                    const auto& carried = turns.at(structure->first)
+                                              .at(site.id.value())
+                                              .axes.at(static_cast<std::size_t>(name[0] - 'X'));
                     if (!carried) {
-                        exp.file.fail("the constraint on " + name + " of atom " + site.id.value() +
-                                          ", which is given on another image of its position, is not read", record->second);
+                        exp.file.fail("the constraint ties " + name + " of atom " +
+                                          site.id.value() +
+                                          ", which follows another coordinate of that atom; tie "
+                                          "that one in GSAS",
+                                      record->second);
                     }
-                    field = std::string(1, static_cast<char>('X' + static_cast<int>(carried->axis)));
-                    direction *= carried->sign;
+                    field =
+                        std::string(1, static_cast<char>('X' + static_cast<int>(carried->axis)));
+                    direction *= carried->factor;
                 }
-                Parameter* parameter = field == "X" ? &site.fract_x : field == "Y" ? &site.fract_y : field == "Z" ? &site.fract_z
-                                     : name == "FRAC" ? &site.occupancy : name == "UISO" ? &site.adp_iso : nullptr;
+                Parameter* parameter = field == "X"     ? &site.fract_x
+                                       : field == "Y"   ? &site.fract_y
+                                       : field == "Z"   ? &site.fract_z
+                                       : name == "FRAC" ? &site.occupancy
+                                       : name == "UISO" ? &site.adp_iso
+                                                        : nullptr;
                 if (parameter == nullptr) exp.file.fail("a constraint on " + name + " is not read (X, Y, Z, FRAC and UISO are)", record->second);
                 if (!parameter->free.get()) {
                     exp.file.fail("the constraint ties " + name + " of atom " + site.id.value() + ", which GSAS does not refine", record->second);
                 }
-                group.members.push_back({parameter, direction, structure->second.name.value() + "." + site.id.value() + "." + name});
+                group.members.push_back(
+                    {parameter, direction,
+                     structure->second.name.value() + "." + site.id.value() + "." + name});
             }
         }
         if (group.members.size() > 1) groups.push_back(std::move(group));
