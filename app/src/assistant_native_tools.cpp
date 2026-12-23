@@ -678,6 +678,16 @@ NativeBackgroundInput assistant_native_background(edi::Project& project, const O
     }
     throw std::invalid_argument("The original background experiment is unavailable");
 }
+namespace {
+std::string relation_text(const Object& row, const char* key, std::optional<quint64> limit) {
+    const auto field = row.value(key);
+    if (!field.isString() || !field.toString().isValidUtf16() || field.toString().isEmpty() || (limit && static_cast<quint64>(field.toString().size()) > *limit))
+        throw std::invalid_argument("Invalid native relation text");
+    const auto bytes = field.toString().toUtf8();
+    if ((limit && static_cast<quint64>(bytes.size()) > *limit) || bytes.contains('\0')) throw std::invalid_argument("Invalid native relation text");
+    return bytes.toStdString();
+}
+} // namespace
 std::optional<edi::Edit> assistant_native_edit(edi::Project& project, const QString& name, const Object& args, std::vector<std::pair<std::string, bool>>& beforeFlags) {
     assistant_native_arguments(name, args);
     if (name == "add_relations") {
@@ -686,24 +696,16 @@ std::optional<edi::Edit> assistant_native_edit(edi::Project& project, const QStr
             throw std::invalid_argument("Invalid native relation batch");
         std::vector<edi::assistant::detail::NativeAliasInput> aliases;
         std::vector<edi::assistant::detail::NativeConstraintInput> constraints;
-        const auto text = [](const Object& row, const char* key, std::optional<quint64> limit) {
-            const auto field = row.value(key);
-            if (!field.isString() || !field.toString().isValidUtf16() || field.toString().isEmpty() || (limit && static_cast<quint64>(field.toString().size()) > *limit))
-                throw std::invalid_argument("Invalid native relation text");
-            const auto bytes = field.toString().toUtf8();
-            if ((limit && static_cast<quint64>(bytes.size()) > *limit) || bytes.contains('\0')) throw std::invalid_argument("Invalid native relation text");
-            return bytes.toStdString();
-        };
         for (const auto& value : aliasValue.toArray()) {
             if (!value.isObject()) throw std::invalid_argument("Invalid native alias row");
             const auto row = value.toObject(); shape(row, {"id", "path"});
-            aliases.push_back({text(row, "id", edi::assistant::Limits::id_bytes), text(row, "path", edi::assistant::Limits::id_bytes)});
+            aliases.push_back({relation_text(row, "id", edi::assistant::Limits::id_bytes), relation_text(row, "path", edi::assistant::Limits::id_bytes)});
         }
         for (const auto& value : constraintValue.toArray()) {
             if (!value.isObject()) throw std::invalid_argument("Invalid native constraint row");
             const auto row = value.toObject(); shape(row, {"id", "expression", "enabled"});
             if (!row.value("enabled").isBool()) throw std::invalid_argument("Native constraint enabled must be boolean");
-            constraints.push_back({text(row, "id", edi::assistant::Limits::id_bytes), text(row, "expression", std::nullopt), row.value("enabled").toBool()});
+            constraints.push_back({relation_text(row, "id", edi::assistant::Limits::id_bytes), relation_text(row, "expression", std::nullopt), row.value("enabled").toBool()});
         }
         return edi::assistant::detail::prepare_relation_append(project, aliases, constraints);
     }
