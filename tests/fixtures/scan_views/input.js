@@ -15,10 +15,12 @@ function prepare(proof, root, kind) {
         const text = proof.text(root, file).replace("1 0. 8", "1 35 45");
         if (!proof.write(root, file, text)) throw Error("The overlapping excluded-region witness could not be written");
     }
+    const boundedStack = kind === "hover-placement" ? [32, 192, 149] :
+        kind === "bounded-rows" ? [0, 128, 255] : null;
     for (let row = 0; row < files.length; ++row) {
         let text = "XYDATA analytic scan\nTEMP " + (kind === "height" ? [100, 250, 400] : kind === "uneven-near" ? [100, 110, 1000] : kind === "uneven-far" ? [100, 990, 1000] : [100, 250, 700])[row] + "\n";
         for (let i = 0; i <= 4096; ++i) {
-            const value = kind === "bounded-rows" ? (i === 0 ? 0 : i === 4096 ? 255 : [0, 128, 255][row]) : kind === "zoom" ? (row === 1 ? [0, 17, 230, 41, 180, 64, 255, 11][i % 8] : 0) : (kind === "rows" || kind === "height" || kind === "edges" || kind.startsWith("uneven-")) ? [0, 128, 255][row] : levels[Math.min(6, Math.floor(i * 7 / 4097))];
+            const value = boundedStack ? (i === 0 ? 0 : i === 4096 ? 255 : boundedStack[row]) : kind === "zoom" ? (row === 1 ? [0, 17, 230, 41, 180, 64, 255, 11][i % 8] : 0) : (kind === "rows" || kind === "height" || kind === "edges" || kind.startsWith("uneven-")) ? [0, 128, 255][row] : levels[Math.min(6, Math.floor(i * 7 / 4097))];
             text += (kind === "edges" ? [10,30,20][row] + i / 4096 * [40,60,60][row] : 10 + i / 40).toFixed(3) + " " + value + " 1\n";
         }
         if (!proof.write(root, "experiments/d20_scan/" + files[row], kind === "broken" && row === 1 ? "invalid pattern\n" : text))

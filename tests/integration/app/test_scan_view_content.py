@@ -94,6 +94,8 @@ CASES = (
             for renderer in ('gpu', 'software')
             for hover in ('cold', 'named')
         ],
+        'test_stacked_spacing_keeps_the_named_hover:gpu',
+        'test_stacked_spacing_keeps_the_named_hover:software',
         'test_map_interpolation_default',
         *[
             f'test_map_reverse_and_key:{direction}-{theme}'
@@ -131,7 +133,7 @@ def case_variants(case):
 
 
 @pytest.fixture(scope='module')
-def scan_receipt(request):
+def scan_receipt(request, tmp_path_factory):
     binary = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
     assert binary.is_file(), 'Scan content acceptance requires the actual native test host'
     binary = Path(native_arguments([binary])[0])
@@ -142,6 +144,10 @@ def scan_receipt(request):
             groups.setdefault(case.partition(':')[0], []).append(case)
 
     def run(cases):
+        environment = None
+        if any(case.endswith(':map-z') for case in cases):
+            evidence = tmp_path_factory.mktemp('map-z')
+            environment = {**os.environ, 'EDI_ACCEPTANCE_REFERENCE': str(evidence)}
         command = [
             'bash',
             str(ROOT / 'tests/fixtures/scan_views/run.sh'),
@@ -158,6 +164,7 @@ def scan_receipt(request):
             stderr=subprocess.STDOUT,
             text=True,
             start_new_session=True,
+            env=environment,
         )
         print(f'Acceptance actor process group {process.pid}: {cases}', flush=True)
         try:

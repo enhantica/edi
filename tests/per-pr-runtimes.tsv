@@ -320,6 +320,8 @@
 #
 # Recorded from: focused serial Linux chart gestures, duplicate readers and the retained-row fit.
 #
+# Recorded from: focused serial Linux replay of Stacked spacing and stationary hover.
+#
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
 # the contract it is actually governed by, not a number that governs nothing.
@@ -333,12 +335,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 353086
+# inventory_python = 353088
 # inventory_cpp = 264
-# inventory_measured = 224092
+# inventory_measured = 224094
 # inventory_unmeasured = 129258
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40740
+# inventory_pr_python = 40742
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -1291,6 +1293,8 @@ UNMEASURED:expected-red-on-baseline	tests/integration/app/test_scan_view_content
 UNMEASURED:expected-red-on-baseline	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_series_mask_edit_recovers_thinned_sample:merged-banks]
 UNMEASURED:expected-red-on-baseline	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_series_mask_edit_recovers_thinned_sample:single-bank]
 UNMEASURED:expected-red-on-baseline	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_series_mask_reread_refusal_clears_and_recovers_the_row]
+0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_stacked_spacing_keeps_the_named_hover:gpu]
+0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_stacked_spacing_keeps_the_named_hover:software]
 UNMEASURED:expected-red-on-baseline	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_subpixel_dead_channel_preserves_the_drawn_peak:map]
 UNMEASURED:expected-red-on-baseline	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_subpixel_dead_channel_preserves_the_drawn_peak:stacked]
 0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_unreadable_pattern_is_visibly_refused:map]

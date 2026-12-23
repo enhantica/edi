@@ -557,11 +557,46 @@ Rectangle {
                 compare(Session.project.evolution.xMode, 0, "Restoring scientific order restores the extracted axis in Evolution");
                 return;
             }
-            const before = plotDigest();
+            const mapZ = data.mode === "map" && data.axis === "z";
+            function capture() {
+                if (mapZ) {
+                    mouseMove(surface, 2, 2);
+                    tryCompare(named("pointer"), "containsMouse", false, 3000,
+                        "The Map Z capture parks the pointer outside the plot");
+                    tryCompare(named("hover"), "visible", false, 3000,
+                        "No hover tooltip remains in the Map Z capture");
+                    chart.Window.window.update();
+                    verify(waitForRendering(chart), "The Map renders after the pointer leaves");
+                }
+                return plotDigest();
+            }
+            const before = capture();
+            const beforeMap = mapZ ? grabImage(named("layer")) : null;
+            function compareDrawing(phase, same, message) {
+                try {
+                    tryVerify(() => (capture() === before) === same, 1000, message);
+                } catch (error) {
+                    if (mapZ) {
+                        const pointer = named("pointer"), tip = named("hover");
+                        const state = {
+                            phase, inside: pointer.containsMouse, dataset: tip.dataset,
+                            visible: tip.visible, intensity: named("hover.intensity").text,
+                            name: named("hover.name").segments.map(segment => segment.text || "").join("")
+                        };
+                        const folder = Probe.referenceUrl("");
+                        const path = file => SettingsProof.localPath(Probe.referenceUrl(file));
+                        beforeMap.save(path("map-z-before.png"));
+                        grabImage(named("layer")).save(path("map-z-" + phase + ".png"));
+                        SettingsProof.write(folder, "map-z-" + phase + "-hover.json", JSON.stringify(state));
+                        console.info("Map Z evidence", folder, JSON.stringify(state));
+                    }
+                    throw error;
+                }
+            }
             choose(control, (original + 1) % control.count);
-            tryVerify(() => plotDigest() !== before, 1000, "Changing the " + data.axis + " type changes actual scan plot pixels, beyond the button's label; selector=" + control.objectName + " originalIndex=" + original + " expectedIndex=" + ((original + 1) % control.count) + " readIndex=" + control.currentIndex + " displayText=" + control.displayText);
+            compareDrawing("changed", false, "Changing the " + data.axis + " type changes actual scan plot pixels, beyond the button's label; selector=" + control.objectName + " originalIndex=" + original + " expectedIndex=" + ((original + 1) % control.count) + " readIndex=" + control.currentIndex + " displayText=" + control.displayText);
             choose(control, original);
-            tryVerify(() => plotDigest() === before, 1000, "Restoring the axis type restores the same actual analytic scan drawing");
+            compareDrawing("restored", true, "Restoring the axis type restores the same actual analytic scan drawing");
         }
         function test_zoom_stays_on_and_reset_restores_axes_data() {
             return test_current_row_tracks_async_coordinates_data();
@@ -3419,18 +3454,33 @@ Rectangle {
             }
 
             const fullX = axes.axisX.max - axes.axisX.min, fullY = axes.axisY.max - axes.axisY.min;
-            const permitted = () => !tip.visible || (data.hover === "named" && names(0));
+            const permitted = () => data.hover === "named" ? names(0) : !tip.visible;
+            let hoverStayed = true;
+            function observeHeldHover() {
+                if (pointer.pressed && pointer.containsMouse)
+                    hoverStayed = permitted() && hoverStayed;
+            }
+            tip.visibleChanged.connect(observeHeldHover);
+            tip.datasetChanged.connect(observeHeldHover);
+            const tipName = named("hover.name");
+            tipName.segmentsChanged.connect(observeHeldHover);
             mousePress(pointer, start[0], start[1], Qt.LeftButton);
             tryCompare(pointer, "pressed", true, 3000, "The real left button remains held on the plot");
-            let hoverStayed = permitted();
+            verify(pointer.containsMouse, "Pressing starts inside the actual plot");
+            observeHeldHover();
             mouseMove(pointer, alongFirst[0], alongFirst[1], -1, Qt.LeftButton);
             tryCompare(box, "visible", true, 3000, "Held movement first draws along the starting dataset");
-            hoverStayed = permitted() && hoverStayed;
+            verify(pointer.containsMouse, "The first held move stays inside the actual plot");
+            observeHeldHover();
             mouseMove(pointer, end[0], end[1], -1, Qt.LeftButton);
             tryVerify(() => box.visible && box.width > 4 && box.height > 4, 3000,
                 "The held gesture now draws a real zoom box across both authored coordinates");
-            hoverStayed = permitted() && hoverStayed;
+            verify(pointer.containsMouse, "The held move across both files stays inside the plot");
+            observeHeldHover();
             mouseRelease(pointer, end[0], end[1], Qt.LeftButton);
+            tip.visibleChanged.disconnect(observeHeldHover);
+            tip.datasetChanged.disconnect(observeHeldHover);
+            tipName.segmentsChanged.disconnect(observeHeldHover);
             tryVerify(() => !box.visible && axes.axisX.max - axes.axisX.min < fullX &&
                 axes.axisY.max - axes.axisY.min < fullY, 3000,
                 "Release completes the existing box zoom on both axes");
@@ -3451,8 +3501,72 @@ Rectangle {
             tryCompare(project, "currentExperimentIndex", 1, 3000,
                 "An ordinary left click still selects the file under the pointer");
             verify(hoverStayed, data.hover === "named" ?
-                "Dragging across another file cannot relabel a read-out earned by hover" :
+                "The named tooltip stays visible with its authored filename throughout the drag" :
                 "Dragging across drawn data cannot start a dataset read-out");
+        }
+
+        function test_stacked_spacing_keeps_the_named_hover_data() {
+            return ["gpu", "software"].map(renderer => ({tag: renderer, renderer}));
+        }
+
+        function test_stacked_spacing_keeps_the_named_hover(data) {
+            const scan = open("stacked", "hover-placement"), project = Session.project;
+            Preferences.patternHoverShown = true;
+            Preferences.chartSubtractBackground = false;
+            Preferences.scanRenderer = data.renderer;
+            project.stackedSpacing = "separate";
+            scan.rowsByIndex = true;
+            ready(scan);
+            const layer = named("layer"), axes = named("axes"), pointer = named("pointer");
+            const tip = named("hover"), intensity = named("hover.intensity");
+            const files = ["all594687.dat", "all594791.dat", "all594842.dat"];
+            compare([0, 1, 2].map(row => scan.rowText(row)), files,
+                "The spacing witness publishes its three authored filenames");
+            tryCompare(layer, "gpu", data.renderer === "gpu", 3000,
+                "The placement witness draws through the requested renderer");
+            chart.setZoom([10, 112.4], [-0.1, 1.1]);
+            tryVerify(() => Math.abs(layer.yMin + 0.1) < 1e-8 && Math.abs(layer.yMax - 1.1) < 1e-8 &&
+                Math.abs(layer.displayMin) < 1e-8 && Math.abs(layer.displayMax - 255) < 1e-8 &&
+                Math.abs(layer.patternHeight - 1 / 3) < 1e-8, 3000,
+                "The separated traces have the authored zero-to-255 count scale and fixed viewport");
+            const bounds = () => [axes.axisX.min, axes.axisX.max, axes.axisY.min, axes.axisY.max];
+            const viewport = bounds();
+            const yPixel = y => pointer.height * (1.1 - y) / 1.2;
+            const namedFile = row => tip.visible && tip.dataset === row &&
+                Render.texts(tip).some(item => item.visible && item.text === files[row]);
+            const namedCount = (row, count) => namedFile(row) && intensity.visible &&
+                tip.value === count && Number(intensity.text.split(":").pop().trim()) === count;
+            const originalY = yPixel((1 + 192 / 255) / 3);
+            const anchorAfter = yPixel(192 / 255);
+            verify(Math.abs(originalY - anchorAfter) > 10,
+                "The authored second file moves far enough to distinguish the two tooltip positions");
+            mouseMove(pointer, pointer.width / 2, originalY);
+            tryVerify(() => namedCount(1, 192), 3000,
+                "Ordinary hover names the second file and shows its authored 192-count plateau");
+            const fixed = [pointer.mouseX, pointer.mouseY, pointer.atX];
+            const revision = layer.drawnRevision;
+            verify(fixed.every(Number.isFinite) && Number.isFinite(revision),
+                "The witness records the real stationary pointer and horizontal reduction");
+            project.stackedSpacing = "overlay";
+            tryCompare(layer, "patternHeight", 1, 3000,
+                "The new spacing overlays the traces using the full placement height");
+            chart.Window.window.update();
+            verify(waitForRendering(chart), "The placement change paints a completed chart frame");
+            compare(bounds(), viewport, "Changing spacing leaves both viewport axes fixed");
+            compare(layer.drawnRevision, revision, "Changing spacing reuses the horizontal reduction");
+            compare([pointer.mouseX, pointer.mouseY, pointer.atX], fixed,
+                "The pointer has not moved during the placement change");
+            verify(namedCount(1, 192),
+                "The resting tooltip still names the second file and shows its authored count");
+            verify(Math.abs(tip.anchorY - anchorAfter) < 1,
+                "The tooltip anchors to the named second file's new curve height");
+            const above = anchorAfter - tip.height - chart.em * 0.5;
+            const expectedTop = above >= 0 ? above : anchorAfter + chart.em;
+            verify(Math.abs(tip.y - expectedTop) < 1,
+                "The visible tooltip moves with the named curve's anchor");
+            mouseMove(pointer, fixed[0] + 4, fixed[1]);
+            tryVerify(() => namedCount(2, 149), 3000,
+                "An ordinary move can now name the third file drawn under the old pointer");
         }
 
         function test_stationary_scan_hover_follows_the_drawn_row_data() {
@@ -3480,8 +3594,9 @@ Rectangle {
                 3000, "The stationary pointer starts over the midpoint of the full physical range");
             const ordinate = data.mode === "map" ? scan.rowOf(0) : layer.curveAt(0, 3);
             mouseMove(pointer, pointer.width / 2, (layer.yMax - ordinate) / (layer.yMax - layer.yMin) * pointer.height);
-            const hovered = () => tip.visible && intensity.visible && intensity.text !== "";
-            const readsPeak = () => hovered() && Math.abs(tip.value - 100) < 1e-8;
+            const namedFirst = () => tip.visible && tip.dataset === 0;
+            const readsPeak = () => namedFirst() && intensity.visible && intensity.text !== "" &&
+                Math.abs(tip.value - 100) < 1e-8;
             tryVerify(readsPeak, 3000, "The initial visible hover reports the authored 100-count plateau");
             function position() {
                 const coordinates = [pointer.mouseX, pointer.mouseY, pointer.atX];
@@ -3499,8 +3614,9 @@ Rectangle {
                 tryVerify(() => scan.includedOnly === included && scan.pending === 0 &&
                     !project.calculating && layer.traceBuildCount > builds, 8000,
                     description + " settles and repaints the measured row");
-                tryVerify(() => expected ? readsPeak() : !hovered(), 3000,
-                    description + " refreshes the visible read-out over the 100-count plateau");
+                tryVerify(() => expected ? readsPeak() : namedFirst() && !intensity.visible &&
+                    Number.isNaN(tip.value), 3000,
+                    description + " keeps the first file named and refreshes its visible intensity");
                 compare(position(), fixed,
                     description + " leaves the pointer and the addressed physical coordinate in place");
             }
@@ -3538,6 +3654,9 @@ Rectangle {
                 3000, "The first project has its authored plotted domain in d");
             const ordinate = layer.curveAt(0, 2.5);
             verify(Number.isFinite(ordinate), "The first project's plateau supplies a drawn Stacked stroke");
+            mouseMove(surface, 2, 2);
+            tryCompare(pointer, "containsMouse", false, 3000,
+                "The pointer starts outside before moving over the first project");
             mouseMove(pointer, pointer.width / 2, (layer.yMax - ordinate) / (layer.yMax - layer.yMin) * pointer.height);
             tryVerify(() => tip.visible && intensity.visible && tip.value === 17, 3000,
                 "The pointer begins on the first project's authored 17-count plateau");
