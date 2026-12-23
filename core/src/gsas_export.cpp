@@ -1476,6 +1476,37 @@ std::vector<Pattern> admitted_patterns(Project& project, Ids& ids) {
     return patterns;
 }
 
+// Each structure's tables and ids, and those of its magnetic phase.
+void add_phase_tables(Project& project, bool neutrons, Ids& ids, Relations& relations,
+                      std::vector<PhaseTables>& tables, std::vector<std::optional<MagneticTables>>& magnetics) {
+    for (const auto& structure : project.structures) {
+        if (extracts_intensities(*structure)) {
+            unsupported(structure->name.value() + ": a " + calc_method_token(*structure) +
+                        " phase extracts its intensities, which is not written to GSAS-II");
+        }
+        // GSAS-II calculates with its own scattering tables; a length the project sets itself has no place there.
+        if (neutrons && !structure->scattering_lengths_fm.empty()) {
+            unsupported(structure->name.value() + ": GSAS-II uses its own neutron scattering lengths; remove the "
+                        "structure's own lengths to export it");
+        }
+        tables.push_back(gsas_tables(*structure));
+        tables.back().id = ids.take();
+        for (std::size_t i = 0; i < structure->atom_sites.size(); ++i) tables.back().atom_ids.push_back(ids.take());
+        magnetics.push_back(magnetic_tables(*structure, tables.back(), ids, relations));
+        // GSAS-II pairs a magnetic site with the nuclear site of the same name and type, so both carry the ion.
+        if (magnetics.back()) {
+            for (const auto& [i, symbol] : magnetics.back()->sites) tables.back().symbols[i] = symbol;
+        }
+        if (magnetics.back()) {
+            for (const auto& other : project.structures) {
+                if (other->name.value() == magnetics.back()->name) {
+                    unsupported(other->name.value() + ": the name GSAS-II gives another structure's magnetic phase");
+                }
+            }
+        }
+    }
+}
+
 std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_limits, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with measured powder patterns and at least one structure");
@@ -1503,32 +1534,7 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
     std::vector<std::optional<MagneticTables>> magnetics;
     std::vector<std::optional<double>> magnetic_d_min(project.structures.size());
     const bool neutrons = std::any_of(patterns.begin(), patterns.end(), [](const Pattern& p) { return !p.xray; });
-    for (const auto& structure : project.structures) {
-        if (extracts_intensities(*structure)) {
-            unsupported(structure->name.value() + ": a " + calc_method_token(*structure) +
-                        " phase extracts its intensities, which is not written to GSAS-II");
-        }
-        // GSAS-II calculates with its own scattering tables; a length the project sets itself has no place there.
-        if (neutrons && !structure->scattering_lengths_fm.empty()) {
-            unsupported(structure->name.value() + ": GSAS-II uses its own neutron scattering lengths; remove the "
-                        "structure's own lengths to export it");
-        }
-        tables.push_back(gsas_tables(*structure));
-        tables.back().id = ids.take();
-        for (std::size_t i = 0; i < structure->atom_sites.size(); ++i) tables.back().atom_ids.push_back(ids.take());
-        magnetics.push_back(magnetic_tables(*structure, tables.back(), ids, relations));
-        // GSAS-II pairs a magnetic site with the nuclear site of the same name and type, so both carry the ion.
-        if (magnetics.back()) {
-            for (const auto& [i, symbol] : magnetics.back()->sites) tables.back().symbols[i] = symbol;
-        }
-        if (magnetics.back()) {
-            for (const auto& other : project.structures) {
-                if (other->name.value() == magnetics.back()->name) {
-                    unsupported(other->name.value() + ": the name GSAS-II gives another structure's magnetic phase");
-                }
-            }
-        }
-    }
+    add_phase_tables(project, neutrons, ids, relations, tables, magnetics);
 
     std::vector<Dict> phase_histograms(project.structures.size()), magnetic_histograms(project.structures.size());
     for (std::size_t n = 0; n < patterns.size(); ++n) {
