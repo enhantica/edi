@@ -504,14 +504,16 @@ std::string machine_report(const Project& /*project*/, const FitResultBase& outc
                            VerbosityEnum verbosity) {
     crysta::FitReport report;
     report.kind = crysta::RecordKind::Fit;
-    report.status = to_engine(outcome.status);
+    // A scan's report says how the whole scan ended.
+    const FitOutcome& ended = outcome.whole();
+    report.status = to_engine(ended.status);
     // Which refinement ran, not what the project could hold: `banks` is populated by the joint path
     // and left empty by the single-bank one, exactly as crysta emits mode=joint only from its joint
     // path. Deriving this from `project.experiments` instead would label a single-bank refine of a
     // multi-bank project as joint.
     report.joint = !outcome.banks.empty();
     report.mode = outcome.mode;  // independent experiments name their mode (ADR-0081)
-    report.converged = outcome.converged;
+    report.converged = ended.converged;
     report.n_points_loaded = outcome.n_points_loaded;
     report.n_points_fitted = outcome.n_points_fitted;
     // The count of refined parameters, taken from the engine-keyed map so it can never disagree with
@@ -525,9 +527,9 @@ std::string machine_report(const Project& /*project*/, const FitResultBase& outc
     report.reduced_chi_square = outcome.reduced_chi_square;
     report.rwp = outcome.rwp;
     // What stopped the fit, its value and the last step's largest shift/s.u., as the engine gave them.
-    report.stopping_rule = outcome.stopping_rule;
-    report.stopping_value = outcome.stopping_value;
-    report.last_shift_su = outcome.last_shift_su;
+    report.stopping_rule = ended.stopping_rule;
+    report.stopping_value = ended.stopping_value;
+    report.last_shift_su = ended.last_shift_su;
     // The two-trial probe accounting, as crysta emits it for the same fit.
     report.multistart_prune = runs_two_trials(outcome.descent);
     report.multistart_probes_started = outcome.multistart_probes_started;
@@ -1037,11 +1039,21 @@ std::string summary_line(const FitResultBase& outcome, const std::string& varian
         const std::string units = units_label(uid, variant);
         return label(uid, variant) + " " + metric(uid, value, 0, variant) + (units.empty() ? "" : " " + units);
     };
-    out << "  done · " << (outcome.converged ? "converged" : "not converged") << " · "
+    // A fit that ended on values of no specimen did stop, so "not converged" would name the wrong trouble.
+    const char* ended = outcome.converged                            ? "converged"
+                        : outcome.status == FitStatus::NOT_PHYSICAL ? "not physical (negative surface roughness factor)"
+                                                                     : "not converged";
+    out << "  done · " << ended << " · "
         << outcome.iterations << " iters · " << shown("fit_result.reduced_chi_square", outcome.reduced_chi_square)
         << " · " << shown("fit_result.prof_wr_factor", outcome.rwp) << " · "
         << fixed(outcome.elapsed_ms / 1000.0, 2) << " s\n";
     return out.str();
+}
+
+std::string scan_outcome_line(const FitResultBase& outcome) {
+    const FitOutcome& ended = outcome.whole();
+    if (ended.status != FitStatus::NOT_PHYSICAL) return {};
+    return "Not physical: the fit of '" + ended.where + "' ended with a negative surface roughness factor\n";
 }
 
 std::string crystallite_text(const CrystalliteQuantity& quantity, const std::string& su_rule) {

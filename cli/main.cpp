@@ -377,6 +377,7 @@ void fit(const std::string& source, const std::string& output, bool dry,
                                                         in_place ? terminal_columns() : 0, true)
                       << '\n';
         }
+        std::cout << edi::scan_outcome_line(result);
         if (result.patterns_saved > 0)
             std::cout << "Patterns saved in analysis/patterns: " << result.patterns_saved << '\n';
         if (!result.patterns_problem.empty())

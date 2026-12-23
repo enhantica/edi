@@ -155,6 +155,15 @@ std::string status_word(const FitResultRecord& result) {
     return result.success ? "Success" : "Failed";
 }
 
+// A dataset's status by the reason its row holds; "Failed" where it holds none.
+std::string status_word(const ScanResultIndex::Row& row) {
+    if (row.converged) return "Success";
+    if (row.termination == "max_iter_exhausted") return "Max iterations";
+    if (row.termination == "no_accepted_step") return "No step";
+    if (row.termination == "not_physical") return "Not physical";
+    return "Failed";
+}
+
 std::string fitting_mode_name(const std::string& mode) {
     return option_label("fitting_mode.type", mode.empty() ? "single" : mode);
 }
@@ -1069,7 +1078,7 @@ std::vector<ReportCategory> analysis_of(const Project& project, const std::optio
     if (scan && scan->row) {
         const ScanResultIndex::Row& row = *scan->row;
         result.rows = {{"Dataset", scan->file, ""},
-                       {"Overall status", row.converged ? "Success" : "Failed", ""},
+                       {"Overall status", status_word(row), ""},
                        {label("fit_result.iterations"), std::to_string(row.iterations), ""},
                        {label("fit_result.reduced_chi_square"),
                         formatted("fit_result.reduced_chi_square", row.reduced_chi_square), ""},

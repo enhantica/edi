@@ -5562,7 +5562,7 @@ struct BankMetric {
     double chi_square = 0.0;   // that bank's raw chi-square
 };
 
-struct FitResultBase {
+struct FitResultBase : FitOutcome {
     std::map<std::string, double> values;  // edi-owned identity path -> refined value
     std::map<std::string, double> uncertainty;     // edi-owned identity path -> refined standard uncertainty
     // Pre-fit value per identity path, captured from the engine provider BEFORE the minimizer runs
@@ -5590,12 +5590,10 @@ struct FitResultBase {
     double observation_weight = 0.0;
     double reduced_chi_square = 0.0;  // reduced chi-square (goodness-of-fit)
     int iterations = 0;
-    bool converged = false;
-    // What stopped the fit (a stop rule's token, max_iterations, or another stop), its value, and the last step's
-    // largest shift over its s.u., as crysta reports them.
-    std::string stopping_rule;
-    double stopping_value = std::numeric_limits<double>::quiet_NaN();
-    double last_shift_su = std::numeric_limits<double>::quiet_NaN();
+    // How a scan ended over all its datasets, those of earlier runs included; empty for any other fit. The outcome
+    // above is its last dataset's. `whole()` is the one a report or the saved result names.
+    std::optional<FitOutcome> scan_outcome;
+    [[nodiscard]] const FitOutcome& whole() const { return scan_outcome ? *scan_outcome : *this; }
     // The probes of crysta's default descent (fast descent and the ladder from the start): how many ran and were
     // dropped, their iterations, and which one continued; zero and empty for a single descent.
     int multistart_probes_started = 0;
@@ -5627,9 +5625,6 @@ struct FitResultBase {
     IterationRecord pre_fit;
     // Wall time of the refinement itself, measured around the minimizer call.
     double elapsed_ms = 0.0;
-    // Why the fit stopped, as the machine record reports it — distinct from `converged`, so a fit
-    // that hit the iteration cap is distinguishable from one that could not take a step.
-    FitStatus status = FitStatus::DONE;
     // The engine's boundary-contact diagnostic: trial probes rejected because the model was
     // unevaluable there — over the whole descent, and in the final executed iteration
     // specifically. Both are 0 on a boundary-free fit. A `converged` outcome with a nonzero
@@ -6222,6 +6217,9 @@ struct FitResultRecord {
     // ADR-0018: the row of this object's non-loop categories.
     detail::CategoryRow table_row;
 };
+
+/// Writes how a fit ended into its record: success, exit reason, stopping rule with its values, and the message.
+void record_outcome(FitResultRecord& record, const FitOutcome& outcome);
 
 // The CLOSED declared set of `_fitting_mode.type` values, in ONE place on this side of the
 // boundary. It MUST equal crysta's set (crysta/model.hpp

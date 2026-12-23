@@ -14596,6 +14596,18 @@ edi::FitStatus to_edi(crysta::FitStatus status) {
     return edi::FitStatus::ERROR;
 }
 
+edi::FitOutcome to_edi(const crysta::FitOutcome& outcome) {
+    return {to_edi(crysta::classify_fit_status(outcome)), outcome.converged, outcome.stopping_rule,
+            outcome.stopping_value, outcome.last_shift_su, outcome.where};
+}
+
+// The engine's outcome of one result; a superseded fit published nothing, whatever stopped it.
+void take_outcome(edi::FitResultBase& outcome, const crysta::FitResultBase& result) {
+    static_cast<edi::FitOutcome&>(outcome) = to_edi(static_cast<const crysta::FitOutcome&>(result));
+    outcome.status = to_edi(crysta::classify_fit_status(result));
+    if (result.scan_outcome) outcome.scan_outcome = to_edi(*result.scan_outcome);
+}
+
 // Sum of w·yobs² over the rows the provider uses at its present state, as crysta's own records sum it for Rwp.
 template <typename Provider>
 double observation_weight(Provider& provider) {
@@ -15083,22 +15095,8 @@ void record_fit_result(Project& project, FitResultBase& outcome, std::size_t con
     }
     FitResultRecord record;
     record.result_kind = "deterministic";
-    record.success = outcome.status == FitStatus::DONE;
-    switch (outcome.status) {
-        case FitStatus::DONE: record.exit_reason = "done"; break;
-        case FitStatus::MAX_ITER: record.exit_reason = "max_iter"; break;
-        case FitStatus::NO_STEP: record.exit_reason = "no_step"; break;
-        case FitStatus::CANCELLED: record.exit_reason = "cancelled"; break;
-        case FitStatus::ERROR: record.exit_reason = "error"; break;
-        case FitStatus::UNAVAILABLE: record.exit_reason = "unavailable"; break;
-        case FitStatus::SUPERSEDED: record.exit_reason = "superseded"; break;
-        case FitStatus::NOT_PHYSICAL: record.exit_reason = "not_physical"; break;
-    }
-    record.message = record.exit_reason;
+    record_outcome(record, outcome.whole());
     record.iterations = outcome.iterations;
-    record.stopping_rule = outcome.stopping_rule;
-    record.stopping_value = finite_factor(outcome.stopping_value);
-    record.last_shift_su = finite_factor(outcome.last_shift_su);
     record.fitting_time = outcome.elapsed_ms / 1000.0;
     record.reduced_chi_square = finite_factor(outcome.reduced_chi_square);
     // A parametric series gives its own count of free parameters (all points' and the shared ones); a Pawley fit
@@ -15197,6 +15195,24 @@ void record_fit_result(Project& project, FitResultBase& outcome, std::size_t con
 }
 
 }  // namespace
+
+void record_outcome(FitResultRecord& record, const FitOutcome& outcome) {
+    record.success = outcome.status == FitStatus::DONE;
+    switch (outcome.status) {
+        case FitStatus::DONE: record.exit_reason = "done"; break;
+        case FitStatus::MAX_ITER: record.exit_reason = "max_iter"; break;
+        case FitStatus::NO_STEP: record.exit_reason = "no_step"; break;
+        case FitStatus::CANCELLED: record.exit_reason = "cancelled"; break;
+        case FitStatus::ERROR: record.exit_reason = "error"; break;
+        case FitStatus::UNAVAILABLE: record.exit_reason = "unavailable"; break;
+        case FitStatus::SUPERSEDED: record.exit_reason = "superseded"; break;
+        case FitStatus::NOT_PHYSICAL: record.exit_reason = "not_physical"; break;
+    }
+    record.message = outcome.where.empty() ? record.exit_reason : record.exit_reason + " (" + outcome.where + ")";
+    record.stopping_rule = outcome.stopping_rule;
+    record.stopping_value = finite_factor(outcome.stopping_value);
+    record.last_shift_su = finite_factor(outcome.last_shift_su);
+}
 
 void set_scan_file_start_observer(ScanFileStartObserver observer) { crysta::set_scan_file_start_observer(observer); }
 
@@ -15542,10 +15558,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             outcome.observation_weight = weight;
             outcome.reduced_chi_square = result.reduced_chi_square;
             outcome.iterations = result.iterations;
-            outcome.converged = result.converged;
-            outcome.stopping_rule = result.stopping_rule;
-            outcome.stopping_value = result.stopping_value;
-            outcome.last_shift_su = result.last_shift_su;
+            take_outcome(outcome, result);
             outcome.multistart_probes_started = result.multistart_probes_started;
             outcome.multistart_probes_pruned = result.multistart_probes_pruned;
             outcome.multistart_probe_iterations = result.multistart_probe_iterations;
@@ -15556,7 +15569,6 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             outcome.iterations_history = to_edi(collector.history());
             outcome.pre_fit = pre_fit;
             outcome.elapsed_ms = elapsed_ms;
-            outcome.status = to_edi(crysta::classify_fit_status(result));
             // The engine's boundary-contact counters, verbatim — never recomputed and never
             // defaulted: a zero here is the engine's zero, not edi's.
             outcome.unevaluable_trials = result.unevaluable_trials;
@@ -16437,10 +16449,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         outcome.reduced_chi_square = result.reduced_chi_square;
         outcome.iterations = recovered || result.series ? result.iterations
                                                         : static_cast<int>(outcome.iterations_history.size());
-        outcome.converged = result.converged;
-        outcome.stopping_rule = result.stopping_rule;
-        outcome.stopping_value = result.stopping_value;
-        outcome.last_shift_su = result.last_shift_su;
+        take_outcome(outcome, result);
         outcome.multistart_probes_started = result.multistart_probes_started;
         outcome.multistart_probes_pruned = result.multistart_probes_pruned;
         outcome.multistart_probe_iterations = result.multistart_probe_iterations;
@@ -16451,7 +16460,6 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             outcome.patterns_saved = pattern_files->files();
             outcome.patterns_problem = pattern_files->problem();
         }
-        outcome.status = to_edi(crysta::classify_fit_status(result));
         outcome.unevaluable_trials = result.unevaluable_trials;
         outcome.terminal_unevaluable_trials = result.terminal_unevaluable_trials;
         outcome.engine_values = result.values;
@@ -16525,13 +16533,12 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         return outcome;
         } catch (...) {
             FitResultBase committed;
-            committed.status = to_edi(crysta::classify_fit_status(result));
+            take_outcome(committed, result);
             committed.iterations = result.iterations;
             committed.reduced_chi_square = result.reduced_chi_square;
             // The fit's own metrics; its history did not reach this outcome, and the outcome says so.
             committed.rwp = result.rwp;
             committed.history_unavailable = true;
-            committed.converged = result.converged;
             try {
                 committed.descent = result.descent;
                 committed.mode = effective_fitting_mode(*this);
@@ -16791,10 +16798,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             outcome.observation_weight = weight;
             outcome.reduced_chi_square = result.reduced_chi_square;
             outcome.iterations = result.iterations;
-            outcome.converged = result.converged;
-            outcome.stopping_rule = result.stopping_rule;
-            outcome.stopping_value = result.stopping_value;
-            outcome.last_shift_su = result.last_shift_su;
+            take_outcome(outcome, result);
             outcome.multistart_probes_started = result.multistart_probes_started;
             outcome.multistart_probes_pruned = result.multistart_probes_pruned;
             outcome.multistart_probe_iterations = result.multistart_probe_iterations;
@@ -16807,7 +16811,6 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             outcome.iterations_history = to_edi(collector.history());
             outcome.pre_fit = pre_fit;
             outcome.elapsed_ms = elapsed_ms;
-            outcome.status = to_edi(crysta::classify_fit_status(result));
             outcome.unevaluable_trials = result.unevaluable_trials;
             outcome.terminal_unevaluable_trials = result.terminal_unevaluable_trials;
             outcome.engine_values = result.values;
