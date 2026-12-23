@@ -228,20 +228,8 @@ void returnUnits(std::vector<Unit>& units, double room, const auto& needed) {
     }
 }
 
-}  // namespace
-
-QVariantMap ToolbarRow::layout(const QVariantList& list, double left, double right, double spacing,
-                               double groupSpacing, double moreWidth) const {
-    std::vector<Unit> units = readUnits(list);
-    const double room = right - left;
-    bool more = std::any_of(units.begin(), units.end(), [](const Unit& unit) { return unit.inMore; });
-    // With the ⋯ button the row ends in its own group.
-    const auto needed = [&] { return rowWidth(units, spacing, groupSpacing) + (more ? groupSpacing + moreWidth : 0); };
-    dropUnits(units, room, needed, more);
-    returnUnits(units, room, needed);
-    more = std::any_of(units.begin(), units.end(), [](const Unit& unit) { return !unit.shown && unit.movable; });
-    const double total = needed();
-    double x = std::max(left, (left + right - total) / 2);
+// The answer of layout: the controls shown stand side by side from `x` on, and the More button after the last.
+QVariantMap placeUnits(const std::vector<Unit>& units, double x, bool more, double spacing, double groupSpacing) {
     QVariantList shown, xs;
     const Unit* before = nullptr;
     for (const Unit& unit : units) {
@@ -260,6 +248,23 @@ QVariantMap ToolbarRow::layout(const QVariantList& list, double left, double rig
             {QStringLiteral("x"), xs},
             {QStringLiteral("more"), more},
             {QStringLiteral("moreX"), x}};
+}
+
+}  // namespace
+
+QVariantMap ToolbarRow::layout(const QVariantList& list, double left, double right, double spacing,
+                               double groupSpacing, double moreWidth) const {
+    std::vector<Unit> units = readUnits(list);
+    const double room = right - left;
+    bool more = std::any_of(units.begin(), units.end(), [](const Unit& unit) { return unit.inMore; });
+    // With the ⋯ button the row ends in its own group.
+    const auto needed = [&] { return rowWidth(units, spacing, groupSpacing) + (more ? groupSpacing + moreWidth : 0); };
+    dropUnits(units, room, needed, more);
+    returnUnits(units, room, needed);
+    more = std::any_of(units.begin(), units.end(), [](const Unit& unit) { return !unit.shown && unit.movable; });
+    const double total = needed();
+    const double x = std::max(left, (left + right - total) / 2);
+    return placeUnits(units, x, more, spacing, groupSpacing);
 }
 
 }  // namespace edi_app
