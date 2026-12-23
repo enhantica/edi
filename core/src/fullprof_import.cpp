@@ -2215,7 +2215,41 @@ void add_magnetic_operation(MagneticDescription& magnetic, const std::string& op
     }
 }
 
-MagneticDescription classic_magnetic_operators(const PCR& pcr, std::size_t count_line, std::size_t end) {
+// The lattice points beside the origin, by the first letter of a space-group symbol (R: obverse, hexagonal axes).
+const std::map<char, std::vector<std::string>>& magnetic_lattice_points() {
+    static const std::map<char, std::vector<std::string>> points{
+        {'P', {}},
+        {'I', {"x+1/2,y+1/2,z+1/2,+1"}},
+        {'F', {"x,y+1/2,z+1/2,+1", "x+1/2,y,z+1/2,+1", "x+1/2,y+1/2,z,+1"}},
+        {'A', {"x,y+1/2,z+1/2,+1"}},
+        {'B', {"x+1/2,y,z+1/2,+1"}},
+        {'C', {"x+1/2,y+1/2,z,+1"}},
+        {'R', {"x+2/3,y+1/3,z+1/3,+1", "x+1/3,y+2/3,z+2/3,+1"}}};
+    return points;
+}
+
+// The lattice of a classical magnetic phase, named by the space-group symbol above its operator counts.
+char classic_magnetic_lattice(const PCR& pcr, std::size_t start, std::size_t count_line) {
+    auto line = count_line;
+    while (line > start) {
+        --line;
+        if (!pcr.lines[line].text.empty()) break;
+    }
+    const auto& symbol = pcr.lines[line].text;
+    const auto numbered = fullprof_numbered_space_group(symbol);
+    const std::string& name = numbered ? numbered->name_h_m : symbol;
+    const char lattice = name.empty() ? '\0' : ascii_upper(name.front());
+    if (!magnetic_lattice_points().contains(lattice) || (lattice == 'R' && symbol.find(':') != std::string::npos)) {
+        pcr.fail("Unsupported lattice of the magnetic phase '" + symbol +
+                     "'; EDI reads P, I, F, A, B, C and R on hexagonal axes",
+                 line);
+    }
+    return lattice;
+}
+
+// The signed operators of a classical magnetic phase and its lattice, by which FullProf repeats the listed atoms.
+MagneticDescription classic_magnetic_operators(const PCR& pcr, std::size_t start, std::size_t count_line,
+                                               std::size_t end) {
     const auto counts = pcr.after(count_line, end, 4);
     const int operations = integer(counts[0], pcr.path.string());
     if (operations < 1 || operations > 192 || (counts[1] != 1. && counts[1] != 2.) || counts[3] != 1.) {
@@ -2223,6 +2257,9 @@ MagneticDescription classic_magnetic_operators(const PCR& pcr, std::size_t count
     }
     MagneticDescription magnetic;
     magnetic.centerings.emplace_back("1", "x,y,z,+1");
+    for (const auto& point : magnetic_lattice_points().at(classic_magnetic_lattice(pcr, start, count_line))) {
+        magnetic.centerings.emplace_back(std::to_string(magnetic.centerings.size() + 1), point);
+    }
     auto row = pcr.next(count_line + 1, end);
     for (int operation = 0; operation < operations; ++operation) {
         row = pcr.next(row + 1, end);
@@ -2256,10 +2293,7 @@ void classic_combined_magnetic_symmetry(const PCR& pcr, Structure& structure, st
     if (!setting || (group.front() != 'P' && group.front() != 'I')) {
         pcr.fail("Unsupported FullProf classical magnetic lattice " + group, declaration);
     }
-    auto magnetic = classic_magnetic_operators(pcr, counts, end);
-    if (group.front() == 'I') {
-        magnetic.centerings.emplace_back("2", "x+1/2,y+1/2,z+1/2,+1");
-    }
+    auto magnetic = classic_magnetic_operators(pcr, start, counts, end);
     magnetic.parent.name_h_m_alt = setting->name_h_m;
     magnetic.parent.it_number = std::to_string(setting->it_number);
     if (!setting->coord_system_code.empty())
@@ -3860,9 +3894,8 @@ void phase_symmetry(const PCR& pcr, const std::shared_ptr<Structure>& structure,
                     std::size_t atom_header, std::size_t end, bool classic_magnetic, bool legacy_magnetic,
                     bool mode_phase, bool magnetic, bool listed) {
     if (classic_magnetic) {
-        // The phase's space-group symbol only generates its reflections.
         structure->magnetic = classic_magnetic_operators(
-            pcr, pcr.require("nsym cen laue magmat", phase + 1, atom_header), atom_header);
+            pcr, phase, pcr.require("nsym cen laue magmat", phase + 1, atom_header), atom_header);
         assign_space_group_setting(structure->space_group, space_group_setting_for_name("P 1").value(), true);
     } else if (legacy_magnetic) {
         classic_combined_magnetic_symmetry(pcr, *structure, phase, atom_header);
@@ -4247,7 +4280,7 @@ void classic_magnetic_overlay(const PCR& pcr, Project& project, Pattern& pattern
         pcr.fail("FullProf magnetic and nuclear overlays use different powder profiles", profile);
     }
     const auto count_line = pcr.require("nsym cen laue magmat", phase + 1, atom_header);
-    auto magnetic = classic_magnetic_operators(pcr, count_line, atom_header);
+    auto magnetic = classic_magnetic_operators(pcr, phase, count_line, atom_header);
     struct SiteMoment {
         Row values;
         Row codes;
@@ -4288,6 +4321,29 @@ void classic_magnetic_overlay(const PCR& pcr, Project& project, Pattern& pattern
     const auto positions = wyckoff_positions(structure);
     const bool enumerated = options[6] > 0. && magnetic.operations.size() == 1 &&
                             magnetic.operations.front().second == "x,y,z,+1" && positions.size() > 1;
+    if (enumerated && magnetic.centerings.size() > 1) {
+        // FullProf repeats the listed atoms by the phase's lattice: write them out, each set with its atom's codes.
+        std::vector<SiteMoment> repeated;
+        for (auto item : sites) {
+            for (std::size_t code = 5; code < 8; ++code) {
+                item.codes[code] = refine.shared_code(item.codes[code]);
+            }
+            for (const auto& centring : magnetic.centerings) {
+                const auto shift = crysta::parse_magnetic_operation(centring.second).translation;
+                auto image = item;
+                for (std::size_t axis = 0; axis < 3; ++axis) {
+                    image.values[axis + 2] += shift[axis];
+                }
+                repeated.push_back(std::move(image));
+            }
+        }
+        sites = std::move(repeated);
+    } else if (const char lattice = classic_magnetic_lattice(pcr, phase, count_line);
+               magnetic.centerings.size() > 1 && structure.space_group.name_h_m.value().front() != lattice) {
+        pcr.fail(std::string("FullProf magnetic phase repeats its atoms by lattice ") + lattice +
+                     ", which its nuclear phase does not have; list every magnetic atom under a P symbol",
+                 count_line);
+    }
     if (enumerated) {
         std::vector<FullProfEnumeratedMoment> moments;
         for (const auto& item : sites) {

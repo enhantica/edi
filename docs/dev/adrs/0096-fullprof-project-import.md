@@ -81,8 +81,10 @@ describes the equivalent manual construction through normal project actions.
    `mag_only` phase qualifier. In a file of several patterns, a magnetic phase of its own (`Jbt=±1`,
    `Isy=-1`) with zero propagation vectors becomes a structure in P 1 with the phase's
    `SYMM`/`MSYM` operators, its moments and no nuclear scattering, as another phase of the same
-   patterns; its codewords keep the cell, the scales and the moments that share them tied. FullProf
-   uses the phase's space-group symbol only to generate its reflections. Its d-spacing limits (`DLIM`) set
+   patterns; its codewords keep the cell, the scales and the moments that share them tied. The
+   lattice letter of the phase's space-group symbol gives its centring vectors, since FullProf repeats
+   the listed atoms by them; the rest of the symbol only generates its reflections.
+   Its d-spacing limits (`DLIM`) set
    each pattern's link to a manual magnetic d limit ([ADR-0138](0138-magnetic-reflections-group.md)). A pattern switched off in `NPATT` is named and not read, with everything the
    phases give for it.
 7. Report unsupported source terms and missing data before adopting the project. Verification uses
