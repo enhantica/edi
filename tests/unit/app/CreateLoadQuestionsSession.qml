@@ -1,0 +1,304 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import QtQuick
+import QtQuick.Controls
+import QtTest
+import edi.app
+import EdiAcceptance 1.0
+import ReportAcceptance 1.0
+import TooltipAcceptance 1.0
+import "RenderedTable.js" as Render
+import "TooltipSettings.js" as TooltipSettings
+import "UiInteraction.js" as Ui
+
+LoadFileMenuSession {
+    id: test
+    name: "CreateLoadQuestionsSession"
+
+    readonly property var calibration: ({
+        "instrument.setup_wavelength": "1.54",
+        "instrument.calib_d_to_tof_offset": "0",
+        "instrument.calib_d_to_tof_linear": "16000",
+        "instrument.calib_d_to_tof_quadratic": "0"
+    })
+    readonly property var tofTerms: ["instrument.calib_d_to_tof_linear",
+                                     "instrument.calib_d_to_tof_offset",
+                                     "instrument.calib_d_to_tof_quadratic"]
+    Component { id: clickSpy; SignalSpy { signalName: "clicked" } }
+
+    function check_create_questions_data() {
+        const cases = [];
+        for (const width of [1280, 360]) {
+            for (const kind of ["cwl", "tof", "files", "folder", "series", "replace", "refused"]) {
+                for (const answer of kind === "refused" ? ["ok"] : ["ok", "cancel"])
+                    cases.push({tag: kind + "-" + answer + "-" + width, width, kind, answer});
+            }
+        }
+        return cases;
+    }
+
+    function startCreate(data) {
+        app.width = 1280;
+        app.height = 800;
+        resetProject(false);
+        const project = Session.project;
+        verify(project.loadStructure(fixture({file: "easydiffraction/structures/lbco.cif"})),
+               "The ordinary structure reader opens the authored structure");
+        compare(project.experiments.count, 0, "The project has no experiment before the first Create");
+        if (data.kind === "tof")
+            verify(project.setNewExperimentType("beamMode", "time-of-flight"),
+                   "The uncalibrated TOF data have a time-of-flight draft");
+        openPage(experimentPage);
+        app.width = data.width;
+        tryCompare(app, "width", data.width, 5000, "The production window uses the requested viewport width");
+        settle();
+        const draft = createDialog();
+        verify(draft.opened, "The actual Create experiment remains the owner beneath the load questions");
+        return {project, draft};
+    }
+
+    function pressInWindow(item, description) {
+        verify(item && item.enabled && Ui.rendered(item), description + " is an enabled rendered control");
+        verify(waitForPolish(item), description + " has its final geometry before the pointer press");
+        const point = Ui.clickPoint(item);
+        verify(point, description + " exposes a pointer position");
+        const pos = item.mapToItem(app.contentItem, point.x, point.y);
+        verify(pos.x >= 0 && pos.x < app.width && pos.y >= 0 && pos.y < app.height,
+               description + " has a pointer position inside the real window");
+        const spy = createTemporaryObject(clickSpy, test, {target: item});
+        verify(spy && spy.valid, description + " has an observable clicked signal");
+        mouseClick(app.contentItem, pos.x, pos.y, Qt.LeftButton);
+        tryCompare(spy, "count", 1, 2000, description + " receives the window click exactly once");
+    }
+
+    function pressSource(entry) {
+        verify(entry && entry.enabled && waitForPolish(entry), "The enabled source has settled menu geometry");
+        const point = Ui.clickPoint(entry);
+        verify(point, "The real source can be hovered before it is chosen");
+        verify(TooltipClock.movePointer(entry, point.x, point.y), "The pointer hovers the actual source row");
+        let tip;
+        tryVerify(() => {
+            tip = SettingsProof.tooltipObjects(app).find(item =>
+                TooltipClock.isTooltip(item) && item.text === entry.toolTip &&
+                (item.visible || TooltipClock.arm(item)));
+            return !!tip;
+        }, 3000, "The menu's own tooltip is armed by pointer hover");
+        if (!tip.visible)
+            verify(TooltipClock.advance(tip.delay), "The actual menu tooltip runs its hover delay");
+        tryCompare(tip, "visible", true, 2000, "A menu tooltip is open before the chooser handoff");
+        const pos = entry.mapToItem(app.contentItem, point.x, point.y);
+        verify(pos.x >= 0 && pos.x < app.width && pos.y >= 0 && pos.y < app.height,
+               "The source is chosen at its real position in the window");
+        mouseClick(app.contentItem, pos.x, pos.y, Qt.LeftButton);
+    }
+
+    function pick(kind) {
+        const folder = kind === "folder";
+        const menu = openMenu("create-data");
+        pressSource(sourceRows(menu, "data", true)[folder ? 1 : 0]);
+        submitChoice(kind);
+    }
+
+    function submitChoice(kind) {
+        const folder = kind === "folder";
+        let chooser;
+        tryVerify(() => {
+            settle();
+            chooser = SettingsProof.projectFileDialogs(app, folder).find(item =>
+                item.title === (folder ? "Choose a folder of data files" : "Load measured data"));
+            return !!chooser;
+        }, 8000, "The native chooser actually opens before delivering the file or folder");
+        if (kind === "files")
+            chooseMany(chooser, input().selections[2]);
+        else {
+            const file = kind === "tof" ? "uncalibrated.gsa" :
+                kind === "series" ? "series_two_theta.h5" :
+                kind === "refused" ? "corrupt.xye" :
+                kind === "replace" ? "second.xye" : "values.xye";
+            const url = folder ? input().selections[2].folder : input().paths[file];
+            verify(SettingsProof.chooseProjectLocation(chooser, url, folder),
+                   "The actual native chooser accepts the independently authored selection");
+        }
+        tryCompare(chooser, "visible", false, 5000, "The picker has closed before the load question is answered");
+    }
+
+    function openedQuestion(name) {
+        let question;
+        tryVerify(() => {
+            settle();
+            const open = Probe.objectsNamed(app, name).filter(item => item.opened);
+            if (open.length !== 1)
+                return false;
+            question = open[0];
+            return true;
+        }, 10000, "Exactly one real follow-up opens after the chooser: " + name);
+        verify(waitForPolish(question.contentItem), "The follow-up finishes layout before measuring its frame");
+        return question;
+    }
+
+    function withinWindow(question) {
+        const bg = question.background;
+        verify(bg && bg.width > 0 && bg.height > 0, "The actual follow-up has a drawn dialog frame");
+        const frame = bg.mapToItem(app.contentItem, 0, 0, bg.width, bg.height);
+        return {x: frame.x, y: frame.y, width: frame.width, height: frame.height,
+                contained: frame.x >= -1 && frame.y >= -1 &&
+                    frame.x + frame.width <= app.contentItem.width + 1 &&
+                    frame.y + frame.height <= app.contentItem.height + 1};
+    }
+
+    function answerQuestion(question, answer) {
+        const frame = withinWindow(question);
+        const button = question.standardButton(answer === "ok" ? Dialog.Ok : Dialog.Cancel);
+        const title = question.title;
+        try {
+            pressInWindow(button, title + " " + answer);
+            tryVerify(() => !question || !question.visible, 5000, "The pointer answer closes its own question");
+        } finally {
+            verify(frame.contained, "The whole " + title + " dialog fits inside the " + app.width +
+                   " px window: " + JSON.stringify(frame));
+        }
+    }
+
+    function options(draft, answer, expectedEssentials) {
+        const question = openedQuestion("dataLoad.options");
+        if (draft)
+            verify(draft.opened && !draft.standardButton(Dialog.Ok).enabled,
+                   "Create is still underneath the unanswered load");
+        if (expectedEssentials !== undefined)
+            compare(question.essentials.map(entry => entry.item).sort(), expectedEssentials.slice().sort(),
+                    "The question asks for the calibration absent from this independently authored file");
+        if (answer === "ok") {
+            for (const essential of question.essentials) {
+                const value = calibration[essential.name] ?? calibration[essential.item];
+                verify(value !== undefined, "Each requested calibration has an authored numerical answer");
+                const field = findChild(question.contentItem, "dataLoad.essential." + essential.item);
+                Ui.scrollIntoView(field);
+                const point = Ui.clickPoint(field);
+                verify(point, "The calibration field accepts actual pointer focus");
+                const at = field.mapToItem(app.contentItem, point.x, point.y);
+                mouseClick(app.contentItem, at.x, at.y, Qt.LeftButton);
+                tryCompare(field, "activeFocus", true, 2000, "The topmost question receives calibration input");
+                keyClick(Qt.Key_A, Qt.ControlModifier);
+                for (const character of value)
+                    keyClick(character === "." ? Qt.Key_Period : Qt.Key_0 + Number(character));
+                compare(field.text, value, "The actual field contains the typed calibration");
+            }
+            for (const option of ["excludedRegions", "background", "scale"]) {
+                const box = findChild(question.contentItem, "dataLoad." + option);
+                if (box?.visible && box.checked) {
+                    const point = box.indicator.mapToItem(app.contentItem, box.indicator.width / 2, box.indicator.height / 2);
+                    mouseClick(app.contentItem, point.x, point.y, Qt.LeftButton);
+                    tryCompare(box, "checked", false, 2000, "The user can decline the automatic step " + option);
+                }
+            }
+        }
+        answerQuestion(question, answer);
+    }
+
+    function usable(draft, project, leaves, count = 1) {
+        const path = draftField(draft, "data");
+        const load = findChild(draft.contentItem, "experiments.createDialog.loadData");
+        const instrument = findChild(draft.contentItem, "experiments.createDialog.loadResolution");
+        tryVerify(() => {
+            settle();
+            return !project.calculating && !project.loadingData && !project.draftWaiting &&
+                draft.opened && draft.standardButton(Dialog.Ok).enabled && load.enabled && instrument.enabled;
+        }, 14000, "Create again accepts both Load actions and Create after the answer");
+        if (leaves.length === 0) {
+            compare(path.text, "", "The canceled or refused choice leaves the displayed No file placeholder");
+            compare(project.draftDataCount, 0, "The unanswered file publishes no measured data");
+            for (const key of ["sampleForm", "beamMode", "radiationProbe"])
+                verify(Ui.experimentTypeField(test, draft, key).enabled,
+                       "The empty Create experiment again permits changing " + key);
+        } else {
+            tryCompare(project, "draftDataCount", count, 5000, "The answered load publishes the exact dataset count");
+            verify(path.text !== "" && path.fullText !== "", "Create visibly shows its accepted data selection");
+            if (count === 1)
+                verify(path.fullText.endsWith(leaves[0]), "The Create path ends in the independently selected file");
+            else {
+                verify(path.fullText.startsWith(count + " files"), "Create shows the two-file selection in its Data row");
+                const files = Probe.rows(project.experiments).map(row => row.experiment?.dataFile ?? "");
+                verify(leaves.every(leaf => files.some(file => file.endsWith(leaf))),
+                       "The draft contains both independently selected measurements");
+            }
+        }
+    }
+
+    function replacement(draft, project, answer) {
+        // ADR-0149 exempts still-uncommitted draft files from the destructive
+        // replacement confirmation. A second choice in Create still uses options.
+        pick("cwl");
+        options(draft, "ok", ["instrument.setup_wavelength"]);
+        usable(draft, project, ["values.xye"]);
+        pick("replace");
+        options(draft, answer);
+        const retained = answer === "ok" ? "second.xye" : "values.xye";
+        usable(draft, project, [retained]);
+
+        // Once Create commits the draft, the real Replace menu must ask first.
+        pressInWindow(draft.standardButton(Dialog.Ok), "Create keeps the experiment before the replacement control");
+        tryCompare(draft, "visible", false, 5000, "The first draft has been created");
+        const menu = openMenu("table-replace");
+        pressSource(sourceRows(menu, "data")[0]);
+        answerQuestion(openedQuestion("datasets.replaceData"), answer);
+        if (answer === "ok") {
+            submitChoice("cwl");
+            options(null, "ok");
+        }
+        const leaf = answer === "ok" ? "values.xye" : retained;
+        tryVerify(() => !project.loadingData && project.currentExperiment.dataFile.endsWith(leaf),
+                  10000, "The real replacement answer publishes the chosen file or preserves the old one");
+    }
+
+    function check_create_questions(data) {
+        const original = TooltipSettings.level(Preferences);
+        const ask = Preferences.askDataLoadOptions;
+        try {
+            TooltipSettings.setLevel(Preferences, "All");
+            Preferences.askDataLoadOptions = true;
+            const {project, draft} = startCreate(data);
+            if (data.kind === "replace") {
+                replacement(draft, project, data.answer);
+                return;
+            }
+            pick(data.kind);
+            let accepted = data.answer === "ok";
+            let leaves = [];
+            let count = 1;
+            if (data.kind === "refused") {
+                const error = openedQuestion("refusal.dialog");
+                verify(error.message.length > 0, "The refused real file is explained in the error popup");
+                answerQuestion(error, "ok");
+                accepted = false;
+            } else if (data.kind === "files" || data.kind === "folder" || data.kind === "series") {
+                const series = data.kind === "series";
+                const question = openedQuestion(series ? "datasets.fileSeries" : "datasets.choice");
+                if (accepted && series)
+                    pressInWindow(findChild(question.contentItem, "datasets.fileSeries.first"), "First pattern only");
+                answerQuestion(question, data.answer);
+                if (accepted) {
+                    options(draft, "ok");
+                    leaves = series ? ["series_two_theta.h5"] :
+                        input().selections[2].files.map(file => file.split("/").pop());
+                    count = leaves.length;
+                }
+            } else {
+                const tof = data.kind === "tof";
+                options(draft, data.answer, tof ? tofTerms : ["instrument.setup_wavelength"]);
+                if (accepted)
+                    leaves = [tof ? "uncalibrated.gsa" : "values.xye"];
+            }
+            usable(draft, project, leaves, count);
+            pressInWindow(draft.standardButton(Dialog.Cancel), "Create Cancel after the follow-up");
+            tryCompare(project.experiments, "count", 0, 5000,
+                       "Cancel returns the structure-only project after the follow-up path");
+        } finally {
+            for (const name of ["datasets.fileSeries", "datasets.replaceData", "refusal.dialog", "change.error"])
+                for (const question of Probe.objectsNamed(app, name))
+                    if (question.visible)
+                        question.close();
+            TooltipSettings.setLevel(Preferences, original);
+            Preferences.askDataLoadOptions = ask;
+            app.width = 1280;
+        }
+    }
+}
