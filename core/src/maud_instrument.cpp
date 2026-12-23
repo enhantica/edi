@@ -1019,6 +1019,21 @@ struct BankReader {
             bank.item("_instrument.setup_monochromator_twotheta", before != 0. ? before : after);
         }
     }
+
+    void wavelength_items(const Row& wavelengths, const Row& weights, const std::string& probe, Bank& bank) const {
+        if (wavelengths.empty()) {
+            bank.line("_instrument.setup_wavelength ?");
+        } else {
+            bank.item("_instrument.setup_wavelength", wavelengths[0]);
+            if (wavelengths.size() == 2) {
+                if (probe == "neutron") file.fail("a neutron instrument has one wavelength", line_of("_diffrn_radiation_wavelength"));
+                const double w1 = weights.size() > 0 ? weights[0] : 1., w2 = weights.size() > 1 ? weights[1] : 0.;
+                if (w1 <= 0. || w2 <= 0.) file.fail("the wavelengths need positive weights", line_of("_diffrn_radiation_wavelength_wt"));
+                bank.item("_instrument.setup_wavelength_2", wavelengths[1]);
+                bank.item("_instrument.setup_wavelength_2_to_1_ratio", w2 / w1);
+            }
+        }
+    }
 };
 
 Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& instrument) {
@@ -1119,18 +1134,7 @@ Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& ins
     // An unpolarised tube with an analyser crystal: MAUD's (1 + Pm cos²2θ)/2 with Pm = cos²2θm is edi's K = 1/2
     // (GeometryDiffractometer.polarization at η = 0).
     if (tube) reader.polarization(bank);
-    if (wavelengths.empty()) {
-        bank.line("_instrument.setup_wavelength ?");
-    } else {
-        bank.item("_instrument.setup_wavelength", wavelengths[0]);
-        if (wavelengths.size() == 2) {
-            if (probe == "neutron") file.fail("a neutron instrument has one wavelength", line_of("_diffrn_radiation_wavelength"));
-            const double w1 = weights.size() > 0 ? weights[0] : 1., w2 = weights.size() > 1 ? weights[1] : 0.;
-            if (w1 <= 0. || w2 <= 0.) file.fail("the wavelengths need positive weights", line_of("_diffrn_radiation_wavelength_wt"));
-            bank.item("_instrument.setup_wavelength_2", wavelengths[1]);
-            bank.item("_instrument.setup_wavelength_2_to_1_ratio", w2 / w1);
-        }
-    }
+    reader.wavelength_items(wavelengths, weights, probe, bank);
     // The selected angular calibration's shift (above); `?`, or no coefficient, states none. edi's zero moves a peak
     // to 2θ_B + zero (crysta, FullProf).
     if (!shift) {
