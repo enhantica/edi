@@ -398,6 +398,29 @@ bool linear_term_held(const BraggPdExperiment& bank, const std::vector<Entry>& e
     });
 }
 
+// Whether a phase of the experiment fixes its axis: by a fixed cell, or by another experiment with an anchored axis.
+bool calibration_anchor(const Project& project, const BraggPdExperiment& bank,
+                        const std::vector<const BraggPdExperiment*>& experiments, const std::vector<Entry>& entries,
+                        const EntryRule& fixed_as_anchor) {
+    for (const auto& phase : project.structures) {
+        const std::string structure(phase->name.value());
+        if (!detail::takes_structure(project, bank, structure)) continue;
+        bool present = false, fixed_cell = true;
+        for (const auto& entry : entries) {
+            if (entry.walk.block_kind != "structure" || entry.walk.block_name != structure ||
+                entry.walk.category != "cell") continue;
+            present = true;
+            fixed_cell = fixed_cell && std::isfinite(entry.walk.parameter->value.get()) && fixed_as_anchor(entry.walk);
+        }
+        if (present && fixed_cell) return true;
+        for (const auto* other : experiments)
+            if (other != &bank && detail::takes_structure(project, *other, structure) &&
+                anchored_axis(*other, entries, fixed_as_anchor, false))
+                return true;
+    }
+    return false;
+}
+
 FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& options,
                               const std::set<std::string>& generated_backgrounds) {
     refresh_fittability(project);
@@ -424,25 +447,6 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
         if (walk.parameter->dependence == Dependence::Constrained) return false;
         return !fittable(walk) || contains(options.fixed, walk.path) ||
                (declared && !walk.parameter->free && !contains(options.subset, walk.path));
-    };
-    const auto calibration_anchor = [&](const BraggPdExperiment& bank) {
-        for (const auto& phase : project.structures) {
-            const std::string structure(phase->name.value());
-            if (!detail::takes_structure(project, bank, structure)) continue;
-            bool present = false, fixed_cell = true;
-            for (const auto& entry : entries) {
-                if (entry.walk.block_kind != "structure" || entry.walk.block_name != structure ||
-                    entry.walk.category != "cell") continue;
-                present = true;
-                fixed_cell = fixed_cell && std::isfinite(entry.walk.parameter->value.get()) && fixed_as_anchor(entry.walk);
-            }
-            if (present && fixed_cell) return true;
-            for (const auto* other : experiments)
-                if (other != &bank && detail::takes_structure(project, *other, structure) &&
-                    anchored_axis(*other, entries, fixed_as_anchor, false))
-                    return true;
-        }
-        return false;
     };
     const bool any_tof = std::any_of(experiments.begin(), experiments.end(), [](const auto* exp) { return tof(*exp); });
     const bool magnetic = std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
@@ -475,7 +479,8 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
                                                (!joint && contains(options.anchors, stage)));
             if (needs_anchor(stage) && !planned.paths.empty() && !given_anchor &&
                 !(stage == "calibration" && bank &&
-                  (calibration_anchor(*bank) || linear_term_held(*bank, entries, fixed_as_anchor, requested)))) {
+                  (calibration_anchor(project, *bank, experiments, entries, fixed_as_anchor) ||
+                   linear_term_held(*bank, entries, fixed_as_anchor, requested)))) {
                 planned.paths.clear();
                 planned.skipped = "no_anchor";
             }
@@ -526,7 +531,8 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
             return walk.block_kind == "experiment" && experiment->name.value() == walk.block_name;
         });
         if (walk.category == "instrument" && walk.name == "setup_wavelength" &&
-            (bank == experiments.end() || !calibration_anchor(**bank))) {
+            (bank == experiments.end() ||
+             !calibration_anchor(project, **bank, experiments, entries, fixed_as_anchor))) {
             // The wavelength scales the whole axis with the cell: it needs a fixed cell or another dataset as the anchor.
             plan.held.push_back({walk.path, "wavelength:no_anchor", walk.parameter->value.get()});
         } else if (!stage.empty()) {
