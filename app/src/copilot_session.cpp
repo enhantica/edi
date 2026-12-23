@@ -672,6 +672,44 @@ static bool processUsesAccount(const QStringList& accounts, const QString& expec
     return true;
 }
 
+// The login the auth status names when it is the account's on `expected`; empty once `refused` heard why not.
+static QString provenLogin(const QJsonObject& status, const QString& expected, const QString& email,
+                           const QString& shown, const std::function<void(const QString&, bool)>& refused) {
+    if (status.isEmpty()) {
+        refused(QStringLiteral("GitHub Copilot did not report which account is signed in."), false);
+        return {};
+    }
+    if (!status.value(QStringLiteral("isAuthenticated")).toBool()) {
+        refused(QStringLiteral("This GitHub account is signed out."), true);
+        return {};
+    }
+    const auto login = status.value(QStringLiteral("login")).toString().trimmed();
+    auto rawHost = status.value(QStringLiteral("host")).toString().trimmed().toLower();
+    if (rawHost.startsWith(QStringLiteral("https://"))) rawHost = rawHost.mid(8);
+    while (rawHost.endsWith(QLatin1Char('/'))) rawHost.chop(1);
+    if (login.isEmpty() || rawHost.isEmpty()) {
+        refused(QStringLiteral("GitHub Copilot did not report which account is signed in."), false);
+        return {};
+    }
+    const auto host = normalizedHost(rawHost);
+    if (host != expected) {
+        refused(QStringLiteral("GitHub Copilot is signed in to %1, not %2.").arg(host, expected), false);
+        return {};
+    }
+    // The account's login, or for a first sign-in the one its sign-in or `/user show` named: never whichever
+    // login the auth status happens to report.
+    const auto wanted = email.isEmpty() ? shown : email;
+    if (wanted.isEmpty()) {
+        refused(QStringLiteral("GitHub Copilot did not say which account signed in."), false);
+        return {};
+    }
+    if (wanted.compare(login, Qt::CaseInsensitive) != 0) {
+        refused(QStringLiteral("GitHub Copilot is signed in as %1, not %2.").arg(login, wanted), false);
+        return {};
+    }
+    return login;
+}
+
 void CopilotSession::checkIdentity(const QString& session, const std::function<void(const QString&)>& pass,
                                    std::function<void(const QString&, bool)> refused) {
     // The login lives in the system keychain and the home does not choose it, so an account's login comes from edi's
@@ -705,38 +743,8 @@ void CopilotSession::checkIdentity(const QString& session, const std::function<v
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
         readAuthStatus([this, pass, refused, expected, email, shown, generation](const QJsonObject& status) {
             if (process_.generation() != generation) return;
-            if (status.isEmpty()) {
-                refused(QStringLiteral("GitHub Copilot did not report which account is signed in."), false);
-                return;
-            }
-            if (!status.value(QStringLiteral("isAuthenticated")).toBool()) {
-                refused(QStringLiteral("This GitHub account is signed out."), true);
-                return;
-            }
-            const auto login = status.value(QStringLiteral("login")).toString().trimmed();
-            auto rawHost = status.value(QStringLiteral("host")).toString().trimmed().toLower();
-            if (rawHost.startsWith(QStringLiteral("https://"))) rawHost = rawHost.mid(8);
-            while (rawHost.endsWith(QLatin1Char('/'))) rawHost.chop(1);
-            if (login.isEmpty() || rawHost.isEmpty()) {
-                refused(QStringLiteral("GitHub Copilot did not report which account is signed in."), false);
-                return;
-            }
-            const auto host = normalizedHost(rawHost);
-            if (host != expected) {
-                refused(QStringLiteral("GitHub Copilot is signed in to %1, not %2.").arg(host, expected), false);
-                return;
-            }
-            // The account's login, or for a first sign-in the one its sign-in or `/user show` named: never whichever
-            // login the auth status happens to report.
-            const auto wanted = email.isEmpty() ? shown : email;
-            if (wanted.isEmpty()) {
-                refused(QStringLiteral("GitHub Copilot did not say which account signed in."), false);
-                return;
-            }
-            if (wanted.compare(login, Qt::CaseInsensitive) != 0) {
-                refused(QStringLiteral("GitHub Copilot is signed in as %1, not %2.").arg(login, wanted), false);
-                return;
-            }
+            const auto login = provenLogin(status, expected, email, shown, refused);
+            if (login.isEmpty()) return;
             // The auth status is another process's; the conversation's own process must name the same account.
             awaitProcessAccount(0, [this, pass, refused, expected, login, generation] {
                 if (process_.generation() != generation) return;
