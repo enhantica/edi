@@ -10873,6 +10873,24 @@ struct AssistantViewModel::State {
             capture(input,name);
         }
     }
+    template<class Current>
+    static void native_acquire_verify(QFile& input,const struct stat& before,const QByteArray& expected,const std::shared_ptr<LocalInputSource>& source,const Current& current) {
+        using Bounds=edi::assistant::SelectedFileLimits;
+        if(!input.seek(0))throw std::runtime_error("Input cannot be verified");
+        QCryptographicHash check(QCryptographicHash::Sha256);std::array<char,Bounds::read_bytes> chunk{};
+        quint64 verified=0;
+        for(;;){
+            if(!current() || !source->current())throw std::runtime_error("Input scope changed");
+            const auto count=input.read(chunk.data(),chunk.size());
+            if(count<0)throw std::runtime_error("Input read failed");
+            if(!count)break;
+            if(static_cast<quint64>(count)>static_cast<quint64>(before.st_size)-verified)throw std::runtime_error("Input changed");
+            verified+=static_cast<quint64>(count);check.addData(QByteArrayView(chunk.data(),count));
+        }
+        struct stat after{};
+        if(verified!=static_cast<quint64>(before.st_size) || ::fstat(input.handle(),&after)!=0 ||
+            !LocalInputSource::same(before,after) || check.result()!=expected)throw std::runtime_error("Input changed during capture");
+    }
 #endif
     void native_acquire_inputs(const QJsonValue& rpc,const QString& id,const QString& purpose,const Object& original,const Object& args) {
         const auto callReceipt=native_receipt;
@@ -10958,20 +10976,7 @@ struct AssistantViewModel::State {
                 read_selected_bytes(input,file.bytes,static_cast<std::size_t>(before.st_size),current);
                 const auto view=QByteArray::fromRawData(reinterpret_cast<const char*>(file.bytes.data()),static_cast<qsizetype>(file.bytes.size()));
                 const auto expected=QCryptographicHash::hash(view,QCryptographicHash::Sha256);
-                if(!input.seek(0))throw std::runtime_error("Input cannot be verified");
-                QCryptographicHash check(QCryptographicHash::Sha256);std::array<char,Bounds::read_bytes> chunk{};
-                quint64 verified=0;
-                for(;;){
-                    if(!current() || !source->current())throw std::runtime_error("Input scope changed");
-                    const auto count=input.read(chunk.data(),chunk.size());
-                    if(count<0)throw std::runtime_error("Input read failed");
-                    if(!count)break;
-                    if(static_cast<quint64>(count)>static_cast<quint64>(before.st_size)-verified)throw std::runtime_error("Input changed");
-                    verified+=static_cast<quint64>(count);check.addData(QByteArrayView(chunk.data(),count));
-                }
-                struct stat after{};
-                if(verified!=static_cast<quint64>(before.st_size) || ::fstat(input.handle(),&after)!=0 ||
-                    !LocalInputSource::same(before,after) || check.result()!=expected)throw std::runtime_error("Input changed during capture");
+                native_acquire_verify(input,before,expected,source,current);
 
                 auto origin=std::make_shared<LocalInputSource>();
                 origin->selected=source->directory?QDir(source->selected).filePath(name):source->selected;
