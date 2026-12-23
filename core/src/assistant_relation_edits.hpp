@@ -86,6 +86,17 @@ inline void append_aliases(const std::vector<NativeAliasInput>& aliases, const s
     }
 }
 
+inline void append_constraints(const std::vector<NativeConstraintInput>& constraints, std::set<std::string>& constraint_ids,
+                               RelationsUndo& declaration) {
+    for (std::size_t i = 0; i < constraints.size(); ++i) {
+        const auto& row = constraints[i];
+        if (!constraint_ids.insert(row.id).second)
+            refuse_relation(relation_field("constraints", i, "id"), "'" + clipped(row.id) + "' is already a constraint id", "Choose a new id.");
+        ParameterConstraint constraint; constraint.id = row.id; constraint.expression = row.expression; constraint.enabled = row.enabled;
+        declaration.constraints.push_back(std::move(constraint));
+    }
+}
+
 inline Edit prepare_relation_append(Project& project, const std::vector<NativeAliasInput>& aliases,
                                      const std::vector<NativeConstraintInput>& constraints) {
     check_relation_texts(aliases, constraints);
@@ -107,13 +118,7 @@ inline Edit prepare_relation_append(Project& project, const std::vector<NativeAl
         declaration.starts = current.starts;
     }
     append_aliases(aliases, names, paths, alias_ids, declaration);
-    for (std::size_t i = 0; i < constraints.size(); ++i) {
-        const auto& row = constraints[i];
-        if (!constraint_ids.insert(row.id).second)
-            refuse_relation(relation_field("constraints", i, "id"), "'" + clipped(row.id) + "' is already a constraint id", "Choose a new id.");
-        ParameterConstraint constraint; constraint.id = row.id; constraint.expression = row.expression; constraint.enabled = row.enabled;
-        declaration.constraints.push_back(std::move(constraint));
-    }
+    append_constraints(constraints, constraint_ids, declaration);
     // The whole batch is validated at once. A refusal from crysta keeps its reason; it names a row only when
     // crysta's diagnostic is about that row's constraint or alias, else the batch.
     const auto refused_row = [&](const std::string& reason) -> std::pair<std::string, std::string> {
