@@ -105,89 +105,116 @@ struct MathSource { QString markdown;std::vector<MathSpan> spans; };
 bool escapedAt(QStringView text,qsizetype at) {
     qsizetype slashes=0;while(at>0 && text[at-1]==u'\\'){--at;++slashes;}return slashes%2;
 }
+// Where a formula that never closes ends: at the next empty line, or at the end of the text.
+qsizetype unfinishedMathEnd(QStringView source,qsizetype i) {
+    qsizetype unfinishedEnd=source.size();
+    for(auto newline=source.indexOf(u'\n',i);newline>=0;newline=source.indexOf(u'\n',newline+1)) {
+        auto next=newline+1;while(next<source.size() && (source[next]==u' ' || source[next]==u'\t'))++next;
+        if(next==source.size() || source[next]==u'\n'){unfinishedEnd=newline;break;}
+    }
+    return unfinishedEnd;
+}
+qsizetype closingMathAt(QStringView source,qsizetype i,qsizetype opening,const QString& closing) {
+    qsizetype end=source.indexOf(closing,i+opening);
+    while(end>=0 && (escapedAt(source,end) || (opening==1 && (source[end-1].isSpace() || (end+1<source.size() && source[end+1].isDigit())))))end=source.indexOf(closing,end+closing.size());
+    return end;
+}
+// The length of the formula opener at `i` (0: none), with its closer and whether it is a display formula.
+qsizetype mathOpening(QStringView source,qsizetype i,QString& closing,bool& display) {
+    qsizetype opening=0;
+    if(source[i]==u'\\' && i+1<source.size() && (source[i+1]==u'(' || source[i+1]==u'[')) {
+        opening=2;display=source[i+1]==u'[';closing=display?QStringLiteral("\\]"):QStringLiteral("\\)");
+    }else if(source[i]==u'$' && i+1<source.size()) {
+        display=source[i+1]==u'$';opening=display?2:1;closing=display?QStringLiteral("$$"):QStringLiteral("$");
+        if(!display && source[i+1].isSpace())return 0;
+    }
+    return opening;
+}
+// The length of the code span that opens at `i`, or of its backticks alone when nothing closes them.
+qsizetype codeSpanLength(QStringView source,qsizetype i) {
+    qsizetype count=1;while(i+count<source.size() && source[i+count]==u'`')++count;
+    // An unmatched opener is literal, not ownership of every later paragraph.
+    qsizetype close=i+count;
+    for(;close<source.size();) {
+        if(source[close]==u'\n') {auto next=close+1;while(next<source.size() && (source[next]==u' ' || source[next]==u'\t'))++next;
+            if(next==source.size() || source[next]==u'\n')break;
+        }
+        if(source[close]!=u'`'){++close;continue;}
+        qsizetype run=1;while(close+run<source.size() && source[close+run]==u'`')++run;
+        if(run==count){break;}close+=run;
+    }
+    return close<source.size() && source[close]==u'`'?close+count-i:count;
+}
+qsizetype linkDestinationLength(QStringView source,qsizetype i) {
+    qsizetype end=i+2;int depth=1;QChar quote;
+    for(;end<source.size();++end) {
+        if(escapedAt(source,end))continue;
+        if(!quote.isNull()){if(source[end]==quote)quote=QChar{};continue;}
+        if(end==i+2 && source[end]==u'<'){quote=u'>';continue;}
+        if((source[end]==u'"' || source[end]==u'\'') && end>i+2 && source[end-1].isSpace()){quote=source[end];continue;}
+        if(source[end]==u'(')++depth;
+        if(source[end]==u')'){if(--depth==0){++end;break;}}
+    }
+    return end-i;
+}
+qsizetype bracketLabelLength(QStringView source,qsizetype i) {
+    qsizetype end=i+1;int depth=1;
+    for(;end<source.size();++end) {
+        if(escapedAt(source,end))continue;
+        if(source[end]==u'[')++depth;
+        else if(source[end]==u']' && --depth==0)break;
+    }
+    return end<source.size()?end-i:0;
+}
+// At a line start: the length of a fence line, a line inside a fence or an indented code line (0: none of them).
+qsizetype codeLineLength(QStringView source,qsizetype i,QChar& fence,qsizetype& fenceLength) {
+    qsizetype first=i;while(first<source.size() && source[first]==u' ')++first;
+    const auto end=source.indexOf(u'\n',i);const auto lineEnd=end<0?source.size():end+1;
+    const auto marker=first<source.size()?source[first]:QChar{};
+    qsizetype count=0;while(first+count<source.size() && source[first+count]==marker)++count;
+    if(first-i<=3 && (marker==u'`' || marker==u'~') && count>=3) {
+        if(fence.isNull()){fence=marker;fenceLength=count;}
+        else if(fence==marker && count>=fenceLength && source.mid(first+count,lineEnd-first-count).trimmed().isEmpty()){fence=QChar{};fenceLength=0;}
+        return lineEnd-i;
+    }
+    if(!fence.isNull() || (first-i>=4 || marker==u'\t'))return lineEnd-i;
+    return 0;
+}
 MathSource captureMath(QStringView source) {
     MathSource result;const auto nonce=QUuid::createUuid().toString(QUuid::Id128);
     QChar fence;qsizetype fenceLength=0;
     for(qsizetype i=0;i<source.size();) {
         const bool lineStart=i==0 || source[i-1]==u'\n';
         if(lineStart) {
-            qsizetype first=i;while(first<source.size() && source[first]==u' ')++first;
-            const auto end=source.indexOf(u'\n',i);const auto lineEnd=end<0?source.size():end+1;
-            const auto marker=first<source.size()?source[first]:QChar{};
-            qsizetype count=0;while(first+count<source.size() && source[first+count]==marker)++count;
-            if(first-i<=3 && (marker==u'`' || marker==u'~') && count>=3) {
-                if(fence.isNull()){fence=marker;fenceLength=count;}
-                else if(fence==marker && count>=fenceLength && source.mid(first+count,lineEnd-first-count).trimmed().isEmpty()){fence=QChar{};fenceLength=0;}
-                result.markdown+=source.mid(i,lineEnd-i);i=lineEnd;continue;
-            }
-            if(!fence.isNull() || (first-i>=4 || marker==u'\t')) {
-                result.markdown+=source.mid(i,lineEnd-i);i=lineEnd;continue;
-            }
+            const auto length=codeLineLength(source,i,fence,fenceLength);
+            if(length){result.markdown+=source.mid(i,length);i+=length;continue;}
         }
         // Reference identities must reach Qt unchanged at EVERY occurrence:
         // full/collapsed/shortcut references and image labels use the same rule.
         // Leave bracket labels literal rather than inventing per-occurrence IDs.
         if(source[i]==u'[' && !escapedAt(source,i)) {
-            qsizetype end=i+1;int depth=1;
-            for(;end<source.size();++end) {
-                if(escapedAt(source,end))continue;
-                if(source[end]==u'[')++depth;
-                else if(source[end]==u']' && --depth==0)break;
-            }
-            if(end<source.size()) {result.markdown+=source.mid(i,end-i);i=end;continue;}
+            const auto length=bracketLabelLength(source,i);
+            if(length){result.markdown+=source.mid(i,length);i+=length;continue;}
         }
         // Keep actual inline link/image destinations untouched. Qt still parses
         // their escapes, nesting and optional titles from the original bytes.
         if(source[i]==u']' && !escapedAt(source,i) && i+1<source.size() && source[i+1]==u'(') {
-            qsizetype end=i+2;int depth=1;QChar quote;
-            for(;end<source.size();++end) {
-                if(escapedAt(source,end))continue;
-                if(!quote.isNull()){if(source[end]==quote)quote=QChar{};continue;}
-                if(end==i+2 && source[end]==u'<'){quote=u'>';continue;}
-                if((source[end]==u'"' || source[end]==u'\'') && end>i+2 && source[end-1].isSpace()){quote=source[end];continue;}
-                if(source[end]==u'(')++depth;
-                if(source[end]==u')'){if(--depth==0){++end;break;}}
-            }
-            result.markdown+=source.mid(i,end-i);i=end;continue;
+            const auto length=linkDestinationLength(source,i);result.markdown+=source.mid(i,length);i+=length;continue;
         }
         if(source[i]==u']' && !escapedAt(source,i) && i+1<source.size() && source[i+1]==u':') {
             const auto end=source.indexOf(u'\n',i);const auto lineEnd=end<0?source.size():end+1;
             result.markdown+=source.mid(i,lineEnd-i);i=lineEnd;continue;
         }
         if(source[i]==u'`' && !escapedAt(source,i)) {
-            qsizetype count=1;while(i+count<source.size() && source[i+count]==u'`')++count;
-            // An unmatched opener is literal, not ownership of every later paragraph.
-            qsizetype close=i+count;
-            for(;close<source.size();) {
-                if(source[close]==u'\n') {auto next=close+1;while(next<source.size() && (source[next]==u' ' || source[next]==u'\t'))++next;
-                    if(next==source.size() || source[next]==u'\n')break;
-                }
-                if(source[close]!=u'`'){++close;continue;}
-                qsizetype run=1;while(close+run<source.size() && source[close+run]==u'`')++run;
-                if(run==count){break;}close+=run;
-            }
-            if(close<source.size() && source[close]==u'`') {
-                result.markdown+=source.mid(i,close+count-i);i=close+count;continue;
-            }
-            result.markdown+=source.mid(i,count);i+=count;continue;
+            const auto length=codeSpanLength(source,i);result.markdown+=source.mid(i,length);i+=length;continue;
         }
         if(escapedAt(source,i)){result.markdown+=source[i++];continue;}
-        qsizetype opening=0;QString closing;bool display=false;
-        if(source[i]==u'\\' && i+1<source.size() && (source[i+1]==u'(' || source[i+1]==u'[')) {
-            opening=2;display=source[i+1]==u'[';closing=display?QStringLiteral("\\]"):QStringLiteral("\\)");
-        }else if(source[i]==u'$' && i+1<source.size()) {
-            display=source[i+1]==u'$';opening=display?2:1;closing=display?QStringLiteral("$$"):QStringLiteral("$");
-            if(!display && source[i+1].isSpace()){result.markdown+=source[i++];continue;}
-        }
+        QString closing;bool display=false;
+        const auto opening=mathOpening(source,i,closing,display);
         if(!opening){result.markdown+=source[i++];continue;}
-        qsizetype end=source.indexOf(closing,i+opening);
-        while(end>=0 && (escapedAt(source,end) || (opening==1 && (source[end-1].isSpace() || (end+1<source.size() && source[end+1].isDigit())))))end=source.indexOf(closing,end+closing.size());
+        const auto end=closingMathAt(source,i,opening,closing);
         if(end<0 && opening==1){result.markdown+=source[i++];continue;}
-        qsizetype unfinishedEnd=source.size();
-        if(end<0)for(auto newline=source.indexOf(u'\n',i);newline>=0;newline=source.indexOf(u'\n',newline+1)) {
-            auto next=newline+1;while(next<source.size() && (source[next]==u' ' || source[next]==u'\t'))++next;
-            if(next==source.size() || source[next]==u'\n'){unfinishedEnd=newline;break;}
-        }
+        const auto unfinishedEnd=end<0?unfinishedMathEnd(source,i):source.size();
         const auto consumed=end<0?unfinishedEnd-i:end+closing.size()-i;
         const auto formula=end<0?QString():source.mid(i+opening,end-i-opening).toString();
         const auto token=QStringLiteral("EdiMath")+nonce+QString::number(result.spans.size());
@@ -309,6 +336,84 @@ class PassiveDocument final : public QTextDocument {
     QHash<QString,Picture> pictures_,nextPictures_;
     quint64 newBytes_=0,resourceBytes_=0;
 };
+// Puts formula sources back into what Qt keeps beside the text (link targets, titles).
+template<typename Current>
+void restoreMathMetadata(const QPointer<QTextDocument>& document,const MathSource& captured,const Current& current) {
+    struct Metadata {int position{},length{};QTextCharFormat format;};
+    std::vector<Metadata> metadata;
+    for(auto block=document->begin();block.isValid();block=block.next())for(auto it=block.begin();!it.atEnd();++it) {
+        const auto fragment=it.fragment();if(!fragment.isValid())continue;
+        auto format=fragment.charFormat();bool changed=false;
+        const auto properties=format.properties();
+        for(auto property=properties.cbegin();property!=properties.cend();++property) {
+            if(property.value().metaType().id()==QMetaType::QString) {
+                const auto original=property.value().toString();const auto restored=restoreMathTokens(original,captured);
+                if(original!=restored){format.setProperty(property.key(),restored);changed=true;}
+            } else if(property.value().metaType().id()==QMetaType::QStringList) {
+                auto values=property.value().toStringList();const auto original=values;
+                for(auto& value:values)value=restoreMathTokens(value,captured);
+                if(values!=original){format.setProperty(property.key(),values);changed=true;}
+            }
+        }
+        if(changed)metadata.push_back({fragment.position(),fragment.length(),format});
+    }
+    for(const auto& value:metadata) {QTextCursor target(document);target.setPosition(value.position);target.setPosition(value.position+value.length,QTextCursor::KeepAnchor);
+        target.setCharFormat(value.format);if(!current())return;}
+}
+// Replaces each image of the reply by its alternative text; false when a newer render took over.
+template<typename Current>
+bool stripAuthoredImages(const QPointer<QTextDocument>& document,const Current& current) {
+    QTextCursor cursor(document);
+    for (;;) {
+        auto image = document->find(QString(QChar::ObjectReplacementCharacter), cursor);
+        if (image.isNull()) break;
+        cursor = image;
+        if (!image.charFormat().isImageFormat()) continue;
+        const auto alternative = image.charFormat().stringProperty(QTextFormat::ImageAltText);
+        image.insertText(alternative, QTextCharFormat{});
+        if (!current()) return false;
+        cursor = image;
+    }
+    return true;
+}
+// The formula's picture on a canvas whose baseline Qt Quick can place; a null image when it cannot be made.
+QImage alignedMathImage(const MathSpan& span,bool centeredBlock,const PassiveDocument::Picture& picture,const QSizeF& logical,
+                        qreal available,qreal scale,qreal descent,qreal fontDescent,qreal dpr) {
+    const auto width=std::ceil((span.display && !centeredBlock?available:logical.width()*scale)*dpr),height=std::ceil((logical.height()*scale+fontDescent-descent)*dpr);
+    if(!std::isfinite(width) || !std::isfinite(height) || width<=0 || height<=0 ||
+        width>std::numeric_limits<int>::max() || height>std::numeric_limits<int>::max() || width*height*4>edi::assistant::Limits::ui_history_bytes) {
+        return {};
+    }
+    QImage aligned(QSize(static_cast<int>(width),static_cast<int>(height)),QImage::Format_ARGB32_Premultiplied);
+    if(aligned.isNull())return {};
+    aligned.setDevicePixelRatio(dpr);aligned.fill(Qt::transparent);
+    const auto size=aligned.deviceIndependentSize();const auto top=size.height()-fontDescent-(logical.height()-picture.descent)*scale;
+    QPainter painter(&aligned);painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.drawImage(QRectF(span.display && !centeredBlock?(size.width()-logical.width()*scale)/2:0,top,logical.width()*scale,logical.height()*scale),picture.image);painter.end();
+    return aligned;
+}
+// Gives a display formula inside a sentence a line of its own; false when a newer render took over.
+template<typename Current>
+bool isolateDisplayMath(const QPointer<QTextDocument>& document,int imagePosition,const QTextCharFormat& originalFormat,const Current& current) {
+    QTextCursor display(document);display.setPosition(imagePosition);
+    if(display.position()>display.block().position()) {
+        display.insertText(QString(QChar::LineSeparator),originalFormat);if(!current())return false;
+    }
+    display.setPosition(display.position()+1);
+    if(display.position()<display.block().position()+display.block().length()-1) {
+        display.insertText(QString(QChar::LineSeparator),originalFormat);if(!current())return false;
+    }
+    return true;
+}
+// Puts the source back for every formula word still in the document; false when a newer render took over.
+template<typename Current>
+bool restoreEveryMathToken(const QPointer<QTextDocument>& document,const MathSource& captured,const Current& current) {
+    for(const auto& span:captured.spans)for(;;) {
+        auto slot=document->find(span.token);if(slot.isNull())break;
+        slot.insertText(span.literal,slot.charFormat());if(!current())return false;
+    }
+    return true;
+}
 }
 AssistantMarkdown::AssistantMarkdown(QQuickItem* parent)
     : QQuickItem(parent), callback_context_(std::make_unique<QObject>()) {
@@ -869,28 +974,7 @@ void AssistantMarkdown::render() noexcept {
     if (!document) return;
     const auto current = [&] { return receiver && document && receiver->document_ == document && receiver->presentation_revision_ == revision; };
     MathSource captured;bool parsed=false;
-    const auto restoreMetadata=[&] {
-        struct Metadata {int position{},length{};QTextCharFormat format;};
-        std::vector<Metadata> metadata;
-        for(auto block=document->begin();block.isValid();block=block.next())for(auto it=block.begin();!it.atEnd();++it) {
-            const auto fragment=it.fragment();if(!fragment.isValid())continue;
-            auto format=fragment.charFormat();bool changed=false;
-            const auto properties=format.properties();
-            for(auto property=properties.cbegin();property!=properties.cend();++property) {
-                if(property.value().metaType().id()==QMetaType::QString) {
-                    const auto original=property.value().toString();const auto restored=restoreMathTokens(original,captured);
-                    if(original!=restored){format.setProperty(property.key(),restored);changed=true;}
-                } else if(property.value().metaType().id()==QMetaType::QStringList) {
-                    auto values=property.value().toStringList();const auto original=values;
-                    for(auto& value:values)value=restoreMathTokens(value,captured);
-                    if(values!=original){format.setProperty(property.key(),values);changed=true;}
-                }
-            }
-            if(changed)metadata.push_back({fragment.position(),fragment.length(),format});
-        }
-        for(const auto& value:metadata) {QTextCursor target(document);target.setPosition(value.position);target.setPosition(value.position+value.length,QTextCursor::KeepAnchor);
-            target.setCharFormat(value.format);if(!current())return;}
-    };
+    const auto restoreMetadata=[&]{restoreMathMetadata(document,captured,current);};
     try {
         math_text_width_=document->textWidth();
         auto* passive=static_cast<PassiveDocument*>(document.data());passive->beginMath();
@@ -903,17 +987,7 @@ void AssistantMarkdown::render() noexcept {
         restoreMetadata();if(!current())return;
         // Qt owns Markdown parsing. Replace only its parsed image objects with
         // literal alternative text; no URI is fetched or second HTML parse made.
-        QTextCursor cursor(document);
-        for (;;) {
-            auto image = document->find(QString(QChar::ObjectReplacementCharacter), cursor);
-            if (image.isNull()) break;
-            cursor = image;
-            if (!image.charFormat().isImageFormat()) continue;
-            const auto alternative = image.charFormat().stringProperty(QTextFormat::ImageAltText);
-            image.insertText(alternative, QTextCharFormat{});
-            if (!current()) return;
-            cursor = image;
-        }
+        if(!stripAuthoredImages(document,current))return;
         // Optional recovery may preserve this document only after all authored
         // image objects have been stripped under the original passive policy.
         parsed=true;
@@ -947,17 +1021,9 @@ void AssistantMarkdown::render() noexcept {
                 // Qt Quick ImageObject uses imageHeight - FORMAT font descent.
                 // Pad/paint the image so that this supported baseline is the actual
                 // measured formula baseline, including width scaling and DPR rounding.
-                const auto width=std::ceil((span.display && !centeredBlock?available:logical.width()*scale)*dpr),height=std::ceil((logical.height()*scale+fontDescent-descent)*dpr);
-                if(!std::isfinite(width) || !std::isfinite(height) || width<=0 || height<=0 ||
-                    width>std::numeric_limits<int>::max() || height>std::numeric_limits<int>::max() || width*height*4>edi::assistant::Limits::ui_history_bytes) {
-                    slot.insertText(span.literal,originalFormat);continue;
-                }
-                QImage aligned(QSize(static_cast<int>(width),static_cast<int>(height)),QImage::Format_ARGB32_Premultiplied);
+                const auto aligned=alignedMathImage(span,centeredBlock,picture,logical,available,scale,descent,fontDescent,dpr);
                 if(aligned.isNull()){slot.insertText(span.literal,originalFormat);continue;}
-                aligned.setDevicePixelRatio(dpr);aligned.fill(Qt::transparent);
-                const auto size=aligned.deviceIndependentSize();const auto top=size.height()-fontDescent-(logical.height()-picture.descent)*scale;
-                QPainter painter(&aligned);painter.setRenderHint(QPainter::SmoothPixmapTransform);
-                painter.drawImage(QRectF(span.display && !centeredBlock?(size.width()-logical.width()*scale)/2:0,top,logical.width()*scale,logical.height()*scale),picture.image);painter.end();
+                const auto size=aligned.deviceIndependentSize();
                 const auto resource=passive->install(aligned);
                 if(resource.isEmpty()){slot.insertText(span.literal,originalFormat);continue;}
                 QTextImageFormat image;image.merge(originalFormat);image.setFont(placementFont);image.setName(resource.toString());
@@ -976,14 +1042,7 @@ void AssistantMarkdown::render() noexcept {
                     // Soft line boundaries preserve ONE original paragraph/list
                     // item/heading/cell/quote. Centering is inside the image's
                     // original line-width canvas, not cloned semantic blocks.
-                    QTextCursor display(document);display.setPosition(imagePosition);
-                    if(display.position()>display.block().position()) {
-                        display.insertText(QString(QChar::LineSeparator),originalFormat);if(!current())return;
-                    }
-                    display.setPosition(display.position()+1);
-                    if(display.position()<display.block().position()+display.block().length()-1) {
-                        display.insertText(QString(QChar::LineSeparator),originalFormat);if(!current())return;
-                    }
+                    if(!isolateDisplayMath(document,imagePosition,originalFormat,current))return;
                 }
             }
             } catch (...) {
@@ -1003,10 +1062,7 @@ void AssistantMarkdown::render() noexcept {
             // A wider optional-stage failure must resolve every remaining token,
             // while keeping already admitted images and unrelated Qt Markdown.
             restoreMetadata();if(!current())return;
-            for(const auto& span:captured.spans)for(;;) {
-                auto slot=document->find(span.token);if(slot.isNull())break;
-                slot.insertText(span.literal,slot.charFormat());if(!current())return;
-            }
+            if(!restoreEveryMathToken(document,captured,current))return;
             static_cast<PassiveDocument*>(document.data())->endMath();
             try {formatPresentation();}catch(...) {}
             return;
