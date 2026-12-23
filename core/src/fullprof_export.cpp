@@ -1028,6 +1028,42 @@ void write_cw_widths(std::ostream& out, Codes& codes, const Structure& structure
     pair_rows(out, codes, "U V W X Y GauSiz LorSiz Size-Model", widths, " " + std::to_string(size.number));
 }
 
+void write_tof_rates(std::ostream& out, Codes& codes, const Bank& bank, const auto& peak_field) {
+    const auto& peak = bank.model->peak;
+    const bool file = bank.res != 0;
+    // Npr 10's alph0..beta1 are the epithermal times, and LINE 31 the thermal ones.
+    const auto rate = [&](const OptionalParameter& correction, const auto& own, const char* column) {
+        if (bank.npr == 7) return Field{0.};
+        if (!file) return peak_field(own);
+        if (peak.resolution_kind == "table") return peak_field(correction);
+        return codes.profile_correction(peak_field(correction), peak_field(own), column);
+    };
+    if (bank.npr == 10) {
+        pair_rows(out, codes, "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
+                  {{0.}, {0.}, rate(peak.correction_rise_time_epithermal_0, peak.rise_time_epithermal_0, "alph0"),
+                   rate(peak.correction_decay_time_epithermal_0, peak.decay_time_epithermal_0, "beta0"),
+                   rate(peak.correction_rise_time_epithermal_1, peak.rise_time_epithermal_1, "alph1"),
+                   rate(peak.correction_decay_time_epithermal_1, peak.decay_time_epithermal_1, "beta1"), {0.}, {0.}});
+        pair_rows(out, codes, "alph0t beta0t alph1t beta1t",
+                  {rate(peak.correction_rise_time_thermal_0, peak.rise_time_thermal_0, "alpht0"),
+                   rate(peak.correction_decay_time_thermal_0, peak.decay_time_thermal_0, "betat0"),
+                   rate(peak.correction_rise_time_thermal_1, peak.rise_time_thermal_1, "alpht1"),
+                   rate(peak.correction_decay_time_thermal_1, peak.decay_time_thermal_1, "betat1")});
+    } else if (bank.npr == 13) {
+        pair_rows(out, codes, "Pref1 Pref2 alph0 beta0 alph1 Kappa alphQ betaQ",
+                  {{0.}, {0.}, rate(peak.correction_rise_alpha_0, peak.rise_alpha_0, "alph0"),
+                   rate(peak.correction_decay_beta_0, peak.decay_beta_0, "beta0"),
+                   rate(peak.correction_rise_alpha_1, peak.rise_alpha_1, "alph1"),
+                   peak_field(peak.storage_kappa), {0.}, {0.}});
+    } else {
+        pair_rows(out, codes, "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
+                  {{0.}, {0.}, rate(peak.correction_rise_alpha_0, peak.rise_alpha_0, "alph0"),
+                   rate(peak.correction_decay_beta_0, peak.decay_beta_0, "beta0"),
+                   rate(peak.correction_rise_alpha_1, peak.rise_alpha_1, "alph1"),
+                   rate(peak.correction_decay_beta_1, peak.decay_beta_1, "beta1"), {0.}, {0.}});
+    }
+}
+
 void write_profile(std::ostream& out, Structure& structure, const Bank& bank, std::size_t index,
                    std::size_t phase, const LinkedStructure& link, Codes& codes) {
     const auto& peak = bank.model->peak;
@@ -1074,38 +1110,7 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
     }
     pair_rows(out, codes, "a b c alpha beta gamma", cell);
     if (bank.tof()) {
-        const bool file = bank.res != 0;
-        // Npr 10's alph0..beta1 are the epithermal times, and LINE 31 the thermal ones.
-        const auto rate = [&](const OptionalParameter& correction, const auto& own, const char* column) {
-            if (bank.npr == 7) return Field{0.};
-            if (!file) return peak_field(own);
-            if (peak.resolution_kind == "table") return peak_field(correction);
-            return codes.profile_correction(peak_field(correction), peak_field(own), column);
-        };
-        if (bank.npr == 10) {
-            pair_rows(out, codes, "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
-                      {{0.}, {0.}, rate(peak.correction_rise_time_epithermal_0, peak.rise_time_epithermal_0, "alph0"),
-                       rate(peak.correction_decay_time_epithermal_0, peak.decay_time_epithermal_0, "beta0"),
-                       rate(peak.correction_rise_time_epithermal_1, peak.rise_time_epithermal_1, "alph1"),
-                       rate(peak.correction_decay_time_epithermal_1, peak.decay_time_epithermal_1, "beta1"), {0.}, {0.}});
-            pair_rows(out, codes, "alph0t beta0t alph1t beta1t",
-                      {rate(peak.correction_rise_time_thermal_0, peak.rise_time_thermal_0, "alpht0"),
-                       rate(peak.correction_decay_time_thermal_0, peak.decay_time_thermal_0, "betat0"),
-                       rate(peak.correction_rise_time_thermal_1, peak.rise_time_thermal_1, "alpht1"),
-                       rate(peak.correction_decay_time_thermal_1, peak.decay_time_thermal_1, "betat1")});
-        } else if (bank.npr == 13) {
-            pair_rows(out, codes, "Pref1 Pref2 alph0 beta0 alph1 Kappa alphQ betaQ",
-                      {{0.}, {0.}, rate(peak.correction_rise_alpha_0, peak.rise_alpha_0, "alph0"),
-                       rate(peak.correction_decay_beta_0, peak.decay_beta_0, "beta0"),
-                       rate(peak.correction_rise_alpha_1, peak.rise_alpha_1, "alph1"),
-                       peak_field(peak.storage_kappa), {0.}, {0.}});
-        } else {
-            pair_rows(out, codes, "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
-                      {{0.}, {0.}, rate(peak.correction_rise_alpha_0, peak.rise_alpha_0, "alph0"),
-                       rate(peak.correction_decay_beta_0, peak.decay_beta_0, "beta0"),
-                       rate(peak.correction_rise_alpha_1, peak.rise_alpha_1, "alph1"),
-                       rate(peak.correction_decay_beta_1, peak.decay_beta_1, "beta1"), {0.}, {0.}});
-        }
+        write_tof_rates(out, codes, bank, peak_field);
         const auto absorption = field(bank.model->absorption.abscor1);
         out << "!Absorption correction parameters\n" << absorption.value << ' ' << codes.emitted_code(absorption)
             << " 0 0 ABS: ABSCOR1 ABSCOR2\n";
