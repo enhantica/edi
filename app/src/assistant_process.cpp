@@ -154,6 +154,30 @@ void AssistantProcess::failAtEnd() {
     } else failWith("The assistant process ended. Unfinished work was interrupted.");
 }
 
+template <class Current>
+bool AssistantProcess::readRecords(const Current& current) {
+    qsizetype newline;
+    while (current() && !failed_ && (newline = incoming_.indexOf('\n')) >= 0) {
+        if (static_cast<quint64>(newline) > record_bytes_) {
+            failWith("The assistant sent a record over the size limit.", FailureKind::LocalCapacity);
+            return false;
+        }
+        const auto line = incoming_.left(newline);
+        incoming_.remove(0, newline + 1);
+        const bool blank = std::all_of(line.cbegin(), line.cend(), [](char c) {
+            return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\v' || c == '\f';
+        });
+        if (blank) continue;
+        receive(line);
+        if (!current()) return false;
+    }
+    if (current() && !failed_ && static_cast<quint64>(incoming_.size()) > record_bytes_) {
+        failWith("The assistant sent a record over the size limit.", FailureKind::LocalCapacity);
+        return false;
+    }
+    return true;
+}
+
 void AssistantProcess::read(QProcess* process, quint64 scope, bool finished) {
     if (!process || process_ != process || generation_ != scope) return;
     // A nested finished notification records only the EOF; the active reader drains the tail.
@@ -180,25 +204,7 @@ void AssistantProcess::read(QProcess* process, quint64 scope, bool finished) {
             if (!current() || failed_) return;
             if (bytes.isEmpty()) break;
             incoming_.append(bytes);
-            qsizetype newline;
-            while (current() && !failed_ && (newline = incoming_.indexOf('\n')) >= 0) {
-                if (static_cast<quint64>(newline) > record_bytes_) {
-                    failWith("The assistant sent a record over the size limit.", FailureKind::LocalCapacity);
-                    return;
-                }
-                const auto line = incoming_.left(newline);
-                incoming_.remove(0, newline + 1);
-                const bool blank = std::all_of(line.cbegin(), line.cend(), [](char c) {
-                    return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\v' || c == '\f';
-                });
-                if (blank) continue;
-                receive(line);
-                if (!current()) return;
-            }
-            if (current() && !failed_ && static_cast<quint64>(incoming_.size()) > record_bytes_) {
-                failWith("The assistant sent a record over the size limit.", FailureKind::LocalCapacity);
-                return;
-            }
+            if (!readRecords(current)) return;
         }
     } catch (...) {
         if (current()) failWith("The assistant output could not be retained.", FailureKind::LocalCapacity);
