@@ -868,19 +868,9 @@ std::string heading_text(const Source& file, const std::vector<Record>& records)
     return text;
 }
 
-}  // namespace
-
-InstrumentFile read_irf(const std::string& path, int res) {
-    Source file(path);
-    file.grammar = Grammar::fortran;  // FullProf's integer fields; every record's numbers are read by records_of
-    std::vector<Record> records = records_of(file);
-    drop_text_around(records);
-    const std::string text = heading_text(file, records);
-    if (res == 0) res = res_note(text, path);
-    // A Res the caller or the file's note states holds for every bank; otherwise each TOF bank's own lines say
-    // whether it is Res=6, so one bank never decides how its siblings are read.
-    const bool stated = res != 0;
-    bool tof = false, keyword_rows = false;
+// The Res the banks are read with, and whether the file is of time of flight. A Res of 0 is one nothing stated.
+int settle_res(const Source& file, const std::vector<Record>& records, int res, bool& tof) {
+    bool keyword_rows = false;
     for (const Record& record : records) {
         if (record.is("d2tof") || record.is("zd2tof") || record.is("tofrg") || record.is("sigma")) tof = true;
         // Six-value width rows, bare or keyed, are a Res=1 file's; a Res=4 table's rows are not six values.
@@ -894,11 +884,28 @@ InstrumentFile read_irf(const std::string& path, int res) {
         const bool n_points = std::any_of(records.begin(), records.end(), [](const Record& r) { return r.is("n_points"); });
         res = tof ? 5 : n_points ? 4 : irf_law(file, records).value_or(keyword_rows ? 1 : 4);
     }
-    if (res < 1 || res > 6) throw IoError(path + ": Res=" + std::to_string(res) + " is not an instrument resolution file");
+    if (res < 1 || res > 6) throw IoError(file.path + ": Res=" + std::to_string(res) + " is not an instrument resolution file");
     if ((res >= 5) != tof) {
-        throw IoError(path + ": Res=" + std::to_string(res) + " is a " + (res >= 5 ? "time-of-flight" : "constant-wavelength") +
+        throw IoError(file.path + ": Res=" + std::to_string(res) + " is a " + (res >= 5 ? "time-of-flight" : "constant-wavelength") +
                       " file, and this one is not");
     }
+    return res;
+}
+
+}  // namespace
+
+InstrumentFile read_irf(const std::string& path, int res) {
+    Source file(path);
+    file.grammar = Grammar::fortran;  // FullProf's integer fields; every record's numbers are read by records_of
+    std::vector<Record> records = records_of(file);
+    drop_text_around(records);
+    const std::string text = heading_text(file, records);
+    if (res == 0) res = res_note(text, path);
+    // A Res the caller or the file's note states holds for every bank; otherwise each TOF bank's own lines say
+    // whether it is Res=6, so one bank never decides how its siblings are read.
+    const bool stated = res != 0;
+    bool tof = false;
+    res = settle_res(file, records, res, tof);
     std::vector<Bank> banks;
     if (!tof) {
         banks.push_back(cw_bank(file, records, res));
