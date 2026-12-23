@@ -1142,9 +1142,11 @@ struct SequenceAdoption {
     }
 
     // The start one Undo returns to is the live value, whichever stage's fit the published result came from; a
-    // parameter the sequence left as it was carries no start.
+    // parameter the sequence left as it was carries no start. One the accepted fit refined carries one even where its
+    // numbers came back unchanged: its flag is saved with the start.
     static void start_from(Parameter& fitted, const Parameter& was) {
-        if (fitted.value.get() != was.value.get() || fitted.uncertainty.get() != was.uncertainty.get()) {
+        if (fitted.fitted.get() || fitted.value.get() != was.value.get() ||
+            fitted.uncertainty.get() != was.uncertainty.get()) {
             fitted.start_value = was.value.get();
             fitted.start_uncertainty = was.uncertainty.get();
         } else {
@@ -1173,6 +1175,7 @@ struct SequenceAdoption {
                 rows.push_back(*row);
                 rows.back().f_squared.start_value.reset();
                 rows.back().f_squared.start_uncertainty.reset();
+                rows.back().f_squared.fitted = false;
             }
             return;
         }
@@ -1197,6 +1200,7 @@ struct SequenceAdoption {
             exchange_written(target->uncertainty, source->uncertainty);
             exchange_written(target->start_value, source->start_value);
             exchange_written(target->start_uncertainty, source->start_uncertainty);
+            exchange_written(target->fitted, source->fitted);
             exchange_written(target->free, source->free);
             std::swap(target->dependence, source->dependence);
         }

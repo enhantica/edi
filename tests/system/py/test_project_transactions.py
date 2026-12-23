@@ -13,6 +13,7 @@ import struct
 import subprocess
 import zipfile
 from fractions import Fraction
+from operator import itemgetter
 from pathlib import Path
 
 import edi
@@ -28,6 +29,12 @@ from tests.fixtures.project_save.boundaries import (
 )
 from tests.fixtures.project_save.reference import six_digits
 from tests.fixtures.project_transactions.scan_recovery import recovery_scan
+from tests.fixtures.rank_deficiency.selected_points import (
+    scan_history,
+    scan_pending_history,
+    scan_projection,
+    terminal_history,
+)
 from tests.fixtures.scan_app.build_probe import fingerprint
 from tests.fixtures.scan_screen.harness import pinned_browser, prepare_browser_toolchain
 from tests.integration.py.test_anisotropic_adps import loop_rows
@@ -1360,6 +1367,20 @@ def test_save_as_preserves_an_empty_folder_created_during_publication(
     ), 'A late folder collision asks the user for another name: ' + row['error']
 
 
+@pytest.mark.parametrize('operation', ['other-file'])
+def test_standalone_scan_fit_keeps_its_dataset_history(observer, tmp_path, operation):
+    source = scan_history(tmp_path / 'project')
+    row = observe(observer, f'standalone-scan-history/{operation}', tmp_path, source=source)[0]
+    assert row['scanRowsRetained'], 'A standalone fit leaves earlier scan rows on disk'
+    assert row['shown'] == {
+        'index': 1,
+        'value': 17.0,
+        'start': 6.25,
+        'su': 0.25,
+        'undefined': False,
+    }, 'Fitting the first file alone leaves the second file on its own saved scan result'
+
+
 @pytest.mark.parametrize('route', ['desktop', 'browser'])
 def test_scan_recovery_writes_the_template_while_another_fit_is_shown(observer, tmp_path, route):
     source = recovery_scan(tmp_path / 'project')
@@ -1379,4 +1400,104 @@ def test_scan_recovery_writes_the_template_while_another_fit_is_shown(observer, 
     )
     assert row['recoveredSecond'] == 1, (
         'A pending dataset edit stays out of the recovered template'
+    )
+
+
+PENDING = (29.0, None, None, False)
+fit_cells = itemgetter('value', 'start', 'su', 'undefined')
+
+
+@pytest.mark.parametrize('event', ['held-edit'])
+def test_scan_projection_tracks_successfully_drawn_inputs(observer, tmp_path, event):
+    source = scan_history(tmp_path / 'project', mode='sequential')
+    row = observe(observer, f'scan-projection-refresh/{event}', tmp_path, source=source)[0]
+    assert fit_cells(row['before']) == (17.0, 6.25, 0.25, False), (
+        'The held edit starts from the authored stored result'
+    )
+    for phase in ('held', 'released'):
+        assert fit_cells(row[phase]) == PENDING and not row[phase]['rankAdvice'], (
+            f'The {phase} edit shows the pending value without fitted Start, s.u. or rank advice'
+        )
+
+
+@pytest.mark.parametrize('cell', ['pending', 'fixed', 'fallback'])
+def test_scan_cells_do_not_inherit_the_rank_warning_of_another_file(observer, tmp_path, cell):
+    source = scan_projection(tmp_path / 'project', cell)
+    row = observe(observer, f'scan-projection-rank/{cell}', tmp_path, source=source)[0]
+    owner, shown = row['owning'], row['shown']
+    assert (
+        owner['index'] == 1 and owner['su'] == 'nan' and owner['undefined'] and owner['rankAdvice']
+    ), 'File A actually has an adopted rank-deficient standalone fit and its rank advice'
+    assert shown['index'] == 0 and shown['start'] is None, (
+        'The observed non-fitted cell belongs to file B and has no fitted Start'
+    )
+    if cell == 'pending':
+        assert fit_cells(row['before']) == (13.0, 5.5, 0.375, False), (
+            'The pending edit starts from the finite result authored for file B'
+        )
+        assert fit_cells(shown) == PENDING, (
+            'The projected pending value retains its own display state'
+        )
+    elif cell == 'fixed':
+        assert (shown['value'], shown['su']) == (19.5, None), (
+            'The recorded fixed input distinguishes B from the live template and from A'
+        )
+    else:
+        assert shown['value'] == pytest.approx(owner['value'], rel=5e-5), (
+            'The rowless point borrows the template value while keeping its own absence of a fit'
+        )
+    assert not shown['undefined'] and not shown['rankAdvice'], (
+        f'Rank advice from file A stays out of the {cell} cell of file B'
+    )
+
+
+@pytest.mark.parametrize('kind', ['named', 'shared'])
+def test_scan_start_edit_drops_fit_cells_immediately_and_tracks_history(observer, tmp_path, kind):
+    source = scan_pending_history(tmp_path / 'project', kind)
+    row = observe(observer, f'scan-pending-history/{kind}', tmp_path, source=source)[0]
+    original = row['before']
+    if kind == 'named':
+        assert original['su'] == 'nan' and original['undefined'] and original['rankAdvice'], (
+            'The freshly fitted near-collinear file shows its rank warning before the edit'
+        )
+    else:
+        assert fit_cells(original) == (4.18, 4.125, 0.045, False), (
+            'The shared cell starts from the authored finite scan fit'
+        )
+    for phase in ('immediate', 'settled', 'redo'):
+        expected = 29.0 if kind == 'named' else 4.23
+        assert (
+            row[phase]['index'] == 1
+            and fit_cells(row[phase]) == (expected, None, None, False)
+            and not row[phase]['rankAdvice']
+        ), f'{phase} shows the pending value without the previous fit cells or rank advice'
+    if kind == 'shared':
+        assert row['undo'] == original, (
+            'Undo of the shared start edit restores Value, Start and s.u. from the row'
+        )
+        assert row['otherPoint']['index'] == 0 and fit_cells(row['otherPoint']) == (
+            4.23,
+            None,
+            None,
+            False,
+        ), 'The shared pending start follows the series to a second stored point'
+
+
+@pytest.mark.parametrize('route', ['worker', 'followed'])
+def test_live_iterate_replaces_saved_scan_cells_as_a_unit(observer, tmp_path, route):
+    source = terminal_history(tmp_path / 'project', 'max_iter_exhausted', 'linked')
+    row = observe(observer, f'scan-live-iterate/{route}', tmp_path, source=source)[0]
+    assert row['synchronous'] == (route == 'followed'), (
+        'The followed frame and ordinary worker exercise different projection paths'
+    )
+    assert [fit_cells(cell) for cell in row['before']] == [
+        (5.0, 4.0, 0.44, False),
+        (9.0, 4.0, 0.44, False),
+    ], 'The initial projection carries the saved values for both banks, seeds and finite s.u.'
+    assert [fit_cells(cell) for cell in row['shown']] == [
+        (31.0, None, None, False),
+        (37.0, None, None, False),
+    ], 'Both live values replace the saved cells without inheriting Start or a fitted s.u. mark'
+    assert all(not cell['rankAdvice'] for cell in row['shown']), (
+        'Provisional live cells carry no saved fit rank advice'
     )

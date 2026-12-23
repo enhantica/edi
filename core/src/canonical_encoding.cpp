@@ -785,6 +785,7 @@ std::string conversion_text(const Structure& structure) {
         put_number(parameter.uncertainty.get());
         put_number(parameter.start_value.get());
         put_number(parameter.start_uncertainty.get());
+        out += parameter.fitted.get() ? 'F' : '-';
         put_u64(out, static_cast<std::uint64_t>(parameter.dependence));
     };
     const Cell& cell = structure.cell;

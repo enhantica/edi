@@ -27,6 +27,7 @@
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/pattern_export.hpp"
+#include "edi/report.hpp"
 #include "edi/selectors.hpp"
 #include "label_registry.hpp"
 #include "project_view_model.hpp"
@@ -169,20 +170,20 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
     if (intensities.le_bail > 0)
         row(icon, label, tr("%1 (%2, shared from the data)").arg(intensities.le_bail).arg(method("le_bail")));
     row(QStringLiteral("ruler"), tr("Goodness-of-fit (%1)").arg(chi_label()), chi(result.reduced_chi_square));
-    // The free parameters the fit left without an s.u.: the data cannot separate them (cosio-d20 with Gs free: U, W and
-    // Gs, as Gs sec² = Gs + Gs tan²), so one of them should be fixed (decision 2026-12-11). Named by crysta's list or by
-    // an s.u. that is not a number.
+    // The free parameters the fit left without a usable s.u., as the parameter table marks them (edi::su_undetermined).
+    // Where the fit's rank shows why, the data cannot separate them (cosio-d20 with Gs free: U, W and Gs, as
+    // Gs sec² = Gs + Gs tan²), so one of them should be fixed (decision 2026-12-11); otherwise (a zero s.u. from an exact
+    // fit) no advice.
     QStringList undetermined;
+    QStringList other;
     for (const edi::NamedParameter& named : edi::named_parameters(project)) {
         const edi::Parameter& parameter = *named.parameter;
-        if (!parameter.free.get()) continue;
-        const std::optional<double> su = parameter.uncertainty.get();
-        const bool listed = std::find(result.undefined_su_names.begin(), result.undefined_su_names.end(), named.unique_name) !=
-                            result.undefined_su_names.end();
-        if (!listed && !(su.has_value() && std::isnan(*su))) continue;
+        if (!edi::su_undetermined(parameter, named.unique_name, result)) continue;
         const QString name = parameter_short_name(parameter);
         const QString shown = name.isEmpty() ? QString::fromStdString(named.unique_name) : name;
-        if (!undetermined.contains(shown)) undetermined << shown;
+        QStringList& list =
+            edi::su_rank_undetermined_in(result, parameter, named.unique_name) ? undetermined : other;
+        if (!list.contains(shown)) list << shown;
     }
     if (undetermined.size() == 1)
         row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
@@ -190,6 +191,9 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
     else if (undetermined.size() > 1)
         row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
             tr("%1: the data cannot separate them, so they have no s.u.; fix one of them").arg(undetermined.join(QStringLiteral(", "))));
+    if (!other.isEmpty())
+        row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
+            tr("%1: the fit gave no usable s.u. (none, or zero)").arg(other.join(QStringLiteral(", "))));
     setTableRows(rows);
     agreement_->setRecord(project);
 }
@@ -1207,6 +1211,7 @@ edi::BackgroundState earlier_background(const edi::ExperimentBase& experiment) {
     const auto forget = [](edi::Parameter& parameter) {
         parameter.start_value.reset();
         parameter.start_uncertainty.reset();
+        parameter.fitted = false;
     };
     for (auto& point : state.points) forget(point.intensity);
     for (auto& term : state.terms) forget(term.coef);
@@ -1514,11 +1519,10 @@ void FitViewModel::noteShownExperiment() {
 void FitViewModel::sync() {
     noteShownExperiment();
     syncScanState();
-    bool undefined = !project_.fit_result.undefined_su.empty();
+    bool undefined = false;
     for (const edi::NamedSlot& slot : edi::named_slots(project_)) {
         if (undefined) break;
-        const std::optional<double> su = slot.parameter->uncertainty.get();
-        undefined = slot.parameter->free.get() && su.has_value() && std::isnan(*su);
+        undefined = edi::su_undetermined(*slot.parameter, slot.unique_name, project_.fit_result);
     }
     if (undefined != any_undefined_su_) {
         any_undefined_su_ = undefined;

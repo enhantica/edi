@@ -17,6 +17,7 @@ from tests.fixtures.scan_csv import (
     CONDITION_COLUMNS,
     COSIO_AGREEMENT_COLUMNS,
     current_cosio_header,
+    scan_seed_columns,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -152,15 +153,17 @@ def test_cli_fit_and_python_resume_share_crysta_results_writer(tmp_path: Path) -
 
     csv_path = project_dir / 'analysis' / 'results.csv'
     header, rows = _rows(csv_path)
-    reference_header, _ = _rows(CASE / 'diffraction-lib' / 'project' / 'analysis' / 'results.csv')
+    reference_columns, _ = _rows(CASE / 'diffraction-lib' / 'project' / 'analysis' / 'results.csv')
+    reference_columns = current_cosio_header(reference_columns)
     expected_header = [
-        *current_cosio_header(reference_header),
+        *reference_columns,
         *CONDITION_COLUMNS,
         *COSIO_AGREEMENT_COLUMNS,
+        *scan_seed_columns(reference_columns),
     ]
     assert header == expected_header, (
         'The CLI retains the diffraction-lib column order before its conditions and agreement '
-        f'factors; missing={sorted(set(expected_header) - set(header))!r}, '
+        f'factors and seeds; missing={sorted(set(expected_header) - set(header))!r}, '
         f'extra={sorted(set(header) - set(expected_header))!r}'
     )
     assert not (FORBIDDEN_BARE_METRICS & set(header)), (

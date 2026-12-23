@@ -7,7 +7,7 @@ import pytest
 
 from tests.fixtures import phase_scan
 from tests.fixtures.report_units.iucr_reference import rounded_pair
-from tests.fixtures.scan_csv import TWO_PHASE_SUFFIX
+from tests.fixtures.scan_csv import CONDITION_COLUMNS, assert_two_phase_condition_suffix
 
 
 def rows(path):
@@ -27,10 +27,8 @@ def test_recorded_columns_equal_every_declared_free_category(tmp_path, mode, bac
     fit(project)
     result = rows(directory / 'analysis/results.csv')
     header = list(result[0])
-    assert header[-len(TWO_PHASE_SUFFIX) :] == TWO_PHASE_SUFFIX, (
-        'ADR-0132 places conditions and derived phase fractions before the agreement factors'
-    )
-    actual = set(header[: -len(TWO_PHASE_SUFFIX)]) - {
+    assert_two_phase_condition_suffix(header)
+    actual = set(header[: header.index(CONDITION_COLUMNS[0])]) - {
         'file_path',
         'fit_result.reduced_chi_square',
         'fit_result.success',
