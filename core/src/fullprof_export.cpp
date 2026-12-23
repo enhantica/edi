@@ -1688,6 +1688,25 @@ void write_single_crystal(Project& project, const fs::path& folder, Codes& codes
     data.close();
 }
 
+std::vector<Bank> powder_banks(const Project& project) {
+    std::vector<Bank> banks;
+    for (const auto& experiment : project.experiments) {
+        auto bank = bank_for(*experiment, banks.size() + 1);
+        if (bank.job != 0 && bank.job != 2 &&
+            std::any_of(project.structures.begin(), project.structures.end(), [&](const auto& phase) {
+                return link_for(bank, *phase) && needs_neutron_lengths(*phase);
+            })) {
+            for (const auto& phase : project.structures) {
+                if (link_for(bank, *phase)) {
+                    add_neutron_lengths(bank.neutron_lengths, *phase);
+                }
+            }
+        }
+        banks.push_back(std::move(bank));
+    }
+    return banks;
+}
+
 void write_pcr(Project& project, const fs::path& folder, bool fixed) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a complete project with measured experiments");
@@ -1704,21 +1723,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
         write_single_crystal(project, folder, codes);
         return;
     }
-    std::vector<Bank> banks;
-    for (const auto& experiment : project.experiments) {
-        auto bank = bank_for(*experiment, banks.size() + 1);
-        if (bank.job != 0 && bank.job != 2 &&
-            std::any_of(project.structures.begin(), project.structures.end(), [&](const auto& phase) {
-                return link_for(bank, *phase) && needs_neutron_lengths(*phase);
-            })) {
-            for (const auto& phase : project.structures) {
-                if (link_for(bank, *phase)) {
-                    add_neutron_lengths(bank.neutron_lengths, *phase);
-                }
-            }
-        }
-        banks.push_back(std::move(bank));
-    }
+    std::vector<Bank> banks = powder_banks(project);
     auto out = output_file(folder / "project.pcr");
     out << "COMM " << title_text(project.metadata.title.empty() ? project.metadata.name : project.metadata.title)
         << "\nNPATT " << banks.size();
