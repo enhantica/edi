@@ -873,6 +873,19 @@ void clear_result(FitSequenceReport& report) {
     report.reduced_chi_square_start = std::numeric_limits<double>::quiet_NaN();
 }
 
+// A fit looks at every Free flag, those of the experiments left out of the scope too: these are fixed for it. Returns
+// the paths it fixed.
+std::set<std::string> hold_outside_scope(Project& project) {
+    const auto experiments = fitted_experiments(project);
+    std::set<std::string> held;
+    for (auto& entry : parameter_entries(project)) {
+        if (!entry.parameter || !entry.parameter->free || in_scope(project, entry, experiments)) continue;
+        held.insert(entry.path);
+        entry.parameter->free = false;
+    }
+    return held;
+}
+
 // `start_only` asks for the fit's starting record alone, over the whole scope, and takes no descent step.
 FitOutcome fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, const std::string& mode, int iterations,
                     std::map<std::string, int> bank_limits = {}, bool start_only = false) {
@@ -889,14 +902,7 @@ FitOutcome fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, c
     candidate.fitting_mode = mode;
     const int declared = candidate.minimizer_max_iterations;
     candidate.minimizer_max_iterations = iterations;
-    // Native fit eligibility inspects all free flags, including those outside the selected experiments.
-    const auto experiments = fitted_experiments(candidate);
-    std::set<std::string> held_outside_scope;
-    for (auto& entry : parameter_entries(candidate)) {
-        if (!entry.parameter->free || in_scope(candidate, entry, experiments)) continue;
-        held_outside_scope.insert(entry.path);
-        entry.parameter->free = false;
-    }
+    const auto held_outside_scope = hold_outside_scope(candidate);
     const CancelCallback should_cancel = start_only ? CancelCallback([] { return true; }) : callbacks.should_cancel;
     if (mode == "independent") {
         require_fittable_free(candidate);
@@ -2025,6 +2031,7 @@ struct FitSequenceRun::State {
             if (!state.options.shown || state.waiting->mode != "independent") return;
             try {
                 Project scope(candidate);
+                hold_outside_scope(scope);
                 for (const auto& bank : detail::fit_experiments_independently(scope, {}, {}, {}, {}, detail::IndependentProgress::Scope).banks)
                     state.waiting->fitted.push_back(bank.name);
             } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the fit itself says what is wrong
@@ -2675,8 +2682,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         Project untouched(from);
         if (mode == "independent") {
             // Over every measured dataset, on the first fit's own parameters: one it does not fit counts where it stands.
-            untouched.fitting_mode = mode;
-            begin_from(detail::fit_experiments_independently(untouched, {}, {}, {}, {}, detail::IndependentProgress::StartOnly));
+            begin_from(fit_once(untouched, {}, mode, kIterationCeiling, {}, true).result);
             return;
         }
         begin_from(fit_once(untouched, {{}, [] { return true; }, {}, {}, {}}, mode, kIterationCeiling).result);
