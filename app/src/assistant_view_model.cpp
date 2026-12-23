@@ -17962,22 +17962,27 @@ struct AssistantViewModel::State {
             throw std::runtime_error("Connect the assistant before sending.");
         return true;
     }
+    // Prepares the conversation a first message needs. The message is not sent, and its draft is kept.
+    void prepare_first_send(FileProjection& projection, bool* accountWaiting) {
+        const bool still_approved=disclosure_approved();
+        if(!projection.current())return;
+        if (still_approved) {
+            // cppcheck-suppress identicalConditionAfterEarlyExit ; the call above can re-enter and leave the input stale
+            if (!generic_prepare_thread() || !projection.current()) return;
+            if(generic_resuming && resume_checkpoint && viewed_session && resume_checkpoint->thread==viewed_session->thread) {
+                if(accountWaiting)*accountWaiting=true;
+                return; // No turn/input admitted; original draft waits for this exact resume.
+            }
+            error = input_refusal(QObject::tr("A new conversation is being prepared for what you approved. Your draft is kept; send when ready."));
+        } else error = input_refusal(QObject::tr("Approve the current project information to start a new conversation."));
+        notify();
+    }
     QString generic_send(const QString& text, FileProjection& projection, bool* accountWaiting=nullptr) {
         if(!message_input_ready(text,projection))return {};
         if(!send_ready(accountWaiting))return {};
         if (generic_thread.isEmpty()) {
-            const bool still_approved=disclosure_approved();
-            if(!projection.current())return {};
-            if (still_approved) {
-                // cppcheck-suppress identicalConditionAfterEarlyExit ; the call above can re-enter and leave the input stale
-                if (!generic_prepare_thread() || !projection.current()) return {};
-                if(generic_resuming && resume_checkpoint && viewed_session && resume_checkpoint->thread==viewed_session->thread) {
-                    if(accountWaiting)*accountWaiting=true;
-                    return {}; // No turn/input admitted; original draft waits for this exact resume.
-                }
-                error = input_refusal(QObject::tr("A new conversation is being prepared for what you approved. Your draft is kept; send when ready."));
-            } else error = input_refusal(QObject::tr("Approve the current project information to start a new conversation."));
-            notify(); return {};
+            prepare_first_send(projection,accountWaiting);
+            return {};
         }
         if (!policy_current()) throw std::runtime_error("The conversation is not ready yet.");
         const auto originalModel=model,originalEffort=effort;
