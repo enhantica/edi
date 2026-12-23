@@ -876,6 +876,22 @@ void add_microstructure(ReportCategory& next, const Category& listed, const Proj
     }
 }
 
+// The coefficients of the structures' size or strain models.
+void add_microstructure_coefficients(ReportCategory& next, const Category& listed, const BraggPdExperiment& experiment,
+                                     const std::string& rule) {
+    const std::string category_id(listed.id);
+    next.table.columns = {header(category_id + ".structure_id"), header(category_id + ".basis_label"),
+                          header(category_id + ".value")};
+    const auto rows = [&](const auto& loop) {
+        for (const auto& row : loop) {
+            next.table.rows.push_back(
+                {row->structure_id.value(), row->label.value(), value_of(row->value, rule).text});
+        }
+    };
+    if (listed.id == edi::microstructure::kSizeCoefficientCategory) rows(experiment.size_coefficients);
+    else rows(experiment.strain_coefficients);
+}
+
 // An experiment's categories in its page's order, filled as the page shows them, and its calculated reflections when
 // they describe the model; a loop without rows is left out.
 ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& experiment, const std::string& rule) {
@@ -917,17 +933,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
             add_microstructure(next, listed, project, experiment, rule);
         } else if (listed.id == edi::microstructure::kSizeCoefficientCategory ||
                    listed.id == edi::microstructure::kStrainCoefficientCategory) {
-            const std::string category_id(listed.id);
-            next.table.columns = {header(category_id + ".structure_id"), header(category_id + ".basis_label"),
-                                  header(category_id + ".value")};
-            const auto rows = [&](const auto& loop) {
-                for (const auto& row : loop) {
-                    next.table.rows.push_back(
-                        {row->structure_id.value(), row->label.value(), value_of(row->value, rule).text});
-                }
-            };
-            if (listed.id == edi::microstructure::kSizeCoefficientCategory) rows(experiment.size_coefficients);
-            else rows(experiment.strain_coefficients);
+            add_microstructure_coefficients(next, listed, experiment, rule);
         } else if (listed.id == "scattering_source") {
             const std::pair<const char*, const std::optional<std::string>*> sources[] = {
                 {"scattering_source.xray_form_factor", &experiment.xray_form_factor},
