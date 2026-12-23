@@ -10146,6 +10146,14 @@ struct AssistantViewModel::State {
             generic_context_retention_pending=false;generic_context_retention_error.clear();
         }
     }
+    void native_name_session(bool success,const NativeRecord& record) {
+        if(success && project && (record.tool=="create_project" || record.tool=="edit_project")) {
+            const auto args=record.original.value("arguments").toObject();
+            const auto title=record.tool=="create_project"?args.value("title").toString():
+                args.value("operation")=="title"?args.value("value").toString():QString();
+            if(!title.isEmpty() && project->title()==title)name_current_session(title);
+        }
+    }
     // `settles` is false for a fit refused before it started (declined, refused, not started): the trial it found
     // stays open, with its values and steps, as no result file has changed.
     void native_finish(bool success, const Object& proposed_outcome) noexcept {
@@ -10295,12 +10303,7 @@ struct AssistantViewModel::State {
             const auto settledScope = native_settlement_scope(call);
             if(success)remember_current_session();
             if(!receiver || !settledScope())return;
-            if(success && project && (record->tool=="create_project" || record->tool=="edit_project")) {
-                const auto args=record->original.value("arguments").toObject();
-                const auto title=record->tool=="create_project"?args.value("title").toString():
-                    args.value("operation")=="title"?args.value("value").toString():QString();
-                if(!title.isEmpty() && project->title()==title)name_current_session(title);
-            }
+            native_name_session(success,*record);
             if(!receiver || !settledScope())return;
             if (native_create_widget && native_create_widget->call.record == record) { const auto run = native_create_widget; create_widget_end(run); }
             if (!receiver || !settledScope()) return;
