@@ -161,6 +161,15 @@ QtObject {
         ApplicationInfo.openWorkflowPage(page);
     }
 
+    // The dialogs open now, and the level `dialog`, about to open, takes: that of the highest of them. At one level Qt
+    // shows the one opened last on top.
+    property var openDialogs: []
+    function dialogOpening(dialog): real {
+        const below = openDialogs.filter(other => other && other !== dialog && other.visible);
+        openDialogs = [...below, dialog];
+        return below.reduce((level, other) => Math.max(level, other.z), 0);
+    }
+
     // The untitled project's first Save (the owner, 2026-11-19): the Project page opens and its Create project dialog
     // names the project and saves it. `id`: the untitled operation that asked (a guard Save), which the dialog answers;
     // without one the dialog opens its own.

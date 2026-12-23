@@ -514,6 +514,8 @@ SideBarGroup {
                 instrumentDialog.families = families;
                 // Every supported type first, whichever was chosen last time.
                 instrumentDialog.selectedNameFilter.index = 0;
+                // Asked again, one that never came on screen is opened anew.
+                instrumentDialog.close();
                 instrumentDialog.open();
             }
         }
@@ -603,6 +605,7 @@ SideBarGroup {
     }
     FileDialog {
         id: instrumentDialog
+        onVisibleChanged: Qt.callLater(group.syncChoosingFile)
         property ExperimentViewModel experiment: null
         property var blocks: []
         property var families: []
@@ -641,11 +644,17 @@ SideBarGroup {
         id: typeDialog
         parent: Overlay.overlay
         project: group.project
-        waiting: dataMenu.visible || instrumentMenu.visible || dataDialog.visible || dataFolderDialog.visible || instrumentDialog.visible || group.webRequest !== 0 || group.instrumentRequest !== 0 || onlineLoad.visible || webAddress.visible || banksDialog.visible || group.filesDialog !== null || group.countedFile !== null || group.checkedFiles !== null || group.project !== null && (group.project.loadingData || group.project.listingDatasetFolder || group.project.draftWaiting)
+        waiting: dataMenu.visible || instrumentMenu.visible || group.choosingFile || group.webRequest !== 0 || group.instrumentRequest !== 0 || onlineLoad.visible || webAddress.visible || banksDialog.visible || group.filesDialog !== null || group.countedFile !== null || group.checkedFiles !== null || group.project !== null && (group.project.loadingData || group.project.listingDatasetFolder || group.project.draftWaiting)
         // The tables' menus, under the dialog's own buttons.
         onLoadDataRequested: anchor => group.openDataMenu(group.project.draftExperiment, anchor, false, false, true)
         onLoadInstrumentRequested: anchor => group.openInstrumentMenu(group.project.draftExperiment, anchor, [], true)
         onCancelled: group.dropFileChoices()
+    }
+    // A system file chooser is open. Read once what opened or closed it is done: one that closes while its opening is
+    // still being told, as one the system refuses, would else count as open for good.
+    property bool choosingFile: false
+    function syncChoosingFile(): void {
+        choosingFile = dataDialog.visible || dataFolderDialog.visible || instrumentDialog.visible;
     }
     // Every choice of a file still open, whose answer would come after Create experiment was cancelled.
     function dropFileChoices(): void {
@@ -876,6 +885,7 @@ SideBarGroup {
     // is still the open one.
     FileDialog {
         id: dataDialog
+        onVisibleChanged: Qt.callLater(group.syncChoosingFile)
         readonly property var families: group.dataFamilies
         // What the choice is for, new for each opening, so every supported type comes first each time.
         property var intent: null
@@ -976,6 +986,7 @@ SideBarGroup {
 
     FolderDialog {
         id: dataFolderDialog
+        onVisibleChanged: Qt.callLater(group.syncChoosingFile)
         title: qsTr("Choose a folder of data files")
         acceptLabel: qsTr("Use folder")
         currentFolder: DialogFolders.folder("loadData", "")

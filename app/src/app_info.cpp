@@ -5002,7 +5002,8 @@ void ApplicationInfo::chooseExperimentData(const QJSValue& experiment, const QJS
         const auto request = projectInvoke(f, "WebFiles", "openFiles", {filter, QJSValue(true)});
         assistantMemberWrite(f, group, "webRequest", request);
     } else {
-        if (panelUsageTruth(assistantContextField(f, "dataDialog", "visible"))) return;
+        // Asked again, one that never came on screen is opened anew.
+        if (panelUsageTruth(assistantContextField(f, "dataDialog", "visible"))) projectInvoke(f, "dataDialog", "close");
         projectWrite(f, "group", "dataFamilies", families);
         const auto dialog = panelUsageContextRead(f, "dataDialog");
         const auto project = assistantContextField(f, "group", "project");

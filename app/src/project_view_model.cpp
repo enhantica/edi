@@ -4807,6 +4807,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         const auto settle = qScopeGuard([this, self, receipt, outer] {
             if (!self) return;
             publishing_load_ = outer;
+            syncDraftWaiting();
             const auto found = settling_loads_.find(receipt);
             if (found == settling_loads_.end()) return;
             SettlingLoad settled = std::move(found->second);
@@ -5601,6 +5602,8 @@ QString ProjectViewModel::draftRefusal() const {
 bool ProjectViewModel::beginExperimentDraft() {
     if (draft_ && !draft_->accepted) return true;
     const QPointer<ProjectViewModel> self(this);
+    setAdjusting(false);  // while a slider is held no calculation decides a change, and Create waits for that
+    if (!self || retired_) return false;
     QString refusal = editReadinessRefusal(false);
     if (refusal.isEmpty() && fitHoldsProject()) refusal = tr("The project cannot be edited while a fit is running");
     // Its steps are the draft's alone: what was asked before it ends first.
@@ -7079,6 +7082,7 @@ void ProjectViewModel::publishLoadPlan(int id, const LoadNotes& notes, const QSt
                 if (!self) return;
                 self->publishing_load_ = outer;
                 self->publishing_files_ = {};
+                self->syncDraftWaiting();
             });
             // One action: the load, the switch to Joint it makes and its folder are undone together on a refusal.
             const PublicationScope publication(*this);
