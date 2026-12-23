@@ -17563,6 +17563,17 @@ void record_fitted_background(ExperimentBase& experiment) {
     }
 }
 
+bool background_as_recorded(const ExperimentBase& experiment) {
+    return declares_auto(experiment) && experiment.background_estimate_points != kNoRecord && !edited_by_hand(experiment);
+}
+
+std::vector<ExperimentBase*> recorded_backgrounds(const Project& project) {
+    std::vector<ExperimentBase*> recorded;
+    for (const auto& experiment : project.experiments)
+        if (background_as_recorded(*experiment)) recorded.push_back(experiment.get());
+    return recorded;
+}
+
 void retain_background_estimate(ExperimentBase& experiment) {
     if (!declares_auto(experiment)) return;
     experiment.background_estimate_inputs = inputs_digest(experiment, background_estimate_options(experiment));
