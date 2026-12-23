@@ -157,6 +157,17 @@ bool openPriorReport(int folder,Fd& oldFile,std::optional<Identity>& oldId) {
     } else if(errno!=ENOENT)throw std::runtime_error("Work report destination unavailable");
     return false;
 }
+// Writes the report into the new file, then reads it back from the disk.
+void writeCandidate(int candidate,const QByteArray& bytes,const QByteArray& digest) {
+    if(work_report_test_fault(WorkReportFaultPoint::StageWrite))throw std::runtime_error("Work report test write fault");
+    std::size_t off=0;
+    while(off<static_cast<std::size_t>(bytes.size())) {
+        auto n=::write(candidate,bytes.constData()+off,static_cast<std::size_t>(bytes.size())-off);
+        if(n<0){if(errno==EINTR)continue;throw std::runtime_error("Work report write");}
+        if(!n){throw std::runtime_error("Work report short write");}off+=static_cast<std::size_t>(n);
+    }
+    if(::fsync(candidate) || fileHash(candidate,static_cast<quint64>(bytes.size()))!=digest)throw std::runtime_error("Work report candidate verification");
+}
 FileResult publishFile(const QString& projectRoot,const QByteArray& bytes,const QByteArray& digest,const QString& serializationRoot={},const ReportMirror* expected=nullptr) {
     FileResult result;
     bool locked=false,created=false,changed=false,indeterminate=false,verified=false,oldPresent=false;
@@ -184,14 +195,7 @@ FileResult publishFile(const QString& projectRoot,const QByteArray& bytes,const 
         stageParent=serializationRoot.isEmpty()?lock.n:folder.n;
         candidate=Fd(::openat(stageParent,candidateName.constData(),O_RDWR|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600));created=true;candidateId.emplace(candidate.n);
         oldPresent=openPriorReport(folder.n,oldFile,oldId);
-        if(work_report_test_fault(WorkReportFaultPoint::StageWrite))throw std::runtime_error("Work report test write fault");
-        std::size_t off=0;
-        while(off<static_cast<std::size_t>(bytes.size())) {
-            auto n=::write(candidate.n,bytes.constData()+off,static_cast<std::size_t>(bytes.size())-off);
-            if(n<0){if(errno==EINTR)continue;throw std::runtime_error("Work report write");}
-            if(!n){throw std::runtime_error("Work report short write");}off+=static_cast<std::size_t>(n);
-        }
-        if(::fsync(candidate.n) || fileHash(candidate.n,static_cast<quint64>(bytes.size()))!=digest)throw std::runtime_error("Work report candidate verification");
+        writeCandidate(candidate.n,bytes,digest);
         auto current=below(lockFolder.n,QString::fromLatin1(lockName),true);
         if(!folderId->object(folder.n) || !lockFolderId->object(lockFolder.n) || !lockId->object(current.n))throw std::runtime_error("Work report lock changed");
         auto named=below(stageParent,QString::fromLatin1(candidateName));
