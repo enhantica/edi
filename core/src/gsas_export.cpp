@@ -1154,20 +1154,23 @@ std::optional<int> time_reversal(const std::vector<crysta::MagneticOperation>& o
     return theta;
 }
 
-std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseTables& tables, Ids& ids,
-                                              Relations& relations) {
-    if (!structure_magnetic(structure)) return std::nullopt;
-    const auto name = structure.name.value() + ": ";
-    const auto& magnetic = structure.magnetic.get();
-    const auto [operations, centrings] = magnetic_operations(structure, name);
-    // Each GSAS-II operator of the setting in GSAS-II's order, centrings outermost, then the operators and their
-    // inverses, with its time reversal from the structure's own operations.
+// The time reversal of each GSAS-II operator, and its product with the determinant of the rotation.
+struct SpinFlips {
+    std::vector<int> flips;
+    std::vector<double> moments;
+};
+
+// Each GSAS-II operator of the setting in GSAS-II's order, centrings outermost, then the operators and their
+// inverses, with its time reversal from the structure's own operations.
+SpinFlips spin_flips(const Structure& structure, const PhaseTables& tables,
+                     const std::vector<crysta::MagneticOperation>& operations,
+                     const std::vector<crysta::MagneticOperation>& centrings, const std::string& name) {
     const auto& data = tables.entry->at("sgdata");
     const auto& centres = data.at("SGCen").array("SGCen");
     const auto& ops = data.at("SGOps").array("SGOps");
     const bool inversion = data.at("SGInv").boolean("SGInv");
-    std::vector<int> flips;
-    std::vector<double> moments;
+    SpinFlips out;
+    auto& [flips, moments] = out;
     for (const auto& centre : centres) {
         for (const double sign : {1., -1.}) {
             if (sign < 0 && !inversion) break;
@@ -1201,7 +1204,18 @@ std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseT
                     " operations and GSAS-II's setting of " + structure.space_group.name_h_m.value() + " " +
                     std::to_string(flips.size()));
     }
+    return out;
+}
+
+std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseTables& tables, Ids& ids,
+                                              Relations& relations) {
+    if (!structure_magnetic(structure)) return std::nullopt;
+    const auto name = structure.name.value() + ": ";
+    const auto& magnetic = structure.magnetic.get();
+    const auto [operations, centrings] = magnetic_operations(structure, name);
+    const auto [flips, moments] = spin_flips(structure, tables, operations, centrings, name);
     // GSAS-II's group with these spin flips, as GSAS-II names it.
+    const auto& centres = tables.entry->at("sgdata").at("SGCen").array("SGCen");
     const std::size_t per_centre = flips.size() / centres.size();
     const auto& records = tables.entry->at("magnetic");
     const json::Value* chosen = nullptr;
