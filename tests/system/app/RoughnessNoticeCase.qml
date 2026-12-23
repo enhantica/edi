@@ -4,6 +4,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import "../../unit/app/SaveOutcome.js" as SaveOutcome
 
 TestCase {
     id: test
@@ -69,7 +70,9 @@ TestCase {
         verify(/\[0,\s*1\]/.test(completed), "The fit message gives the physical limits");
 
         Session.setNextSaveData("linked");
-        verify(Session.saveProjectAs(inputs.saved, false, false), "Save As publishes the fitted coefficient");
+        SaveOutcome.verifySave(this, Session,
+                               () => Session.saveProjectAs(inputs.saved, false, false),
+                               "Save As publishes the fitted coefficient");
         tryCompare(Session.project, "modified", false, 5000, "The accepted fit is saved before reopening");
         Session.closeProject();
         open(inputs.saved);

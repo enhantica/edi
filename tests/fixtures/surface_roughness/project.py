@@ -4,10 +4,12 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import gemmi
 
-from conftest import crysta_reference_source
+from tests.conftest import crysta_reference_source
 
 STAGE = """
 import json
@@ -39,6 +41,32 @@ def specimen(root, case, *, route='single', alternate=False):
     )
     assert run.returncode == 0, 'The independent powder authoring script succeeds: ' + run.stderr
     return json.loads(run.stdout)
+
+
+FIT_SPECIMENS = {
+    'overlap-single': ('overlap', 'single', True),
+    'overlap-joint': ('overlap', 'joint', True),
+    'switch-pitschke': ('pitschke', 'single', False),
+    'switch-suortti': ('suortti', 'single', False),
+    'switch-smooth_free': ('smooth_free', 'single', False),
+    'smooth': ('smooth', 'single', False),
+}
+
+
+def project_files(name):
+    """Regenerate the exact reference bytes for the fit admission registry."""
+    recipe = FIT_SPECIMENS.get(name)
+    if recipe is None:
+        return {}
+    case, route, alternate = recipe
+    with TemporaryDirectory(prefix='roughness-fit-reference-') as scratch:
+        root = Path(scratch) / name
+        specimen(root, case, route=route, alternate=alternate)
+        return {
+            path.relative_to(root).as_posix(): path.read_bytes()
+            for path in root.rglob('*')
+            if path.is_file()
+        }
 
 
 def coefficient(project, name='bank', *, letter='a'):

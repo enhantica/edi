@@ -39,7 +39,7 @@ def check_notice(line, value, *, reopened=False):
 
 @pytest.mark.parametrize('route', ['single', 'joint'])
 def test_overlap_uses_one_fitted_pair_per_experiment(tmp_path, route):
-    root = tmp_path / 'overlap'
+    root = tmp_path / f'overlap-{route}'
     reference = specimen(root, 'overlap', route=route, alternate=True)
     loaded = edi.Project.load(root)
     result = loaded.analysis.fit()
@@ -79,7 +79,7 @@ def test_overlap_uses_one_fitted_pair_per_experiment(tmp_path, route):
 def test_inactive_free_flags_survive_both_switches_without_affecting_fit(
     tmp_path, inactive, active, case
 ):
-    root = tmp_path / 'change'
+    root = tmp_path / f'switch-{case}'
     reference = specimen(root, case)
     loaded = edi.Project.load(root)
     experiment = loaded.experiments['bank']

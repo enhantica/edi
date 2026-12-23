@@ -39,6 +39,13 @@ sites:
     executing_projects: [pd-xray-cwl_ceo2-round-robin_sample]
     why: The CLI fits a disposable byte-identical copy of the measured Le Mans example.
     assertion_feed: The locked calibration and the published volume-weighted sample size.
+  - file: tests/system/py/test_ceo2_roughness_example.py
+    catalogue: true
+    executing_projects: [pd-xray-cwl_ceo2-round-robin_sample]
+    why: The disposable measured Le Mans example compares the roughness fit with alternate starts and the same observations with roughness held.
+  - file: tests/system/py/test_surface_roughness.py
+    generated_projects: surface_roughness/project.py
+    why: Exact independently generated specimens check overlapping peaks, dormant fit flags, and terminal and reopened warnings.
   - file: tests/system/py/test_case_regression_pins.py
     catalogue: true
   - file: tests/system/py/test_powder_calculation_cli.py
