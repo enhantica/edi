@@ -314,6 +314,20 @@ bool AssistantWidgetInput::manualDraftPresent() const {
     }
     return false;
 }
+void AssistantWidgetInput::checkRequestText(const Request& request) {
+    if(!request.value.isValidUtf16())throw std::invalid_argument("The original control text has invalid Unicode");
+    if (request.kind == Kind::Value || request.kind == Kind::Text)
+        throw std::invalid_argument("Scientific text uses its ordinary app setter, not draft input");
+    if ((request.kind == Kind::ParameterFilter || request.kind == Kind::StagedText || request.kind == Kind::FormText) &&
+        (request.value.isEmpty() && request.kind != Kind::FormText))
+        throw std::runtime_error("The numeric input spelling is unavailable");
+    if(request.kind==Kind::ParameterFilter && request.value.size()>static_cast<qsizetype>(edi::assistant::Limits::id_bytes))
+        throw std::invalid_argument("The parameter filter identifier is unavailable");
+    if (request.kind == Kind::FormText &&
+        (request.value.contains(QChar::Null) || ((request.value.contains('\n') || request.value.contains('\r') || request.value.contains('\t')) &&
+            !(request.kind == Kind::FormText && request.target->inherits("QQuickTextEdit")))))
+        throw std::invalid_argument("The original single-line field cannot accept control characters");
+}
 std::uint64_t AssistantWidgetInput::start(Request request) {
     if (request_ || !window_ || !request.target || !request.current || !request.prepareCommit ||
         !request.finishCommit || !request.completed || serial_ == UINT64_MAX)
@@ -328,18 +342,7 @@ std::uint64_t AssistantWidgetInput::start(Request request) {
     if (!admitted || !request.target || !visibleCenter(*request.target, center, request.kind == Kind::Scroll, request.visualOnlyDisabledTarget))
         throw ControlInputRefusal(admitted ? ControlCause::Unavailable : ControlCause::Superseded,"The genuine input control is not visible and current");
     if(!self || serial_!=originalSerial || request_)return 0;
-    if(!request.value.isValidUtf16())throw std::invalid_argument("The original control text has invalid Unicode");
-    if (request.kind == Kind::Value || request.kind == Kind::Text)
-        throw std::invalid_argument("Scientific text uses its ordinary app setter, not draft input");
-    if ((request.kind == Kind::ParameterFilter || request.kind == Kind::StagedText || request.kind == Kind::FormText) &&
-        (request.value.isEmpty() && request.kind != Kind::FormText))
-        throw std::runtime_error("The numeric input spelling is unavailable");
-    if(request.kind==Kind::ParameterFilter && request.value.size()>static_cast<qsizetype>(edi::assistant::Limits::id_bytes))
-        throw std::invalid_argument("The parameter filter identifier is unavailable");
-    if (request.kind == Kind::FormText &&
-        (request.value.contains(QChar::Null) || ((request.value.contains('\n') || request.value.contains('\r') || request.value.contains('\t')) &&
-            !(request.kind == Kind::FormText && request.target->inherits("QQuickTextEdit")))))
-        throw std::invalid_argument("The original single-line field cannot accept control characters");
+    checkRequestText(request);
     // Applies to navigation/free/fit too: their click can commit an unrelated
     // pre-existing manual draft through ordinary focus loss.
     if (manualDraftPresent()) throw ControlInputRefusal(ControlCause::ManualInput,"Finish the current manual input first");
