@@ -1092,14 +1092,9 @@ void append_bank_metrics(std::ostringstream& out, const FitResultBase& outcome, 
     }
 }
 
-}  // namespace
-
-std::string parameter_table(const FitResultBase& outcome, const Project* project) {
-    std::ostringstream out;
-    out.imbue(std::locale::classic());
-    append_bank_metrics(out, outcome, project);
-    // The structures whose intensities come from the pattern, by name and method (edi ADR-0114); a project whose
-    // structures are all Rietveld prints what it always printed.
+// The structures whose intensities come from the pattern, by name and method (edi ADR-0114); a project whose
+// structures are all Rietveld prints what it always printed.
+void append_calculation_methods(std::ostringstream& out, const Project* project) {
     if (project != nullptr) {
         std::string methods;
         for (const auto& structure : project->structures) {
@@ -1118,6 +1113,15 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
             out << "\n  calculation: " << methods << '\n';
         }
     }
+}
+
+}  // namespace
+
+std::string parameter_table(const FitResultBase& outcome, const Project* project) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    append_bank_metrics(out, outcome, project);
+    append_calculation_methods(out, project);
     // Pawley intensities are counted with the rest but not listed: they stay in the experiment's extracted rows.
     const std::size_t intensities = outcome.intensity_columns;
     out << "\n  refined parameters (" << outcome.values.size() + intensities << " free";
