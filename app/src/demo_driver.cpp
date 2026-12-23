@@ -1424,7 +1424,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"report-open-1-full", {"wait-report", "wait-settled"}});
         steps_.push_back({"report-open-2-again", {analysis, "wait-settled", "appBar.tab.report", "wait-report", "wait-settled"}});
         // Saved as HTML and PDF, then opened again unchanged: nothing is built or captured again.
-        steps_.push_back({"report-open-3-saved", {"sideBar.tab.tools", "wait-settled", "expand:group.reportExport", "wait-settled", "report.writesPdf",
+        steps_.push_back({"report-open-3-saved", {"sideBar.tab.basic", "wait-settled", "expand:group.reportExport", "wait-settled", "report.writesPdf",
                                                   "wait-settled", "wait-report", "report.save", "wait-settled"}});
         steps_.push_back({"report-open-4-again", {analysis, "wait-settled", "appBar.tab.report", "wait-report", "wait-settled"}});
     }
@@ -8429,7 +8429,8 @@ void DemoDriver::scroll_into_view(QQuickItem* item) {
             // Scrolled past its left end, as a dialog narrower than its content is: back to that end.
             const double left = item->mapToItem(content, QPointF(0, 0)).x();
             if (left < view->property("contentX").toDouble()) view->setProperty("contentX", std::max(0.0, left));
-            return;
+            // A list within a scrolled dialog: the dialog goes on to show it.
+            if (on_screen(item)) return;
         }
     }
 }
