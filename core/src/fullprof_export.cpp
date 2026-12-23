@@ -976,6 +976,58 @@ void write_tof_widths(std::ostream& out, Codes& codes, const Bank& bank, const S
                term(&SampleBroadening::broad_lorentz_strain), term(&SampleBroadening::broad_lorentz_size)});
 }
 
+void write_cw_widths(std::ostream& out, Codes& codes, const Structure& structure, const Bank& bank,
+                     const SizeModelLines& size, const detail::FixedPeakProfile& fixed_profile,
+                     const auto& peak_field, const auto& term) {
+    const auto& peak = bank.model->peak;
+    // FullProf's pcr U and X carry the phase's strains (the same laws) and GauSiz its Gaussian size. Beside a
+    // resolution file the instrument U, V, W, X, Y are in the `.irf` and the pcr's are the corrections.
+    const bool file = bank.res != 0;
+    const bool tch = bank.npr == 7;
+    // FullProf's pcr has no constant Lorentzian width, so a Z no resolution file holds cannot be written.
+    const auto z = peak_field(peak.broad_lorentz_z);
+    if (!file && (z.value != 0. || z.code != 0. ||
+                  (peak.broad_lorentz_z && peak.broad_lorentz_z->free.get() &&
+                   !fixed_profile.contains(peak.broad_lorentz_z->spec->name)))) {
+        unsupported("FullProf has no TCH Z term; the profile's Z is set or refined");
+    }
+    const auto instrument = [&](const OptionalParameter& correction, const OptionalParameter& own, const char* column,
+                                bool matching_basis) {
+        if (!file) return peak_field(own);
+        return matching_basis ? codes.profile_correction(peak_field(correction), peak_field(own), column)
+                              : peak_field(correction);
+    };
+    const bool gauss_matches = bank.res == 1 || bank.res == 2;
+    const bool lorentz_matches = bank.res == 1;
+    const auto moves = [](const Field& item) { return item.value != 0. || item.code != 0.; };
+    const Field gauss_size = term(&SampleBroadening::broad_gauss_size);
+    const Field gauss_strain = term(&SampleBroadening::broad_gauss_strain);
+    const Field lorentz_size = term(&SampleBroadening::broad_lorentz_size);
+    const Field lorentz_strain = term(&SampleBroadening::broad_lorentz_strain);
+    if (!tch && (moves(gauss_size) || moves(gauss_strain) || moves(lorentz_size) || moves(lorentz_strain))) {
+        unsupported("FullProf reads CW size and strain terms only with the TCH pseudo-Voigt profile (structure '" +
+                    structure.name.value() + "')");
+    }
+    // Y also holds the isotropic Lorentzian size (the same law) where LorSiz cannot: a platelet or needle has its
+    // width there, and beside a Res=4 table fp2k 8.50 does not draw LorSiz as Y/cosθ (measured 2026-12-05).
+    const bool axial = size.number == 1 || size.number == -1;
+    const bool size_in_y = file || axial;
+    const auto u = tch ? codes.profile_sum(instrument(peak.correction_broad_gauss_u, peak.broad_gauss_u, "U", gauss_matches),
+                                           gauss_strain, "U (instrument Gaussian width and sample Gaussian strain)")
+                       : peak_field(peak.broad_gauss_u);
+    const auto x = tch ? codes.profile_sum(instrument(peak.correction_broad_lorentz_x, peak.broad_lorentz_x, "X", lorentz_matches),
+                                           lorentz_strain, "X (instrument Lorentzian width and sample Lorentzian strain)")
+                       : peak.mixing_eta_1 ? peak_field(peak.mixing_eta_1) : peak_field(peak.broad_lorentz_x);
+    const auto y = tch ? codes.profile_sum(instrument(peak.correction_broad_lorentz_y, peak.broad_lorentz_y, "Y", lorentz_matches),
+                                           size_in_y ? lorentz_size : Field{0.},
+                                           "Y (instrument Lorentzian width and sample Lorentzian size)")
+                       : peak_field(peak.broad_lorentz_y);
+    const std::vector<Field> widths{u, instrument(peak.correction_broad_gauss_v, peak.broad_gauss_v, "V", gauss_matches),
+                                    instrument(peak.correction_broad_gauss_w, peak.broad_gauss_w, "W", gauss_matches), x, y,
+                                    gauss_size, axial ? size.lorentz : size_in_y ? Field{0.} : lorentz_size};
+    pair_rows(out, codes, "U V W X Y GauSiz LorSiz Size-Model", widths, " " + std::to_string(size.number));
+}
+
 void write_profile(std::ostream& out, Structure& structure, const Bank& bank, std::size_t index,
                    std::size_t phase, const LinkedStructure& link, Codes& codes) {
     const auto& peak = bank.model->peak;
@@ -1014,52 +1066,7 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
     if (bank.tof()) {
         write_tof_widths(out, codes, bank, size, peak_field, term);
     } else {
-        // FullProf's pcr U and X carry the phase's strains (the same laws) and GauSiz its Gaussian size. Beside a
-        // resolution file the instrument U, V, W, X, Y are in the `.irf` and the pcr's are the corrections.
-        const bool file = bank.res != 0;
-        const bool tch = bank.npr == 7;
-        // FullProf's pcr has no constant Lorentzian width, so a Z no resolution file holds cannot be written.
-        const auto z = peak_field(peak.broad_lorentz_z);
-        if (!file && (z.value != 0. || z.code != 0. ||
-                      (peak.broad_lorentz_z && peak.broad_lorentz_z->free.get() &&
-                       !fixed_profile.contains(peak.broad_lorentz_z->spec->name)))) {
-            unsupported("FullProf has no TCH Z term; the profile's Z is set or refined");
-        }
-        const auto instrument = [&](const OptionalParameter& correction, const OptionalParameter& own, const char* column,
-                                    bool matching_basis) {
-            if (!file) return peak_field(own);
-            return matching_basis ? codes.profile_correction(peak_field(correction), peak_field(own), column)
-                                  : peak_field(correction);
-        };
-        const bool gauss_matches = bank.res == 1 || bank.res == 2;
-        const bool lorentz_matches = bank.res == 1;
-        const auto moves = [](const Field& item) { return item.value != 0. || item.code != 0.; };
-        const Field gauss_size = term(&SampleBroadening::broad_gauss_size);
-        const Field gauss_strain = term(&SampleBroadening::broad_gauss_strain);
-        const Field lorentz_size = term(&SampleBroadening::broad_lorentz_size);
-        const Field lorentz_strain = term(&SampleBroadening::broad_lorentz_strain);
-        if (!tch && (moves(gauss_size) || moves(gauss_strain) || moves(lorentz_size) || moves(lorentz_strain))) {
-            unsupported("FullProf reads CW size and strain terms only with the TCH pseudo-Voigt profile (structure '" +
-                        structure.name.value() + "')");
-        }
-        // Y also holds the isotropic Lorentzian size (the same law) where LorSiz cannot: a platelet or needle has its
-        // width there, and beside a Res=4 table fp2k 8.50 does not draw LorSiz as Y/cosθ (measured 2026-12-05).
-        const bool axial = size.number == 1 || size.number == -1;
-        const bool size_in_y = file || axial;
-        const auto u = tch ? codes.profile_sum(instrument(peak.correction_broad_gauss_u, peak.broad_gauss_u, "U", gauss_matches),
-                                               gauss_strain, "U (instrument Gaussian width and sample Gaussian strain)")
-                           : peak_field(peak.broad_gauss_u);
-        const auto x = tch ? codes.profile_sum(instrument(peak.correction_broad_lorentz_x, peak.broad_lorentz_x, "X", lorentz_matches),
-                                               lorentz_strain, "X (instrument Lorentzian width and sample Lorentzian strain)")
-                           : peak.mixing_eta_1 ? peak_field(peak.mixing_eta_1) : peak_field(peak.broad_lorentz_x);
-        const auto y = tch ? codes.profile_sum(instrument(peak.correction_broad_lorentz_y, peak.broad_lorentz_y, "Y", lorentz_matches),
-                                               size_in_y ? lorentz_size : Field{0.},
-                                               "Y (instrument Lorentzian width and sample Lorentzian size)")
-                           : peak_field(peak.broad_lorentz_y);
-        const std::vector<Field> widths{u, instrument(peak.correction_broad_gauss_v, peak.broad_gauss_v, "V", gauss_matches),
-                                        instrument(peak.correction_broad_gauss_w, peak.broad_gauss_w, "W", gauss_matches), x, y,
-                                        gauss_size, axial ? size.lorentz : size_in_y ? Field{0.} : lorentz_size};
-        pair_rows(out, codes, "U V W X Y GauSiz LorSiz Size-Model", widths, " " + std::to_string(size.number));
+        write_cw_widths(out, codes, structure, bank, size, fixed_profile, peak_field, term);
     }
     std::vector<Field> cell;
     for (const auto* parameter : structure.cell.parameters()) {
