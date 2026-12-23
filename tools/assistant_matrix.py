@@ -208,9 +208,9 @@ def reference_oracles() -> ModuleType:
 
 
 def lower_objective_limit(
-    case: str, report: dict, n_free: int | None, failed: list[str], reconciled: int = 0
+    case: str, report: dict, n_free: int | None, failed: list[str]
 ) -> float | None:
-    """FullProf's reduced chi-square at its own count; `reconciled` holds explain a lower one."""
+    """FullProf's reduced chi-square at its own count."""
     if case not in POWDER_REFERENCES:
         return None
     if not finite(n_free) or n_free <= 0 or int(n_free) != n_free:
@@ -231,7 +231,7 @@ def lower_objective_limit(
             f'edi N={points}, P={free}; FullProf N={reference.points}, P={n_free}'
         )
         return None
-    if free not in {n_free, n_free - reconciled}:
+    if free != n_free:
         # Said once: the count is a reference quantity of its own. The objectives still compare.
         difference = f'n_free {free} vs {n_free}'
         if difference not in failed:
@@ -243,17 +243,6 @@ def lower_objective_limit(
         f'[{reference.lower:.6g}, {reference.upper:.6g}] at N={reference.points}, P={n_free}'
     )
     return None
-
-
-# A physical check's bound, by the rule the sequence names: a reference value beyond it is one edi
-# refuses by design (ADR-0124's stage checks), so the hold is judged against the reference, never
-# counted as if the parameter had been fitted.
-PHYSICAL_BOUNDS = {
-    'physical_check:adp_iso': lambda value: value < 0,
-    'physical_check:occupancy': lambda value: value < 0 or value > 1,
-    'physical_check:scale': lambda value: value <= 0,
-    'physical_check:extinction': lambda value: value < 0,
-}
 
 
 def reference_spec(expected: dict, key: str) -> dict | None:
@@ -280,22 +269,16 @@ STAGE_RULES = frozenset({
 
 def hold_dispositions(
     case: str, report: dict, expected: dict, failed: list[str], questions: list[str]
-) -> tuple[int, set[str]]:
-    """Each parameter the sequence held, against the reference's own value for that direction.
+) -> None:
+    """Each parameter the sequence held, listed beside the reference's own value.
 
-    A hold is credited towards the reference's count only when the catalogue carries the
-    reference's fitted value for the same direction (its FullProf archive, cited in the
-    catalogue) and edi did not fit it: a physical-check hold when that value lies beyond the
-    bound edi enforces, a rule hold (no anchor, a user's given) when the value edi kept, as the
-    committed project gives it, agrees with it. Anything else fails: a direction the catalogue
-    does not record cannot be credited from the run alone. Returns the credited count and the
-    catalogue keys the holds own, which the ordinary comparison leaves to this judgement.
-    A case whose catalogue carries no independent reference at all (LiF: the FullProf archive
-    is a calculated profile that refined nothing, and its inputs are the references of another
-    fit, kept under a variant) gives the sequence nothing to reconcile a hold against: its
-    holds are noted, not credited or failed, though a held direction reported fitted still
-    fails. A case with references but no count keeps the rule above. A hold by one of the staged
-    fit's own rules is noted in every case, and neither credited nor failed.
+    No hold, whatever its rule, counts towards the reference's free terms or replaces a
+    comparison: the count stays a difference, and the value the parameter was held at is compared
+    as any other. A held parameter also reported as fitted fails. So does one held by a rule that
+    is not the staged fit's own (no anchor, a physical check, a user's given) when the catalogue
+    has references but none for it, as nothing then judges it. A case with no independent
+    reference at all (LiF: the FullProf archive is a calculated profile that refined nothing, and
+    its inputs are the references of another fit, kept under a variant) has its holds noted only.
     """
     independent = any(
         isinstance(spec, dict) and spec.get('kind') == 'reference'
@@ -306,8 +289,6 @@ def hold_dispositions(
     experiments = len(experiment_names(case)) or 1
     # The report names a fitted parameter by its canonical path, as a held row does.
     fitted = {str(parameter.get('path', '')) for parameter in report.get('parameters', [])}
-    owned, credited = set(), set()
-    reconciled = 0
     for row in (row for row in report.get('held', []) if row.get('rule')):
         rule, path = str(row['rule']), str(row.get('path', ''))
         if path in fitted:
@@ -316,7 +297,7 @@ def hold_dispositions(
         if not independent:
             questions.append(
                 f'{case} {path}: held by {rule}; the catalogue carries no independent '
-                f'reference, so there is no deficit to reconcile'
+                f'reference to compare it with'
             )
             continue
         label = held_label(path, structures, experiments)
@@ -332,36 +313,12 @@ def hold_dispositions(
         if spec is None:
             failed.append(
                 f'{path} held by {rule}: expected.json records no reference value for '
-                f'{key or path}, so the hold cannot be credited'
+                f'{key or path}, so nothing judges the hold'
             )
             continue
-        owned.add(key)
-        reference = spec['value']
-        if key in credited:
-            # One reference direction answers for one missing parameter, however often listed.
-            failed.append(f'{path} held by {rule} is listed again: a direction is credited once')
-        elif not rule.startswith('physical_check:'):
-            held = input_value(case, path)
-            if not finite(held):
-                held = row.get('value')
-            if finite(held) and within(held, spec):
-                reconciled += 1
-                credited.add(key)
-                questions.append(f'{case} {path}: held by {rule} at {held}, the reference value')
-            else:
-                failed.append(
-                    f'{path} held by {rule} at {held} while the reference fits it to {reference}'
-                )
-        elif (beyond := PHYSICAL_BOUNDS.get(rule)) is not None and beyond(reference):
-            reconciled += 1
-            credited.add(key)
-            questions.append(
-                f'{case} {path}: held by {rule}; the reference fits it to {reference}, '
-                f'beyond the bound edi enforces'
-            )
-        else:
-            failed.append(f'{path} held by {rule} while the reference fits it to {reference}')
-    return reconciled, owned
+        questions.append(
+            f'{case} {path}: held by {rule} at {row.get("value")}, reference {spec["value"]}'
+        )
 
 
 def one_fit_problem(report: dict) -> str | None:
@@ -610,7 +567,7 @@ def compare(case: str, report: dict) -> dict:
         **{f'bank.{bank["name"]}.rwp': bank.get('rwp') for bank in report.get('banks', [])},
     }
     failed, questions = [], []
-    reconciled, held_keys = hold_dispositions(case, report, expected, failed, questions)
+    hold_dispositions(case, report, expected, failed, questions)
     failed[:0], questions[:0], evidence = (
         beer_comparison(case, report) if case == BEER_CASE else ([], [], {})
     )
@@ -619,11 +576,9 @@ def compare(case: str, report: dict) -> dict:
     pins, unmatched = [], []
     if expected.get('schema') != 1:
         failed.append('missing or invalid example expectations')
-    limit = lower_objective_limit(
-        case, report, quantities.get('n_free', {}).get('value'), failed, reconciled
-    )
+    limit = lower_objective_limit(case, report, quantities.get('n_free', {}).get('value'), failed)
     for key, spec in quantities.items():
-        if key in held_keys or f'{key} {values.get(key)} vs {spec.get("value")}' in failed:
+        if f'{key} {values.get(key)} vs {spec.get("value")}' in failed:
             continue  # judged above
         required = spec.get('kind') == 'reference'
         value = values.get(key)
@@ -633,12 +588,6 @@ def compare(case: str, report: dict) -> dict:
                 failed.append(f'{key}: missing reference quantity')
             continue
         if within(value, spec):
-            continue
-        if key == 'n_free' and required and reconciled and value + reconciled == spec['value']:
-            # The exact count is compared; the difference is the holds judged above, each named.
-            questions.append(
-                f'{case} n_free: edi {value}, FullProf {spec["value"]}; {reconciled} held'
-            )
             continue
         if (
             required

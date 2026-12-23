@@ -36,8 +36,7 @@ def test_a_staged_fit_hold_is_information_and_credits_no_count(rule):
     case, path = 'pd-neut-tof_ceo2-pearl_polynomial', 'experiment.instrument_profile.rise_alpha_1'
     expected = matrix.load(matrix.CASES / case / 'expected.json', {})
     failed, questions = [], []
-    credited = matrix.hold_dispositions(case, _held(path, 0.0, rule), expected, failed, questions)
-    assert credited == (0, set())
+    matrix.hold_dispositions(case, _held(path, 0.0, rule), expected, failed, questions)
     assert failed == []
     assert len(questions) == 1
     assert questions[0].endswith('information only')
