@@ -88,6 +88,12 @@ CASES = (
         'test_fullprof_xydata_zero_weight_banked:excluded-reopen',
         'test_fullprof_xydata_zero_weight_banked:outside-exclusion',
         'test_fullprof_xydata_zero_weight_banked:all-positive',
+        *[
+            f'test_scan_box_zoom_keeps_the_hover_dataset:{mode}-{renderer}-{hover}'
+            for mode in ('map', 'stacked')
+            for renderer in ('gpu', 'software')
+            for hover in ('cold', 'named')
+        ],
         'test_map_interpolation_default',
         *[
             f'test_map_reverse_and_key:{direction}-{theme}'

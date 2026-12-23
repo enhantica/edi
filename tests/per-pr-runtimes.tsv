@@ -318,6 +318,8 @@
 #
 # Recorded from: focused serial Linux replay of FullProf bank replacement and powder reader controls.
 #
+# Recorded from: focused serial Linux chart gestures, duplicate readers and the retained-row fit.
+#
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
 # the contract it is actually governed by, not a number that governs nothing.
@@ -331,12 +333,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 353078
+# inventory_python = 353086
 # inventory_cpp = 264
-# inventory_measured = 224080
-# inventory_unmeasured = 129262
+# inventory_measured = 224092
+# inventory_unmeasured = 129258
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40732
+# inventory_pr_python = 40740
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -1230,10 +1232,10 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_scan_view_content.py::t
 0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_fullprof_xydata_zero_weight_banked:excluded-import]
 0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_fullprof_xydata_zero_weight_banked:excluded-reopen]
 0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_fullprof_xydata_zero_weight_banked:outside-exclusion]
-UNMEASURED:awaiting-candidate-run	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_held_duplicate_keeps_the_banked_model:copy-reopen]
+0.005	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_held_duplicate_keeps_the_banked_model:copy-reopen]
 0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_held_duplicate_keeps_the_banked_model:measured-first]
-UNMEASURED:awaiting-candidate-run	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_held_duplicate_keeps_the_banked_model:nexus]
-UNMEASURED:awaiting-candidate-run	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_held_duplicate_keeps_the_banked_model:plain]
+0.001	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_held_duplicate_keeps_the_banked_model:nexus]
+0.002	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_held_duplicate_keeps_the_banked_model:plain]
 0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_held_duplicate_keeps_the_banked_model:zero-first]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_held_unmeasured_gap_does_not_change_banked_series_units:legacy-populations]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_held_unmeasured_gap_does_not_change_banked_series_units:mixed-count-window]
@@ -1269,6 +1271,14 @@ UNMEASURED:expected-red-on-baseline	tests/integration/app/test_scan_view_content
 UNMEASURED:awaiting-qt-baseline-replay	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_projected_tof_scan_keeps_first_measured_point:d]
 UNMEASURED:awaiting-qt-baseline-replay	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_projected_tof_scan_keeps_first_measured_point:q]
 UNMEASURED:awaiting-qt-baseline-replay	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_projected_tof_scan_keeps_first_measured_point:sin-theta-over-lambda]
+0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_scan_box_zoom_keeps_the_hover_dataset:map-gpu-cold]
+0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_scan_box_zoom_keeps_the_hover_dataset:map-gpu-named]
+0.005	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_scan_box_zoom_keeps_the_hover_dataset:map-software-cold]
+0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_scan_box_zoom_keeps_the_hover_dataset:map-software-named]
+0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_scan_box_zoom_keeps_the_hover_dataset:stacked-gpu-cold]
+0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_scan_box_zoom_keeps_the_hover_dataset:stacked-gpu-named]
+0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_scan_box_zoom_keeps_the_hover_dataset:stacked-software-cold]
+0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_scan_box_zoom_keeps_the_hover_dataset:stacked-software-named]
 0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_scan_toolbar_and_top_margin:map]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_scan_toolbar_and_top_margin:stacked]
 0.000	tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_scan_top_margin:map]
@@ -245408,7 +245418,7 @@ UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_gsas_zero_count_cannot_make_dead_rows_measured[scan-later-refused]
 3.140	tests/system/app/test_gsas_measured_refusal.py::test_gsas_zero_count_cannot_make_dead_rows_measured[scan-measured]
 3.800	tests/system/app/test_gsas_measured_refusal.py::test_gsas_zero_count_cannot_make_dead_rows_measured[scan-reread]
-UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_plain_duplicate_fit_uses_only_the_measured_retained_rows
+3.120	tests/system/app/test_gsas_measured_refusal.py::test_plain_duplicate_fit_uses_only_the_measured_retained_rows
 1.930	tests/system/app/test_gsas_measured_refusal.py::test_powder_reader_preserves_unmeasured_membership[exp]
 1.600	tests/system/app/test_gsas_measured_refusal.py::test_powder_reader_preserves_unmeasured_membership[gsas-ii]
 2.030	tests/system/app/test_gsas_measured_refusal.py::test_powder_reader_preserves_unmeasured_membership[gsas]

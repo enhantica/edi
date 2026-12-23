@@ -3351,6 +3351,110 @@ Rectangle {
                 "The read-out has no value where the next Map column or Stacked stroke is empty");
         }
 
+        function test_scan_box_zoom_keeps_the_hover_dataset_data() {
+            const cases = [];
+            for (const mode of ["map", "stacked"])
+                for (const renderer of ["gpu", "software"])
+                    for (const hover of ["cold", "named"])
+                        cases.push({tag: [mode, renderer, hover].join("-"), mode, renderer, hover});
+            return cases;
+        }
+
+        function test_scan_box_zoom_keeps_the_hover_dataset(data) {
+            const scan = open(data.mode, "rows");
+            const project = Session.project;
+            Preferences.patternHoverShown = true;
+            Preferences.chartSubtractBackground = false;
+            Preferences.scanRenderer = data.renderer;
+            project.stackedSpacing = "separate";
+            scan.rowsByIndex = true;
+            ready(scan);
+            const axes = named("axes"), layer = named("layer"), pointer = named("pointer");
+            const box = named("zoomBox"), tip = named("hover");
+            const files = ["all594687.dat", "all594791.dat", "all594842.dat"];
+            tryCompare(layer, "gpu", data.renderer === "gpu", 3000,
+                "The production plot uses the requested rendering path");
+            compare([0, 1, 2].map(row => scan.rowText(row)), files,
+                "The fixture publishes the three independently named files in file order");
+            project.currentExperimentIndex = 2;
+            tryCompare(chart, "currentRow", 2, 3000, "A third row is selected before the gesture");
+            const defaultX = axes.axisX.max - axes.axisX.min, defaultY = axes.axisY.max - axes.axisY.min;
+            if (data.mode === "stacked") {
+                chart.setZoom([axes.axisX.min, axes.axisX.max], [-0.1, 1.1]);
+                tryVerify(() => Math.abs(axes.axisY.min + 0.1) < 1e-8 &&
+                    Math.abs(axes.axisY.max - 1.1) < 1e-8, 3000,
+                    "The Stacked zoom settles with room around both authored strokes");
+            }
+
+            function at(row, x) {
+                const y = data.mode === "map" ? scan.rowOf(row) : layer.curveAt(row, x);
+                verify(Number.isFinite(y),
+                    "The authored dataset " + files[row] + " is drawn at x = " + x);
+                const point = [pointer.width * (x - axes.axisX.min) / (axes.axisX.max - axes.axisX.min),
+                    pointer.height * (axes.axisY.max - y) / (axes.axisY.max - axes.axisY.min)];
+                verify(point[0] > 0 && point[0] < pointer.width &&
+                    point[1] > 0 && point[1] < pointer.height,
+                    "Each authored endpoint addresses the interior of the actual mouse area: " + point);
+                return point;
+            }
+            function names(row) {
+                return tip.visible && tip.dataset === row &&
+                    Render.texts(tip).some(item => item.visible && item.text === files[row]);
+            }
+
+            mouseMove(surface, 2, 2);
+            tryCompare(pointer, "containsMouse", false, 3000, "The pointer starts outside the plot");
+            verify(!tip.visible, "Before any hover the plot has no dataset read-out");
+            const start = at(0, 42), alongFirst = at(0, 55), end = at(1, 82);
+            if (data.hover === "named") {
+                mouseMove(pointer, start[0], start[1]);
+                tryVerify(() => names(0), 3000, "Ordinary hover names the first authored file");
+                const revision = layer.drawnRevision;
+                verify(Number.isFinite(revision), "The resting pointer has a completed drawing to compare");
+                Preferences.chartIncludedOnly = !Preferences.chartIncludedOnly;
+                surface.Window.window.update();
+                tryVerify(() => layer.drawnRevision !== revision, 3000,
+                    "A real redraw completes while the pointer rests on the first file");
+                verify(names(0), "The resting pointer still names the first file after the redraw");
+            }
+
+            const fullX = axes.axisX.max - axes.axisX.min, fullY = axes.axisY.max - axes.axisY.min;
+            const permitted = () => !tip.visible || (data.hover === "named" && names(0));
+            mousePress(pointer, start[0], start[1], Qt.LeftButton);
+            tryCompare(pointer, "pressed", true, 3000, "The real left button remains held on the plot");
+            let hoverStayed = permitted();
+            mouseMove(pointer, alongFirst[0], alongFirst[1], -1, Qt.LeftButton);
+            tryCompare(box, "visible", true, 3000, "Held movement first draws along the starting dataset");
+            hoverStayed = permitted() && hoverStayed;
+            mouseMove(pointer, end[0], end[1], -1, Qt.LeftButton);
+            tryVerify(() => box.visible && box.width > 4 && box.height > 4, 3000,
+                "The held gesture now draws a real zoom box across both authored coordinates");
+            hoverStayed = permitted() && hoverStayed;
+            mouseRelease(pointer, end[0], end[1], Qt.LeftButton);
+            tryVerify(() => !box.visible && axes.axisX.max - axes.axisX.min < fullX &&
+                axes.axisY.max - axes.axisY.min < fullY, 3000,
+                "Release completes the existing box zoom on both axes");
+            compare(project.currentExperimentIndex, 2, "Box zoom does not select another dataset");
+            mouseClick(pointer, pointer.width / 2, pointer.height / 2, Qt.RightButton);
+            tryVerify(() => Math.abs(axes.axisX.max - axes.axisX.min - defaultX) < 1e-8 &&
+                Math.abs(axes.axisY.max - axes.axisY.min - defaultY) < 1e-8, 3000,
+                "The existing secondary click restores both full ranges");
+            surface.Window.window.update();
+            verify(waitForRendering(chart), "The restored ranges reach a completed chart frame");
+            if (data.mode === "stacked")
+                tryVerify(() => Number.isFinite(layer.curveAt(1, 72)), 3000,
+                    "The restored Stacked drawing has the second file's click target");
+            const click = at(1, 72);
+            mouseMove(pointer, click[0], click[1]);
+            tryVerify(() => names(1), 3000, "A later ordinary hover names the second authored file");
+            mouseClick(pointer, click[0], click[1], Qt.LeftButton);
+            tryCompare(project, "currentExperimentIndex", 1, 3000,
+                "An ordinary left click still selects the file under the pointer");
+            verify(hoverStayed, data.hover === "named" ?
+                "Dragging across another file cannot relabel a read-out earned by hover" :
+                "Dragging across drawn data cannot start a dataset read-out");
+        }
+
         function test_stationary_scan_hover_follows_the_drawn_row_data() {
             return [{tag: "map", mode: "map"}, {tag: "stacked", mode: "stacked"}];
         }
