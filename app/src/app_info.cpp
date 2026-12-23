@@ -7226,6 +7226,13 @@ void tableKindFloors(const PanelUsageFrame& f, const std::vector<double>& column
             if (kindFloor.contains(typeOf(index)) && numberColumns[index]) numberFloors[index] = kindFloor.value(typeOf(index));
     }
 }
+// The spacings between the columns that take width: a column held at almost nothing (0.001) has its cells hidden,
+// and a row places no spacing beside a hidden cell.
+double tableShownGaps(const std::vector<double>& columns) {
+    double takingColumns = 0;
+    for (const double column : columns) takingColumns += (column < 0 || column > 0.5) ? 1 : 0;
+    return std::max(0.0, takingColumns - 1);
+}
 }  // namespace
 QJSValue ApplicationInfo::tableColumnWidths() const {
     const auto f = panelUsageEngine(this);
@@ -7265,11 +7272,7 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
     const auto numberColumns = tableNumberColumns(columns, iconWidth, types, fallback);
     tableKindFloors(f, columns, numberColumns, leastNumber, types, fallback, numberFloors);
     const bool kindModel = panelUsageRead(f, panelUsageContextRead(f, "columnKinds"), "length").toInt() > 0;
-    // The spacings between the columns that take width: a column held at almost nothing (0.001) has its cells hidden,
-    // and a row places no spacing beside a hidden cell.
-    double takingColumns = 0;
-    for (const double column : columns) takingColumns += (column < 0 || column > 0.5) ? 1 : 0;
-    const double shownGaps = std::max(0.0, takingColumns - 1);
+    const double shownGaps = tableShownGaps(columns);
     const auto asArray = [&](const std::vector<double>& values) {
         auto result = f->newArray(static_cast<uint>(values.size()));
         for (std::size_t index = 0; index < values.size(); ++index) result.setProperty(static_cast<quint32>(index), values[index]);
