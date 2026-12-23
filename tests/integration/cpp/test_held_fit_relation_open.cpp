@@ -185,7 +185,11 @@ _constraint.expression
         std::ofstream(directory / "experiments/tof.edi")
             << bank << (known ? "phase isotropic 0.75(50)\n" : "phase isotropic 0.75()\n")
             << "other isotropic 0.75\n" << observed;
-        std::ofstream(directory / "analysis/analysis.edi") << analysis;
+        std::ofstream(directory / "analysis/analysis.edi")
+            << analysis << "\nloop_\n_fit_result_parameter.id\n_fit_result_parameter.value\n"
+                           "_fit_result_parameter.uncertainty\n"
+                           "tof.microstructure.phase.size_lorentz 0.75 "
+            << (known ? "0.5\n" : "?\n");
         const auto check = [known](const edi::Project& project) {
             REQUIRE_MESSAGE(project.fit_result.held(), "The complete input has a held fit");
             const auto phase = std::find_if(project.structures.begin(), project.structures.end(),
@@ -195,9 +199,9 @@ _constraint.expression
             const auto& x = (*phase)->atom_site_moment[0]->crystalaxis_x;
             CHECK_MESSAGE(x.value.get() == 0.75, "The idle follower supplies the constrained Cartesian component");
             CHECK_FALSE_MESSAGE(x.free.get(), "An uncertainty on a constrained component cannot release it");
-            CHECK_MESSAGE(x.uncertainty.has_value() == known,
+            CHECK_MESSAGE((known ? x.uncertainty.get().is_known() : x.uncertainty.get().is_unknown()),
                           "The active diagonal supplies the component s.u. or leaves a missing diagonal unknown");
-            if (known && x.uncertainty)
+            if (known && x.uncertainty.get().is_known())
                 CHECK_MESSAGE(*x.uncertainty == doctest::Approx(0.5),
                               "The one-input relation inherits its half-unit s.u., not the stored local value");
         };

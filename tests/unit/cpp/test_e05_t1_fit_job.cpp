@@ -153,8 +153,10 @@ void consistency(edi::Project& p, const edi::FitResultBase& result) {
         if (result.values.contains(entry.path)) {
             CHECK_MESSAGE((near(entry.parameter->value, result.values.at(entry.path))),
                           " gate 4 final values and table use the same fit result");
-            CHECK_MESSAGE((near(entry.parameter->uncertainty.get().value_or(0.0),
-                                result.uncertainty.at(entry.path))),
+            const double expected = result.uncertainty.at(entry.path);
+            const auto& actual = entry.parameter->uncertainty.get();
+            CHECK_MESSAGE((std::isnan(expected) ? actual.is_unknown()
+                                               : actual.is_known() && near(*actual.number(), expected)),
                           " gate 4 final errors and table use the same fit result");
         }
     auto fresh = edi::snapshot_for_work(p).project;

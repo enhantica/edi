@@ -37,8 +37,8 @@ edi::Project background_project(const std::string& kind, const std::string& mode
     return project;
 }
 
-using NumericState = std::vector<std::tuple<std::string, double, bool, std::optional<double>,
-                                            std::optional<double>, std::optional<double>>>;
+using NumericState = std::vector<std::tuple<std::string, double, bool, crysta::Uncertainty,
+                                            std::optional<double>, crysta::Uncertainty>>;
 NumericState numeric_state(edi::Project& project) {
     NumericState result;
     for (const auto& slot : edi::named_slots(project)) {
@@ -470,7 +470,7 @@ TEST_CASE("E11 dev context retains manual and automatic point and series backgro
                         CHECK_MESSAGE(terms[i].at("free").boolean("free") == term.coef.free.get(),
                                       "The gate requires terms[i].at(\"free\").boolean(\"free\") "
                                       "== term.coef.free.get()");
-                        if (term.coef.uncertainty.get())
+                        if (term.coef.uncertainty.get().is_known())
                             CHECK_MESSAGE(terms[i].at("uncertainty").number("uncertainty") ==
                                               *term.coef.uncertainty.get(),
                                           "The gate requires "

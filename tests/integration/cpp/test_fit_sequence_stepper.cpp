@@ -74,10 +74,10 @@ std::string parameters_of(edi::Project& project) {
     text.precision(17);
     for (auto& entry : edi::parameter_entries(project)) {
         if (!entry.parameter) continue;
-        const std::optional<double>& su = entry.parameter->uncertainty;
+        const auto& su = entry.parameter->uncertainty.get();
         text << entry.path << ' ' << static_cast<double>(entry.parameter->value) << ' ';
-        if (su) text << *su;
-        else text << '-';
+        if (su.is_known()) text << *su.number();
+        else text << (su.is_unknown() ? '?' : '-');
         text << ' ' << static_cast<bool>(entry.parameter->free) << '\n';
     }
     return text.str();
