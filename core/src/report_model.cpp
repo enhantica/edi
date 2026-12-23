@@ -1441,6 +1441,51 @@ void add_cells(ReportParameter& row, const Parameter& parameter, const std::stri
     }
 }
 
+// Every parameter the view shows, in the order of the project's names.
+void add_parameters(ReportModel& model, const Project& project, const ActiveView& view, const std::string& rule) {
+    const std::unordered_map<const Parameter*, std::string> variants = parameter_variants(project);
+    const std::unordered_map<std::string, bool> fittable = fittable_of(project);
+    // Each parameter's place (datablock, category, entry), as the app's Analysis table walks them.
+    std::unordered_map<const Parameter*, ParameterEntry> places;
+    for (ParameterEntry& entry : parameter_entries(const_cast<Project&>(project))) {
+        places.emplace(entry.parameter, std::move(entry));
+    }
+    const std::unordered_map<const Parameter*, SuMarks> marks = su_marks(project);
+    for (const NamedParameter& named : named_parameters(project)) {
+        if (!view.shown(named.parameter)) continue;
+        const Parameter& parameter = *named.parameter;
+        const std::optional<double>& su = parameter.uncertainty.get();
+        const auto variant = variants.find(&parameter);
+        const std::string type = variant != variants.end() ? variant->second : std::string();
+        model.parameters.push_back({named.unique_name, label_of(parameter, named.unique_name, type),
+                                    parameter.value.get(), su && std::isfinite(*su) ? su : std::nullopt,
+                                    value_of(parameter, rule, type).text, units_of(parameter, type),
+                                    parameter.start_value.get(), parameter.free.get(),
+                                    !fittable.contains(named.unique_name) || fittable.at(named.unique_name)});
+        ReportParameter& row = model.parameters.back();
+        if (const auto mark = marks.find(&parameter); mark != marks.end()) {
+            row.su_poor = mark->second.poorly_determined;
+            row.su_partner = mark->second.partner;
+            row.su_correlation = mark->second.correlation;
+        }
+        if (const auto place = places.find(&parameter); place != places.end()) {
+            row.datablock = place->second.block_name;
+            row.category = place->second.category;
+            row.entry = place->second.row_label;
+            row.name = place->second.name;
+        }
+        add_cells(row, parameter, rule, type);
+        // An s.u. the fit could not compute (crysta's su_undefined) reads "undefined", with
+        // one note under the table.
+        const auto& undefined = project.fit_result.undefined_su;
+        const std::string engine_name = row.entry.empty() ? row.name : row.entry + "." + row.name;
+        if ((row.su && std::isnan(*row.su)) ||
+            (row.free && !row.su && std::find(undefined.begin(), undefined.end(), engine_name) != undefined.end())) {
+            row.su_cell = std::string(kUndefinedSu);
+        }
+    }
+}
+
 }  // namespace
 
 ReportModel build_report(const Project& input, const ReportOptions& options) {
@@ -1502,47 +1547,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
     model.sections = {ReportSection::Summary, ReportSection::Analysis, ReportSection::Structures,
                       ReportSection::Experiments};
     model.analysis = analysis_of(project, scan, model.fitted);
-    const std::unordered_map<const Parameter*, std::string> variants = parameter_variants(project);
-    const std::unordered_map<std::string, bool> fittable = fittable_of(project);
-    // Each parameter's place (datablock, category, entry), as the app's Analysis table walks them.
-    std::unordered_map<const Parameter*, ParameterEntry> places;
-    for (ParameterEntry& entry : parameter_entries(const_cast<Project&>(project))) {
-        places.emplace(entry.parameter, std::move(entry));
-    }
-    const std::unordered_map<const Parameter*, SuMarks> marks = su_marks(project);
-    for (const NamedParameter& named : named_parameters(project)) {
-        if (!view.shown(named.parameter)) continue;
-        const Parameter& parameter = *named.parameter;
-        const std::optional<double>& su = parameter.uncertainty.get();
-        const auto variant = variants.find(&parameter);
-        const std::string type = variant != variants.end() ? variant->second : std::string();
-        model.parameters.push_back({named.unique_name, label_of(parameter, named.unique_name, type),
-                                    parameter.value.get(), su && std::isfinite(*su) ? su : std::nullopt,
-                                    value_of(parameter, rule, type).text, units_of(parameter, type),
-                                    parameter.start_value.get(), parameter.free.get(),
-                                    !fittable.contains(named.unique_name) || fittable.at(named.unique_name)});
-        ReportParameter& row = model.parameters.back();
-        if (const auto mark = marks.find(&parameter); mark != marks.end()) {
-            row.su_poor = mark->second.poorly_determined;
-            row.su_partner = mark->second.partner;
-            row.su_correlation = mark->second.correlation;
-        }
-        if (const auto place = places.find(&parameter); place != places.end()) {
-            row.datablock = place->second.block_name;
-            row.category = place->second.category;
-            row.entry = place->second.row_label;
-            row.name = place->second.name;
-        }
-        add_cells(row, parameter, rule, type);
-        // An s.u. the fit could not compute (crysta's su_undefined; owner record 2026-11-08) reads "undefined", with
-        // one note under the table.
-        const auto& undefined = project.fit_result.undefined_su;
-        const std::string engine_name = row.entry.empty() ? row.name : row.entry + "." + row.name;
-        if ((row.su && std::isnan(*row.su)) ||
-            (row.free && !row.su && std::find(undefined.begin(), undefined.end(), engine_name) != undefined.end())) {
-            row.su_cell = std::string(kUndefinedSu);
-        }
-    }
+    add_parameters(model, project, view, rule);
     model.relations = relations_of(project);
     for (const Structure* structure : view.structures()) {
         ReportStructure built = structure_of(*structure, rule);
