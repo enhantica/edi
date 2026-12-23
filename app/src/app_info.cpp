@@ -3393,6 +3393,26 @@ QJSValue projectCallback(const PanelUsageFrame& frame, uint operation, const std
     }
     return {};
 }
+// The callbacks numbered from 60, each range answered by its own function. `retained` reads a value the callback keeps,
+// `updateCapture` replaces one, and `argument` reads what the script passed.
+QJSValue procedureCallback(const PanelUsageFrame& frame, uint operation, const std::function<QJSValue(uint)>& retained,
+    const std::function<QJSValue(uint)>& argument, const std::function<void(uint, const QJSValue&)>& updateCapture) {
+    return operation >= 380 ? lifecycleCallback(frame, operation, retained, argument)
+        : operation >= 360 ? presentationCallback(frame, operation, retained, argument)
+        : operation >= 340 ? formsProcedureCallback(frame, operation, retained, argument)
+        : operation >= 320 ? recentRowCallback(frame, operation, retained, argument)
+        : operation >= 300 ? scanProcedureCallback(frame, operation, retained, argument)
+        : operation >= 280 ? singleProcedureCallback(frame, operation, retained, argument)
+        : operation >= 260 ? evolutionProcedureCallback(frame, operation, retained, argument)
+        : operation >= 240 ? patternProcedureCallback(frame, operation, retained, argument)
+        : operation >= 220 ? sceneProcedureCallback(frame, operation, retained, argument)
+        : operation >= 200 ? reportProcedureCallback(frame, operation, retained, argument, updateCapture)
+        : operation >= 180 ? numberProcedureCallback(frame, operation, retained, argument)
+        : operation >= 160 ? controlProcedureCallback(frame, operation, retained, argument)
+        : operation >= 120 ? tableProcedureCallback(frame, operation, retained, argument)
+        : operation >= 80 ? assistantUiCallback(frame, operation, retained, argument)
+        : remainingProcedureCallback(frame, operation, retained, argument);
+}
 } // namespace
 
 QV4::ReturnedValue QV4::ApplicationProjectCallback::virtualCall(const FunctionObject* function,
@@ -3407,37 +3427,10 @@ QV4::ReturnedValue QV4::ApplicationProjectCallback::virtualCall(const FunctionOb
     const auto argument = [&](uint index) {
         return index < static_cast<uint>(count) ? QJSValuePrivate::fromReturnedValue(arguments[index].asReturnedValue()) : QJSValue();
     };
-    const auto result = callback->d()->operation >= 380
-        ? lifecycleCallback(frame, callback->d()->operation, [](uint) { return QJSValue(); }, argument)
-        : callback->d()->operation >= 360
-        ? presentationCallback(frame, callback->d()->operation, [](uint) { return QJSValue(); }, argument)
-        : callback->d()->operation >= 340
-        ? formsProcedureCallback(frame, callback->d()->operation, [](uint) { return QJSValue(); }, argument)
-        : callback->d()->operation >= 320
-        ? recentRowCallback(frame, callback->d()->operation, [](uint) { return QJSValue(); }, argument)
-        : callback->d()->operation >= 300
-        ? scanProcedureCallback(frame, callback->d()->operation, [](uint) { return QJSValue(); }, argument)
-        : callback->d()->operation >= 280
-        ? singleProcedureCallback(frame, callback->d()->operation, [](uint) { return QJSValue(); }, argument)
-        : callback->d()->operation >= 260
-        ? evolutionProcedureCallback(frame, callback->d()->operation, [](uint) { return QJSValue(); }, argument)
-        : callback->d()->operation >= 240
-        ? patternProcedureCallback(frame, callback->d()->operation, [](uint) { return QJSValue(); }, argument)
-        : callback->d()->operation >= 220
-        ? sceneProcedureCallback(frame, callback->d()->operation, [](uint) { return QJSValue(); }, argument)
-        : callback->d()->operation >= 200
-        ? reportProcedureCallback(frame, callback->d()->operation, [](uint) { return QJSValue(); }, argument, [](uint, const QJSValue&) {})
-        : callback->d()->operation >= 180
-        ? numberProcedureCallback(frame, callback->d()->operation, [](uint) { return QJSValue(); }, argument)
-        : callback->d()->operation >= 160
-        ? controlProcedureCallback(frame, callback->d()->operation, [](uint) { return QJSValue(); }, argument)
-        : callback->d()->operation >= 120
-        ? tableProcedureCallback(frame, callback->d()->operation, [](uint) { return QJSValue(); }, argument)
-        : callback->d()->operation >= 80
-        ? assistantUiCallback(frame, callback->d()->operation, [](uint) { return QJSValue(); }, argument)
-        : callback->d()->operation >= 60
-            ? remainingProcedureCallback(frame, callback->d()->operation, [](uint) { return QJSValue(); }, argument)
-            : projectCallback(frame, callback->d()->operation, [](uint) { return QJSValue(); });
+    const auto retained = [](uint) { return QJSValue(); };
+    const auto result = callback->d()->operation >= 60
+        ? procedureCallback(frame, callback->d()->operation, retained, argument, [](uint, const QJSValue&) {})
+        : projectCallback(frame, callback->d()->operation, retained);
     return QJSValuePrivate::convertToReturnedValue(frame.vm(), result);
 }
 
