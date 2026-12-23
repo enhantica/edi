@@ -16665,6 +16665,36 @@ struct AssistantViewModel::State {
         usage_refresh();
         return true;
     }
+    bool generic_reply_models(const QJsonObject& result, const char*& reason_code, FileProjection& publication) {
+        reason_code = "MODEL_SHAPE";
+        if (!result.value("data").isArray()) throw std::runtime_error("Agent model catalog is unavailable");
+        reason_code = "MODEL_CAPACITY";
+        const auto rawBytes = generic_size(result, Limits::http_json_bytes);
+        const quint64 separator = generic_catalog_bytes == 2 ? 0 : 1;
+        if (separator > Limits::http_json_bytes - generic_catalog_bytes || rawBytes > Limits::http_json_bytes - generic_catalog_bytes - separator)
+            throw std::length_error("The complete raw model catalog exceeds its aggregate limit");
+        generic_catalog_bytes += rawBytes + separator;
+        auto choices = generic_native.value("models").toArray();
+        const auto incoming = result.value("data").toArray();
+        choices = model_choices(incoming, choices, reason_code);
+        reason_code = "MODEL_CAPACITY";
+        generic_size(choices, Limits::http_json_bytes); generic_native["models"] = choices;
+        reason_code = "REQUEST_ADMISSION";
+        const auto cursor = result.value("nextCursor");
+        if (cursor.isString() && !cursor.toString().isEmpty())
+            generic_request("model/list", {{"includeHidden", true}, {"cursor", cursor}});
+        else {
+            generic_catalog_complete = (cursor.isNull() || cursor.isString()) &&
+                (agent->providerId() == AssistantProviderId::ChatGpt || result.value("catalogueComplete") == true);
+            native = generic_native; sync();
+            if (!publication.input_current()) return false;
+            if (!usage_epoch_exhausted && usage_read_epoch == usage_epoch) usage_account_ready = true;
+            if(!runtime_policy_patch().isEmpty()) {
+            if(prepare_dedicated_skills() && publication.input_current())generic_start_thread();
+        } else generic_request("skills/list", {{"cwds", QJsonArray{generic_workspace}}, {"forceReload", true}});
+        }
+        return true;
+    }
     void generic_response(const QString& id, const QString& method, const Object& reply, const char*& reason_code, FileProjection& publication, quint64 settingsObservation=0) {
         if (!publishing || !generic_mode || (generic_retiring && method != "account/logout")) return;
         if (method == "account/rateLimits/read") { usage_response(id, reply); return; }
@@ -16745,33 +16775,7 @@ struct AssistantViewModel::State {
             if (!publication.input_current()) return;
             notify();
         } else if (method == "model/list") {
-            reason_code = "MODEL_SHAPE";
-            if (!result.value("data").isArray()) throw std::runtime_error("Agent model catalog is unavailable");
-            reason_code = "MODEL_CAPACITY";
-            const auto rawBytes = generic_size(result, Limits::http_json_bytes);
-            const quint64 separator = generic_catalog_bytes == 2 ? 0 : 1;
-            if (separator > Limits::http_json_bytes - generic_catalog_bytes || rawBytes > Limits::http_json_bytes - generic_catalog_bytes - separator)
-                throw std::length_error("The complete raw model catalog exceeds its aggregate limit");
-            generic_catalog_bytes += rawBytes + separator;
-            auto choices = generic_native.value("models").toArray();
-            const auto incoming = result.value("data").toArray();
-            choices = model_choices(incoming, choices, reason_code);
-            reason_code = "MODEL_CAPACITY";
-            generic_size(choices, Limits::http_json_bytes); generic_native["models"] = choices;
-            reason_code = "REQUEST_ADMISSION";
-            const auto cursor = result.value("nextCursor");
-            if (cursor.isString() && !cursor.toString().isEmpty())
-                generic_request("model/list", {{"includeHidden", true}, {"cursor", cursor}});
-            else {
-                generic_catalog_complete = (cursor.isNull() || cursor.isString()) &&
-                    (agent->providerId() == AssistantProviderId::ChatGpt || result.value("catalogueComplete") == true);
-                native = generic_native; sync();
-                if (!publication.input_current()) return;
-                if (!usage_epoch_exhausted && usage_read_epoch == usage_epoch) usage_account_ready = true;
-                if(!runtime_policy_patch().isEmpty()) {
-                if(prepare_dedicated_skills() && publication.input_current())generic_start_thread();
-            } else generic_request("skills/list", {{"cwds", QJsonArray{generic_workspace}}, {"forceReload", true}});
-            }
+            if (!generic_reply_models(result, reason_code, publication)) return;
         } else if (method == "skills/list") {
             if (!generic_reply_skills(result, reason_code, publication)) return;
         } else if (method == "thread/start" || method == "thread/resume") {
