@@ -3279,11 +3279,17 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     if (project != nullptr && WebFiles::available()) {
         web_place_ = {newWebKey(), QStringLiteral("browser"), folderNameFor(project->name())};
         connect(project, &ProjectViewModel::edited, keep_timer_, qOverload<>(&QTimer::start));
+        connect(project, &ProjectViewModel::experimentDraftStarting, this, [this] {
+            if (keep_timer_->isActive()) keepChanges();
+        });
     }
     if (project != nullptr && !WebFiles::available()) {
         connect(project, &ProjectViewModel::edited, this, [this] {
             recovery_discarded_ = false;
             if (untitled_) recovery_timer_->start();
+        });
+        connect(project, &ProjectViewModel::experimentDraftStarting, this, [this] {
+            if (recovery_timer_->isActive()) keepRecoveryCopy();
         });
     }
     read_only_copy_ = false;

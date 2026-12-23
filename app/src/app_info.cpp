@@ -3494,13 +3494,16 @@ QV4::ReturnedValue QV4::ApplicationProjectCallback::virtualCall(const FunctionOb
 }
 
 namespace {
-// Asked before the project goes: a scan still running may have changed its result files since the last event.
-bool hasUnsavedChanges(const PanelUsageFrame& frame, const QJSValue& project) {
-    if (auto* open = qobject_cast<edi_app::ProjectViewModel*>(project.toQObject())) {
-        (void)open->leaveExperimentDraft();
-        open->checkRunFiles();
+// Asked before the project goes: an experiment being created goes back first, and a scan still running may have changed
+// its result files since the last event. `Stays`: the experiment could not be taken back, which Messages says, so
+// the project does not go.
+enum class Leaving { Saved, Unsaved, Stays };
+Leaving leavingProject(const PanelUsageFrame& frame, const QJSValue& project) {
+    if (const QPointer<edi_app::ProjectViewModel> open = qobject_cast<edi_app::ProjectViewModel*>(project.toQObject())) {
+        if (!open->leaveExperimentDraft()) return Leaving::Stays;
+        if (open) open->checkRunFiles();
     }
-    return panelUsageTruth(panelUsageRead(frame, project, "modified"));
+    return panelUsageTruth(panelUsageRead(frame, project, "modified")) ? Leaving::Unsaved : Leaving::Saved;
 }
 bool projectHasContent(const QJSValue& project) {
     auto* const open = qobject_cast<edi_app::ProjectViewModel*>(project.toQObject());
@@ -3546,7 +3549,13 @@ void ApplicationInfo::afterProjectChanges(const QJSValue& action, const QJSValue
     if (!panelUsageReady(frame)) return;
     if (!project.isNull()) {
         const auto current = assistantContextField(frame, "Session", "project");
-        const bool modified = hasUnsavedChanges(frame, current);
+        const Leaving leaving = leavingProject(frame, current);
+        if (!panelUsageReady(frame)) return;
+        if (leaving == Leaving::Stays) {
+            if (panelUsageTruth(abandoned)) projectCall(frame, abandoned);
+            return;
+        }
+        const bool modified = leaving == Leaving::Unsaved;
         // The assistant closes a project only on the user's answer, a saved one too.
         if (!closing.isEmpty() && (modified || projectHasContent(current))) {
             panelUsageGlobalCall(frame, "closeQuestion", {action, abandoned, QJSValue(closing)});
@@ -3640,7 +3649,12 @@ void ApplicationInfo::projectWindowClosing(const QJSValue& close) const {
     if (!panelUsageTruth(assistantContextField(frame, "Session", "hasProjectSetAside"))) {
         if (assistantContextField(frame, "Session", "project").isNull()) return;
         const auto project = assistantContextField(frame, "Session", "project");
-        if (!hasUnsavedChanges(frame, project) && assistantContextField(frame, "AppState", "textEdit").isNull()) return;
+        const Leaving leaving = leavingProject(frame, project);
+        if (leaving == Leaving::Stays) {
+            assistantMemberWrite(frame, close, "accepted", QJSValue(false));
+            return;
+        }
+        if (leaving == Leaving::Saved && assistantContextField(frame, "AppState", "textEdit").isNull()) return;
     }
     if (!panelUsageReady(frame)) return;
     assistantMemberWrite(frame, close, "accepted", QJSValue(false));
@@ -4050,8 +4064,10 @@ QJSValue ApplicationInfo::createProjectFromIntent(const QJSValue& values, const 
         const auto project = assistantContextField(frame, "Session", "project");
         if (!project.isNull()) {
             const auto actual = assistantContextField(frame, "Session", "project");
-            blocked = hasUnsavedChanges(frame, actual)
-                && !panelUsageTruth(panelUsageMemberCall(frame, owner, "nativeProjectCreateDiscards", {intent}));
+            const Leaving leaving = leavingProject(frame, actual);
+            blocked = leaving == Leaving::Stays ||
+                      (leaving == Leaving::Unsaved &&
+                       !panelUsageTruth(panelUsageMemberCall(frame, owner, "nativeProjectCreateDiscards", {intent})));
         }
     }
     if (!panelUsageReady(frame)) return {};
@@ -4877,7 +4893,10 @@ void ApplicationInfo::loadFormFiles(bool experiments) const {
         const auto project = assistantContextField(f, "group", "project");
         assistantMemberWrite(f, group, "webRequest", QJSValue(0));
         assistantMemberWrite(f, group, "webRequestProject", project);
-        if (experiments) projectWrite(f, "group", "webDataExperiment", consentNull());
+        if (experiments) {
+            projectWrite(f, "group", "webDataExperiment", consentNull());
+            projectWrite(f, "group", "webDataRequest", QJSValue(false));
+        }
         const auto requestOwner = panelUsageContextRead(f, "group");
         const auto request = projectInvoke(f, "WebFiles", "openFiles", {QJSValue(experiments ? QStringLiteral(".cif,.edi") : QStringLiteral(".cif,.mcif,.edi")), QJSValue(experiments)});
         assistantMemberWrite(f, requestOwner, "webRequest", request);
@@ -4946,6 +4965,7 @@ void ApplicationInfo::chooseDatasetFolder(QObject* picker, QObject* project, QOb
         projectWrite(f, "group", "webRequest", QJSValue(0));
         projectWrite(f, "group", "webRequestProject", currentProject);
         projectWrite(f, "group", "webDataExperiment", selected);
+        projectWrite(f, "group", "webDataRequest", QJSValue(true));
         projectWrite(f, "group", "webDataJoining", QJSValue(joining));
         const auto request = projectInvoke(f, "WebFiles", "openDatasetFolder");
         projectWrite(f, "group", "webRequest", request);
@@ -4973,6 +4993,7 @@ void ApplicationInfo::chooseExperimentData(const QJSValue& experiment, const QJS
         projectWrite(f, "group", "webRequest", QJSValue(0));
         projectWrite(f, "group", "webRequestProject", assistantContextField(f, "group", "project"));
         projectWrite(f, "group", "webDataExperiment", experiment);
+        projectWrite(f, "group", "webDataRequest", QJSValue(true));
         projectWrite(f, "group", "webDataJoining", QJSValue(joining));
         const auto group = panelUsageContextRead(f, "group");
         projectWrite(f, "group", "dataFamilies", families);
@@ -5013,7 +5034,7 @@ void ApplicationInfo::formFilesOpened(const QJSValue& request, const QJSValue& f
     bool data = false;
     if (experiments) {
         experiment = assistantContextField(f, "group", "webDataExperiment");
-        data = !experiment.isNull();
+        data = panelUsageTruth(assistantContextField(f, "group", "webDataRequest"));
         if (data) joining = assistantContextField(f, "group", "webDataJoining");
         projectWrite(f, "group", "webDataExperiment", consentNull());
     }
@@ -5021,6 +5042,11 @@ void ApplicationInfo::formFilesOpened(const QJSValue& request, const QJSValue& f
     const auto current = assistantContextField(f, "group", "project");
     if (!projectFieldIs(f, "group", "webRequestProject", current)) return;
     const auto project = assistantContextField(f, "group", "project");
+    // Data for an experiment that has gone: nothing to load them into, and never experiments of their own.
+    if (data && experiment.isNull()) {
+        panelUsageMemberCall(f, project, "forgetReplacing");
+        return;
+    }
     // More than one measured file asks how to load them, as from the desktop chooser.
     if (data && panelUsageRead(f, files, "length").toInt() > 1) {
         projectInvoke(f, "group", "askDatasets", {experiment, files, QJSValue(), QJSValue(), joining});

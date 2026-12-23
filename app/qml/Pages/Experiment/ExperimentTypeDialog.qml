@@ -104,6 +104,17 @@ AppDialog {
         cancelled();
         finish(false);
     }
+    // Taken back from elsewhere, as the project was about to close or be replaced: the choices still open go with it.
+    Connections {
+        target: dialog.creating ? dialog.project : null
+        function onExperimentDraftDropped() {
+            if (dialog.finished)
+                return;
+            dialog.finished = true;
+            dialog.cancelled();
+            dialog.close();
+        }
+    }
     onClosed: if (creating && !finished && draft) {
         cancelled();
         finish(false);

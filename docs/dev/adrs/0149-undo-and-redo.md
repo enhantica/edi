@@ -91,7 +91,9 @@ parameters records 30 628 correlations, which take 26 MB as rows.
     cannot put it back changes nothing and says why. Create waits while a chooser is open or a file is being read or
     calculated. Until either, neither Save nor a recovery copy takes the project, and Undo, Redo, a fit and every edit
     that is not the draft's are refused, so nothing else can become part of the step or go with it. Closing the project, or a tutorial setting it aside,
-    cancels the draft first, so what is asked about, saved or brought back later is the user's own work.
+    cancels the draft first, so what is asked about, saved or brought back later is the user's own work, and every choice
+    of a file still open goes with it. A draft that cannot be taken back keeps the project open. A recovery copy that is
+    still due when the draft begins is taken then, of the project as it was before it.
 
 ## Consequences
 

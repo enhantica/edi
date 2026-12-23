@@ -762,7 +762,10 @@ SideBarGroup {
                 return;
             group.askDatasets(experiment, files, origins, null, joining);
         }
-        onSeriesReady: (file, experiment, patterns, joining) => group.askFileSeries(experiment, file, patterns, null, joining)
+        onSeriesReady: (file, experiment, patterns, joining) => {
+            if (experiment !== null && group.project !== null)
+                group.askFileSeries(experiment, file, patterns, null, joining);
+        }
     }
     WebAddressDialog {
         id: webAddress
@@ -775,7 +778,10 @@ SideBarGroup {
                 return;
             group.askDatasets(experiment, files, origins, copy, joining);
         }
-        onSeriesReady: (file, experiment, patterns, copy, joining) => group.askFileSeries(experiment, file, patterns, copy, joining)
+        onSeriesReady: (file, experiment, patterns, copy, joining) => {
+            if (experiment !== null && group.project !== null)
+                group.askFileSeries(experiment, file, patterns, copy, joining);
+        }
     }
 
     // Measured data goes into the selected experiment (the owner, 2026-11-04); the menu offers it only then.
@@ -815,6 +821,8 @@ SideBarGroup {
     property int webRequest: 0
     property var webRequestProject: null
     property var webDataExperiment: null
+    // Whether that request is for data, whose experiment may be gone by the answer.
+    property bool webDataRequest: false
     // Whether that request adds the data to the experiment as its datasets.
     property bool webDataJoining: false
     // The browser's request for an instrument file and the project it was made for.

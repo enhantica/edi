@@ -1382,6 +1382,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void patternBraggRowsChanged();
     void canLoadStructureChanged();
     void canCreateExperimentChanged();
+    void experimentDraftStarting();  // the project is still as it was before the draft
+    void experimentDraftDropped();   // the draft was taken back, whoever asked
     void draftExperimentChanged();
     void draftInstrumentFileChanged();
     void draftDataFileChanged();
@@ -2833,9 +2835,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString editReadinessRefusal(bool restoring, bool trial = false) const;
     bool calculating_ = false;
     bool adjusting_ = false;
+    edi::History::Id linked_load_ = 0;  // the load include_data_on_save_ comes from; 0 for the user's own choice
     std::optional<QString> include_data_on_save_;  // chosen before the project has a folder to key it by
     bool adjusted_ = false;  // a drag step left the full publish for the release
-    edi::History::Id linked_load_ = 0;  // the load include_data_on_save_ comes from; 0 for the user's own choice
     edi::PreviewResult adjust_result_;  // the newest drag step's calculation, published in full on release
     bool template_change_held_ = false;
     bool out_of_date_held_ = false;  // a check deferred while a fit runs, done once it ends

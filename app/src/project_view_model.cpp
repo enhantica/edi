@@ -4143,7 +4143,8 @@ void ProjectViewModel::listDatasetFolder(ExperimentViewModel* experiment, const 
             if (!self || self->retired_) return;
             self->listing_dataset_folder_ = false;
             emit self->listingDatasetFolderChanged();
-            if (!self || self->retired_ || !target) return;
+            // An experiment just removed is deleted a little later.
+            if (!self || self->retired_ || !target || !self->experiment_models_.contains(target)) return;
             if (files.isEmpty()) {
                 const QString refusal = tr("The folder holds no data files edi can read");
                 self->setLastError(left.names.isEmpty() ? refusal : refusal + u'\n' + unread_folder(left));
@@ -5610,6 +5611,9 @@ bool ProjectViewModel::beginExperimentDraft() {
         if (self && !retired_) announceRefused(refusal);
         return false;
     }
+    // What is still to be kept of the project as it is now is kept before the draft, which nothing is kept of.
+    emit experimentDraftStarting();
+    if (!self || retired_) return false;
     {
         const DraftEdit own(*this);
         closeDragUndo();
@@ -5668,11 +5672,11 @@ bool ProjectViewModel::keepExperimentDraft() {
         step.startFrom(std::move(draft.start));
     }
     if (!self || retired_) return true;
+    if (draft.linked) linked_load_ = newestStep();  // the one step its files are in now
     announceDraft();
     if (self && !retired_) syncUndo();
     return true;
 }
-    if (draft.linked) linked_load_ = newestStep();  // the one step its files are in now
 
 bool ProjectViewModel::dropExperimentDraft() {
     const QPointer<ProjectViewModel> self(this);
@@ -5755,6 +5759,7 @@ bool ProjectViewModel::dropExperimentDraft() {
         }
     settleHistory();
     announceDraft();
+    if (self && !retired_) emit experimentDraftDropped();
     if (self && !retired_) syncUndo();
     return true;
 }
@@ -7166,16 +7171,11 @@ bool ProjectViewModel::publishPlan(const LoadPlan& plan, const LoadNotes& notes)
 void ProjectViewModel::keepLinkedOnSave(edi::History::Id load) {
     if (include_data_on_save_.has_value()) return;
     if (draft_) draft_->linked = true;
+    linked_load_ = load;
     include_data_on_save_ = QStringLiteral("linked");
     emit includeDataOnSaveChanged();
 }
 
-bool ProjectViewModel::applyDataLoad(const QList<DataLoadAnswer>& essentials, bool excludedRegions,
-    linked_load_ = load;
-                                     bool background, bool scale, bool copy) {
-    if (!pending_load_ || !pending_load_->asking) return false;
-    PendingLoad pending = std::move(*pending_load_);
-    pending_load_.reset();
 void ProjectViewModel::followLinkedLoad(edi::History::Id step, bool stands) {
     if (step == 0 || step != linked_load_ || stands == include_data_on_save_.has_value()) return;
     if (draft_) draft_->linked = stands;
@@ -7184,6 +7184,11 @@ void ProjectViewModel::followLinkedLoad(edi::History::Id step, bool stands) {
     emit includeDataOnSaveChanged();
 }
 
+bool ProjectViewModel::applyDataLoad(const QList<DataLoadAnswer>& essentials, bool excludedRegions,
+                                     bool background, bool scale, bool copy) {
+    if (!pending_load_ || !pending_load_->asking) return false;
+    PendingLoad pending = std::move(*pending_load_);
+    pending_load_.reset();
     const QPointer<ProjectViewModel> self(this);
     const bool linkable = data_load_question_.linkable;
     data_load_question_ = {};
@@ -14029,13 +14034,13 @@ void ProjectViewModel::undo() {
         history_.undone(going);
         if (fitted && !input) fit_->followHistory();
     }
+    if (undone) followLinkedLoad(going, false);
+    if (!self || retired_) return;
     // Back at what was last saved, the project has nothing left to save.
     if (undone && modified_ && !unrecorded_change_ && !history_.modified()) {
         modified_ = false;
         emit modifiedChanged();
         if (!self || retired_) return;
-    if (undone) followLinkedLoad(going, false);
-    if (!self || retired_) return;
     }
     // That change went back: its loads end here, not loaded, and a copied folder goes with them, so the calculation
     // of the project put back answers none of them.
@@ -14682,13 +14687,13 @@ void ProjectViewModel::redo() {
             again.generation = preview_->newest_request();
             awaitCalculation(std::move(again));
         }
+        followLinkedLoad(going, true);
+        if (!self || retired_) return;
     }
     // At what was last saved, the project has nothing left to save; anywhere else it has.
     const bool modified = unrecorded_change_ || history_.modified();
     if (redone && modified != modified_) {
         modified_ = modified;
-        followLinkedLoad(going, true);
-        if (!self || retired_) return;
         emit modifiedChanged();
         if (!self || retired_) return;
     }
