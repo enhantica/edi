@@ -1184,23 +1184,7 @@ PatternChartController::Fills PatternChartController::fillsOf(const edi::Pattern
     return out;
 }
 
-void PatternChartController::refresh() {
-    dirty_ = false;
-    // The first drawing waits for the chart's layout: its axes, panes, legend and titles change the plot's size, and
-    // drawing the series at each size drew a new chart two or three times. Until a pass leaves the size where the one
-    // before left it (a few passes at most), a pass publishes everything but the series' points, and the next turn
-    // passes again. New data in between (a running scan) is drawn at once.
-    const QSizeF plot_size(plot_width_, plot_height_);
-    const bool laying_out = !drawn_once_ && !animating_ && plot_size != laid_out_size_ &&
-                            layout_passes_ < kFirstLayoutPasses && (layout_passes_ == 0 || changes_ == laid_out_changes_);
-    const bool was_drawing = std::exchange(drawing_, true);
-    const auto drawn_out = qScopeGuard([this, was_drawing] { drawing_ = was_drawing; });
-    // A linear axis' step leaves room for its labels as they are written, once the plot's size and font are known.
-    const auto axis_step = [this](double low, double high, bool horizontal) {
-        const double pixels = horizontal ? plot_width_ : plot_height_;
-        return label_font_set_ && pixels > 0.0 ? labelled_step(low, high, pixels, label_font_, horizontal, kTicks)
-                                               : round_step(low, high);
-    };
+void PatternChartController::presentShown() {
     if (report_) {
         // The report's presentation as the model holds it; none for an experiment the model does not hold.
         const edi::ReportPattern* pattern = report_->pattern(report_experiment_);
@@ -1247,6 +1231,26 @@ void PatternChartController::refresh() {
             series.bar_high.clear();
         }
     }
+}
+
+void PatternChartController::refresh() {
+    dirty_ = false;
+    // The first drawing waits for the chart's layout: its axes, panes, legend and titles change the plot's size, and
+    // drawing the series at each size drew a new chart two or three times. Until a pass leaves the size where the one
+    // before left it (a few passes at most), a pass publishes everything but the series' points, and the next turn
+    // passes again. New data in between (a running scan) is drawn at once.
+    const QSizeF plot_size(plot_width_, plot_height_);
+    const bool laying_out = !drawn_once_ && !animating_ && plot_size != laid_out_size_ &&
+                            layout_passes_ < kFirstLayoutPasses && (layout_passes_ == 0 || changes_ == laid_out_changes_);
+    const bool was_drawing = std::exchange(drawing_, true);
+    const auto drawn_out = qScopeGuard([this, was_drawing] { drawing_ = was_drawing; });
+    // A linear axis' step leaves room for its labels as they are written, once the plot's size and font are known.
+    const auto axis_step = [this](double low, double high, bool horizontal) {
+        const double pixels = horizontal ? plot_width_ : plot_height_;
+        return label_font_set_ && pixels > 0.0 ? labelled_step(low, high, pixels, label_font_, horizontal, kTicks)
+                                               : round_step(low, high);
+    };
+    presentShown();
 
     const edi::PatternSeries* measured = nullptr;
     const edi::PatternSeries* calculated = nullptr;
