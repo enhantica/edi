@@ -319,3 +319,14 @@ def test_an_overlay_its_crystal_cannot_hold_names_the_lattice(tmp_path):
     control = write(tmp_path / 'overlay', one_pattern(*PRIMITIVE, ONE_WITH_OPERATORS))
     with pytest.raises(edi.IoError, match='repeats its atoms by lattice I'):
         edi.Project.load(control)
+
+
+@pytest.mark.parametrize(
+    'nuclear', [BODY_CENTRED, PRIMITIVE], ids=['centred-crystal', 'primitive-crystal']
+)
+def test_an_overlay_listing_what_its_lattice_repeats_is_refused(tmp_path, nuclear):
+    # FullProf 8.50 counts both atoms twice here: 1681.160 at 30.4 degrees for the centred crystal,
+    # against 1147.520 with either form above.
+    control = write(tmp_path / 'overlay', one_pattern(*nuclear, ('I -1', *BOTH_LISTED[1:])))
+    with pytest.raises(edi.IoError, match='lists an atom that its lattice I already repeats'):
+        edi.Project.load(control)
