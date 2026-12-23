@@ -1609,6 +1609,32 @@ std::vector<std::pair<std::string, const Sequence*>> take_background_patterns(
     return backgrounds;
 }
 
+// The nuclear phases, each with its model, and the magnetic ones by name.
+struct ReadPhases {
+    json::Array structures;
+    std::vector<Id> ids;
+    std::vector<std::string> names;
+    std::vector<std::pair<std::string, Id>> magnetic;
+};
+
+// Reads the phases section, whose first item is its heading.
+ReadPhases read_phases(const Records& record, const Sequence& phases) {
+    ReadPhases out;
+    for (std::size_t i = 1; i < phases.size(); ++i) {
+        const auto& phase = record.sequence(phases[i]);
+        require(phase.size() == 2, "invalid GPX phase entry");
+        const auto general = record.field(phase[1], "General");
+        if (record.text(record.field(general, "Type")) == "magnetic") {
+            out.magnetic.emplace_back(record.text(phase[0]), phase[1]);
+        } else {
+            out.structures.emplace_back(phase_model(record, phase[1], record.text(phase[0])));
+            out.ids.push_back(phase[1]);
+            out.names.emplace_back(record.text(phase[0]));
+        }
+    }
+    return out;
+}
+
 }  // namespace
 
 json::Value decode_project(std::string_view bytes, const std::string& filename) {
@@ -1618,25 +1644,12 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
     const auto backgrounds = take_background_patterns(record, powders);
     require(phases->size() <= 129 && powders.size() <= 128, "too many GPX phases or banks");
 
-    json::Array structures, experiments;
-    std::vector<Id> phase_ids, histogram_ids;
+    json::Array experiments;
+    std::vector<Id> histogram_ids;
     for (const auto& [name, members] : powders) {
         histogram_ids.push_back(record.sequence(entry(record, *members, name)).at(0));
     }
-    std::vector<std::pair<std::string, Id>> magnetic_entries;
-    std::vector<std::string> phase_names;
-    for (std::size_t i = 1; i < phases->size(); ++i) {
-        const auto& phase = record.sequence((*phases)[i]);
-        require(phase.size() == 2, "invalid GPX phase entry");
-        const auto general = record.field(phase[1], "General");
-        if (record.text(record.field(general, "Type")) == "magnetic") {
-            magnetic_entries.emplace_back(record.text(phase[0]), phase[1]);
-        } else {
-            structures.emplace_back(phase_model(record, phase[1], record.text(phase[0])));
-            phase_ids.push_back(phase[1]);
-            phase_names.emplace_back(record.text(phase[0]));
-        }
-    }
+    auto [structures, phase_ids, phase_names, magnetic_entries] = read_phases(record, *phases);
     // Each magnetic phase pairs with the nuclear phase it is named after ("<name> magnetic"), or with the only one.
     std::vector<MagneticPhase> magnetics;
     std::vector<Object> magnetic_models;
