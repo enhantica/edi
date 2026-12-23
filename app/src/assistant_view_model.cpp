@@ -2925,6 +2925,44 @@ struct AssistantViewModel::State {
     }
     // Why the last begin_saved_session returned false, in plain words.
     QString saved_session_refusal;
+    // Whether a saved conversation belongs to the account in use; when not, the reason is kept for the user.
+    bool saved_session_account_fits(const QString& id,const Object& record) {
+        // The account a saved conversation belongs to (ADR-0108 §8): its recorded id, or for a legacy record the
+        // default-home record holding its saved e-mail; with neither it stays unbound.
+        std::optional<AssistantAccountRecord> belongs;
+        try {
+            const auto store=account_store();
+            if(record.contains("account")) belongs=store.find(active_provider_account.provider,record.value("account").toString());
+            else if(active_provider_account.provider==AssistantProviderId::ChatGpt && !record.value("email").toString().isEmpty())
+                for(const auto& candidate:store.accounts(AssistantProviderId::ChatGpt))
+                    if(candidate.home.isEmpty() && candidate.email==record.value("email").toString()) belongs=candidate;
+        } catch(...) {}
+        // A conversation saved before accounts were recorded belongs to the default ChatGPT login. Its record may
+        // not exist yet (it is written when that login is first read), so the saved e-mail is checked against the
+        // live login below instead, as before the update.
+        // Not an identity the user removed from edi: only adding it again brings its history back. Another
+        // identity's history stays, checked against the live login below.
+        bool removedLogin=true;
+        try {removedLogin=account_store().removedLogins().contains(record.value("email").toString(),Qt::CaseInsensitive);} catch(...) {}
+        const bool legacyChatGpt=!record.contains("account") && !record.value("email").toString().isEmpty() && !removedLogin &&
+            active_provider_account.provider==AssistantProviderId::ChatGpt && active_provider_account.home.isEmpty();
+        if(!belongs && !legacyChatGpt) {
+            saved_session_refusal=QObject::tr("Its account is no longer added.");
+            return false;
+        }
+        // At startup the reopen runs on the default ChatGPT login before its saved record is made active again;
+        // that is the same login, and the saved e-mail is checked against the live one below.
+        const bool defaultLogin=belongs && belongs->provider==AssistantProviderId::ChatGpt && belongs->home.isEmpty() &&
+            active_provider_account.provider==AssistantProviderId::ChatGpt && active_provider_account.id.isEmpty() &&
+            active_provider_account.home.isEmpty();
+        if(belongs && belongs->id!=active_provider_account.id && !defaultLogin) {
+            // Another account's conversation: offer to switch instead of mixing histories.
+            saved_session_refusal=QObject::tr("It belongs to another account.");
+            emit owner.sessionAccountSwitchRequested(id,assistant_provider_key(belongs->provider),belongs->id,belongs->email);
+            return false;
+        }
+        return true;
+    }
     bool begin_saved_session(const QString& id,bool automatic=false) {
         saved_session_refusal=QObject::tr("Other assistant work was still settling.");
         if(!session_switch_idle())return false;
@@ -2941,40 +2979,7 @@ struct AssistantViewModel::State {
             return false;
         }
         if(!record.isEmpty()) {
-            // The account a saved conversation belongs to (ADR-0108 §8): its recorded id, or for a legacy record the
-            // default-home record holding its saved e-mail; with neither it stays unbound.
-            std::optional<AssistantAccountRecord> belongs;
-            try {
-                const auto store=account_store();
-                if(record.contains("account")) belongs=store.find(active_provider_account.provider,record.value("account").toString());
-                else if(active_provider_account.provider==AssistantProviderId::ChatGpt && !record.value("email").toString().isEmpty())
-                    for(const auto& candidate:store.accounts(AssistantProviderId::ChatGpt))
-                        if(candidate.home.isEmpty() && candidate.email==record.value("email").toString()) belongs=candidate;
-            } catch(...) {}
-            // A conversation saved before accounts were recorded belongs to the default ChatGPT login. Its record may
-            // not exist yet (it is written when that login is first read), so the saved e-mail is checked against the
-            // live login below instead, as before the update.
-            // Not an identity the user removed from edi: only adding it again brings its history back. Another
-            // identity's history stays, checked against the live login below.
-            bool removedLogin=true;
-            try {removedLogin=account_store().removedLogins().contains(record.value("email").toString(),Qt::CaseInsensitive);} catch(...) {}
-            const bool legacyChatGpt=!record.contains("account") && !record.value("email").toString().isEmpty() && !removedLogin &&
-                active_provider_account.provider==AssistantProviderId::ChatGpt && active_provider_account.home.isEmpty();
-            if(!belongs && !legacyChatGpt) {
-                saved_session_refusal=QObject::tr("Its account is no longer added.");
-                return false;
-            }
-            // At startup the reopen runs on the default ChatGPT login before its saved record is made active again;
-            // that is the same login, and the saved e-mail is checked against the live one below.
-            const bool defaultLogin=belongs && belongs->provider==AssistantProviderId::ChatGpt && belongs->home.isEmpty() &&
-                active_provider_account.provider==AssistantProviderId::ChatGpt && active_provider_account.id.isEmpty() &&
-                active_provider_account.home.isEmpty();
-            if(belongs && belongs->id!=active_provider_account.id && !defaultLogin) {
-                // Another account's conversation: offer to switch instead of mixing histories.
-                saved_session_refusal=QObject::tr("It belongs to another account.");
-                emit owner.sessionAccountSwitchRequested(id,assistant_provider_key(belongs->provider),belongs->id,belongs->email);
-                return false;
-            }
+            if(!saved_session_account_fits(id,record))return false;
         }
         const auto previous=viewed_session && viewed_session_current(*viewed_session)?viewed_session->thread:generic_thread;
         session_selection_target=id;sessions_loading=true;
