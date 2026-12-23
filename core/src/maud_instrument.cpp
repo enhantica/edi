@@ -834,6 +834,22 @@ Row scan_positions(const Source& file, const std::vector<std::pair<const CifToke
     return positions;
 }
 
+// The tokens after `loop_`, each with its line, as far as the data set goes.
+std::vector<std::pair<const CifToken*, std::size_t>> loop_tokens(const Source& file, const Scope& scope, std::size_t i,
+                                                                 std::vector<CifToken>::const_iterator opening) {
+    const auto& head = file.line_tokens[i];
+    const auto marker = [&](std::size_t line) {
+        return scope.skips(line) || line_starts(file, line, "#subordinateObject_") ||
+               line_starts(file, line, "#end_subordinateObject_");
+    };
+    std::vector<std::pair<const CifToken*, std::size_t>> after;
+    for (auto it = opening + 1; it != head.end(); ++it) after.emplace_back(&*it, i);
+    for (std::size_t k = i + 1; k < scope.to && !marker(k); ++k) {
+        for (const CifToken& token : file.line_tokens[k]) after.emplace_back(&token, k);
+    }
+    return after;
+}
+
 Span data_span(const Source& file, const MaudBlock& block, const Instrument& instrument) {
     Span out;
     const auto start = instrument.start;
@@ -849,10 +865,6 @@ Span data_span(const Source& file, const MaudBlock& block, const Instrument& ins
         const std::string word = lower(token.text);
         return word.front() == '_' || word == "loop_" || word.starts_with("data_") || word.starts_with("save_");
     };
-    const auto marker = [&](std::size_t line) {
-        return scope.skips(line) || line_starts(file, line, "#subordinateObject_") ||
-               line_starts(file, line, "#end_subordinateObject_");
-    };
     for (std::size_t i = scope_from; i < scope_to; ++i) {
         if (scope.skips(i)) continue;
         const auto& head = file.line_tokens[i];
@@ -860,12 +872,7 @@ Span data_span(const Source& file, const MaudBlock& block, const Instrument& ins
             return !token.quoted && lower(token.text) == "loop_";
         });
         if (opening == head.end()) continue;
-        // The tokens after `loop_`, each with its line, as far as the data set goes.
-        std::vector<std::pair<const CifToken*, std::size_t>> after;
-        for (auto it = opening + 1; it != head.end(); ++it) after.emplace_back(&*it, i);
-        for (std::size_t k = i + 1; k < scope_to && !marker(k); ++k) {
-            for (const CifToken& token : file.line_tokens[k]) after.emplace_back(&token, k);
-        }
+        const auto after = loop_tokens(file, scope, i, opening);
         std::vector<std::string> tags;
         std::size_t n = 0;
         while (n < after.size() && !after[n].first->quoted && after[n].first->text.starts_with('_')) {
