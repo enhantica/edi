@@ -60,6 +60,25 @@ void skip_blanks(const std::string& text, std::size_t& at) {
     while (at < text.size() && list_blank(text[at])) ++at;
 }
 
+// Splits `r*c` into its count and its value; a token without a star leaves both as they are. False, with the reason
+// in `error`, when the count is no count or no value follows it.
+bool split_repeat(const std::string& token, std::size_t& count, std::string& constant, std::string& error) {
+    if (const auto star = token.find('*'); star != std::string::npos) {
+        const auto repeat = integer_word(token.substr(0, star), Grammar::fortran);
+        if (!repeat || *repeat < 1 || token[0] == '+' || token[0] == '-' || *repeat > 1000) {
+            error = "'" + token + "' is not a repeat count and a value";
+            return false;
+        }
+        constant = token.substr(star + 1);
+        if (constant.empty()) {
+            error = "'" + token + "' gives null values, no numbers";
+            return false;
+        }
+        count = static_cast<std::size_t>(*repeat);
+    }
+    return true;
+}
+
 Values list_directed(const std::string& text) {
     Values out;
     std::size_t at = 0;
@@ -75,19 +94,7 @@ Values list_directed(const std::string& text) {
         }
         std::size_t count = 1;
         std::string constant = token;
-        if (const auto star = token.find('*'); star != std::string::npos) {
-            const auto repeat = integer_word(token.substr(0, star), Grammar::fortran);
-            if (!repeat || *repeat < 1 || token[0] == '+' || token[0] == '-' || *repeat > 1000) {
-                out.error = "'" + token + "' is not a repeat count and a value";
-                return out;
-            }
-            constant = token.substr(star + 1);
-            if (constant.empty()) {
-                out.error = "'" + token + "' gives null values, no numbers";
-                return out;
-            }
-            count = static_cast<std::size_t>(*repeat);
-        }
+        if (!split_repeat(token, count, constant, out.error)) return out;
         const auto read = scan_number(constant, Grammar::fortran);
         if (!read) {
             out.error = "'" + constant + "' is not a number";
