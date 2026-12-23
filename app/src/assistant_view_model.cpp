@@ -16577,6 +16577,94 @@ struct AssistantViewModel::State {
         generic_start_thread();
         return true;
     }
+    bool generic_reply_thread(const QString& method, const QJsonObject& result, const char*& reason_code, FileProjection& publication) {
+        reason_code = "THREAD_POLICY";
+        // The code names the field that differs (THREAD_POLICY_CWD, THREAD_POLICY_SANDBOX_NETWORK, ...).
+        if (const auto field=thread_settings_mismatch(result,generic_settings_model,generic_settings_effort,
+                                                      QStringLiteral("reasoningEffort"),QStringLiteral("sandbox")); !field.isEmpty()) {
+            reason_code = edi_app::thread_policy_code(field);
+            throw std::runtime_error("Agent effective read-only policy or actual model settings could not be verified");
+        }
+        reason_code = "THREAD_EPHEMERAL";
+        const auto thread = result.value("thread").toObject();
+        if (!thread.value("ephemeral").isBool() || thread.value("ephemeral").toBool())
+            throw std::runtime_error("Agent did not confirm the retained backend conversation");
+        reason_code = "THREAD_ROOTS"; // Preserve the existing following identity guard's diagnostic.
+        const auto actual_scope=current_disclosure();
+        if(!publication.input_current())return false;
+        const bool resumed=method==QStringLiteral("thread/resume");
+        const bool resume_only=resumed && generic_resuming && resume_checkpoint &&
+            !resume_checkpoint->share_approved;
+        if (!same_disclosure(bootstrap_scope, actual_scope) ||
+            (!resume_only && !same_disclosure(bootstrap_scope, approved_scope)))
+            throw std::runtime_error("The original bootstrap disclosure scope changed");
+        const auto actual_thread=generic_id(thread.value("id"));
+        if(resumed && (!generic_resuming || !resume_checkpoint || actual_thread!=resume_checkpoint->thread || !resume_identity_current()))
+            throw std::runtime_error("The provider did not resume the original project session");
+        if(!resumed && !native_blocked && !generic_context_retention_pending)native_first_failure={}; // Same-thread once ledger survives reconnect.
+        const auto policy=verified_runtime_policy(result.value("ediPolicy"),actual_thread,QJsonValue(QJsonValue::Null));
+        if(!publication.input_current())return false;
+        generic_thread = actual_thread;generic_thread_has_input=resumed && resume_checkpoint && resume_checkpoint->had_input;
+        release_reset_files();
+        if(owned_session(thread))session_metadata[actual_thread]=thread;
+        generic_durable=true;generic_resuming=false;
+        generic_native["resume_status"]=resumed?QStringLiteral("resumed"):QStringLiteral("started");
+        resume_checkpoint.reset();
+        backend_scope = std::move(bootstrap_scope); login_scope.reset();
+        generic_policy_verified=false;generic_runtime_policy={};
+        generic_policy_model=generic_settings_model; generic_policy_effort=generic_settings_effort;
+        generic_runtime_policy=policy;
+         // Transfer the preowned proof role to its persistent State slot.
+        generic_policy_verified=true;
+        generic_native["connection_id"] = generic_thread; generic_native["status"] = "ready";
+        generic_connecting = false; generic_authenticated = true; generic_retiring = false; agent->settleOperation();
+        prepare_work_account_notice();
+        const bool startupAccepted=resumed && restore_last_target==actual_thread;
+        if(startupAccepted) {
+            startup_restore_observation["accepted_method"]=method;
+            startup_restore_observation["accepted_target"]=actual_thread;
+            startup_restore_observation["history_owner_before"]=history_session;
+            startup_restore_observation["displayed_rows_before"]=messages.count();
+        }
+        history_for_session(actual_thread);
+        if(!publication.input_current() || generic_thread!=actual_thread)return false;
+        if(startupAccepted) {
+            startup_restore_observation["history_owner_after"]=history_session;
+            startup_restore_observation["displayed_rows_after"]=messages.count();
+            session_preparation_observation["stage"]="original_runtime_resumed";
+        }
+        session_name_after_first_turn=resumed?QString{}:actual_thread;
+        if(!publication.input_current() || !generic_authenticated || generic_retiring || generic_thread!=actual_thread)return false;
+        if(resumed && restore_last_target==actual_thread)retire_startup_restore();
+        if(session_selection_target==actual_thread) {
+            session_selection_target.clear();session_restore_target.clear();sessions_loading=false;
+            const auto record=saved_session(actual_thread);
+            observe_session_draft();
+            const QPointer<AssistantViewModel> draftOwner(&owner);
+            const auto draftChanged = qScopeGuard([draftOwner, originalState = this] {
+                if (draftOwner && draftOwner->state_.get() == originalState) originalState->publish_session_draft();
+            });
+            session_draft=record.value("draft").toString();
+            auto filesProof=file_projection();(void)flush_selected_rows(filesProof);
+            if(!publication.input_current())return false;
+            emit owner.sessionDraftRestored(actual_thread,session_draft);
+            if(!publication.input_current())return false;
+            emit owner.sessionsChanged();
+            if(!publication.input_current() || generic_thread!=actual_thread)return false;
+            emit owner.sessionSelected(actual_thread);
+        }
+        if(!publication.input_current())return false;
+        remember_current_session();
+        if(!publication.input_current())return false;
+        if(resumed)restore_runtime_history(actual_thread);
+        if(!publication.input_current() || !generic_authenticated || generic_retiring || generic_thread!=actual_thread)return false;
+        error.clear();
+        generic_card_text_notice=false;  // connected again: a later failure is not about that card's text
+        // Required skills/thread bootstrap has finished. A same-callback
+        // required write can no longer preempt this initial observation.
+        usage_refresh();
+        return true;
+    }
     void generic_response(const QString& id, const QString& method, const Object& reply, const char*& reason_code, FileProjection& publication, quint64 settingsObservation=0) {
         if (!publishing || !generic_mode || (generic_retiring && method != "account/logout")) return;
         if (method == "account/rateLimits/read") { usage_response(id, reply); return; }
@@ -16687,91 +16775,7 @@ struct AssistantViewModel::State {
         } else if (method == "skills/list") {
             if (!generic_reply_skills(result, reason_code, publication)) return;
         } else if (method == "thread/start" || method == "thread/resume") {
-            reason_code = "THREAD_POLICY";
-            // The code names the field that differs (THREAD_POLICY_CWD, THREAD_POLICY_SANDBOX_NETWORK, ...).
-            if (const auto field=thread_settings_mismatch(result,generic_settings_model,generic_settings_effort,
-                                                          QStringLiteral("reasoningEffort"),QStringLiteral("sandbox")); !field.isEmpty()) {
-                reason_code = edi_app::thread_policy_code(field);
-                throw std::runtime_error("Agent effective read-only policy or actual model settings could not be verified");
-            }
-            reason_code = "THREAD_EPHEMERAL";
-            const auto thread = result.value("thread").toObject();
-            if (!thread.value("ephemeral").isBool() || thread.value("ephemeral").toBool())
-                throw std::runtime_error("Agent did not confirm the retained backend conversation");
-            reason_code = "THREAD_ROOTS"; // Preserve the existing following identity guard's diagnostic.
-            const auto actual_scope=current_disclosure();
-            if(!publication.input_current())return;
-            const bool resumed=method==QStringLiteral("thread/resume");
-            const bool resume_only=resumed && generic_resuming && resume_checkpoint &&
-                !resume_checkpoint->share_approved;
-            if (!same_disclosure(bootstrap_scope, actual_scope) ||
-                (!resume_only && !same_disclosure(bootstrap_scope, approved_scope)))
-                throw std::runtime_error("The original bootstrap disclosure scope changed");
-            const auto actual_thread=generic_id(thread.value("id"));
-            if(resumed && (!generic_resuming || !resume_checkpoint || actual_thread!=resume_checkpoint->thread || !resume_identity_current()))
-                throw std::runtime_error("The provider did not resume the original project session");
-            if(!resumed && !native_blocked && !generic_context_retention_pending)native_first_failure={}; // Same-thread once ledger survives reconnect.
-            const auto policy=verified_runtime_policy(result.value("ediPolicy"),actual_thread,QJsonValue(QJsonValue::Null));
-            if(!publication.input_current())return;
-            generic_thread = actual_thread;generic_thread_has_input=resumed && resume_checkpoint && resume_checkpoint->had_input;
-            release_reset_files();
-            if(owned_session(thread))session_metadata[actual_thread]=thread;
-            generic_durable=true;generic_resuming=false;
-            generic_native["resume_status"]=resumed?QStringLiteral("resumed"):QStringLiteral("started");
-            resume_checkpoint.reset();
-            backend_scope = std::move(bootstrap_scope); login_scope.reset();
-            generic_policy_verified=false;generic_runtime_policy={};
-            generic_policy_model=generic_settings_model; generic_policy_effort=generic_settings_effort;
-            generic_runtime_policy=policy;
-             // Transfer the preowned proof role to its persistent State slot.
-            generic_policy_verified=true;
-            generic_native["connection_id"] = generic_thread; generic_native["status"] = "ready";
-            generic_connecting = false; generic_authenticated = true; generic_retiring = false; agent->settleOperation();
-            prepare_work_account_notice();
-            const bool startupAccepted=resumed && restore_last_target==actual_thread;
-            if(startupAccepted) {
-                startup_restore_observation["accepted_method"]=method;
-                startup_restore_observation["accepted_target"]=actual_thread;
-                startup_restore_observation["history_owner_before"]=history_session;
-                startup_restore_observation["displayed_rows_before"]=messages.count();
-            }
-            history_for_session(actual_thread);
-            if(!publication.input_current() || generic_thread!=actual_thread)return;
-            if(startupAccepted) {
-                startup_restore_observation["history_owner_after"]=history_session;
-                startup_restore_observation["displayed_rows_after"]=messages.count();
-                session_preparation_observation["stage"]="original_runtime_resumed";
-            }
-            session_name_after_first_turn=resumed?QString{}:actual_thread;
-            if(!publication.input_current() || !generic_authenticated || generic_retiring || generic_thread!=actual_thread)return;
-            if(resumed && restore_last_target==actual_thread)retire_startup_restore();
-            if(session_selection_target==actual_thread) {
-                session_selection_target.clear();session_restore_target.clear();sessions_loading=false;
-                const auto record=saved_session(actual_thread);
-                observe_session_draft();
-                const QPointer<AssistantViewModel> draftOwner(&owner);
-                const auto draftChanged = qScopeGuard([draftOwner, originalState = this] {
-                    if (draftOwner && draftOwner->state_.get() == originalState) originalState->publish_session_draft();
-                });
-                session_draft=record.value("draft").toString();
-                auto filesProof=file_projection();(void)flush_selected_rows(filesProof);
-                if(!publication.input_current())return;
-                emit owner.sessionDraftRestored(actual_thread,session_draft);
-                if(!publication.input_current())return;
-                emit owner.sessionsChanged();
-                if(!publication.input_current() || generic_thread!=actual_thread)return;
-                emit owner.sessionSelected(actual_thread);
-            }
-            if(!publication.input_current())return;
-            remember_current_session();
-            if(!publication.input_current())return;
-            if(resumed)restore_runtime_history(actual_thread);
-            if(!publication.input_current() || !generic_authenticated || generic_retiring || generic_thread!=actual_thread)return;
-            error.clear();
-            generic_card_text_notice=false;  // connected again: a later failure is not about that card's text
-            // Required skills/thread bootstrap has finished. A same-callback
-            // required write can no longer preempt this initial observation.
-            usage_refresh();
+            if (!generic_reply_thread(method, result, reason_code, publication)) return;
         } else if (method == "thread/settings/update") {
             if (!result.isEmpty()) throw std::runtime_error("Unexpected thread settings acknowledgment");
             settings_observe_receipt(settingsObservation,id,"ack_validation","empty_queue_ack_validated");
