@@ -269,30 +269,41 @@ FilterEntries datablock_entries(const QList<FilterRow>& rows) {
     return entries;
 }
 
+// How many of the rows a category entry stands for, or only those of them the table lists.
+int group_count(const QList<FilterRow>& rows, const QString& key, bool only_listed = false) {
+    int count = 0;
+    for (const FilterRow& row : rows) {
+        count += (!only_listed || row.listed) && matches_group(key, row.kind, row.category, row.name) ? 1 : 0;
+    }
+    return count;
+}
+
+// Adds a category entry with its count, unless it stands for no row; all categories are always there.
+void add_entry(FilterEntries& entries, const QList<FilterRow>& rows, const QString& key, const QString& title,
+               const QString& icon, bool datablock = false) {
+    if (group_count(rows, key) == 0 && !key.isEmpty()) return;
+    const int count = group_count(rows, key, true);
+    entries.keys.append(key);
+    entries.groups.append(
+        CategoryGroup{key, title + QStringLiteral(" (%1)").arg(count), icon, datablock, count, {}, {}});
+}
+
+// A subset must narrow its category; otherwise its second menu entry adds no choice.
+void add_subset(FilterEntries& entries, const QList<FilterRow>& rows, const QString& parent, const QString& key,
+                const QString& title, const QString& icon) {
+    if (group_count(rows, key) < group_count(rows, parent)) add_entry(entries, rows, key, title, icon);
+}
+
 // The categories of the selected datablocks' rows: all, then each block kind with its own.
 FilterEntries category_entries(const QList<FilterRow>& rows) {
     FilterEntries entries;
-    const auto countGroup = [&](const QString& key, bool only_listed = false) {
-        int count = 0;
-        for (const FilterRow& row : rows) {
-            count += (!only_listed || row.listed) && matches_group(key, row.kind, row.category, row.name) ? 1 : 0;
-        }
-        return count;
-    };
-    const auto add = [&](const QString& key, const QString& title, const QString& icon, bool datablock = false) {
-        if (countGroup(key) == 0 && !key.isEmpty()) return;
-        const int count = countGroup(key, true);
-        entries.keys.append(key);
-        entries.groups.append(CategoryGroup{key, title + QStringLiteral(" (%1)").arg(count), icon, datablock, count, {}, {}});
-    };
-    // A subset must narrow its category; otherwise its second menu entry adds no choice.
-    const auto addSubset = [&](const QString& parent, const QString& key, const QString& title, const QString& icon) {
-        if (countGroup(key) < countGroup(parent)) add(key, title, icon);
-    };
-    add({}, ParameterFilterModel::tr("All categories"), {});
+    add_entry(entries, rows, {}, ParameterFilterModel::tr("All categories"), {});
     for (const QString& kind : {QStringLiteral("structure"), QStringLiteral("experiment")}) {
-        add(QLatin1Char('@') + kind, kind == QLatin1String("structure") ? ParameterFilterModel::tr("Structure") : ParameterFilterModel::tr("Experiment"),
-            kind == QLatin1String("structure") ? QStringLiteral("ed:structure") : QStringLiteral("ed:experiment"), true);
+        add_entry(entries, rows, QLatin1Char('@') + kind,
+                  kind == QLatin1String("structure") ? ParameterFilterModel::tr("Structure")
+                                                     : ParameterFilterModel::tr("Experiment"),
+                  kind == QLatin1String("structure") ? QStringLiteral("ed:structure") : QStringLiteral("ed:experiment"),
+                  true);
         QStringList seen;
         for (const FilterRow& row : rows) {
             if (row.kind != kind || seen.contains(row.category)) continue;
@@ -304,31 +315,37 @@ FilterEntries category_entries(const QList<FilterRow>& rows) {
             if (row.category == QLatin1String("atom_site") || row.category == QLatin1String("atom_site_aniso")) {
                 if (seen.contains(QStringLiteral("@atoms"))) continue;
                 seen.append(QStringLiteral("@atoms"));
-                add(QStringLiteral("@atoms"), category_presentation(QStringLiteral("atom_site")).title,
-                    category_presentation(QStringLiteral("atom_site")).icon);
-                addSubset(QStringLiteral("@atoms"), QStringLiteral("@coordinates"), ParameterFilterModel::tr("Atomic coordinates"), QStringLiteral("map-marker-alt"));
-                addSubset(QStringLiteral("@atoms"), QStringLiteral("@occupancies"), ParameterFilterModel::tr("Atomic occupancies"), QStringLiteral("fill"));
-                addSubset(QStringLiteral("@atoms"), QStringLiteral("@displacement"),
-                          category_presentation(QStringLiteral("atom_site_aniso")).title,
-                          category_presentation(QStringLiteral("atom_site_aniso")).icon);
+                add_entry(entries, rows, QStringLiteral("@atoms"),
+                          category_presentation(QStringLiteral("atom_site")).title,
+                          category_presentation(QStringLiteral("atom_site")).icon);
+                add_subset(entries, rows, QStringLiteral("@atoms"), QStringLiteral("@coordinates"),
+                           ParameterFilterModel::tr("Atomic coordinates"), QStringLiteral("map-marker-alt"));
+                add_subset(entries, rows, QStringLiteral("@atoms"), QStringLiteral("@occupancies"),
+                           ParameterFilterModel::tr("Atomic occupancies"), QStringLiteral("fill"));
+                add_subset(entries, rows, QStringLiteral("@atoms"), QStringLiteral("@displacement"),
+                           category_presentation(QStringLiteral("atom_site_aniso")).title,
+                           category_presentation(QStringLiteral("atom_site_aniso")).icon);
                 continue;
             }
             const auto presentation = category_presentation(row.category);
             QString title = presentation.title;
             if (title.isEmpty()) { title = row.category; title.replace(QLatin1Char('_'), QLatin1Char(' ')); }
-            add(row.category, title, presentation.icon);
+            add_entry(entries, rows, row.category, title, presentation.icon);
             if (row.category == QLatin1String("instrument_profile")) {
-                addSubset(row.category, QStringLiteral("@peakBroadening"), ParameterFilterModel::tr("Peak broadening"), QStringLiteral("arrows-alt-h"));
-                addSubset(row.category, QStringLiteral("@peakAsymmetry"), ParameterFilterModel::tr("Peak asymmetry"), QStringLiteral("balance-scale-left"));
+                add_subset(entries, rows, row.category, QStringLiteral("@peakBroadening"),
+                           ParameterFilterModel::tr("Peak broadening"), QStringLiteral("arrows-alt-h"));
+                add_subset(entries, rows, row.category, QStringLiteral("@peakAsymmetry"),
+                           ParameterFilterModel::tr("Peak asymmetry"), QStringLiteral("balance-scale-left"));
             } else if (row.category == QLatin1String("peak_profile")) {
-                addSubset(row.category, QStringLiteral("@peakMixing"), ParameterFilterModel::tr("Peak mixing"), QStringLiteral("shapes"));
+                add_subset(entries, rows, row.category, QStringLiteral("@peakMixing"),
+                           ParameterFilterModel::tr("Peak mixing"), QStringLiteral("shapes"));
             }
         }
         if (kind == QLatin1String("structure")) {
             for (const std::string_view id : kModeCategoryOrder) {
                 const QString key = QString::fromLatin1(id.data(), static_cast<qsizetype>(id.size()));
                 const auto presentation = category_presentation(key);
-                add(key, presentation.title, presentation.icon);
+                add_entry(entries, rows, key, presentation.title, presentation.icon);
             }
         }
     }
@@ -338,7 +355,7 @@ FilterEntries category_entries(const QList<FilterRow>& rows) {
         const auto presentation = category_presentation(row.category);
         QString title = presentation.title;
         if (title.isEmpty()) { title = row.category; title.replace(QLatin1Char('_'), QLatin1Char(' ')); }
-        add(row.category, title, presentation.icon);
+        add_entry(entries, rows, row.category, title, presentation.icon);
     }
     return entries;
 }
