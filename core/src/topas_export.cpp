@@ -466,6 +466,28 @@ void check_structure(const Project& project, const Structure& structure) {
     }
 }
 
+// The .xye file of one pattern: position, intensity and s.u. of every point.
+std::string pattern_points(const BraggPdExperiment& experiment) {
+    const auto name = experiment.name.value() + ": ";
+    if (!experiment.data) unsupported(name + "it has no measured pattern");
+    const auto& data = *experiment.data;
+    const auto& x = data.axis();
+    const auto& y = data.intensity_meas.get();
+    const auto& sigma = data.intensity_meas_su.get();
+    if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
+        unsupported(name + "the pattern needs points with intensities and their s.u.s");
+    }
+    std::string points;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        if (!std::isfinite(x[i]) || (i > 0 && x[i] <= x[i - 1]) || !std::isfinite(y[i]) ||
+            !std::isfinite(sigma[i]) || sigma[i] <= 0.) {
+            unsupported(name + "the points must increase and every s.u. be positive");
+        }
+        points += number(x[i]) + " " + number(y[i]) + " " + number(sigma[i]) + "\n";
+    }
+    return points;
+}
+
 Job build(Project& project, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with measured powder patterns and at least one structure");
@@ -486,22 +508,8 @@ Job build(Project& project, program_export::Notes& notes) {
     std::set<std::string> files;
     for (const auto& experiment : project.experiments) {
         const auto name = experiment->name.value() + ": ";
-        if (!experiment->data) unsupported(name + "it has no measured pattern");
-        const auto& data = *experiment->data;
-        const auto& x = data.axis();
-        const auto& y = data.intensity_meas.get();
-        const auto& sigma = data.intensity_meas_su.get();
-        if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
-            unsupported(name + "the pattern needs points with intensities and their s.u.s");
-        }
-        std::string points;
-        for (std::size_t i = 0; i < x.size(); ++i) {
-            if (!std::isfinite(x[i]) || (i > 0 && x[i] <= x[i - 1]) || !std::isfinite(y[i]) ||
-                !std::isfinite(sigma[i]) || sigma[i] <= 0.) {
-                unsupported(name + "the points must increase and every s.u. be positive");
-            }
-            points += number(x[i]) + " " + number(y[i]) + " " + number(sigma[i]) + "\n";
-        }
+        std::string points = pattern_points(*experiment);
+        const auto& x = experiment->data->axis();
         const std::string prefix = identifier(experiment->name.value());
         std::string file = prefix + ".xye";
         for (int n = 2; files.contains(file); ++n) file = prefix + "_" + std::to_string(n) + ".xye";
