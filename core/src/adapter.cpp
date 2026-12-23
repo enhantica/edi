@@ -13220,14 +13220,10 @@ void select_uniaxial_axis(ExperimentBase& experiment, const Structure& structure
     throw std::invalid_argument("structure '" + structure.name + "' has no Uniaxial size, whose axis this is");
 }
 
-}  // namespace
-
-void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
-                              const std::string& token) {
-    if (item == "axis") {
-        select_uniaxial_axis(experiment, structure, token);
-        return;
-    }
+// Refuses a token that is not one of the item's, an item only an import sets, and a structure the experiment does
+// not link.
+void check_broadening_choice(const ExperimentBase& experiment, const Structure& structure, const std::string& item,
+                             const std::string& token) {
     const std::set<std::string>* tokens = sample_broadening_tokens(item);
     if (tokens == nullptr) {
         throw std::invalid_argument("'" + item + "' is not a size or strain choice");
@@ -13250,6 +13246,17 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         throw std::invalid_argument("experiment '" + experiment.name + "' does not link structure '" + structure.name +
                                     "'");
     }
+}
+
+}  // namespace
+
+void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
+                              const std::string& token) {
+    if (item == "axis") {
+        select_uniaxial_axis(experiment, structure, token);
+        return;
+    }
+    check_broadening_choice(experiment, structure, item, token);
     const std::shared_ptr<SampleBroadening> held = phase_row(experiment.sample_broadening, structure.name);
     const std::shared_ptr<MicrostructureShape> held_shape = phase_row(experiment.microstructure_shape, structure.name);
     const bool shape_item = item == "shape" || item == "shape_axis";
