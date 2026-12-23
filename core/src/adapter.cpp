@@ -13202,27 +13202,28 @@ std::optional<std::array<double, 2>> sphere_terms(const ExperimentBase& experime
     return std::nullopt;
 }
 
-}  // namespace
-
-void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
-                              const std::string& token) {
-    // A Uniaxial's axis, "[001]" or "[h k l]" (the app's Shape axis cell): set as it is, never [000].
-    if (item == "axis") {
-        const auto parsed = parse_axis(token);
-        if (!parsed) throw std::invalid_argument("the axis '" + token + "' is not three indices, as [001] or [1 -1 0]");
-        // The axis admission every entry point shares, with the structure's Laue class.
-        const std::optional<std::array<int, 3>> axis = admit_structure_axis(
-            structure,
-            {static_cast<double>((*parsed)[0]), static_cast<double>((*parsed)[1]), static_cast<double>((*parsed)[2])});
-        if (const auto row = phase_row(experiment.sample_broadening, structure.name);
-            row && row->size_model.value() == "uniaxial") {
-            row->axis_h = (*axis)[0];
-            row->axis_k = (*axis)[1];
-            row->axis_l = (*axis)[2];
-            return;
-        }
-        throw std::invalid_argument("structure '" + structure.name + "' has no Uniaxial size, whose axis this is");
+// A Uniaxial's axis, "[001]" or "[h k l]" (the app's Shape axis cell): set as it is, never [000].
+void select_uniaxial_axis(ExperimentBase& experiment, const Structure& structure, const std::string& token) {
+    const auto parsed = parse_axis(token);
+    if (!parsed) throw std::invalid_argument("the axis '" + token + "' is not three indices, as [001] or [1 -1 0]");
+    // The axis admission every entry point shares, with the structure's Laue class.
+    const std::optional<std::array<int, 3>> axis = admit_structure_axis(
+        structure,
+        {static_cast<double>((*parsed)[0]), static_cast<double>((*parsed)[1]), static_cast<double>((*parsed)[2])});
+    if (const auto row = phase_row(experiment.sample_broadening, structure.name);
+        row && row->size_model.value() == "uniaxial") {
+        row->axis_h = (*axis)[0];
+        row->axis_k = (*axis)[1];
+        row->axis_l = (*axis)[2];
+        return;
     }
+    throw std::invalid_argument("structure '" + structure.name + "' has no Uniaxial size, whose axis this is");
+}
+
+// Refuses a token that is not one of the item's, an item only an import sets, and a structure the experiment does
+// not link.
+void check_broadening_choice(const ExperimentBase& experiment, const Structure& structure, const std::string& item,
+                             const std::string& token) {
     const std::set<std::string>* tokens = sample_broadening_tokens(item);
     if (tokens == nullptr) {
         throw std::invalid_argument("'" + item + "' is not a size or strain choice");
@@ -13245,6 +13246,178 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         throw std::invalid_argument("experiment '" + experiment.name + "' does not link structure '" + structure.name +
                                     "'");
     }
+}
+
+// A sphere keeps its size across a switch (a switch keeps the pattern): an Ellipsoid or a
+// crystallite that is a sphere becomes the Isotropic terms it equals, which the new model then starts from.
+// Through the Isotropic terms a sphere reaches another size model exactly, as both scale with each line's
+// wavelength; a model that reads the Isotropic terms themselves cannot hold a doublet, so that carry refuses.
+// True when it moved the size into the terms of `next`.
+bool carry_sphere_as_terms(const ExperimentBase& experiment, SampleBroadening& next, const MicrostructureShape* shape,
+                           const std::string& item, const std::string& token, const std::string& inexact) {
+    const bool reads_terms = token == "isotropic" || token == "uniaxial";
+    bool from_sphere = false;
+    if (item == "size_model" && token != next.size_model.value() && token != "harmonic" && token != "none") {
+        if (const auto terms = sphere_terms(experiment, next, shape)) {
+            const bool width = (*terms)[0] != 0. || (*terms)[1] != 0.;  // a zero width is the same on both lines
+            if (width && reads_terms && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
+            from_sphere = true;
+            next.broad_gauss_size.value = (*terms)[0];
+            next.broad_lorentz_size.value = (*terms)[1];
+            next.broad_gauss_size.free = false;
+            next.broad_lorentz_size.free = false;
+        }
+    }
+    return from_sphere;
+}
+
+// Switching a model leaves the pattern as it was. A new shape takes over an Isotropic size
+// as a sphere with the same widths: crysta's sphere of diameter L has LA = 2L/3 and LV = 3L/4, so
+// βL = 1/(2 LA) fixes L and βV = 1/(τ LV) fixes τ, 16/9 for a pure Lorentzian. A size too Gaussian for τ ≥ 1 keeps its
+// integral breadth at τ = 1. The isotropic terms go to 0 and fixed, so the width moves to the shape rather
+// than being dropped. With no size the shape is so large that it adds no width. A switch adds its parameters
+// fixed: what is fitted stays the user's choice.
+// Returns the length (nm) and tau of the start.
+std::pair<double, double> new_shape_start(const ExperimentBase& experiment, const Structure& structure,
+                                          SampleBroadening& next, bool from_sphere, const std::string& inexact) {
+    double start = 0.;
+    double start_tau = 0.;
+    if (in_use(next.broad_gauss_size) || in_use(next.broad_lorentz_size)) {
+        const bool sized = next.broad_gauss_size.value.get() != 0. || next.broad_lorentz_size.value.get() != 0.;
+        if (sized && !from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
+        // The volume-weighted size (nm), 1/βV, admits the start; the same breadths seed it.
+        const auto breadths = isotropic_size_breadths(experiment, next);  // 1/Å
+        const double lvol = breadths ? 0.1 / (*breadths)[1] : std::numeric_limits<double>::quiet_NaN();
+        if (!breadths || !(lvol > 0.) || !std::isfinite(lvol)) {
+            throw std::invalid_argument("structure '" + structure.name +
+                                        "' has an isotropic size with no positive apparent size to start a "
+                                        "crystallite shape from; set its terms to 0 and fixed first");
+        }
+        const double beta_l = (*breadths)[0];
+        const double beta_v = (*breadths)[1];
+        const double tau = beta_l > 0. ? 16. * beta_l / (9. * beta_v) : 0.;
+        if (tau >= 1.) {
+            start = 0.1 * 3. / (4. * beta_l);
+            start_tau = std::min(tau, 16. / 9.);
+        } else {
+            start = 0.1 * 4. / (3. * beta_v);
+            start_tau = 1.;
+        }
+        for (Parameter* term : {&next.broad_gauss_size, &next.broad_lorentz_size}) {
+            term->value = 0.;
+            term->free = false;
+        }
+    } else {
+        start = kNoWidthSize * 1.e3;  // nm: a shape so large that it adds no width
+        start_tau = 1.;
+    }
+    return {start, start_tau};
+}
+
+// A new ellipsoid starts as a sphere with the width the phase has now (ADR-0129: its FWHM is 1e-4/D in
+// 1/Å, D in µm, split by the size mixing): an Isotropic size moves into it exactly. With no size its tensor starts
+// at 0, no size broadening (ADR-0129). A new Uniaxial reads the isotropic size beside its own
+// term, which starts at 0, so it needs nothing.
+// Returns the sphere's size (µm) and mixing, each empty when it is left as it is.
+std::pair<std::optional<double>, std::optional<double>> new_ellipsoid_start(
+    const ExperimentBase& experiment, const Structure& structure, SampleBroadening& next, bool new_spheroid,
+    bool from_sphere, const std::string& inexact) {
+    std::optional<double> sphere;
+    std::optional<double> sphere_mixing;
+    if (in_use(next.broad_gauss_size) || in_use(next.broad_lorentz_size)) {
+        const bool sized = next.broad_gauss_size.value.get() != 0. || next.broad_lorentz_size.value.get() != 0.;
+        if (sized && !from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
+        const auto widths = isotropic_size_widths(experiment, next);
+        const double width = widths ? widths->first + widths->second : 0.;
+        if (!widths || !(width > 0.) || !std::isfinite(width)) {
+            throw std::invalid_argument("structure '" + structure.name +
+                                        "' has an isotropic size with no positive width to start an "
+                                        "ellipsoid from; set its terms to 0 and fixed first");
+        }
+        sphere = 1.e-4 / width;
+        sphere_mixing = widths->first / width;
+        for (Parameter* term : {&next.broad_gauss_size, &next.broad_lorentz_size}) {
+            term->value = 0.;
+            term->free = false;
+        }
+    } else if (new_spheroid) {
+        sphere = kNoWidthSize;  // sizes too large to add width, shown as ∞
+    }
+    return {sphere, sphere_mixing};
+}
+
+// The lengths the class shares are one length (crysta ties them the same way): a cubic shape has one, a
+// uniaxial one or a cylinder the first across and the third along.
+void tie_shape_lengths(const Structure& structure, MicrostructureShape& next_shape,
+                       const std::optional<double>& start) {
+    const int count = crystallite_shape_fields(structure, next_shape.shape.value())[0];
+    if (count == 1) {
+        const double length = start ? *start : next_shape.length_1.value.get();
+        for (Parameter* length_n : {&next_shape.length_1, &next_shape.length_2, &next_shape.length_3}) {
+            length_n->value = length;
+        }
+    } else if (count == 2) {
+        next_shape.length_2.value = next_shape.length_1.value.get();
+    }
+    // A tau the new body cannot take would stop the calculation, so it moves to that body's largest.
+    const double most = shape_tau_limit(structure, next_shape.shape.value());
+    if (next_shape.size_tau.value.get() > most) next_shape.size_tau.value = most;
+}
+
+// The coefficients the new model drops are admitted as a phase's removal is: an alias reading one refuses before
+// anything changes, and a listed group of one goes after.
+std::function<void()> admit_dropped_terms(const ExperimentBase& experiment, const std::string& key_of_phase,
+                                          const std::shared_ptr<MicrostructureShape>& held_shape,
+                                          const SampleBroadening& next, const std::vector<std::string>& size_labels,
+                                          const std::vector<std::string>& strain_labels) {
+    std::function<void()> follow;
+    if (Project* project = experiment.sample_broadening.host()) {
+        std::set<const Parameter*> going;
+        const auto gone = [&](const auto& coefficients, const auto& labels) {
+            for (const auto& coefficient : coefficients) {
+                if (datablock_key(coefficient->structure_id.value(), "structure") != key_of_phase) continue;
+                if (std::find(labels.begin(), labels.end(), coefficient->label.value()) == labels.end())
+                    going.insert(&coefficient->value);
+            }
+        };
+        gone(experiment.size_coefficients, size_labels);
+        gone(experiment.strain_coefficients, strain_labels);
+        // A phase that leaves Shape drops its shape row, which a save would not write either.
+        if (held_shape && next.size_model.value() != "shape") {
+            for (Parameter MicrostructureShape::*member :
+                 {&MicrostructureShape::length_1, &MicrostructureShape::length_2, &MicrostructureShape::length_3,
+                  &MicrostructureShape::angle_1, &MicrostructureShape::angle_2, &MicrostructureShape::angle_3,
+                  &MicrostructureShape::size_tau})
+                going.insert(&((*held_shape).*member));
+        }
+        follow = admit_parameter_removal(*project, going);
+    }
+    return follow;
+}
+
+// The sphere in the ellipsoid's terms: the diagonal of the inverse-squared size tensor, whose diagonal terms
+// together are its trace in every Laue class (crysta's invariant_tensor_basis).
+void set_sphere_coefficients(ExperimentBase& experiment, const std::string& key_of_phase, double sphere) {
+    for (const auto& coefficient : experiment.size_coefficients) {
+        if (datablock_key(coefficient->structure_id.value(), "structure") != key_of_phase) continue;
+        const std::string& label = coefficient->label.value();
+        const bool diagonal = label == "S11" || label == "S22" || label == "S33";
+        coefficient->value.value = label == "D_perp" || label == "D_par" ? sphere
+                                   : diagonal                           ? 1. / (sphere * sphere)
+                                                                        : 0.;
+        coefficient->value.free = false;
+    }
+}
+
+}  // namespace
+
+void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
+                              const std::string& token) {
+    if (item == "axis") {
+        select_uniaxial_axis(experiment, structure, token);
+        return;
+    }
+    check_broadening_choice(experiment, structure, item, token);
     const std::shared_ptr<SampleBroadening> held = phase_row(experiment.sample_broadening, structure.name);
     const std::shared_ptr<MicrostructureShape> held_shape = phase_row(experiment.microstructure_shape, structure.name);
     const bool shape_item = item == "shape" || item == "shape_axis";
@@ -13256,75 +13429,21 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         throw std::invalid_argument("structure '" + structure.name + "' has no Crystallite shape size model; choose " +
                                     "it before its " + item);
     }
-    // A sphere keeps its size across a switch (owner, 2026-12-06: a switch keeps the pattern): an Ellipsoid or a
-    // crystallite that is a sphere becomes the Isotropic terms it equals, which the new model then starts from.
-    // Through the Isotropic terms a sphere reaches another size model exactly, as both scale with each line's
-    // wavelength; a model that reads the Isotropic terms themselves cannot hold a doublet, so that carry refuses.
-    const bool reads_terms = token == "isotropic" || token == "uniaxial";
     const std::string inexact = "structure '" + structure.name + "': its size cannot move to " + token +
                                 " exactly, as the Isotropic terms give both lines of the doublet one width per " +
                                 "1/cos θ and a size model gives each line its own wavelength's; choose None first, " +
                                 "or set the size terms to 0 and fixed";
-    bool from_sphere = false;
-    if (item == "size_model" && token != next.size_model.value() && token != "harmonic" && token != "none") {
-        if (const auto terms = sphere_terms(experiment, next, held_shape.get())) {
-            const bool width = (*terms)[0] != 0. || (*terms)[1] != 0.;  // a zero width is the same on both lines
-            if (width && reads_terms && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
-            from_sphere = true;
-            next.broad_gauss_size.value = (*terms)[0];
-            next.broad_lorentz_size.value = (*terms)[1];
-            next.broad_gauss_size.free = false;
-            next.broad_lorentz_size.free = false;
-        }
-    }
+    const bool from_sphere = carry_sphere_as_terms(experiment, next, held_shape.get(), item, token, inexact);
     const bool new_shape = item == "size_model" && token == "shape" && next.size_model.value() != "shape";
-    // Switching a model leaves the pattern as it was (owner, 2026-12-06). A new shape takes over an Isotropic size
-    // as a sphere with the same widths: crysta's sphere of diameter L has LA = 2L/3 and LV = 3L/4, so
-    // βL = 1/(2 LA) fixes L and βV = 1/(τ LV) fixes τ, 16/9 for a pure Lorentzian. A size too Gaussian for τ ≥ 1 keeps its
-    // integral breadth at τ = 1. The isotropic terms go to 0 and fixed, so the width moves to the shape rather
-    // than being dropped. With no size the shape is so large that it adds no width. A switch adds its parameters
-    // fixed: what is fitted stays the user's choice.
     std::optional<double> start;
     std::optional<double> start_tau;
     if (new_shape) {
-        if (in_use(next.broad_gauss_size) || in_use(next.broad_lorentz_size)) {
-            const bool sized = next.broad_gauss_size.value.get() != 0. || next.broad_lorentz_size.value.get() != 0.;
-            if (sized && !from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
-            // The volume-weighted size (nm), 1/βV, admits the start; the same breadths seed it.
-            const auto breadths = isotropic_size_breadths(experiment, next);  // 1/Å
-            const double lvol = breadths ? 0.1 / (*breadths)[1] : std::numeric_limits<double>::quiet_NaN();
-            if (!breadths || !(lvol > 0.) || !std::isfinite(lvol)) {
-                throw std::invalid_argument("structure '" + structure.name +
-                                            "' has an isotropic size with no positive apparent size to start a "
-                                            "crystallite shape from; set its terms to 0 and fixed first");
-            }
-            const double beta_l = (*breadths)[0];
-            const double beta_v = (*breadths)[1];
-            const double tau = beta_l > 0. ? 16. * beta_l / (9. * beta_v) : 0.;
-            if (tau >= 1.) {
-                start = 0.1 * 3. / (4. * beta_l);
-                start_tau = std::min(tau, 16. / 9.);
-            } else {
-                start = 0.1 * 4. / (3. * beta_v);
-                start_tau = 1.;
-            }
-            for (Parameter* term : {&next.broad_gauss_size, &next.broad_lorentz_size}) {
-                term->value = 0.;
-                term->free = false;
-            }
-        } else {
-            start = kNoWidthSize * 1.e3;  // nm: a shape so large that it adds no width
-            start_tau = 1.;
-        }
+        std::tie(start, start_tau) = new_shape_start(experiment, structure, next, from_sphere, inexact);
         // A new shape starts afresh: a shape left in memory by an earlier switch is never written, so it does not
         // come back either, with or without a save between.
         next_shape = MicrostructureShape();
         next_shape.structure_id = structure.name;
     }
-    // A new ellipsoid starts as a sphere with the width the phase has now (ADR-0129: its FWHM is 1e-4/D in
-    // 1/Å, D in µm, split by the size mixing): an Isotropic size moves into it exactly. With no size its tensor starts
-    // at 0, no size broadening (ADR-0129). A new Uniaxial reads the isotropic size beside its own
-    // term, which starts at 0, so it needs nothing.
     const std::string key_of_phase = datablock_key(structure.name, "structure");
     const bool new_size_model = item == "size_model" && next.size_model.value() != token;
     // A spheroid (a Uniaxial's GSAS-II form) starts as the same sphere, its two sizes equal.
@@ -13334,25 +13453,8 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     std::optional<double> sphere;
     std::optional<double> sphere_mixing;
     if (new_ellipsoid) {
-        if (in_use(next.broad_gauss_size) || in_use(next.broad_lorentz_size)) {
-            const bool sized = next.broad_gauss_size.value.get() != 0. || next.broad_lorentz_size.value.get() != 0.;
-            if (sized && !from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
-            const auto widths = isotropic_size_widths(experiment, next);
-            const double width = widths ? widths->first + widths->second : 0.;
-            if (!widths || !(width > 0.) || !std::isfinite(width)) {
-                throw std::invalid_argument("structure '" + structure.name +
-                                            "' has an isotropic size with no positive width to start an "
-                                            "ellipsoid from; set its terms to 0 and fixed first");
-            }
-            sphere = 1.e-4 / width;
-            sphere_mixing = widths->first / width;
-            for (Parameter* term : {&next.broad_gauss_size, &next.broad_lorentz_size}) {
-                term->value = 0.;
-                term->free = false;
-            }
-        } else if (new_spheroid) {
-            sphere = kNoWidthSize;  // sizes too large to add width, shown as ∞
-        }
+        std::tie(sphere, sphere_mixing) =
+            new_ellipsoid_start(experiment, structure, next, new_spheroid, from_sphere, inexact);
     }
     // A model the user picks computes on its own law; an import's law goes with the model it came with.
     if (new_size_model) {
@@ -13378,51 +13480,16 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         next_shape.size_tau.value = start_tau.value_or(1.);  // set with start
         next_shape.size_tau.free = false;
     }
-    // The lengths the class shares are one length (crysta ties them the same way): a cubic shape has one, a
-    // uniaxial one or a cylinder the first across and the third along.
     if (next.size_model.value() == "shape" && (new_shape || item == "shape")) {
-        const int count = crystallite_shape_fields(structure, next_shape.shape.value())[0];
-        if (count == 1) {
-            const double length = start ? *start : next_shape.length_1.value.get();
-            for (Parameter* length_n : {&next_shape.length_1, &next_shape.length_2, &next_shape.length_3}) {
-                length_n->value = length;
-            }
-        } else if (count == 2) {
-            next_shape.length_2.value = next_shape.length_1.value.get();
-        }
-        // A tau the new body cannot take would stop the calculation, so it moves to that body's largest.
-        const double most = shape_tau_limit(structure, next_shape.shape.value());
-        if (next_shape.size_tau.value.get() > most) next_shape.size_tau.value = most;
+        tie_shape_lengths(structure, next_shape, start);
     }
     // Throws before any change when the structure's class does not offer the choice.
     const auto [size_labels, strain_labels] = broadening_labels_of(structure, next);
     if (next.size_model.value() == "shape") {
         crystallite_shape_fields(structure, next_shape.shape.value());  // throws for a shape the class does not offer
     }
-    // The coefficients the new model drops are admitted as a phase's removal is: an alias reading one refuses before
-    // anything changes, and a listed group of one goes after.
-    std::function<void()> follow;
-    if (Project* project = experiment.sample_broadening.host()) {
-        std::set<const Parameter*> going;
-        const auto gone = [&](const auto& coefficients, const auto& labels) {
-            for (const auto& coefficient : coefficients) {
-                if (datablock_key(coefficient->structure_id.value(), "structure") != key_of_phase) continue;
-                if (std::find(labels.begin(), labels.end(), coefficient->label.value()) == labels.end())
-                    going.insert(&coefficient->value);
-            }
-        };
-        gone(experiment.size_coefficients, size_labels);
-        gone(experiment.strain_coefficients, strain_labels);
-        // A phase that leaves Shape drops its shape row, which a save would not write either.
-        if (held_shape && next.size_model.value() != "shape") {
-            for (Parameter MicrostructureShape::*member :
-                 {&MicrostructureShape::length_1, &MicrostructureShape::length_2, &MicrostructureShape::length_3,
-                  &MicrostructureShape::angle_1, &MicrostructureShape::angle_2, &MicrostructureShape::angle_3,
-                  &MicrostructureShape::size_tau})
-                going.insert(&((*held_shape).*member));
-        }
-        follow = admit_parameter_removal(*project, going);
-    }
+    const std::function<void()> follow =
+        admit_dropped_terms(experiment, key_of_phase, held_shape, next, size_labels, strain_labels);
     std::shared_ptr<SampleBroadening> row = held;
     if (!row) {
         row = std::make_shared<SampleBroadening>();
@@ -13477,18 +13544,8 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     }
     conform_coefficients(experiment.size_coefficients, structure.name, size_labels);
     conform_coefficients(experiment.strain_coefficients, structure.name, strain_labels);
-    // The sphere in the ellipsoid's terms: the diagonal of the inverse-squared size tensor, whose diagonal terms
-    // together are its trace in every Laue class (crysta's invariant_tensor_basis).
     if (sphere) {
-        for (const auto& coefficient : experiment.size_coefficients) {
-            if (datablock_key(coefficient->structure_id.value(), "structure") != key_of_phase) continue;
-            const std::string& label = coefficient->label.value();
-            const bool diagonal = label == "S11" || label == "S22" || label == "S33";
-            coefficient->value.value = label == "D_perp" || label == "D_par" ? *sphere
-                                       : diagonal                           ? 1. / (*sphere * *sphere)
-                                                                            : 0.;
-            coefficient->value.free = false;
-        }
+        set_sphere_coefficients(experiment, key_of_phase, *sphere);
     }
     if (follow) follow();
 }

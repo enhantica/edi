@@ -269,12 +269,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352709
+# inventory_python = 352715
 # inventory_cpp = 266
 # inventory_measured = 223649
-# inventory_unmeasured = 129326
+# inventory_unmeasured = 129332
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40692
+# inventory_pr_python = 40698
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -339749,7 +339749,12 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::tes
 0.630	tests/system/py/test_microstructure_switch.py::test_cli_model_switch_preserves_calculated_pattern[tof--trigonal-3m1--2--strain--stephens]
 0.050	tests/system/py/test_microstructure_switch.py::test_doublet_allows_a_representable_zero_width_conversion[ellipsoid]
 0.050	tests/system/py/test_microstructure_switch.py::test_doublet_allows_a_representable_zero_width_conversion[shape]
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_microstructure_switch.py::test_gaussian_size_starts_a_shape_at_the_smallest_tau
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_microstructure_switch.py::test_model_change_keeps_a_shape_that_an_alias_reads
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_microstructure_switch.py::test_new_ellipsoid_starts_as_the_sphere_of_the_isotropic_width
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_microstructure_switch.py::test_new_shape_starts_as_the_sphere_of_the_isotropic_width
 UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_platelet_to_spheroid_preserves_both_wavelength_components
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_microstructure_switch.py::test_prism_takes_no_larger_tau_than_a_cube_allows
 0.940	tests/system/py/test_microstructure_switch.py::test_python_and_cli_explain_unavailable_calculation[cw--cubic-m3m--1--size--outside]
 0.830	tests/system/py/test_microstructure_switch.py::test_python_and_cli_explain_unavailable_calculation[cw--cubic-m3m--2--size--outside]
 0.770	tests/system/py/test_microstructure_switch.py::test_python_and_cli_explain_unavailable_calculation[tof--cubic-m3m--1--size--outside]
@@ -340202,6 +340207,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::tes
 UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_resuming_shape_starts_from_the_active_no_size_state[free-live-tof]
 UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_resuming_shape_starts_from_the_active_no_size_state[free-reopened-cw]
 UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_resuming_shape_starts_from_the_active_no_size_state[free-reopened-tof]
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_microstructure_switch.py::test_size_model_needs_a_linked_structure
 UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_size_representation_change_preserves_both_wavelength_components[outbound-ellipsoid]
 UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_size_representation_change_preserves_both_wavelength_components[outbound-shape]
 UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_size_representation_change_preserves_both_wavelength_components[return-ellipsoid]
