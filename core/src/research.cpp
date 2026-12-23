@@ -419,19 +419,20 @@ std::optional<std::array<int, 4>> ipv4_parts(std::string_view text) {
     return text.empty() ? std::optional(parts) : std::nullopt;
 }
 
+bool private_ipv4(const std::array<int, 4>& p) {
+    return p[0] == 0 || p[0] == 10 || p[0] == 127 || p[0] >= 224 || (p[0] == 100 && p[1] >= 64 && p[1] < 128) ||
+           (p[0] == 169 && p[1] == 254) || (p[0] == 172 && p[1] >= 16 && p[1] < 32) ||
+           (p[0] == 192 && p[1] == 168) || (p[0] == 192 && p[1] == 0 && (p[2] == 0 || p[2] == 2)) ||
+           (p[0] == 198 && (p[1] == 18 || p[1] == 19)) || (p[0] == 198 && p[1] == 51 && p[2] == 100) ||
+           (p[0] == 203 && p[1] == 0 && p[2] == 113);
+}
+
 }  // namespace
 
 bool private_address(std::string_view address) {
-    const auto private_v4 = [](const std::array<int, 4>& p) {
-        return p[0] == 0 || p[0] == 10 || p[0] == 127 || p[0] >= 224 || (p[0] == 100 && p[1] >= 64 && p[1] < 128) ||
-               (p[0] == 169 && p[1] == 254) || (p[0] == 172 && p[1] >= 16 && p[1] < 32) ||
-               (p[0] == 192 && p[1] == 168) || (p[0] == 192 && p[1] == 0 && (p[2] == 0 || p[2] == 2)) ||
-               (p[0] == 198 && (p[1] == 18 || p[1] == 19)) || (p[0] == 198 && p[1] == 51 && p[2] == 100) ||
-               (p[0] == 203 && p[1] == 0 && p[2] == 113);
-    };
     if (address.starts_with("[") && address.ends_with("]")) address = address.substr(1, address.size() - 2);
     if (const auto zone = address.find('%'); zone != std::string_view::npos) address = address.substr(0, zone);
-    if (const auto parts = ipv4_parts(address)) return private_v4(*parts);
+    if (const auto parts = ipv4_parts(address)) return private_ipv4(*parts);
     if (address.find(':') == std::string_view::npos) return true;  // not an address: refuse
     // IPv6: expand to eight groups, with a trailing dotted IPv4 counted as two.
     std::vector<std::string_view> head, tail;
@@ -477,7 +478,7 @@ bool private_address(std::string_view address) {
     const bool zero_prefix = std::all_of(groups.begin(), groups.begin() + 5, [](auto g) { return g == 0; });
     if (zero_prefix && (groups[5] == 0xffff || groups[5] == 0)) {  // mapped or compatible IPv4, ::, ::1
         const std::array<int, 4> p{groups[6] >> 8, groups[6] & 0xff, groups[7] >> 8, groups[7] & 0xff};
-        return groups[5] == 0 && groups[6] == 0 ? true : private_v4(p);
+        return groups[5] == 0 && groups[6] == 0 ? true : private_ipv4(p);
     }
     const auto first = groups[0];
     if ((first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80 || (first & 0xff00) == 0xff00) return true;
