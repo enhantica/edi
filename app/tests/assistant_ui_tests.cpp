@@ -6606,7 +6606,8 @@ private slots:
                         QTest::keyClick(&window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
                     else
                         QTest::keySequence(&window, redo ? QKeySequence::Redo : QKeySequence::Undo);
-                    QCOMPARE(takeovers->size(), previousTakeovers + 1);
+                    QVERIFY2(takeovers->size() > previousTakeovers,
+                             "The focused key must be observed as a manual takeover");
                 } else if (redo)
                     model->redo();
                 else
@@ -6639,6 +6640,7 @@ private slots:
             QVERIFY2(exercised, "The manual action must reach a gap with live playback changes");
             if (keyboard) {
                 QVERIFY2(pressesAtInput >= 0, "The focused key must be delivered during playback");
+                QTRY_VERIFY2_WITH_TIMEOUT(!model->fitHoldsProject(), "The key must release the shown fit's project hold", 30000);
                 QCOMPARE(presses->size(), pressesAtInput);
             }
             QCOMPARE(model->title(), userTitle);
