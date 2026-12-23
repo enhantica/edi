@@ -459,28 +459,28 @@ const Entry& entry_of(SharedCollection& shared, const Transport& transport, cons
     return *entry;
 }
 
+// Entry `id`'s file `own` as one entry lists it: the file of that name, or for a link saved without a name (older
+// projects) the entry's only file. A named file is never stood in for by another, even an entry's only one.
+std::optional<File> listed_in(const Entry* entry, const std::string& own) {
+    if (entry == nullptr || entry->files.empty()) return std::nullopt;
+    if (own.empty()) return entry->files.size() == 1 ? std::optional<File>(entry->files.front()) : std::nullopt;
+    const auto found = std::find_if(entry->files.begin(), entry->files.end(), [&](const File& f) {
+        return f.path == own || f.path.ends_with("/" + own);
+    });
+    return found == entry->files.end() ? std::nullopt : std::optional<File>(*found);
+}
+
 }  // namespace
 
 CollectionReader collection_reader(const std::vector<std::string>& sources, const Transport& transport) {
     auto shared = std::make_shared<SharedCollection>();
     shared->bases = sources;
     CollectionReader reader;
-    // Entry `id`'s file `own` as one entry lists it: the file of that name, or for a link saved without a name (older
-    // projects) the entry's only file. A named file is never stood in for by another, even an entry's only one.
-    const auto listed_in = [](const Entry* entry, const std::string& own) -> std::optional<File> {
-        if (entry == nullptr || entry->files.empty()) return std::nullopt;
-        if (own.empty()) return entry->files.size() == 1 ? std::optional<File>(entry->files.front()) : std::nullopt;
-        const auto found = std::find_if(entry->files.begin(), entry->files.end(), [&](const File& f) {
-            return f.path == own || f.path.ends_with("/" + own);
-        });
-        return found == entry->files.end() ? std::nullopt : std::optional<File>(*found);
-    };
     // Location `at`'s own listing of the file: the shared index for the location that served it, that location's own
     // index otherwise, so a location is only ever asked for the path its own index gives. Empty when its index does
     // not list the file; `reached` is false when that index could not be read.
-    const auto own_listing = [shared, transport, listed_in](const std::vector<std::string>& bases, std::size_t at,
-                                                            const std::string& id, const std::string& own,
-                                                            bool& reached) -> std::optional<File> {
+    const auto own_listing = [shared, transport](const std::vector<std::string>& bases, std::size_t at,
+                                                 const std::string& id, const std::string& own, bool& reached) -> std::optional<File> {
         reached = true;
         if (at == 0) {
             try {
