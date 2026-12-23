@@ -131,6 +131,7 @@ class DemoDriver : public QObject {
     bool drawn_on_tab(QQuickItem* item) const;
     void scroll_into_view(QQuickItem* item);
     bool click_item(QQuickItem* item, std::optional<QPointF> scene_position = std::nullopt);
+    Q_SLOT void note_entry_triggered() { entry_triggered_ = true; }
     void park_pointer();
     QImage grab();  // window_.grabWindow(), bracketed in the UI trace as the driver's own work
     bool click(const QString& object_name);
@@ -168,10 +169,12 @@ class DemoDriver : public QObject {
     QString scan_work(int files) const;
     void record_time(const QString& label, qint64 ms);
     // Waits until a scan view's model has read every dataset, then calls `next`.
+    void wait_report_then(const std::function<void()>& next, int waited_ms = 0);
     void wait_scan_then(const std::function<void()>& next, const QString& mode, int waited_ms = 0);
     // The frame's layout faults to the sweep summary (check-layout).
     void check_layout(const QString& frame);
     void check_badges(const QString& frame);
+    bool entry_triggered_ = false;  // press-entry: the entry pressed was triggered
     bool scan_read_once_ = false;  // a scan wait saw everything read once
     QHash<QString, double> sidebar_widths_;  // note-sidebar's widths, by key
     QHash<QString, QString> column_widths_;

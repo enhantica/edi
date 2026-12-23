@@ -1334,9 +1334,14 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                     steps_.push_back({QStringLiteral("atom-type-2-%1-%2-%3").arg(element, theme, style.mid(3)),
                                       {"theme:" + theme, "preference:iconStyle=" + style, "atomType.tile." + element, "wait-settled"}});
         steps_.push_back({"atom-type-3-typed", {"theme:light", "preference:iconStyle=ed-solid", "atomType.search", "type:120sn", "wait-settled"}});
+        // A row whose numbers are not all from the table the heading names says whose they are.
+        steps_.push_back({"atom-type-3-source", {"preference:toolTipLevel=All", "key:Ctrl+A", "key:Backspace", "atomType.tile.Li", "wait-settled",
+                                                 "hover:atomType.length.6Li"}});
         steps_.push_back({"atom-type-4-small", {"resize:1024x768", "wait-settled"}});
         // The narrowest window the app supports: the isotopes under the periodic table.
         steps_.push_back({"atom-type-5-narrow", {"choose:Cancel", "resize:360x640", "atomSite.typeSymbol.0", "wait:atomType.search", "wait-settled"}});
+        steps_.push_back({"atom-type-5-narrow-chosen", {"uncover:atomType.tile.Sn", "wait-settled", "atomType.tile.Sn", "wait-settled",
+                                                        "uncover:atomType.isotope.120Sn", "wait-settled", "atomType.isotope.120Sn", "wait-settled"}});
         steps_.push_back({"atom-type-6-closed", {"choose:Cancel", "resize:1280x768"}});
     }
     // Create experiment with its files (edi ADR-0149): the empty dialog, each load menu under its button, the
@@ -1411,8 +1416,55 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     if (only.startsWith(QLatin1String("report-open-"))) {
         const QString project = qEnvironmentVariable("EDI_DEMO_REPORT_PROJECT");
         steps_.push_back({"report-open-1-first", {"resize:1280x960", "open-project:" + project, "wait-settled",
-                                                  "appBar.tab.report", "wait-settled"}});
-        steps_.push_back({"report-open-2-again", {analysis, "wait-settled", "appBar.tab.report", "wait-settled"}});
+                                                  "appBar.tab.report", "wait-report", "wait-settled"}});
+        steps_.push_back({"report-open-2-again", {analysis, "wait-settled", "appBar.tab.report", "wait-report", "wait-settled"}});
+    }
+    // The empty states and the account table with no project, a displacement tensor that is not physical in red, and the
+    // stacked traces' margins on a joint project, in both themes. Run only when asked (`--demo-only both-themes-`).
+    if (only.startsWith(QLatin1String("both-themes-"))) {
+        const QString project = qEnvironmentVariable("EDI_DEMO_REPORT_PROJECT");
+        const auto both = [this](const QString& name, const QStringList& actions) {
+            steps_.push_back({QStringLiteral("both-themes-%1-light").arg(name), QStringList{"theme:light"} + actions});
+            steps_.push_back({QStringLiteral("both-themes-%1-dark").arg(name), {"theme:dark"}});
+        };
+        both("1-no-project", {"resize:1280x800", "home.start", "wait-settled", "assistant.toggle", "wait-settled"});
+        both("2-accounts", {"assistant.connection", "wait-settled"});
+        both("3-non-physical", QStringList{"assistant.closeAccounts", "wait-settled", "assistant.toggle", "wait-settled"} + start +
+                                   open_example("pd-neut-cwl_cosio-d20") +
+                                   QStringList{structure, basic, "expand:group.atom_site_aniso", "atomSiteAdp.type.5", "choose:Uani", "wait-settled",
+                                               "atomSiteAdp.ani12.5", "key:Ctrl+A", "type:0.5", "key:Return", "key:Escape", "wait-settled",
+                                               "hover:atomSiteAdp.ani12.5"});
+        if (!project.isEmpty())
+            both("4-stacked", {"open-project:" + project, "wait-settled", analysis, basic, "mainArea.tab.stacked",
+                               "scanView.stacked.toolbar.xaxis", "choose:x: d-spacing", "wait-settled"});
+    }
+    // What opens from a dialog is above it: each entry of Create experiment's load menus takes a press of the pointer,
+    // in both themes and in the narrowest window, and a control's tooltip shows whole over its dialog. Run only when
+    // asked (`--demo-only popups-`).
+    if (only.startsWith(QLatin1String("popups-"))) {
+        steps_.push_back({"popups-0-start", QStringList{"resize:1280x800", "theme:light", "preference:toolTipLevel=All"} + start +
+                                                open_example("pd-neut-cwl_cosio-d20") + QStringList{experiment, basic}});
+        const QStringList entries{"experiments.load.dataFiles", "experiments.load.dataFolder", "experiments.load.dataWeb", "experiments.load.dataAddress"};
+        for (const auto& [name, setup] : {std::pair<QString, QStringList>{"light", {"theme:light"}}, {"dark", {"theme:dark"}},
+                                          {"narrow", {"theme:light", "resize:360x640"}}}) {
+            const QString image = QStringLiteral("popups-%1-").arg(name);
+            // An entry opens a chooser or a dialog of its own: Create experiment is cancelled and opened anew for the next.
+            const QStringList create{"experiments.create", "wait-settled"}, cancel{"experiments.createDialog.cancel", "wait-settled"};
+            const QString instrument = "experiments.createDialog.loadResolution", data = "experiments.createDialog.loadData";
+            steps_.push_back({image + "1-instrument-menu", setup + create + QStringList{"uncover:" + instrument, "wait-settled", instrument}});
+            steps_.push_back({image + "2-instrument-pressed", {"press-entry:experiments.instrumentFile", "wait-settled"}});
+            for (qsizetype i = 0; i < entries.size(); ++i) {
+                const QString entry = image + QStringLiteral("%1-%2").arg(i + 3).arg(entries[i].section(QLatin1Char('.'), -1));
+                // The web's own dialogs lie over this one and close first.
+                const QStringList over = i > 2 ? QStringList{"key:Escape", "wait-settled"} : QStringList{};
+                steps_.push_back({entry + "-menu", over + cancel + create + QStringList{"uncover:" + data, "wait-settled", data}});
+                steps_.push_back({entry + "-pressed", {"press-entry:" + entries[i], "wait-settled"}});
+            }
+            steps_.push_back({image + "7-closed", QStringList{"key:Escape", "wait-settled"} + cancel + QStringList{"resize:1280x800"}});
+            steps_.push_back({image + "9-tooltip", {"appBar.button.preferences", "preferences.tab.interface", "hover:preferences.toolTipLevel"}});
+            steps_.push_back({image + "9-tooltip-check", {"hover:preferences.showFitResults"}});
+            steps_.push_back({image + "9-closed", {"key:Escape", "wait-settled"}});
+        }
     }
     if (only.startsWith(QLatin1String("freecheck-"))) {
         const QStringList folders = qEnvironmentVariable("EDI_DEMO_PROJECT_LIST").split(QLatin1Char(','), Qt::SkipEmptyParts);
@@ -5045,6 +5097,8 @@ void DemoDriver::next_action() {
         if (step.navigation != 0) navigation_wait_.invalidate();
         ++action_;
         if (replay_) replay_begin_action(action);
+        if (ui_trace_on() && step.image.startsWith(QLatin1String("report-open-")))
+            EDI_UI_TRACE("demo-action", {{"step", step.image}, {"action", action}});
         if (documentation_) documentation_actions_.append(QJsonObject{{"scene", step.image}, {"action", action}});
         if (action == QLatin1String("capture-now") || action.startsWith(QLatin1String("capture-at:"))) {
             next_action();
@@ -5883,6 +5937,11 @@ void DemoDriver::next_action() {
         }
         if (action.startsWith(QLatin1String("wait-scan:"))) {
             wait_scan_then([this] { next_action(); }, action.mid(10));
+            return;
+        }
+        // The Report page's preview filled from its report and drawn once.
+        if (action == QLatin1String("wait-report")) {
+            wait_report_then([this] { next_action(); });
             return;
         }
         // A running fit's iteration, for a capture made while it runs (capture-now).
@@ -6837,6 +6896,22 @@ bool DemoDriver::perform(const QString& action) {
             return false;
         }
         return click_item(candidates.last());
+    }
+    // `press-entry:<name>`: a menu's entry pressed where it is on the screen, which must reach the entry itself: one
+    // behind another popup is not triggered, though it is there and visible.
+    if (action.startsWith(QLatin1String("press-entry:"))) {
+        QQuickItem* entry = locate(action.mid(12), true);
+        if (entry == nullptr || !entry->isVisible() || !entry->isEnabled()) {
+            fail(QStringLiteral("step %1: no entry '%2' to press").arg(steps_[current_].image, action.mid(12)));
+            return false;
+        }
+        entry_triggered_ = false;
+        const auto connection = connect(entry, SIGNAL(triggered()), this, SLOT(note_entry_triggered()));
+        click_item(entry);
+        disconnect(connection);
+        if (entry_triggered_) return true;
+        fail(QStringLiteral("step %1: the press on '%2' did not reach it").arg(steps_[current_].image, action.mid(12)));
+        return false;
     }
     // `set:<name>:<property>=<value>`: an item's property set as a state to capture (a form's answer from a service
     // the demo does not reach).
@@ -10205,6 +10280,28 @@ void DemoDriver::check_layout(const QString& frame) {
     QObject* sizes = engine != nullptr ? engine->singletonInstance<QObject*>("EasyApplication.Gui.Style", "Sizes") : nullptr;
     out << frame << "\tframe\t" << hits << " hits\twindow " << window_.width() << ", sidebar "
         << (sizes != nullptr ? sizes->property("sideBarWidth").toDouble() : -1.0) << '\n';
+}
+
+void DemoDriver::wait_report_then(const std::function<void()>& next, int waited_ms) {
+    const QQuickItem* preview = locate(QStringLiteral("report.preview"), false);
+    QVariant model = preview != nullptr ? preview->property("model") : QVariant();
+    if (model.metaType() == QMetaType::fromType<QJSValue>()) model = model.value<QJSValue>().toVariant();
+    if (preview != nullptr && preview->isVisible() && !model.toMap().isEmpty()) {
+        connect(
+            &window_, &QQuickWindow::frameSwapped, this,
+            [next] {
+                EDI_UI_TRACE("report-drawn", {});
+                next();
+            },
+            static_cast<Qt::ConnectionType>(Qt::QueuedConnection | Qt::SingleShotConnection));
+        window_.update();
+        return;
+    }
+    if (waited_ms > kAppearWaitMs) {
+        fail(QStringLiteral("step %1: the report was not made").arg(steps_[current_].image));
+        return;
+    }
+    QTimer::singleShot(20, this, [this, next, waited_ms] { wait_report_then(next, waited_ms + 20); });
 }
 
 void DemoDriver::wait_scan_then(const std::function<void()>& next, const QString& mode, int waited_ms) {
