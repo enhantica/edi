@@ -105,6 +105,15 @@ struct MathSource { QString markdown;std::vector<MathSpan> spans; };
 bool escapedAt(QStringView text,qsizetype at) {
     qsizetype slashes=0;while(at>0 && text[at-1]==u'\\'){--at;++slashes;}return slashes%2;
 }
+// Where a formula that never closes ends: at the next empty line, or at the end of the text.
+qsizetype unfinishedMathEnd(QStringView source,qsizetype i) {
+    qsizetype unfinishedEnd=source.size();
+    for(auto newline=source.indexOf(u'\n',i);newline>=0;newline=source.indexOf(u'\n',newline+1)) {
+        auto next=newline+1;while(next<source.size() && (source[next]==u' ' || source[next]==u'\t'))++next;
+        if(next==source.size() || source[next]==u'\n'){unfinishedEnd=newline;break;}
+    }
+    return unfinishedEnd;
+}
 MathSource captureMath(QStringView source) {
     MathSource result;const auto nonce=QUuid::createUuid().toString(QUuid::Id128);
     QChar fence;qsizetype fenceLength=0;
@@ -183,11 +192,7 @@ MathSource captureMath(QStringView source) {
         qsizetype end=source.indexOf(closing,i+opening);
         while(end>=0 && (escapedAt(source,end) || (opening==1 && (source[end-1].isSpace() || (end+1<source.size() && source[end+1].isDigit())))))end=source.indexOf(closing,end+closing.size());
         if(end<0 && opening==1){result.markdown+=source[i++];continue;}
-        qsizetype unfinishedEnd=source.size();
-        if(end<0)for(auto newline=source.indexOf(u'\n',i);newline>=0;newline=source.indexOf(u'\n',newline+1)) {
-            auto next=newline+1;while(next<source.size() && (source[next]==u' ' || source[next]==u'\t'))++next;
-            if(next==source.size() || source[next]==u'\n'){unfinishedEnd=newline;break;}
-        }
+        const auto unfinishedEnd=end<0?unfinishedMathEnd(source,i):source.size();
         const auto consumed=end<0?unfinishedEnd-i:end+closing.size()-i;
         const auto formula=end<0?QString():source.mid(i+opening,end-i-opening).toString();
         const auto token=QStringLiteral("EdiMath")+nonce+QString::number(result.spans.size());
