@@ -9,6 +9,7 @@
 #include <cstring>
 
 #include "instrument_data_detail.hpp"
+#include "joined_text.hpp"
 
 namespace edi {
 namespace detail {
@@ -58,7 +59,7 @@ BrukerData read_raw_1(const Bytes& bytes) {
 BrukerData read_raw_2(const Bytes& bytes) {
     BrukerData file;
     file.header.format = "Bruker RAW version 2";
-    const std::string where = bytes.where();
+    const std::string& where = bytes.where();
     const std::uint16_t ranges = bytes.u16(4, where + "'s header");
     set_wavelengths(file.header, bytes.f32(190, where + "'s header"), bytes.f32(194, where + "'s header"),
                     bytes.f32(198, where + "'s header"));
@@ -151,8 +152,8 @@ BrukerData read_raw_4(const Bytes& bytes) {
         bytes.need(at, 160, range + "'s header");
         const std::string scan_type = bytes.text(at + 32, 24, range);
         if (scan_type != "Locked Coupled" && scan_type != "Unlocked Coupled" && scan_type != "Detector Scan")
-            throw IoError(range + " is a '" + scan_type +
-                          "' scan, which does not move 2θ. Only coupled and detector scans are read.");
+            throw IoError(detail::joined({range, " is a '", scan_type,
+                "' scan, which does not move 2θ. Only coupled and detector scans are read."}));
         const double start = bytes.f64(at + 72, range);
         const double step = bytes.f64(at + 80, range);
         const std::uint32_t points = bytes.u32(at + 88, range);
@@ -184,11 +185,13 @@ std::optional<double> attribute_value(const pugi::xml_node& root, const char* el
 
 // The columns of one scan's Datum rows, from its data views.
 struct Columns {
-    std::optional<std::size_t> time, factor, two_theta, counts;
+    std::optional<std::size_t> time, factor, two_theta;
+    std::size_t counts = 0;
 };
 
 Columns columns_of(const pugi::xml_node& route, const std::string& where) {
     Columns columns;
+    std::optional<std::size_t> counts;
     std::size_t counters = 0;
     for (const pugi::xml_node& view : route.child("DataViews").children("RawDataView")) {
         const std::string type = view.attribute("xsi:type").value();
@@ -212,11 +215,12 @@ Columns columns_of(const pugi::xml_node& route, const std::string& where) {
                               " detector channels at each point (a detector frame), which are not read as a pattern");
             if (std::string(recording.child("Unit").attribute("Base").value()) != "Counts") continue;
             ++counters;
-            columns.counts = start;
+            counts = start;
         }
     }
     if (counters > 1) throw IoError(where + " holds " + std::to_string(counters) + " counters, and does not say which is the pattern");
-    if (!columns.counts) throw IoError(where + " holds no counts");
+    if (!counts) throw IoError(where + " holds no counts");
+    columns.counts = *counts;
     return columns;
 }
 
@@ -257,12 +261,12 @@ BrukerScan read_brml_scan(const pugi::xml_document& document, const std::string&
         const double time = columns.time ? field(*columns.time) : 1.0;
         const double factor = columns.factor ? field(*columns.factor) : 1.0;
         const double x = field(*columns.two_theta);
-        const double y = field(*columns.counts);
+        const double y = field(columns.counts);
         if (time <= 0.0 || factor <= 0.0) throw IoError(point + " has a counting time or absorber factor that is not positive");
         // The stored value is the counts times the absorber factor; the counts are whole within the value's rounding.
         const double counts = y / factor;
         if (counts < 0.0 || std::abs(counts - std::round(counts)) > 0.05)
-            throw IoError(where + " holds " + std::string(fields[*columns.counts]) + " at 2θ = " + std::to_string(x) +
+            throw IoError(where + " holds " + std::string(fields[columns.counts]) + " at 2θ = " + std::to_string(x) +
                           ", which is not a number of counts times its absorber factor");
         scan.x.push_back(x);
         scan.y.push_back(y);
@@ -294,8 +298,9 @@ BrukerData read_brml(const std::string& bytes, const std::string& file_name) {
     file.header.format = "Bruker BRML";
     for (const std::string& member : members) {
         if (!archive.has(member))
-            throw IoError(where + " lacks " + member + ", which its " + kDataContainer + " lists: the archive is incomplete");
-        const std::string scan_where = where + " " + member;
+            throw IoError(detail::joined({where, " lacks ", member, ", which its ", kDataContainer,
+                " lists: the archive is incomplete"}));
+        const std::string scan_where = detail::joined({where, " ", member});
         const pugi::xml_document document = parsed_xml(archive.member(member, where), scan_where);
         file.scans.push_back(read_brml_scan(document, scan_where));
         if (file.scans.size() > 1) continue;

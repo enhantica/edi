@@ -178,11 +178,12 @@ std::vector<std::vector<Token>> arguments(Inp& inp) {
 // A macro's `c, v` pair, or its value alone: the name refines it unless it is `!name` or empty.
 Value pair(const Inp& inp, const std::vector<Token>& name, const std::vector<Token>& number) {
     Value out;
-    if (number.empty() || !number_of(number.front().text)) {
+    const auto parsed = number.empty() ? std::nullopt : number_of(number.front().text);
+    if (!parsed) {
         const std::size_t line = !number.empty() ? number.front().line : !name.empty() ? name.front().line : 0;
         inp.file.fail("a macro value is not a number", line);
     }
-    out.number = *number_of(number.front().text);
+    out.number = *parsed;
     out.line = number.front().line;
     if (!name.empty() && name.front().text == "@") {
         out.free = true;
@@ -226,7 +227,7 @@ struct Tracked {
     double factor = 1.;
 };
 
-struct Phase {
+struct Phase {  // NOLINT(bugprone-exception-escape): a structure's move may throw, by the model's rule.
     Structure structure;
     std::optional<Value> scale;
     std::optional<Tchz> profile;
@@ -247,6 +248,15 @@ struct Pattern {
     std::optional<Tchz> profile;
     std::vector<Phase> phases;
 };
+
+// The peak profile of the pattern, or its first phase's own.
+const Tchz& profile_of(const Inp& inp, const Pattern& pattern) {
+    if (pattern.profile) return *pattern.profile;
+    if (!pattern.phases.empty()) {
+        if (const auto& own = pattern.phases.front().profile) return *own;
+    }
+    inp.file.fail("the pattern " + pattern.file + " has no TCHZ_Peak_Type", pattern.line);
+}
 
 void refuse_zero(const Inp& inp, const Value& value, const std::string& what) {
     if (value.number != 0. || value.free) inp.file.fail(what + " is not read", value.line);
@@ -453,10 +463,13 @@ std::vector<Pattern> patterns_of(Inp& inp, std::vector<Tracked>& tracked) {
                 inp.next();
                 all = true;
             }
-            while (!inp.done() && number_of(inp.peek().text)) {
+            while (!inp.done()) {
+                const auto number = number_of(inp.peek().text);
+                if (!number) break;
                 Value term;
                 term.line = inp.peek().line;
-                term.number = *number_of(inp.next().text);
+                term.number = *number;
+                inp.next();
                 term.free = all;
                 current().background.push_back(term);
                 skip_limits(inp);
@@ -491,10 +504,7 @@ InstrumentFile instrument(const Inp& inp, const Pattern& pattern) {
     if (!pattern.monochromator) {
         inp.file.fail("the pattern " + pattern.file + " has no LP_Factor; edi applies a Lorentz-polarisation factor", pattern.line);
     }
-    if (!pattern.profile && (pattern.phases.empty() || !pattern.phases.front().profile)) {
-        inp.file.fail("the pattern " + pattern.file + " has no TCHZ_Peak_Type", pattern.line);
-    }
-    const Tchz& profile = pattern.profile ? *pattern.profile : *pattern.phases.front().profile;
+    const Tchz& profile = profile_of(inp, pattern);
     refuse_zero(inp, profile.z, "TCHZ's Z term (a Gaussian 1/cos²θ width)");
     Bank bank;
     bank.line("_experiment_type.sample_form powder");
@@ -598,7 +608,7 @@ Project convert(const std::string& path) {
     experiment.instrument_file_items.clear();
     for (auto* parameter : experiment.parameters()) parameter->free = false;
     experiment.xray_form_factor = "it1992";
-    const Tchz& profile = pattern.profile ? *pattern.profile : *pattern.phases.front().profile;
+    const Tchz& profile = profile_of(inp, pattern);
     const auto refine = [](OptionalParameter& slot, const Value& v) { if (slot) slot->free = v.free; };
     refine(experiment.peak.broad_gauss_u, profile.u);
     refine(experiment.peak.broad_gauss_v, profile.v);
@@ -656,15 +666,18 @@ Project convert(const std::string& path) {
     for (const auto& phase : pattern.phases) {
         LinkedStructure link;
         link.structure_id = phase.structure.name.value();
-        link.scale.value = 4. * phase.scale->number;  // the LP_Factor's constant (instrument, above)
-        link.scale.free = phase.scale->free;
-        tracked.push_back({*phase.scale, phase.structure.name.value(), {}, "scale", name, 4.});
+        if (!phase.scale) file.fail("the phase " + phase.structure.name.value() + " has no scale", phase.line);
+        const Value& scale = *phase.scale;
+        link.scale.value = 4. * scale.number;  // the LP_Factor's constant (instrument, above)
+        link.scale.free = scale.free;
+        tracked.push_back({scale, phase.structure.name.value(), {}, "scale", name, 4.});
         for (const auto& [size, field] : {std::pair{&phase.size_l, "size_l"}, std::pair{&phase.size_g, "size_g"},
                                           std::pair{&phase.strain_l, "strain_l"}, std::pair{&phase.strain_g, "strain_g"}}) {
             if (*size) tracked.push_back({**size, phase.structure.name.value(), {}, field, name, 0.});
         }
-        if (phase.profile && &*phase.profile != &profile) {
-            const Tchz& own = *phase.profile;
+        const Tchz* const own_profile = phase.profile ? &*phase.profile : nullptr;
+        if (own_profile != nullptr && own_profile != &profile) {
+            const Tchz& own = *own_profile;
             refuse_zero(inp, own.z, "TCHZ's Z term (a Gaussian 1/cos²θ width)");
             detail::FixedPeakProfile overrides;
             auto& peak = experiment.peak;

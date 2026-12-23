@@ -1425,7 +1425,7 @@ private slots:
         QVERIFY2(edi_app::wait_for_load_answered(*project, started), qPrintable(project->lastError()));
         QTRY_VERIFY2_WITH_TIMEOUT(project->readyForEdit(), qPrintable(project->undoBlocked()), 15000);
         // The file as the tab holds it has another measured value, which the tab shows no line of.
-        const std::string name = edi::experiment_file(project->project(), project->project().experiments.front()->name);
+        std::string name = edi::experiment_file(project->project(), project->project().experiments.front()->name);
         edi_app::BlockText source(
             [&] {
                 QString held = QString::fromStdString(project->savedFile(name));

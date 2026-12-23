@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "instrument_data_detail.hpp"
+#include "joined_text.hpp"
 
 namespace edi::detail {
 namespace {
@@ -126,8 +127,8 @@ InstrumentData read_xrdml(const std::string& bytes, const std::string& file_name
     for (const pugi::xml_node& measurement : root.children("xrdMeasurement")) {
         const std::string type = measurement.attribute("measurementType").value();
         if (type != "Scan" && type != "Repeated scan")
-            throw IoError(where + " holds a measurement of type '" + type +
-                          "', which is not a powder pattern. Only Scan and Repeated scan measurements are read.");
+            throw IoError(detail::joined({where, " holds a measurement of type '", type,
+                "', which is not a powder pattern. Only Scan and Repeated scan measurements are read."}));
         const pugi::xml_node beam = measurement.child("usedWavelength");
         const auto wavelength = [&](const char* line) {
             const pugi::xml_node node = beam.child(line);
