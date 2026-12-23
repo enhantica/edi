@@ -2231,16 +2231,7 @@ ResolvedExperimentKind resolve_experiment_kind(const Block& block, const std::st
             row->mode, beam != nullptr};
 }
 
-// Enforce the .edi implementation selectors before decoding an experiment body — the per-family
-// tag registry, generalising the hard-coded JvD/Lorentz check: required / forbidden tag sets are
-// per experiment family, a family crossing is a hard error naming both tags, and one background
-// implementation (line-segment) is shared by both families. An unknown or reserved
-// `_peak_profile.function` was already refused by resolve_experiment_kind; a selector/body mismatch here fails
-// closed rather than returning a plausible model — the packet's fail-closed format-detection
-// contract and diffraction-lib's edi/serialize.py `_validate_selector_body_consistency` shape,
-// restricted to the implementations edi-core reads.
-void validate_experiment_selectors(const Block& block, const std::string& peak_type,
-                                   BeamModeEnum mode, const std::string& where) {
+void refuse_one_row_items_in_loops(const Block& block, const std::string& where) {
     // An item of a one-row category (a peak coefficient, an instrument value) is one value. Written as a loop column it
     // would be dropped on read, and a declaration would vanish before the rules below see it.
     for (const Loop& loop : block.loops) {
@@ -2252,6 +2243,19 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
             }
         }
     }
+}
+
+// Enforce the .edi implementation selectors before decoding an experiment body — the per-family
+// tag registry, generalising the hard-coded JvD/Lorentz check: required / forbidden tag sets are
+// per experiment family, a family crossing is a hard error naming both tags, and one background
+// implementation (line-segment) is shared by both families. An unknown or reserved
+// `_peak_profile.function` was already refused by resolve_experiment_kind; a selector/body mismatch here fails
+// closed rather than returning a plausible model — the packet's fail-closed format-detection
+// contract and diffraction-lib's edi/serialize.py `_validate_selector_body_consistency` shape,
+// restricted to the implementations edi-core reads.
+void validate_experiment_selectors(const Block& block, const std::string& peak_type,
+                                   BeamModeEnum mode, const std::string& where) {
+    refuse_one_row_items_in_loops(block, where);
     // Family crossings, both directions: a tag of the OTHER family on this block is a hard error
     // naming both the tag and the selector it contradicts (verified to mirror crysta's b9aee906
     // loader, whose forbidden set is the full other family — size_g/strain_g included).
