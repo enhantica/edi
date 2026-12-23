@@ -24,6 +24,22 @@ time-of-flight, single-crystal and total-scattering data, and beside a cylinder 
 The models were made for X-rays. You can choose one for neutron data too; a and b then only describe how the intensity
 falls at low angles.
 
+## Free it last
+
+Fit the scale, cell, background, widths and structure first, with a and b fixed at 0. Then free a and b and fit again.
+Far from the fit, a and b are pulled to values that have nothing to do with the surface, and the fit can stop there.
+
+In a scan the first pattern can be far from its fit, so take care there:
+
+- **Parametric fit:** fit all the patterns with a and b fixed at 0, then free them and fit again. Each pattern starts
+  from its own last result.
+- **Independent and sequential scans:** these cannot free a parameter halfway, as the results already written lack it.
+  With **Pitschke**, free a and b from the start. With **Suortti**, keep a at 0 and free b only: with both free, the fit
+  can end near a = 1 and b = 0, where neither changes the pattern.
+
+If a fit with roughness ends at a higher reduced χ² than the one without, or says that it did not converge, do not use
+its a and b. Set them back to 0 and start again as above.
+
 ## Read the result with care
 
 - Roughness and B iso change the intensities in a similar way. Fit them together only when the pattern reaches low
@@ -33,6 +49,8 @@ falls at low angles.
   a near 0 is an ordinary result, and b is still measured there.
 - A good fit does not prove that the loss is roughness. Another effect with the same trend gives the same numbers.
 - A value outside a model's usual range is kept, and a message names it when the fit ends and when the project opens.
+- A message says when the factor is negative at a peak, which is then drawn downwards. The values are kept, but they do
+  not describe a surface.
 - Pitschke's loss is largest at s = 2b and shrinks again below that angle. A message says so when the pattern has peaks
   there.
 
