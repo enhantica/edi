@@ -1736,6 +1736,28 @@ void read_calc_method(const Block& block, Structure& structure, const std::strin
     }
 }
 
+void read_scattering_lengths(const Block& block, Structure& structure, const std::string& where) {
+    // The optional declared scattering-length map (`Structure.scattering_lengths_fm`). Absent
+    // means "not set" — the built-in table applies by element lookup; there is no other route
+    // for the value to arrive. A duplicate element declaration fails closed rather than
+    // silently letting the last row win.
+    if (const Loop* lengths = block.loop_with("_scattering_length.type_symbol")) {
+        std::map<std::string, double> declared;
+        for (const auto& row : lengths->rows) {
+            const std::string symbol =
+                loop_cell(*lengths, row, "_scattering_length.type_symbol", where);
+            const double length_fm =
+                to_double(loop_cell(*lengths, row, "_scattering_length.length_fm", where), where);
+            if (!declared.emplace(symbol, length_fm).second) {
+                fail_schema(where, "duplicate-scattering-length",
+                            "_scattering_length loop declares '" + symbol + "' more than once");
+            }
+        }
+        check_deuterium_lengths(declared, where + ": the _scattering_length loop");
+        structure.scattering_lengths_fm = std::move(declared);
+    }
+}
+
 Structure structure_from_block(const Block& block, const std::string& where,
                                const WarningSink& on_warning = {}, const StructureTextEdit* edit = nullptr) {
     require_edi_schema(block, where);
@@ -2036,25 +2058,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
         fail_schema(where, "mode-family-refused", std::string(detail::kModeFamiliesKey) + ": " + error.what());
     }
 
-    // The optional declared scattering-length map (`Structure.scattering_lengths_fm`). Absent
-    // means "not set" — the built-in table applies by element lookup; there is no other route
-    // for the value to arrive. A duplicate element declaration fails closed rather than
-    // silently letting the last row win.
-    if (const Loop* lengths = block.loop_with("_scattering_length.type_symbol")) {
-        std::map<std::string, double> declared;
-        for (const auto& row : lengths->rows) {
-            const std::string symbol =
-                loop_cell(*lengths, row, "_scattering_length.type_symbol", where);
-            const double length_fm =
-                to_double(loop_cell(*lengths, row, "_scattering_length.length_fm", where), where);
-            if (!declared.emplace(symbol, length_fm).second) {
-                fail_schema(where, "duplicate-scattering-length",
-                            "_scattering_length loop declares '" + symbol + "' more than once");
-            }
-        }
-        check_deuterium_lengths(declared, where + ": the _scattering_length loop");
-        structure.scattering_lengths_fm = std::move(declared);
-    }
+    read_scattering_lengths(block, structure, where);
     // How the Structure view shows it, as saved: each value one its dictionary entry admits, as crysta reads it.
     std::map<std::string, std::string> view;
     for (const auto& [tag, value] : block.items) {
