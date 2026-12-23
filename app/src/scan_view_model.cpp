@@ -653,10 +653,7 @@ void ScanViewModel::stop() {
     }
 }
 
-void ScanViewModel::readNext() {
-    if (reading_ || !started_ || (stop_ && stop_->load()) || shown_.empty()) {
-        return;
-    }
+std::vector<ScanViewModel::Unit> ScanViewModel::nextUnits() {
     std::vector<Unit> chosen_units;
     bool took_at_admission = false;
     while (chosen_units.size() < kBatch && !queue_.empty()) {
@@ -692,6 +689,46 @@ void ScanViewModel::readNext() {
             }
         }
     }
+    return chosen_units;
+}
+
+void ScanViewModel::readPattern(const std::string& directory, const std::string& file, edi::BeamModeEnum mode,
+                                const edi::InstrumentPreset& known, Read& read) {
+    const edi::PdDataBase data = edi::read_scan_dataset(directory, file, mode, known);
+    const std::vector<double>& x = data.axis();
+    const std::vector<double>& y = data.intensity_meas.get();
+    if (std::none_of(x.begin(), x.end(), [](double value) { return std::isfinite(value); })) {
+        throw std::runtime_error("the pattern has no x range");
+    }
+    read.x.assign(x.begin(), x.end());
+    read.intensity.assign(y.begin(), y.end());
+    read.intensity.resize(read.x.size(), kNaN);
+}
+
+void ScanViewModel::readValue(const edi::Project& source, const std::string& directory, const std::string& file, Read& read) {
+    read.value_tried = true;
+    try {
+        const std::vector<std::string> extracted = edi::scan_extract_values(source, directory, file);
+        double value = 0.0;
+        if (!extracted.empty() && edi::parse_scan_number(extracted.front(), value)) {
+            read.value = value;
+            read.value_text = QString::fromStdString(extracted.front()).trimmed();
+        } else {
+            read.value_problem = QString::fromStdString(file) +
+                                 (extracted.empty() ? QStringLiteral(": nothing is extracted")
+                                                    : QStringLiteral(": '%1' is not a number")
+                                                          .arg(QString::fromStdString(extracted.front())));
+        }
+    } catch (const std::exception& refusal) {
+        read.value_problem = QString::fromStdString(file) + QStringLiteral(": ") + QString::fromUtf8(refusal.what());
+    }
+}
+
+void ScanViewModel::readNext() {
+    if (reading_ || !started_ || (stop_ && stop_->load()) || shown_.empty()) {
+        return;
+    }
+    std::vector<Unit> chosen_units = nextUnits();
     if (chosen_units.empty()) {
         return;
     }
@@ -761,15 +798,7 @@ void ScanViewModel::readNext() {
             // The pattern: unreadable, it is not drawn and is counted as such.
             if (!datasets && !value_only) {
                 try {
-                    const edi::PdDataBase data = edi::read_scan_dataset(directory, file, mode, known);
-                    const std::vector<double>& x = data.axis();
-                    const std::vector<double>& y = data.intensity_meas.get();
-                    if (std::none_of(x.begin(), x.end(), [](double value) { return std::isfinite(value); })) {
-                        throw std::runtime_error("the pattern has no x range");
-                    }
-                    read.x.assign(x.begin(), x.end());
-                    read.intensity.assign(y.begin(), y.end());
-                    read.intensity.resize(read.x.size(), kNaN);
+                    readPattern(directory, file, mode, known, read);
                 } catch (const std::exception& refusal) {
                     read.error = QString::fromStdString(file) + QStringLiteral(": ") + QString::fromUtf8(refusal.what());
                     done.push_back(std::move(read));
@@ -779,22 +808,7 @@ void ScanViewModel::readNext() {
             // Its place along the scan: without one the pattern is still drawn, and the rows stay by file index with
             // the reason.
             if (values && chosen_units[k].with_value) {
-                read.value_tried = true;
-                try {
-                    const std::vector<std::string> extracted = edi::scan_extract_values(*source, directory, file);
-                    double value = 0.0;
-                    if (!extracted.empty() && edi::parse_scan_number(extracted.front(), value)) {
-                        read.value = value;
-                        read.value_text = QString::fromStdString(extracted.front()).trimmed();
-                    } else {
-                        read.value_problem = QString::fromStdString(file) +
-                                             (extracted.empty() ? QStringLiteral(": nothing is extracted")
-                                                                : QStringLiteral(": '%1' is not a number")
-                                                                      .arg(QString::fromStdString(extracted.front())));
-                    }
-                } catch (const std::exception& refusal) {
-                    read.value_problem = QString::fromStdString(file) + QStringLiteral(": ") + QString::fromUtf8(refusal.what());
-                }
+                readValue(*source, directory, file, read);
             }
             done.push_back(std::move(read));
         }
