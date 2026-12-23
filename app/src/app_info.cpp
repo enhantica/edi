@@ -4041,21 +4041,7 @@ QV4::ReturnedValue QV4::AssistantPanelCallback::virtualCall(const FunctionObject
         const auto updateCapture = [&](uint index, const QJSValue& next) {
             if (panelUsageReady(frame)) captures->arrayData()->setArrayData(frame.vm(), index, QV4::Value::fromReturnedValue(QJSValuePrivate::convertToReturnedValue(frame.vm(), next)));
         };
-        result = callback->d()->operation >= 380 ? lifecycleCallback(frame, callback->d()->operation, retained, argument)
-            : callback->d()->operation >= 360 ? presentationCallback(frame, callback->d()->operation, retained, argument)
-            : callback->d()->operation >= 340 ? formsProcedureCallback(frame, callback->d()->operation, retained, argument)
-            : callback->d()->operation >= 320 ? recentRowCallback(frame, callback->d()->operation, retained, argument)
-            : callback->d()->operation >= 300 ? scanProcedureCallback(frame, callback->d()->operation, retained, argument)
-            : callback->d()->operation >= 280 ? singleProcedureCallback(frame, callback->d()->operation, retained, argument)
-            : callback->d()->operation >= 260 ? evolutionProcedureCallback(frame, callback->d()->operation, retained, argument)
-            : callback->d()->operation >= 240 ? patternProcedureCallback(frame, callback->d()->operation, retained, argument)
-            : callback->d()->operation >= 220 ? sceneProcedureCallback(frame, callback->d()->operation, retained, argument)
-            : callback->d()->operation >= 200 ? reportProcedureCallback(frame, callback->d()->operation, retained, argument, updateCapture)
-            : callback->d()->operation >= 180 ? numberProcedureCallback(frame, callback->d()->operation, retained, argument)
-            : callback->d()->operation >= 160 ? controlProcedureCallback(frame, callback->d()->operation, retained, argument)
-            : callback->d()->operation >= 120 ? tableProcedureCallback(frame, callback->d()->operation, retained, argument)
-            : callback->d()->operation >= 80 ? assistantUiCallback(frame, callback->d()->operation, retained, argument)
-            : remainingProcedureCallback(frame, callback->d()->operation, retained, argument);
+        result = procedureCallback(frame, callback->d()->operation, retained, argument, updateCapture);
     } else if (callback->d()->operation >= 40) {
         const auto argument = [&](uint index) {
             return index < static_cast<uint>(count) ? QJSValuePrivate::fromReturnedValue(arguments[index].asReturnedValue()) : QJSValue();
