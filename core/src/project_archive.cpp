@@ -350,6 +350,35 @@ std::string regular_file_sha256(const std::string& path) {
     return fs::is_regular_file(path, error) ? online::file_sha256(path) : std::string();
 }
 
+// Adds the checksum of the file `written` links to after its link's line, unless one is recorded, and answers whether
+// it did. `place` becomes the not-found place when the file is not the one its checksum names.
+bool record_checksum(std::vector<std::string>& lines, std::size_t link, std::string_view category,
+                     const std::string& from, const std::string& written, const std::optional<std::string>& recorded,
+                     const std::map<std::string, std::string>& held, std::string& place) {
+    bool added = false;
+    // The file's SHA-256 as it is now, a series' HDF5 file too, so an archive opened later uses it
+    // only while it is the same. A digest already recorded is never replaced: a file that no longer
+    // matches it is written as not found.
+    const std::string reached = linked_data_file(from, written);
+    const std::string now = regular_file_sha256(reached);
+    std::optional<std::string> kept = recorded;
+    if (!kept) {
+        const auto found = held.find(fs::path(reached).lexically_normal().string());
+        if (found != held.end()) kept = found->second;
+    }
+    if (kept) {
+        if (!recorded) {
+            lines[link] += '\n' + item_line(category, "digest", *kept);
+            added = true;
+        }
+        if (now != *kept) place = unfollowed(written);
+    } else if (!now.empty()) {
+        lines[link] += '\n' + item_line(category, "digest", now);
+        added = true;
+    }
+    return added;
+}
+
 // The text files of `folder` whose links `rule` changes, each with its new text. Only items declared on a line of
 // their own are read, never a line inside a ';' text field such as a description (ADR-0069).
 // `held`: the SHA-256 the open project holds for each linked file, by the file's absolute place, used where the text
@@ -385,26 +414,7 @@ std::map<std::string, std::string> relinked_members(const fs::path& folder, cons
                     place = crysta::relink_sequential_data_dir(from, written, to);
                 }
                 if (file && rule == LinkRule::write) {
-                    // The file's SHA-256 as it is now, a series' HDF5 file too, so an archive opened later uses it
-                    // only while it is the same. A digest already recorded is never replaced: a file that no longer
-                    // matches it is written as not found.
-                    const std::string reached = linked_data_file(from, written);
-                    const std::string now = regular_file_sha256(reached);
-                    std::optional<std::string> kept = recorded;
-                    if (!kept) {
-                        const auto found = held.find(fs::path(reached).lexically_normal().string());
-                        if (found != held.end()) kept = found->second;
-                    }
-                    if (kept) {
-                        if (!recorded) {
-                            lines[*link] += '\n' + item_line(category, "digest", *kept);
-                            moved = true;
-                        }
-                        if (now != *kept) place = unfollowed(written);
-                    } else if (!now.empty()) {
-                        lines[*link] += '\n' + item_line(category, "digest", now);
-                        moved = true;
-                    }
+                    if (record_checksum(lines, *link, category, from, written, recorded, held, place)) moved = true;
                 }
                 if (rule == LinkRule::open && leaves_folder(written)) {
                     // Data outside the archive is used only while its recorded SHA-256 proves it is the file that was
