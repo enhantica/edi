@@ -53,12 +53,13 @@ struct Refused {
 void check_refused(const Refused& example, const std::string& code) {
     Conversation talk;
     for (const auto& event : example.accepted)
-        REQUIRE_MESSAGE(talk.send(event).ok, example.reason + ": the events before it are valid");
+        REQUIRE_MESSAGE(talk.send(event).ok, example.reason << ": the events before it are valid");
     const auto reply = talk.send(example.event);
     CHECK_MESSAGE(!reply.ok, example.reason);
     CHECK_MESSAGE(reply.code == code, example.reason);
-    CHECK_MESSAGE(!talk.send(kProviderError).ok, example.reason + ": a refused stream stays refused");
-    CHECK_MESSAGE(talk.published.empty(), example.reason + ": nothing is published");
+    CHECK_MESSAGE(!talk.send(kProviderError).ok,
+                  example.reason << ": a refused stream stays refused");
+    CHECK_MESSAGE(talk.published.empty(), example.reason << ": nothing is published");
 }
 }  // namespace
 
@@ -188,9 +189,9 @@ TEST_CASE("Each terminal event gives the turn its status") {
         REQUIRE_MESSAGE(talk.published.size() == 1, event);
         CHECK_MESSAGE(talk.field(0, "type") == "turn_finished", event);
         CHECK_MESSAGE(talk.field(0, "status") == ending.second, event);
-        CHECK_MESSAGE(talk.send("[DONE]").ok, event + ": the closing marker may follow");
+        CHECK_MESSAGE(talk.send("[DONE]").ok, event << ": the closing marker may follow");
         CHECK_MESSAGE(talk.stream.finish().ok, event);
-        CHECK_MESSAGE(!talk.send(event).ok, event + ": no second end is accepted");
+        CHECK_MESSAGE(!talk.send(event).ok, event << ": no second end is accepted");
         CHECK_MESSAGE(talk.published.size() == 1, event);
     }
 }
