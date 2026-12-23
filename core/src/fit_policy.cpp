@@ -27,6 +27,7 @@
 #include "edi/parameter_walk.hpp"
 #include "edi/selectors.hpp"
 #include "edi/sharing.hpp"
+#include "joined_text.hpp"
 
 // Lifted verbatim out of adapter.cpp; see the header for what this file is.
 
@@ -568,18 +569,16 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             if (!found->second) {
                 outside = true;
                 if (only) continue;
-                throw std::invalid_argument(surface + ": alias '" + name + "' names '" +
-                                            alias_target.at(name) +
-                                            "', a parameter of no experiment's structures or data");
+                throw std::invalid_argument(detail::joined({surface, ": alias '", name, "' names '",
+                    alias_target.at(name), "', a parameter of no experiment's structures or data"}));
             }
             owners.insert(*found->second);
         }
         if (owners.size() > 1 && (!only || owners.contains(*only))) {
-            throw std::invalid_argument(surface + ": constraint '" + constraint->id.value() + "' (" +
-                                        expression + ") ties parameters of experiments '" +
-                                        project.experiments[*owners.begin()]->name.value() + "' and '" +
-                                        project.experiments[*std::next(owners.begin())]->name.value() +
-                                        "'; each experiment fits alone, so it fits in joint mode");
+            throw std::invalid_argument(detail::joined({surface, ": constraint '", constraint->id.value(), "' (",
+                expression, ") ties parameters of experiments '", project.experiments[*owners.begin()]->name.value(),
+                "' and '", project.experiments[*std::next(owners.begin())]->name.value(),
+                "'; each experiment fits alone, so it fits in joint mode"}));
         }
         if (outside && owners.empty()) continue;  // another part of the project's alone
         constraint_owner[constraint->id.value()] = owners.empty() ? every : *owners.begin();
@@ -723,7 +722,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             try {
                 at_start.fit({}, read, [] { return true; });
             } catch (const std::invalid_argument& error) {
-                throw std::invalid_argument(surface + ", experiment '" + name + "': " + error.what());
+                throw std::invalid_argument(detail::joined({surface, ", experiment '", name, "': ", error.what()}));
             }
         }
         start.pre_fit = pooled_record({}, figures);
@@ -765,7 +764,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             if (!only) unrecorded.emplace();  // one fit's record is the run's
             one.result = one.copy.fit(forward, pooled ? PreambleCallback{} : on_start, should_cancel);
         } catch (const std::invalid_argument& error) {
-            throw std::invalid_argument(surface + ", experiment '" + name + "': " + error.what());
+            throw std::invalid_argument(detail::joined({surface, ", experiment '", name, "': ", error.what()}));
         }
         if (one.result.status == FitStatus::CANCELLED || one.result.status == FitStatus::SUPERSEDED) {
             return stopped_at_start(one.result);  // nothing is written back

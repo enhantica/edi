@@ -7,6 +7,7 @@
 #include <QSaveFile>
 #include <QUuid>
 #include <algorithm>
+#include <cmath>
 #include <atomic>
 #include <filesystem>
 #include <stdexcept>
@@ -43,7 +44,7 @@ PatternExport::~PatternExport() { worker_.reset(); }
 QString PatternExport::sizeText(std::uint64_t bytes) {
     const double mb = static_cast<double>(bytes) / 1e6;
     if (mb >= 1000.0) return tr("about %1 GB").arg(mb / 1000.0, 0, 'f', 1);
-    return tr("about %1 MB").arg(std::max(1, static_cast<int>(mb + 0.5)));
+    return tr("about %1 MB").arg(std::max(1, static_cast<int>(std::lround(mb))));
 }
 
 QString PatternExport::shownName() const {
@@ -167,7 +168,8 @@ QString PatternExport::captureShown() {
 }
 
 void PatternExport::saveShown(const QUrl& file) {
-    if (!captured_ && captureShown().isEmpty()) return;
+    if (!captured_) (void)captureShown();
+    if (!captured_) return;
     const Captured shown = std::move(*captured_);
     captured_.reset();
     write(file, shown.name, shown.bytes);
