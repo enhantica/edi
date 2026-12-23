@@ -593,6 +593,10 @@ class Session : public QObject {
     void initializeSession();
     struct ProjectCreationOutcome;
     bool createProjectImpl(const QString&,const QString&,const QString&,const QString&,const QString&,const QString&,bool,const QString&,ProjectCreationOutcome*,bool replace = false,quint64 untitledId = 0,const QString& webFolder = QString());
+    // The new empty project of a Create; null, with the reason in `lastError` and `outcome`, when it cannot be made.
+    ProjectViewModel* buildEmptyProject(const QString& name, const QString& description, const QString& suRule,
+                                        const QString& title, const QString& authors, bool reportLibraries,
+                                        ProjectCreationOutcome* outcome);
     // A Create while the open project is untitled: names and saves that project.
     bool nameUntitledByCreate(const QString& name, const QString& description, const QString& location,
                               const QString& title, const QString& authors, ProjectCreationOutcome* outcome, bool replace,

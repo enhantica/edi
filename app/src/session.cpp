@@ -2651,6 +2651,29 @@ bool Session::nameUntitledByCreate(const QString& name, const QString& descripti
     return accepted;
 }
 
+ProjectViewModel* Session::buildEmptyProject(const QString& name, const QString& description, const QString& suRule,
+                                             const QString& title, const QString& authors, bool reportLibraries,
+                                             ProjectCreationOutcome* outcome) {
+    const QPointer<Session> receiver(this);
+    ProjectViewModel* created = nullptr;
+    try {
+        edi::Project project = edi::empty_project(name.toStdString(), description.toStdString());
+        project.metadata.title = title.toStdString();
+        project.metadata.authors = authors.toStdString();
+        if (suRule == QStringLiteral("iucr_19") || suRule == QStringLiteral("iucr_99")) {
+            project.su_rule = suRule.toStdString();
+        }
+        project.report_html_offline = reportLibraries;
+        created = new ProjectViewModel(std::move(project), this, colour_scheme_);
+    } catch (const std::exception& refusal) {
+        const auto failure = QString::fromUtf8(refusal.what());
+        if (outcome) outcome->error = failure;
+        if (receiver) setLastError(failure);
+        return nullptr;
+    }
+    return created;
+}
+
 bool Session::createProjectImpl(const QString& name, const QString& description, const QString& location,
                             const QString& suRule, const QString& title, const QString& authors,
                             bool reportLibraries, const QString& assistantIntent, ProjectCreationOutcome* outcome, bool replace,
@@ -2669,22 +2692,8 @@ bool Session::createProjectImpl(const QString& name, const QString& description,
     if (untitledId != 0 && !naming) return false;
     if (naming)
         return nameUntitledByCreate(name, description, location, title, authors, outcome, replace, untitledId, webFolder);
-    ProjectViewModel* created = nullptr;
-    try {
-        edi::Project project = edi::empty_project(name.toStdString(), description.toStdString());
-        project.metadata.title = title.toStdString();
-        project.metadata.authors = authors.toStdString();
-        if (suRule == QStringLiteral("iucr_19") || suRule == QStringLiteral("iucr_99")) {
-            project.su_rule = suRule.toStdString();
-        }
-        project.report_html_offline = reportLibraries;
-        created = new ProjectViewModel(std::move(project), this, colour_scheme_);
-    } catch (const std::exception& refusal) {
-        const auto failure = QString::fromUtf8(refusal.what());
-        if (outcome) outcome->error = failure;
-        if (receiver) setLastError(failure);
-        return false;
-    }
+    ProjectViewModel* created = buildEmptyProject(name, description, suRule, title, authors, reportLibraries, outcome);
+    if (!created) return false;
     const QPointer<ProjectViewModel> originalCreated(created);
     const bool assistantCreation = !assistantIntent.isEmpty();
 #if EDI_APP_ASSISTANT
