@@ -49,6 +49,7 @@ Rectangle {
         property var preferencesSelector
         SignalSpy { id: deferredScanSave; target: Session; signalName: "deferredSaveSettled" }
         SignalSpy { id: seriesLoadSettled; signalName: "dataLoadSettled" }
+        SignalSpy { id: seriesRecalculated; signalName: "recalculated" }
         Component {
             id: preferencesFactory
             AppPreferencesDialog {}
@@ -83,6 +84,7 @@ Rectangle {
             };
         }
         function cleanup() {
+            seriesRecalculated.target = null;
             if (reductionLayer)
                 reductionLayer.destroy();
             reductionLayer = null;
@@ -3232,6 +3234,94 @@ Rectangle {
                 requirement + "; actual " + pixel + ", expected " + colour);
         }
 
+        function test_sparse_map_break_pixel_keeps_the_highest_fitted_sample() {
+            const bank = [[0.8, 1], [1.05, 0, 0], [1.1, 1], [1.5, 100], [1.9, 1], [2.8, 1]];
+            const project = reductionProject([bank, bank], []);
+            const scan = project.scanViews;
+            scan.rowsExperiment = 0;
+            scan.xAxis = "d_spacing";
+            const layer = reductionPlot(scan, "map", [0.75, 2.85]);
+            mapCount(layer, 1.5, 100, 1, 100,
+                "The resolved fitted peak reaches the high end of the actual Map palette");
+            compare(reductionInk(sampleReduction(layer, 1.05)), 0,
+                "The resolved dead channel leaves a blank Map column");
+
+            const frame = layer.redrawCount;
+            layer.xMin = 0;
+            layer.xMax = layer.width;
+            tryVerify(() => layer.redrawCount > frame, 5000,
+                "The sparse Map paints with each unit of d occupying one plot column");
+            verify(bank.length < layer.width && [1.1, 1.5, 1.9].every(d => Math.floor(d) === 1),
+                "Three fitted samples occupy the same authored sparse column after zooming out");
+            mapCount(layer, 1.5, 100, 1, 100,
+                "The shared Map column still paints the 100-count sample beside the break and the two 1-count samples");
+        }
+
+        function test_included_scan_hover_respects_a_dead_channel_data() {
+            const rows = [];
+            for (const mode of ["map", "stacked"])
+                for (const source of ["series", "plain-scan", "joint"])
+                    rows.push({tag: mode + "-" + source, mode, source});
+            return rows;
+        }
+
+        function test_included_scan_hover_respects_a_dead_channel(data) {
+            Preferences.resetToDefaults();
+            Preferences.patternYScale = "linear";
+            Preferences.patternHoverShown = true;
+            Preferences.chartSubtractBackground = false;
+            Preferences.chartIncludedOnly = true;
+            const bank = [[1, 20], [1.5, 20], [2, 20], [3, 0, 0], [4, 80], [4.5, 80], [5, 80]];
+            const other = bank.map(([d, count, sigma = 1]) => [d, sigma ? count + 5 : count, sigma]);
+            const joint = data.source === "joint";
+            const project = reductionProject([bank, data.source === "plain-scan" ? null : other], [],
+                data.source === "series", joint ? {ferrite: 1, austenite: 1} : null);
+            const scan = project.scanViews;
+            if (data.source === "series")
+                scan.rowsExperiment = 0;
+            project.stackedSpacing = "separate";
+            project.patternXAxis = "d_spacing";
+            chart = factory.createObject(surface, {project, mode: data.mode});
+            ready(scan);
+            compare(scan.series, data.source === "series", "The hover reads the intended kind of scan storage");
+            compare(scan.joint, joint, "Only the joint witness reads held experiments directly");
+            tryCompare(scan, "xAxis", "d_spacing", 8000, "The hover's axis has the independently authored d coordinates");
+            tryCompare(scan, "dShown", true, 8000, "The chart has placed the measured samples in d");
+            tryCompare(scan, "includedOnly", true, 2000, "The visible chart is in Included only");
+            const layer = named("layer"), pointer = named("pointer");
+            const tip = named("hover"), intensity = named("hover.intensity");
+            const row = scan.rowOf(0);
+            const vertical = data.mode === "map" ? [row - 0.4, row + 0.4] : [-0.05, 1.05];
+            chart.setZoom([1, 5], vertical);
+            tryVerify(() => Math.abs(layer.xMin - 1) < 1e-8 && Math.abs(layer.xMax - 5) < 1e-8 &&
+                Math.abs(layer.yMin - vertical[0]) < 1e-8 && Math.abs(layer.yMax - vertical[1]) < 1e-8,
+                3000, "The pointer uses the settled pixel geometry for both measured stretches");
+            chart.Window.window.update();
+            verify(waitForPolish(chart) && waitForRendering(chart),
+                "The production plot is drawn before moving the real pointer");
+
+            function move(d, ordinate) {
+                mouseMove(pointer, (d - layer.xMin) / (layer.xMax - layer.xMin) * pointer.width,
+                    (layer.yMax - ordinate) / (layer.yMax - layer.yMin) * pointer.height);
+            }
+            function ordinate(d) {
+                return data.mode === "map" ? row : layer.curveAt(0, d);
+            }
+            for (const [d, expected] of [[1.5, 20], [4.5, 80]]) {
+                move(d, ordinate(d));
+                tryVerify(() => pointer.hovered === 0 && tip.visible && intensity.visible &&
+                    Math.abs(tip.value - expected) < 1e-8, 2000,
+                    "The visible hover label reports the authored " + expected + " counts on the measured stretch");
+            }
+            compare(layer.valueAt(0, 2), 20, "The fitted observation at the left endpoint remains readable");
+            compare(layer.valueAt(0, 4), 80, "The fitted observation at the right endpoint remains readable");
+            move(3, ordinate(1.5));
+            verify(!tip.visible || !intensity.visible || intensity.text === "",
+                "The actual hover prints no intensity over the unmeasured gap");
+            verify(Number.isNaN(layer.valueAt(0, 3)),
+                "The plot supplies no read-out between fitted stretches even if the dataset is selected");
+        }
+
         function test_series_mask_edit_recovers_thinned_sample_data() {
             return [{tag: "single-bank", merged: false}, {tag: "merged-banks", merged: true}];
         }
@@ -3351,10 +3441,16 @@ Rectangle {
             const rowCount = 1100;
             const template = [[1, 10], [4, 90]];
             Input.reductionSeries(SettingsProof, root, [template, template], []);
-            for (const bank of ["expt_n2", "expt_s2"])
+            for (const bank of ["expt_n2", "expt_s2"]) {
+                const path = "experiments/" + bank + ".edi";
+                const text = SettingsProof.text(root, path);
+                const bare = text.replace(/loop_\n_background.id[\s\S]*?\n\n/, "");
+                verify(bare !== text && SettingsProof.write(root, path, bare),
+                    "The authored series starts with an empty manual background");
                 for (const frame of ["first", "later"])
                     verify(SettingsProof.remove(root, "scan/" + frame + "_" + bank + ".xye"),
                         "Only the large authored set of files supplies series rows");
+            }
 
             const half = start => Array.from({length: 2000}, (_, i) => {
                 const dead = i % 2 && Math.abs(i - 1000) > 20;
@@ -3369,7 +3465,7 @@ Rectangle {
                     "Each series point has its real bank files with the authored observations");
             }
             verify(Session.openProject(root), "The fragmented detector series opens from actual files");
-            const scan = Session.project.scanViews;
+            const project = Session.project, scan = project.scanViews;
             verify(scan.series, "The fragmented rows use the series cache governed by ADR-0089");
             compare(scan.count, rowCount, "The cache exercise visits the complete authored series");
             scan.rowsByIndex = true;
@@ -3387,6 +3483,51 @@ Rectangle {
             }
             verify(peakBytes > 0 && peakBytes <= 64 * 1024 * 1024,
                 "The series cache including both copies of its gap lists stays within 64 MiB (ADR-0089): " + peakBytes);
+            const overBudget = [];
+            function checkBudget(transition) {
+                const bytes = Probe.heldSeriesBytes(scan);
+                if (bytes <= 0 || bytes > 64 * 1024 * 1024)
+                    overBudget.push(transition + " retained " + bytes + " bytes");
+                verify(Probe.seriesBreakAt(scan, rowCount - 1, 2.5),
+                    transition + " keeps the break across the last visited row's authored dead channel");
+            }
+            scan.xAxis = "d_spacing";
+            for (const axis of ["q", "sin_theta_over_lambda", "d_spacing"]) {
+                const revision = scan.revision;
+                scan.xAxis = axis;
+                tryVerify(() => scan.xAxis === axis && scan.revision > revision && scan.pending === 0,
+                    8000, "The cached series finishes placement on " + axis);
+                checkBudget("Placement on " + axis);
+            }
+
+            project.currentBank = 0;
+            seriesRecalculated.target = project;
+            function afterCalculation(action, description) {
+                tryVerify(() => project.readyForEdit() && scan.pending === 0, 8000,
+                    "The series is ready before " + description);
+                const revision = scan.revision;
+                seriesRecalculated.clear();
+                action();
+                tryVerify(() => seriesRecalculated.count > 0 && scan.revision > revision &&
+                    !project.calculating && !project.currentExperiment.pattern.stale && scan.pending === 0,
+                    8000, description + " publishes and places the retained series rows");
+            }
+            const factor = Probe.rows(project.currentExperiment.linkedStructures)[0].scale;
+            afterCalculation(() => { factor.value = 2; }, "A phase-scale recalculation");
+            compare(factor.value, 2, "The recalculation kept the authored phase scale");
+            checkBudget("Phase-scale recalculation");
+
+            compare(scan.backgroundAvailable, false, "The cache has no background column before adding the first points");
+            for (const [id, position, intensity] of [["left", 1013, 5], ["right", 4013, 9]])
+                afterCalculation(() => {
+                    const edit = project.currentExperiment.background.changeDefined("add", id, position, intensity, false);
+                    verify(edit.applied, "The ordinary manual background edit accepts " + id + ": " + edit.message);
+                }, "Adding the " + id + " background point");
+            tryCompare(scan, "backgroundAvailable", true, 8000,
+                "The settled cache now carries the newly published single-bank background");
+            checkBudget("New background");
+            compare(overBudget, [], "Each settled projection and calculation stays within the 64 MiB cache budget");
+
             Probe.requestSeriesRows(scan, 0, 1);
             tryVerify(() => scan.pending === 0 && Probe.seriesBreakAt(scan, 0, 2.5), 8000,
                 "Revisiting the first row after cache pressure still separates the two measured stretches");
@@ -3467,7 +3608,15 @@ Rectangle {
         function test_dead_counts_do_not_change_banked_series_units_data() {
             const rows = [
                 {tag: "same-unit", ratio: 1, held: [1, 1999, 1], incoming: [1, 1, 1], heldDead: 1, incomingDead: 1},
-                {tag: "per-ms-to-per-us", ratio: 1000, held: [1, 1999, 1], incoming: [1, 1999, 1], heldDead: 1, incomingDead: 1}
+                {tag: "per-ms-to-per-us", ratio: 1000, held: [1, 1999, 1], incoming: [1, 1999, 1], heldDead: 1, incomingDead: 1},
+                {tag: "shifted-counts-and-real-unit-change", incomingStart: 1000 + 1 / 1024,
+                    ratio: 1000, held: [1, 1999000, 1], incoming: [1, 1999, 1], heldDead: 1, incomingDead: 1},
+                {tag: "shifted-unmatched-peak", incomingStart: 1001,
+                    ratio: 1, held: [7997, 1, 1, 1], incoming: [1, 1, 1], heldDead: -1, incomingDead: -1},
+                {tag: "rebinned-unmatched-peak", incomingStart: 1001, incomingStep: 4,
+                    ratio: 1, held: [7997, 1, 1, 1], incoming: [1, 1], heldDead: -1, incomingDead: -1},
+                {tag: "barely-overlapping", incomingStart: 1005.75,
+                    ratio: 1, held: [1000, 1000, 1000, 1000], incoming: [1, 1, 1], heldDead: -1, incomingDead: -1}
             ];
             for (const [source, heldDead, incomingDead] of [["template", 1, -1], ["incoming", -1, 1]])
                 for (const ratio of [1, 1000])
@@ -3477,6 +3626,8 @@ Rectangle {
         }
 
         function test_dead_counts_do_not_change_banked_series_units(data) {
+            const start = data.incomingStart ?? 1000;
+            const step = data.incomingStep ?? 2;
             const grid = bank => data.held.map((count, i) =>
                 [(1000 + 2 * i - [13, -19][bank]) / [1000, 2500][bank],
                  i === data.heldDead ? count : count * data.ratio, i === data.heldDead ? 0 : 1]);
@@ -3488,11 +3639,12 @@ Rectangle {
                     const path = bank + "_" + run + ".gss";
                     const fields = [];
                     for (const [i, count] of data.incoming.entries())
-                        fields.push(2 * count, i === data.incomingDead ? 0 : 2);
+                        fields.push(step * count, i === data.incomingDead ? 0 : step);
                     const row = fields.map(value => value.toFixed(1).padStart(8)).join("");
                     const contents = "title\n# Total flight path 42.0m, tth " + angle.toFixed(1)
-                        + "deg, DIFC 1000.0\nBANK 1 " + data.incoming.length + " 1 CONST 999 2 0 0 ESD\n" + row + "\n";
-                    verify(SettingsProof.write(root, path, contents), "The GSAS member has the authored two-microsecond bins");
+                        + "deg, DIFC 1000.0\nBANK 1 " + data.incoming.length
+                        + " 1 CONST " + (start - step / 2) + " " + step + " 0 0 ESD\n" + row + "\n";
+                    verify(SettingsProof.write(root, path, contents), "The GSAS member has the authored bin centres and widths");
                     files.push(Qt.resolvedUrl(root + "/" + path));
                 }
 
@@ -3515,7 +3667,7 @@ Rectangle {
                 project.currentBank = bank;
                 compare(Probe.rows(project.currentExperiment.pattern)
                     .map(row => [row.x, row.intensityMeas, row.intensityMeasSu]),
-                    data.incoming.map((count, i) => [1000 + 2 * i, count, i === data.incomingDead ? 0 : 1]),
+                    data.incoming.map((count, i) => [start + step * i, count, i === data.incomingDead ? 0 : 1]),
                     "The bank retains every authored channel and its supplied uncertainty");
                 const actual = modelValues();
                 const expected = before.map(group => group.map(value => value / data.ratio));
@@ -3869,6 +4021,13 @@ Rectangle {
                     3000, "The layer finishes its range animation before a pixel comparison");
             }
             const paddedY = data.mode === "stacked" && data.kind === "subpixel" ? [-.05, 1.05] : [];
+            function observeRange() {
+                // Range settling can already have painted its frame before QtTest starts listening.
+                verify(waitForPolish(chart), "The range and selection finish polishing before the drawing is observed");
+                chart.Window.window.update();
+                verify(waitForRendering(chart),
+                    "Each included-range choice and fine zoom reach the completed production frame");
+            }
             function setIncluded(on) {
                 if (button.checked !== on)
                     mouseClick(button, button.width / 2, button.height / 2);
@@ -3877,7 +4036,7 @@ Rectangle {
                     zoomTo([shown(12), shown(18)].sort((a, b) => a - b));
                 else if (paddedY.length)
                     zoomTo([], paddedY);
-                verify(waitForPolish(chart) && waitForRendering(chart), "Each included-range choice and fine zoom reach the completed production frame");
+                observeRange();
             }
             function pixel(image, x, y) {
                 const at = layer.mapToItem(chart, x, y);
@@ -3921,8 +4080,7 @@ Rectangle {
                     // Resolve the same authored gap at more than one pixel to
                     // distinguish a real segment break from joining equal values.
                     zoomTo([shown(14.11), shown(14.14)].sort((a, b) => a - b), paddedY);
-                    verify(waitForPolish(chart) && waitForRendering(chart),
-                        "A fine zoom resolves the same subpixel exclusion on the production plot");
+                    observeRange();
                     const gap = logicalImage(chart);
                     const column = Math.floor((gapX - layer.xMin) / (layer.xMax - layer.xMin) * layer.width);
                     const background = pixel(gap, column, Math.floor(layer.height * .1));

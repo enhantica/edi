@@ -758,3 +758,26 @@ def test_fullprof_endpoint_and_interior_detector_gap_keep_the_measured_neighbour
     assert list(verify.background_only_points(experiment)) == [18], (
         'The detector gap creates no FullProf endpoint on the unchanged reference grid'
     )
+
+    reference = np.array([6, 0, 100, 8, 200])
+    candidate = np.array([6, 0, -100, 8, -200])
+    included = np.array([6, 0, 8])
+    expected = verify.ClosenessMetrics(0, 0, 1, 1)
+    for label, left, right in (
+        ('Already restricted', included, included),
+        ('Full arrays', reference, candidate),
+    ):
+        scores = verify.pattern_closeness(left, right, experiment)
+        assert scores.profile_difference_percent == expected.profile_difference_percent, (
+            f'{label} scores use only the fitted intensities for the RMS difference'
+        )
+        assert scores.max_deviation_percent == expected.max_deviation_percent, (
+            f'{label} scores omit both absent calculated intensities from the peak deviation'
+        )
+        assert scores.intensity_ratio == expected.intensity_ratio, (
+            f'{label} scores integrate the same measured stretch'
+        )
+        assert scores.correlation == pytest.approx(expected.correlation), (
+            f'{label} scores correlate the identical included arrays'
+        )
+        verify.assert_patterns_agree([(label, left, right)], experiment=experiment)
