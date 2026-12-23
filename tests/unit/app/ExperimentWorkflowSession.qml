@@ -61,6 +61,10 @@ PopupContractSession {
             tryVerify(() => settlements.length > 0, 5000,
                       "The data request reports its terminal outcome");
             compare(settlements, [[load, true]], "The requested observations are published");
+            tryVerify(() => {
+                settle();
+                return !Probe.objectsNamed(app, "dataLoad.options").some(item => item.visible);
+            }, 5000, "The load-options dialog closes before the next request");
         } finally {
             project.dataLoadSettled.disconnect(record);
         }
@@ -198,6 +202,7 @@ PopupContractSession {
     function replacementQuestion() {
         let dialog;
         tryVerify(() => {
+            settle();
             dialog = Probe.objectsNamed(app, "datasets.replaceData").find(item => item.opened);
             return dialog !== undefined;
         }, 5000, "The app asks before replacing data that Undo cannot restore");
@@ -224,9 +229,12 @@ PopupContractSession {
         openPage({page:AppState.Page.Experiment, group:"experiments"});
         compare(Session.project.currentExperimentIndex, index, "The requested row still owns replacement");
         click(pageControl("experiments.datasets." + Session.project.currentExperimentGroup));
-        const menu = findChild(pageItem(), "experiments.load.dataMenu");
-        verify(menu !== null, "The measured row opens its own data menu");
-        tryCompare(menu, "opened", true, 3000, "The replacement menu opens from the dataset cell");
+        let menu;
+        tryVerify(() => {
+            settle();
+            menu = Probe.objectsNamed(app, "experiments.load.dataMenu").find(item => item.opened);
+            return menu !== undefined;
+        }, 3000, "The replacement menu opens from the dataset cell");
         const items = Array.from({length:menu.count}, (_, i) => menu.itemAt(i));
         verify(items.some(item => item.text === "Replace measured data"),
                "The measured row labels the action as replacement");
