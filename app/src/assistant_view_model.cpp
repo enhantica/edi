@@ -4514,6 +4514,8 @@ struct AssistantViewModel::State {
         int waits = 0;  // tries of a step while the project was still busy
         int sync_steps = 0;  // the steps played towards `target`
         int told = 0;        // the stages that ran, each with its step in the chat
+        bool touched = false;  // the user pressed or typed something since the last step that worked
+        bool edited = false;   // the project took an edit of the user's: the fit ends
         QPointer<ProjectViewModel> project;  // holds Save until the sequence's last cleanup; notes its writes
     };
     std::shared_ptr<VisibleSequence> visible_sequence;
@@ -5162,7 +5164,11 @@ struct AssistantViewModel::State {
         }
         return false; // In particular the assistant composer is outside this tree.
     }
-    bool retire_manual_input(QQuickItem* control) {
+    bool shown_fit_plays() const noexcept { return visible_sequence && project && project->staged_fit_hold_; }
+    // `history_key`: the control got an Undo or Redo key, which ends a shown fit too.
+    bool retire_manual_input(QQuickItem* control, bool history_key = false) {
+        // The project decides what ends a shown fit, when an edit reaches it: a press alone does not.
+        if (shown_fit_plays() && !history_key) return true;
         if (!manual_control(control) || !manual_request_current()) return true;
         const QPointer<QQuickItem> original(control);
         const QPointer<AssistantViewModel> receiver(&owner);
@@ -10774,6 +10780,8 @@ struct AssistantViewModel::State {
             // A calculation behind a create or a load, a fit, a worker and the session's own Create are not the window's wait.
             if((create && ((create->project && create->project->calculating()) || create->confirmation_accepted)) ||
                 (native_fit && native_fit->nativeActive()) || (creation && creation->ticket) || (save && (save->submitting || save->ticket)))return;
+            // Nor is the time the user takes, during a shown fit, to read a refusal or to finish typing.
+            if(widget_input && (widget_input->dialogToClose() || (shown_fit_plays() && widget_input->manualDraftPresent())))return;
             step->total+=passed;
             // A change since the last look is as old as that look, up to 1 s.
             // In a busy window one look comes late: its time counts, up to 2 s, so a longer freeze alone ends no step.
@@ -11415,7 +11423,10 @@ struct AssistantViewModel::State {
         }
         visible_sequence = run;
         run->project = project;
-        project->openShownFit();
+        project->openShownFit([this, receiver, weak = std::weak_ptr<VisibleSequence>(run)] {
+            const auto held = weak.lock();
+            if (receiver && receiver->state_.get() == this && held) visible_sequence_edited(held);
+        });
         native_call->may_have_written = true;
         try { visible_sequence_next(run); }
         catch (const std::exception& error) { visible_sequence_fail(run, QString::fromUtf8(error.what())); }
@@ -11713,6 +11724,17 @@ struct AssistantViewModel::State {
             }
         });
     }
+    // The project took an edit of the user's: the fit ends, once that edit is through.
+    void visible_sequence_edited(const std::shared_ptr<VisibleSequence>& run) {
+        if (std::exchange(run->edited, true)) return;
+        const QPointer<AssistantViewModel> receiver(&owner);
+        QMetaObject::invokeMethod(&owner, [this, receiver, run] {
+            if (!receiver || receiver->state_.get() != this || visible_sequence != run || !native_call ||
+                native_call->record != run->record) return;
+            if (showing_actions) emit owner.actionManualTakeover();
+            if (receiver && receiver->state_.get() == this && visible_sequence == run) native_supersede_operation(widget_outcome_error);
+        }, Qt::QueuedConnection);
+    }
     void visible_sequence_fail(const std::shared_ptr<VisibleSequence>& run, const QString& reason) noexcept {
         try {
             qCInfo(lcApp, "fit sequence: failed: %s", qPrintable(reason));
@@ -11735,6 +11757,12 @@ struct AssistantViewModel::State {
     void visible_sequence_next(const std::shared_ptr<VisibleSequence>& run) {
         auto* fit = run->fit.data();
         if (!fit || !native_call || !project) throw std::runtime_error("The fit of the standard sequence is no longer current");
+        if (run->edited) return;  // it ends with that edit
+        // Text the user is still typing is theirs to finish or leave: the pointer would take the field from them.
+        if (widget_input && widget_input->manualDraftPresent()) {
+            visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
+            return;
+        }
         const bool finished = fit->stagedSequenceFinished();
         if (fit->showStagedBackground()) {
             visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
@@ -11873,10 +11901,25 @@ struct AssistantViewModel::State {
                qPrintable(outcome.value("message").toString()));
         if (native_widget && native_widget->call.record == run->record) { const auto widget = native_widget; widget_end(widget); }
         if (!success) {
+            // The user's press or unfinished text got in the way of the step and changed nothing in the project: the step
+            // is played again.
+            const bool interrupted = run->touched || (widget_input && widget_input->manualDraftPresent());
+            if (interrupted && !run->edited && native_superseding == 0 && run->phase != VisibleSequence::Phase::Final &&
+                native_call && native_call->record == run->record && native_call->receipt && !native_call->receipt->retired &&
+                run->fit && !run->fit->running()) {
+                run->touched = false;
+                run->record->control_diagnostic = {};
+                if (run->sync_steps > 0) --run->sync_steps;
+                try {
+                    visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
+                    return;
+                } catch (...) {}
+            }
             const auto said = outcome.value("message").toString();
             visible_sequence_fail(run, said);
             return;
         }
+        run->touched = false;
         if (run->phase == VisibleSequence::Phase::Prepare || run->phase == VisibleSequence::Phase::Undo) {
             visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
         } else visible_sequence_fail(run, outcome.value("message").toString());
@@ -21348,6 +21391,7 @@ bool AssistantViewModel::eventFilter(QObject* watched, QEvent* event) {
         if (state_->manual_request_current() &&
             (!state_->widget_input || !state_->widget_input->injecting())) {
             QQuickItem* target = nullptr;
+            bool history_key = false;
             const bool window_event = watched == state_->action_window;
             const bool focus_event = state_->action_window && watched == state_->action_window->focusObject();
             auto* delivered_item = qobject_cast<QQuickItem*>(watched);
@@ -21371,6 +21415,8 @@ bool AssistantViewModel::eventFilter(QObject* watched, QEvent* event) {
                 if ((modifiers.testFlag(Qt::MetaModifier) && (code == Qt::Key_Space || code == Qt::Key_QuoteLeft || code == Qt::Key_AsciiTilde)) ||
                     (modifiers.testFlag(Qt::AltModifier) && code == Qt::Key_F4)) break;
                 if (window_event || focus_event) target = state_->action_window->activeFocusItem();
+                history_key = key->matches(QKeySequence::Undo) || key->matches(QKeySequence::Redo) ||
+                    (code == Qt::Key_Z && modifiers == (Qt::ControlModifier | Qt::ShiftModifier));
                 break;
             }
             case QEvent::MouseButtonPress: case QEvent::MouseButtonDblClick:
@@ -21384,9 +21430,17 @@ bool AssistantViewModel::eventFilter(QObject* watched, QEvent* event) {
                 break;
             default: break;
             }
+            if (state_->shown_fit_plays() && !history_key) {
+                if (!target || target->window() != state_->action_window) return false;
+                state_->visible_sequence->touched = true;
+                // The button the pointer is about to click is on for that click only.
+                return (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick ||
+                        event->type() == QEvent::TouchBegin) &&
+                    state_->widget_input && state_->widget_input->clicksButton(target);
+            }
             if (state_->manual_control(target)) {
                 const QPointer<QObject> original_target(watched);
-                state_->retire_manual_input(target);
+                state_->retire_manual_input(target, history_key);
                 return !original_target; // Same original genuine event, never synthesized again.
             }
         }

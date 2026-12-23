@@ -57,16 +57,19 @@ parameters records 30 628 correlations, which take 26 MB as rows.
    Stop, as they would take one of its steps and not the user's. The assistant's own Undo takes back one step, named
    when its pointer is pressed on the button, and only that press turns the button on. The user changes only what
    is there: a value, a Free flag, or a setting that no row, name or parameter depends on, such as a title, a cutoff, a
-   dataset weight, a stop rule or a report option. That ends the fit and stays. Every other edit waits for its end, so
+   dataset weight, a background point's position, a stop rule or a report option. That ends the fit and stays, once the
+   project has taken it: a press or text still being typed ends nothing, and a step it got in the way of is played
+   again. Every other edit waits for its end, so
    the relations are always the fit's own and it takes them back by their names. An edit waits unless its kind says it
    works in place (`Edit::in_place`), so a new kind waits until somebody admits it, and a harmless one may wait too.
    The project decides this where it takes an edit and shows why there, naming Stop. A control passes nothing on, and
    nothing shows it again. The fit waits while that message is open, for as long as the user leaves it, and goes on
-   once it is closed; for any other control its pointer waits five seconds at most. What the fit itself writes is
+   once it is closed; for any other control its pointer waits five seconds at most, not counting that time, and shows a
+   click only when the control has taken it. What the fit itself writes is
    told by who writes it, not by the kind of edit.
-   A key pressed on the project is the user taking over (ADR-0057, "Real manual input between tools"). So the Undo and
-   Redo keys undo and redo nothing: they end the fit, which takes back what it wrote and leaves the user's steps as they
-   were. A modifier or a lock key alone, Tab, Backtab, Copy and the window manager's keys do not end it.
+   The Undo and Redo keys on a control of the project are the user taking over (ADR-0057, "Real manual input between
+   tools"): they undo and redo nothing but end the fit, which takes back what it wrote and leaves the user's steps as
+   they were. No other key ends it.
    Until it has ended, Save, a recovery copy and a tutorial that would set the project aside all leave the project
    alone; so they do while a trial is open.
 10. **Modified means not at the saved revision.** Undoing back to the saved state clears the mark. The number of a state

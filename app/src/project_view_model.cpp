@@ -1532,7 +1532,7 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
         }
         // Cached Qt row counts/keys are not scientific membership authority.
         // Reentrant publication must refuse before even an equal-value result.
-        if(const auto pending=editReadinessRefusal(false);!pending.isEmpty()){if(input)input->outcome.message=pending;return pending;}
+        if(const auto pending=userEditRefusal(change);!pending.isEmpty()){if(input)input->outcome.message=pending;return pending;}
         if(phase_control) {
             QString refusal;
             // crysta's reason a link would be refused (a Le Bail or Pawley structure on a single crystal), which the
@@ -1632,7 +1632,7 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
         else if(actual.field=="adpType")equal=atom->adp_type.value()==text;
     }
     if(equal)return {}; // No setter/write/history or publication for stored no-op.
-    if(const auto pending=editReadinessRefusal(false);!pending.isEmpty())return refuse(pending);
+    if(const auto pending=userEditRefusal(change);!pending.isEmpty())return refuse(pending);
     const auto warning=tr("The structure edit was applied and Undo retained, but its presentation could not be completed");
     const StepRecorder step(*this,change.footprint());
     EditOutcome result=applyEdit(change,structural);
@@ -11973,7 +11973,7 @@ QString ProjectViewModel::apply_undoable(const edi::Edit& change, const std::fun
 QString ProjectViewModel::apply_mode_edit(const edi::Edit& change, const QStringList& families) {
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
-    if (const QString pending = editReadinessRefusal(false); !pending.isEmpty()) return pending;
+    if (const QString pending = userEditRefusal(change); !pending.isEmpty()) return pending;
     const auto warning =
         tr("The mode edit was applied and Undo retained, but its presentation was incomplete");
     const StepRecorder step(*this, change.footprint());
@@ -12036,6 +12036,9 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
     const auto trial = qScopeGuard([held = QPointer(this), &result] {
         if (held && !result.applied) held->returnToTrial(std::exchange(held->trial_left_, nullptr));
     });
+    // First, so that the reason is the same while a stage of the shown fit calculates and between two of them.
+    if (!restoring)
+        if (const QString held = holdForShownFit(change); !held.isEmpty()) return refuse(held);
     const bool scan_projection = applying_view_ && fit_ != nullptr && fit_->scanning();
     if (fit_ != nullptr && fit_->running() && !scan_projection)
         return refuse(tr("The project cannot be edited while a fit is running"));
@@ -12049,8 +12052,6 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         return refuse(pending);
     if (!restoring && !applying_view_)
         if (const QString full = pendingFullRefusal(); !full.isEmpty()) return refuse(full);
-    if (!restoring)
-        if (const QString held = holdForShownFit(change); !held.isEmpty()) return refuse(held);
     const QPointer<ProjectViewModel> self(this);
     editing_ = true;
     const auto release = qScopeGuard([self] { if (self) self->editing_ = false; });
@@ -12113,6 +12114,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         if (result.applied && load != 0) settleApplied(load);
         if (result.applied) holdCacheEntries();  // a load or a link edit names other entries now
         if (result.applied && fit_) fit_->invalidateFitUndo();
+        if (result.applied && !restoring) endShownFitForEdit();
         if (!self || retired_) { result.message = applied_warning; return result; }
     // ADR-0040: an experiment in auto background mode re-estimates its points once an edit changed its data or
     // settings, so the calculation the edit starts reads them; a hand edit of a point makes it manual. The edit
@@ -12287,6 +12289,7 @@ QString ProjectViewModel::apply_unread(const edi::Edit& change) {
     if (scan_template_) {
         return apply(change, false);
     }
+    if (const QString held = holdForShownFit(change); !held.isEmpty()) return held;
     if (fit_ != nullptr && fit_->running()) {
         const QString message = tr("The project cannot be edited while a fit is running");
         setLastError(message);
@@ -12301,7 +12304,6 @@ QString ProjectViewModel::apply_unread(const edi::Edit& change) {
         setLastError(full);
         return full;
     }
-    if (const QString held = holdForShownFit(change); !held.isEmpty()) return held;
     StepRecorder step(*this, change.footprint());
     try {
         preview_->apply_setting(change);
@@ -12311,6 +12313,7 @@ QString ProjectViewModel::apply_unread(const edi::Edit& change) {
         return message;
     }
     step.written();
+    endShownFitForEdit();
     syncUndo();
     setLastError({});
     setModified(true, true);
@@ -12344,16 +12347,17 @@ QString ProjectViewModel::apply_background_edit(const edi::ExperimentBase& exper
 
 QString ProjectViewModel::apply_report_setting(const edi::Edit& change, bool during_fit) {
     const PublicationScope publication(*this);
+    if (const QString held = holdForShownFit(change); !held.isEmpty()) return held;
     if (const QString critical = criticalEditRefusal(); !critical.isEmpty()) return critical;
     const QString warning = tr("The report setting was applied and Undo retained, but its presentation failed");
     if (const QString full = pendingFullRefusal(); !full.isEmpty()) return full;
-    if (const QString held = holdForShownFit(change); !held.isEmpty()) return held;
     auto extra = std::make_shared<StepExtra>();
     extra->report = true;
     StepRecorder step(*this, change.footprint(), std::move(extra));
     const QString refusal = write_report_settings(change, false, during_fit);
     if (retired_ || !refusal.isEmpty()) return refusal;
     step.written();
+    endShownFitForEdit();
     try { syncUndo(); }
     catch (...) { holdPublicationFailure(warning); }
     return refusal;
@@ -12843,22 +12847,35 @@ QString ProjectViewModel::shownFitEditRefusal() {
               "press Stop, or wait until it has finished, before you make this change");
 }
 
-QString ProjectViewModel::holdForShownFit(const edi::Edit& change) {
+bool ProjectViewModel::userEditsShownFit() const {
     // The fit's own steps, a view of the project and a change being taken back are not the user's edits.
-    if (!staged_fit_hold_ || change.is_in_place() || applying_view_ || reversing_ || widget_input_executing_ ||
-        assistant_edit_ != 0 || (fit_ != nullptr && (fit_->restoring() || fit_->fitWriting())))
-        return {};
+    return staged_fit_hold_ && !applying_view_ && !reversing_ && !widget_input_executing_ && assistant_edit_ == 0 &&
+           (fit_ == nullptr || !(fit_->restoring() || fit_->fitWriting()));
+}
+
+void ProjectViewModel::endShownFitForEdit() {
+    if (userEditsShownFit() && shown_fit_edited_) shown_fit_edited_();
+}
+
+QString ProjectViewModel::holdForShownFit(const edi::Edit& change) {
+    if (!userEditsShownFit() || change.is_in_place()) return {};
     const QString reason = shownFitEditRefusal();
     announceRefusal(reason);
     return reason;
+}
+
+QString ProjectViewModel::userEditRefusal(const edi::Edit& change) {
+    const QString held = holdForShownFit(change);
+    return held.isEmpty() ? editReadinessRefusal(false) : held;
 }
 
 QString ProjectViewModel::notYetShown(const QString& reason) {
     return reason == shownFitEditRefusal() ? QString() : reason;
 }
 
-void ProjectViewModel::openShownFit() {
+void ProjectViewModel::openShownFit(std::function<void()> edited) {
     staged_fit_hold_ = true;
+    shown_fit_edited_ = std::move(edited);
     staged_writes_.clear();
     staged_undo_.reset();
     staged_start_ = fit_->starting_.before;
@@ -12876,6 +12893,7 @@ bool ProjectViewModel::shownFitStep(const edi::History::Step& step, edi::History
 void ProjectViewModel::endShownFit(bool restored, edi::History::Id cleanup) {
     const auto start = std::exchange(staged_start_, nullptr);
     staged_fit_hold_ = false;
+    shown_fit_edited_ = nullptr;
     if (history_.shown_open()) {
         history_.end_shown([this, cleanup](const edi::History::Step& step) { return shownFitStep(step, cleanup); });
         if (!restored && start) {
@@ -13257,7 +13275,7 @@ void ProjectViewModel::closeDragUndo() noexcept {
 }
 
 ProjectViewModel::EditOutcome ProjectViewModel::applyRecordedEdit(const edi::Edit& change, bool structural) {
-    if (const QString pending = editReadinessRefusal(false); !pending.isEmpty())
+    if (const QString pending = userEditRefusal(change); !pending.isEmpty())
         return {false, false, pending};
     const QPointer<ProjectViewModel> self(this);
     const bool before = std::exchange(recorded_edit_, true);
@@ -13399,7 +13417,16 @@ ProjectViewModel::EditOutcome ProjectViewModel::changeBackgroundPoint(
             input->consumed = true; widget_input_executing_ = true;
         }
         const auto release = qScopeGuard([self, previous] { if (self) self->widget_input_executing_ = previous; });
-        if (const QString refusal = editReadinessRefusal(false); !refusal.isEmpty()) { result.message = refusal; if (input) input->outcome = result; return result; }
+        // The point's cell in the table changes its position alone: that is an edit in place, as in a shown fit.
+        const auto held = input || request.action != edi::BackgroundPointInput::Action::Update
+            ? experiment.background.end()
+            : std::find_if(experiment.background.begin(), experiment.background.end(),
+                           [&](const auto& point) { return point->id.value() == request.id; });
+        const bool moved = held != experiment.background.end() && (*held)->intensity.value.get() == request.intensity &&
+                           (*held)->intensity.free.get() == request.free;
+        const auto edit = moved ? edi::Edit::background_position(**held, request.position)
+                                : edi::Edit::background_point(*project_, {});
+        if (const QString refusal = userEditRefusal(edit); !refusal.isEmpty()) { result.message = refusal; if (input) input->outcome = result; return result; }
         if (!currentExperiment() || currentExperiment()->experiment() != &experiment)
             throw std::invalid_argument("The requested background bank is not the selected experiment");
         // Native packet/source/domain policy is caller-owned. Ordinary manual
@@ -13415,9 +13442,9 @@ ProjectViewModel::EditOutcome ProjectViewModel::changeBackgroundPoint(
             if (row == prepared->after.end()) throw std::invalid_argument("The prepared background row is unavailable");
             input->result_row = row->get(); // Exact preowned replacement, before any model callback.
         }
-        const auto edit = edi::Edit::background_point(*project_, prepared);
-        const StepRecorder step(*this, edit.footprint());
-        result = applyEdit(edit, true);
+        const auto written = moved ? edit : edi::Edit::background_point(*project_, prepared);
+        const StepRecorder step(*this, written.footprint());
+        result = applyEdit(written, true);
         if (input) input->outcome = result; // Actual committed/applied latch before presentation/readback.
         if (!self || retired_) return result;
         try { syncUndo(); }
@@ -13453,7 +13480,8 @@ QString ProjectViewModel::rename_background_point(edi::ExperimentBase& experimen
         input->consumed = true; widget_input_executing_ = true;
     }
     const auto release = qScopeGuard([original, previous] { if (original) original->widget_input_executing_ = previous; });
-    if (const QString refusal = editReadinessRefusal(false); !refusal.isEmpty()) return refusal;
+    const edi::Edit edit = edi::Edit::background_id(point, id);
+    if (const QString refusal = userEditRefusal(edit); !refusal.isEmpty()) return refusal;
     if (!currentExperiment() || currentExperiment()->experiment() != &experiment ||
         std::none_of(project_->experiments.begin(), project_->experiments.end(), [&](const auto& bank) { return bank.get() == &experiment; }))
         return tr("The background experiment was replaced or is not selected");
@@ -13463,7 +13491,6 @@ QString ProjectViewModel::rename_background_point(edi::ExperimentBase& experimen
     }
     if (!found) return tr("The exact background row was replaced");
     const QPointer<ProjectViewModel> self(this);
-    const edi::Edit edit = edi::Edit::background_id(point, id);
     const StepRecorder step(*this, edit.footprint());
     EditOutcome result = applyEdit(edit, true);
     if (input) input->outcome = result;
@@ -13872,6 +13899,8 @@ void ProjectViewModel::keepStructureView() {
     if (view == project_->structure_view.get()) {
         return;
     }
+    const edi::Edit change = edi::Edit::structure_view(*project_, std::move(view));
+    if (!holdForShownFit(change).isEmpty()) return showStructureView();
     QString refusal = criticalEditRefusal();
     if (refusal.isEmpty()) refusal = pendingFullRefusal();
     if (!refusal.isEmpty()) {
@@ -13879,8 +13908,6 @@ void ProjectViewModel::keepStructureView() {
         setLastError(refusal);
         return;
     }
-    const edi::Edit change = edi::Edit::structure_view(*project_, std::move(view));
-    if (!holdForShownFit(change).isEmpty()) return showStructureView();
     StepRecorder step(*this, change.footprint());
     editing_ = true;
     const auto release = qScopeGuard([this] { editing_ = false; });
@@ -13888,6 +13915,7 @@ void ProjectViewModel::keepStructureView() {
     if (retired_) return;
     change();
     step.written();
+    endShownFitForEdit();
     saved_files_.reset();
     discovered_files_.reset();
     invalidateTexts();

@@ -10090,7 +10090,7 @@ private slots:
         project->setTitle(QStringLiteral("Before"));
         const std::string title = project->assistantProject()->metadata.title;
 
-        project->openShownFit();
+        project->openShownFit({});
         const auto start = edi::capture_relations(*project->assistantProject());
         const auto own = [&](const edi::Edit& edit) {
             project->assistant_edit_ = 1;
@@ -10223,6 +10223,53 @@ private slots:
         QCOMPARE(project->assistantProject()->structures.front()->name.value(), std::string("other"));
     }
 
+    // The position cell of the background table moves the point it stands for, and that ends the fit; a refused edit
+    // does not.
+    void shownFitEndsWithAMovedBackgroundPoint() {
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        auto* background = project->experimentModels().constFirst()->background();
+        const auto& points = project->assistantProject()->experiments.front()->background;
+        const auto count = points.size();
+        QVERIFY(count > 2);
+        const double before = points[1]->position.get();
+        const double height = points[1]->intensity.value.get();
+        const bool free = points[1]->intensity.free.get();
+        const QString id = QString::fromStdString(points[1]->id.value());
+
+        int ended = 0;
+        project->openShownFit([&] { ++ended; });
+        QSignalSpy shown(project, &ProjectViewModel::refused);
+        background->append();
+        background->remove(1);
+        QVERIFY(!background->changeDefined(QStringLiteral("update"), id, before, height + 1.0, free).applied);
+        QCOMPARE(shown.size(), 3);
+        QCOMPARE(ended, 0);
+        QCOMPARE(points.size(), count);
+        QCOMPARE(points[1]->position.get(), before);
+
+        QVERIFY(background->setPosition(1, before + 0.25));
+        QCOMPARE(ended, 1);
+        QCOMPARE(shown.size(), 3);
+        QCOMPARE(points[1]->position.get(), before + 0.25);
+        QCOMPARE(points[1]->intensity.value.get(), height);
+        QCOMPARE(points[1]->intensity.free.get(), free);
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        project->endShownFit(true, 0);
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(points[1]->position.get(), before);
+        project->redo();
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(points[1]->position.get(), before + 0.25);
+        QCOMPARE(ended, 1);
+    }
+
     // A Free box is the user's while a fit is shown, also on a point of an estimated background: the points stay the ones
     // the fit's relations name.
     void shownFitKeepsEstimatedPointsAFreeBoxNames() {
@@ -10243,7 +10290,7 @@ private slots:
             return rows;
         };
         const QStringList before = points();
-        project->openShownFit();
+        project->openShownFit({});
         edi::Parameter& height = experiment.background[0]->intensity;
         const bool free = height.free.get();
         QCOMPARE(project->assign_parameter_free(height, !free), QString());
@@ -10260,6 +10307,7 @@ private slots:
         QTest::newRow("never still") << -1;
         QTest::newRow("under a tooltip") << 0;
         QTest::newRow("under a dialog to close") << -2;
+        QTest::newRow("covered before and after a dialog") << -3;
     }
     void shownChoiceFollowsAListLaidOutLate() {
         QFETCH(const int, moves);
@@ -10280,6 +10328,7 @@ private slots:
         QVERIFY(box);
         QSignalSpy activated(box, SIGNAL(activated(int)));
         AssistantWidgetInput input(*window);
+        QSignalSpy clicks(&input, &AssistantWidgetInput::pointerPressed);
         QObject observer;
         int moved = 0;
         // The open list moves after the pointer was shown on the row and before the press.
@@ -10293,7 +10342,7 @@ private slots:
                 QVERIFY(tip && QMetaObject::invokeMethod(tip, "open"));
                 QTimer::singleShot(1500, tip, [tip] { QMetaObject::invokeMethod(tip, "close"); });
             }
-            if (moved == moves || moves == 0 || moves == -2) return;
+            if (moved == moves || moves == 0 || moves <= -2) return;
             ++moved;
             QTimer::singleShot(20, &observer, [popup, by = moved % 2 ? 40.0 : -40.0] {
                 popup->setProperty("y", popup->property("y").toReal() + by);
@@ -10310,6 +10359,18 @@ private slots:
                 QMetaObject::invokeMethod(dialog, "close");
             });
         }
+        if (moves == -3) {
+            // The box is covered for longer than the pointer waits, most of it while the dialog is open.
+            auto* tip = box->findChild<QObject*>(QStringLiteral("tip"));
+            auto* dialog = window->findChild<QObject*>(QStringLiteral("said"));
+            QVERIFY(tip && dialog && tip->setProperty("y", -20) && QMetaObject::invokeMethod(tip, "open"));
+            QTimer::singleShot(3000, dialog, [dialog] { QMetaObject::invokeMethod(dialog, "open"); });
+            QTimer::singleShot(9500, dialog, [&, dialog] {
+                QVERIFY(!done && clicks.isEmpty());
+                QMetaObject::invokeMethod(dialog, "close");
+            });
+            QTimer::singleShot(11000, tip, [tip] { QMetaObject::invokeMethod(tip, "close"); });
+        }
         AssistantWidgetInput::Request request;
         request.kind = AssistantWidgetInput::Kind::Choose;
         request.target = box;
@@ -10323,12 +10384,15 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(done, 20000);
         if (moves != -1) {
             QVERIFY2(delivered, qPrintable(said));
-            QCOMPARE(moved, moves == -2 ? 0 : qMax(moves, 1));
+            QCOMPARE(moved, moves <= -2 ? 0 : qMax(moves, 1));
+            // One click shown on the box and one on the row, however often the pointer had to look again.
+            QCOMPARE(clicks.size(), 2);
             QCOMPARE(box->property("currentIndex").toInt(), 2);
         } else {
             QVERIFY(!delivered);
             QVERIFY2(said.contains(QStringLiteral("nothing was pressed")), qPrintable(said));
             QCOMPARE(activated.size(), 0);
+            QCOMPARE(clicks.size(), 1);  // on the box, none on the row
             QCOMPARE(box->property("currentIndex").toInt(), 0);
         }
     }

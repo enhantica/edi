@@ -746,6 +746,8 @@ It marks the existing manual-takeover presentation policy before settling the
 original operation, then preserves the genuine event/target. The marker prevents
 reopening over that event. Window/toggle changes can retire an unavailable
 original tool without requesting whole-turn interruption.
+A fit shown step by step is not settled by a press or by typing: only an edit the
+project takes, or its Undo and Redo keys, end it (ADR-0149, point 9).
 Old cleanup checks the captured receipt and replacement widget before changing
 presentation. This does not implement missing widget navigation or background
 insertion, and does not treat animated pointer movement as user input.
@@ -5157,7 +5159,8 @@ they are) is done without showing it, and the next step is shown again (the owne
 is always a click on Fit, so one whose button cannot be clicked is refused (2026-12-20). A step is one item of a
 call, such as a parameter, an alias, a create, Save or Report. It also has 45 s in all, as a
 backstop: an item of several clicks normally takes 20 to 25 s, so the backstop does not end a step that is moving. A
-calculation, a load or a fit does not count against either. One look adds at most 1 s to the 10 s, so a window that was at
+calculation, a load or a fit does not count against either. Nor does the time a fit shown step by step waits for the
+user to close a refusal or to finish typing. One look adds at most 1 s to the 10 s, so a window that was at
 work does not count as a control that did not answer.
 
 A shown step that fails by an error in its own code says that error's reason in the result's `message`; only a failure with

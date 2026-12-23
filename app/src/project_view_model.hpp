@@ -1823,7 +1823,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::shared_ptr<const edi::Project> staged_start_;
     edi::History::Id staged_first_ = 0;  // every step made since has this id or a larger one
     // A shown fit opens and ends: its hold on the project, and the history it leaves as it was (edi::History).
-    void openShownFit();
+    // `edited` is told once an edit of the user's is in the project: that ends the fit, and only starts to here.
+    void openShownFit(std::function<void()> edited);
     // `cleanup` is the step that took its writes back, 0 for none. Unless `restored`, what it left on the project
     // becomes a step.
     void endShownFit(bool restored, edi::History::Id cleanup = 0);
@@ -1832,6 +1833,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // While a shown fit plays the user changes only what the project holds, in place (edi ADR-0149). Every way into the
     // project asks this one: it says why any other edit waits, and has then shown it. Empty when the edit can go on.
     QString holdForShownFit(const edi::Edit& change);
+    // Why the project does not take this edit now: a shown fit first, then what editReadinessRefusal says.
+    QString userEditRefusal(const edi::Edit& change);
+    // Whether an edit made now is the user's, while a shown fit plays.
+    bool userEditsShownFit() const;
+    // An edit is in the project: the user's ends the shown fit.
+    void endShownFitForEdit();
+    std::function<void()> shown_fit_edited_;
     static QString shownFitEditRefusal();
     // Whether a step was made by the shown fit and not by the user.
     bool shownFitStep(const edi::History::Step& step, edi::History::Id cleanup) const;

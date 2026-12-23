@@ -57,6 +57,10 @@ class AssistantWidgetInput final : public QObject {
     void leave() noexcept; // The shown pointer leaves the window, so nothing under it stays hovered.
 
     bool injecting() const noexcept { return injecting_; }
+    /// Whether a dialog the user has to close first is open (its `pointerWaits`).
+    bool dialogToClose() const;
+    /// Whether `item` is a button that is on only for the click now being shown on it: Fit, or Undo.
+    bool clicksButton(const QQuickItem* item) const noexcept;
     // Genuine input at this exact paced control/popup supersedes only its operation.
     bool conflictsWith(const QQuickItem* item) const noexcept;
     // Exact private mouse device, including Qt clones; not a synthetic-event heuristic.
@@ -116,6 +120,8 @@ class AssistantWidgetInput final : public QObject {
     Step step_ = Step::Move;
     int tooltip_waits_ = 0;
     QElapsedTimer settling_;  // since a press first had to wait for its target; invalid before
+    QElapsedTimer paused_;    // since a dialog to close first was seen; invalid while none is open
+    qint64 paused_ms_ = 0;    // of the time since settling_ started, how long such a dialog was open
     // Frames waited for a ComboBox popup to open after its release, before it is opened directly.
     int choice_open_waits_ = 0;
     QString original_text_;
@@ -127,8 +133,6 @@ class AssistantWidgetInput final : public QObject {
     bool choice_closing_=false,choice_closed_=false;
     bool choicePopupOwned() const;
     bool coveredByToolTip() const;
-    /// Whether a dialog the user has to close first is open (its `pointerWaits`).
-    bool dialogToClose() const;
     /// Waits a little for a target that is still moving or covered; false once it has waited long enough.
     bool waitToSettle();
     /// Whether a press at center_ now reaches `owner`: the target has not moved since the pointer was shown on it, and

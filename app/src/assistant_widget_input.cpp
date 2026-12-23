@@ -318,7 +318,7 @@ bool AssistantWidgetInput::dialogToClose() const {
 bool AssistantWidgetInput::waitToSettle() {
     // Five seconds in all: a slow computer lays a list out well after it opened, or a tooltip is still fading.
     if (!settling_.isValid()) settling_.start();
-    if (settling_.hasExpired(5000)) return false;
+    if (settling_.elapsed() - paused_ms_ >= 5000) return false;
     timer_.start(50);
     return true;
 }
@@ -415,7 +415,7 @@ std::uint64_t AssistantWidgetInput::start(Request request) {
     const auto original = request_;
     const auto id = ++serial_;
     choice_popup_.clear(); choice_content_.clear(); choice_row_.clear(); search_header_.clear(); search_editor_.clear(); choice_text_=std::move(optionText);
-    center_ = center; step_ = Step::Move; draft_ = false; commit_prepared_ = false; armed_ = false; tooltip_waits_ = 0; settling_.invalidate(); choice_open_waits_ = 0;
+    center_ = center; step_ = Step::Move; draft_ = false; commit_prepared_ = false; armed_ = false; tooltip_waits_ = 0; settling_.invalidate(); paused_.invalidate(); paused_ms_ = 0; choice_open_waits_ = 0;
     shown_moves_ = 0;
     emit activeChanged(true);
     if (!self) return id;
@@ -564,6 +564,9 @@ bool AssistantWidgetInput::conflictsWith(const QQuickItem* item) const noexcept 
     const auto* target = request_->target.data();
     return (target && (target == item || target->isAncestorOf(item))) ||
         (choice_content_ && (choice_content_ == item || choice_content_->isAncestorOf(item)));
+}
+bool AssistantWidgetInput::clicksButton(const QQuickItem* item) const noexcept {
+    return request_ && (request_->kind == Kind::Fit || request_->arm) && conflictsWith(item);
 }
 void AssistantWidgetInput::unwatchChoicePopup() noexcept {
     for(const auto& connection:{choice_hiding_,choice_closed_connection_,choice_reopening_,choice_destroyed_})QObject::disconnect(connection);
@@ -737,6 +740,17 @@ void AssistantWidgetInput::advance() noexcept {
     try {
         const bool valid = current(id);
         if (!self) return;
+        // Nothing happens while the user reads why an edit was refused during a shown fit, and that time does not count
+        // towards a wait. A press is always released.
+        if (valid && !pressed_ && dialogToClose()) {
+            if (!paused_.isValid()) paused_.start();
+            timer_.start(navigation_ms);
+            return;
+        }
+        if (paused_.isValid()) {
+            if (settling_.isValid()) paused_ms_ += paused_.elapsed();
+            paused_.invalidate();
+        }
         const bool rowStep=step_==Step::ChoicePress || step_==Step::ChoiceRelease;
         const bool searchStep=step_==Step::SearchPress || step_==Step::SearchRelease;
         const auto geometryTarget=rowStep?choice_row_:searchStep?search_editor_:request?request->target:QPointer<QQuickItem>{};
@@ -754,8 +768,6 @@ void AssistantWidgetInput::advance() noexcept {
         // Keep the same step and original authority while another application
         // is active. Never request activation or inject into an inactive window.
         if (!window_->isActive()) { timer_.start(navigation_ms); return; }
-        // The same while the user reads why an edit was refused during a shown fit. A press is always released.
-        if (!pressed_ && dialogToClose()) { timer_.start(navigation_ms); return; }
         if ((step_ == Step::Move || step_ == Step::Press) && manualDraftPresent()) {
             if(self)self->stop(request,id,false, interrupted_, false, ControlCause::ManualInput);
             return;
@@ -828,13 +840,7 @@ void AssistantWidgetInput::advance() noexcept {
                 // cppcheck-suppress identicalConditionAfterEarlyExit ; what it turns on can delete this object
                 if (!self || serial_ != id || request_ != request) return;
             }
-            emit pointerPressed();
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            if (!self) return;
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            { const bool stillValid = self->current(id); if (!self) return;
-              if (!stillValid) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return; } }
-            // The cue and hover above can move the layout: press only where the named control still takes the hit.
+            // The hover above can move the layout: press only where the named control still takes the hit.
             if (!ownsHit(*geometryTarget, request->kind == Kind::ContextMenu ? Qt::RightButton : Qt::LeftButton)) {
                 if (waitToSettle()) return;
                 if (self && serial_ == id && request_ == request)
@@ -844,6 +850,10 @@ void AssistantWidgetInput::advance() noexcept {
             press_point_ = center_;
             pressed_ = true; // Own a balancing release even if the press reenters retirement.
             if (!mouse(QEvent::MouseButtonPress, request->kind == Kind::ContextMenu ? Qt::RightButton : Qt::LeftButton, geometryTarget.data())) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The real control did not receive its press"), true); return; }
+            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
+            if (!self || serial_ != id || request_ != request) return;
+            // The click is shown only once the control has it.
+            emit pointerPressed();
             // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
             if (!self || serial_ != id || request_ != request) return;
             step_ = Step::Release; pace(press_ms); return;
@@ -915,10 +925,6 @@ void AssistantWidgetInput::advance() noexcept {
             // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
             if(!self || serial_!=id || request_!=request)return;
             if(!current(id) || !searchEditorOwned()){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Superseded,QT_TR_NOOP("The original popup search editor changed before its press"),false);return;}
-            emit pointerPressed();
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            if(!self || serial_!=id || request_!=request)return;
-            if(!current(id) || !searchEditorOwned()){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Superseded,QT_TR_NOOP("The original popup search editor changed during its cue"),false);return;}
             if(!ownsHit(*search_editor_,Qt::LeftButton)){
                 if(waitToSettle()){step_=Step::SearchReveal;return;}
                 if(self && serial_==id && request_==request)
@@ -928,6 +934,8 @@ void AssistantWidgetInput::advance() noexcept {
             press_point_=center_;
             pressed_=true;
             if(!mouse(QEvent::MouseButtonPress,Qt::LeftButton,search_editor_.data())){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Delivery,QT_TR_NOOP("The original popup search editor did not receive its press"),false);return;}
+            if(!self || serial_!=id || request_!=request)return;
+            emit pointerPressed();
             if(self && serial_==id && request_==request){step_=Step::SearchRelease;pace(press_ms);}return;
         }
         case Step::SearchRelease:
@@ -960,10 +968,6 @@ void AssistantWidgetInput::advance() noexcept {
             // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
             if(!self || serial_!=id || request_!=request)return;
             if(!current(id) || !choiceRowOwned()){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Superseded,QT_TR_NOOP("The original offered row changed before its press"),false);return;}
-            emit pointerPressed();
-            // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
-            if(!self || serial_!=id || request_!=request)return;
-            if(!current(id) || !choiceRowOwned()){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Superseded,QT_TR_NOOP("The original offered row changed during its cue"),false);return;}
             if(!ownsHit(*choice_row_,Qt::LeftButton)){
                 if(waitToSettle()){step_=Step::ChoiceReveal;return;}
                 if(self && serial_==id && request_==request)
@@ -973,6 +977,8 @@ void AssistantWidgetInput::advance() noexcept {
             press_point_=center_;
             pressed_=true;
             if(!mouse(QEvent::MouseButtonPress,Qt::LeftButton,choice_row_.data())) {if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Delivery,QT_TR_NOOP("The original popup choice did not receive its press"),false);return;}
+            if(!self || serial_!=id || request_!=request)return;
+            emit pointerPressed();
             if(self && serial_==id && request_==request){step_=Step::ChoiceRelease;pace(press_ms);}return;
         case Step::ChoiceRelease:
             commit_prepared_=true;
