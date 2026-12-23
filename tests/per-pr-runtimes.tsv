@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-23T04:11:07Z
+# measured_utc = 2026-12-23T15:17:29Z
 #
 # Recorded from: serial replay of the matrix checker tests
 # Recorded from: focused collection of shown fit history, recovery and aperture tests
@@ -305,6 +305,8 @@
 #
 # Recorded from: composed edit history cases queued for a focused Linux build
 #
+# Recorded from: focused serial Python source-gate measurements
+#
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
 # the contract it is actually governed by, not a number that governs nothing.
@@ -318,12 +320,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352534
+# inventory_python = 352538
 # inventory_cpp = 261
-# inventory_measured = 223715
+# inventory_measured = 223719
 # inventory_unmeasured = 129080
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40517
+# inventory_pr_python = 40521
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -351046,6 +351048,7 @@ UNMEASURED:failed-in-this-run	tests/unit/py/test_catalogue_agreement_factors.py:
 0.000	tests/unit/py/test_constraint_app_structure.py::test_analysis_groups_read_core_rows_without_preview_data[constraint-ConstraintsGroup-constraints]
 0.000	tests/unit/py/test_constraint_app_structure.py::test_analysis_text_uses_the_saved_core_block_and_invalidates_after_edits
 0.020	tests/unit/py/test_constraint_app_structure.py::test_cwl_width_row_combines_uvw_xyz_and_keeps_mixing_and_tof_separate
+0.070	tests/unit/py/test_constraint_app_structure.py::test_each_pointer_click_is_emitted_after_a_checked_press
 0.000	tests/unit/py/test_constraint_app_structure.py::test_excluded_regions_are_in_the_basic_category_tier
 0.000	tests/unit/py/test_constraint_app_structure.py::test_linked_structures_are_explicitly_moved_to_the_end_of_presentation_order
 0.000	tests/unit/py/test_constraint_app_structure.py::test_load_warnings_reach_the_app_message_model
@@ -352243,12 +352246,15 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publicati
 0.000	tests/unit/py/test_online_host_failure_boundary.py::test_unavailable_host_refuses_before_a_new_request_or_wait[send-False-0]
 0.000	tests/unit/py/test_online_host_failure_boundary.py::test_unavailable_host_refuses_before_a_new_request_or_wait[send-False-7]
 0.000	tests/unit/py/test_online_host_failure_boundary.py::test_unavailable_host_refuses_before_a_new_request_or_wait[send-True-None]
+0.000	tests/unit/py/test_operation_entry_census.py::test_project_entry_census_requires_a_shown_fit_disposition
+0.040	tests/unit/py/test_operation_entry_census.py::test_project_preparations_have_a_visible_shown_fit_refusal_before_work
 0.000	tests/unit/py/test_operation_entry_census.py::test_public_entries_cannot_appear_outside_the_ownership_inventory[FitViewModel]
 0.000	tests/unit/py/test_operation_entry_census.py::test_public_entries_cannot_appear_outside_the_ownership_inventory[OnlineSearch]
 0.000	tests/unit/py/test_operation_entry_census.py::test_public_entries_cannot_appear_outside_the_ownership_inventory[OnlineSourcesModel]
 0.000	tests/unit/py/test_operation_entry_census.py::test_public_entries_cannot_appear_outside_the_ownership_inventory[ParameterItem]
 0.010	tests/unit/py/test_operation_entry_census.py::test_public_entries_cannot_appear_outside_the_ownership_inventory[ProjectViewModel]
 0.000	tests/unit/py/test_operation_entry_census.py::test_public_entries_cannot_appear_outside_the_ownership_inventory[Session]
+0.070	tests/unit/py/test_operation_entry_census.py::test_synchronous_public_edits_reach_an_announcing_project_writer
 0.000	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[FitViewModel]
 0.000	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[OnlineSearch]
 0.000	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[OnlineSourcesModel]

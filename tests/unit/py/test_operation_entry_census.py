@@ -111,9 +111,9 @@ PROJECT_WINDOW_OR_READ_WORK = frozenset([
 # initiating route, because a late rejection can be hidden behind its own work.
 PROJECT_PREFLIGHT = {
     'estimateBackground': ('estimateBackgroundFor', 'estimate_background'),
-    'removeExperiment': ('mayRemove', 'agreedOneWay'),
-    'removeExperimentGroup': ('mayRemove', 'agreedOneWay'),
-    'removeDataset': ('mayRemove', 'agreedOneWay'),
+    'removeExperiment': ('agreedOneWay', 'asksOneWay'),
+    'removeExperimentGroup': ('agreedOneWay', 'asksOneWay'),
+    'removeDataset': ('agreedOneWay', 'asksOneWay'),
     'applyDataLoad': ('applyDataLoad', 'proceedDataLoad'),
     'applyDataLoadDefaults': ('applyDataLoad', 'proceedDataLoad'),
     'addMagneticCandidates': ('addMagneticCandidates', 'prepareMagneticAdd'),
@@ -209,14 +209,13 @@ def _project_method_bodies():
     tokens = re.sub(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"', '', project, flags=re.DOTALL)
     bodies = {}
     headers = r'^.*?\bProjectViewModel::(\w+)\([^;{}]*?\)\s*(?:const\s*)?(?:noexcept\s*)?\{'
+    braces = re.compile(r'[{}]')
     for header in re.finditer(headers, tokens, re.MULTILINE):
         depth = 1
-        for brace in re.finditer(r'[{}]', tokens[header.end() :]):
+        for brace in braces.finditer(tokens, header.end()):
             depth += 1 if brace[0] == '{' else -1
             if not depth:
-                bodies.setdefault(header[1], []).append(
-                    tokens[header.end() : header.end() + brace.start()]
-                )
+                bodies.setdefault(header[1], []).append(tokens[header.end() : brace.start()])
                 break
     return bodies
 
@@ -239,6 +238,18 @@ def test_project_preparations_have_a_visible_shown_fit_refusal_before_work():
     assert not missing, (
         'A write preparation must reach shown-fit admission before work or asking the user: '
         + ', '.join(missing)
+    )
+    for entry, writer in {
+        'removeExperiment': 'eraseExperiment',
+        'removeExperimentGroup': 'removeExperimentBlocks',
+        'removeDataset': 'removeExperimentBlocks',
+    }.items():
+        assert any(
+            re.search(r'if\s*\(mayRemove\(.*?\)\)\s*' + writer + r'\(', body, re.DOTALL)
+            for body in bodies.get(entry, ())
+        ), f'{entry} must ask the removal owner before it calls its writer'
+    assert any('return agreedOneWay(' in body for body in bodies.get('mayRemove', ())), (
+        'Removal of measured data must ask through the shared refusal and consent boundary'
     )
 
 
