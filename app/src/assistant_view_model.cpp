@@ -3813,6 +3813,34 @@ struct AssistantViewModel::State {
         const auto actual = current_disclosure();
         return original.input_current() && approved_scope == approved && same_disclosure(approved, actual);
     }
+    Object native_state_object(ProjectViewModel* target, const QJsonArray& calculations, const QJsonArray& interface_groups, const QString& selected_structure_id, const QString& selected_experiment_id) {
+        Object native_state{{"creation_timestamp_utc",QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMdd-HHmmss"))},
+            {"calculating",target && target->calculating()},
+            {"fitting",target && target->fit()->nativeRunning()},{"fit_undo_available",target && target->fitUndoAvailable()},{"show_actions",show_actions},{"calculations",calculations},{"interface_groups",interface_groups}};
+        if(target)native_state["project_modified"]=target->modified();
+        // The Project page's untitled project: its work is unsaved until it is named (save_project, or the user's Create).
+        if(target && result_session())native_state["untitled"]=result_session()->untitled();
+        // Whether fit results, R-factors and a report exist now (an assistant Undo restores the accepted fit's, ADR-0055).
+        if(target)native_state["fit_result_current"]=target->fit()->results()->rowCount()>0;
+        if(!selected_structure_id.isEmpty())native_state["selected_structure_id"]=selected_structure_id;
+        if(!selected_experiment_id.isEmpty())native_state["selected_experiment_id"]=selected_experiment_id;
+        return native_state;
+    }
+    bool native_group_on_tier(const QString& category_id, const QString& category_tier, const QString& tier, const QVariant& extras, bool structure, bool single_crystal, bool phase_ratios) {
+        const bool kept_on_extras=!structure && single_crystal && category_id==QStringLiteral("refln");
+        const auto shown_tier=kept_on_extras?QStringLiteral("Extras"):category_tier;
+        if(!structure && !phase_ratios && category_id==QStringLiteral("linked_structure") && tier==QStringLiteral("Extras") && shown_tier!=tier)return false;
+        if(shown_tier!=tier && !(tier==QStringLiteral("Extras") && extras.toBool()))return false;
+        return true;
+    }
+    void native_group_row_fits(const QString& page, const QString& member, const QString& category_id, const QString& tier) {
+        quint64 wire=sizeof("{\"page\":,\"member_id\":,\"category_id\":,\"tier\":,\"admitted\":false}")-1;
+        for(const auto text:{QStringView(page),QStringView(member),QStringView(category_id),QStringView(tier)}) {
+            const auto bytes=skill_json_string_bytes(text);
+            if(bytes>Limits::context_bytes-wire)throw std::length_error("Interface category row exceeds capacity");
+            wire+=bytes;
+        }
+    }
     void append_native_context(Object& context,ProjectViewModel* target) {
         const auto publication=file_projection();
         const QPointer<ProjectViewModel> original(target);
@@ -3875,16 +3903,8 @@ struct AssistantViewModel::State {
                 const auto category_id=category.toString();const auto category_tier=original_tier.toString(); // Borrow implicit-shared model text.
                 if(category_id.isEmpty() || (category_tier!=QStringLiteral("Basic") && category_tier!=QStringLiteral("Extras") && category_tier!=QStringLiteral("Info")))
                     throw std::runtime_error("The original interface category roles are invalid");
-                const bool kept_on_extras=!structure && single_crystal && category_id==QStringLiteral("refln");
-                const auto shown_tier=kept_on_extras?QStringLiteral("Extras"):category_tier;
-                if(!structure && !phase_ratios && category_id==QStringLiteral("linked_structure") && tier==QStringLiteral("Extras") && shown_tier!=tier)continue;
-                if(shown_tier!=tier && !(tier==QStringLiteral("Extras") && extras.toBool()))continue;
-                quint64 wire=sizeof("{\"page\":,\"member_id\":,\"category_id\":,\"tier\":,\"admitted\":false}")-1;
-                for(const auto text:{QStringView(page),QStringView(member),QStringView(category_id),QStringView(tier)}) {
-                    const auto bytes=skill_json_string_bytes(text);
-                    if(bytes>Limits::context_bytes-wire)throw std::length_error("Interface category row exceeds capacity");
-                    wire+=bytes;
-                }
+                if(!native_group_on_tier(category_id,category_tier,tier,extras,structure,single_crystal,phase_ratios))continue;
+                native_group_row_fits(page,member,category_id,tier);
 
                 if(!owned())throw std::runtime_error("The original interface category owner changed");
                 interface_groups.append(Object{{"page",page},{"member_id",member},{"category_id",category_id},
@@ -3938,16 +3958,7 @@ struct AssistantViewModel::State {
             calculations.append(std::move(row));
         }
         if(!current())throw std::runtime_error("The original calculation read owner changed");
-        Object native_state{{"creation_timestamp_utc",QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMdd-HHmmss"))},
-            {"calculating",target && target->calculating()},
-            {"fitting",target && target->fit()->nativeRunning()},{"fit_undo_available",target && target->fitUndoAvailable()},{"show_actions",show_actions},{"calculations",calculations},{"interface_groups",interface_groups}};
-        if(target)native_state["project_modified"]=target->modified();
-        // The Project page's untitled project: its work is unsaved until it is named (save_project, or the user's Create).
-        if(target && result_session())native_state["untitled"]=result_session()->untitled();
-        // Whether fit results, R-factors and a report exist now (an assistant Undo restores the accepted fit's, ADR-0055).
-        if(target)native_state["fit_result_current"]=target->fit()->results()->rowCount()>0;
-        if(!selected_structure_id.isEmpty())native_state["selected_structure_id"]=selected_structure_id;
-        if(!selected_experiment_id.isEmpty())native_state["selected_experiment_id"]=selected_experiment_id;
+        const Object native_state=native_state_object(target,calculations,interface_groups,selected_structure_id,selected_experiment_id);
         context["native_state"]=native_state;
         generic_measured_size(context);
     }
@@ -16997,6 +17008,77 @@ struct AssistantViewModel::State {
             ((type == "commandExecution" || type == "fileChange") && status == "declined") ||
             (type == "collabAgentToolCall" && status == "interrupted");
     }
+    Object generic_item_row(const Object& item, const QString& id, const QString& type, bool completed, const std::shared_ptr<NativeRecord>& record) {
+        const auto text = type == "agentMessage" ? item.value("text").toString() : type == "commandExecution" ? item.value("command").toString() : type == "fileChange" ? QObject::tr("Working-copy file changes") : type == "webSearch" ? QObject::tr("Search public sources") : type == "dynamicToolCall" ? assistant_native_purpose({},item.value("tool").toString()) : type == "mcpToolCall" ? QObject::tr("Use an external tool") : type == "collabAgentToolCall" ? QObject::tr("Coordinate assistant work") : QObject::tr("Update assistant activity");
+        Object row{{"id", generic_item_rows.value(id)}, {"sessionItem",id},{"sessionTurn",generic_turn}, {"kind", type == "agentMessage" ? "assistant" : "activity"}, {"text", text},
+            {"status", completed ? (type == "agentMessage" ? "in_progress" : item.value("status").toString("completed")) : "in_progress"}, {"payload", type == "agentMessage" ? Object{} : item}};
+        if (type == "dynamicToolCall") {
+            // These public fields are owned by Edi, never provider input.
+            auto payload=row.value("payload").toObject();
+            if(payload.contains("purpose") || payload.contains("nativeOutcome") || payload.contains("ediTool")) {
+                payload.remove("purpose");payload.remove("nativeOutcome");payload.remove("ediTool");row["payload"]=payload;
+            }
+            const auto boundRecord = native_records.value(native_key(generic_thread, generic_turn, id));
+            // A reentrant canonical update cannot publish new backing
+            // ahead of the original finishing call's admitted wire.
+            if (record && (record->completed || !native_call || native_call->record!=record || !native_call->finishing)) {
+                auto rowPayload = row.value("payload").toObject(); rowPayload["purpose"] = record->purpose;
+                row["text"]=record->purpose;
+                if (record->completed || record->outcome_ready) rowPayload["nativeOutcome"] = record->outcome;
+                rowPayload["ediTool"] = record->tool;
+                row["payload"] = rowPayload;
+            }
+        }
+        return row;
+    }
+    void generic_item_validate(const Object& item, const Object& old, const QString& id, const QString& type, bool completed, std::shared_ptr<NativeRecord>& record) {
+        if (type == "agentMessage" && !item.value("text").isString()) throw std::runtime_error("Agent text item is invalid");
+        if (type == "commandExecution") {
+            if (!item.value("command").isString() || !item.value("cwd").isString() || !item.value("commandActions").isArray() ||
+                !item.value("status").isString()) throw std::runtime_error("Agent command item is invalid");
+            if (!old.isEmpty() && (old.value("command") != item.value("command") || old.value("cwd") != item.value("cwd"))) throw std::runtime_error("Agent command identity changed");
+        }
+        if (type == "dynamicToolCall") {
+            if (!item.value("tool").isString() || !item.value("arguments").isObject() ||
+                (!item.value("namespace").isUndefined() && !item.value("namespace").isNull() && !item.value("namespace").isString()))
+                throw std::runtime_error("Agent dynamic tool identity is invalid");
+            const auto boundRecord = native_records.value(native_key(generic_thread, generic_turn, id));
+            record = boundRecord;
+            const auto identity = boundRecord ? boundRecord->original : old;
+            if (!identity.isEmpty() && (identity.value("tool") != item.value("tool") ||
+                identity.value("namespace") != item.value("namespace") || identity.value("arguments") != item.value("arguments")))
+                throw std::runtime_error("Agent dynamic tool identity changed");
+        }
+        if (type == "webSearch") {
+            if (!item.value("action").isUndefined() && !item.value("action").isNull() && !item.value("action").isObject())
+                throw std::runtime_error("Agent public research action is invalid");
+        }
+        if (type == "fileChange" && (!item.value("changes").isArray() || !item.value("status").isString())) throw std::runtime_error("Agent file item is invalid");
+        if (generic_status_item(type)) {
+            if (!item.value("status").isString() || (item.value("status") != "inProgress" && !generic_final_status(type, item.value("status"))))
+                throw std::runtime_error("Agent tool status is invalid");
+            if (completed && !generic_final_status(type, item.value("status"))) throw std::runtime_error("Agent tool final item is not settled");
+        }
+    }
+    bool generic_item_is_new(const Object& item, const Object& old, const QString& id, const QString& type, bool completed, bool snapshot) {
+        if (generic_final_items.contains(id)) {
+            if (completed || snapshot) {
+                if (type == "reasoning") {
+                    // Only this already-final, unconsumed private body has
+                    // no app equality authority. ID/type/final remain exact.
+                    generic_measured_size(item);
+                    return false;
+                }
+                if (old == item) return false;
+            }
+            throw std::runtime_error("An agent item changed after finalization");
+        }
+        if (!completed && !snapshot && !old.isEmpty()) {
+            if (old == item) return false;
+            throw std::runtime_error("A repeated agent item declaration changed");
+        }
+        return true;
+    }
     bool generic_item(const Object& item, bool completed, bool snapshot, EventFailure& diagnostic) {
         const auto publication = file_projection();
         const char*& stage = diagnostic.stage;
@@ -17011,49 +17093,8 @@ struct AssistantViewModel::State {
 
             const auto old = generic_item_snapshot(id);
             if (!old.isEmpty() && old.value("type") != type) throw std::runtime_error("Agent item type changed");
-            if (generic_final_items.contains(id)) {
-                if (completed || snapshot) {
-                    if (type == "reasoning") {
-                        // Only this already-final, unconsumed private body has
-                        // no app equality authority. ID/type/final remain exact.
-                        generic_measured_size(item);
-                        return false;
-                    }
-                    if (old == item) return false;
-                }
-                throw std::runtime_error("An agent item changed after finalization");
-            }
-            if (!completed && !snapshot && !old.isEmpty()) {
-                if (old == item) return false;
-                throw std::runtime_error("A repeated agent item declaration changed");
-            }
-            if (type == "agentMessage" && !item.value("text").isString()) throw std::runtime_error("Agent text item is invalid");
-            if (type == "commandExecution") {
-                if (!item.value("command").isString() || !item.value("cwd").isString() || !item.value("commandActions").isArray() ||
-                    !item.value("status").isString()) throw std::runtime_error("Agent command item is invalid");
-                if (!old.isEmpty() && (old.value("command") != item.value("command") || old.value("cwd") != item.value("cwd"))) throw std::runtime_error("Agent command identity changed");
-            }
-            if (type == "dynamicToolCall") {
-                if (!item.value("tool").isString() || !item.value("arguments").isObject() ||
-                    (!item.value("namespace").isUndefined() && !item.value("namespace").isNull() && !item.value("namespace").isString()))
-                    throw std::runtime_error("Agent dynamic tool identity is invalid");
-                const auto boundRecord = native_records.value(native_key(generic_thread, generic_turn, id));
-                record = boundRecord;
-                const auto identity = boundRecord ? boundRecord->original : old;
-                if (!identity.isEmpty() && (identity.value("tool") != item.value("tool") ||
-                    identity.value("namespace") != item.value("namespace") || identity.value("arguments") != item.value("arguments")))
-                    throw std::runtime_error("Agent dynamic tool identity changed");
-            }
-            if (type == "webSearch") {
-                if (!item.value("action").isUndefined() && !item.value("action").isNull() && !item.value("action").isObject())
-                    throw std::runtime_error("Agent public research action is invalid");
-            }
-            if (type == "fileChange" && (!item.value("changes").isArray() || !item.value("status").isString())) throw std::runtime_error("Agent file item is invalid");
-            if (generic_status_item(type)) {
-                if (!item.value("status").isString() || (item.value("status") != "inProgress" && !generic_final_status(type, item.value("status"))))
-                    throw std::runtime_error("Agent tool status is invalid");
-                if (completed && !generic_final_status(type, item.value("status"))) throw std::runtime_error("Agent tool final item is not settled");
-            }
+            if (!generic_item_is_new(item, old, id, type, completed, snapshot)) return false;
+            generic_item_validate(item, old, id, type, completed, record);
             stage = "ITEM_SIZE";
             const auto oldBytes = old.isEmpty() ? 0 : generic_measured_size(old);
             const auto bytes = generic_measured_size(item);
@@ -17095,26 +17136,7 @@ struct AssistantViewModel::State {
             if (type == "userMessage" || type == "reasoning") return true;
             stage = "ITEM_ROW_PREPARE";
             if (!generic_item_rows.contains(id)) generic_item_rows[id] = QUuid::createUuid().toString(QUuid::WithoutBraces);
-            const auto text = type == "agentMessage" ? item.value("text").toString() : type == "commandExecution" ? item.value("command").toString() : type == "fileChange" ? QObject::tr("Working-copy file changes") : type == "webSearch" ? QObject::tr("Search public sources") : type == "dynamicToolCall" ? assistant_native_purpose({},item.value("tool").toString()) : type == "mcpToolCall" ? QObject::tr("Use an external tool") : type == "collabAgentToolCall" ? QObject::tr("Coordinate assistant work") : QObject::tr("Update assistant activity");
-            Object row{{"id", generic_item_rows.value(id)}, {"sessionItem",id},{"sessionTurn",generic_turn}, {"kind", type == "agentMessage" ? "assistant" : "activity"}, {"text", text},
-                {"status", completed ? (type == "agentMessage" ? "in_progress" : item.value("status").toString("completed")) : "in_progress"}, {"payload", type == "agentMessage" ? Object{} : item}};
-            if (type == "dynamicToolCall") {
-                // These public fields are owned by Edi, never provider input.
-                auto payload=row.value("payload").toObject();
-                if(payload.contains("purpose") || payload.contains("nativeOutcome") || payload.contains("ediTool")) {
-                    payload.remove("purpose");payload.remove("nativeOutcome");payload.remove("ediTool");row["payload"]=payload;
-                }
-                const auto boundRecord = native_records.value(native_key(generic_thread, generic_turn, id));
-                // A reentrant canonical update cannot publish new backing
-                // ahead of the original finishing call's admitted wire.
-                if (record && (record->completed || !native_call || native_call->record!=record || !native_call->finishing)) {
-                    auto rowPayload = row.value("payload").toObject(); rowPayload["purpose"] = record->purpose;
-                    row["text"]=record->purpose;
-                    if (record->completed || record->outcome_ready) rowPayload["nativeOutcome"] = record->outcome;
-                    rowPayload["ediTool"] = record->tool;
-                    row["payload"] = rowPayload;
-                }
-            }
+            const Object row = generic_item_row(item, id, type, completed, record);
             stage = "ITEM_HISTORY"; role = "HISTORY"; bound = Limits::ui_history_bytes;
             const bool retained = generic_present(row);
             if(retained && completed && type!="agentMessage" && type!="dynamicToolCall")work_settled_step();
@@ -17611,6 +17633,215 @@ struct AssistantViewModel::State {
         if (!publication.input_current()) return;
         notify();
     }
+    QJsonArray generic_question_options(const Object& q, ServerRequestFailure& diagnostic) {
+        QJsonArray options;
+        for (const auto& option : q.value("options").toArray()) {
+            diagnostic.stage = "QUESTION_OPTION_LIMIT";
+            if (options.size() >= static_cast<qsizetype>(Limits::question_options)) throw std::length_error("Agent question exceeds option limit");
+            diagnostic.stage = "QUESTION_OPTION_LABEL";
+            // Codex holds its model to the tool's schema; Claude's MCP client does not, so an option may come
+            // as its label alone, or without a description: the card shows it the same.
+            const auto value = option.isString() ? Object{{"label", option}} : option.toObject();
+            const auto label = value.value("label").toString();
+            if (label.isEmpty() || label.toUtf8().size() > static_cast<qsizetype>(Limits::question_option_label_bytes)) throw std::runtime_error("Agent option is invalid");
+            diagnostic.stage = "QUESTION_OPTION_DESCRIPTION";
+            const auto description = value.value("description");
+            if (!description.isUndefined() && !description.isNull() && !description.isString()) throw std::runtime_error("Agent option description is invalid");
+            if (description.toString().toUtf8().size() > static_cast<qsizetype>(Limits::question_option_description_bytes)) throw std::length_error("Agent option description exceeds limit");
+            diagnostic.stage = "QUESTION_OPTION_ROW";
+            options.append(Object{{"id", label}, {"label", label}, {"description", description.toString()}});
+        }
+        return options;
+    }
+    void generic_question_request(const QJsonValue& id, const Object& params, ServerRequestFailure& diagnostic, const FileProjection& publication) {
+        diagnostic.stage = "QUESTION_SHAPE";
+        const auto questions=params.value("questions").toArray();
+        if (!question.isEmpty() || !params.value("questions").isArray() || questions.isEmpty() || questions.size()>3) {
+            diagnostic.stage = "QUESTION_REJECT"; agent->reject(id); return;
+        }
+        diagnostic.stage = "QUESTION_ITEM";
+        const auto itemId = generic_id(params.value("itemId"));
+        if (generic_final_items.contains(itemId)) { diagnostic.stage = "QUESTION_REJECT"; agent->reject(id); return; }
+        QJsonArray prepared;QSet<QString> keys;
+        for(const auto& questionValue:questions) {
+            diagnostic.stage = "QUESTION_OBJECT";
+            if(!questionValue.isObject())throw std::runtime_error("Agent question is invalid");
+            const auto q=questionValue.toObject();
+            diagnostic.stage = "QUESTION_HEADER";
+            if(!q.value("header").isString())throw std::runtime_error("Agent question header is invalid");
+            (void)generic_measured_size(q.value("header"));
+            diagnostic.stage = "QUESTION_FLAGS";
+            for(const char* flag:{"isOther","isSecret"})
+                if(q.contains(flag) && !q.value(flag).isBool())throw std::runtime_error("Agent question flag is invalid");
+            diagnostic.stage = "QUESTION_ID";
+            const auto qid=generic_id(q.value("id"));
+            if(keys.contains(qid))throw std::runtime_error("Agent question identity is repeated");
+            keys.insert(qid);
+            diagnostic.stage = "QUESTION_TEXT";
+            if (!q.value("question").isString() || q.value("question").toString().toUtf8().size() > static_cast<qsizetype>(Limits::question_text_bytes)) {
+                diagnostic.stage = "QUESTION_REJECT"; agent->reject(id); return;
+            }
+            diagnostic.stage = "QUESTION_OPTIONS";
+            if(q.contains("options") && !q.value("options").isNull() && !q.value("options").isArray())
+                throw std::runtime_error("Agent question options are invalid");
+            const QJsonArray options = generic_question_options(q, diagnostic);
+            prepared.append(Object{{"id",qid},{"text",q.value("question")},{"options",options},
+                {"allow_free_text",true},{"draftText",QString()}});
+        }
+        generic_measured_size(prepared);
+        diagnostic.stage = "QUESTION_ACTIVITY";
+        agent->activity(); // The actual received question, before its human interval.
+        diagnostic.stage = "QUESTION_WAIT";
+        const auto transportGeneration=agent->outputGeneration();
+        if(!agent->beginHumanWait(id,transportGeneration)) {
+            diagnostic.stage = "QUESTION_WAIT_REJECT";
+            if(publication.input_current())agent->reject(id);
+            return;
+        }
+        if(!publication.input_current())return;
+        diagnostic.stage = "QUESTION_PUBLICATION";
+        generic_questions=std::move(prepared);generic_question_answers={};
+        generic_question_rpc = id;generic_question_item = itemId;generic_question_thread = generic_thread;generic_question_turn = generic_turn;
+        generic_question_proof=publication;generic_question_window=action_window;generic_question_had_window=bool(action_window);
+        if(!generic_present_question(0)) {if(publication.input_current())generic_fail(storage_error);return;}
+        diagnostic.stage = "QUESTION_NOTIFY";
+        notify();
+    }
+    void generic_approval_request(const QJsonValue& id, const Object& params, ServerRequestFailure& diagnostic, const FileProjection& publication) {
+        // on-request approval can mean a sandbox escape. First prototype
+        // never grants broader writes/network merely because it is once.
+        diagnostic.stage = "APPROVAL_ID";
+        const auto item = generic_id(params.value("itemId"));
+        if (!generic_items.contains(item)) { diagnostic.stage = "APPROVAL_REJECT"; agent->reject(id); return; }
+        diagnostic.stage = "APPROVAL_ROW";
+        const auto row = public_row("activity", QObject::tr("The agent requested authority beyond the admitted conversation. Edi declined it."),
+            {{"item_id", item}, {"decision", "decline"}}, "refused");
+        diagnostic.stage = "APPROVAL_PRESENT";
+        if (!generic_present(row)) { generic_fail(storage_error); return; }
+        if (!publication.input_current()) return;
+        diagnostic.stage = "APPROVAL_ANSWER";
+        const bool delivered = agent->answer(id, {{"decision", "decline"}});
+        if (!publication.input_current()) return;
+        diagnostic.stage = "APPROVAL_DELIVERY";
+        if (!delivered) generic_fail(QObject::tr("The agent refusal could not be delivered."));
+    }
+    Object native_refusal_outcome(const std::exception& failure, const Object& params, const char* dispatch_stage, const QString& save_diagnostic, ServerRequestFailure& diagnostic) {
+        diagnostic.stage = "NATIVE_REFUSAL";
+        const auto* recipe=dynamic_cast<const RecipeRefusal*>(&failure);
+        const bool recipe_failure=recipe && params.value("tool")=="create_cwl_project";
+        Object outcome{{"status", "refused"}, {"message", QStringLiteral("Native arguments are invalid or exceed scope/capacity.") + save_diagnostic}};
+        bool typed_refusal=false;
+        // Recipe parsing is before native admission in both modes.
+        // Only closed app-owned identifiers may explain that refusal.
+        diagnostic.stage = "NATIVE_REFUSAL_MAPPING";
+        if (recipe_failure) {
+            typed_refusal=true;
+            native_recipe_refusal(outcome,recipe->field(),recipe->reason(),recipe->bound());
+        }
+        if(const auto* action=dynamic_cast<const ActionRefusal*>(&failure); action &&
+            ((std::string_view(action->error)=="purpose_too_long" && std::string_view(action->field)=="purpose") ||
+             individual_app_action(params.value("tool").toString()) || params.value("tool")=="read_selected_file" ||
+             (params.value("tool")=="create_cwl_project" && std::string_view(action->error)=="input_unavailable" && std::string_view(action->field)=="file_id"))) {
+            typed_refusal=true;
+            outcome["action_error"]=action->error;outcome["action_field"]=action->field;
+        }
+        const auto tool=params.value("tool").toString();
+        // The common required-field validator is pure and runs
+        // before native admission. Reuse its exact rules instead
+        // of flattening a missing purpose into scope/capacity or
+        // exposing arbitrary exception text from other stages.
+        if(!typed_refusal && assistant_native_tool(tool) && std::string_view(dispatch_stage)=="ARGUMENTS" &&
+            dynamic_cast<const std::invalid_argument*>(&failure)) {
+            try {(void)assistant_native_purpose(params.value("arguments").toObject());}
+            catch(const std::invalid_argument&) {
+                typed_refusal=true;outcome["code"]="invalid_arguments";
+                outcome["action_error"]="unsupported_input";outcome["action_field"]="purpose";
+                outcome["target"]="purpose";outcome["stage"]="ARGUMENT_VALIDATION";
+                outcome["message"]="When supplied, purpose must be a nonempty string without control characters. No native action was admitted.";
+            }
+        }
+        const auto* core_refusal=dynamic_cast<const edi::assistant::detail::Refusal*>(&failure);
+        const bool parameter_preparation=tool=="set_parameters" || tool=="set_free";
+        if(!typed_refusal && core_refusal && (parameter_preparation || tool=="add_relations" || tool=="inspect_data") &&
+            (core_refusal->code=="invalid_argument" || core_refusal->code=="out_of_scope" ||
+             core_refusal->code=="unsupported_model" || core_refusal->code=="resource_exhausted")) {
+            const auto refusal=edi::assistant::detail::failure(core_refusal->code,core_refusal->what());
+            const auto message=object(refusal.value).value("message").toString();
+            outcome["code"]=core_refusal->code=="invalid_argument"?"invalid_arguments":
+                core_refusal->code=="unsupported_model"?"unavailable":core_refusal->code=="resource_exhausted"?"resource_exhausted":"refused";
+            if(core_refusal->code=="unsupported_model")outcome["status"]="unavailable";
+            outcome["message"]=message;outcome["target"]=parameter_preparation?"parameter":tool=="inspect_data"?"dataset":"relation";
+            outcome["diagnostics"]=QJsonArray{Object{{"code",QString::fromStdString(core_refusal->code)},
+                {"message",message},{"severity","error"},{"actionable",true}}};
+            typed_refusal=true;
+        }
+        if(!typed_refusal) {
+            outcome["code"]=dynamic_cast<const std::bad_alloc*>(&failure) || dynamic_cast<const std::length_error*>(&failure)
+                ? "resource_exhausted" : dynamic_cast<const std::invalid_argument*>(&failure) ? "invalid_arguments" : "unclassified";
+        }
+        return outcome;
+    }
+    void native_dispatch_failed_call(const QJsonValue& id, const QString& thread, const QString& turn, const QString& save_diagnostic, ServerRequestFailure& diagnostic) {
+        if (!native_call) return; // The caller has checked it already.
+        if (native_call->rpc != id || native_call->record->thread != thread || native_call->record->turn != turn) return;
+        const auto original_call = *native_call;
+        const auto original_scope = native_settlement_scope(original_call);
+        if (native_worker_admitted() || (native_fit && native_fit->nativeActive())) {
+            diagnostic.stage = "NATIVE_CANCEL";
+            native_cancel_creation();
+        native_cancel_save();
+            if (!original_scope()) return;
+            const auto cancelling_fit = native_fit;
+            if (cancelling_fit) cancelling_fit->cancel();
+            if (original_scope()) native_fence();
+            return;
+        }
+        native_retain_fit_undo(original_call);
+        const bool uncertain = native_call->may_have_written;
+        diagnostic.stage = "NATIVE_OUTCOME";
+        native_finish(false, {{"status", uncertain ? "unconfirmed" : "refused"}, {"message", (uncertain ? QStringLiteral("Native publication failed; inspect the actual displayed project before continuing.") : QStringLiteral("The native action was refused by Edi validation.")) + save_diagnostic}});
+        diagnostic.stage = "NATIVE_FENCE";
+        if (uncertain && original_scope()) native_fence();
+    }
+    void generic_tool_call_request(const QJsonValue& id, const Object& params, ServerRequestFailure& diagnostic, const FileProjection& publication) {
+        const auto binding = generation;
+        const auto serial = native_serial;
+        const auto account = usage_epoch;
+        const auto thread = generic_thread, turn = generic_turn;
+        const auto request_scope = [&] { return publication.input_current() && publishing && generation == binding && native_serial == serial &&
+            usage_epoch == account && generic_thread == thread && generic_turn == turn; };
+        const char*& save_stage = diagnostic.stage; // Same original local stage, also observed by the outer catch.
+        save_stage = "DISPATCH";
+        try { native_dispatch(id, params, save_stage, thread, turn); }
+        catch (const std::exception& failure) {
+            const char* const dispatch_stage = save_stage;
+            if (!diagnostic.first_class) {
+                diagnostic.first_stage = dispatch_stage;
+                diagnostic.first_class = native_failure_class();
+            }
+            diagnostic.stage = "NATIVE_SCOPE";
+            if (!request_scope()) return;
+            // App-owned fixed stage/class only. Never include what(), paths,
+            // input contents, URLs or credential/provider data in this diagnostic.
+            diagnostic.stage = "NATIVE_SUFFIX";
+            const bool saving = params.value("tool") == "save_project";
+            const char* reason = dynamic_cast<const std::bad_alloc*>(&failure) ? "ALLOCATION"
+                : dynamic_cast<const std::length_error*>(&failure) ? "CAPACITY"
+                : dynamic_cast<const std::invalid_argument*>(&failure) ? "VALIDATION"
+                : dynamic_cast<const std::runtime_error*>(&failure) ? "STATE" : "EXCEPTION";
+            const auto save_diagnostic = saving ? QStringLiteral(" [save_project:%1/%2]")
+                .arg(QString::fromLatin1(dispatch_stage), QString::fromLatin1(reason)) : QString{};
+            diagnostic.stage = "NATIVE_OWNER";
+            if (native_call) {
+                native_dispatch_failed_call(id, thread, turn, save_diagnostic, diagnostic);
+            }
+            else {
+                const Object outcome = native_refusal_outcome(failure, params, dispatch_stage, save_diagnostic, diagnostic);
+                diagnostic.stage = "NATIVE_REPLY";
+                native_reply(id, false, outcome,params.value("callId").toString(),params,thread,turn);
+            }
+        }
+    }
     void generic_server_request(const QJsonValue& id, const QString& method, const Object& params, ServerRequestFailure& diagnostic) {
         const auto publication = file_projection();
         if (!generic_bound(params) || generic_revoke_pending) { diagnostic.stage = "BOUND_REJECT"; agent->reject(id); return; }
@@ -17630,201 +17861,13 @@ struct AssistantViewModel::State {
             (void)agent->deferServerRequest(id,agent->outputGeneration());return;
         }
         if (method == "item/tool/call") {
-            const auto binding = generation;
-            const auto serial = native_serial;
-            const auto account = usage_epoch;
-            const auto thread = generic_thread, turn = generic_turn;
-            const auto request_scope = [&] { return publication.input_current() && publishing && generation == binding && native_serial == serial &&
-                usage_epoch == account && generic_thread == thread && generic_turn == turn; };
-            const char*& save_stage = diagnostic.stage; // Same original local stage, also observed by the outer catch.
-            save_stage = "DISPATCH";
-            try { native_dispatch(id, params, save_stage, thread, turn); }
-            catch (const std::exception& failure) {
-                const char* const dispatch_stage = save_stage;
-                if (!diagnostic.first_class) {
-                    diagnostic.first_stage = dispatch_stage;
-                    diagnostic.first_class = native_failure_class();
-                }
-                diagnostic.stage = "NATIVE_SCOPE";
-                if (!request_scope()) return;
-                // App-owned fixed stage/class only. Never include what(), paths,
-                // input contents, URLs or credential/provider data in this diagnostic.
-                diagnostic.stage = "NATIVE_SUFFIX";
-                const bool saving = params.value("tool") == "save_project";
-                const char* reason = dynamic_cast<const std::bad_alloc*>(&failure) ? "ALLOCATION"
-                    : dynamic_cast<const std::length_error*>(&failure) ? "CAPACITY"
-                    : dynamic_cast<const std::invalid_argument*>(&failure) ? "VALIDATION"
-                    : dynamic_cast<const std::runtime_error*>(&failure) ? "STATE" : "EXCEPTION";
-                const auto save_diagnostic = saving ? QStringLiteral(" [save_project:%1/%2]")
-                    .arg(QString::fromLatin1(dispatch_stage), QString::fromLatin1(reason)) : QString{};
-                diagnostic.stage = "NATIVE_OWNER";
-                if (native_call) {
-                    if (native_call->rpc != id || native_call->record->thread != thread || native_call->record->turn != turn) return;
-                    const auto original_call = *native_call;
-                    const auto original_scope = native_settlement_scope(original_call);
-                    if (native_worker_admitted() || (native_fit && native_fit->nativeActive())) {
-                        diagnostic.stage = "NATIVE_CANCEL";
-                        native_cancel_creation();
-        native_cancel_save();
-                        if (!original_scope()) return;
-                        const auto cancelling_fit = native_fit;
-                        if (cancelling_fit) cancelling_fit->cancel();
-                        if (original_scope()) native_fence();
-                        return;
-                    }
-                    native_retain_fit_undo(original_call);
-                    const bool uncertain = native_call->may_have_written;
-                    diagnostic.stage = "NATIVE_OUTCOME";
-                    native_finish(false, {{"status", uncertain ? "unconfirmed" : "refused"}, {"message", (uncertain ? QStringLiteral("Native publication failed; inspect the actual displayed project before continuing.") : QStringLiteral("The native action was refused by Edi validation.")) + save_diagnostic}});
-                    diagnostic.stage = "NATIVE_FENCE";
-                    if (uncertain && original_scope()) native_fence();
-                }
-                else {
-                    diagnostic.stage = "NATIVE_REFUSAL";
-                    const auto* recipe=dynamic_cast<const RecipeRefusal*>(&failure);
-                    const bool recipe_failure=recipe && params.value("tool")=="create_cwl_project";
-                    Object outcome{{"status", "refused"}, {"message", QStringLiteral("Native arguments are invalid or exceed scope/capacity.") + save_diagnostic}};
-                    bool typed_refusal=false;
-                    // Recipe parsing is before native admission in both modes.
-                    // Only closed app-owned identifiers may explain that refusal.
-                    diagnostic.stage = "NATIVE_REFUSAL_MAPPING";
-                    if (recipe_failure) {
-                        typed_refusal=true;
-                        native_recipe_refusal(outcome,recipe->field(),recipe->reason(),recipe->bound());
-                    }
-                    if(const auto* action=dynamic_cast<const ActionRefusal*>(&failure); action &&
-                        ((std::string_view(action->error)=="purpose_too_long" && std::string_view(action->field)=="purpose") ||
-                         individual_app_action(params.value("tool").toString()) || params.value("tool")=="read_selected_file" ||
-                         (params.value("tool")=="create_cwl_project" && std::string_view(action->error)=="input_unavailable" && std::string_view(action->field)=="file_id"))) {
-                        typed_refusal=true;
-                        outcome["action_error"]=action->error;outcome["action_field"]=action->field;
-                    }
-                    const auto tool=params.value("tool").toString();
-                    // The common required-field validator is pure and runs
-                    // before native admission. Reuse its exact rules instead
-                    // of flattening a missing purpose into scope/capacity or
-                    // exposing arbitrary exception text from other stages.
-                    if(!typed_refusal && assistant_native_tool(tool) && std::string_view(dispatch_stage)=="ARGUMENTS" &&
-                        dynamic_cast<const std::invalid_argument*>(&failure)) {
-                        try {(void)assistant_native_purpose(params.value("arguments").toObject());}
-                        catch(const std::invalid_argument&) {
-                            typed_refusal=true;outcome["code"]="invalid_arguments";
-                            outcome["action_error"]="unsupported_input";outcome["action_field"]="purpose";
-                            outcome["target"]="purpose";outcome["stage"]="ARGUMENT_VALIDATION";
-                            outcome["message"]="When supplied, purpose must be a nonempty string without control characters. No native action was admitted.";
-                        }
-                    }
-                    const auto* core_refusal=dynamic_cast<const edi::assistant::detail::Refusal*>(&failure);
-                    const bool parameter_preparation=tool=="set_parameters" || tool=="set_free";
-                    if(!typed_refusal && core_refusal && (parameter_preparation || tool=="add_relations" || tool=="inspect_data") &&
-                        (core_refusal->code=="invalid_argument" || core_refusal->code=="out_of_scope" ||
-                         core_refusal->code=="unsupported_model" || core_refusal->code=="resource_exhausted")) {
-                        const auto refusal=edi::assistant::detail::failure(core_refusal->code,core_refusal->what());
-                        const auto message=object(refusal.value).value("message").toString();
-                        outcome["code"]=core_refusal->code=="invalid_argument"?"invalid_arguments":
-                            core_refusal->code=="unsupported_model"?"unavailable":core_refusal->code=="resource_exhausted"?"resource_exhausted":"refused";
-                        if(core_refusal->code=="unsupported_model")outcome["status"]="unavailable";
-                        outcome["message"]=message;outcome["target"]=parameter_preparation?"parameter":tool=="inspect_data"?"dataset":"relation";
-                        outcome["diagnostics"]=QJsonArray{Object{{"code",QString::fromStdString(core_refusal->code)},
-                            {"message",message},{"severity","error"},{"actionable",true}}};
-                        typed_refusal=true;
-                    }
-                    if(!typed_refusal) {
-                        outcome["code"]=dynamic_cast<const std::bad_alloc*>(&failure) || dynamic_cast<const std::length_error*>(&failure)
-                            ? "resource_exhausted" : dynamic_cast<const std::invalid_argument*>(&failure) ? "invalid_arguments" : "unclassified";
-                    }
-                    diagnostic.stage = "NATIVE_REPLY";
-                    native_reply(id, false, outcome,params.value("callId").toString(),params,thread,turn);
-                }
-            }
+            generic_tool_call_request(id, params, diagnostic, publication);
             return;
         }
         if (method == "item/commandExecution/requestApproval" || method == "item/fileChange/requestApproval") {
-            // on-request approval can mean a sandbox escape. First prototype
-            // never grants broader writes/network merely because it is once.
-            diagnostic.stage = "APPROVAL_ID";
-            const auto item = generic_id(params.value("itemId"));
-            if (!generic_items.contains(item)) { diagnostic.stage = "APPROVAL_REJECT"; agent->reject(id); return; }
-            diagnostic.stage = "APPROVAL_ROW";
-            const auto row = public_row("activity", QObject::tr("The agent requested authority beyond the admitted conversation. Edi declined it."),
-                {{"item_id", item}, {"decision", "decline"}}, "refused");
-            diagnostic.stage = "APPROVAL_PRESENT";
-            if (!generic_present(row)) { generic_fail(storage_error); return; }
-            if (!publication.input_current()) return;
-            diagnostic.stage = "APPROVAL_ANSWER";
-            const bool delivered = agent->answer(id, {{"decision", "decline"}});
-            if (!publication.input_current()) return;
-            diagnostic.stage = "APPROVAL_DELIVERY";
-            if (!delivered) generic_fail(QObject::tr("The agent refusal could not be delivered."));
+            generic_approval_request(id, params, diagnostic, publication);
         } else if (method == "item/tool/requestUserInput") {
-            diagnostic.stage = "QUESTION_SHAPE";
-            const auto questions=params.value("questions").toArray();
-            if (!question.isEmpty() || !params.value("questions").isArray() || questions.isEmpty() || questions.size()>3) {
-                diagnostic.stage = "QUESTION_REJECT"; agent->reject(id); return;
-            }
-            diagnostic.stage = "QUESTION_ITEM";
-            const auto itemId = generic_id(params.value("itemId"));
-            if (generic_final_items.contains(itemId)) { diagnostic.stage = "QUESTION_REJECT"; agent->reject(id); return; }
-            QJsonArray prepared;QSet<QString> keys;
-            for(const auto& questionValue:questions) {
-                diagnostic.stage = "QUESTION_OBJECT";
-                if(!questionValue.isObject())throw std::runtime_error("Agent question is invalid");
-                const auto q=questionValue.toObject();
-                diagnostic.stage = "QUESTION_HEADER";
-                if(!q.value("header").isString())throw std::runtime_error("Agent question header is invalid");
-                (void)generic_measured_size(q.value("header"));
-                diagnostic.stage = "QUESTION_FLAGS";
-                for(const char* flag:{"isOther","isSecret"})
-                    if(q.contains(flag) && !q.value(flag).isBool())throw std::runtime_error("Agent question flag is invalid");
-                diagnostic.stage = "QUESTION_ID";
-                const auto qid=generic_id(q.value("id"));
-                if(keys.contains(qid))throw std::runtime_error("Agent question identity is repeated");
-                keys.insert(qid);
-                diagnostic.stage = "QUESTION_TEXT";
-                if (!q.value("question").isString() || q.value("question").toString().toUtf8().size() > static_cast<qsizetype>(Limits::question_text_bytes)) {
-                    diagnostic.stage = "QUESTION_REJECT"; agent->reject(id); return;
-                }
-                diagnostic.stage = "QUESTION_OPTIONS";
-                if(q.contains("options") && !q.value("options").isNull() && !q.value("options").isArray())
-                    throw std::runtime_error("Agent question options are invalid");
-                QJsonArray options;
-                for (const auto& option : q.value("options").toArray()) {
-                    diagnostic.stage = "QUESTION_OPTION_LIMIT";
-                    if (options.size() >= static_cast<qsizetype>(Limits::question_options)) throw std::length_error("Agent question exceeds option limit");
-                    diagnostic.stage = "QUESTION_OPTION_LABEL";
-                    // Codex holds its model to the tool's schema; Claude's MCP client does not, so an option may come
-                    // as its label alone, or without a description: the card shows it the same.
-                    const auto value = option.isString() ? Object{{"label", option}} : option.toObject();
-                    const auto label = value.value("label").toString();
-                    if (label.isEmpty() || label.toUtf8().size() > static_cast<qsizetype>(Limits::question_option_label_bytes)) throw std::runtime_error("Agent option is invalid");
-                    diagnostic.stage = "QUESTION_OPTION_DESCRIPTION";
-                    const auto description = value.value("description");
-                    if (!description.isUndefined() && !description.isNull() && !description.isString()) throw std::runtime_error("Agent option description is invalid");
-                    if (description.toString().toUtf8().size() > static_cast<qsizetype>(Limits::question_option_description_bytes)) throw std::length_error("Agent option description exceeds limit");
-                    diagnostic.stage = "QUESTION_OPTION_ROW";
-                    options.append(Object{{"id", label}, {"label", label}, {"description", description.toString()}});
-                }
-                prepared.append(Object{{"id",qid},{"text",q.value("question")},{"options",options},
-                    {"allow_free_text",true},{"draftText",QString()}});
-            }
-            generic_measured_size(prepared);
-            diagnostic.stage = "QUESTION_ACTIVITY";
-            agent->activity(); // The actual received question, before its human interval.
-            diagnostic.stage = "QUESTION_WAIT";
-            const auto transportGeneration=agent->outputGeneration();
-            if(!agent->beginHumanWait(id,transportGeneration)) {
-                diagnostic.stage = "QUESTION_WAIT_REJECT";
-                if(publication.input_current())agent->reject(id);
-                return;
-            }
-            if(!publication.input_current())return;
-            diagnostic.stage = "QUESTION_PUBLICATION";
-            generic_questions=std::move(prepared);generic_question_answers={};
-            generic_question_rpc = id;generic_question_item = itemId;generic_question_thread = generic_thread;generic_question_turn = generic_turn;
-            generic_question_proof=publication;generic_question_window=action_window;generic_question_had_window=bool(action_window);
-            if(!generic_present_question(0)) {if(publication.input_current())generic_fail(storage_error);return;}
-            diagnostic.stage = "QUESTION_NOTIFY";
-            notify();
+            generic_question_request(id, params, diagnostic, publication);
         } else { diagnostic.stage = "UNSUPPORTED_REJECT"; agent->reject(id); } // No fabricated result for unsupported callbacks.
     }
     // Messages sent while a fit or another app action runs (edi #147). Each keeps the conversation it was

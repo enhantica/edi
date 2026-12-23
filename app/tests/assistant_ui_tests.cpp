@@ -3638,6 +3638,62 @@ private slots:
         qInfo().noquote() << "load_data lacking the wavelength" << (show ? "shown:" : "ordinary:") << answer.value("message").toString();
         assistant->clearHistory();
     }
+    // Pins of today's answers: a call whose arguments are wrong is refused before its action starts, and a blank purpose
+    // is named as the cause.
+    void refusedArgumentsNameTheirCause_data() {
+        QTest::addColumn<QJsonObject>("arguments");
+        QTest::addColumn<QString>("actionError");
+        QTest::addColumn<QString>("actionField");
+        QTest::addColumn<QString>("message");
+        QTest::newRow("blank purpose") << QJsonObject{{"purpose", "   "}} << QStringLiteral("unsupported_input")
+            << QStringLiteral("purpose")
+            << QStringLiteral("When supplied, purpose must be a nonempty string without control characters. "
+                              "No native action was admitted.");
+        QTest::newRow("unknown field") << QJsonObject{{"purpose", "Show the report"}, {"extra", 1}} << QString() << QString()
+            << QStringLiteral("Native arguments are invalid or exceed scope/capacity.");
+    }
+    void refusedArgumentsNameTheirCause() {
+        QFETCH(QJsonObject, arguments);
+        QFETCH(QString, actionError);
+        QFETCH(QString, actionField);
+        QFETCH(QString, message);
+        QTemporaryDir home;
+        QVERIFY(home.isValid());
+        const QString receipt = home.filePath(QStringLiteral("receipt"));
+        const auto restore = offlinePeer({QJsonObject{{"tool", "show_report"}, {"arguments", arguments}}}, receipt);
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unrecorded = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        if (!session->hasProject()) QVERIFY(session->startUntitledProject());
+        auto* assistant = session->assistant();
+        assistant->setActionWindow(window);
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected(), qPrintable(assistant->lastError()), 10000);
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        assistant->send("Show the report.");
+        QFile results(receipt + QStringLiteral(".results"));
+        QTRY_VERIFY2_WITH_TIMEOUT(results.exists(), qPrintable(assistant->lastError()), 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        QVERIFY(results.open(QIODevice::ReadOnly));
+        const auto answer = QJsonDocument::fromJson(results.readLine()).object();
+        QCOMPARE(answer.value("status").toString(), QString("refused"));
+        QCOMPARE(answer.value("action_error").toString(), actionError);
+        QCOMPARE(answer.value("action_field").toString(), actionField);
+        QCOMPARE(answer.value("message").toString(), message);
+        assistant->clearHistory();
+    }
     // A draft sent while the assistant still connects is kept, and the panel says why nothing happened.
     void draftWaitsForTheConnectionWithAReason() {
         QQmlApplicationEngine engine;
@@ -4873,6 +4929,25 @@ private slots:
             return context.value("datasets").toArray().at(0).toObject().value("background").toObject().value("fixed_anchors_omitted").toInt(-1);
         };
         QCOMPARE(omitted(read.at(0)), 3194);
+        // The groups the pages show, as the assistant is told them (ADR-0118).
+        const auto native = read.at(0).value("native_state").toObject();
+        QCOMPARE(native.value("calculations").toArray().size(), 1);
+        const auto groups = native.value("interface_groups").toArray();
+        QVERIFY2(!groups.isEmpty(), "The opened project shows a structure or an experiment");
+        for (const auto& value : groups) {
+            const auto group = value.toObject();
+            const auto page = group.value("page").toString();
+            const auto category = group.value("category_id").toString();
+            const auto tier = group.value("tier").toString();
+            QVERIFY2(page == "structure" || page == "experiment", qPrintable(page));
+            QVERIFY2(tier == "Basic" || tier == "Extras" || tier == "Info", qPrintable(tier));
+            QCOMPARE(group.value("member_id").toString(), native.value("selected_" + page + "_id").toString());
+            QVERIFY(group.value("admitted").isBool());
+            // The project has one experiment, so Extra shows no Phase ratios.
+            QVERIFY2(page != "experiment" || category != "linked_structure" || tier != "Extras", "Phase ratios on Extra");
+            // A powder pattern's reflections are on Info only.
+            if (page == "experiment" && category == "refln") QCOMPARE(tier, QString("Info"));
+        }
         bool sent = false;  // the first message's own context
         const auto turn = QJsonDocument::fromJson(fileText(storage.filePath("dense.turn")).toUtf8()).object();
         for (const auto& input : turn.value("input").toArray())
