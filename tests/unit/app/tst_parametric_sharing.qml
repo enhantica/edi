@@ -7,6 +7,7 @@ import "RenderedTable.js" as Render
 import "UiInteraction.js" as Ui
 import edi.app
 import EdiAcceptance 1.0
+import PatternPolishAcceptance 1.0
 import ReportAcceptance 1.0
 import TooltipAcceptance 1.0
 import OnboardingAcceptance 1.0
@@ -114,9 +115,8 @@ TestCase {
                         && indicator.border.width >= indicator.width / 2 - 0.01,
                   2000, description + " renders a settled, enabled and filled check indicator");
         verify(waitForRendering(indicator), description + " paints its settled indicator");
-        const image = grabImage(indicator);
-        verify(image.width > 0 && image.height > 0, description + " has a measurable rendered fill");
-        return String(image.pixel(Math.floor(image.width * 0.15), Math.floor(image.height / 2)));
+        // Sample inside the filled square, above the antialiased check glyph.
+        return String(PatternProof.pixel(window, indicator, indicator.width / 4, indicator.height / 5));
     }
 
     function tableCheckboxColours(index, ink) {
@@ -220,6 +220,8 @@ TestCase {
                 compare(editor.readOnly, !sharedMark, "Only the shared value is editable inside the marked popup");
                 Ui.focusParameter(test, editor);
                 Ui.checkPopupValueMark(test, target, popup, editor, kind);
+                if (sharedMark)
+                    popupChecks(target, popup, editor, checkboxColours);
                 const labelTarget = Ui.clickPoint(editor);
                 verify(labelTarget && TooltipClock.movePointer(editor, labelTarget.x, labelTarget.y),
                        "The popup's own Value field accepts hover");
@@ -246,7 +248,6 @@ TestCase {
                         keyClick(character === "." ? Qt.Key_Period : Qt.Key_0 + Number(character));
                     compare(editor.text, typed, "Typing replaces the selected number without altering the mark or unit");
                     Ui.checkPopupValueMark(test, target, popup, editor, kind);
-                    popupChecks(target, popup, editor, checkboxColours);
                     keyClick(Qt.Key_Escape);
                     tryCompare(popup, "visible", false, 2000, "Escape closes the popup without committing the long draft");
                 } else {
