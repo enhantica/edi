@@ -3,6 +3,7 @@
 // programs share. Anything else is refused by name rather than written approximately or left out.
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <filesystem>
@@ -16,6 +17,7 @@
 #include "edi/ascii_text.hpp"
 #include "edi/display.hpp"
 #include "edi/model.hpp"
+#include "number_token.hpp"
 #include "program_export.hpp"
 
 namespace edi {
@@ -118,13 +120,6 @@ void admit_structure(const Structure& structure) {
         unsupported(where + "anisotropic displacements are not part of the cryspy export");
     }
     if (structure.atom_sites.empty()) unsupported(where + "it has no atom sites");
-    // cryspy holds a coordinate in steps of 1/3000000, with 0.333333 and its like as thirds, and compares exactly.
-    program_export::require_counted_sites(structure, "cryspy", {1e-7}, [](double x) {
-        double steps = std::round(x * 3e6);
-        if (steps == 999999.) steps = 1e6;
-        if (steps == 1999998. || steps == 2000001.) steps = 2e6;
-        return steps / 3e6;
-    });
     // cryspy has no Le Bail or Pawley mode (edi ADR-0114).
     if (extracts_intensities(structure)) {
         unsupported(where + "cryspy calculates intensities from the atoms only, not by Le Bail or Pawley");
@@ -261,6 +256,18 @@ void admit_project(const Project& project) {
     }
 }
 
+// A coordinate as cryspy holds it once it has read `token`: in steps of 1/3000000, with 0.333333 and its like as thirds.
+double coordinate_as_read(const std::string& token, const std::string& what) {
+    double x = 0.;
+    if (detail::read_number(token.substr(0, token.find('(')), x) != detail::NumberToken::ok) {
+        unsupported(what + " (" + token + ") is not a number cryspy reads");
+    }
+    double steps = std::round(x * 3e6);
+    if (steps == 999999.) steps = 1e6;
+    if (steps == 1999998. || steps == 2000001.) steps = 2e6;
+    return steps / 3e6;
+}
+
 void write_crystal(std::ostream& out, const Structure& structure, const Numbers& number) {
     const auto name = structure.name.value();
     out << "data_" << block_name(name) << "\n\n";
@@ -276,6 +283,18 @@ void write_crystal(std::ostream& out, const Structure& structure, const Numbers&
     for (std::size_t i = 0; i < cell.size(); ++i) {
         out << cell_tags[i] << " " << number(*cell[i], std::string(cell_tags[i]) + " of " + name) << "\n";
     }
+    const auto coordinates = [&](const AtomSite& site) {
+        const auto of = " of atom " + site.id.value() + " of " + name;
+        return std::array<std::string, 3>{number(site.fract_x, "x" + of), number(site.fract_y, "y" + of),
+                                          number(site.fract_z, "z" + of)};
+    };
+    // The rounding of a written coordinate can move an atom onto a special position, so the written one is counted.
+    program_export::require_counted_sites(structure, "cryspy", {1e-7}, [&](const AtomSite& site) {
+        const auto tokens = coordinates(site);
+        std::array<double, 3> fract{};
+        for (std::size_t i = 0; i < 3; ++i) fract[i] = coordinate_as_read(tokens[i], "a coordinate of " + site.id.value());
+        return fract;
+    });
     out << "\nloop_\n_atom_site_label\n_atom_site_type_symbol\n_atom_site_fract_x\n_atom_site_fract_y\n"
            "_atom_site_fract_z\n_atom_site_occupancy\n_atom_site_adp_type\n_atom_site_B_iso_or_equiv\n"
            "_atom_site_U_iso_or_equiv\n";
@@ -288,10 +307,10 @@ void write_crystal(std::ostream& out, const Structure& structure, const Numbers&
         }
         const bool b = type == "Biso";
         const auto what = std::format("atom {} of {}", id, name);
+        const auto xyz = coordinates(*site);
         out << value_token(id, "the label of " + what) << " "
             << value_token(site->type_symbol.value(), "the type of " + what) << " "
-            << number(site->fract_x, "x of " + what) << " " << number(site->fract_y, "y of " + what) << " "
-            << number(site->fract_z, "z of " + what) << " " << number(site->occupancy, "occupancy of " + what)
+            << xyz[0] << " " << xyz[1] << " " << xyz[2] << " " << number(site->occupancy, "occupancy of " + what)
             << " " << (b ? "Biso" : "Uiso") << " "
             << (b ? number(site->adp_iso, "B of " + what) : std::string("0")) << " "
             << (b ? std::string("0") : number(site->adp_iso, "U of " + what)) << "\n";

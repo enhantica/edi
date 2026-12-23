@@ -3,6 +3,7 @@
 // the program's file and the notes on what was converted.
 #pragma once
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -162,10 +163,10 @@ SegmentSeries segment_series(const BraggPdExperiment& experiment, const std::vec
 // it counts from the coordinates.
 void require_site_count(const Structure& structure, const AtomSite& site, int counted, const std::string& program);
 // The same for every atom of a program that takes two images for one within a tolerance. Each tolerance given must lead
-// to the calculation's count. `as_read` is a coordinate as the program holds it.
+// to the calculation's count. `as_read` gives an atom's coordinates as the program holds them once it has read its file.
 void require_counted_sites(const Structure& structure, const std::string& program,
                            const std::vector<double>& tolerances,
-                           const std::function<double(double)>& as_read = {});
+                           const std::function<std::array<double, 3>(const AtomSite&)>& as_read = {});
 
 // An ion as GSAS-II and TOPAS name it: Pb2+ is Pb+2.
 std::string ion_name(const std::string& symbol);

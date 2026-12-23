@@ -631,11 +631,13 @@ void require_site_count(const Structure& structure, const AtomSite& site, int co
 }
 
 void require_counted_sites(const Structure& structure, const std::string& program,
-                           const std::vector<double>& tolerances, const std::function<double(double)>& as_read) {
+                           const std::vector<double>& tolerances,
+                           const std::function<std::array<double, 3>(const AtomSite&)>& as_read) {
     for (const auto& site : structure.atom_sites) {
         if (detail::site_count(structure, *site).atoms == 0) return;
-        std::array<double, 3> fract{site->fract_x.value.get(), site->fract_y.value.get(), site->fract_z.value.get()};
-        if (as_read) std::transform(fract.begin(), fract.end(), fract.begin(), as_read);
+        const auto fract = as_read ? as_read(*site)
+                                   : std::array<double, 3>{site->fract_x.value.get(), site->fract_y.value.get(),
+                                                           site->fract_z.value.get()};
         for (const double tolerance : tolerances) {
             require_site_count(structure, *site, detail::image_count(structure, fract, tolerance), program);
         }
