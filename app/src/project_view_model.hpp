@@ -2598,6 +2598,18 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     static void finishSeriesLoad(const QPointer<ProjectViewModel>& self, SeriesJob job,
                                  const std::shared_ptr<const edi::Project>& base, quint64 revision, int id, bool copy,
                                  bool on_banks);
+    // Drops load `id`, which reads `files`, when the experiment they are read for goes.
+    QMetaObject::Connection watchLoadTarget(ExperimentViewModel* model, int id, const QStringList& files);
+    // What the load's popup shows of a read, and what it asks. Runs on the worker, as the three below.
+    static void previewRead(ReadOutcome& outcome, const DataReadOrder& wanted,
+                            const std::shared_ptr<std::atomic<bool>>& cancelled);
+    static void linkRead(ReadOutcome& outcome, const DataReadOrder& wanted, const std::optional<CollectionOrigin>& link,
+                         const std::shared_ptr<std::atomic<bool>>& cancelled);
+    static void copyNewScan(std::optional<PreparedScan>& scan, const QStringList& copies, const QString& into,
+                            const std::vector<DataReadOrder>& reads,
+                            const std::shared_ptr<std::atomic<bool>>& cancelled, QString& copy_error);
+    static void checkNewScan(const std::optional<PreparedScan>& scan, const QStringList& linked, const QString& into,
+                             const std::shared_ptr<std::atomic<bool>>& cancelled, QString& copy_error);
     bool startDataLoad(DataLoadOrder order);
     static LoadChoices choicesFrom(const PendingLoad& pending, const LoadAnswer& answer);
     void finishDataLoad(int id, std::map<std::string, ReadOutcome> outcomes, const QString& copy_error);
@@ -2879,6 +2891,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString scanFitNeedsDownload() const;
     // The same attempt again (`operation`, from RangeFetcher::beginOperation), keeping the answers it already had.
     void prepareLinkedData(const std::function<void(const QString& error, bool filled)>& done, std::uint64_t operation);
+    struct LinkedReaders;  // how its bytes are read, defined beside it
     // Holds the data cache entries every link of the project and its scan template names (edi ADR-0130).
     void holdCacheEntries();
     // Applies what prepare_linked_data left the copy reading from, if the experiments it ran for are still the
