@@ -730,3 +730,31 @@ def test_fullprof_terminal_sample_belongs_to_its_own_reference(monkeypatch, tmp_
     assert list(verify.restrict_to_included(second, second_y)) == [2, 8, 3], (
         'Keep the calculated endpoint when another reference has the same sample count'
     )
+
+
+def test_fullprof_endpoint_and_interior_detector_gap_keep_the_measured_neighbour(
+    monkeypatch, tmp_path
+):
+    directory = tmp_path / 'case'
+    directory.mkdir()
+    monkeypatch.setattr(verify, 'bundled_reference_dir', lambda: tmp_path)
+    (directory / 'profile.prf').write_text(
+        'IGOR\nWAVES TwoTheta, Icalc\nBEGIN\n14 6\n15 0\n16 5\n17 8\n18 0\nEND\n'
+    )
+    x, y = verify.load_fullprof_calc_profile('case', 'profile.prf', None, 0)
+    experiment = ExperimentFactory.from_dict({
+        'instrument': {'calib_d_to_tof_linear': 7000.0},
+        'linked_structure': {'scale': 1.0},
+    })
+    verify.use_reference_grid(experiment, x)
+    experiment.data.intensity_meas_su = [1, 1, 0, 1, 1]
+
+    assert list(verify.restrict_to_included(experiment, x)) == [14, 15, 17], (
+        'The comparison keeps the measured neighbour and omits the dead channel and endpoint'
+    )
+    assert list(verify.restrict_to_included(experiment, y)) == [6, 0, 8], (
+        'Zero calculated signal at the measured neighbour still contributes to the comparison'
+    )
+    assert list(verify.background_only_points(experiment)) == [18], (
+        'The detector gap creates no FullProf endpoint on the unchanged reference grid'
+    )

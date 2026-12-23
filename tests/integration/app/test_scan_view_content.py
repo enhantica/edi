@@ -53,6 +53,7 @@ CASES = (
             f'test_series_mask_edit_recovers_thinned_sample:{selection}'
             for selection in ('single-bank', 'merged-banks')
         ],
+        'test_series_mask_reread_refusal_clears_and_recovers_the_row',
         *[
             f'test_series_exclusion_breaks_the_drawn_gap:{mode}-{selection}'
             for mode in ('map', 'stacked')
@@ -69,7 +70,14 @@ CASES = (
         ],
         *[
             f'test_dead_counts_do_not_change_banked_series_units:{conversion}'
-            for conversion in ('same-unit', 'per-ms-to-per-us')
+            for conversion in (
+                'same-unit',
+                'per-ms-to-per-us',
+                'template-mask',
+                'template-mask-and-unit-change',
+                'incoming-mask',
+                'incoming-mask-and-unit-change',
+            )
         ],
         'test_map_interpolation_default',
         *[

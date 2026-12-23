@@ -3297,6 +3297,106 @@ Rectangle {
             return rows;
         }
 
+        function test_series_mask_reread_refusal_clears_and_recovers_the_row() {
+            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            const leftBank = [[1, 1], [2, 190], [3, 80], [5, 250]];
+            Input.reductionSeries(SettingsProof, root, [leftBank, [[1, 1], [5, 250]]], [[[2.01, 2.02]], []]);
+            verify(Session.openProject(root), "Both authored files open in the real series view");
+            const project = Session.project;
+            project.currentBank = 0;
+            const scan = project.scanViews;
+            scan.rowsExperiment = 0;
+            const layer = reductionPlot(scan, "map", [1, 5]);
+            function showRow(index) {
+                const frame = layer.redrawCount;
+                layer.yMin = scan.rowOf(index) - 0.4;
+                layer.yMax = scan.rowOf(index) + 0.4;
+                tryVerify(() => layer.redrawCount > frame, 5000,
+                    "The Map requests and redraws the chosen file's band");
+            }
+            showRow(1);
+            tryCompare(scan, "loaded", 2, 8000, "The later file is visible before the edit");
+            mapCount(layer, 2, 190, 1, 250, "The later file initially supplies the fitted peak");
+
+            const file = "scan/later_expt_n2.xye";
+            verify(SettingsProof.remove(root, file), "The visible file becomes unavailable before the edit");
+            tryVerify(() => project.readyForEdit(), 8000, "The template is ready for its region edit");
+            const frame = layer.redrawCount;
+            verify(project.currentExperiment.excludedRegions.setStart(0, 2012.95),
+                "Moving the region onto the peak requests fresh membership for the visible row");
+            tryVerify(() => scan.failed > 0 && scan.pending === 0 && layer.redrawCount > frame, 8000,
+                "The failed replacement has settled and the chart has redrawn");
+            verify(scan.error.indexOf("later") >= 0, "The failed replacement names its unavailable file");
+            compare(reductionInk(sampleReduction(layer, 2)), 0, "The unavailable row no longer paints its stale fitted peak");
+            compare(reductionInk(sampleReduction(layer, 3)), 0, "The unavailable row publishes none of its old points");
+
+            const restored = "1013 1 1\n2013 190 1\n3013 220 1\n5013 250 1\n";
+            verify(SettingsProof.write(root, file, restored), "The returned file has a distinguishable measured intensity");
+            showRow(0);
+            showRow(1);
+            tryVerify(() => scan.failed === 0 && scan.pending === 0 &&
+                reductionInk(sampleReduction(layer, 3)) > 0.1, 8000, "Returning to the file reads and paints it again");
+            mapCount(layer, 3, 220, 1, 250, "Recovery reads the new measured intensity from disk");
+            compare(reductionInk(sampleReduction(layer, 2)), 0, "The recovered file follows the edited exclusion");
+            const builds = layer.traceBuildCount;
+            project.undo();
+            tryVerify(() => layer.traceBuildCount > builds && !project.calculating && project.readyForEdit(), 8000,
+                "A successful Undo still refreshes the recovered row");
+            mapCount(layer, 2, 190, 1, 250, "Undo restores the fitted peak from the recovered file");
+            mapCount(layer, 3, 220, 1, 250, "Undo retains the recovered file's new measured intensity");
+        }
+
+        function test_fragmented_series_cache_keeps_breaks_within_its_budget() {
+            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"));
+            const rowCount = 1100;
+            const template = [[1, 10], [4, 90]];
+            Input.reductionSeries(SettingsProof, root, [template, template], []);
+            for (const bank of ["expt_n2", "expt_s2"])
+                for (const frame of ["first", "later"])
+                    verify(SettingsProof.remove(root, "scan/" + frame + "_" + bank + ".xye"),
+                        "Only the large authored set of files supplies series rows");
+
+            const half = start => Array.from({length: 2000}, (_, i) => {
+                const dead = i % 2 && Math.abs(i - 1000) > 20;
+                return [start + i / 2000, dead ? 0 : 20 + i / 50, dead ? 0 : 1];
+            });
+            const grid = [...half(1), [2.5, 0, 0], ...half(3), [4, 90, 1]];
+            const north = grid.map(([d, y, su]) => [(13 + 1000 * d).toFixed(4), y, su].join(" ")).join("\n") + "\n";
+            for (let i = 0; i < rowCount; ++i) {
+                const frame = "scan/frame" + String(i).padStart(4, "0");
+                verify(SettingsProof.write(root, frame + "_expt_n2.xye", north) &&
+                       SettingsProof.write(root, frame + "_expt_s2.xye", "2481 10 1\n9981 90 1\n"),
+                    "Each series point has its real bank files with the authored observations");
+            }
+            verify(Session.openProject(root), "The fragmented detector series opens from actual files");
+            const scan = Session.project.scanViews;
+            verify(scan.series, "The fragmented rows use the series cache governed by ADR-0089");
+            compare(scan.count, rowCount, "The cache exercise visits the complete authored series");
+            scan.rowsByIndex = true;
+            scan.rowsExperiment = 0;
+            scan.includedOnly = true;
+            scan.wanted = true;
+            let peakBytes = 0;
+            for (let first = 0; first < rowCount; first += 100) {
+                const count = Math.min(100, rowCount - first);
+                Probe.requestSeriesRows(scan, first, count);
+                tryVerify(() => scan.pending === 0 && Probe.seriesBreakAt(scan, first + count - 1, 2.5), 20000,
+                    "Each requested batch settles with an actual break across its central unmeasured channel");
+                compare(scan.failed, 0, "The cache pressure comes from successfully read series rows");
+                peakBytes = Math.max(peakBytes, Probe.heldSeriesBytes(scan));
+            }
+            verify(peakBytes > 0 && peakBytes <= 64 * 1024 * 1024,
+                "The series cache including both copies of its gap lists stays within 64 MiB (ADR-0089): " + peakBytes);
+            Probe.requestSeriesRows(scan, 0, 1);
+            tryVerify(() => scan.pending === 0 && Probe.seriesBreakAt(scan, 0, 2.5), 8000,
+                "Revisiting the first row after cache pressure still separates the two measured stretches");
+            Probe.requestSeriesRows(scan, 0, 0);
+            const layer = reductionPlot(scan, "map", [1, 4]);
+            verify(reductionInk(sampleReduction(layer, 1.5)) > 0.1 && reductionInk(sampleReduction(layer, 3.5)) > 0.1,
+                "The revisited row still draws fitted observations on both sides");
+            compare(reductionInk(sampleReduction(layer, 2.5)), 0, "The real Map draws no interpolation across the surviving break");
+        }
+
         function test_series_exclusion_breaks_the_drawn_gap(data) {
             const inner = data.merged ? [[2.4, 90], [2.6, 100]] : [];
             const a = [[1, 1], [2, 15], ...inner, [3, 65], [4, 250]];
@@ -3365,23 +3465,34 @@ Rectangle {
         }
 
         function test_dead_counts_do_not_change_banked_series_units_data() {
-            return [{tag: "same-unit", ratio: 1, dead: 1}, {tag: "per-ms-to-per-us", ratio: 1000, dead: 1999}];
+            const rows = [
+                {tag: "same-unit", ratio: 1, held: [1, 1999, 1], incoming: [1, 1, 1], heldDead: 1, incomingDead: 1},
+                {tag: "per-ms-to-per-us", ratio: 1000, held: [1, 1999, 1], incoming: [1, 1999, 1], heldDead: 1, incomingDead: 1}
+            ];
+            for (const [source, heldDead, incomingDead] of [["template", 1, -1], ["incoming", -1, 1]])
+                for (const ratio of [1, 1000])
+                    rows.push({tag: source + (ratio === 1 ? "-mask" : "-mask-and-unit-change"),
+                        ratio, held: [1, 1999, 1, 1], incoming: [1, 1999, 1, 1], heldDead, incomingDead});
+            return rows;
         }
 
         function test_dead_counts_do_not_change_banked_series_units(data) {
-            const grid = bank => [1000, 1002, 1004].map((x, i) =>
-                [(x - [13, -19][bank]) / [1000, 2500][bank], i === 1 ? 1999 : data.ratio, i === 1 ? 0 : 1]);
+            const grid = bank => data.held.map((count, i) =>
+                [(1000 + 2 * i - [13, -19][bank]) / [1000, 2500][bank],
+                 i === data.heldDead ? count : count * data.ratio, i === data.heldDead ? 0 : 1]);
             const project = reductionProject([grid(0), grid(1)], [], true, {ferrite: 4000, austenite: 2000});
             const root = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/scan_template/project"));
             const files = [];
             for (const [bank, angle] of [["north", 60], ["south", 90]])
                 for (const run of [1, 2]) {
                     const path = bank + "_" + run + ".gss";
-                    const row = [2, 2, data.dead * 2, 0, 2, 2].map(value =>
-                        value.toFixed(1).padStart(8)).join("");
+                    const fields = [];
+                    for (const [i, count] of data.incoming.entries())
+                        fields.push(2 * count, i === data.incomingDead ? 0 : 2);
+                    const row = fields.map(value => value.toFixed(1).padStart(8)).join("");
                     const contents = "title\n# Total flight path 42.0m, tth " + angle.toFixed(1)
-                        + "deg, DIFC 1000.0\nBANK 1 3 1 CONST 999 2 0 0 ESD\n" + row + "\n";
-                    verify(SettingsProof.write(root, path, contents), "The GSAS member has three authored two-microsecond bins");
+                        + "deg, DIFC 1000.0\nBANK 1 " + data.incoming.length + " 1 CONST 999 2 0 0 ESD\n" + row + "\n";
+                    verify(SettingsProof.write(root, path, contents), "The GSAS member has the authored two-microsecond bins");
                     files.push(Qt.resolvedUrl(root + "/" + path));
                 }
 
@@ -3404,8 +3515,8 @@ Rectangle {
                 project.currentBank = bank;
                 compare(Probe.rows(project.currentExperiment.pattern)
                     .map(row => [row.x, row.intensityMeas, row.intensityMeasSu]),
-                    [[1000, 1, 1], [1002, data.dead, 0], [1004, 1, 1]],
-                    "The bank retains both measured channels and the supplied-zero dead channel");
+                    data.incoming.map((count, i) => [1000 + 2 * i, count, i === data.incomingDead ? 0 : 1]),
+                    "The bank retains every authored channel and its supplied uncertainty");
                 const actual = modelValues();
                 const expected = before.map(group => group.map(value => value / data.ratio));
                 compare(actual, expected, "Only the measured counts determine scale and background transfer for bank " + bank);
