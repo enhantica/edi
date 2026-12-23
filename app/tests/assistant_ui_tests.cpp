@@ -3165,6 +3165,58 @@ private slots:
         QVERIFY2(editorShown - firstEffect > shownControlLimit,
                  "The working second item genuinely progresses past the stuck-control limit without another fallback");
     }
+    // Each flag asked for is the opposite of the one in the project file, so only a real change passes.
+    void setFreeShownSetsEachFlag() {
+        const auto restore = offlinePeer(QJsonArray{});
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const QDir copy(storage.filePath("editable-project"));
+        QVERIFY(copyEditableProject(copy));
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && session->openProject(QUrl::fromLocalFile(copy.absolutePath())));
+        auto* project = session->project();
+        QVERIFY(project);
+        auto* a = project->parameterNamed("lbco.cell.length_a");
+        auto* b = project->parameterNamed("lbco.atom_site.La.adp_iso");
+        QVERIFY(a && b);
+        const bool wantA = !a->isFree(), wantB = !b->isFree();
+        const QJsonArray flags{
+            QJsonObject{{"path", "structure.cell.length_a"}, {"free", wantA}},
+            QJsonObject{{"path", "structure.atom_sites[La].adp_iso"}, {"free", wantB}},
+        };
+        const QJsonArray sequence{QJsonObject{{"tool", "set_free"}, {"arguments", QJsonObject{{"flags", flags}}}}};
+        qputenv("EDI_UI_TOOL_SEQUENCE", QJsonDocument(sequence).toJson(QJsonDocument::Compact));
+        auto* assistant = session->assistant();
+        assistant->setActionWindow(window);
+        assistant->setShowActions(true);
+        const auto find = [window](const QString& name) { return namedItem(window->contentItem(), name); };
+        QQuickItem* tab = nullptr;
+        QTRY_VERIFY(take(tab, find("appBar.tab.structure")) && tab->isEnabled());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, tab->mapToScene(tab->boundingRect().center()).toPoint());
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        int presses = 0;
+        QObject observer;
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&] { ++presses; });
+        constexpr int itemLimit = shownItemLimit + shownObservationMargin;
+        assistant->send("Flip the two fit flags.");
+        QTRY_VERIFY2_WITH_TIMEOUT(a->isFree() == wantA && b->isFree() == wantB, qPrintable(assistant->lastError()), 2 * itemLimit);
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        QVERIFY2(presses > 0, "The flags were set through shown controls, not past them");
+        QCOMPARE(a->isFree(), wantA);
+        QCOMPARE(b->isFree(), wantB);
+    }
 
     void shippedBinaryExcludesAssistantDemo() {
         const QDir bin(QCoreApplication::applicationDirPath());
@@ -3565,6 +3617,69 @@ private slots:
         for (int row = 0; row < actual->rowCount(); ++row)
             for (const int role : {edi_app::PatternModel::XRole, edi_app::PatternModel::IntensityMeasRole, edi_app::PatternModel::IntensityMeasSuRole})
                 QCOMPARE(actual->data(actual->index(row), role), manual->data(manual->index(row), role));
+        assistant->clearHistory();
+    }
+    // The attached file holds one structure, so the project gains one. One press on the menu's file entry is a pin of
+    // today's result: the shown load points at the entry once and then reads the attached file itself.
+    void loadStructureReplaysShownActions() {
+        const auto previousPeer = qgetenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE");
+        const auto previousArguments = qgetenv("EDI_UI_LOAD_ARGUMENTS");
+        const auto previousTool = qgetenv("EDI_UI_TOOL");
+        const auto restore = qScopeGuard([&] {
+            if (previousPeer.isNull()) qunsetenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE");
+            else qputenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE", previousPeer);
+            if (previousArguments.isNull()) qunsetenv("EDI_UI_LOAD_ARGUMENTS");
+            else qputenv("EDI_UI_LOAD_ARGUMENTS", previousArguments);
+            if (previousTool.isNull()) qunsetenv("EDI_UI_TOOL");
+            else qputenv("EDI_UI_TOOL", previousTool);
+        });
+        qputenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
+        qputenv("EDI_UI_TOOL", "load_structure");
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        if (!session->hasProject()) QVERIFY(session->startUntitledProject());
+        auto* project = session->project();
+        QVERIFY(project);
+        const auto before = project->assistantProject()->structures.size();
+        auto* assistant = session->assistant();
+        assistant->setActionWindow(window);
+        assistant->setShowActions(true);
+        const auto path = QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/assistant_save_replay/lbco.cif";
+        const auto token = assistant->beginFileSelection();
+        QVERIFY2(!token.isEmpty(), qPrintable(assistant->lastError()));
+        QVERIFY2(assistant->addSelectedFiles(token, {QUrl::fromLocalFile(path)}), qPrintable(assistant->lastError()));
+        const auto file = assistant->selectedFiles()->text(0, "id");
+        QVERIFY(!file.isEmpty());
+        const QJsonObject arguments{{"purpose", "Load the attached structure"}, {"file_id", file}};
+        qputenv("EDI_UI_LOAD_ARGUMENTS", QJsonDocument(arguments).toJson(QJsonDocument::Compact));
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected(), qPrintable(assistant->lastError()), 10000);
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        int fileCues = 0;
+        QPointF pointer;
+        QObject observer;
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& point) { pointer = point; });
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&] {
+            auto* entry = namedItem(window->contentItem(), "structures.load.file");
+            if (!entry) entry = root->findChild<QQuickItem*>("structures.load.file");
+            if (entry && entry->isVisible() && entry->mapRectToScene(entry->boundingRect()).contains(pointer)) ++fileCues;
+        });
+        const auto loaded = [&] { return project->assistantProject()->structures.size() == before + 1; };
+        assistant->send("Load the attached structure.");
+        QTRY_VERIFY2_WITH_TIMEOUT(loaded(), qPrintable(assistant->lastError()), 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        QCOMPARE(fileCues, 1);
         assistant->clearHistory();
     }
     // A load through the assistant of a file that lacks an essential value, the wavelength here, is refused with the

@@ -434,38 +434,53 @@ static QJsonObject selected_skill_source(const QUrl& url) {
     for(const auto& text:{id,label,path,canonical,identity})if(!codex_encoded_size(text,L::context_bytes,encoded))throw std::length_error("Skill source metadata exceeds capacity");
     return {{"id",id},{"label",label},{"path",path},{"canonical",canonical},{"identity",identity},{"enabled",true},{"builtin",false},{"status",QString()}};
 }
-#endif
-static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJsonArray& sources) {
+// Refuses a file that changes while it is read. `payload` is the size of the files captured so far.
+static QByteArray read_skill_file(int parent,const QByteArray& raw,const struct stat& info,quint64 payload) {
     using L=edi::assistant::Limits;
-    auto result=std::make_shared<AssistantSkillInventory>();
-    quint64 payload=0;
-    QSet<QString> names;
-    const auto validate_catalog=[&] {
-        quint64 encoded=0;
-        const Object catalog{{"declarations",result->declarations},{"versions",result->versions}};
-        if(!codex_encoded_size(catalog,L::context_bytes,encoded))throw std::length_error("Skill catalog exceeds capacity");
-    };
+                        if(info.st_size<0 || static_cast<quint64>(info.st_size)>L::context_bytes-payload)throw std::length_error("Skill file exceeds capacity");
 
-    const auto addFile=[&](const QString& relative,QByteArray bytes) {
-        if(result->files.size()>=static_cast<qsizetype>(edi::assistant::SelectedFileLimits::files) || relative.isEmpty() || relative.size()>static_cast<qsizetype>(L::id_bytes) || bytes.size()<0 || static_cast<quint64>(bytes.size())>L::context_bytes-payload)
-            throw std::length_error("Skill file collection exceeds capacity");
-        payload+=static_cast<quint64>(bytes.size());
-        result->files.append({relative,std::move(bytes)});
-    };
-    const auto declaration=[&](const QString& path,const QByteArray& bytes) {
-        if(!path.endsWith("/SKILL.md"))return;
-        // Front matter and decoded UTF-16 have explicit temporary roles;
-        // only immutable original bytes enter the staged inventory.
-        if(!bytes.startsWith("---\n") && !bytes.startsWith("---\r\n"))throw std::runtime_error("SKILL.md requires standard front matter");
-        const auto first=bytes.indexOf('\n');auto end=bytes.indexOf("\n---",first);
-        if(end<0 || (end+4<bytes.size() && bytes[end+4]!='\n' && bytes[end+4]!='\r') || bytes.contains('\0'))throw std::runtime_error("Skill front matter is incomplete or malformed");
-        if(!edi::assistant::detail::utf8(std::string_view(bytes.constData(),static_cast<std::size_t>(bytes.size()))))throw std::runtime_error("Skill text is not canonical UTF-8");
+                        const int descriptor=::openat(parent,raw.constData(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);if(descriptor<0)throw std::runtime_error("Skill file changed");
+                        QFile file;if(!file.open(descriptor,QIODevice::ReadOnly,QFileDevice::AutoCloseHandle)){::close(descriptor);throw std::runtime_error("Skill file cannot be read");}
+                        struct stat opened{};if(::fstat(descriptor,&opened)||!S_ISREG(opened.st_mode)||opened.st_dev!=info.st_dev||opened.st_ino!=info.st_ino||opened.st_size!=info.st_size)throw std::runtime_error("Skill file changed");
+                        auto bytes=file.read(info.st_size+1);struct stat after{};
+                        struct stat named{};
+                        if(bytes.size()!=info.st_size || ::fstat(descriptor,&after) || ::fstatat(parent,raw.constData(),&named,AT_SYMLINK_NOFOLLOW) || !same_skill_stat(opened,after) || !same_skill_stat(after,named))throw std::runtime_error("Skill file changed during capture");
+    return bytes;
+}
+static QString skill_entry_path(const QByteArray& raw,const QString& prefix) {
+    using L=edi::assistant::Limits;
+                    const auto name=QString::fromUtf8(raw);if(name.toUtf8()!=raw || name.contains('/') || name.contains('\\') || name.contains(QChar(0)))throw std::runtime_error("Skill file name is invalid");
+                    const auto relative=prefix.isEmpty()?name:prefix+'/'+name;
+                    if(relative.size()>static_cast<qsizetype>(L::id_bytes))throw std::length_error("Skill file path exceeds capacity");
+    return relative;
+}
+#endif
+// Puts the declarations in order and sums all files into the fingerprint.
+static void seal_skill_inventory(const std::shared_ptr<AssistantSkillInventory>& result) {
+    {
 
+        QList<QJsonObject> ordered;
+        for(const auto& entry:result->declarations)ordered.append(entry.toObject());
+        std::sort(ordered.begin(),ordered.end(),[](const auto& a,const auto& b){return a.value("id").toString()<b.value("id").toString();});
+        result->declarations={};for(const auto& entry:ordered)result->declarations.append(entry);
+    }
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    for(const auto& file:result->files){hash.addData(file.path.toUtf8());hash.addData(QByteArrayView("\0",1));hash.addData(QCryptographicHash::hash(file.bytes,QCryptographicHash::Sha256));}
+    result->fingerprint=hash.result();
+}
+static void check_skill_name(const QString& name,const QString& description,const QString& path,const QSet<QString>& names) {
+    using L=edi::assistant::Limits;
+        if(name.isEmpty() || name.size()>static_cast<qsizetype>(L::id_bytes) || description.isEmpty() || names.contains(name))throw std::runtime_error("Skill name/description is missing, invalid or duplicated");
+        if(name.startsWith('-') || name.endsWith('-') || name.contains("--"))throw std::runtime_error("Skill name is invalid");
+        for(const auto c:name) {const auto u=c.unicode();if(!((u>='a'&&u<='z')||(u>='0'&&u<='9')||u=='-'))throw std::runtime_error("Skill names use lowercase letters, digits and hyphens");}
+        if(name!=path.section('/',0,0))throw std::runtime_error("Skill folder and name must agree");
+        if(names.size()>=static_cast<qsizetype>(L::models))throw std::length_error("Skill catalog exceeds capacity");
+}
+static void read_skill_front_matter(const QByteArray& bytes,QString& name,QString& description,bool& versionMentioned) {
+    using L=edi::assistant::Limits;
         const auto decoded=QString::fromUtf8(bytes);
         const auto headerEnd=decoded.indexOf("\n---",decoded.indexOf('\n'));
-        QString name,description;
-        bool block=false,seenName=false,seenDescription=false,versionMentioned=false;
-
+        bool block=false,seenName=false,seenDescription=false;
         auto offset=decoded.indexOf('\n')+1;
         while(offset<headerEnd) {
             auto next=decoded.indexOf('\n',offset);if(next<0 || next>headerEnd)next=headerEnd;
@@ -503,11 +518,62 @@ static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJso
             else if(value==">" || value=="|" || value==">-" || value=="|-")block=true;
             else description=std::move(value);
         }
-        if(name.isEmpty() || name.size()>static_cast<qsizetype>(L::id_bytes) || description.isEmpty() || names.contains(name))throw std::runtime_error("Skill name/description is missing, invalid or duplicated");
-        if(name.startsWith('-') || name.endsWith('-') || name.contains("--"))throw std::runtime_error("Skill name is invalid");
-        for(const auto c:name) {const auto u=c.unicode();if(!((u>='a'&&u<='z')||(u>='0'&&u<='9')||u=='-'))throw std::runtime_error("Skill names use lowercase letters, digits and hyphens");}
-        if(name!=path.section('/',0,0))throw std::runtime_error("Skill folder and name must agree");
-        if(names.size()>=static_cast<qsizetype>(L::models))throw std::length_error("Skill catalog exceeds capacity");
+}
+static void check_skill_text(const QByteArray& bytes) {
+        if(!bytes.startsWith("---\n") && !bytes.startsWith("---\r\n"))throw std::runtime_error("SKILL.md requires standard front matter");
+        const auto first=bytes.indexOf('\n');auto end=bytes.indexOf("\n---",first);
+        if(end<0 || (end+4<bytes.size() && bytes[end+4]!='\n' && bytes[end+4]!='\r') || bytes.contains('\0'))throw std::runtime_error("Skill front matter is incomplete or malformed");
+        if(!edi::assistant::detail::utf8(std::string_view(bytes.constData(),static_cast<std::size_t>(bytes.size()))))throw std::runtime_error("Skill text is not canonical UTF-8");
+}
+template<class Entries>
+static void check_builtin_skill_bond(const Entries& declared,const QString& relative,const QByteArray& bytes) {
+                    const auto relative_bytes=relative.toStdString();
+                    const auto digest=QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex();
+                    const auto digest_view=std::string_view(digest.constData(),static_cast<std::size_t>(digest.size()));
+                    bool bonded=false;
+                    for(const auto& entry:declared)if(entry.at("path").string("skill text")==relative_bytes && entry.at("sha256").string("skill text")==digest_view) {bonded=true;break;}
+                    if(!bonded)throw std::runtime_error("Built-in skill bytes differ from their manifest");
+}
+template<class Entries,class Validate>
+static void record_builtin_skill_version(const Entries& declared,const QString& relative,
+        const std::shared_ptr<AssistantSkillInventory>& result,const Validate& validate_catalog) {
+    using L=edi::assistant::Limits;
+                if(relative.endsWith("/SKILL.md"))for(const auto& entry:declared)if(entry.at("path").string("skill text")==relative.toStdString()) {
+                    const auto& fields=entry.object("skill entry");const auto versionField=std::find_if(fields.begin(),fields.end(),[](const auto& field){return field.first=="version";});
+                    if(versionField==fields.end())break;
+                    const auto* versionText=std::get_if<std::string>(&versionField->second.data);
+                    if(!versionText || versionText->size()>L::id_bytes)break;
+                    const auto& version=*versionText;
+                    result->versions[relative.section('/',0,0)]=work_report_observed(QString::fromStdString(version));validate_catalog();break;
+                }
+}
+static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJsonArray& sources) {
+    using L=edi::assistant::Limits;
+    auto result=std::make_shared<AssistantSkillInventory>();
+    quint64 payload=0;
+    QSet<QString> names;
+    const auto validate_catalog=[&] {
+        quint64 encoded=0;
+        const Object catalog{{"declarations",result->declarations},{"versions",result->versions}};
+        if(!codex_encoded_size(catalog,L::context_bytes,encoded))throw std::length_error("Skill catalog exceeds capacity");
+    };
+
+    const auto addFile=[&](const QString& relative,QByteArray bytes) {
+        if(result->files.size()>=static_cast<qsizetype>(edi::assistant::SelectedFileLimits::files) || relative.isEmpty() || relative.size()>static_cast<qsizetype>(L::id_bytes) || bytes.size()<0 || static_cast<quint64>(bytes.size())>L::context_bytes-payload)
+            throw std::length_error("Skill file collection exceeds capacity");
+        payload+=static_cast<quint64>(bytes.size());
+        result->files.append({relative,std::move(bytes)});
+    };
+    const auto declaration=[&](const QString& path,const QByteArray& bytes) {
+        if(!path.endsWith("/SKILL.md"))return;
+        // Front matter and decoded UTF-16 have explicit temporary roles;
+        // only immutable original bytes enter the staged inventory.
+        check_skill_text(bytes);
+
+        QString name,description;
+        bool versionMentioned=false;
+        read_skill_front_matter(bytes,name,description,versionMentioned);
+        check_skill_name(name,description,path,names);
 
         names.insert(name);
         const QJsonObject declared{{"id",name},{"path",path},{"sha256",QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex())},{"description",description}};
@@ -536,22 +602,10 @@ static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJso
                 auto bytes=file.read(file.size()+1);if(bytes.size()!=file.size())throw std::runtime_error("Built-in skill resource changed");
                 if(relative.endsWith("/SKILL.md")) {
 
-                    const auto relative_bytes=relative.toStdString();
-                    const auto digest=QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex();
-                    const auto digest_view=std::string_view(digest.constData(),static_cast<std::size_t>(digest.size()));
-                    bool bonded=false;
-                    for(const auto& entry:declared)if(entry.at("path").string("skill text")==relative_bytes && entry.at("sha256").string("skill text")==digest_view) {bonded=true;break;}
-                    if(!bonded)throw std::runtime_error("Built-in skill bytes differ from their manifest");
+                    check_builtin_skill_bond(declared,relative,bytes);
                 }
                 addFile(relative,std::move(bytes));declaration(relative,result->files.last().bytes);
-                if(relative.endsWith("/SKILL.md"))for(const auto& entry:declared)if(entry.at("path").string("skill text")==relative.toStdString()) {
-                    const auto& fields=entry.object("skill entry");const auto versionField=std::find_if(fields.begin(),fields.end(),[](const auto& field){return field.first=="version";});
-                    if(versionField==fields.end())break;
-                    const auto* versionText=std::get_if<std::string>(&versionField->second.data);
-                    if(!versionText || versionText->size()>L::id_bytes)break;
-                    const auto& version=*versionText;
-                    result->versions[relative.section('/',0,0)]=work_report_observed(QString::fromStdString(version));validate_catalog();break;
-                }
+                record_builtin_skill_version(declared,relative,result,validate_catalog);
             }
         } else {
 #if defined(Q_OS_UNIX)
@@ -573,9 +627,7 @@ static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJso
                     const auto raw=QByteArray::fromRawData(entry->d_name,static_cast<qsizetype>(nameLength));if(raw=="." || raw=="..")continue;
 
                     if(++entries>static_cast<qsizetype>(edi::assistant::SelectedFileLimits::files))throw std::length_error("Skill source has too many entries");
-                    const auto name=QString::fromUtf8(raw);if(name.toUtf8()!=raw || name.contains('/') || name.contains('\\') || name.contains(QChar(0)))throw std::runtime_error("Skill file name is invalid");
-                    const auto relative=prefix.isEmpty()?name:prefix+'/'+name;
-                    if(relative.size()>static_cast<qsizetype>(L::id_bytes))throw std::length_error("Skill file path exceeds capacity");
+                    const auto relative=skill_entry_path(raw,prefix);
                     struct stat info{};if(::fstatat(parent,raw.constData(),&info,AT_SYMLINK_NOFOLLOW))throw std::runtime_error("Skill entry changed");
                     if(S_ISLNK(info.st_mode))throw std::runtime_error("Skill packages cannot contain links");
                     if(S_ISDIR(info.st_mode)) {
@@ -594,14 +646,7 @@ static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJso
                     else if(S_ISREG(info.st_mode)) {
                         if(prefix.isEmpty()) {errno=0;continue;} // Collection-level README/index is not an instruction package.
 
-                        if(info.st_size<0 || static_cast<quint64>(info.st_size)>L::context_bytes-payload)throw std::length_error("Skill file exceeds capacity");
-
-                        const int descriptor=::openat(parent,raw.constData(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);if(descriptor<0)throw std::runtime_error("Skill file changed");
-                        QFile file;if(!file.open(descriptor,QIODevice::ReadOnly,QFileDevice::AutoCloseHandle)){::close(descriptor);throw std::runtime_error("Skill file cannot be read");}
-                        struct stat opened{};if(::fstat(descriptor,&opened)||!S_ISREG(opened.st_mode)||opened.st_dev!=info.st_dev||opened.st_ino!=info.st_ino||opened.st_size!=info.st_size)throw std::runtime_error("Skill file changed");
-                        auto bytes=file.read(info.st_size+1);struct stat after{};
-                        struct stat named{};
-                        if(bytes.size()!=info.st_size || ::fstat(descriptor,&after) || ::fstatat(parent,raw.constData(),&named,AT_SYMLINK_NOFOLLOW) || !same_skill_stat(opened,after) || !same_skill_stat(after,named))throw std::runtime_error("Skill file changed during capture");
+                        auto bytes=read_skill_file(parent,raw,info,payload);
                         addFile(relative,std::move(bytes));declaration(relative,result->files.last().bytes);
                     } else throw std::runtime_error("Skill packages contain only regular files and directories");
                     errno=0;
@@ -626,16 +671,7 @@ static std::shared_ptr<AssistantSkillInventory> capture_skill_sources(const QJso
     for(const auto& file:result->files)if(!names.contains(file.path.section('/',0,0)))throw std::runtime_error("Skill collection contains an undeclared package");
     std::sort(result->files.begin(),result->files.end(),[](const auto& a,const auto& b){return a.path<b.path;});
     validate_catalog();
-    {
-
-        QList<QJsonObject> ordered;
-        for(const auto& entry:result->declarations)ordered.append(entry.toObject());
-        std::sort(ordered.begin(),ordered.end(),[](const auto& a,const auto& b){return a.value("id").toString()<b.value("id").toString();});
-        result->declarations={};for(const auto& entry:ordered)result->declarations.append(entry);
-    }
-    QCryptographicHash hash(QCryptographicHash::Sha256);
-    for(const auto& file:result->files){hash.addData(file.path.toUtf8());hash.addData(QByteArrayView("\0",1));hash.addData(QCryptographicHash::hash(file.bytes,QCryptographicHash::Sha256));}
-    result->fingerprint=hash.result();return result;
+    seal_skill_inventory(result);return result;
 }
 #endif
 
@@ -6209,81 +6245,21 @@ struct AssistantViewModel::State {
             native_finish(false, call->record->outcome);
         } catch (...) { if (original()) native_fence(); }
     }
-    void widget_input_finished(const std::shared_ptr<NativeWidget>& run, bool delivered, const QString& message) noexcept {
-        if (!widget_owned(run)) return;
-        if (const auto parent = run->create_parent.lock()) {
-            const auto receiver = run->receiver;
-            try {
-                const auto input = run->input;
-                const auto* entry=widget_parameter_entry(run);
-                const bool actual = input && input->consumed && input->outcome.applied && input->outcome.published &&
-                    entry && widget_parameter_binding_current(*entry) && run->parameter->value() == run->value && entry->member->value.get()==run->value;
-                if(delivered && !actual)control_failure(run,ControlCause::Commit);
-                create_widget_take_child(parent, run);
-                widget_end(run);
-                if (!receiver || !create_widget_owned(parent)) return;
-                if (!delivered || !actual) create_widget_refuse(parent, message.isEmpty() ? widget_outcome_error : message, false, "child-delivery", int(delivered));
-                else create_widget_advance(parent);
-            } catch (...) {
-                if (!receiver || !create_widget_owned(parent)) return;
-                create_widget_capture_child(parent, run);
-                if (native_call) native_call->may_have_written = native_call->may_have_written || parent->completed_steps > 0;
-                if (widget_owned(run)) widget_end(run);
-                if (receiver && create_widget_owned(parent)) create_widget_refuse(parent, widget_caught(), true, "child-delivery-catch");
-            }
-            return;
-        }
-        try {
-            if (run->tool == "save_project") {
-                if (run->save_started) { widget_end(run); return; }
-                widget_refuse(run, message.isEmpty() ? QObject::tr("The genuine Save control did not admit its original worker") : message);
-                return;
-            }
-            if (run->tool == "run_fit") {
-                if (native_fit && native_fit->nativeActive()) {
-                    if (!delivered) {
-                        const QPointer<AssistantViewModel> receiver(&owner);
-                        try { native_fit->cancel(); }
-                        catch (...) {
-                            if (receiver && widget_owned(run)) native_fence();
-                            if (receiver && widget_owned(run)) widget_end(run);
-                        }
-                    }
-                    return; // Only the actual final report settles this worker/RPC.
-                }
-                widget_refuse(run, message.isEmpty() ? QObject::tr("The genuine fit button did not admit a worker") : message);
-                return;
-            }
-            if (!run->parameter_entries.empty()) {
-                const auto* entry=widget_parameter_entry(run);
-                if(run->parameter_group) {
-                    const auto input=run->input;
-                    if(!widget_entry_owned(run,entry))return;
-                    if(input && input->outcome.applied){run->parameter_applied=true;if(native_call)native_call->may_have_written=true;}
-                    bool actual=input && !input->members.empty();
-                    const auto member=[&](const NativeWidget::ParameterEntry& expected) {
-                        return input && std::count(input->members.begin(),input->members.end(),expected.member)==1;
-                    };
-                    if(input)for(const auto* original:input->members) {
-                        const auto found=std::find_if(run->parameter_entries.begin(),run->parameter_entries.end(),[&](const auto& expected){return expected.member==original;});
-                        if(found==run->parameter_entries.end() || !widget_parameter_binding_current(*found) || found->free!=entry->free ||
-                           found->parameter->isFree()!=found->free || found->member->free.get()!=found->free)actual=false;
-                    }
-                    auto next=run->parameter_at;
-                    while(next<run->parameter_entries.size() && member(run->parameter_entries[next]))++next;
-                    if(next==run->parameter_at)actual=false;
-                    const bool settled=delivered && input && input->consumed && input->outcome.published && actual;
-                    run->parameter_uncertain=input && input->outcome.applied;
-                    if(delivered && !settled)control_failure(run,ControlCause::Commit);
-                    widget_sequence_retain(run);
-                    if(!widget_entry_owned(run,entry) || !native_call)return;
-                    if(!settled){widget_refuse(run,message.isEmpty()?widget_outcome_error:message);return;}
-                    const auto call=*native_call;native_refresh(call);
-                    if(!widget_entry_current(run,entry)){if(widget_entry_owned(run,entry))widget_refuse(run,widget_outcome_error);return;}
-                    run->completed_steps+=static_cast<qsizetype>(next-run->parameter_at);
-                    run->parameter_at=next;run->parameter_uncertain=false;run->parameter_group=false;run->input.reset();
-                    widget_parameter_next(run);return;
-                }
+    void widget_single_input_finished(const std::shared_ptr<NativeWidget>& run, bool delivered, const QString& message) {
+            const auto input = run->input;
+            if (!input || !input->consumed) { if(delivered)control_failure(run,ControlCause::Commit); widget_refuse(run, message.isEmpty() ? QObject::tr("The genuine parameter control did not commit its expected input") : message); return; }
+            const auto* entry=widget_parameter_entry(run);
+            const bool actual = entry && widget_parameter_binding_current(*entry) &&
+                (run->tool == "set_parameters" ? run->parameter->value() == run->value && entry->member->value.get()==run->value :
+                    run->parameter->isFree() == run->free && entry->member->free.get()==run->free);
+            const auto& result = input->outcome;
+            if(delivered && (!actual || !result.applied || !result.published))control_failure(run,ControlCause::Commit);
+            native_finish(actual && result.applied && result.published,
+                {{"status", !result.applied ? "refused" : actual && result.published ? "edited" : "applied_unconfirmed"},
+                 {"calculation_pending", run->project && run->project->calculating()},
+                 {"message", bounded_error(result.message.isEmpty() ? QObject::tr("Genuine widget input completed with native Undo; calculation is asynchronous") : result.message)}});
+    }
+    void widget_entry_input_finished(const std::shared_ptr<NativeWidget>& run, const NativeWidget::ParameterEntry* entry, bool delivered, const QString& message) {
                 if (!widget_entry_owned(run,entry)) return;
                 const auto& input=run->input;
                 if (input && input->outcome.applied) {
@@ -6310,19 +6286,95 @@ struct AssistantViewModel::State {
                 if (!widget_owned(run)) return;
                 widget_parameter_next(run);
                 return;
+    }
+    void widget_group_input_finished(const std::shared_ptr<NativeWidget>& run, const NativeWidget::ParameterEntry* entry, bool delivered, const QString& message) {
+                    const auto input=run->input;
+                    if(!widget_entry_owned(run,entry))return;
+                    if(input && input->outcome.applied){run->parameter_applied=true;if(native_call)native_call->may_have_written=true;}
+                    bool actual=input && !input->members.empty();
+                    const auto member=[&](const NativeWidget::ParameterEntry& expected) {
+                        return input && std::count(input->members.begin(),input->members.end(),expected.member)==1;
+                    };
+                    if(input)for(const auto* original:input->members) {
+                        const auto found=std::find_if(run->parameter_entries.begin(),run->parameter_entries.end(),[&](const auto& expected){return expected.member==original;});
+                        if(found==run->parameter_entries.end() || !widget_parameter_binding_current(*found) || found->free!=entry->free ||
+                           found->parameter->isFree()!=found->free || found->member->free.get()!=found->free)actual=false;
+                    }
+                    auto next=run->parameter_at;
+                    while(next<run->parameter_entries.size() && member(run->parameter_entries[next]))++next;
+                    if(next==run->parameter_at)actual=false;
+                    const bool settled=delivered && input && input->consumed && input->outcome.published && actual;
+                    run->parameter_uncertain=input && input->outcome.applied;
+                    if(delivered && !settled)control_failure(run,ControlCause::Commit);
+                    widget_sequence_retain(run);
+                    if(!widget_entry_owned(run,entry) || !native_call)return;
+                    if(!settled){widget_refuse(run,message.isEmpty()?widget_outcome_error:message);return;}
+                    const auto call=*native_call;native_refresh(call);
+                    if(!widget_entry_current(run,entry)){if(widget_entry_owned(run,entry))widget_refuse(run,widget_outcome_error);return;}
+                    run->completed_steps+=static_cast<qsizetype>(next-run->parameter_at);
+                    run->parameter_at=next;run->parameter_uncertain=false;run->parameter_group=false;run->input.reset();
+                    widget_parameter_next(run);return;
+    }
+    void widget_fit_input_finished(const std::shared_ptr<NativeWidget>& run, bool delivered, const QString& message) {
+                if (native_fit && native_fit->nativeActive()) {
+                    if (!delivered) {
+                        const QPointer<AssistantViewModel> receiver(&owner);
+                        try { native_fit->cancel(); }
+                        catch (...) {
+                            if (receiver && widget_owned(run)) native_fence();
+                            if (receiver && widget_owned(run)) widget_end(run);
+                        }
+                    }
+                    return; // Only the actual final report settles this worker/RPC.
+                }
+                widget_refuse(run, message.isEmpty() ? QObject::tr("The genuine fit button did not admit a worker") : message);
+                return;
+    }
+    void widget_child_input_finished(const std::shared_ptr<NativeWidget>& run, const std::shared_ptr<NativeCreateWidget>& parent, bool delivered, const QString& message) noexcept {
+            const auto receiver = run->receiver;
+            try {
+                const auto input = run->input;
+                const auto* entry=widget_parameter_entry(run);
+                const bool actual = input && input->consumed && input->outcome.applied && input->outcome.published &&
+                    entry && widget_parameter_binding_current(*entry) && run->parameter->value() == run->value && entry->member->value.get()==run->value;
+                if(delivered && !actual)control_failure(run,ControlCause::Commit);
+                create_widget_take_child(parent, run);
+                widget_end(run);
+                if (!receiver || !create_widget_owned(parent)) return;
+                if (!delivered || !actual) create_widget_refuse(parent, message.isEmpty() ? widget_outcome_error : message, false, "child-delivery", int(delivered));
+                else create_widget_advance(parent);
+            } catch (...) {
+                if (!receiver || !create_widget_owned(parent)) return;
+                create_widget_capture_child(parent, run);
+                if (native_call) native_call->may_have_written = native_call->may_have_written || parent->completed_steps > 0;
+                if (widget_owned(run)) widget_end(run);
+                if (receiver && create_widget_owned(parent)) create_widget_refuse(parent, widget_caught(), true, "child-delivery-catch");
             }
-            const auto input = run->input;
-            if (!input || !input->consumed) { if(delivered)control_failure(run,ControlCause::Commit); widget_refuse(run, message.isEmpty() ? QObject::tr("The genuine parameter control did not commit its expected input") : message); return; }
-            const auto* entry=widget_parameter_entry(run);
-            const bool actual = entry && widget_parameter_binding_current(*entry) &&
-                (run->tool == "set_parameters" ? run->parameter->value() == run->value && entry->member->value.get()==run->value :
-                    run->parameter->isFree() == run->free && entry->member->free.get()==run->free);
-            const auto& result = input->outcome;
-            if(delivered && (!actual || !result.applied || !result.published))control_failure(run,ControlCause::Commit);
-            native_finish(actual && result.applied && result.published,
-                {{"status", !result.applied ? "refused" : actual && result.published ? "edited" : "applied_unconfirmed"},
-                 {"calculation_pending", run->project && run->project->calculating()},
-                 {"message", bounded_error(result.message.isEmpty() ? QObject::tr("Genuine widget input completed with native Undo; calculation is asynchronous") : result.message)}});
+    }
+    void widget_input_finished(const std::shared_ptr<NativeWidget>& run, bool delivered, const QString& message) noexcept {
+        if (!widget_owned(run)) return;
+        if (const auto parent = run->create_parent.lock()) {
+            widget_child_input_finished(run, parent, delivered, message);
+            return;
+        }
+        try {
+            if (run->tool == "save_project") {
+                if (run->save_started) { widget_end(run); return; }
+                widget_refuse(run, message.isEmpty() ? QObject::tr("The genuine Save control did not admit its original worker") : message);
+                return;
+            }
+            if (run->tool == "run_fit") {
+                widget_fit_input_finished(run, delivered, message); return;
+            }
+            if (!run->parameter_entries.empty()) {
+                const auto* entry=widget_parameter_entry(run);
+                if(run->parameter_group) {
+                    widget_group_input_finished(run, entry, delivered, message); return;
+                }
+                widget_entry_input_finished(run, entry, delivered, message);
+                return;
+            }
+            widget_single_input_finished(run, delivered, message);
         } catch (...) { if (widget_owned(run)) widget_refuse(run, widget_caught()); }
     }
     void widget_commit_ready(const std::shared_ptr<NativeWidget>& run) {
@@ -14112,33 +14164,10 @@ struct AssistantViewModel::State {
             catch (...) { if (create_widget_owned(run)) create_widget_refuse(run, widget_caught(), false, "file-next-catch"); }
         });
     }
-    void create_widget_load_structure(const std::shared_ptr<NativeCreateWidget>& run) {
-        const auto receiver=run->receiver;
-        if (!receiver || receiver->state_.get()!=this)return;
-        const bool originalCurrent=create_widget_current(run);
-        if(!receiver || receiver->state_.get()!=this)return;
-        if (!originalCurrent || !run->ordinary || !run->project || !widget_input ||
-            (!run->structure_source && !run->measurement_source))
-            throw std::runtime_error("The admitted original file load is unavailable");
-        const bool measured=run->inputs.at(run->step).target==data_line;
-        const auto target_name=measured?run->inputs.at(run->step).target:QStringLiteral("structures.load.file");
-        const QPointer<QQuickItem> load(create_widget_named(run,target_name));
-        if(!receiver || receiver->state_.get()!=this)return;
-        if (measured && !run->individual_tool.isEmpty() && (!individual_member_current(run) || run->project->currentExperiment()!=run->operation_view))
-            throw ActionRefusal("target_unavailable","experiment");
-        if (!load) { if(!run->individual_tool.isEmpty() && create_widget_missing_target(run,run->inputs.at(run->step)))return;
-            throw std::runtime_error("The original Load control is unavailable"); }
-        const QPointer<QQuickItem> group(create_widget_named(run,measured?"group.experiments":"group.structures"));
-        if(!receiver || receiver->state_.get()!=this)return;
-        const auto groupProject=group?group->property("project").value<ProjectViewModel*>():nullptr;
-        if(!receiver || receiver->state_.get()!=this)return;
-        if(!group || groupProject!=run->project)throw ActionRefusal("target_unavailable","project");
-        const QPointer<QQuickItem> row=measured?create_widget_named(run,QString("experiments.row.%1").arg(run->individual_tool.isEmpty()?0:individual_member_index(run))):nullptr;
-        if(!receiver || receiver->state_.get()!=this)return;
-        const QPointer<ExperimentViewModel> targetExperiment=measured && row?qobject_cast<ExperimentViewModel*>(row->property("experiment").value<QObject*>()):nullptr;
-        if(!receiver || receiver->state_.get()!=this)return;
-        const QPointer<QObject> menu(group->findChild<QObject*>(measured?QStringLiteral("experiments.load.dataMenu"):QStringLiteral("structures.load.menu")));
-        const auto targetCurrent=[this,run,load,row,targetExperiment,target_name,measured,menu] {
+    // Whether the file entry is still the one in the open menu of the right page, row and experiment.
+    bool create_widget_load_target_current(const std::shared_ptr<NativeCreateWidget>& run,const QPointer<QQuickItem>& load,
+            const QPointer<QQuickItem>& row,const QPointer<ExperimentViewModel>& targetExperiment,const QString& target_name,
+            bool measured,const QPointer<QObject>& menu) {
             const auto runReceiver=run->receiver;
             if(!runReceiver || runReceiver->state_.get()!=this || !load)return false;
             const bool original=create_widget_current(run);
@@ -14157,34 +14186,12 @@ struct AssistantViewModel::State {
             if(!runReceiver || runReceiver->state_.get()!=this || !memberCurrent || !run->project || !targetExperiment)return false;
             return run->individual_tool.isEmpty() ||
                 (targetExperiment==run->operation_view && run->project->currentExperiment()==targetExperiment);
-        };
-        if(!targetCurrent())throw ActionRefusal("target_unavailable","experiment");
-        if (!widget_input->usableTarget(*load)) {
-            step_control(target_name);
-            QTimer::singleShot(50, &owner, [this, run, receiver] {
-                if (!receiver || receiver->state_.get()!=this || !create_widget_owned(run)) return;
-                try { create_widget_load_structure(run); }
-                catch (...) { if (create_widget_owned(run)) create_widget_refuse(run, widget_caught()); }
-            });
-            return;
-        }
-        if (!widget_full_row_visible(load) && !create_widget_reveal(run,load))return;
-        const auto origin=measured?run->measurement_origin:run->structure_origin;
-        if (!origin || !origin->current()) { run->origin_unavailable=true;throw ActionRefusal("input_unavailable","file_id"); }
-        AssistantWidgetInput::Request cue;
-        cue.kind=AssistantWidgetInput::Kind::FileLoadCue;cue.target=load;
-        auto cueCurrent=[this,run,targetCurrent,origin] {
-            const auto runReceiver=run->receiver;
-            if(!runReceiver || runReceiver->state_.get()!=this)return false;
-            const bool targetReady=targetCurrent();
-            if(!runReceiver || runReceiver->state_.get()!=this || !targetReady)return false;
-            if(origin->current())return true;
-            run->origin_unavailable=true;
-            return false;
-        };
-        cue.prepareCommit=[] { return true; };cue.finishCommit=[] {};
-        const auto cue_step=run->step;
-        auto cueCompleted=[this,run,measured,origin,targetCurrent,targetExperiment,cue_step,menu](bool delivered,const QString& message, ControlCause cause) {
+    }
+    template<class TargetCurrent>
+    void create_widget_load_cue_completed(const std::shared_ptr<NativeCreateWidget>& run,bool measured,
+            const std::shared_ptr<LocalInputSource>& origin,const TargetCurrent& targetCurrent,
+            const QPointer<ExperimentViewModel>& targetExperiment,qsizetype cue_step,const QPointer<QObject>& menu,
+            bool delivered,const QString& message,ControlCause cause) {
             const auto runReceiver=run->receiver;
             if (!runReceiver || runReceiver->state_.get()!=this || !create_widget_owned(run))return;
             if(run->receiver && run->receiver->state_.get()==this && run->step==cue_step)control_failure(run, delivered ? ControlCause::None : cause);
@@ -14236,6 +14243,64 @@ struct AssistantViewModel::State {
                 if(menu)QMetaObject::invokeMethod(menu,"close",Qt::DirectConnection);
                 create_widget_after_structure(run,applied,run->file_input->outcome.message);
             } catch(...) { if(runReceiver && runReceiver->state_.get()==this && create_widget_owned(run))create_widget_refuse(run,widget_caught(), false, "file-cue-catch"); }
+    }
+    void create_widget_load_structure(const std::shared_ptr<NativeCreateWidget>& run) {
+        const auto receiver=run->receiver;
+        if (!receiver || receiver->state_.get()!=this)return;
+        const bool originalCurrent=create_widget_current(run);
+        if(!receiver || receiver->state_.get()!=this)return;
+        if (!originalCurrent || !run->ordinary || !run->project || !widget_input ||
+            (!run->structure_source && !run->measurement_source))
+            throw std::runtime_error("The admitted original file load is unavailable");
+        const bool measured=run->inputs.at(run->step).target==data_line;
+        const auto target_name=measured?run->inputs.at(run->step).target:QStringLiteral("structures.load.file");
+        const QPointer<QQuickItem> load(create_widget_named(run,target_name));
+        if(!receiver || receiver->state_.get()!=this)return;
+        if (measured && !run->individual_tool.isEmpty() && (!individual_member_current(run) || run->project->currentExperiment()!=run->operation_view))
+            throw ActionRefusal("target_unavailable","experiment");
+        if (!load) { if(!run->individual_tool.isEmpty() && create_widget_missing_target(run,run->inputs.at(run->step)))return;
+            throw std::runtime_error("The original Load control is unavailable"); }
+        const QPointer<QQuickItem> group(create_widget_named(run,measured?"group.experiments":"group.structures"));
+        if(!receiver || receiver->state_.get()!=this)return;
+        const auto groupProject=group?group->property("project").value<ProjectViewModel*>():nullptr;
+        if(!receiver || receiver->state_.get()!=this)return;
+        if(!group || groupProject!=run->project)throw ActionRefusal("target_unavailable","project");
+        const QPointer<QQuickItem> row=measured?create_widget_named(run,QString("experiments.row.%1").arg(run->individual_tool.isEmpty()?0:individual_member_index(run))):nullptr;
+        if(!receiver || receiver->state_.get()!=this)return;
+        const QPointer<ExperimentViewModel> targetExperiment=measured && row?qobject_cast<ExperimentViewModel*>(row->property("experiment").value<QObject*>()):nullptr;
+        if(!receiver || receiver->state_.get()!=this)return;
+        const QPointer<QObject> menu(group->findChild<QObject*>(measured?QStringLiteral("experiments.load.dataMenu"):QStringLiteral("structures.load.menu")));
+        const auto targetCurrent=[this,run,load,row,targetExperiment,target_name,measured,menu] {
+            return create_widget_load_target_current(run,load,row,targetExperiment,target_name,measured,menu);
+        };
+        if(!targetCurrent())throw ActionRefusal("target_unavailable","experiment");
+        if (!widget_input->usableTarget(*load)) {
+            step_control(target_name);
+            QTimer::singleShot(50, &owner, [this, run, receiver] {
+                if (!receiver || receiver->state_.get()!=this || !create_widget_owned(run)) return;
+                try { create_widget_load_structure(run); }
+                catch (...) { if (create_widget_owned(run)) create_widget_refuse(run, widget_caught()); }
+            });
+            return;
+        }
+        if (!widget_full_row_visible(load) && !create_widget_reveal(run,load))return;
+        const auto origin=measured?run->measurement_origin:run->structure_origin;
+        if (!origin || !origin->current()) { run->origin_unavailable=true;throw ActionRefusal("input_unavailable","file_id"); }
+        AssistantWidgetInput::Request cue;
+        cue.kind=AssistantWidgetInput::Kind::FileLoadCue;cue.target=load;
+        auto cueCurrent=[this,run,targetCurrent,origin] {
+            const auto runReceiver=run->receiver;
+            if(!runReceiver || runReceiver->state_.get()!=this)return false;
+            const bool targetReady=targetCurrent();
+            if(!runReceiver || runReceiver->state_.get()!=this || !targetReady)return false;
+            if(origin->current())return true;
+            run->origin_unavailable=true;
+            return false;
+        };
+        cue.prepareCommit=[] { return true; };cue.finishCommit=[] {};
+        const auto cue_step=run->step;
+        auto cueCompleted=[this,run,measured,origin,targetCurrent,targetExperiment,cue_step,menu](bool delivered,const QString& message, ControlCause cause) {
+            create_widget_load_cue_completed(run,measured,origin,targetCurrent,targetExperiment,cue_step,menu,delivered,message,cause);
         };
         // Native Request contains the function objects; their actual captured
         // targets and original local copies also coexist before helper transfer.

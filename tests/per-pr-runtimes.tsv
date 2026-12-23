@@ -269,12 +269,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352590
+# inventory_python = 352603
 # inventory_cpp = 261
 # inventory_measured = 223649
-# inventory_unmeasured = 129202
+# inventory_unmeasured = 129215
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40573
+# inventory_pr_python = 40586
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -336553,6 +336553,19 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_inte
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_show_on_alias_search_physically_chooses_actual_offered_row_once
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_show_on_original_background_filter_choice_has_visible_row_pointer_and_physical_input
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_show_on_two_biso_alias_popups_reach_original_constraints_group_once
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_skill_source_front_matter_rules[bare_words]
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_skill_source_front_matter_rules[comment_and_version]
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_skill_source_front_matter_rules[double_hyphen]
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_skill_source_front_matter_rules[double_quoted]
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_skill_source_front_matter_rules[folded]
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_skill_source_front_matter_rules[missing_description]
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_skill_source_front_matter_rules[no_front_matter]
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_skill_source_front_matter_rules[other_folder]
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_skill_source_front_matter_rules[plain]
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_skill_source_front_matter_rules[repeated_name]
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_skill_source_front_matter_rules[single_quoted]
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_skill_source_front_matter_rules[unclosed]
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_skill_source_front_matter_rules[upper_case]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_snapshot_preserves_unequal_sc_columns_as_invalid_without_padding
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_sparse_interruption_notifies_only_original_changed_status_cells
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_uncertain_original_send_write_does_not_auto_replay_on_actual_same_owner_readiness
