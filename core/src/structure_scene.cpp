@@ -849,54 +849,10 @@ void add_moments(StructureScene& scene, const SceneSource& source, const SceneOp
     }
 }
 
-}  // namespace
-
-StructureScene present_structure(const SceneSource& source, const SceneOptions& options) {
-    StructureScene scene;
-    scene.current = source.current;
-    if (!source.current) {
-        scene.frame = home_frame(scene, false);
-        return scene;
-    }
-    const auto& m = source.cartn_matrix;
-    for (std::size_t k = 0; k != 3; ++k) {
-        scene.cell_basis[k] = {m[k], m[3 + k], m[6 + k]};  // I2: column k of the row-major matrix
-    }
-
-    // I3: one atom per position, in the order of each position's first row.
-    const std::size_t n = std::min({column_size(source.atom_site_id), column_size(source.cartn_x),
-                                    column_size(source.cartn_y), column_size(source.cartn_z),
-                                    column_size(source.cluster_id)});
-    std::unordered_map<std::string, std::string> type_of_site;
-    for (const auto& [site_id, type_symbol] : source.site_types) {
-        type_of_site.emplace(site_id, type_symbol);
-    }
-    std::unordered_map<std::int32_t, std::size_t> atom_of_cluster;
-    std::vector<std::size_t> atom_of_row(n);
-    for (std::size_t row = 0; row != n; ++row) {
-        const std::int32_t cluster = (*source.cluster_id)[row];
-        auto [found, inserted] = atom_of_cluster.emplace(cluster, scene.atoms.size());
-        if (inserted) {
-            SceneAtom atom;
-            atom.centre = row_centre(source, row);
-            atom.row = row;
-            atom.cluster_id = cluster;
-            scene.atoms.push_back(std::move(atom));
-        }
-        atom_of_row[row] = found->second;
-        ScenePart part;
-        part.row = row;
-        part.site_id = (*source.atom_site_id)[row];
-        const auto type = type_of_site.find(part.site_id);
-        part.element = type == type_of_site.end() ? std::string() : element_of(type->second);  // I4
-        part.occupancy = column_value(source.occupancy, row, 0.0);
-        part.color = element_color(part.element, options.colors).color;
-        scene.atoms[found->second].parts.push_back(std::move(part));
-    }
-
-    // Each site's own image, the one the asymmetric unit shows: its `1_555` row, or, for a site the file places
-    // outside the cell, the identity operation's first row inside it (`1_556` for a z just below 0); with no identity
-    // row at all, the row at the site's written position.
+// Each site's own image, the one the asymmetric unit shows: its `1_555` row, or, for a site the file places
+// outside the cell, the identity operation's first row inside it (`1_556` for a z just below 0); with no identity
+// row at all, the row at the site's written position.
+std::unordered_map<std::string, std::size_t> own_rows(const SceneSource& source) {
     std::unordered_map<std::string, std::size_t> own_row;
     if (source.atom_site_id && source.site_symmetry) {
         const std::size_t count = std::min(source.atom_site_id->size(), source.site_symmetry->size());
@@ -943,6 +899,55 @@ StructureScene present_structure(const SceneSource& source, const SceneOptions& 
             }
         }
     }
+    return own_row;
+}
+
+}  // namespace
+
+StructureScene present_structure(const SceneSource& source, const SceneOptions& options) {
+    StructureScene scene;
+    scene.current = source.current;
+    if (!source.current) {
+        scene.frame = home_frame(scene, false);
+        return scene;
+    }
+    const auto& m = source.cartn_matrix;
+    for (std::size_t k = 0; k != 3; ++k) {
+        scene.cell_basis[k] = {m[k], m[3 + k], m[6 + k]};  // I2: column k of the row-major matrix
+    }
+
+    // I3: one atom per position, in the order of each position's first row.
+    const std::size_t n = std::min({column_size(source.atom_site_id), column_size(source.cartn_x),
+                                    column_size(source.cartn_y), column_size(source.cartn_z),
+                                    column_size(source.cluster_id)});
+    std::unordered_map<std::string, std::string> type_of_site;
+    for (const auto& [site_id, type_symbol] : source.site_types) {
+        type_of_site.emplace(site_id, type_symbol);
+    }
+    std::unordered_map<std::int32_t, std::size_t> atom_of_cluster;
+    std::vector<std::size_t> atom_of_row(n);
+    for (std::size_t row = 0; row != n; ++row) {
+        const std::int32_t cluster = (*source.cluster_id)[row];
+        auto [found, inserted] = atom_of_cluster.emplace(cluster, scene.atoms.size());
+        if (inserted) {
+            SceneAtom atom;
+            atom.centre = row_centre(source, row);
+            atom.row = row;
+            atom.cluster_id = cluster;
+            scene.atoms.push_back(std::move(atom));
+        }
+        atom_of_row[row] = found->second;
+        ScenePart part;
+        part.row = row;
+        part.site_id = (*source.atom_site_id)[row];
+        const auto type = type_of_site.find(part.site_id);
+        part.element = type == type_of_site.end() ? std::string() : element_of(type->second);  // I4
+        part.occupancy = column_value(source.occupancy, row, 0.0);
+        part.color = element_color(part.element, options.colors).color;
+        scene.atoms[found->second].parts.push_back(std::move(part));
+    }
+
+    const std::unordered_map<std::string, std::size_t> own_row = own_rows(source);
     std::unordered_map<std::string, const SceneSource::SiteAdp*> adp_of_site;
     for (const SceneSource::SiteAdp& adp : source.site_adps) {
         adp_of_site.emplace(adp.site_id, &adp);
