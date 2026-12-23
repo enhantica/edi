@@ -9222,6 +9222,11 @@
       "not_storage": "how the fit of the shown scan dataset ended"
     },
     {
+      "member": "Project::message_scope",
+      "type": "std::uint64_t",
+      "not_storage": "which open project crysta messages are printed for"
+    },
+    {
       "member": "Project::linked_scan_folder",
       "type": "std::string",
       "category": "project"
