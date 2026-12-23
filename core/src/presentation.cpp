@@ -1189,6 +1189,57 @@ void add_residual_band(PatternPresentation& out, bool& any_residual, const Patte
     }
 }
 
+// The measured series with its bars.
+void add_measured(PatternPresentation& out, bool& any_main, const PatternSource& source, const PatternView& view,
+                  const std::vector<double>& x, const std::vector<char>& crossing,
+                  const std::vector<double>* meas) {
+    PatternSeries series;
+    series.kind = SeriesKind::Measured;
+    series.pane = Pane::Main;
+    series.id = "meas";
+    series.label = "Measured (meas)";
+    series.style = style_key("meas", source.experiment_place);
+    const std::vector<double> display =
+        view.included_only ? masked_rows(displayed(*meas, view.y_scale), x, source) : displayed(*meas, view.y_scale);
+    const std::vector<double>* su = sized_column(source.su, x);
+    std::vector<double> bar_low(x.size()), bar_high(x.size());
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        // A point without a finite s.u. has a bar (and a band) of no width, never one to the pane's floor.
+        const double half = su != nullptr && std::isfinite((*su)[i]) ? (*su)[i] : 0.0;
+        bar_low[i] = std::isnan(display[i]) ? kNaN : to_display((*meas)[i] - half, view.y_scale);
+        bar_high[i] = std::isnan(display[i]) ? kNaN : to_display((*meas)[i] + half, view.y_scale);
+    }
+    // The measured line keeps the full range unless only the included range is shown.
+    const std::span<const char> measured_breaks =
+        view.included_only ? std::span<const char>(crossing) : std::span<const char>();
+    Kept kept = decimate(x, display, display, out.x.min, out.x.max, view.columns, measured_breaks);
+    if (su != nullptr) {
+        // A bar end that cannot be drawn stands in as the measured value, so both passes see
+        // the same runs.
+        std::vector<double> low(x.size()), high(x.size());
+        for (std::size_t i = 0; i < x.size(); ++i) {
+            low[i] = std::isnan(bar_low[i]) ? display[i] : bar_low[i];
+            high[i] = std::isnan(bar_high[i]) ? display[i] : bar_high[i];
+        }
+        kept = union_of(kept, decimate(x, low, high, out.x.min, out.x.max, view.columns, measured_breaks));
+    }
+    fill_points(series, kept, x, display);
+    series.bar_low.reserve(series.rows.size());
+    series.bar_high.reserve(series.rows.size());
+    for (const std::size_t row : series.rows) {
+        series.bar_low.push_back(row == kNoRow ? kNaN : bar_low[row]);
+        series.bar_high.push_back(row == kNoRow ? kNaN : bar_high[row]);
+    }
+    for (std::size_t k = 0; k < series.points.size() && counted_series(view, series.id); ++k) {
+        cover(out.y_main, any_main, series.points[k].y);
+        // A powder pattern's range is its values' alone, so a few large uncertainties do not stretch it.
+        if (!source.single_crystal) continue;
+        cover(out.y_main, any_main, series.bar_low[k]);
+        cover(out.y_main, any_main, series.bar_high[k]);
+    }
+    out.series.push_back(std::move(series));
+}
+
 }  // namespace
 
 bool has_background(const ExperimentBase& experiment) {
@@ -1246,51 +1297,7 @@ PatternPresentation present_pattern(const PatternSource& given, const PatternVie
 
     // --- measured: the union of two passes, over the values and over the bar ends ---------------
     if (const std::vector<double>* meas = column_for(source.meas)) {
-        PatternSeries series;
-        series.kind = SeriesKind::Measured;
-        series.pane = Pane::Main;
-        series.id = "meas";
-        series.label = "Measured (meas)";
-        series.style = style_key("meas", source.experiment_place);
-        const std::vector<double> display =
-            view.included_only ? masked(displayed(*meas, view.y_scale)) : displayed(*meas, view.y_scale);
-        const std::vector<double>* su = column_for(source.su);
-        std::vector<double> bar_low(x.size()), bar_high(x.size());
-        for (std::size_t i = 0; i < x.size(); ++i) {
-            // A point without a finite s.u. has a bar (and a band) of no width, never one to the pane's floor.
-            const double half = su != nullptr && std::isfinite((*su)[i]) ? (*su)[i] : 0.0;
-            bar_low[i] = std::isnan(display[i]) ? kNaN : to_display((*meas)[i] - half, view.y_scale);
-            bar_high[i] = std::isnan(display[i]) ? kNaN : to_display((*meas)[i] + half, view.y_scale);
-        }
-        // The measured line keeps the full range unless only the included range is shown.
-        const std::span<const char> measured_breaks =
-            view.included_only ? std::span<const char>(crossing) : std::span<const char>();
-        Kept kept = decimate(x, display, display, out.x.min, out.x.max, view.columns, measured_breaks);
-        if (su != nullptr) {
-            // A bar end that cannot be drawn stands in as the measured value, so both passes see
-            // the same runs.
-            std::vector<double> low(x.size()), high(x.size());
-            for (std::size_t i = 0; i < x.size(); ++i) {
-                low[i] = std::isnan(bar_low[i]) ? display[i] : bar_low[i];
-                high[i] = std::isnan(bar_high[i]) ? display[i] : bar_high[i];
-            }
-            kept = union_of(kept, decimate(x, low, high, out.x.min, out.x.max, view.columns, measured_breaks));
-        }
-        fill_points(series, kept, x, display);
-        series.bar_low.reserve(series.rows.size());
-        series.bar_high.reserve(series.rows.size());
-        for (const std::size_t row : series.rows) {
-            series.bar_low.push_back(row == kNoRow ? kNaN : bar_low[row]);
-            series.bar_high.push_back(row == kNoRow ? kNaN : bar_high[row]);
-        }
-        for (std::size_t k = 0; k < series.points.size() && counted(series.id); ++k) {
-            cover(out.y_main, any_main, series.points[k].y);
-            // A powder pattern's range is its values' alone, so a few large uncertainties do not stretch it.
-            if (!source.single_crystal) continue;
-            cover(out.y_main, any_main, series.bar_low[k]);
-            cover(out.y_main, any_main, series.bar_high[k]);
-        }
-        out.series.push_back(std::move(series));
+        add_measured(out, any_main, source, view, x, crossing, meas);
     }
 
     // --- the lines -------------------------------------------------------------------------------
