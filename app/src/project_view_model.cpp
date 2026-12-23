@@ -9976,14 +9976,7 @@ void ProjectViewModel::startViewRead() {
                 live_point = point;
                 // Only the values the view already holds: a name it does not know would make the view refuse,
                 // leaving the pattern without its calculated curve.
-                // The iterate names each value by its results column, as results.csv does.
-                for (edi::Edit::ScanValue& each : values) {
-                    if (const auto found = point.values.find(edi::scan_results_column(each.unique_name));
-                        found != point.values.end()) {
-                        each.value = found->second;
-                        each.uncertainty.reset();
-                    }
-                }
+                edi::overlay_live_values(values, point.values);
             }
         }
     } catch (const std::exception& refusal) {
@@ -10021,9 +10014,12 @@ void ProjectViewModel::startViewRead() {
         DatasetView view;
         view.values = std::move(values);
         try {
-            // A dataset without values of its own (unfitted, refused) reads no bank rows either.
-            if (!own_row.empty()) edi::overlay_series_point(view.values, *project_, datasets, index, own_check);
-            edi::overlay_point_starts(view.values, *project_, datasets.files, index);
+            // A running fit's iterate already holds the point's values: the published rows would put older ones back.
+            if (!live_values) {
+                // A dataset without values of its own (unfitted, refused) reads no bank rows either.
+                if (!own_row.empty()) edi::overlay_series_point(view.values, *project_, datasets, index, own_check);
+                edi::overlay_point_starts(view.values, *project_, datasets.files, index);
+            }
             view.intensities = pointIntensities(scanTemplateOrModel(), own_row);
             readDataset(view, datasets, index, modes, known, serving, recorded);
         } catch (const std::exception& refusal) {

@@ -91,7 +91,8 @@ A single fit of a dataset puts its values, uncertainties and starts in the templ
 dataset. Right after the fit the dataset shows them, with the names the fit's rank left undetermined. A view built again,
 after another dataset was selected, an Undo or Redo of the fit, or a reopening, follows the table, so it shows the older
 row, or the template's values without a mark. The run record names the file of the single fit, for its outcome in the
-list and for a save; the view does not ask it.
+list and for a save; the view does not ask it. The report and the pattern export build a dataset's view by the same
+table, so neither marks a template's value of a scan without results.
 
 The names a fit's rank left undetermined belong to that fit. A view built from a row or for a dataset without one takes
 none of them, so no other dataset, pending edit or fixed input is marked by them.

@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -70,10 +71,10 @@ PatternOutput estimate_fit_patterns(const Project& scan, std::size_t datasets, s
 /// A scan dataset's parameter values as its results row records them, over the template's: a parameter the results do
 /// not record keeps the template's value, or the fixed input the dataset's fit used. An empty row gives the template's
 /// values. A value's start is what the dataset's fit started from, where crysta saved it with the row (`start.`
-/// cells); an older row, or one without that cell, leaves Start and Change blank. `template_fit`: the dataset shows the
-/// template's own fit (a single fit of that dataset) and no row, so each value keeps that fit's start.
+/// cells); an older row, or one without that cell, leaves Start and Change blank. A template's value keeps no start and
+/// no undefined s.u.: which dataset the fit that left them measured is not known here.
 std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const ScanResultIndex& index,
-                                                 const std::vector<std::string>& row, bool template_fit = false);
+                                                 const std::vector<std::string>& row);
 
 /// Whether the dataset at `place` has a stored fit that produced values: a row with a finite reduced chi-square,
 /// converged or not. A refused fit's row holds none.
@@ -89,12 +90,16 @@ void overlay_series_point(std::vector<Edit::ScanValue>& values, const Project& s
 void overlay_point_starts(std::vector<Edit::ScanValue>& values, const Project& scan,
                           const std::vector<std::string>& files, int place);
 
+/// A running fit's latest values of a point, by results column, over its shown values: each a value alone, without the
+/// s.u., Start or mark its results row gave. Applied last, after the series overlay and the pending starts.
+void overlay_live_values(std::vector<Edit::ScanValue>& values, const std::map<std::string, double>& live);
+
 /// A dataset's values as the app, the report and the pattern export show them: its results row over the template's, a
 /// Joint series point's per-experiment rows, then, for the app's live view (`pending_starts`), its pending starts.
 std::vector<Edit::ScanValue> scan_point_values(const Project& scan, const ScanDatasets& listing,
                                                const ScanResultIndex& index, int place,
                                                const std::vector<std::string>& row, const SeriesPointCheck& own,
-                                               bool pending_starts = true, bool template_fit = false);
+                                               bool pending_starts = true);
 
 /// The patterns of a scan's datasets, each recalculated from the parameters its fit stored; a dataset without a result
 /// is calculated with the template's, as the app shows it. Holds its own copy of the project, so it may be used on

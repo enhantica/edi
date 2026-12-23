@@ -796,6 +796,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     }
     FitResultBase combined;
     combined.status = FitStatus::DONE;
+    combined.rank_deficiency = 0;  // counted up below
     FitResultRecord record;
     PooledFigures ended;
     std::vector<FitFigures> started;

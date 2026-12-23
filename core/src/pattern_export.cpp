@@ -315,16 +315,16 @@ PatternOutput estimate_fit_patterns(const Project& scan, std::size_t datasets, s
 }
 
 std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const ScanResultIndex& index,
-                                                 const std::vector<std::string>& row, bool template_fit) {
+                                                 const std::vector<std::string>& row) {
     // Every parameter at the template's state, then the results row's value and uncertainty over it. The row was
     // checked as it was read: a cell that does not convert now refuses, never falling back to the template's value.
     std::vector<Edit::ScanValue> values;
     std::set<std::string> free;  // the parameters the fit refined: a `nan` s.u. of one of them is undefined
     for (const NamedSlot& slot : named_slots(const_cast<Project&>(scan))) {
         values.push_back({slot.unique_name, slot.parameter->value.get(), slot.parameter->uncertainty.get(),
-                          template_fit ? slot.parameter->start_value.get() : std::nullopt, false, template_fit});
+                          std::nullopt});
         // The template's undefined s.u. says something of the dataset its fit measured, and of no other.
-        if (std::optional<double>& su = values.back().uncertainty; !template_fit && su && std::isnan(*su)) su.reset();
+        if (std::optional<double>& su = values.back().uncertainty; su && std::isnan(*su)) su.reset();
         if (slot.parameter->free.get()) free.insert(slot.unique_name);
     }
     if (row.empty()) return values;
@@ -538,14 +538,25 @@ std::map<std::string, double> pending_starts_at(const Project& scan, const std::
 }
 }  // namespace
 
+namespace {
+// A value that is no stored fit's result: alone, without the s.u., Start or mark of the row it replaces.
+void show_alone(Edit::ScanValue& shown, double value) {
+    shown = {.unique_name = std::move(shown.unique_name), .value = value, .uncertainty = {}, .start = {}};
+}
+}  // namespace
+
+void overlay_live_values(std::vector<Edit::ScanValue>& values, const std::map<std::string, double>& live) {
+    for (Edit::ScanValue& each : values)
+        if (const auto found = live.find(scan_results_column(each.unique_name)); found != live.end())
+            show_alone(each, found->second);
+}
+
 void overlay_point_starts(std::vector<Edit::ScanValue>& values, const Project& scan,
                           const std::vector<std::string>& files, int place) {
     if (scan.sequential_fit.starts.empty() || place < 0 || place >= static_cast<int>(files.size())) return;
     const std::map<std::string, double> pending = pending_starts_at(scan, files[static_cast<std::size_t>(place)]);
-    // A pending edit is no fit's result: a value alone, without s.u., Start or mark.
     for (Edit::ScanValue& each : values)
-        if (const auto found = pending.find(each.unique_name); found != pending.end())
-            each = {.unique_name = each.unique_name, .value = found->second, .uncertainty = {}, .start = {}};
+        if (const auto found = pending.find(each.unique_name); found != pending.end()) show_alone(each, found->second);
 }
 
 void show_point_starts(Project& project, const std::string& point) {
@@ -564,8 +575,8 @@ void show_point_starts(Project& project, const std::string& point) {
 std::vector<Edit::ScanValue> scan_point_values(const Project& scan, const ScanDatasets& listing,
                                                const ScanResultIndex& index, int place,
                                                const std::vector<std::string>& row, const SeriesPointCheck& own,
-                                               bool pending_starts, bool template_fit) {
-    std::vector<Edit::ScanValue> values = scan_dataset_values(scan, index, row, template_fit);
+                                               bool pending_starts) {
+    std::vector<Edit::ScanValue> values = scan_dataset_values(scan, index, row);
     // A dataset without values of its own (unfitted, refused) reads no bank rows either.
     if (!row.empty()) overlay_series_point(values, scan, listing, place, own);
     if (pending_starts) overlay_point_starts(values, scan, listing.files, place);
@@ -586,13 +597,8 @@ Project scan_point_model(const Project& scan, const ScanDatasets& listing, const
     }
     Project shown(scan);
     const nexus::ServingScope pin(scan.linked_series_file, scan.linked_series_serving);
-    // Without any results the values and s.u. are the template's own fit's, a single fit before the scan; which file it
-    // measured is not known here, so no Start is given.
-    const bool single_fit = index.fitted + index.skipped == 0;
     std::vector<Edit::ScanValue> values =
-        scan_point_values(scan, listing, index, row.empty() ? -1 : static_cast<int>(place), row, check, false, single_fit);
-    if (single_fit)
-        for (Edit::ScanValue& value : values) value.start.reset();
+        scan_point_values(scan, listing, index, row.empty() ? -1 : static_cast<int>(place), row, check, false);
     Edit::ScanIntensities intensities =
         scan_point_intensities(scan, row.empty() ? std::string() : row.front(), !row.empty());
     if (listing.joint()) {

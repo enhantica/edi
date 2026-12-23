@@ -828,6 +828,7 @@ QList<double> AtomSiteMomentListModel::components(int row, const QString& form) 
                 !edi::su_undetermined(*named.parameter, named.unique_name, project->fit_result)) {
                 continue;
             }
+            has_su = true;  // the fit left this input undetermined, so its form says so
             const auto i = static_cast<std::size_t>(found - inputs.begin());
             for (std::size_t j = 0; j < 9; ++j) {
                 covariance[9 * i + j] = std::numeric_limits<double>::quiet_NaN();
