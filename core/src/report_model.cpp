@@ -102,12 +102,8 @@ struct ValueCells {
     std::unordered_set<const Parameter*> undetermined;
     std::string operator()(const Parameter& parameter, std::string_view variant = {}) const {
         if (!undetermined.contains(&parameter)) return value_of(parameter, rule, variant).text;
-        // No s.u. rounds it, so seven significant digits: what the data do fix, such as the sum of two parameters
-        // they cannot tell apart, stays readable.
-        char digits[32];
         const double value = parameter.value.get();
-        const auto end = std::to_chars(digits, digits + sizeof(digits), value, std::chars_format::general, 7).ptr;
-        return table_text(value, std::string(digits, end), true) + " (" + std::string(kUndefinedSu) + ")";
+        return table_text(value, undetermined_text(value), true) + " (" + std::string(kUndefinedSu) + ")";
     }
 };
 

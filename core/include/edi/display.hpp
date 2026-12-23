@@ -189,6 +189,10 @@ bool written_exactly(const SaveSpelling& spelling, const Project& project, const
 /// for every row, chosen from its values.
 std::string fixed_text(double value, int decimals);
 
+/// A value whose s.u. the data could not determine, so no s.u. rounds it: seven significant digits, which keep what the
+/// data do fix readable, such as the sum of two parameters they cannot tell apart.
+std::string undetermined_text(double value);
+
 /// The exact fraction a value the space group fixes shows as (`1/3`), or nullopt.
 std::optional<std::string> exact_fraction(double value);
 

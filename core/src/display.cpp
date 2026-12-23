@@ -5,6 +5,7 @@
 #if __has_include("crysta/dictionary_items.hpp")
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <limits>
 #include <locale>
@@ -654,6 +655,12 @@ std::string file_text(std::string_view uid, double value) {
 
 std::string fixed_text(double value, int decimals) {
     return crysta::format_display(value, crysta::DisplayFormat{crysta::DisplayFormat::Kind::Fixed, decimals});
+}
+
+std::string undetermined_text(double value) {
+    char digits[32];
+    const auto end = std::to_chars(digits, digits + sizeof(digits), value, std::chars_format::general, 7).ptr;
+    return std::string(digits, end);
 }
 
 std::optional<std::string> exact_fraction(double value) { return crysta::exact_fraction(value); }
