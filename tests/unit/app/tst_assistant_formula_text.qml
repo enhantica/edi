@@ -68,6 +68,7 @@ Item {
                     source: "Costs \\$5 for *two* and \\$6 today.",
                     shown: "Costs $5 for two and $6 today."
                 },
+                // The next three rows hold today's output: a dollar sign beside a space or a digit is not a formula's.
                 {
                     tag: "space-before-closer",
                     source: "Pay $5 for *two* or $6 now.",
@@ -122,6 +123,7 @@ Item {
                     source: "Before.\n\n$$s*t*u$$\n\nAfter *all*.",
                     parts: ["Before.", "$$s*t*u$$", "After all."]
                 },
+                // This row holds today's output: a formula that never closes ends at the empty line.
                 {
                     tag: "never-closed",
                     source: "Open \\(a*b never closes.\n\nNext *para*.",
