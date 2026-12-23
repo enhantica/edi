@@ -475,6 +475,33 @@ void check_inspect_data(const Object& args) {
         }
         return;
 }
+void check_edit_relation(const Object& args) {
+        const auto op=args.value("operation").toString();
+        const bool remove=op=="alias_remove" || op=="constraint_remove";
+        const bool enabled=op=="constraint_enabled";
+        const bool expression=op=="constraint_expression";
+        if(!remove && !enabled && !expression && op!="alias_rename" && op!="alias_target" && op!="constraint_rename")
+            throw std::invalid_argument("Unsupported native relation operation");
+        if(remove)shape(args,{"purpose","id","operation"});else shape(args,{"purpose","id","operation","value"});
+        const auto text=[](const QJsonValue& value,std::optional<quint64> cap,bool empty) {
+            if(!value.isString())throw std::invalid_argument("Native relation text is unavailable");
+            const auto s=value.toString();
+            if((!empty && s.isEmpty()) || (cap && static_cast<quint64>(s.size())>*cap) ||
+                std::any_of(s.cbegin(),s.cend(),[](QChar c){return c.unicode()<32 || c.unicode()==127;}))
+                throw std::invalid_argument("Native relation text is unavailable");
+            quint64 encoded=0,bytes=0;
+            if(!codex_measured_size(value,encoded))throw std::invalid_argument("Native relation Unicode is unavailable");
+            for(qsizetype at=0;at<s.size();++at) {
+                const auto c=s[at].unicode();
+                bytes+=c<0x80?1U:c<0x800?2U:QChar::isHighSurrogate(c)?(++at,4U):3U;
+                if(cap && bytes>*cap)throw std::invalid_argument("Native relation text is unavailable");
+            }
+        };
+        text(args.value("id"),edi::assistant::Limits::id_bytes,false);
+        if(enabled) {if(!args.value("value").isBool())throw std::invalid_argument("Native relation flag must be boolean");}
+        else if(!remove)text(args.value("value"),expression?std::optional<quint64>{}:std::optional<quint64>{edi::assistant::Limits::id_bytes},expression);
+        return;
+}
 } // namespace
 void assistant_native_arguments(const QString& name, const Object& args) {
     (void)assistant_native_purpose(args);
@@ -519,33 +546,7 @@ void assistant_native_arguments(const QString& name, const Object& args) {
         if((name=="load_data" || name=="set_experiment_type") && (!args.value("experiment").isString() || args.value("experiment").toString().isEmpty()))
             throw ActionRefusal("target_unavailable","experiment");
     }
-    if(name=="edit_relation") {
-        const auto op=args.value("operation").toString();
-        const bool remove=op=="alias_remove" || op=="constraint_remove";
-        const bool enabled=op=="constraint_enabled";
-        const bool expression=op=="constraint_expression";
-        if(!remove && !enabled && !expression && op!="alias_rename" && op!="alias_target" && op!="constraint_rename")
-            throw std::invalid_argument("Unsupported native relation operation");
-        if(remove)shape(args,{"purpose","id","operation"});else shape(args,{"purpose","id","operation","value"});
-        const auto text=[](const QJsonValue& value,std::optional<quint64> cap,bool empty) {
-            if(!value.isString())throw std::invalid_argument("Native relation text is unavailable");
-            const auto s=value.toString();
-            if((!empty && s.isEmpty()) || (cap && static_cast<quint64>(s.size())>*cap) ||
-                std::any_of(s.cbegin(),s.cend(),[](QChar c){return c.unicode()<32 || c.unicode()==127;}))
-                throw std::invalid_argument("Native relation text is unavailable");
-            quint64 encoded=0,bytes=0;
-            if(!codex_measured_size(value,encoded))throw std::invalid_argument("Native relation Unicode is unavailable");
-            for(qsizetype at=0;at<s.size();++at) {
-                const auto c=s[at].unicode();
-                bytes+=c<0x80?1U:c<0x800?2U:QChar::isHighSurrogate(c)?(++at,4U):3U;
-                if(cap && bytes>*cap)throw std::invalid_argument("Native relation text is unavailable");
-            }
-        };
-        text(args.value("id"),edi::assistant::Limits::id_bytes,false);
-        if(enabled) {if(!args.value("value").isBool())throw std::invalid_argument("Native relation flag must be boolean");}
-        else if(!remove)text(args.value("value"),expression?std::optional<quint64>{}:std::optional<quint64>{edi::assistant::Limits::id_bytes},expression);
-        return;
-    }
+    if(name=="edit_relation"){check_edit_relation(args);return;}
     if(name=="edit_experiment") {
         const auto id_ok=[](const QJsonValue& value) {
             return value.isString() && !value.toString().isEmpty() && !value.toString().contains(QChar(0)) &&
