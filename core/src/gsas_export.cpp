@@ -1355,16 +1355,70 @@ MagneticLimits magnetic_limits(const Project& source) {
     return out;
 }
 
-std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_limits, program_export::Notes& notes) {
-    if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
-        unsupported("expected a project with measured powder patterns and at least one structure");
+// GSAS-II's independent A terms of a cell in the Laue class.
+std::vector<int> cell_tie_terms(const std::string& laue, const std::string& unique) {
+    std::vector<int> terms{0};
+    if (laue == "-1") terms = {0, 1, 2, 3, 4, 5};
+    if (laue == "2/m") terms = {0, 1, 2, unique == "a" ? 5 : unique == "b" ? 4 : 3};
+    if (laue == "mmm") terms = {0, 1, 2};
+    if (laue == "4/m" || laue == "4/mmm" || laue == "6/m" || laue == "6/mmm" || laue == "3m1" ||
+        laue == "31m" || laue == "3") {
+        terms = {0, 2};
     }
-    Relations relations(project);
-    Ids ids;
-    bool series_backgrounds = false, segment_backgrounds = false;
-    std::vector<TreeItem> tree;
-    tree.push_back({"Notebook", List{{""}}, {}});
-    tree.push_back({"Controls",
+    if (laue == "3R" || laue == "3mR") terms = {0, 3};
+    return terms;
+}
+
+bool cell_is_moving(const Cell& cell, const Relations& relations) {
+    return std::ranges::any_of(
+        std::array{&cell.length_a, &cell.length_b, &cell.length_c, &cell.angle_alpha, &cell.angle_beta,
+                   &cell.angle_gamma},
+        [&](const Parameter* value) { return relations.moves(*value); });
+}
+
+// A pattern's weight and its plot settings.
+Dict plot_values(double weight_factor, double low, double high) {
+    return Dict{{{"wtFactor", weight_factor},
+                 {"Dummy", false},
+                 {"Offset", List{{0., 0.}}},
+                 {"delOffset", 0.02 * high},
+                 {"refOffset", -0.1 * high},
+                 {"refDelt", 0.1 * high},
+                 {"Yminmax", List{{low, high}}}}};
+}
+
+void conversion_notes(bool series_backgrounds, bool segment_backgrounds,
+                      const std::vector<std::optional<MagneticTables>>& magnetics, program_export::Notes& notes) {
+    if (series_backgrounds) {
+        notes.converted.push_back("A Chebyshev background is GSAS-II's Chebyshev series over the fitted range, the "
+                                  "same curve in GSAS-II's basis.");
+    }
+    if (segment_backgrounds) {
+        notes.converted.push_back("A line-segment background is a fixed background pattern, \"PWDR <pattern> "
+                                  "background\", on the pattern's points: straight between the points and level "
+                                  "beyond the ends. GSAS-II adds it to the calculated pattern and does not fit it.");
+    }
+    notes.converted.push_back("Displacements are written as U in Å², widths in GSAS-II's centidegree units and the "
+                              "scale with the cell volume GSAS-II divides by.");
+    notes.differences.push_back("FCJ asymmetry: GSAS-II's own FCJ profile gives slightly different low-angle peak "
+                                "shapes from EasyDiffraction's.");
+    notes.differences.push_back("Zero shift and sample displacement: GSAS-II applies them at a different stage, so "
+                                "intensities and widths are taken at slightly different angles.");
+    notes.differences.push_back("GSAS-II uses its own scattering factors and neutron scattering lengths.");
+    if (std::ranges::any_of(magnetics, [](const auto& m) { return m.has_value(); })) {
+        notes.converted.push_back("Each magnetic structure is two GSAS-II phases on one cell: the nuclear phase and a "
+                                  "magnetic phase holding the sites with a moment. Their cell, positions, occupancies, "
+                                  "Uiso, scale and widths are tied with equivalences.");
+        notes.differences.push_back("GSAS-II uses its own <j0> magnetic form factors with a Landé g of 2.");
+    }
+    notes.unchecked.push_back("The file was checked against GSAS-II revision 46b3d7b5 only; another GSAS-II may "
+                              "read it differently.");
+    notes.unchecked.push_back("GSAS-II was not run on this file when it was written: open it and calculate once "
+                              "before fitting.");
+}
+
+TreeItem controls_item() {
+    return TreeItem{"Controls",
                     Dict{{{"deriv type", "analytic Hessian"},
                           {"min dM/M", 0.001},
                           {"shift factor", 1.},
@@ -1385,18 +1439,11 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
                           {"FreePrm2", "Sample voltage (V)"},
                           {"FreePrm3", "Applied load (MN)"},
                           {"ShowCell", false}}},
-                    {}});
-    tree.push_back({"Covariance", Dict{}, {}});
-    const std::size_t constraints_at = tree.size();
-    tree.push_back({"Constraints", Dict{}, {}});
-    tree.push_back({"Restraints", Dict{}, {}});
-    tree.push_back({"Rigid bodies",
-                    Dict{{{"Vector", Dict{{{"AtInfo", Dict{}}}}},
-                          {"Residue", Dict{{{"AtInfo", Dict{}}}}},
-                          {"Spin", Dict{}},
-                          {"RBIds", Dict{{{"Vector", List{}}, {"Residue", List{}}, {"Spin", List{}}}}}}},
-                    {}});
+                    {}};
+}
 
+// The project's patterns, each with its id. One that GSAS-II cannot hold is refused.
+std::vector<Pattern> admitted_patterns(Project& project, Ids& ids) {
     std::vector<Pattern> patterns;
     for (const auto& experiment : project.experiments) {
         const auto name = experiment->name.value() + ": ";
@@ -1426,11 +1473,12 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
         }
         patterns.push_back(pattern);
     }
+    return patterns;
+}
 
-    std::vector<PhaseTables> tables;
-    std::vector<std::optional<MagneticTables>> magnetics;
-    std::vector<std::optional<double>> magnetic_d_min(project.structures.size());
-    const bool neutrons = std::any_of(patterns.begin(), patterns.end(), [](const Pattern& p) { return !p.xray; });
+// Each structure's tables and ids, and those of its magnetic phase.
+void add_phase_tables(Project& project, bool neutrons, Ids& ids, Relations& relations,
+                      std::vector<PhaseTables>& tables, std::vector<std::optional<MagneticTables>>& magnetics) {
     for (const auto& structure : project.structures) {
         if (extracts_intensities(*structure)) {
             unsupported(structure->name.value() + ": a " + calc_method_token(*structure) +
@@ -1457,6 +1505,53 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
             }
         }
     }
+}
+
+// The inverse variances. Points that GSAS-II cannot take are refused.
+std::vector<double> point_weights(const std::vector<double>& x, const std::vector<double>& y,
+                                  const std::vector<double>& sigma, const std::string& name) {
+    if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
+        unsupported(name + "the pattern needs points with intensities and their s.u.s");
+    }
+    std::vector<double> weight(x.size());
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        if (!std::isfinite(x[i]) || (i > 0 && x[i] <= x[i - 1]) || !std::isfinite(y[i]) ||
+            !std::isfinite(sigma[i]) || sigma[i] <= 0.) {
+            unsupported(name + "the points must increase and every s.u. be positive");
+        }
+        weight[i] = 1. / (sigma[i] * sigma[i]);
+    }
+    return weight;
+}
+
+std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_limits, program_export::Notes& notes) {
+    if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
+        unsupported("expected a project with measured powder patterns and at least one structure");
+    }
+    Relations relations(project);
+    Ids ids;
+    bool series_backgrounds = false, segment_backgrounds = false;
+    std::vector<TreeItem> tree;
+    tree.push_back({"Notebook", List{{""}}, {}});
+    tree.push_back(controls_item());
+    tree.push_back({"Covariance", Dict{}, {}});
+    const std::size_t constraints_at = tree.size();
+    tree.push_back({"Constraints", Dict{}, {}});
+    tree.push_back({"Restraints", Dict{}, {}});
+    tree.push_back({"Rigid bodies",
+                    Dict{{{"Vector", Dict{{{"AtInfo", Dict{}}}}},
+                          {"Residue", Dict{{{"AtInfo", Dict{}}}}},
+                          {"Spin", Dict{}},
+                          {"RBIds", Dict{{{"Vector", List{}}, {"Residue", List{}}, {"Spin", List{}}}}}}},
+                    {}});
+
+    std::vector<Pattern> patterns = admitted_patterns(project, ids);
+
+    std::vector<PhaseTables> tables;
+    std::vector<std::optional<MagneticTables>> magnetics;
+    std::vector<std::optional<double>> magnetic_d_min(project.structures.size());
+    const bool neutrons = std::any_of(patterns.begin(), patterns.end(), [](const Pattern& p) { return !p.xray; });
+    add_phase_tables(project, neutrons, ids, relations, tables, magnetics);
 
     std::vector<Dict> phase_histograms(project.structures.size()), magnetic_histograms(project.structures.size());
     for (std::size_t n = 0; n < patterns.size(); ++n) {
@@ -1467,17 +1562,8 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
         const auto& x = data.axis();
         const auto& y = data.intensity_meas.get();
         const auto& sigma = data.intensity_meas_su.get();
-        if (x.size() < 2 || y.size() != x.size() || sigma.size() != x.size()) {
-            unsupported(name + "the pattern needs points with intensities and their s.u.s");
-        }
-        std::vector<double> weight(x.size()), zeros(x.size(), 0.);
-        for (std::size_t i = 0; i < x.size(); ++i) {
-            if (!std::isfinite(x[i]) || (i > 0 && x[i] <= x[i - 1]) || !std::isfinite(y[i]) ||
-                !std::isfinite(sigma[i]) || sigma[i] <= 0.) {
-                unsupported(name + "the points must increase and every s.u. be positive");
-            }
-            weight[i] = 1. / (sigma[i] * sigma[i]);
-        }
+        const std::vector<double> weight = point_weights(x, y, sigma, name);
+        std::vector<double> zeros(x.size(), 0.);
         const auto instrument = pattern.tof ? instrument_tof(experiment, n + 1, pattern, relations)
                                             : instrument_cw(experiment, pattern, relations);
         const auto range = program_export::fitted_range(x, experiment, "GSAS-II");
@@ -1502,10 +1588,7 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
             // GSAS-II's scale carries the cell volume. A free scale of its own takes up the cell's change; a fixed
             // or tied one would change with the cell differently from EasyDiffraction's.
             const auto& cell = structure.cell;
-            const bool cell_moves = std::ranges::any_of(
-                std::array{&cell.length_a, &cell.length_b, &cell.length_c, &cell.angle_alpha, &cell.angle_beta,
-                           &cell.angle_gamma},
-                [&](const Parameter* value) { return relations.moves(*value); });
+            const bool cell_moves = cell_is_moving(cell, relations);
             const bool scale_own = link->scale.free.get() && relations.tie(link->scale) == nullptr;
             if (cell_moves && !scale_own) {
                 unsupported(name + structure.name.value() +
@@ -1568,13 +1651,7 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
         }
         const double ymin = *std::min_element(y.begin(), y.end());
         const double ymax = *std::max_element(y.begin(), y.end());
-        Dict values{{{"wtFactor", experiment.dataset_weight},
-                     {"Dummy", false},
-                     {"Offset", List{{0., 0.}}},
-                     {"delOffset", 0.02 * ymax},
-                     {"refOffset", -0.1 * ymax},
-                     {"refDelt", 0.1 * ymax},
-                     {"Yminmax", List{{ymin, ymax}}}}};
+        Dict values = plot_values(experiment.dataset_weight, ymin, ymax);
         // Line segments: GSAS-II refines no such background, so fixed heights are a fixed background pattern on
         // the same points, which no phase uses, and free ones are refused.
         std::string fixed_name;
@@ -1618,13 +1695,7 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
             }
             const double low = *std::min_element(fixed_curve.begin(), fixed_curve.end());
             const double high = *std::max_element(fixed_curve.begin(), fixed_curve.end());
-            Dict fixed_values{{{"wtFactor", 1.},
-                               {"Dummy", false},
-                               {"Offset", List{{0., 0.}}},
-                               {"delOffset", 0.02 * high},
-                               {"refOffset", -0.1 * high},
-                               {"refDelt", 0.1 * high},
-                               {"Yminmax", List{{low, high}}}}};
+            Dict fixed_values = plot_values(1., low, high);
             List fixed_points{{column(x), column(fixed_curve), column(std::vector<double>(x.size(), 1.)),
                                column(zeros), column(zeros), column(zeros)}};
             tree.push_back(pattern_item(fixed_name, ids.take(), std::move(fixed_values), std::move(fixed_points),
@@ -1643,23 +1714,12 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
                                                       relations, &*magnetic, magnetic_d_min[p].value_or(0.)));
             // The two cells are one: GSAS-II's independent A terms of the Laue class tie (cellVary).
             const auto& cell = structure.cell;
-            const bool cell_moves = std::ranges::any_of(
-                std::array{&cell.length_a, &cell.length_b, &cell.length_c, &cell.angle_alpha, &cell.angle_beta,
-                           &cell.angle_gamma},
-                [&](const Parameter* value) { return relations.moves(*value); });
+            const bool cell_moves = cell_is_moving(cell, relations);
             if (cell_moves) {
                 const auto& data = tables[p].entry->at("sgdata");
                 const auto laue = data.at("SGLaue").string("SGLaue");
                 const auto unique = data.at("SGUniq").string("SGUniq");
-                std::vector<int> terms{0};
-                if (laue == "-1") terms = {0, 1, 2, 3, 4, 5};
-                if (laue == "2/m") terms = {0, 1, 2, unique == "a" ? 5 : unique == "b" ? 4 : 3};
-                if (laue == "mmm") terms = {0, 1, 2};
-                if (laue == "4/m" || laue == "4/mmm" || laue == "6/m" || laue == "6/mmm" || laue == "3m1" ||
-                    laue == "31m" || laue == "3") {
-                    terms = {0, 2};
-                }
-                if (laue == "3R" || laue == "3mR") terms = {0, 3};
+                const std::vector<int> terms = cell_tie_terms(laue, unique);
                 for (const int a : terms) {
                     const std::string key = "A" + std::to_string(a);
                     relations.same("Phase", tables[p].id, magnetic->id, nullptr, key, nullptr, nullptr);
@@ -1669,32 +1729,7 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
     }
     tree.push_back(std::move(phases));
     tree[constraints_at].data = relations.constraints();
-    if (series_backgrounds) {
-        notes.converted.push_back("A Chebyshev background is GSAS-II's Chebyshev series over the fitted range, the "
-                                  "same curve in GSAS-II's basis.");
-    }
-    if (segment_backgrounds) {
-        notes.converted.push_back("A line-segment background is a fixed background pattern, \"PWDR <pattern> "
-                                  "background\", on the pattern's points: straight between the points and level "
-                                  "beyond the ends. GSAS-II adds it to the calculated pattern and does not fit it.");
-    }
-    notes.converted.push_back("Displacements are written as U in Å², widths in GSAS-II's centidegree units and the "
-                              "scale with the cell volume GSAS-II divides by.");
-    notes.differences.push_back("FCJ asymmetry: GSAS-II's own FCJ profile gives slightly different low-angle peak "
-                                "shapes from EasyDiffraction's.");
-    notes.differences.push_back("Zero shift and sample displacement: GSAS-II applies them at a different stage, so "
-                                "intensities and widths are taken at slightly different angles.");
-    notes.differences.push_back("GSAS-II uses its own scattering factors and neutron scattering lengths.");
-    if (std::ranges::any_of(magnetics, [](const auto& m) { return m.has_value(); })) {
-        notes.converted.push_back("Each magnetic structure is two GSAS-II phases on one cell: the nuclear phase and a "
-                                  "magnetic phase holding the sites with a moment. Their cell, positions, occupancies, "
-                                  "Uiso, scale and widths are tied with equivalences.");
-        notes.differences.push_back("GSAS-II uses its own <j0> magnetic form factors with a Landé g of 2.");
-    }
-    notes.unchecked.push_back("The file was checked against GSAS-II revision 46b3d7b5 only; another GSAS-II may "
-                              "read it differently.");
-    notes.unchecked.push_back("GSAS-II was not run on this file when it was written: open it and calculate once "
-                              "before fitting.");
+    conversion_notes(series_backgrounds, segment_backgrounds, magnetics, notes);
     return tree;
 }
 

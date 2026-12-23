@@ -269,12 +269,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352529
+# inventory_python = 352530
 # inventory_cpp = 261
 # inventory_measured = 223649
-# inventory_unmeasured = 129141
+# inventory_unmeasured = 129142
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40512
+# inventory_pr_python = 40513
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -337564,6 +337564,7 @@ UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tes
 UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_rejects_cw_size_with_moving_wavelength[0.01()]
 UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_rejects_cw_size_with_moving_wavelength[0.01]
 UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_retains_the_lead_ion_in_its_table_spelling
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_gsas_project_export.py::test_gsas_ties_the_paired_cells_by_the_orthorhombic_terms
 UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_uses_paired_phases_for_cw_magnetic_scattering
 0.030	tests/system/py/test_gsas_project_export.py::test_gsas_writes_the_full_beta_tensor_as_u
 UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_xray_doublet_fcj_polarisation_and_mask

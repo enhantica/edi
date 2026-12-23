@@ -636,6 +636,22 @@ def test_gsas_uses_paired_phases_for_cw_magnetic_scattering(tmp_path):
     )
 
 
+def test_gsas_ties_the_paired_cells_by_the_orthorhombic_terms(tmp_path):
+    # GSAS-II varies A0, A1 and A2 for the Laue class mmm of Pnma (its cellVary rule).
+    # The row layout read here is a pin of today's output.
+    source = cosio_magnetic_source(tmp_path / 'source', free_j2=False)
+    rows = records(exported(source, tmp_path / 'copy'))['Constraints']['data']['Phase']
+    ties = sorted(
+        row[0][1].name
+        for row in rows
+        if row[-1] == 'e'
+        and row[0][1].name == row[1][1].name
+        and row[0][1].name[:1] == 'A'
+        and row[0][1].name[1:].isdigit()
+    )
+    assert ties == ['A0', 'A1', 'A2'], 'The two phases share the three orthorhombic cell terms'
+
+
 def test_gsas_refuses_a_free_magnetic_j2_coefficient(tmp_path):
     source = cosio_magnetic_source(tmp_path / 'source', free_j2=True)
     assert_refused(source, tmp_path / 'copy', r'(?i)j2.*fix|fix.*j2')
