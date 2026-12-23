@@ -4747,6 +4747,123 @@ struct ProjectViewModel::DatasetsLoad {
                              ScanCopy)> stageCopied;
 };
 
+// One NeXus file of many patterns as a scan that reads the file in place, linked or copied.
+bool ProjectViewModel::linkSeriesFileAsScan(const DatasetsLoad& run) {
+    const auto& self = run.self;
+    auto& attempt = run.attempt;
+    const auto& files = run.files;
+    const auto& origins = run.origins;
+    const bool copy = run.copy;
+    const auto& project = run.project;
+    const auto& base = run.base;
+    const auto& source = run.source;
+    const auto& series = run.series;
+    const auto& refuse = run.refuse;
+    const auto& fileName = run.fileName;
+    const auto& stageCopied = run.stageCopied;
+    if (base.experiments.size() != 1)
+        return refuse(tr("A scan fits one experiment; this project holds %1.\nKeep only the template experiment to "
+                         "load a series").arg(base.experiments.size()));
+    // Copied into an unsaved project: kept under its working data folder, made now if it has none, as a copied
+    // folder scan is; the first save moves it with the project.
+    std::string copyRoot = project.path;
+    std::string freshRoot;
+    if (copy && copyRoot.empty()) {
+        copyRoot = project.scan_data_root;
+        if (copyRoot.empty()) {
+            try {
+                freshRoot = edi::fresh_archive_directory("scan-data");
+            } catch (const std::exception& problem) {
+                return refuse(tr("%1 could not be copied: %2").arg(fileName(files.front()), QString::fromUtf8(problem.what())));
+            }
+            copyRoot = freshRoot;
+        }
+    }
+    QString scanFolder = QStringLiteral("scans/") + QString::fromStdString(source.name.value());
+    if (!copyRoot.empty())
+        scanFolder = free_scan_folder(QDir(QString::fromStdString(copyRoot)), QString::fromStdString(source.name.value()));
+    // What this load copies belongs to the load until the edit publishing it applies (settleApplied), as a
+    // copied scan's folder does: a refusal, a cancellation or a replacement removes it.
+    ScanCopy held;
+    if (copy) {
+        PreparedScan prepared;
+        prepared.directory = QString::fromStdString(copyRoot);
+        prepared.fresh_root = QString::fromStdString(freshRoot);
+        prepared.folder = scanFolder;
+        held.scan = prepared;
+        held.owned = true;
+    }
+    edi::Project next(base);
+    const std::string path = files.front().toLocalFile().toStdString();
+    // What the job linked, taken before the read below takes the job's outcome.
+    std::optional<ReadOutcome> linked;
+    if (const auto found = preread_.find(path); second_phase_ && found != preread_.end() &&
+                                                (found->second.linked || !found->second.link_error.isEmpty())) {
+        linked.emplace();
+        linked->linked = found->second.linked;
+        linked->linked_file = found->second.linked_file;
+        linked->link_error = found->second.link_error;
+    }
+    try {
+        attempt.reading(files.front().toLocalFile());
+        // Copied or linked, a series is read from its file each time the project is opened.
+        if (const std::string refusal = edi::moving_axis_refusal(source, path); !refusal.empty())
+            return refuse(QString::fromStdString(refusal));
+        auto read = readDataFile(source, path, path, false);  // the first point
+        attempt.read();
+        if (copy) {
+            // Copied into the project (P11): the file under scans/<name>/, read from there as a local series; a
+            // download keeps the digest its link was checked against.
+            const std::filesystem::path folder = std::filesystem::path(copyRoot) / scanFolder.toStdString();
+            const std::string leaf = std::filesystem::path(path).filename().string();
+            std::filesystem::create_directories(folder);
+            std::filesystem::copy_file(path, folder / leaf, std::filesystem::copy_options::overwrite_existing);
+            if (!origins.isEmpty()) read.experiment.data_digest = origins.front().digest.toStdString();
+            read.experiment.data_path = scanFolder.toStdString() + "/" + leaf;
+            if (project.path.empty()) next.scan_data_root = copyRoot;
+        } else if (origins.isEmpty()) {
+            read.experiment.data_path = declared_folder(project.path, files.front().toLocalFile()).toStdString();
+        } else {
+            // From the collection or a web address: linked by its entry or address and digest, read from its
+            // verified copy in the data cache.
+            std::string cached;
+            if (linked) {
+                if (!linked->link_error.isEmpty()) return refuse(linked->link_error);
+                const edi::BraggPdExperiment& link = *linked->linked;
+                read.experiment.data_file = link.data_file;
+                read.experiment.collection_id = link.collection_id;
+                read.experiment.data_digest = link.data_digest;
+                read.experiment.data_url = link.data_url;
+                read.experiment.data_bytes = link.data_bytes;
+                read.experiment.data_blocks = link.data_blocks;
+                read.experiment.data_blocks_digest = link.data_blocks_digest;
+                cached = linked->linked_file;
+            } else if (const QString refusal = link_downloaded_series(read.experiment, origins.front(), path, cached);
+                       !refusal.isEmpty()) {
+                return refuse(refusal);
+            }
+            next.linked_series_file = cached;
+            next.linked_series_serving = 0;  // read whole
+        }
+        read.experiment.data_member = series->signal;
+        make_scan_of(next, std::move(read.experiment), scanFolder.toStdString(), "*",
+                     edi::nexus::point_key(*series, 0));
+    } catch (const std::exception& problem) {
+        return refuse(tr("%1 could not be loaded: %2").arg(fileName(files.front()), QString::fromUtf8(problem.what())));
+    }
+    const auto count = static_cast<qlonglong>(series->points());
+    const QString name = fileName(files.front());
+    // The same file loaded again may have grown: the load always lists its datasets anew.
+    scan_declaration_.clear();
+    scan_series_file_.clear();
+    return stageCopied(std::move(next), {0}, {path},
+                       [this, self, count, name] {
+                           if (self && !retired_)
+                               qCInfo(lcApp, "%lld patterns linked as a series from %s", count, qPrintable(name));
+                       },
+                       std::move(held));
+}
+
 // The files of one collection entry or web folder linked as a scan.
 bool ProjectViewModel::linkEntryAsScan(const DatasetsLoad& run) {
     const auto& self = run.self;
@@ -5129,109 +5246,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                            .source = source, .entry = entry, .webFolder = webFolder, .oneFolder = oneFolder,
                            .series = series, .gsas = gsas, .taken = taken, .refuse = refuse, .fileName = fileName,
                            .linkSource = linkSource, .uniqueName = uniqueName, .stage = stage, .stageCopied = stageCopied};
-    if (series && !firstPattern) {
-        if (base.experiments.size() != 1)
-            return refuse(tr("A scan fits one experiment; this project holds %1.\nKeep only the template experiment to "
-                             "load a series").arg(base.experiments.size()));
-        // Copied into an unsaved project: kept under its working data folder, made now if it has none, as a copied
-        // folder scan is; the first save moves it with the project.
-        std::string copyRoot = project.path;
-        std::string freshRoot;
-        if (copy && copyRoot.empty()) {
-            copyRoot = project.scan_data_root;
-            if (copyRoot.empty()) {
-                try {
-                    freshRoot = edi::fresh_archive_directory("scan-data");
-                } catch (const std::exception& problem) {
-                    return refuse(tr("%1 could not be copied: %2").arg(fileName(files.front()), QString::fromUtf8(problem.what())));
-                }
-                copyRoot = freshRoot;
-            }
-        }
-        QString scanFolder = QStringLiteral("scans/") + QString::fromStdString(source.name.value());
-        if (!copyRoot.empty())
-            scanFolder = free_scan_folder(QDir(QString::fromStdString(copyRoot)), QString::fromStdString(source.name.value()));
-        // What this load copies belongs to the load until the edit publishing it applies (settleApplied), as a
-        // copied scan's folder does: a refusal, a cancellation or a replacement removes it.
-        ScanCopy held;
-        if (copy) {
-            PreparedScan prepared;
-            prepared.directory = QString::fromStdString(copyRoot);
-            prepared.fresh_root = QString::fromStdString(freshRoot);
-            prepared.folder = scanFolder;
-            held.scan = prepared;
-            held.owned = true;
-        }
-        edi::Project next(base);
-        const std::string path = files.front().toLocalFile().toStdString();
-        // What the job linked, taken before the read below takes the job's outcome.
-        std::optional<ReadOutcome> linked;
-        if (const auto found = preread_.find(path); second_phase_ && found != preread_.end() &&
-                                                    (found->second.linked || !found->second.link_error.isEmpty())) {
-            linked.emplace();
-            linked->linked = found->second.linked;
-            linked->linked_file = found->second.linked_file;
-            linked->link_error = found->second.link_error;
-        }
-        try {
-            attempt.reading(files.front().toLocalFile());
-            // Copied or linked, a series is read from its file each time the project is opened.
-            if (const std::string refusal = edi::moving_axis_refusal(source, path); !refusal.empty())
-                return refuse(QString::fromStdString(refusal));
-            auto read = readDataFile(source, path, path, false);  // the first point
-            attempt.read();
-            if (copy) {
-                // Copied into the project (P11): the file under scans/<name>/, read from there as a local series; a
-                // download keeps the digest its link was checked against.
-                const std::filesystem::path folder = std::filesystem::path(copyRoot) / scanFolder.toStdString();
-                const std::string leaf = std::filesystem::path(path).filename().string();
-                std::filesystem::create_directories(folder);
-                std::filesystem::copy_file(path, folder / leaf, std::filesystem::copy_options::overwrite_existing);
-                if (!origins.isEmpty()) read.experiment.data_digest = origins.front().digest.toStdString();
-                read.experiment.data_path = scanFolder.toStdString() + "/" + leaf;
-                if (project.path.empty()) next.scan_data_root = copyRoot;
-            } else if (origins.isEmpty()) {
-                read.experiment.data_path = declared_folder(project.path, files.front().toLocalFile()).toStdString();
-            } else {
-                // From the collection or a web address: linked by its entry or address and digest, read from its
-                // verified copy in the data cache.
-                std::string cached;
-                if (linked) {
-                    if (!linked->link_error.isEmpty()) return refuse(linked->link_error);
-                    const edi::BraggPdExperiment& link = *linked->linked;
-                    read.experiment.data_file = link.data_file;
-                    read.experiment.collection_id = link.collection_id;
-                    read.experiment.data_digest = link.data_digest;
-                    read.experiment.data_url = link.data_url;
-                    read.experiment.data_bytes = link.data_bytes;
-                    read.experiment.data_blocks = link.data_blocks;
-                    read.experiment.data_blocks_digest = link.data_blocks_digest;
-                    cached = linked->linked_file;
-                } else if (const QString refusal = link_downloaded_series(read.experiment, origins.front(), path, cached);
-                           !refusal.isEmpty()) {
-                    return refuse(refusal);
-                }
-                next.linked_series_file = cached;
-                next.linked_series_serving = 0;  // read whole
-            }
-            read.experiment.data_member = series->signal;
-            make_scan_of(next, std::move(read.experiment), scanFolder.toStdString(), "*",
-                         edi::nexus::point_key(*series, 0));
-        } catch (const std::exception& problem) {
-            return refuse(tr("%1 could not be loaded: %2").arg(fileName(files.front()), QString::fromUtf8(problem.what())));
-        }
-        const auto count = static_cast<qlonglong>(series->points());
-        const QString name = fileName(files.front());
-        // The same file loaded again may have grown: the load always lists its datasets anew.
-        scan_declaration_.clear();
-        scan_series_file_.clear();
-        return stageCopied(std::move(next), {0}, {path},
-                           [this, self, count, name] {
-                               if (self && !retired_)
-                                   qCInfo(lcApp, "%lld patterns linked as a series from %s", count, qPrintable(name));
-                           },
-                           std::move(held));
-    }
+    if (series && !firstPattern) return linkSeriesFileAsScan(run);
     if (replacing && files.size() == 1 && !asScan) {
         // One file in place of a scan: the template takes its data, as Load data does elsewhere.
         edi::Project next(base);
