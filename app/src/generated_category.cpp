@@ -163,7 +163,7 @@ QString item_label(const std::string& uid, const std::string& name, bool known) 
 // A calculated cell holding a parameter's unique name is named as the Analysis table names the parameter; a
 // calculated choice or flag is text to read and copy, not a disabled control (edi ADR-0118).
 QString item_kind(const std::string& uid, const std::string& dtype, bool output) {
-    return output && names_parameter(uid)                    ? QStringLiteral("parameter")
+    return output && names_parameter(uid)                   ? QStringLiteral("parameter")
            : output && (dtype == "enum" || dtype == "bool") ? QStringLiteral("readout")
            : dtype == "enum"                                ? QStringLiteral("choice")
            : dtype == "bool"                                ? QStringLiteral("flag")
