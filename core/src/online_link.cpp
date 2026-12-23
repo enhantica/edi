@@ -1015,6 +1015,16 @@ std::optional<std::vector<ListedFile>> files_in_entry(const fs::path& folder) {
     if (ec) return std::nullopt;
     return files;
 }
+
+// Whether the list of the files `chosen` hashes to `wanted`.
+bool hashes_to(std::vector<ListedFile> chosen, const std::string& wanted) {
+    try {
+        sort_file_list(chosen);
+        return file_list_digest(chosen) == wanted;
+    } catch (const std::invalid_argument&) {
+        return false;
+    }
+}
 }  // namespace
 
 std::optional<std::string> cached_files(const DataLink& link) {
@@ -1033,16 +1043,8 @@ std::optional<std::string> cached_files(const DataLink& link) {
     if (!found) return std::nullopt;
     std::vector<ListedFile> files = *found;
     if (link.file_count < 1 || static_cast<long long>(files.size()) < link.file_count) return std::nullopt;
-    const auto matches = [&](std::vector<ListedFile> chosen) {
-        try {
-            sort_file_list(chosen);
-            return file_list_digest(chosen) == wanted;
-        } catch (const std::invalid_argument&) {
-            return false;
-        }
-    };
     if (static_cast<long long>(files.size()) == link.file_count) {
-        if (!matches(files)) return std::nullopt;
+        if (!hashes_to(files, wanted)) return std::nullopt;
         sort_file_list(files);
         write_file_list(folder, files);
         touch(folder);
@@ -1058,7 +1060,7 @@ std::optional<std::string> cached_files(const DataLink& link) {
         std::vector<ListedFile> chosen;
         chosen.reserve(count);
         for (const std::size_t i : pick) chosen.push_back(files[i]);
-        if (matches(chosen)) {
+        if (hashes_to(chosen, wanted)) {
             std::set<std::string> keep;
             for (const auto& file : chosen) keep.insert(file.name);
             for (const auto& file : files) {
