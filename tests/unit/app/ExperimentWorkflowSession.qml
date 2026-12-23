@@ -163,9 +163,13 @@ PopupContractSession {
         compare(wavelength.value, 1.79, "The retained target uses a non-default wavelength before replacement");
         compare(broadening.value, 0.231, "The retained target uses a non-default profile parameter before replacement");
         verify(project.currentExperimentIndex > 0, "Replacement exercises a selected experiment after another row");
+        const description = project.description;
+        const editedDescription = "An independent edit before replacing the measurements";
+        project.description = editedDescription;
+        verify(project.canUndo, "The description has its own earlier Undo step");
         return {index:project.currentExperimentIndex, count:project.experiments.count,
                 old:measured(held), type:typeOf(held), parameters:parameters(held),
-                input:held.text.inputText, reference:reference};
+                input:held.text.inputText, reference:reference, description, editedDescription};
     }
     function proveReplacement(before) {
         const project = Session.project;
@@ -178,31 +182,55 @@ PopupContractSession {
         compare(typeOf(current), before.type, "Replacement retains all type axes");
         compare(parameters(current), before.parameters, "Replacement keeps the numerical inputs");
         compare(measured(current), before.reference, "Replacement matches the independent first load");
+        const replacementText = current.text.inputText;
+        compare(project.description, before.editedDescription, "Replacement preserves the earlier description edit");
+        verify(project.canUndo, "Replacing measured data leaves the earlier Undo step available");
         project.undo();
+        tryVerify(() => !project.calculating, 5000, "Undo finishes publishing the earlier edit");
+        compare(project.description, before.description, "Undo takes back the earlier description edit");
         compare(project.experiments.count, before.count, "Undo retains both experiments");
-        compare(typeOf(project.currentExperiment), before.type, "Undo restores the type");
-        compare(parameters(project.currentExperiment), before.parameters, "Undo restores the numerical inputs");
-        compare(measured(project.currentExperiment), before.old, "One Undo restores all previous observations");
-        compare(project.currentExperiment.text.inputText, before.input, "Undo restores the saved experiment body");
+        compare(project.currentExperimentIndex, before.index, "Undo retains the selected experiment");
+        compare(typeOf(project.currentExperiment), before.type, "Undo preserves the type");
+        compare(parameters(project.currentExperiment), before.parameters, "Undo preserves the numerical inputs");
+        compare(measured(project.currentExperiment), before.reference, "Undo preserves the replacement observations");
+        compare(project.currentExperiment.text.inputText, replacementText, "Undo preserves the replacement experiment body");
+    }
+    function replacementQuestion() {
+        let dialog;
+        tryVerify(() => {
+            dialog = Probe.objectsNamed(app, "datasets.replaceData").find(item => item.opened);
+            return dialog !== undefined;
+        }, 5000, "The app asks before replacing data that Undo cannot restore");
+        compare(dialog.title, "Replace measured data");
+        return dialog;
     }
     function check_replace_model() {
         const before = prepareReplacement();
         const project = Session.project;
-        loadWithoutAdjusting(project, () =>
-            verify(project.loadDataInto(project.currentExperiment, workflowFile("replacement.xye")),
-                   "The selected measured row accepts replacement data"));
+        const start = () => verify(!project.loadDataInto(project.currentExperiment, workflowFile("replacement.xye")),
+                                  "Replacement waits for the user's answer before starting");
+        start();
+        click(replacementQuestion().standardButton(Dialog.Cancel));
+        compare(measured(project.currentExperiment), before.old, "Cancel retains all original observations");
+        compare(parameters(project.currentExperiment), before.parameters, "Cancel retains the numerical inputs");
+        compare(project.currentExperiment.text.inputText, before.input, "Cancel retains the original experiment body");
+        loadWithoutAdjusting(project, () => {
+            start();
+            click(replacementQuestion().standardButton(Dialog.Ok));
+        });
         proveReplacement(before);
     }
     function replacementAction(index, actionName) {
         openPage({page:AppState.Page.Experiment, group:"experiments"});
-        click(pageControl("experiments.dataMore." + index));
+        compare(Session.project.currentExperimentIndex, index, "The requested row still owns replacement");
+        click(pageControl("experiments.datasets." + Session.project.currentExperimentGroup));
         const menu = findChild(pageItem(), "experiments.load.dataMenu");
         verify(menu !== null, "The measured row opens its own data menu");
-        tryCompare(menu, "opened", true, 3000, "The replacement menu opens from the row ellipsis");
+        tryCompare(menu, "opened", true, 3000, "The replacement menu opens from the dataset cell");
         const items = Array.from({length:menu.count}, (_, i) => menu.itemAt(i));
         verify(items.some(item => item.text === "Replace measured data"),
                "The measured row labels the action as replacement");
-        const action = items.find(item => item.objectName === "experiments.load." + actionName);
+        const action = items.find(item => item.objectName === "experiments.load.data" + actionName);
         verify(action && action.enabled, "The replacement menu offers " + actionName);
         return action;
     }
@@ -211,7 +239,8 @@ PopupContractSession {
         const before = prepareReplacement();
         const project = Session.project;
         if (data.tag === "web") {
-            click(replacementAction(before.index, "dataWeb"));
+            click(replacementAction(before.index, "Web"));
+            click(replacementQuestion().standardButton(Dialog.Ok));
             onlineDialog = findChild(pageItem(), "onlineLoad");
             verify(onlineDialog !== null, "The row opens the actual online dialog");
             tryCompare(onlineDialog, "opened", true, 3000, "The online replacement dialog opens");
@@ -237,7 +266,8 @@ PopupContractSession {
             tryCompare(search, "busy", false, 3000, "The web replacement callback completes");
         } else {
             // The local-files source replaces the Text columns menu action.
-            click(replacementAction(before.index, "dataFiles"));
+            click(replacementAction(before.index, "Files"));
+            click(replacementQuestion().standardButton(Dialog.Ok));
             let choosers;
             tryVerify(() => {
                 choosers = Array.from(SettingsProof.projectFileDialogs(app, false));
