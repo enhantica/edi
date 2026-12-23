@@ -8959,6 +8959,55 @@ private slots:
         QCOMPARE(refused.size(), 0);
     }
 
+    // A copied series that is cancelled, or whose project is edited or saved elsewhere while its files are copied, is
+    // not loaded and leaves no copies (edi ADR-0126). The message is a pin of today's output.
+    void aSeriesOvertakenWhileCopiedLeavesNothing_data() {
+        QTest::addColumn<QString>("during");
+        QTest::newRow("cancelled") << QStringLiteral("cancel");
+        QTest::newRow("edited") << QStringLiteral("edit");
+        QTest::newRow("saved elsewhere") << QStringLiteral("save");
+    }
+    void aSeriesOvertakenWhileCopiedLeavesNothing() {
+        QFETCH(const QString, during);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QVERIFY(QDir(root.path()).mkpath(QStringLiteral("source")));
+        QList<QUrl> files;
+        for (const char* name : {"a_1", "a_2", "a_3", "b_1", "b_2", "b_3"}) {
+            const QString path = root.filePath(QStringLiteral("source/%1.xye").arg(QLatin1String(name)));
+            QVERIFY(write(path, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+            files.append(QUrl::fromLocalFile(path));
+        }
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project && project->createExperiment());
+        QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
+        const QString folder = root.filePath(QStringLiteral("project"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->readyForEdit(), 60000);
+        const auto text = edi::project_edi_files(project->project());
+        const std::size_t experiments = project->project().experiments.size();
+
+        QSignalSpy settled(project, &ProjectViewModel::dataLoadSettled);
+        QVERIFY(project->loadSeriesOfJointFits(project->experimentModels().constFirst(), files, true));
+        const int load = project->startedDataLoad();
+        if (during == QStringLiteral("cancel")) project->cancelDataLoad();
+        if (during == QStringLiteral("edit")) project->setTitle(QStringLiteral("Changed"));
+        if (during == QStringLiteral("save"))
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("elsewhere"))), false, false),
+                     qPrintable(session.lastError()));
+        QTRY_COMPARE_WITH_TIMEOUT(settled.size(), 1, 60000);
+        QCOMPARE(settled.first(), (QVariantList{load, false}));
+        QVERIFY(!QFileInfo::exists(folder + QStringLiteral("/scans/series")));
+        QVERIFY(!QFileInfo::exists(root.filePath(QStringLiteral("elsewhere/scans/series"))));
+        QCOMPARE(project->project().experiments.size(), experiments);
+        QVERIFY(!project->project().sequential_fit.declared());
+        if (during == QStringLiteral("cancel")) QVERIFY(edi::project_edi_files(project->project()) == text);
+        if (during == QStringLiteral("edit"))
+            QCOMPARE(project->lastError(), QStringLiteral("The project changed while the series was read: load it again"));
+    }
+
     // A web folder is listed and read through callbacks that last until they have answered, refused or not.
     void aWebFolderIsFetchedOrRefusedWhole() {
         QTemporaryDir cache;
