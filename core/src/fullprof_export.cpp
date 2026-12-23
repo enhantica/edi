@@ -400,6 +400,48 @@ void check_absorption_and_wavelength(BraggPdExperiment& experiment, const std::s
     }
 }
 
+void set_resolution_file(BraggPdExperiment& experiment, const std::string& prefix, std::size_t index,
+                         bool tof, int npr, Bank& bank) {
+    const auto& instrument = experiment.instrument;
+    const auto& profile = experiment.peak;
+    const bool table = profile.resolution_kind == "table";
+    const bool g2 = profile.gauss_law == "two_theta", l2 = profile.lorentz_law == "two_theta";
+    const bool cw_needs_irf = !tof && (g2 || l2 || value(profile.broad_lorentz_z) != 0. ||
+                                      (profile.broad_lorentz_z && profile.broad_lorentz_z->free.get()));
+    bool has_corrections = false;
+    for (const OptionalParameter* correction : instrument_corrections(experiment)) {
+        if (*correction && (value(*correction) != 0. || (*correction)->free.get())) {
+            has_corrections = true;
+            break;
+        }
+    }
+    if (tof && instrument.calib_d_to_tof_law == "crossover" && npr != 10) {
+        unsupported(prefix + "the crossover calibration needs the FullProf Npr=10 profile");
+    }
+    if (tof && npr == 10 && (value(instrument.calib_d_to_tof_quadratic) != 0. ||
+                             value(instrument.calib_d_to_tof_reciprocal) != 0. ||
+                             value(instrument.correction_calib_d_to_tof_quadratic) != 0.)) {
+        unsupported(prefix + "the crossover law has no epithermal quadratic or reciprocal calibration term");
+    }
+    if (table || cw_needs_irf || has_corrections || !experiment.instrument_file_name.empty()) {
+        if (tof) {
+            if (npr != 9 && npr != 10) {
+                unsupported(prefix + "a FullProf resolution file here is the Jorgensen-Von Dreele profile (Res=5, 6)");
+            }
+            bank.res = npr == 10 ? 6 : 5;
+        } else {
+            if (npr != 7) {
+                unsupported(prefix + (cw_needs_irf ? "FullProf needs a TCH IRF for Z or a two-theta width law"
+                                                    : "a FullProf resolution file here is the TCH profile (PROF 7)"));
+            }
+            bank.res = table ? 4 : g2 ? 3 : l2 ? 2 : 1;
+        }
+        // A PCR reference occupies one unquoted line. Use a numbered name if the source basename cannot go there.
+        const std::string& own = experiment.instrument_file_name;
+        bank.resolution_file = portable_irf_name(own) ? own : "pattern_" + std::to_string(index) + ".irf";
+    }
+}
+
 Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
     const auto prefix = experiment.name.value() + ": ";
     check_instrument_readable(experiment, experiment.name.value());
@@ -441,43 +483,7 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
     const auto& instrument = experiment.instrument;
     set_polarization(experiment, prefix, xray, bank);
     check_absorption_and_wavelength(experiment, prefix, tof, xray);
-    const auto& profile = experiment.peak;
-    const bool table = profile.resolution_kind == "table";
-    const bool g2 = profile.gauss_law == "two_theta", l2 = profile.lorentz_law == "two_theta";
-    const bool cw_needs_irf = !tof && (g2 || l2 || value(profile.broad_lorentz_z) != 0. ||
-                                      (profile.broad_lorentz_z && profile.broad_lorentz_z->free.get()));
-    bool has_corrections = false;
-    for (const OptionalParameter* correction : instrument_corrections(experiment)) {
-        if (*correction && (value(*correction) != 0. || (*correction)->free.get())) {
-            has_corrections = true;
-            break;
-        }
-    }
-    if (tof && instrument.calib_d_to_tof_law == "crossover" && npr != 10) {
-        unsupported(prefix + "the crossover calibration needs the FullProf Npr=10 profile");
-    }
-    if (tof && npr == 10 && (value(instrument.calib_d_to_tof_quadratic) != 0. ||
-                             value(instrument.calib_d_to_tof_reciprocal) != 0. ||
-                             value(instrument.correction_calib_d_to_tof_quadratic) != 0.)) {
-        unsupported(prefix + "the crossover law has no epithermal quadratic or reciprocal calibration term");
-    }
-    if (table || cw_needs_irf || has_corrections || !experiment.instrument_file_name.empty()) {
-        if (tof) {
-            if (npr != 9 && npr != 10) {
-                unsupported(prefix + "a FullProf resolution file here is the Jorgensen-Von Dreele profile (Res=5, 6)");
-            }
-            bank.res = npr == 10 ? 6 : 5;
-        } else {
-            if (npr != 7) {
-                unsupported(prefix + (cw_needs_irf ? "FullProf needs a TCH IRF for Z or a two-theta width law"
-                                                    : "a FullProf resolution file here is the TCH profile (PROF 7)"));
-            }
-            bank.res = table ? 4 : g2 ? 3 : l2 ? 2 : 1;
-        }
-        // A PCR reference occupies one unquoted line. Use a numbered name if the source basename cannot go there.
-        const std::string& own = experiment.instrument_file_name;
-        bank.resolution_file = portable_irf_name(own) ? own : "pattern_" + std::to_string(index) + ".irf";
-    }
+    set_resolution_file(experiment, prefix, index, tof, npr, bank);
     if (!tof && bank.res >= 1 && bank.res <= 3) {
         bank.irf_owns_wavelength = bank.from_file("_instrument.setup_wavelength");
         const bool doublet = detail::fullprof_doublet(value(instrument.setup_wavelength),
