@@ -1099,33 +1099,38 @@ private:
         out_ += "</tbody>\n</table>\n";
     }
 
+    // A table of the static report, a number in two cells.
+    void static_table(const ReportTable& data, const std::vector<ColumnLayout>& columns) {
+        std::vector<DocumentCell> header;
+        header.reserve(data.columns.size());
+        for (std::size_t i = 0; i < data.columns.size(); ++i) {
+            header.push_back({escaped(data.columns[i]), columns[i].numeric ? "center" : "left",
+                              columns[i].numeric ? 2U : 1U});
+        }
+        std::vector<std::vector<DocumentCell>> cells;
+        for (const std::vector<std::string>& row : data.rows) {
+            std::vector<DocumentCell> line;
+            for (std::size_t i = 0; i < columns.size(); ++i) {
+                const std::string text = i < row.size() ? row[i] : std::string();
+                if (columns[i].numeric) {
+                    const std::vector<DocumentCell> number = number_cells(text, 4.0);
+                    line.insert(line.end(), number.begin(), number.end());
+                } else {
+                    line.push_back({escaped(text)});
+                }
+            }
+            cells.push_back(std::move(line));
+        }
+        document_table(&header, cells);
+    }
+
     void table(const ReportTable& data) {
         if (data.rows.empty()) {
             return;
         }
         const std::vector<ColumnLayout> columns = layout_of(data.rows, data.columns.size());
         if (document()) {
-            std::vector<DocumentCell> header;
-            header.reserve(data.columns.size());
-            for (std::size_t i = 0; i < data.columns.size(); ++i) {
-                header.push_back({escaped(data.columns[i]), columns[i].numeric ? "center" : "left",
-                                  columns[i].numeric ? 2U : 1U});
-            }
-            std::vector<std::vector<DocumentCell>> cells;
-            for (const std::vector<std::string>& row : data.rows) {
-                std::vector<DocumentCell> line;
-                for (std::size_t i = 0; i < columns.size(); ++i) {
-                    const std::string text = i < row.size() ? row[i] : std::string();
-                    if (columns[i].numeric) {
-                        const std::vector<DocumentCell> number = number_cells(text, 4.0);
-                        line.insert(line.end(), number.begin(), number.end());
-                    } else {
-                        line.push_back({escaped(text)});
-                    }
-                }
-                cells.push_back(std::move(line));
-            }
-            document_table(&header, cells);
+            static_table(data, columns);
             return;
         }
         // Every row, however long the table, as the PDF prints them (the owner, 2026-10-14).
