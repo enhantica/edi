@@ -31,8 +31,8 @@ inline std::string clipped(const std::string& text, std::size_t limit = 80) {
     return text.size() > limit ? text.substr(0, limit) + "..." : text;
 }
 
-inline Edit prepare_relation_append(Project& project, const std::vector<NativeAliasInput>& aliases,
-                                     const std::vector<NativeConstraintInput>& constraints) {
+inline void check_relation_texts(const std::vector<NativeAliasInput>& aliases,
+                                 const std::vector<NativeConstraintInput>& constraints) {
     if (aliases.empty() && constraints.empty())
         refuse("invalid_argument", "Supply at least one alias or constraint");
     std::uint64_t bytes = sizeof("{\"aliases\":[],\"constraints\":[]}") - 1;
@@ -58,6 +58,11 @@ inline Edit prepare_relation_append(Project& project, const std::vector<NativeAl
         text(constraints[i].id, Limits::id_bytes, relation_field("constraints", i, "id"));
         text(constraints[i].expression, std::nullopt, relation_field("constraints", i, "expression"));
     }
+}
+
+inline Edit prepare_relation_append(Project& project, const std::vector<NativeAliasInput>& aliases,
+                                     const std::vector<NativeConstraintInput>& constraints) {
+    check_relation_texts(aliases, constraints);
     if (project.structures.empty())
         refuse("unsupported_model", "Native affine relations require a structure that the existing relation engine can validate");
     // Resolve exactly the same exposed paths used by set_parameters/set_free.
