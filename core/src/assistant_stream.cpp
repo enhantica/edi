@@ -457,6 +457,15 @@ struct OpenAiStream::State {
         terminal = true;
         emit({{"type", "turn_finished"}, {"status", status}, {"message", refused ? "The model refused the request." : (status == "completed" ? "" : "The provider response failed or was incomplete.")}});
     }
+    void observe_response_ids(const J& message, const std::string& type) {
+        if (has(message, "response_id")) observe_response_id(message, "response_id");
+        if ((type == "response.created" || type == "response.in_progress" || type == "response.completed" ||
+             type == "response.failed" || type == "response.incomplete" || type == "error") && has(message, "response")) {
+            const auto& response = message.at("response");
+            response.object("response");
+            if (has(response, "id")) observe_response_id(response, "id");
+        }
+    }
     void event() {
         if (record.empty()) return;
         auto body = std::exchange(record, {}); if (body.back() == '\n') body.pop_back();
@@ -478,13 +487,7 @@ struct OpenAiStream::State {
              "response.completed", "response.failed", "response.incomplete", "error"})
             if (type == known) { diagnostic_stage = known; supported_event = true; break; }
         if (supported_event) {
-            if (has(message, "response_id")) observe_response_id(message, "response_id");
-            if ((type == "response.created" || type == "response.in_progress" || type == "response.completed" ||
-                 type == "response.failed" || type == "response.incomplete" || type == "error") && has(message, "response")) {
-                const auto& response = message.at("response");
-                response.object("response");
-                if (has(response, "id")) observe_response_id(response, "id");
-            }
+            observe_response_ids(message, type);
         }
         if (type == "response.output_text.delta" || type == "response.refusal.delta" ||
             type == "response.output_text.done" || type == "response.refusal.done" ||
