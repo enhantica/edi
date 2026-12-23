@@ -7288,6 +7288,28 @@ std::vector<bool> tableTextCaps(const PanelUsageFrame& f, bool kindModel, const 
     }
     return caps;
 }
+// Gives the width the columns leave to the filler column, after the columns their cap cut.
+void tableGiveSpare(std::vector<double>& widths, const std::vector<bool>& fits, const std::vector<double>& fitted, int fillerIndex, std::size_t count,
+                    double margin, double width, double spacing, double gaps, double rowPadding) {
+    if (fillerIndex >= 0 && static_cast<std::size_t>(fillerIndex) < count) {
+        double used = 0;
+        for (const double value : widths) used += value;
+        double spare = std::max(0.0, width - spacing * gaps - rowPadding * 2 - used);
+        // The spare width goes first to the columns their cap cut, up to their whole text, then the rest to the filler
+        // (the owner, 2026-11-21: a rule's target was cut while its pattern column stood half empty).
+        for (std::size_t index = 0; index < count && spare > 0; ++index) {
+            if (!fits[index] || static_cast<int>(index) == fillerIndex) continue;
+            const double whole = std::floor(fitted[index] + margin);
+            if (widths[index] < whole) {
+                const double given = std::min(spare, whole - widths[index]);
+                widths[index] += given;
+                spare -= given;
+            }
+        }
+        // All of it, not rounded down: the row then reaches the table's edge and its trailing control sits there (T3).
+        widths[static_cast<std::size_t>(fillerIndex)] += spare;
+    }
+}
 }  // namespace
 QJSValue ApplicationInfo::tableColumnWidths() const {
     const auto f = panelUsageEngine(this);
@@ -7399,24 +7421,7 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
         // The cap bounds a column's own text; the spare width a spread column is given comes on top of it, as on main.
         widths[index] = capped(roomy ? std::ceil(text + margin) : std::floor(text + margin), index, std::max(cap, minimumOf(index))) + (spreads ? std::floor(spread) : 0);
     }
-    if (fillerIndex >= 0 && static_cast<std::size_t>(fillerIndex) < count) {
-        double used = 0;
-        for (const double value : widths) used += value;
-        double spare = std::max(0.0, width - spacing * gaps - rowPadding * 2 - used);
-        // The spare width goes first to the columns their cap cut, up to their whole text, then the rest to the filler
-        // (the owner, 2026-11-21: a rule's target was cut while its pattern column stood half empty).
-        for (std::size_t index = 0; index < count && spare > 0; ++index) {
-            if (!fits[index] || static_cast<int>(index) == fillerIndex) continue;
-            const double whole = std::floor(fitted[index] + margin);
-            if (widths[index] < whole) {
-                const double given = std::min(spare, whole - widths[index]);
-                widths[index] += given;
-                spare -= given;
-            }
-        }
-        // All of it, not rounded down: the row then reaches the table's edge and its trailing control sits there (T3).
-        widths[static_cast<std::size_t>(fillerIndex)] += spare;
-    }
+    tableGiveSpare(widths, fits, fitted, fillerIndex, count, margin, width, spacing, gaps, rowPadding);
     // A flexible column at its floor beside fixed numbers too wide for the row: the numbers narrow first.
     if (!panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar")))
         tighten_numbers(widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors, fillerIndex);
