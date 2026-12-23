@@ -442,6 +442,20 @@ void set_resolution_file(BraggPdExperiment& experiment, const std::string& prefi
     }
 }
 
+void set_wavelength_owner(BraggPdExperiment& experiment, const std::string& prefix, bool tof, Bank& bank) {
+    const auto& instrument = experiment.instrument;
+    if (!tof && bank.res >= 1 && bank.res <= 3) {
+        bank.irf_owns_wavelength = bank.from_file("_instrument.setup_wavelength");
+        const bool doublet = detail::fullprof_doublet(value(instrument.setup_wavelength),
+                                                     value(instrument.setup_wavelength_2),
+                                                     value(instrument.setup_wavelength_2_to_1_ratio));
+        if (doublet && (bank.irf_owns_wavelength != bank.from_file("_instrument.setup_wavelength_2") ||
+                        bank.irf_owns_wavelength != bank.from_file("_instrument.setup_wavelength_2_to_1_ratio"))) {
+            unsupported(prefix + "FullProf requires one owner for both wavelengths and their intensity ratio");
+        }
+    }
+}
+
 Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
     const auto prefix = experiment.name.value() + ": ";
     check_instrument_readable(experiment, experiment.name.value());
@@ -480,20 +494,10 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
     }
     set_background(experiment, prefix, bank);
 
-    const auto& instrument = experiment.instrument;
     set_polarization(experiment, prefix, xray, bank);
     check_absorption_and_wavelength(experiment, prefix, tof, xray);
     set_resolution_file(experiment, prefix, index, tof, npr, bank);
-    if (!tof && bank.res >= 1 && bank.res <= 3) {
-        bank.irf_owns_wavelength = bank.from_file("_instrument.setup_wavelength");
-        const bool doublet = detail::fullprof_doublet(value(instrument.setup_wavelength),
-                                                     value(instrument.setup_wavelength_2),
-                                                     value(instrument.setup_wavelength_2_to_1_ratio));
-        if (doublet && (bank.irf_owns_wavelength != bank.from_file("_instrument.setup_wavelength_2") ||
-                        bank.irf_owns_wavelength != bank.from_file("_instrument.setup_wavelength_2_to_1_ratio"))) {
-            unsupported(prefix + "FullProf requires one owner for both wavelengths and their intensity ratio");
-        }
-    }
+    set_wavelength_owner(experiment, prefix, tof, bank);
     return bank;
 }
 
