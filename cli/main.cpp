@@ -351,7 +351,7 @@ void fit(const std::string& source, const std::string& output, bool dry,
             auto fitted = run();
             // Saved before it is reported: the values the files round can change how the fit ended.
             if (!dry) edi::save_fitted_project(project, fitted);
-            if (const auto write_record = record_later.take()) write_record(fitted);
+            if (const auto write_record = record_later.take()) fitted.results_problem = write_record(fitted);
             return fitted;
         } catch (...) {
             if (!stage.empty()) {
@@ -392,6 +392,8 @@ void fit(const std::string& source, const std::string& output, bool dry,
         if (verbosity == edi::VerbosityEnum::FULL) {
             std::cout << edi::parameter_table(result, &project);
         }
+        if (!result.results_problem.empty())
+            std::cout << "The results table was not replaced: " << result.results_problem << '\n';
     }
 }
 

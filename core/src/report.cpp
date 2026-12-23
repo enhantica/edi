@@ -564,6 +564,12 @@ std::string machine_report(const Project& /*project*/, const FitResultBase& resu
     }
     if (!outcome.status_before_save.empty())
         report.extra.emplace_back("x-edi.status_before_save", outcome.status_before_save);
+    const auto say = [&report](const char* key, std::string text) {  // a report's value is one line
+        std::ranges::replace_if(text, [](char c) { return c == '\n' || c == '\r'; }, ' ');
+        if (!text.empty()) report.extra.emplace_back(key, std::move(text));
+    };
+    say("x-edi.patterns_problem", result.patterns_problem);
+    say("x-edi.results_problem", result.results_problem);
     for (const IterationRecord& record : outcome.iterations_history) {
         report.history.push_back(to_engine(record));
     }

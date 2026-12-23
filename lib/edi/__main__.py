@@ -996,6 +996,8 @@ def _single_fit(
     put(edi.sample_broadening_summary(project))
     if verbosity == edi.VerbosityEnum.FULL:
         put(edi.parameter_table(outcome, project))
+    if outcome._results_problem:
+        put(f'The results table was not replaced: {outcome._results_problem}\n')
     sys.stdout.flush()
     return outcome
 

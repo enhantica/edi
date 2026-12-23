@@ -15535,7 +15535,7 @@ void write_engine_fit_record(const Project& model, crysta::Project& engine, cons
                 kept->second.mark_not_physical();
                 kept->second.where = outcome.where;
             }
-            crysta::write_fit_record(kept->first, kept->second);
+            return crysta::write_fit_record(kept->first, kept->second);
         });
         return;
     }

@@ -92,7 +92,8 @@ class FitRecordLater {
     static bool active();
     // Into the innermost live one; the latest kept replaces an earlier one.
     // The writer takes the outcome the caller reports: a save can have changed how the fit ended.
-    using Write = std::function<void(const FitResultBase&)>;
+    // Returns why the results table in the folder is still of an earlier fit, or nothing.
+    using Write = std::function<std::string(const FitResultBase&)>;
     static void keep(Write write);
     Write take() { return std::exchange(write_, {}); }
 
