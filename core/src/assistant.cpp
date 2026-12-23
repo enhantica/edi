@@ -1635,6 +1635,19 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         } else history_item(O{{"type", "message"}, {"role", "assistant"}, {"text", delta}, {"turn_id", turn}, {"request_id", request}});
         emit("message_delta", {{"text", delta}}); return success();
     }
+    Reply provider_turn_finished(const J& event) {
+        if (response_done) refuse("interrupted", "Response is already terminal");
+        const auto result = string(event, "status");
+        if (result != "completed" && result != "failed" && result != "interrupted") refuse("invalid_argument", "Invalid terminal status");
+        if (result != "completed") {
+            const auto message = has(event, "message") ? string(event, "message", true) : std::string();
+            interrupt_output();
+            return failure("interrupted", message.empty() ? "Provider turn did not complete" : message);
+        }
+        response_done = true;
+        if (!continue_turn()) return output_refusal();
+        return success();
+    }
     Reply provider(const J& event) {
         output_failure = OutputFailure::none;
         envelope(event); const auto type = string(event, "type");
@@ -1647,19 +1660,7 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         if (turn.empty() || string(event, "turn_id") != turn || string(event, "request_id") != request)
             refuse(type == "tool_call" && !turn.empty() ? "invalid_argument" : "interrupted", "Provider event does not belong to the active request");
         if (type == "text_delta") return provider_text_delta(event);
-        if (type == "turn_finished") {
-            if (response_done) refuse("interrupted", "Response is already terminal");
-            const auto result = string(event, "status");
-            if (result != "completed" && result != "failed" && result != "interrupted") refuse("invalid_argument", "Invalid terminal status");
-            if (result != "completed") {
-                const auto message = has(event, "message") ? string(event, "message", true) : std::string();
-                interrupt_output();
-                return failure("interrupted", message.empty() ? "Provider turn did not complete" : message);
-            }
-            response_done = true;
-            if (!continue_turn()) return output_refusal();
-            return success();
-        }
+        if (type == "turn_finished") return provider_turn_finished(event);
         const auto call = string(event, "call_id");
         const auto binding = json::write(canonical(event));
         if (const auto old = calls.find(call); old != calls.end()) {
