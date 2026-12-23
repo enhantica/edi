@@ -517,6 +517,49 @@ Object copyToProject(const ReportMirror& mirror,const QString& serializationRoot
     return copyMirror;
 }
 } // namespace
+struct AssistantWorkReports::FinishCapture {
+    std::shared_ptr<Control> state;
+    std::shared_ptr<WriterCompletion> completion;
+    Object terminal;
+    QByteArray encoded;
+    QString scope;
+    QPointer<AssistantViewModel> receiver;
+    bool fallbackOnly{};
+};
+// Runs on the application thread after the writer has ended.
+void AssistantWorkReports::deliverCapture(const std::shared_ptr<FinishCapture>& output) {
+    const auto& doneState=output->state;const auto& doneCompletion=output->completion;
+    auto& doneTerminal=output->terminal;const auto& doneScope=output->scope;const auto& doneReceiver=output->receiver;
+    bool doneFallbackOnly=output->fallbackOnly;
+    if(!doneCompletion->beginDelivery())return; // A late old callback cannot settle another writer.
+    doneCompletion->consumed.store(true,std::memory_order_release);
+    const auto finished=qScopeGuard([doneCompletion]{doneCompletion->delivery.store(WriterCompletion::Settled,std::memory_order_release);});
+    // Settled means original callback execution, never receiver
+    // delivery/consumption acknowledgement after death/throw.
+    const auto fallbackIndex=doneCompletion->outcome.load(std::memory_order_acquire)+
+        (doneState->scope!=doneScope || doneState->closing?WriterCompletion::publicationCases:0);
+    const auto& fallback=doneCompletion->fallback[fallbackIndex];
+    QVariantMap terminalVariant;
+    if(!doneFallbackOnly)try {doneTerminal["scope_retired"]=doneState->scope!=doneScope || doneState->closing;
+            if(doneState->rootIdentity!=doneCompletion->rootIdentity) {auto retiredMirror=doneTerminal.value("project_mirror").toObject();retiredMirror["binding_retired"]=true;doneTerminal["project_mirror"]=retiredMirror;}terminalVariant=doneTerminal.toVariantMap();}
+        catch(...) {doneFallbackOnly=true;}
+    if(doneFallbackOnly){doneTerminal=fallback.first;terminalVariant=fallback.second;}
+    // An unavailable old scope is never presented on a successor.
+    // A normal original delivery still settles its actual waiter.
+    if(doneState->completion==doneCompletion) {
+        if(!output->encoded.isEmpty())doneState->lastDocument=std::move(output->encoded);
+        doneState->busy=false;doneState->activeRoot.clear();doneState->activeReceipt={};doneState->completion.reset();
+    }
+    if(doneReceiver) {
+        if(doneState->scope==doneScope && !doneState->closing) {
+
+            doneState->last=doneTerminal;doneState->lastVariant=terminalVariant;
+            try {emit doneReceiver->workReportReceiptChanged();}catch(...){}
+        }
+        if(doneReceiver && !doneState->closing)try {emit doneReceiver->workReportFinished(terminalVariant);}catch(...){}
+    }
+    doneTerminal={};
+}
 #endif
 
 QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantWorkReportCoverage& counts,QStringView storageRoot,
@@ -530,15 +573,6 @@ QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantW
         QString primaryRoot,serializationRoot,scope;
         ReportMirror mirror;
         QPointer<AssistantViewModel> receiver;
-    };
-    struct FinishCapture {
-        std::shared_ptr<Control> state;
-        std::shared_ptr<WriterCompletion> completion;
-        Object terminal;
-        QByteArray encoded;
-        QString scope;
-        QPointer<AssistantViewModel> receiver;
-        bool fallbackOnly{};
     };
     const QPointer<AssistantViewModel> receiver(owner_);
     if(QThread::currentThread()!=receiver->thread())throw std::logic_error("Work report capture requires its native owner thread");
@@ -671,39 +705,7 @@ QVariantMap AssistantWorkReports::capture(bool automaticTrigger,const AssistantW
                 }catch(...) {fallbackOnly=true;terminal={};} // Immutable fallback already owns every field/Variant.
                 workDocument={};
                 const auto output=std::make_shared<FinishCapture>(FinishCapture{workState,workCompletion,std::move(terminal),std::move(encoded),workScope,workReceiver,fallbackOnly});
-                auto deliver=[output]() mutable {
-                    const auto& doneState=output->state;const auto& doneCompletion=output->completion;
-                    auto& doneTerminal=output->terminal;const auto& doneScope=output->scope;const auto& doneReceiver=output->receiver;
-                    bool doneFallbackOnly=output->fallbackOnly;
-                    if(!doneCompletion->beginDelivery())return; // A late old callback cannot settle another writer.
-                    doneCompletion->consumed.store(true,std::memory_order_release);
-                    const auto finished=qScopeGuard([doneCompletion]{doneCompletion->delivery.store(WriterCompletion::Settled,std::memory_order_release);});
-                    // Settled means original callback execution, never receiver
-                    // delivery/consumption acknowledgement after death/throw.
-                    const auto fallbackIndex=doneCompletion->outcome.load(std::memory_order_acquire)+
-                        (doneState->scope!=doneScope || doneState->closing?WriterCompletion::publicationCases:0);
-                    const auto& fallback=doneCompletion->fallback[fallbackIndex];
-                    QVariantMap terminalVariant;
-                    if(!doneFallbackOnly)try {doneTerminal["scope_retired"]=doneState->scope!=doneScope || doneState->closing;
-                            if(doneState->rootIdentity!=doneCompletion->rootIdentity) {auto retiredMirror=doneTerminal.value("project_mirror").toObject();retiredMirror["binding_retired"]=true;doneTerminal["project_mirror"]=retiredMirror;}terminalVariant=doneTerminal.toVariantMap();}
-                        catch(...) {doneFallbackOnly=true;}
-                    if(doneFallbackOnly){doneTerminal=fallback.first;terminalVariant=fallback.second;}
-                    // An unavailable old scope is never presented on a successor.
-                    // A normal original delivery still settles its actual waiter.
-                    if(doneState->completion==doneCompletion) {
-                        if(!output->encoded.isEmpty())doneState->lastDocument=std::move(output->encoded);
-                        doneState->busy=false;doneState->activeRoot.clear();doneState->activeReceipt={};doneState->completion.reset();
-                    }
-                    if(doneReceiver) {
-                        if(doneState->scope==doneScope && !doneState->closing) {
-
-                            doneState->last=doneTerminal;doneState->lastVariant=terminalVariant;
-                            try {emit doneReceiver->workReportReceiptChanged();}catch(...){}
-                        }
-                        if(doneReceiver && !doneState->closing)try {emit doneReceiver->workReportFinished(terminalVariant);}catch(...){}
-                    }
-                    doneTerminal={};
-                };
+                auto deliver=[output] {deliverCapture(output);};
                 auto* app=QCoreApplication::instance();
                 if(!app || !QMetaObject::invokeMethod(app,std::move(deliver),Qt::QueuedConnection))workCompletion->unavailable();
                 else {auto expected=WriterCompletion::Pending;(void)workCompletion->delivery.compare_exchange_strong(expected,WriterCompletion::Queued,std::memory_order_acq_rel);}
