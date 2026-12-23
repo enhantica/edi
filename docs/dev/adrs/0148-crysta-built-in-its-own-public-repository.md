@@ -27,17 +27,14 @@ A new public repository named `crysta` holds no source. It only builds, tests an
 2. **One pin, a commit.** `CRYSTA_COMMIT` in `pixi.toml` stays the one pin, moved by `pixi run crysta-sdk-pin <sha>`. The public repository builds that
    commit with its `build.yml`, started by hand with the commit, the platform set and the edi commit whose shared tools it uses.
    That edi commit must be on `dev` or `main`.
-3. **Two forms of an archive.**
-   - **Staged:** a run uploads each archive as a workflow artifact once its build and C++ tests passed. A pull request into
-     `dev` and the nightly may start on the staged Linux archive and merge on the passed Linux tests. The consumer checks the
-     artifact's digest against GitHub's record, the archive's own digest, the run's commit, set and kit, and that the Linux
-     tests of the same attempt passed.
-   - **Sealed:** after the whole qualification passed, one job publishes the release `build-<commit>` with
-     `crysta-sdk-<commit>-<platform>.tar.gz` for `linux-64`, `osx-arm64`, `win-64`, `wasm32` and `linux-64-tsan`, their SHA-256,
-     the producer records and `qualification.json`. The release is complete when published and immutable afterwards. The
-     candidate, the installers, the Docs site and a desk take a sealed release only.
+3. **One form of an archive, the release.** After the whole qualification passed, one job publishes the release
+   `build-<commit>` with `crysta-sdk-<commit>-<platform>.tar.gz` for `linux-64`, `osx-arm64`, `win-64`, `wasm32` and
+   `linux-64-tsan`, their SHA-256, the producer records and `qualification.json`. The release is complete when published and
+   immutable afterwards. Every route takes it: pull requests into `dev`, the nightly, the candidate, the installers, the Docs
+   site and a desk. It is judged once, when it is published: if anything fails after that, the pin is not used and the next
+   crysta merge publishes a new one.
 4. **Fetching.** `tools/ci/crysta_archives.py take` is the one reader, in CI and at a desk. A pin without a release is refused
-   at once, by name. The staged Linux archive of point 3 is the one exception, for pull requests into `dev` and the nightly.
+   at once, by name. A build that failed or left no usable release runs again only when someone asks for it.
 5. **Who proves crysta.** A crysta commit counts as proven only by a public run for exactly that commit and set. edi's runs
    prove that edi works with the archives.
 6. **Credentials.** Only the public repository's `main` workflows get a key. Reading the source uses a token for the private
