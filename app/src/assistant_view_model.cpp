@@ -16239,6 +16239,78 @@ struct AssistantViewModel::State {
         }
         return choices;
     }
+    void generic_reply_error(const QString& id, const QString& method, const Object& reply, const char*& reason_code, FileProjection& publication, quint64 settingsObservation) {
+        reason_code = "RESULT_SHAPE";
+        const auto failure = reply.value("error").toObject();
+        const auto code = failure.value("code"); const auto message = failure.value("message");
+        if (!reply.value("error").isObject() || !code.isDouble() || !std::isfinite(code.toDouble()) ||
+            std::floor(code.toDouble()) != code.toDouble() || code.toDouble() < -2147483648.0 || code.toDouble() > 2147483647.0 || !message.isString())
+            throw std::runtime_error("Agent request refusal has an invalid shape");
+        if (generic_bootstrap_stage(method)) { generic_response_failure(method, "RPC_REFUSED", message.toString()); return; }
+        const auto number = static_cast<qint32>(code.toDouble());
+        if(method=="thread/settings/update") {
+            const auto observation=settingsObservation;
+            settings_observe_receipt(observation,id,"ack_validation","refusal_validated");settings_observe_receipt(observation,id,"refusal_code",number);
+        }
+        const auto reason = message.toString();
+        native_pending.remove(id);
+        const auto origin = generic_rpc_turns.take(id);
+        const auto expectedTurn = origin.turn;
+        // Only exact pinned pre-dispatch/NotSubmitted reasons prove that
+        // this input did not execute. Numeric categories alone do not.
+        const bool contextGate = (method == "turn/start" && reason == "turn/start.additionalContext requires experimentalApi capability") ||
+            (method == "turn/steer" && reason == "turn/steer.additionalContext requires experimentalApi capability");
+        const bool steerReason = method == "turn/steer" && (reason == "no active turn to steer" ||
+            reason == "cannot steer a review turn" || reason == "cannot steer a compact turn" ||
+            reason == "active turn uses a different output schema" || reason == "input must not be empty" ||
+            reason == "expectedTurnId must not be empty");
+        bool turnMismatch = false;
+        if (method == "turn/steer" && !expectedTurn.isEmpty()) {
+            const auto prefix = QStringLiteral("expected active turn id `") + expectedTurn + QStringLiteral("` but found `");
+            if (reason.startsWith(prefix) && reason.endsWith('`')) {
+                const auto actual = reason.mid(prefix.size(), reason.size() - prefix.size() - 1);
+                turnMismatch = !actual.isEmpty() && !actual.contains('`') && actual.size() <= static_cast<qsizetype>(Limits::id_bytes) &&
+                    static_cast<quint64>(actual.toUtf8().size()) <= Limits::id_bytes;
+            }
+        }
+        const bool nonadmitted = number == -32600 && (contextGate || steerReason || turnMismatch);
+        const bool currentInput = generic_authenticated && !generic_retiring && (!generic_revoke_pending || generic_clear_pending || generic_context_pending || method == "turn/steer") &&
+            ((method == "turn/start" && generic_busy && generic_turn.isEmpty()) ||
+             (method == "turn/steer" && !expectedTurn.isEmpty() && origin.thread == generic_thread &&
+              ((generic_busy && expectedTurn == generic_turn) || origin.terminal_retained ||
+               ((generic_clear_pending || generic_context_pending) && origin.terminal_observed))));
+        const bool retainSession = nonadmitted && currentInput && generic_rpc_rows.contains(id);
+        // Display no arbitrary server prose/data, echoed input, path,
+        // credential, reasoning or stderr. Known explanations are app-owned.
+        const auto safeReason = contextGate ? QObject::tr("it needs a feature this assistant does not offer") :
+            turnMismatch ? QObject::tr("the reply changed before it arrived") :
+            steerReason ? QObject::tr("the current reply could not take a follow-up") : QObject::tr("the reason was not recognised");
+        const auto diagnostic = bounded_error(QObject::tr("The assistant did not take this message: %1. Your message is kept.")
+            .arg(safeReason));
+        if (generic_rpc_rows.contains(id)) {
+            const auto rowId = generic_rpc_rows.take(id);
+            bool retained = generic_clear_pending || generic_context_pending; // Its exact old input UI is retired; protocol proof remains.
+            for (const auto& value : history) if (value.toObject().value("id") == rowId) {
+                auto row = value.toObject(); row["status"] = retainSession ? "refused" : "interrupted";
+                retained = generic_present(row); break;
+            }
+            if (!publication.input_current()) return;
+            if (!retained) { generic_fail(storage_error); return; }
+        }
+        if (retainSession) {
+            if (method == "turn/start") { generic_busy = false; if (!generic_revoke_pending) agent->settleOperation(); }
+            if (!publication.input_current()) return;
+            error = diagnostic; generic_settle_revoke();
+            if (!publication.input_current()) return;
+            generic_advance_clear();
+            if (!publication.input_current()) return;
+            sync();
+            return;
+        }
+        // Unknown/uncertain, stale, account and handshake errors retain the
+        // existing revocation fence. This is not proof of lost credentials.
+        generic_fail(diagnostic); return;
+    }
     void generic_response(const QString& id, const QString& method, const Object& reply, const char*& reason_code, FileProjection& publication, quint64 settingsObservation=0) {
         if (!publishing || !generic_mode || (generic_retiring && method != "account/logout")) return;
         if (method == "account/rateLimits/read") { usage_response(id, reply); return; }
@@ -16282,76 +16354,7 @@ struct AssistantViewModel::State {
             generic_acknowledge(id,turn);return;
         }
         if (reply.contains("error")) {
-            reason_code = "RESULT_SHAPE";
-            const auto failure = reply.value("error").toObject();
-            const auto code = failure.value("code"); const auto message = failure.value("message");
-            if (!reply.value("error").isObject() || !code.isDouble() || !std::isfinite(code.toDouble()) ||
-                std::floor(code.toDouble()) != code.toDouble() || code.toDouble() < -2147483648.0 || code.toDouble() > 2147483647.0 || !message.isString())
-                throw std::runtime_error("Agent request refusal has an invalid shape");
-            if (generic_bootstrap_stage(method)) { generic_response_failure(method, "RPC_REFUSED", message.toString()); return; }
-            const auto number = static_cast<qint32>(code.toDouble());
-            if(method=="thread/settings/update") {
-                const auto observation=settingsObservation;
-                settings_observe_receipt(observation,id,"ack_validation","refusal_validated");settings_observe_receipt(observation,id,"refusal_code",number);
-            }
-            const auto reason = message.toString();
-            native_pending.remove(id);
-            const auto origin = generic_rpc_turns.take(id);
-            const auto expectedTurn = origin.turn;
-            // Only exact pinned pre-dispatch/NotSubmitted reasons prove that
-            // this input did not execute. Numeric categories alone do not.
-            const bool contextGate = (method == "turn/start" && reason == "turn/start.additionalContext requires experimentalApi capability") ||
-                (method == "turn/steer" && reason == "turn/steer.additionalContext requires experimentalApi capability");
-            const bool steerReason = method == "turn/steer" && (reason == "no active turn to steer" ||
-                reason == "cannot steer a review turn" || reason == "cannot steer a compact turn" ||
-                reason == "active turn uses a different output schema" || reason == "input must not be empty" ||
-                reason == "expectedTurnId must not be empty");
-            bool turnMismatch = false;
-            if (method == "turn/steer" && !expectedTurn.isEmpty()) {
-                const auto prefix = QStringLiteral("expected active turn id `") + expectedTurn + QStringLiteral("` but found `");
-                if (reason.startsWith(prefix) && reason.endsWith('`')) {
-                    const auto actual = reason.mid(prefix.size(), reason.size() - prefix.size() - 1);
-                    turnMismatch = !actual.isEmpty() && !actual.contains('`') && actual.size() <= static_cast<qsizetype>(Limits::id_bytes) &&
-                        static_cast<quint64>(actual.toUtf8().size()) <= Limits::id_bytes;
-                }
-            }
-            const bool nonadmitted = number == -32600 && (contextGate || steerReason || turnMismatch);
-            const bool currentInput = generic_authenticated && !generic_retiring && (!generic_revoke_pending || generic_clear_pending || generic_context_pending || method == "turn/steer") &&
-                ((method == "turn/start" && generic_busy && generic_turn.isEmpty()) ||
-                 (method == "turn/steer" && !expectedTurn.isEmpty() && origin.thread == generic_thread &&
-                  ((generic_busy && expectedTurn == generic_turn) || origin.terminal_retained ||
-                   ((generic_clear_pending || generic_context_pending) && origin.terminal_observed))));
-            const bool retainSession = nonadmitted && currentInput && generic_rpc_rows.contains(id);
-            // Display no arbitrary server prose/data, echoed input, path,
-            // credential, reasoning or stderr. Known explanations are app-owned.
-            const auto safeReason = contextGate ? QObject::tr("it needs a feature this assistant does not offer") :
-                turnMismatch ? QObject::tr("the reply changed before it arrived") :
-                steerReason ? QObject::tr("the current reply could not take a follow-up") : QObject::tr("the reason was not recognised");
-            const auto diagnostic = bounded_error(QObject::tr("The assistant did not take this message: %1. Your message is kept.")
-                .arg(safeReason));
-            if (generic_rpc_rows.contains(id)) {
-                const auto rowId = generic_rpc_rows.take(id);
-                bool retained = generic_clear_pending || generic_context_pending; // Its exact old input UI is retired; protocol proof remains.
-                for (const auto& value : history) if (value.toObject().value("id") == rowId) {
-                    auto row = value.toObject(); row["status"] = retainSession ? "refused" : "interrupted";
-                    retained = generic_present(row); break;
-                }
-                if (!publication.input_current()) return;
-                if (!retained) { generic_fail(storage_error); return; }
-            }
-            if (retainSession) {
-                if (method == "turn/start") { generic_busy = false; if (!generic_revoke_pending) agent->settleOperation(); }
-                if (!publication.input_current()) return;
-                error = diagnostic; generic_settle_revoke();
-                if (!publication.input_current()) return;
-                generic_advance_clear();
-                if (!publication.input_current()) return;
-                sync();
-                return;
-            }
-            // Unknown/uncertain, stale, account and handshake errors retain the
-            // existing revocation fence. This is not proof of lost credentials.
-            generic_fail(diagnostic); return;
+            generic_reply_error(id, method, reply, reason_code, publication, settingsObservation); return;
         }
         reason_code = "RESULT_SHAPE";
         if (!reply.value("result").isObject()) throw std::runtime_error("Agent reply result is invalid");
