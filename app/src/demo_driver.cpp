@@ -1423,7 +1423,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"report-open-1-full", {"wait-report", "wait-settled"}});
         steps_.push_back({"report-open-2-again", {analysis, "wait-settled", "appBar.tab.report", "wait-report", "wait-settled"}});
         // Saved as HTML and PDF, then opened again unchanged: nothing is built or captured again.
-        steps_.push_back({"report-open-3-saved", {"report.writesPdf", "wait-settled", "wait-report", "report.save", "wait-settled"}});
+        steps_.push_back({"report-open-3-saved", {"sideBar.tab.tools", "expand:group.reportExport", "report.writesPdf", "wait-settled", "wait-report", "report.save", "wait-settled"}});
         steps_.push_back({"report-open-4-again", {analysis, "wait-settled", "appBar.tab.report", "wait-report", "wait-settled"}});
     }
     // The empty states and the account table with no project, a displacement tensor that is not physical in red, and the
