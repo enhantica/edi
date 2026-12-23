@@ -4,6 +4,7 @@
 - Save project as exports a MAUD analysis, `project.par` with the pattern's points inside, from the app, Python (`project.export`) and both command lines (`export`). `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - Save project as exports a Jana2020 powder job, `project.m50` with `.m40`, `.m41` and `.m90`, from the app, Python (`project.export`) and both command lines (`export`). `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - Save project as exports a GSAS-II project, `project.gpx`, from the app, Python (`project.export`) and both command lines (`export`). `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
+- A surface roughness correction for flat samples measured in reflection, by Suortti's model or Pitschke's, with two parameters to fit. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 
 ## 🔄 Changed
 

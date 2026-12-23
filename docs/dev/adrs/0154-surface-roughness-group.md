@@ -1,0 +1,43 @@
+# 0154. Surface roughness of a flat specimen
+
+- **Status:** Accepted
+- **Date:** 2026-12-23
+- **Implementation:** 🟡 Partial
+- **Priority:** High
+
+## Context
+
+On a rough flat specimen measured in symmetric reflection the intensity falls towards low angles, and a fit answers with
+displacement parameters that are too small or negative. crysta calculates two corrections for it, Suortti's and the one
+by Pitschke, Hermann and Mattern. edi needs one place to choose a model, on every surface.
+
+## Decision
+
+1. **The items.** `_surface_roughness.type` is `none`, `suortti` or `pitschke`. A model has two fit parameters,
+   `suortti_a` and `suortti_b` or `pitschke_a` and `pitschke_b`, which start at 0, 0: no correction. The category belongs
+   to the experiment, since all its phases share one surface. crysta writes it only when the type is not `none`, so
+   older projects save unchanged. A file that gives another model's item is refused.
+2. **Which experiments.** crysta's one rule decides, and edi asks it: constant-wavelength powder Bragg data without a
+   cylinder absorption. Choosing a model elsewhere is refused with crysta's reason, and so is choosing a cylinder
+   absorption beside a model. Nothing changes in either case.
+3. **What a model states.** edi has no item for the diffractometer's geometry. Choosing a model states that the specimen
+   is flat and was measured in symmetric reflection. For neutron data the models are an extension the user chooses: a and
+   b then describe an angular trend, not a checked property of the surface. The app says both where the model is chosen.
+4. **Changing the model** keeps the other model's values until the project is saved. Undo and Redo hold the category as a
+   section of its own (ADR-0149).
+5. **Surfaces.** The app has a Surface roughness group on the Experiment page's Extra tab, with the reason in place of
+   the choice where an experiment cannot have it. Python has `experiment.surface_roughness_type` and
+   `experiment.surface_roughness`, whose class follows the type. The command lines read the items, fit them and save
+   them; there is no command of its own, as for absorption.
+6. **Exports.** An export to a program refuses an experiment with a model: none of the exports writes one yet.
+7. **The standard fit** does not free the two parameters. They follow the same angular trend as the displacement
+   parameters, so the user decides.
+
+## Consequences
+
+A fitted value can end outside its model's usual range. crysta reports it and keeps the value.
+
+## Alternatives considered
+
+- A geometry item that switches the correction on: one more item to keep right, and nothing else reads it.
+- Removing the other model's values at once: trying a model and going back would lose a fitted pair.

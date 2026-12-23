@@ -187,6 +187,7 @@ nav:
           - "ADR-0147 CI routes and required steps": dev/adrs/0147-ci-routes-and-required-steps.md
           - "ADR-0148 crysta built in its own public repository": dev/adrs/0148-crysta-built-in-its-own-public-repository.md
           - "ADR-0149 Undo and redo: one history in the core": dev/adrs/0149-undo-and-redo.md
+          - "ADR-0154 Surface roughness of a flat specimen": dev/adrs/0154-surface-roughness-group.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md
@@ -282,6 +283,7 @@ nav:
           - "Fit quality": user/guides/fit-quality.md
           - user/guides/which-values-a-fit-can-free.md
           - "Crystallite size and strain": user/guides/crystallite-size-and-strain.md
+          - "Surface roughness": user/guides/surface-roughness.md
           - "Rietveld, Le Bail, Pawley": user/guides/rietveld-le-bail-and-pawley.md
           - "Assistant desktop":
               - Overview: user/guides/the-assistant.md
