@@ -14186,6 +14186,18 @@ struct AssistantViewModel::State {
                 {"nonpositive",static_cast<double>(input->nonpositive)},{"duplicates",static_cast<double>(input->duplicates)},
                 {"reordered",static_cast<double>(input->reordered)},{"derived_sigma",static_cast<double>(input->derived)}};
     }
+    // Hands the prepared edits of an ordinary creation back to the project, and closes its form.
+    template <typename Current>
+    void create_widget_end_ordinary(const std::shared_ptr<NativeCreateWidget>& run, const Current& original_cleanup) noexcept {
+        if (original_cleanup() && run->project) {
+            run->project->finishWidgetFile(run->file_input); run->project->finishWidgetCreation(run->control_input); run->project->finishWidgetInput(run->parameter_input);
+        }
+        if (run->edit_scope) { const auto scope = run->edit_scope; run->edit_scope = 0; if (original_cleanup()) end_own_edit(scope); }
+        if (original_cleanup() && run->create_group) try {
+            (void)QMetaObject::invokeMethod(run->create_group, "retireAssistantCreate", Qt::DirectConnection,
+                Q_ARG(QVariant, QVariant(run->id)), Q_ARG(QVariant, QVariant(run->manual_takeover)));
+        } catch (...) {}
+    }
     void create_widget_end(const std::shared_ptr<NativeCreateWidget>& run) noexcept {
         if (!run || !run->receiver || run->receiver->state_.get() != this || native_create_widget != run) return;
         const auto receiver = run->receiver;
@@ -14217,14 +14229,7 @@ struct AssistantViewModel::State {
             try { widget_showing(false); } catch (...) {}
         if (!receiver) return;
         if (run->ordinary) {
-            if (original_cleanup() && run->project) {
-                run->project->finishWidgetFile(run->file_input); run->project->finishWidgetCreation(run->control_input); run->project->finishWidgetInput(run->parameter_input);
-            }
-            if (run->edit_scope) { const auto scope = run->edit_scope; run->edit_scope = 0; if (original_cleanup()) end_own_edit(scope); }
-            if (original_cleanup() && run->create_group) try {
-                (void)QMetaObject::invokeMethod(run->create_group, "retireAssistantCreate", Qt::DirectConnection,
-                    Q_ARG(QVariant, QVariant(run->id)), Q_ARG(QVariant, QVariant(run->manual_takeover)));
-            } catch (...) {}
+            create_widget_end_ordinary(run,original_cleanup);
             return;
         }
     }
