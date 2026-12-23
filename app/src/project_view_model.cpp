@@ -14080,6 +14080,36 @@ std::optional<QString> unknown_category_refusal(const QString& file, const QStri
 }
 }  // namespace
 
+std::optional<QString> ProjectViewModel::unappliedItemsRefusal(const edi::Project& read, const QString& file,
+                                                               const QString& text,
+                                                               const edi::ModeFamilyTextResult& mode_families) const {
+    // An item the read project does not write back (one no reader takes, in any category) is refused, not lost.
+    // An item given twice is refused too: which one would apply is not the user's to guess.
+    try {
+        const edi::UnappliedItems refused =
+            edi::unapplied_items(read, file.toStdString(), text.toStdString(),
+                                 file == QLatin1String("reports/report.edi") ? edi::report_settings_text(*project_)
+                                                                             : savedFile(file.toStdString()),
+                                 mode_families);
+        const auto listed = [](const std::vector<std::string>& names) {
+            QStringList list;
+            for (const std::string& name : names) {
+                list.append(QString::fromStdString(name));
+            }
+            return list.join(QStringLiteral(", "));
+        };
+        if (!refused.unknown.empty()) {
+            return tr("Not an item this file holds: %1").arg(listed(refused.unknown));
+        }
+        if (!refused.repeated.empty()) {
+            return tr("An item given more than once: %1").arg(listed(refused.repeated));
+        }
+    } catch (const std::exception& refusal) {
+        return QString::fromUtf8(refusal.what());
+    }
+    return std::nullopt;
+}
+
 QString ProjectViewModel::applyText(const QString& file, const QString& text) {
     text_asked_ = false;
     if (const auto refusal = unknown_category_refusal(file, text)) return *refusal;
@@ -14112,30 +14142,7 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
     if (!warnings.isEmpty()) {
         return warnings.join(QLatin1Char('\n'));
     }
-    // An item the read project does not write back (one no reader takes, in any category) is refused, not lost.
-    // An item given twice is refused too: which one would apply is not the user's to guess.
-    try {
-        const edi::UnappliedItems refused =
-            edi::unapplied_items(*read, file.toStdString(), text.toStdString(),
-                                 file == QLatin1String("reports/report.edi") ? edi::report_settings_text(*project_)
-                                                                             : savedFile(file.toStdString()),
-                                 mode_families);
-        const auto listed = [](const std::vector<std::string>& names) {
-            QStringList list;
-            for (const std::string& name : names) {
-                list.append(QString::fromStdString(name));
-            }
-            return list.join(QStringLiteral(", "));
-        };
-        if (!refused.unknown.empty()) {
-            return tr("Not an item this file holds: %1").arg(listed(refused.unknown));
-        }
-        if (!refused.repeated.empty()) {
-            return tr("An item given more than once: %1").arg(listed(refused.repeated));
-        }
-    } catch (const std::exception& refusal) {
-        return QString::fromUtf8(refusal.what());
-    }
+    if (const auto refusal = unappliedItemsRefusal(*read, file, text, mode_families)) return *refusal;
     // A block keeps its name: a rename is made on its page, where its references follow it.
     const auto names = [](const auto& blocks) {
         QStringList out;

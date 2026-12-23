@@ -1688,6 +1688,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void noteUnscaled(const edi::ExperimentBase& experiment, const edi::CommonScaleOutcome& scaled);
     void noteUnscaled(const QString& name, const edi::CommonScaleOutcome& scaled);
     using LoadNotes = std::vector<std::pair<std::string, edi::DataLoadOutcome>>;
+    // Why applyText does not take `text`, read as `read`: an item the file does not hold, or one given twice.
+    std::optional<QString> unappliedItemsRefusal(const edi::Project& read, const QString& file, const QString& text,
+                                                 const edi::ModeFamilyTextResult& mode_families) const;
     // The warnings a read of `file`'s text gives for the project as it is, as fileWarnings.
     void reportFileWarnings(const QString& file);
     struct WidgetFileInput {
