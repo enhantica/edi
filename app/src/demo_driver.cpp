@@ -1336,12 +1336,12 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"atom-type-3-typed", {"theme:light", "preference:iconStyle=ed-solid", "atomType.search", "type:120sn", "wait-settled"}});
         // A row whose numbers are not all from the table the heading names says whose they are.
         steps_.push_back({"atom-type-3-source", {"preference:toolTipLevel=All", "key:Ctrl+A", "key:Backspace", "atomType.tile.Li", "wait-settled",
-                                                 "hover:atomType.length.6Li"}});
+                                                 "hover:atomType.isotope.6Li", "wait-settled", "hover:atomType.length.6Li", "wait-settled"}});
         steps_.push_back({"atom-type-4-small", {"resize:1024x768", "wait-settled"}});
         // The narrowest window the app supports: the isotopes under the periodic table.
         steps_.push_back({"atom-type-5-narrow", {"choose:Cancel", "resize:360x640", "atomSite.typeSymbol.0", "wait:atomType.search", "wait-settled"}});
-        steps_.push_back({"atom-type-5-narrow-chosen", {"uncover:atomType.tile.Sn", "wait-settled", "atomType.tile.Sn", "wait-settled",
-                                                        "uncover:atomType.isotope.120Sn", "wait-settled", "atomType.isotope.120Sn", "wait-settled"}});
+        steps_.push_back({"atom-type-5-narrow-chosen", {"reveal:atomType.tile.Sn", "wait-settled", "atomType.tile.Sn", "wait-settled",
+                                                        "reveal:atomType.isotope.120Sn", "wait-settled", "atomType.isotope.120Sn", "wait-settled"}});
         steps_.push_back({"atom-type-6-closed", {"choose:Cancel", "resize:1280x768"}});
     }
     // Create experiment with its files (edi ADR-0149): the empty dialog, each load menu under its button, the
@@ -1436,7 +1436,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                "hover:atomSiteAdp.ani12.5"});
         // The unit cell's edges; then a marked cell in the narrowest window, whose one click opens its parameter.
         both("3b-cell-edges", {"key:Escape", "mainArea.tab.structure", "wait-settled"});
-        steps_.push_back({"both-themes-3c-narrow-marked", {"theme:light", "resize:360x640", "wait-settled", "uncover:atomSiteAdp.ani12.5", "wait-settled"}});
+        steps_.push_back({"both-themes-3c-narrow-marked", {"theme:light", "resize:360x640", basic, "wait-settled", "reveal:atomSiteAdp.ani12.5", "wait-settled"}});
         steps_.push_back({"both-themes-3d-narrow-opened", {"atomSiteAdp.iso.5", "wait-settled"}});
         steps_.push_back({"both-themes-3e-wide-again", {"key:Escape", "resize:1280x800", "wait-settled"}});
         if (!project.isEmpty())
@@ -1457,13 +1457,13 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             // An entry opens a chooser or a dialog of its own: Create experiment is cancelled and opened anew for the next.
             const QStringList create{"experiments.create", "wait-settled"}, cancel{"experiments.createDialog.cancel", "wait-settled"};
             const QString instrument = "experiments.createDialog.loadResolution", data = "experiments.createDialog.loadData";
-            steps_.push_back({image + "1-instrument-menu", setup + create + QStringList{"uncover:" + instrument, "wait-settled", instrument}});
+            steps_.push_back({image + "1-instrument-menu", setup + create + QStringList{"reveal:" + instrument, "wait-settled", instrument}});
             steps_.push_back({image + "2-instrument-pressed", {"press-entry:experiments.instrumentFile", "wait-settled"}});
             for (qsizetype i = 0; i < entries.size(); ++i) {
                 const QString entry = image + QStringLiteral("%1-%2").arg(i + 3).arg(entries[i].section(QLatin1Char('.'), -1));
                 // The web's own dialogs lie over this one and close first.
                 const QStringList over = i > 2 ? QStringList{"key:Escape", "wait-settled"} : QStringList{};
-                steps_.push_back({entry + "-menu", over + cancel + create + QStringList{"uncover:" + data, "wait-settled", data}});
+                steps_.push_back({entry + "-menu", over + cancel + create + QStringList{"reveal:" + data, "wait-settled", data}});
                 steps_.push_back({entry + "-pressed", {"press-entry:" + entries[i], "wait-settled"}});
             }
             steps_.push_back({image + "7-closed", QStringList{"key:Escape", "wait-settled"} + cancel + QStringList{"resize:1280x800"}});

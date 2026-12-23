@@ -3206,8 +3206,9 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
         setLastError(refusal);
         return false;
     }
-    // Set aside, the project comes back as the user left it, without an experiment that was never created.
-    if (aside_next_ && project_ != nullptr) {
+    // An experiment that was never created goes before its project does, so one set aside comes back as the user left it;
+    // when it cannot be taken back, the project stays open.
+    if (project_ != nullptr) {
         const QPointer<Session> open(this);
         const QPointer<ProjectViewModel> leaving(project_);
         const bool left = leaving->leaveExperimentDraft();
