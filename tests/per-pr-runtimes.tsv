@@ -10,6 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
+# measured_utc = 2026-12-22T21:18:10Z
+#
+# Recorded from: release recovery collection without a current observer runtime
+#
 # measured_utc = 2026-12-22T08:20:52Z
 #
 # Recorded from: portable-pr-contract-runtimes.log (6 existing PR contract nodes, focused serial Linux pytest).
@@ -238,10 +242,10 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352359
+# inventory_python = 352361
 # inventory_cpp = 259
 # inventory_measured = 223577
-# inventory_unmeasured = 129041
+# inventory_unmeasured = 129043
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 40344
 
@@ -342239,6 +342243,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_bookkeeping_finishes_before_publication_and_preserves_the_prepared_snapshot[web-save-folder-dirty]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_bookkeeping_finishes_before_publication_and_preserves_the_prepared_snapshot[zip-as-folder-clean]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_bookkeeping_finishes_before_publication_and_preserves_the_prepared_snapshot[zip-as-folder-dirty]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_recovery_writes_the_template_while_another_fit_is_shown[browser]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_recovery_writes_the_template_while_another_fit_is_shown[desktop]
 0.140	tests/system/py/test_project_transactions.py::test_successful_desktop_zip_publication_uses_exactly_one_staged_snapshot[zip-as]
 0.150	tests/system/py/test_project_transactions.py::test_successful_desktop_zip_publication_uses_exactly_one_staged_snapshot[zip-save]
 2.187	tests/system/py/test_project_transactions.py::test_untitled_browser_guard_settles_once_for_ordinary_publication[adopted]
