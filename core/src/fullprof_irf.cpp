@@ -363,6 +363,34 @@ void cw_n_points(const Source& file, const Record& record, int res, std::optiona
     count = static_cast<std::size_t>(values[0]);
 }
 
+// WAVE, PROF, CTHM, THRG or ASYM.
+void cw_directive(const Source& file, const Record& record, std::optional<Row>& wave,
+                  std::optional<double>& polarization, std::optional<Row>& asym) {
+    const std::size_t i = record.line;
+    const Row& values = numbers(file, record);
+    if (record.is("wave") && values.size() == 3) {
+        if (const char* problem = detail::fullprof_wavelength_problem(values[0], values[1], values[2])) {
+            file.fail(std::string("WAVE: ") + problem, i);
+        }
+        wave = values;
+    } else if (record.is("wave") && values.size() == 1) {
+        // One wavelength (CrysFML's IRF reader takes it so).
+        if (const char* problem = detail::fullprof_wavelength_problem(values[0], 0., 0.)) {
+            file.fail(std::string("WAVE: ") + problem, i);
+        }
+        wave = Row{values[0], values[0], 0.};
+    } else if (record.is("prof") && !values.empty()) {
+        const std::string& spelled = record.values.spelled[0];
+        if (integer_word(spelled, Grammar::fortran) != 7) file.fail("PROF " + spelled + ": only PROF 7 (TCH pseudo-Voigt) is read", i);
+    } else if (record.is("cthm") && values.size() == 1 && values[0] >= 0. && values[0] <= 1.) {
+        polarization = values[0];
+    } else if (record.is("asym") && values.size() == 2) {
+        asym = values;
+    } else if (!record.is("thrg") || values.size() != 3) {
+        file.fail("unsupported directive " + record.word, i);
+    }
+}
+
 Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
     Bank bank;
     // The first wavelength's widths and the second's: CrysFML's UVWXYZ (or UVWXYZ1) sets both, UVWXYZ2 the second
@@ -420,28 +448,7 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
             continue;
         }
         if (record.is("wave") || record.is("prof") || record.is("cthm") || record.is("thrg") || record.is("asym")) {
-            const Row& values = numbers(file, record);
-            if (record.is("wave") && values.size() == 3) {
-                if (const char* problem = detail::fullprof_wavelength_problem(values[0], values[1], values[2])) {
-                    file.fail(std::string("WAVE: ") + problem, i);
-                }
-                wave = values;
-            } else if (record.is("wave") && values.size() == 1) {
-                // One wavelength (CrysFML's IRF reader takes it so).
-                if (const char* problem = detail::fullprof_wavelength_problem(values[0], 0., 0.)) {
-                    file.fail(std::string("WAVE: ") + problem, i);
-                }
-                wave = Row{values[0], values[0], 0.};
-            } else if (record.is("prof") && !values.empty()) {
-                const std::string& spelled = record.values.spelled[0];
-                if (integer_word(spelled, Grammar::fortran) != 7) file.fail("PROF " + spelled + ": only PROF 7 (TCH pseudo-Voigt) is read", i);
-            } else if (record.is("cthm") && values.size() == 1 && values[0] >= 0. && values[0] <= 1.) {
-                polarization = values[0];
-            } else if (record.is("asym") && values.size() == 2) {
-                asym = values;
-            } else if (!record.is("thrg") || values.size() != 3) {
-                file.fail("unsupported directive " + record.word, i);
-            }
+            cw_directive(file, record, wave, polarization, asym);
             continue;
         }
         // The widths may carry their keyword: UVWXYZ or UVWXYZ1, and UVWXYZ2 for the second wavelength (CrysFML).
