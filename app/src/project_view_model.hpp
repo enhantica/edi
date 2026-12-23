@@ -2598,6 +2598,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
                          const QList<CollectionOrigin>& origins, bool joining, bool firstPattern = false);
     struct DatasetsLoad;  // what loadDatasetsNow shares with its routes
+    bool linkFolderAsScan(const DatasetsLoad& run);
     bool copyFilesAsScan(const DatasetsLoad& run);
     // The layout of the series `path` holds, from the read being published or, outside one, the file; none when it
     // holds one pattern or cannot be read.

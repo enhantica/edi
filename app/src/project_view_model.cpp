@@ -4747,6 +4747,57 @@ struct ProjectViewModel::DatasetsLoad {
                              ScanCopy)> stageCopied;
 };
 
+// The files linked as a scan of the folder on this computer that holds them.
+bool ProjectViewModel::linkFolderAsScan(const DatasetsLoad& run) {
+    const auto& self = run.self;
+    auto& attempt = run.attempt;
+    const auto& files = run.files;
+    const auto& origins = run.origins;
+    const auto& project = run.project;
+    const auto& base = run.base;
+    const auto& source = run.source;
+    const auto& refuse = run.refuse;
+    const auto& stage = run.stage;
+    // Files from several collection entries or web addresses arrive in a download folder: a scan of them can
+    // only copy them (a scan links one folder, or one whole entry).
+    if (!origins.isEmpty())
+        return refuse(tr("A scan links one whole data collection entry; these files come from several entries or "
+                         "addresses: choose Copy data into the project"));
+    const QString parent = QFileInfo(files.front().toLocalFile()).absolutePath();
+    QStringList names;
+    for (const QUrl& file : files) {
+        const QFileInfo info(file.toLocalFile());
+        if (info.absolutePath() != parent) return refuse(tr("Linked files must sit in one folder; copy them into the project instead"));
+        names.append(info.fileName());
+    }
+    names.sort();
+    const QString suffix = QFileInfo(names.front()).suffix();
+    const bool oneSuffix = !suffix.isEmpty() && std::all_of(names.begin(), names.end(), [&](const QString& n) { return QFileInfo(n).suffix().compare(suffix, Qt::CaseInsensitive) == 0; });
+    const QString pattern = oneSuffix ? QStringLiteral("*.") + suffix : QStringLiteral("*");
+    QStringList held = QDir(parent).entryList(QStringList{pattern}, QDir::Files, QDir::Name);  // whatever the extension's case
+    held.sort();
+    if (held != names)
+        return refuse(tr("%1 holds other %2files too; copy the chosen ones into the project instead").arg(parent, oneSuffix ? QStringLiteral(".") + suffix + QLatin1Char(' ') : QString()));
+    edi::Project next(base);
+    const std::string first = QDir(parent).filePath(names.front()).toStdString();
+    try {
+        attempt.reading(QDir(parent).filePath(names.front()));
+        auto read = readDataFile(source, first, first, false);
+        attempt.read();
+        make_scan_of(next, std::move(read.experiment), declared_folder(project.path, parent).toStdString(), pattern.toStdString(),
+                     names.front().toStdString());
+    } catch (const std::exception& problem) {
+        return refuse(tr("%1 could not be loaded: %2").arg(names.front(), QString::fromUtf8(problem.what())));
+    }
+    const int count = static_cast<int>(files.size());
+    return stage(std::move(next), {0}, {first},
+                 [this, self, count, parent] {
+                     emit missingDataFolderChanged();
+                     if (self && !retired_) qCInfo(lcApp, "%d datasets linked as a scan in %s", count, qPrintable(parent));
+                 },
+                 nullptr);
+}
+
 // The files copied into the project as a scan.
 bool ProjectViewModel::copyFilesAsScan(const DatasetsLoad& run) {
     auto& attempt = run.attempt;
@@ -5329,46 +5380,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                      },
                      nullptr);
     }
-    if (!copy) {
-        // Files from several collection entries or web addresses arrive in a download folder: a scan of them can
-        // only copy them (a scan links one folder, or one whole entry).
-        if (!origins.isEmpty())
-            return refuse(tr("A scan links one whole data collection entry; these files come from several entries or "
-                             "addresses: choose Copy data into the project"));
-        const QString parent = QFileInfo(files.front().toLocalFile()).absolutePath();
-        QStringList names;
-        for (const QUrl& file : files) {
-            const QFileInfo info(file.toLocalFile());
-            if (info.absolutePath() != parent) return refuse(tr("Linked files must sit in one folder; copy them into the project instead"));
-            names.append(info.fileName());
-        }
-        names.sort();
-        const QString suffix = QFileInfo(names.front()).suffix();
-        const bool oneSuffix = !suffix.isEmpty() && std::all_of(names.begin(), names.end(), [&](const QString& n) { return QFileInfo(n).suffix().compare(suffix, Qt::CaseInsensitive) == 0; });
-        const QString pattern = oneSuffix ? QStringLiteral("*.") + suffix : QStringLiteral("*");
-        QStringList held = QDir(parent).entryList(QStringList{pattern}, QDir::Files, QDir::Name);  // whatever the extension's case
-        held.sort();
-        if (held != names)
-            return refuse(tr("%1 holds other %2files too; copy the chosen ones into the project instead").arg(parent, oneSuffix ? QStringLiteral(".") + suffix + QLatin1Char(' ') : QString()));
-        edi::Project next(base);
-        const std::string first = QDir(parent).filePath(names.front()).toStdString();
-        try {
-            attempt.reading(QDir(parent).filePath(names.front()));
-            auto read = readDataFile(source, first, first, false);
-            attempt.read();
-            make_scan_of(next, std::move(read.experiment), declared_folder(project.path, parent).toStdString(), pattern.toStdString(),
-                         names.front().toStdString());
-        } catch (const std::exception& problem) {
-            return refuse(tr("%1 could not be loaded: %2").arg(names.front(), QString::fromUtf8(problem.what())));
-        }
-        const int count = static_cast<int>(files.size());
-        return stage(std::move(next), {0}, {first},
-                     [this, self, count, parent] {
-                         emit missingDataFolderChanged();
-                         if (self && !retired_) qCInfo(lcApp, "%d datasets linked as a scan in %s", count, qPrintable(parent));
-                     },
-                     nullptr);
-    }
+    if (!copy) return linkFolderAsScan(run);
     return copyFilesAsScan(run);
 }
 
