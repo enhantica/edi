@@ -588,11 +588,11 @@ def main_actor(tmp_path, frozen_actor_probe):
     actors = []
     binary, identity = frozen_actor_probe
 
-    def create(turns, *, show_actions=False, hold_final=False):
+    def create(turns, *, show_actions=False, hold_final=False, final_text=FINAL):
         folder = tmp_path / ('actor-' + str(len(actors)))
         folder.mkdir()
         (folder / 'selected-probe.json').write_text(json.dumps(identity, indent=2) + '\n')
-        config = {'turns': turns}
+        config = {'turns': turns, 'final_text': final_text}
         if hold_final:
             config['final_gate'] = str(folder / 'release-final')
         actor = MainActor(binary, folder, config, show_actions)

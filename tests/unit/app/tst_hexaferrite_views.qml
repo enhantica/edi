@@ -369,15 +369,18 @@ TestCase {
             project.removeExperiment(index);
             const confirmation = Ui.experimentDialog(test, app, "experiments.removeData");
             confirmation.accept();
+            tryCompare(confirmation, "visible", false, 5000,
+                       "The confirmed removal dialog leaves the pointer path before returning to Report");
             tryVerify(() => !Probe.rows(project.experiments).some(row =>
                 row.name === name || row.blockName === name), 5000,
                       "Confirming removal leaves the named measured bank out of the model");
         };
         remove(data.remove);
-        report.setIncluded("data", true);
         tryVerify(() => !project.calculating && project.readyForEdit(), 15000,
                   "The first ordinary edit settles while Report is away");
-        verify(!report.hidden.includes("data"), "The next generation's Data categories distinguish it from the old preview");
+        report.setIncluded("data", true);
+        tryVerify(() => !report.hidden.includes("data"), 5000,
+                  "The next generation's Data categories distinguish it from the old preview");
         const prior = ["high_angle", "low_angle", "ninety_degree", "sxrd"];
         const retained = prior.filter(name => name !== data.remove && (!data.again || name !== "low_angle"));
         let second = false;

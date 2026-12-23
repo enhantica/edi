@@ -51,9 +51,9 @@ OBSERVE = (
 )
 
 
-def step_rows(actor, *, open_row=None):
+def step_rows(actor, *, open_row=None, final=native.FINAL):
     expression = OBSERVE.replace('FIRST', json.dumps(FIRST_REPLY)).replace(
-        'LAST', json.dumps(native.FINAL)
+        'LAST', json.dumps(final)
     )
     return native.qml(actor, f'{expression}({json.dumps(open_row)})')
 
@@ -152,39 +152,41 @@ def test_group_with_a_failed_step_shows_the_failure_icon(main_actor, tmp_path):
     attachment.write_text(
         header + '_diffrn_radiation_wavelength.wavelength 1.54\n', encoding='utf-8'
     )
-    actor = main_actor([
+    actor = main_actor(
         [
-            {'message_stream': {'chunk': FIRST_REPLY, 'count': 1}},
-            native.tool_call('inspect_project', 'inspect-saved-project'),
-            {
-                'notification': {
-                    'method': 'item/started',
-                    'params': {'item': provider_step, 'startedAtMs': 1},
+            [
+                {'message_stream': {'chunk': FIRST_REPLY, 'count': 1}},
+                native.tool_call('inspect_project', 'inspect-saved-project'),
+                {
+                    'notification': {
+                        'method': 'item/started',
+                        'params': {'item': provider_step, 'startedAtMs': 1},
+                    },
                 },
-            },
-            {
-                'notification': {
-                    'method': 'item/completed',
-                    'params': {'item': completed_step, 'completedAtMs': 2},
+                {
+                    'notification': {
+                        'method': 'item/completed',
+                        'params': {'item': completed_step, 'completedAtMs': 2},
+                    },
                 },
-            },
-            native.tool_call(
-                'read_selected_file',
-                'missing-data',
-                file_id='missing-data',
-                offset=0,
-                max_bytes=1024,
-            ),
-            native.tool_call(
-                'read_selected_file',
-                'read-measurement-header',
-                file_id=attachment.name,
-                offset=0,
-                max_bytes=len(header.encode('utf-8')),
-            ),
-            {'message_stream': {'chunk': PDF_HANDOVER, 'count': 1}},
-        ]
-    ])
+                native.tool_call(
+                    'read_selected_file',
+                    'missing-data',
+                    file_id='missing-data',
+                    offset=0,
+                    max_bytes=1024,
+                ),
+                native.tool_call(
+                    'read_selected_file',
+                    'read-measurement-header',
+                    file_id=attachment.name,
+                    offset=0,
+                    max_bytes=len(header.encode('utf-8')),
+                ),
+            ]
+        ],
+        final_text=PDF_HANDOVER,
+    )
     root = native.copied_estimate_project(tmp_path, overrides=False)
     assert actor.command('open', path=str(root))['reply']['opened'], (
         'The assistant starts with the real saved project'
@@ -215,14 +217,14 @@ def test_group_with_a_failed_step_shows_the_failure_icon(main_actor, tmp_path):
         'completed',
     ], 'The display retains the refused read in its original place before the completed read'
 
-    rows = step_rows(actor) or ()
+    rows = step_rows(actor, final=PDF_HANDOVER) or ()
     assert len(rows) == 3 and rows[0]['caption'] == '2 steps', (
         f'The panel shows the collapsed summary followed by the two individual reads: {rows}'
     )
     assert rows[0]['icons'] == ['ed:fit-failed-or-was-refused'], (
         f'The completed fold shows exactly the failure icon: {rows[0]}'
     )
-    step_rows(actor, open_row=1)
+    step_rows(actor, open_row=1, final=PDF_HANDOVER)
     details = native.qml(
         actor,
         'testAppObjects.snapshot().find(item=>item.objectName==="assistant.activity.details"'

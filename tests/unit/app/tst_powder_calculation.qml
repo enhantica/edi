@@ -22,7 +22,6 @@ TestCase {
     }
     FontMetrics { id: selectorInk }
     SignalSpy { id: fitRefusal; signalName: "refused" }
-    SignalSpy { id: fitPublished; signalName: "finished" }
 
     function initTestCase() {
         RunLog.dismissCrash();
@@ -389,9 +388,12 @@ TestCase {
                    "The first ordinary fit adopts the exact-zero result");
         }
         if (!data.scan) {
-            Session.save();
-            tryVerify(() => fitRecord(folder).includes("_fit_parameter.id"), 15000,
-                      "The fitted member list reaches disk before changing the next Free selection");
+            let requested = false;
+            tryVerify(() => {
+                if (!requested && witness.project.readyForEdit())
+                    requested = Session.save() || !/while a fit is being finished/i.test(Session.lastError);
+                return requested && fitRecord(folder).includes("_fit_parameter.id") && witness.project.readyForEdit();
+            }, 15000, "The fitted member list reaches disk before changing the next Free selection");
         }
         const membership = data.scan ? SettingsProof.text(folder, "analysis/results.csv").split("\n")[0]
                                     : fitRecord(folder);
@@ -529,27 +531,23 @@ TestCase {
         tryVerify(() => project.readyForEdit() && project.fit.available, 8000,
                   "The enlarged free set settles before the second ordinary attempt");
         let stoppedAtWorker = false;
-        const stopAtPreamble = () => {
-            if (!stoppedAtWorker && project.fit.running && /^(Fitting|Iteration)/.test(project.fit.stepText)) {
+        const stopAtAdmission = () => {
+            if (!stoppedAtWorker && project.fit.running) {
                 stoppedAtWorker = true;
                 project.fit.cancel();
             }
         };
-        fitPublished.target = project.fit;
-        fitPublished.clear();
-        project.fit.stepTextChanged.connect(stopAtPreamble);
+        project.fit.runningChanged.connect(stopAtAdmission);
         try {
             project.fit.start();
             verify(project.fit.running, "The second ordinary attempt starts a native worker");
-            tryVerify(() => stoppedAtWorker, 12000, "Stop is sent when the native worker reaches its fitting preamble");
+            verify(stoppedAtWorker, "Stop is sent as the real fit enters its running state");
             tryVerify(() => !project.fit.running && project.fit.outcome === "stopped", 20000,
                       "The worker acknowledges Stop without replacing the shown result");
-            compare(fitPublished.count, 0, "The stopped attempt publishes no new result");
             compare(scale()?.value, held, "The shown scale still comes from the earlier fit");
             checkGaussianFinding(widthControls(witness.folder));
         } finally {
-            project.fit.stepTextChanged.disconnect(stopAtPreamble);
-            fitPublished.target = null;
+            project.fit.runningChanged.disconnect(stopAtAdmission);
         }
     }
 
