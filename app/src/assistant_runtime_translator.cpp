@@ -441,6 +441,42 @@ bool AssistantRuntimeTranslator::notification(const QString& method, const QJson
     return live_ && !failed_ && !method.isEmpty();
 }
 
+void AssistantRuntimeTranslator::readUsage(const QString& id) {
+    const auto method = QStringLiteral("account/rateLimits/read");
+    if (!session_->reportsUsage()) {
+        refuse(id, method, kUnsupported, tr("This assistant does not report usage."));
+    } else if (usage_reported_) {
+        answerUsage(id);
+    } else {
+        // Claude reports its plan's limits once its process is ready; a read before that waits for it, briefly.
+        usage_waiting_.append(id);
+        const auto scope = generation_;
+        QTimer::singleShot(usage_wait_ms, this, [this, scope, id] {
+            if (generation_ == scope && usage_waiting_.removeOne(id)) answerUsage(id);
+        });
+    }
+}
+
+void AssistantRuntimeTranslator::updateSettings(const QString& id, const QJsonObject& params) {
+    const auto method = QStringLiteral("thread/settings/update");
+    const auto model = string_field(params, "model");
+    if (thread_.isEmpty() || params.value(QLatin1StringView("threadId")) != thread_ || model.isEmpty()) {
+        refuse(id, method, kInvalidRequest, tr("No such conversation is open."));
+        return;
+    }
+    model_ = model;
+    effort_ = string_field(params, "effort");
+    if (provider_ == AssistantProviderId::Copilot) {
+        // Confirmed only once Copilot has applied it (onSettingsApplied).
+        settings_rpcs_.append(id);
+        applySettings();
+        return;
+    }
+    session_->selectModel(thread_, model_, effort_);
+    respond(id, method, {});
+    notify(QStringLiteral("thread/settings/updated"), {{"threadId", thread_}, {"threadSettings", readback(QStringLiteral("effort"))}});
+}
+
 void AssistantRuntimeTranslator::handle(const QString& id, const QString& method, const QJsonObject& params) {
     const auto now = clock_.elapsed();
     if (method == QLatin1StringView("initialize") || method == QLatin1StringView("thread/archive") ||
@@ -480,18 +516,7 @@ void AssistantRuntimeTranslator::handle(const QString& id, const QString& method
         if (provider_ == AssistantProviderId::Copilot) session_->removeAccount(launch_);
         else session_->signOut(launch_);
     } else if (method == QLatin1StringView("account/rateLimits/read")) {
-        if (!session_->reportsUsage()) {
-            refuse(id, method, kUnsupported, tr("This assistant does not report usage."));
-        } else if (usage_reported_) {
-            answerUsage(id);
-        } else {
-            // Claude reports its plan's limits once its process is ready; a read before that waits for it, briefly.
-            usage_waiting_.append(id);
-            const auto scope = generation_;
-            QTimer::singleShot(usage_wait_ms, this, [this, scope, id] {
-                if (generation_ == scope && usage_waiting_.removeOne(id)) answerUsage(id);
-            });
-        }
+        readUsage(id);
     } else if (method == QLatin1StringView("thread/read")) {
         const auto thread = string_field(params, "threadId");
         if (thread.isEmpty()) refuse(id, method, kInvalidRequest, tr("No conversation was named."));
@@ -500,22 +525,7 @@ void AssistantRuntimeTranslator::handle(const QString& id, const QString& method
         // The runtime keeps no items for edi; the earlier rows come from edi's own history file.
         respond(id, method, {{"data", QJsonArray{}}, {"nextCursor", QJsonValue::Null}});
     } else if (method == QLatin1StringView("thread/settings/update")) {
-        const auto model = string_field(params, "model");
-        if (thread_.isEmpty() || params.value(QLatin1StringView("threadId")) != thread_ || model.isEmpty()) {
-            refuse(id, method, kInvalidRequest, tr("No such conversation is open."));
-            return;
-        }
-        model_ = model;
-        effort_ = string_field(params, "effort");
-        if (provider_ == AssistantProviderId::Copilot) {
-            // Confirmed only once Copilot has applied it (onSettingsApplied).
-            settings_rpcs_.append(id);
-            applySettings();
-            return;
-        }
-        session_->selectModel(thread_, model_, effort_);
-        respond(id, method, {});
-        notify(QStringLiteral("thread/settings/updated"), {{"threadId", thread_}, {"threadSettings", readback(QStringLiteral("effort"))}});
+        updateSettings(id, params);
     } else if (method == QLatin1StringView("turn/start")) {
         startTurn(id, params);
     } else if (method == QLatin1StringView("turn/steer")) {

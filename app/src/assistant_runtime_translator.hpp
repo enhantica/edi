@@ -114,6 +114,8 @@ private:
     void clearState();
 
     // Requests.
+    void readUsage(const QString& id);
+    void updateSettings(const QString& id, const QJsonObject& params);
     void handle(const QString& id, const QString& method, const QJsonObject& params);
     bool answerable(const Waiting& waiting) const;
     void answerWaiting(const Waiting& waiting);
