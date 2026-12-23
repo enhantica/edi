@@ -1683,24 +1683,12 @@ void check_pattern_use(const Records& record, const Sequence& phases, const std:
     }
 }
 
-}  // namespace
-
-json::Value decode_project(std::string_view bytes, const std::string& filename) {
-    Records record(bytes);
-    const auto roots = record.read();
-    auto [phases, powders, constraints] = find_sections(record, roots);
-    const auto backgrounds = take_background_patterns(record, powders);
-    require(phases->size() <= 129 && powders.size() <= 128, "too many GPX phases or banks");
-
-    json::Array experiments;
-    std::vector<Id> histogram_ids;
-    for (const auto& [name, members] : powders) {
-        histogram_ids.push_back(record.sequence(entry(record, *members, name)).at(0));
-    }
-    auto [structures, phase_ids, phase_names, magnetic_entries] = read_phases(record, *phases);
-    std::vector<Object> magnetic_models;
-    const auto magnetics = pair_magnetic_phases(record, magnetic_entries, phase_names, structures, magnetic_models);
-    check_pattern_use(record, *phases, phase_ids, magnetics, backgrounds, powders);
+// The project's constraints, read with the names, geometries and flags of its patterns; none without the section.
+ReadConstraints read_project_constraints(const Records& record, std::optional<Id> constraints,
+                                         const std::vector<Id>& phase_ids,
+                                         const std::vector<MagneticPhase>& magnetics,
+                                         const std::vector<Id>& histogram_ids,
+                                         const std::vector<std::pair<std::string, const Sequence*>>& powders) {
     ReadConstraints read;
     std::vector<std::string> histogram_names, geometries;
     std::vector<std::map<std::string, bool>> instruments;
@@ -1724,6 +1712,28 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
         read = read_constraints(record, *constraints, phase_ids, magnetics, histogram_ids, histogram_names,
                                 geometries, instruments, samples, background_ids);
     }
+    return read;
+}
+
+}  // namespace
+
+json::Value decode_project(std::string_view bytes, const std::string& filename) {
+    Records record(bytes);
+    const auto roots = record.read();
+    auto [phases, powders, constraints] = find_sections(record, roots);
+    const auto backgrounds = take_background_patterns(record, powders);
+    require(phases->size() <= 129 && powders.size() <= 128, "too many GPX phases or banks");
+
+    json::Array experiments;
+    std::vector<Id> histogram_ids;
+    for (const auto& [name, members] : powders) {
+        histogram_ids.push_back(record.sequence(entry(record, *members, name)).at(0));
+    }
+    auto [structures, phase_ids, phase_names, magnetic_entries] = read_phases(record, *phases);
+    std::vector<Object> magnetic_models;
+    const auto magnetics = pair_magnetic_phases(record, magnetic_entries, phase_names, structures, magnetic_models);
+    check_pattern_use(record, *phases, phase_ids, magnetics, backgrounds, powders);
+    const auto read = read_project_constraints(record, constraints, phase_ids, magnetics, histogram_ids, powders);
     for (const auto& magnetic : magnetics) {
         check_paired_phase(record, magnetic, std::get<Object>(structures[magnetic.nuclear].data), powders);
     }
