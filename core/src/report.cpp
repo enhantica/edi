@@ -874,29 +874,10 @@ std::string progress_cell(int completed, std::optional<int> total_files) {
     return progress;
 }
 
-}  // namespace
-
-std::string scan_progress_row(int completed, std::optional<int> total_files,
-                              double elapsed_seconds, int measured_completed, int ok_count,
-                              int fail_count, double reduced_chi_square, double chi2_low, double chi2_high,
-                              const std::string& file_name, std::size_t columns, bool final_row) {
-    const std::string progress = progress_cell(completed, total_files);
-    const auto range = std::isfinite(chi2_low) && std::isfinite(chi2_high)
-        ? scan_number(chi2_low) + "-" + scan_number(chi2_high) : std::string{};
-    const auto eta = final_row ? std::optional<double>{} : scan_eta(completed, total_files, elapsed_seconds, measured_completed);
-    const std::vector<std::string> values{
-        progress, std::to_string(ok_count), std::to_string(fail_count), scan_duration(elapsed_seconds),
-        eta ? scan_duration(*eta) : "", scan_number(reduced_chi_square), range, scan_display_name(file_name)};
-    auto& state = scan_table_state();
-    const auto budget = scan_budget(columns);
-    if (!state.long_run) state.long_run = elapsed_seconds + eta.value_or(0.0) >= 3600.0;
-    if (!state.terminal) {
-        // One complete line per completion at the fixed widths.
-        scan_fixed_widths(state, total_files, values);
-        return scan_line(values, state.widths, scan_visible(state.widths, budget), budget);
-    }
-    // On a terminal every column fits its current value (never narrower than its heading); a narrower value
-    // shrinks it only after kScanTableShrinkDelay, so alternating lengths do not flicker.
+// On a terminal every column fits its current value (never narrower than its heading); a narrower value
+// shrinks it only after kScanTableShrinkDelay, so alternating lengths do not flicker.
+// Says whether a width changed.
+bool fit_terminal_widths(ScanTableState& state, const std::vector<std::string>& values, double elapsed_seconds) {
     if (state.widths.size() != kScanHeadings.size()) {
         state.widths.clear();
         for (const auto& heading : kScanHeadings) state.widths.push_back(text_width(heading));
@@ -922,6 +903,31 @@ std::string scan_progress_row(int completed, std::optional<int> total_files,
             state.narrow_since[i].reset();
         }
     }
+    return changed;
+}
+
+}  // namespace
+
+std::string scan_progress_row(int completed, std::optional<int> total_files,
+                              double elapsed_seconds, int measured_completed, int ok_count,
+                              int fail_count, double reduced_chi_square, double chi2_low, double chi2_high,
+                              const std::string& file_name, std::size_t columns, bool final_row) {
+    const std::string progress = progress_cell(completed, total_files);
+    const auto range = std::isfinite(chi2_low) && std::isfinite(chi2_high)
+        ? scan_number(chi2_low) + "-" + scan_number(chi2_high) : std::string{};
+    const auto eta = final_row ? std::optional<double>{} : scan_eta(completed, total_files, elapsed_seconds, measured_completed);
+    const std::vector<std::string> values{
+        progress, std::to_string(ok_count), std::to_string(fail_count), scan_duration(elapsed_seconds),
+        eta ? scan_duration(*eta) : "", scan_number(reduced_chi_square), range, scan_display_name(file_name)};
+    auto& state = scan_table_state();
+    const auto budget = scan_budget(columns);
+    if (!state.long_run) state.long_run = elapsed_seconds + eta.value_or(0.0) >= 3600.0;
+    if (!state.terminal) {
+        // One complete line per completion at the fixed widths.
+        scan_fixed_widths(state, total_files, values);
+        return scan_line(values, state.widths, scan_visible(state.widths, budget), budget);
+    }
+    bool changed = fit_terminal_widths(state, values, elapsed_seconds);
     const auto visible = scan_visible(state.widths, budget);
     changed = changed || visible != state.visible;
     state.visible = visible;
