@@ -506,6 +506,24 @@ inline std::pair<double, double> measured_background_domain(const ExperimentBase
     }
     return {low, high};
 }
+// Refuses a point that is absent, taken, out of place or owned by a relation; `found` is its present row.
+inline void require_background_request(
+    const Project& project, const ExperimentBase& experiment, const BackgroundPointInput& input,
+    ItemVec<LineSegment>::const_iterator found, bool native_request, double low, double high) {
+    if ((input.action == BackgroundPointInput::Action::Add) != (found == experiment.background.end()))
+        throw std::invalid_argument("the background ID is already present or no longer exists");
+    if (input.action != BackgroundPointInput::Action::Remove &&
+        (!std::isfinite(input.position) || !std::isfinite(input.intensity) ||
+         (native_request && (input.position < low || input.position > high))))
+        throw std::invalid_argument("the background point is nonfinite or outside its native measured domain");
+    if (input.action == BackgroundPointInput::Action::Remove) {
+        const auto name = detail::background_parameter_name(experiment, input.id);
+        for (const auto& alias : project.aliases) if (alias->parameter_unique_name.value() == name)
+            throw std::invalid_argument("a declared alias still names this background intensity");
+    } else if (input.action == BackgroundPointInput::Action::Update && (*found)->intensity.dependence != Dependence::Independent &&
+        ((*found)->intensity.value.get() != input.intensity || (*found)->intensity.free.get() != input.free))
+        throw std::invalid_argument("a relation owns this background intensity or free flag");
+}
 } // namespace detail
 /// Prepare a bounded, validated line-segment add/update/remove without live writes.
 /// Native callers require a measured bank and finite, distinct in-domain anchors.
@@ -531,19 +549,7 @@ inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
     if (native_request) std::tie(low, high) = detail::measured_background_domain(experiment, max_samples);
     const auto found = std::find_if(experiment.background.begin(), experiment.background.end(),
         [&](const auto& p) { return p->id.value() == input.id; });
-    if ((input.action == BackgroundPointInput::Action::Add) != (found == experiment.background.end()))
-        throw std::invalid_argument("the background ID is already present or no longer exists");
-    if (input.action != BackgroundPointInput::Action::Remove &&
-        (!std::isfinite(input.position) || !std::isfinite(input.intensity) ||
-         (native_request && (input.position < low || input.position > high))))
-        throw std::invalid_argument("the background point is nonfinite or outside its native measured domain");
-    if (input.action == BackgroundPointInput::Action::Remove) {
-        const auto name = detail::background_parameter_name(experiment, input.id);
-        for (const auto& alias : project.aliases) if (alias->parameter_unique_name.value() == name)
-            throw std::invalid_argument("a declared alias still names this background intensity");
-    } else if (input.action == BackgroundPointInput::Action::Update && (*found)->intensity.dependence != Dependence::Independent &&
-        ((*found)->intensity.value.get() != input.intensity || (*found)->intensity.free.get() != input.free))
-        throw std::invalid_argument("a relation owns this background intensity or free flag");
+    detail::require_background_request(project, experiment, input, found, native_request, low, high);
     auto prepared = std::make_shared<BackgroundPointChange>();
     prepared->experiment = &experiment; prepared->stamp = experiment.background.category_stamp();
     prepared->native_request = native_request; prepared->calculation_only = experiment.calculation_only;
