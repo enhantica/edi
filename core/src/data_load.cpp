@@ -401,17 +401,9 @@ std::vector<std::pair<std::string, double>> checked_essentials(const Project& pr
     return writes;
 }
 
-}  // namespace
-
-DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options) {
-    if (index >= project.experiments.size()) throw std::out_of_range("the experiment is not in the project");
-    ExperimentBase& experiment = *project.experiments[index];
-    DataLoadOutcome outcome;
-    check_regions(options);
-    const std::vector<std::pair<std::string, double>> writes = checked_essentials(project, experiment, options);
-    // The loaded grid under the calibration the answers complete, before any is written.
-    if (const BraggPdExperiment& powder = *project.experiments[index];
-        powder.data.has_value() && !powder.calculation_only) {
+// The loaded grid under the calibration the answers complete, before any is written.
+void check_loaded_grid(const BraggPdExperiment& powder, const std::vector<std::pair<std::string, double>>& writes) {
+    if (powder.data.has_value() && !powder.calculation_only) {
         BraggPdExperiment checked(powder);
         for (const auto& [item, value] : writes)
             assign_value(*essential_parameter(checked, item), value);
@@ -423,6 +415,17 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
                 checked, *checked.data,
                 checked.data_file.empty() ? checked.name.value() : checked.data_file);
     }
+}
+
+}  // namespace
+
+DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options) {
+    if (index >= project.experiments.size()) throw std::out_of_range("the experiment is not in the project");
+    ExperimentBase& experiment = *project.experiments[index];
+    DataLoadOutcome outcome;
+    check_regions(options);
+    const std::vector<std::pair<std::string, double>> writes = checked_essentials(project, experiment, options);
+    check_loaded_grid(*project.experiments[index], writes);
     for (const auto& [item, value] : writes) assign_value(*essential_parameter(experiment, item), value);
     for (const EssentialValue& value : essential_values(experiment))
         for (const auto& [item, written] : writes)
