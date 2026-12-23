@@ -570,18 +570,25 @@ def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, e
                 stack.enter_context(tempfile.TemporaryDirectory(prefix='edi-dry-'))
             )
         verbosity = _VERBOSITY[args.verbosity]
+        # The fit's results files are written once the project is saved: a refused save changes
+        # no file.
+        record = stack.enter_context(_native._HeldFitRecord())
 
         def keep(outcome: edi.FitResultBase) -> None:
             # The fitted project is saved as soon as the fit ends and before anything reports it:
             # the values the files round can change how the fit ended, and the save gives `outcome`
             # that ending. The human channel narrates the save; the machine channel's stdout is
             # the versioned record and nothing else. --dry and a cancelled fit save nothing.
-            if args.dry or _exit_code(outcome):
+            if _exit_code(outcome):
+                return
+            if args.dry:
+                record.write()
                 return
             if args.report == 'human':
                 where = args.output if args.staged is not None else project.location
                 print(f"Saving project to '{where}'")
             project._save_fitted(outcome)
+            record.write()
 
         with _CancelOnSigint():
             held = _HELD.set(terminal)

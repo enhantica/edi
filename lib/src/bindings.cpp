@@ -41,6 +41,7 @@
 #include "edi/ascii_text.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/sharing.hpp"
+#include "fit_policy.hpp"
 #include "scan_progress.hpp"
 #include "edi/online_fetch.hpp"
 #include "edi/linked_data.hpp"
@@ -3294,6 +3295,29 @@ NB_MODULE(_edi, m) {
         edi::CoresBudget budget;
         std::optional<edi::ScopedCores> held;
     };
+    // Holds the writing of a fit's results files until the command has saved the project (`with _HeldFitRecord()`).
+    struct HeldFitRecord {
+        std::optional<edi::detail::FitRecordLater> later;
+    };
+    nb::class_<HeldFitRecord>(m, "_HeldFitRecord")
+        .def(nb::init<>())
+        .def("__enter__",
+             [](HeldFitRecord& self) -> HeldFitRecord& {
+                 self.later.emplace();
+                 return self;
+             },
+             nb::rv_policy::reference)
+        .def("__exit__", [](HeldFitRecord& self, const nb::args&) { self.later.reset(); })
+        .def("write",
+             [](HeldFitRecord& self) {
+                 if (!self.later) return;
+                 if (const auto write = self.later->take()) {
+                     const nb::gil_scoped_release unlocked;
+                     write();
+                 }
+             },
+             "Internal: write the results files of the last fit, once its project is saved.");
+
     nb::class_<CoresForFit>(m, "_cores_for_fit")
         .def(nb::init<const std::string&>(), "mode"_a)
         .def("__enter__",

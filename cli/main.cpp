@@ -40,6 +40,7 @@
 #include "edi/version.hpp"
 #include "downloads.hpp"
 #include "transport.hpp"
+#include "fit_policy.hpp"
 #include "scan_progress.hpp"
 
 namespace {
@@ -345,9 +346,12 @@ void fit(const std::string& source, const std::string& output, bool dry,
     };
     const auto result = [&] {
         try {
+            // The fit's results files are written once the project is saved, so a refused save changes no file.
+            edi::detail::FitRecordLater record_later;
             auto fitted = run();
             // Saved before it is reported: the values the files round can change how the fit ended.
             if (!dry) edi::save_fitted_project(project, fitted);
+            if (const auto write_record = record_later.take()) write_record();
             return fitted;
         } catch (...) {
             if (!stage.empty()) {

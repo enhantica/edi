@@ -191,7 +191,9 @@ scan readers treat such a record as no results, and a scan fit removes it before
 or Python, writes the record into its scratch folder, as it writes a scan's results.
 
 The files are always the last fit the project took (2026-12-20): a fit that is stopped, refused or made out of date by an
-edit leaves them, and a staged fit writes those of its accepted fit only, never of a stage it tried and dropped.
+edit leaves them, and a staged fit writes those of its accepted fit only, never of a stage it tried and dropped. The fit
+commands save the project first and write the record after it, so a save that is refused changes no file. The rows of a
+scan are its resume point and are kept as each dataset ends, whatever happens to the save after them.
 
 ## Amendment, 2026-12: a scan is one experiment (ADR-0134)
 
