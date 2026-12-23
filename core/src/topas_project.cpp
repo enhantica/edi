@@ -651,6 +651,27 @@ void fix_own_profile(const Inp& inp, const Tchz& profile, const Tchz& own, Bragg
     link.fixed_peak_profile = detail::format_fixed_peak_profile(overrides);
 }
 
+void link_phases(const Inp& inp, const Pattern& pattern, const Tchz& profile, const std::string& name,
+                 BraggPdExperiment& experiment, std::vector<Tracked>& tracked) {
+    for (const auto& phase : pattern.phases) {
+        LinkedStructure link;
+        link.structure_id = phase.structure.name.value();
+        if (!phase.scale) inp.file.fail("the phase " + phase.structure.name.value() + " has no scale", phase.line);
+        const Value& scale = *phase.scale;
+        link.scale.value = 4. * scale.number;  // the LP_Factor's constant (instrument, above)
+        link.scale.free = scale.free;
+        tracked.push_back({scale, phase.structure.name.value(), {}, "scale", name, 4.});
+        for (const auto& [size, field] : {std::pair{&phase.size_l, "size_l"}, std::pair{&phase.size_g, "size_g"},
+                                          std::pair{&phase.strain_l, "strain_l"}, std::pair{&phase.strain_g, "strain_g"}}) {
+            if (*size) tracked.push_back({**size, phase.structure.name.value(), {}, field, name, 0.});
+        }
+        const Tchz* const own_profile = phase.profile ? &*phase.profile : nullptr;
+        if (own_profile != nullptr && own_profile != &profile) fix_own_profile(inp, profile, *own_profile, experiment, link);
+        experiment.linked_structures.push_back(link);
+        broadening(inp, phase, experiment);
+    }
+}
+
 Project convert(const std::string& path) {
     Source file(path);
     Inp inp{file, tokens_of(file), 0};
@@ -739,23 +760,7 @@ Project convert(const std::string& path) {
     std::string name = detail::imported_name(fs::path(detail::referenced_basename(pattern.file)).stem().string(), "data_");
     if (names.contains(name)) name = detail::imported_name(name + "_data", "data_");
     experiment.name = name;
-    for (const auto& phase : pattern.phases) {
-        LinkedStructure link;
-        link.structure_id = phase.structure.name.value();
-        if (!phase.scale) file.fail("the phase " + phase.structure.name.value() + " has no scale", phase.line);
-        const Value& scale = *phase.scale;
-        link.scale.value = 4. * scale.number;  // the LP_Factor's constant (instrument, above)
-        link.scale.free = scale.free;
-        tracked.push_back({scale, phase.structure.name.value(), {}, "scale", name, 4.});
-        for (const auto& [size, field] : {std::pair{&phase.size_l, "size_l"}, std::pair{&phase.size_g, "size_g"},
-                                          std::pair{&phase.strain_l, "strain_l"}, std::pair{&phase.strain_g, "strain_g"}}) {
-            if (*size) tracked.push_back({**size, phase.structure.name.value(), {}, field, name, 0.});
-        }
-        const Tchz* const own_profile = phase.profile ? &*phase.profile : nullptr;
-        if (own_profile != nullptr && own_profile != &profile) fix_own_profile(inp, profile, *own_profile, experiment, link);
-        experiment.linked_structures.push_back(link);
-        broadening(inp, phase, experiment);
-    }
+    link_phases(inp, pattern, profile, name, experiment, tracked);
 
     Project project = empty_project("topas_import", {});
     project.fitting_mode = "single";
