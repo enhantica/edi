@@ -4146,7 +4146,7 @@ void read_data_range(const Block& block, BraggPdExperiment& experiment, BeamMode
             axis_values.push_back(min_value + offset);
         }
         (mode == BeamModeEnum::CONSTANT_WAVELENGTH ? generated.two_theta
-                                                            : generated.time_of_flight) =
+                                                   : generated.time_of_flight) =
             std::move(axis_values);
         experiment.data = std::move(generated);
         experiment.calculation_only = true;
