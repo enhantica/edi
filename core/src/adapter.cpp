@@ -16003,6 +16003,32 @@ std::string SeriesBankRule::refusal(const std::vector<std::string>& row, const s
 
 std::vector<std::string> Project::series_experiments_header() const { return SeriesBankRule(*this).header(); }
 
+namespace {
+// The folder a scan is fitted in. Throws when the project has none, declares no scan, or has several experiments that
+// are not fitted jointly.
+const std::string& scan_working_root(const Project& project) {
+    if (project.experiments.size() != 1 && !project.sequential_fit.joint()) {
+        throw std::invalid_argument(
+            "edi fit_sequential: the project has " + std::to_string(project.experiments.size()) +
+            " experiments (a sequential fit iterates scan data files against exactly one "
+            "template experiment)");
+    }
+    // An unsaved archive still owns its extracted working tree (ADR-0052).
+    // A dry run keeps its separate output path and data root.
+    const std::string& working_root = project.path.empty() ? project.scan_data_root : project.path;
+    if (working_root.empty()) {
+        throw std::invalid_argument(
+            "edi fit_sequential: this project has no directory (never loaded or saved) - the "
+            "scan data_dir and analysis/results.csv resolve against it; load or save_as first");
+    }
+    if (!project.sequential_fit.declared()) {
+        throw std::invalid_argument(
+            "edi fit_sequential: the project declares no _sequential_fit.data_dir - a "
+            "sequential fit needs the scan directory");
+    }
+    return working_root;
+}
+}  // namespace
 
 FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                                    const PreambleCallback& /*on_start*/,
@@ -16033,25 +16059,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
     require_fittable_free(*this);  // ADR-0053: a free flag the fit cannot honour is refused by name
     // A series of joint fits (one file pattern per experiment) fits each point over every experiment.
     const bool joint = sequential_fit.joint();
-    if (experiments.size() != 1 && !joint) {
-        throw std::invalid_argument(
-            "edi fit_sequential: the project has " + std::to_string(experiments.size()) +
-            " experiments (a sequential fit iterates scan data files against exactly one "
-            "template experiment)");
-    }
-    // An unsaved archive still owns its extracted working tree (ADR-0052).
-    // A dry run keeps its separate output path and data root.
-    const std::string& working_root = path.empty() ? scan_data_root : path;
-    if (working_root.empty()) {
-        throw std::invalid_argument(
-            "edi fit_sequential: this project has no directory (never loaded or saved) - the "
-            "scan data_dir and analysis/results.csv resolve against it; load or save_as first");
-    }
-    if (!sequential_fit.declared()) {
-        throw std::invalid_argument(
-            "edi fit_sequential: the project declares no _sequential_fit.data_dir - a "
-            "sequential fit needs the scan directory");
-    }
+    const std::string& working_root = scan_working_root(*this);
     validate_descent(descent, "edi fit_sequential");
     // crysta reads a local scan's files itself while it fits; one read on demand is checked file by file as it arrives.
     if (!linked_scan_demand) check_scan_files(*this, should_cancel);
