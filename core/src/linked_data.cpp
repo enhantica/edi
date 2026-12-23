@@ -497,6 +497,47 @@ std::optional<File> own_listing(SharedCollection& shared, const Transport& trans
     }
 }
 
+// Entry `id`'s file `own`, read whole, never more than `limit` bytes.
+CollectionFile read_collection_file(SharedCollection& shared, const Transport& transport, const std::string& id,
+                                    const std::string& own, std::uint64_t limit) {
+    // The first index that answers decides the order (none answering is an outage); one not listing the entry
+    // still lets the other locations be asked.
+    try {
+        entry_of(shared, transport, id);
+    } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): asked below, location by location
+    }
+    const auto bases = bases_of(shared);
+    CollectionFile out;
+    bool listed = false;
+    // Each location in turn, read at the path its own index gives; the next only when one cannot be reached or
+    // does not list the file. A wrong answer (size or content) stops here: the caller checks the digest.
+    for (std::size_t at = 0; at < bases->size(); ++at) {
+        bool reached = true;
+        const std::optional<File> found = own_listing(shared, transport, *bases, at, id, own, reached);
+        if (!reached) {
+            out.reply.error = (*bases)[at] + " could not be reached";
+            out.reply.outage = true;
+            continue;
+        }
+        if (!found) continue;
+        listed = true;
+        File file = *found;
+        file.sha256.clear();  // the link's digest decides, checked by the caller
+        out.name = file_name(file);
+        try {
+            // Never more than the link records, whatever the index says.
+            out.reply.bytes = read_through(FileRead({(*bases)[at]}, file).at_most(limit), transport);
+            out.reply = {true, std::move(out.reply.bytes), {}, false};
+            return out;
+        } catch (const Unreachable& error) {
+            out.reply.error = error.what();
+            out.reply.outage = true;
+        }
+    }
+    if (!listed && !out.reply.outage) throw std::invalid_argument("which does not list its file '" + own + "'");
+    return out;
+}
+
 }  // namespace
 
 CollectionReader collection_reader(const std::vector<std::string>& sources, const Transport& transport) {
@@ -504,42 +545,7 @@ CollectionReader collection_reader(const std::vector<std::string>& sources, cons
     shared->bases = sources;
     CollectionReader reader;
     reader.file = [shared, transport](const std::string& id, const std::string& own, std::uint64_t limit) {
-        // The first index that answers decides the order (none answering is an outage); one not listing the entry
-        // still lets the other locations be asked.
-        try {
-            entry_of(*shared, transport, id);
-        } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): asked below, location by location
-        }
-        const auto bases = bases_of(*shared);
-        CollectionFile out;
-        bool listed = false;
-        // Each location in turn, read at the path its own index gives; the next only when one cannot be reached or
-        // does not list the file. A wrong answer (size or content) stops here: the caller checks the digest.
-        for (std::size_t at = 0; at < bases->size(); ++at) {
-            bool reached = true;
-            const std::optional<File> found = own_listing(*shared, transport, *bases, at, id, own, reached);
-            if (!reached) {
-                out.reply.error = (*bases)[at] + " could not be reached";
-                out.reply.outage = true;
-                continue;
-            }
-            if (!found) continue;
-            listed = true;
-            File file = *found;
-            file.sha256.clear();  // the link's digest decides, checked by the caller
-            out.name = file_name(file);
-            try {
-                // Never more than the link records, whatever the index says.
-                out.reply.bytes = read_through(FileRead({(*bases)[at]}, file).at_most(limit), transport);
-                out.reply = {true, std::move(out.reply.bytes), {}, false};
-                return out;
-            } catch (const Unreachable& error) {
-                out.reply.error = error.what();
-                out.reply.outage = true;
-            }
-        }
-        if (!listed && !out.reply.outage) throw std::invalid_argument("which does not list its file '" + own + "'");
-        return out;
+        return read_collection_file(*shared, transport, id, own, limit);
     };
     reader.members = [shared, transport](const std::string& id) {
         return entry_members(entry_of(*shared, transport, id));
