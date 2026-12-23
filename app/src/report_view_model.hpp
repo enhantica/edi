@@ -77,7 +77,7 @@ class ReportViewModel : public QObject {
     // the structure scenes and drawings, which the chart controllers read from reportModel().
     Q_PROPERTY(QVariantMap model READ model NOTIFY modelChanged)
     // Whether `model` is a whole report: a first one is shown as its sections are made (edi ADR-0036).
-    Q_PROPERTY(bool complete READ complete NOTIFY modelChanged)
+    Q_PROPERTY(bool complete READ complete NOTIFY completeChanged)
     // The title block and the summary alone (edi::report_header), read from the project at once: what the page shows
     // while its first model is built.
     Q_PROPERTY(QVariantMap header READ header NOTIFY headerChanged)
@@ -192,6 +192,7 @@ class ReportViewModel : public QObject {
     void modelChanged();
     void modelRevisionChanged();     // with modelChanged
     void headerChanged();            // with modelChanged
+    void completeChanged();          // with modelChanged
     void hiddenChanged();
     void embedLibrariesChanged();
     void writesHtmlChanged();

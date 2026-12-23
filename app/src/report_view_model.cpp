@@ -53,6 +53,7 @@ ReportViewModel::ReportViewModel(ProjectViewModel& project, QObject* parent)
     : QObject(parent), project_(project), colour_scheme_(project.colourScheme()) {
     connect(this, &ReportViewModel::modelChanged, this, &ReportViewModel::modelRevisionChanged);
     connect(this, &ReportViewModel::modelChanged, this, &ReportViewModel::headerChanged);
+    connect(this, &ReportViewModel::modelChanged, this, &ReportViewModel::completeChanged);
     connect(this, &ReportViewModel::savedReportsChanged, this, &ReportViewModel::lastSavedFiguresChanged);
     // A slider release can mark the report stale after announcing the end of its calculation.
     connect(&project_, &ProjectViewModel::calculatingChanged, this, &ReportViewModel::calculatingChanged,
@@ -350,18 +351,19 @@ ReportViewModel::Built ReportViewModel::make(const Inputs& inputs, const Deliver
         built.options = {};
         built.report = {};
     }
+    present(built);
     // Whole now: shown before the saved reports are judged below, which no page waits for.
     if (deliver && !built.report.sections.empty()) {
         Built whole;
+        whole.model = built.model;
+        whole.rows = built.rows;
         whole.report = built.report;
         whole.options = built.options;
         whole.figure_gaps = built.figure_gaps;
         whole.whole = true;
-        present(whole);
         if (!deliver(std::move(whole))) return built;
     }
     built.json = edi::report_to_json(built.report);
-    present(built);
     // The saved reports are judged against what each format's writer would write now (savedReports).
     const edi::ReportModel* judged = &built.report;
     if (edi::chooses_presentation(built.options)) {

@@ -48,6 +48,28 @@ Flickable {
         const y = item.mapToItem(preview.contentItem, 0, 0).y;
         return y < top + 2 * height && y + Math.max(item.height, 1) > top - height;
     }
+    // The slots ask once the columns have placed them: before that every one is at the top, and all would be made.
+    signal placed
+    function placeSlots() {
+        preview.layOut(column);
+        preview.placed();
+    }
+    function layOut(item: Column) {
+        for (const child of item.children) {
+            if (child instanceof Column)
+                preview.layOut(child as Column);
+        }
+        item.forceLayout();
+    }
+    // About how high a category not made yet will be: its heading and its tables' lines, a long table's window of them.
+    function estimatedHeight(category): real {
+        if (!category)
+            return 2 * preview.em;
+        const lines = category.table.row_count ?? category.table.rows.length;
+        const listed = category.rows.length + (lines > 100 ? 20 : lines) + (lines > 0 ? 1 : 0);
+        return Math.round(2.5 * preview.em + listed * 20.4 * preview.pt);
+    }
+
     // An evolution chart's height to its width: the Evolution tab's at the app's default window size, so a report's
     // chart has the axes' proportions the app shows (the owner, 2026-10-14).
     readonly property real evolutionAspect: 1.05
@@ -250,9 +272,15 @@ Flickable {
                 id: figure
                 readonly property bool nearView: preview.near(figureBox, preview.contentY, preview.height, record.y, column.height)
                 property bool wanted: false
-                onNearViewChanged: if (nearView)
-                    wanted = true
-                Component.onCompleted: wanted = nearView
+                onNearViewChanged: Qt.callLater(preview.placeSlots)
+                Component.onCompleted: Qt.callLater(preview.placeSlots)
+                Connections {
+                    target: preview
+                    function onPlaced() {
+                        if (figure.nearView)
+                            figure.wanted = true;
+                    }
+                }
                 asynchronous: true
                 active: preview.charts && wanted && record.made
                 width: parent.width
@@ -319,16 +347,26 @@ Flickable {
                 id: categorySlot
                 objectName: `report.${record.section}.${record.index}.${index}`
                 required property int index
-                readonly property var modelData: record.modelData.categories[index] ?? null
+                readonly property var latest: record.modelData.categories[index] ?? null
+                // Kept while the report still being made repeats it: a new object would make the tables again.
+                property var modelData: null
+                onLatestChanged: if (JSON.stringify(latest) !== JSON.stringify(modelData))
+                    modelData = latest
                 // Made once it comes within a screen of the view, and kept.
                 readonly property bool nearView: preview.near(categorySlot, preview.contentY, preview.height, record.y, column.height)
                 property bool wanted: false
-                onNearViewChanged: if (nearView)
-                    wanted = true
-                Component.onCompleted: wanted = nearView
+                onNearViewChanged: Qt.callLater(preview.placeSlots)
+                Component.onCompleted: Qt.callLater(preview.placeSlots)
+                Connections {
+                    target: preview
+                    function onPlaced() {
+                        if (categorySlot.nearView)
+                            categorySlot.wanted = true;
+                    }
+                }
                 width: parent ? parent.width : 0
                 // A slot not made yet keeps a line's height, so the ones under it have a place to scroll to.
-                height: status === Loader.Ready ? (item as Item).implicitHeight : preview.em * 2
+                height: status === Loader.Ready ? (item as Item).implicitHeight : preview.estimatedHeight(categorySlot.latest)
                 active: wanted && modelData !== null
                 asynchronous: true
                 sourceComponent: CategoryBlock {
@@ -473,14 +511,24 @@ Flickable {
                 delegate: Loader {
                     id: analysisSlot
                     required property int index
-                    readonly property var modelData: (preview.model.analysis_categories ?? [])[index] ?? null
+                    readonly property var latest: (preview.model.analysis_categories ?? [])[index] ?? null
+                    // Kept while the report still being made repeats it: a new object would make the tables again.
+                    property var modelData: null
+                    onLatestChanged: if (JSON.stringify(latest) !== JSON.stringify(modelData))
+                        modelData = latest
                     readonly property bool nearView: preview.near(analysisSlot, preview.contentY, preview.height, column.height)
                     property bool wanted: false
-                    onNearViewChanged: if (nearView)
-                        wanted = true
-                    Component.onCompleted: wanted = nearView
+                    onNearViewChanged: Qt.callLater(preview.placeSlots)
+                    Component.onCompleted: Qt.callLater(preview.placeSlots)
+                    Connections {
+                        target: preview
+                        function onPlaced() {
+                            if (analysisSlot.nearView)
+                                analysisSlot.wanted = true;
+                        }
+                    }
                     width: parent ? parent.width : 0
-                    height: status === Loader.Ready ? (item as Item).implicitHeight : preview.em * 2
+                    height: status === Loader.Ready ? (item as Item).implicitHeight : preview.estimatedHeight(analysisSlot.latest)
                     active: wanted && modelData !== null
                     asynchronous: true
                     sourceComponent: CategoryBlock {
@@ -577,9 +625,15 @@ Flickable {
 
                         readonly property bool nearView: preview.near(evolutionSlot, preview.contentY, preview.height, column.height)
                         property bool wanted: false
-                        onNearViewChanged: if (nearView)
-                            wanted = true
-                        Component.onCompleted: wanted = nearView
+                        onNearViewChanged: Qt.callLater(preview.placeSlots)
+                        Component.onCompleted: Qt.callLater(preview.placeSlots)
+                        Connections {
+                            target: preview
+                            function onPlaced() {
+                                if (evolutionSlot.nearView)
+                                    evolutionSlot.wanted = true;
+                            }
+                        }
                         y: index * (evolutionCharts.chartHeight + evolutionCharts.spacing)
                         width: evolutionCharts.chartWidth
                         height: evolutionCharts.chartHeight
