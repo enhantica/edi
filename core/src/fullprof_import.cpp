@@ -2845,6 +2845,30 @@ AtomSite& mode_atom_site(const PCR& pcr, const Structure& structure, const std::
     pcr.fail("FullProf mode vector names unknown atom " + id, line);
 }
 
+// The k point a mode's label names; one away from Gamma becomes the structure's propagation vector.
+std::string mode_k_point(const PCR& pcr, Structure& structure, const FullProfMode& mode, bool letter_names,
+                         const std::string& point_k, std::size_t start) {
+    const std::string bare = mode.irrep.starts_with('m') ? mode.irrep.substr(1) : mode.irrep;
+    std::string k = bare.starts_with("GM") ? "0,0,0" : point_k;
+    if (k.empty() && letter_names) {
+        // A nuclear mode phase gives no parent or transform: its labels name the k point by the irrep's letter.
+        for (const char c : bare) {
+            if (std::isalpha(static_cast<unsigned char>(c)) == 0) break;
+            k += c;
+        }
+    }
+    if (k.empty()) {
+        pcr.fail("FullProf mode " + mode.name + " needs a propagation vector the parent transform does not give",
+                 start);
+    }
+    // A mode away from Gamma gives the structure its propagation vector, as an ISODISTORT file declares it (a
+    // k named by its letter alone is no vector).
+    if (k != "0,0,0" && k.find(',') != std::string::npos && structure.magnetic->propagation_vectors.empty()) {
+        structure.magnetic.modify([&k](MagneticDescription& held) { held.propagation_vectors.emplace_back("1", k); });
+    }
+    return k;
+}
+
 ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::size_t start, std::size_t end,
                                     const std::array<double, 3>& reference_cell,
                                     const std::map<std::string, std::array<int, 9>>& site_rotations) {
@@ -2867,24 +2891,7 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
     const std::string point_k = fullprof_mode_k(structure.magnetic->parent.child_transform_pp_abc);
     const auto label_of = [&](const FullProfMode& mode, const std::string& kind, std::size_t number) {
         std::string irrep = mode.irrep;
-        const std::string bare = irrep.starts_with('m') ? irrep.substr(1) : irrep;
-        std::string k = bare.starts_with("GM") ? "0,0,0" : point_k;
-        if (k.empty() && kind != "mag" && !parent) {
-            // A nuclear mode phase gives no parent or transform: its labels name the k point by the irrep's letter.
-            for (const char c : bare) {
-                if (std::isalpha(static_cast<unsigned char>(c)) == 0) break;
-                k += c;
-            }
-        }
-        if (k.empty()) {
-            pcr.fail("FullProf mode " + mode.name + " needs a propagation vector the parent transform does not give",
-                     start);
-        }
-        // A mode away from Gamma gives the structure its propagation vector, as an ISODISTORT file declares it (a
-        // k named by its letter alone is no vector).
-        if (k != "0,0,0" && k.find(',') != std::string::npos && structure.magnetic->propagation_vectors.empty()) {
-            structure.magnetic.modify([&k](MagneticDescription& held) { held.propagation_vectors.emplace_back("1", k); });
-        }
+        const std::string k = mode_k_point(pcr, structure, mode, kind != "mag" && !parent, point_k, start);
         const std::string site = mode.vectors.front().first;
         const auto cut = site.rfind('_');
         const std::string orbit = cut == std::string::npos ? site : site.substr(0, cut);
