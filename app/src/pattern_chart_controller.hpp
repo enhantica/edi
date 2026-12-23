@@ -442,6 +442,13 @@ class PatternChartController : public QObject {
         }
     }
     bool scaleResidual();  // whether the residual's axis moved
+    void presentShown();   // what the chart shows now (shown_), a hidden series without its points
+    double axisStep(double low, double high, bool horizontal) const;
+    QString styledTitle(const edi::AxisDescription& axis, const std::vector<edi::SeriesStyle>& table) const;
+    // Whether the panes stay for a calculation still to come.
+    bool publishPanes(const std::vector<edi::SeriesStyle>& table, const edi::PatternSeries* measured,
+                      const edi::PatternSeries* calculated, const edi::PatternSeries* residual, int rows, int shown_rows);
+    QList<BraggLabel> braggLabelsOf(const std::vector<edi::SeriesStyle>& table) const;
     edi::PatternView view() const;
     // The view moves to these ranges (unset: fitted) over `animationDuration`. Each frame is an ordinary
     // refresh at that frame's ranges — the pattern presented and decimated for them — so no point of a frame's
@@ -562,6 +569,12 @@ class PatternChartController : public QObject {
         double low = 0.0, high = 0.0;
     };
     std::optional<HeldRange> held_range_;
+    // The x range and the main pane's y range with its ticks, as one drawing shows them.
+    struct ShownRanges {
+        double x_low, x_high, y_low, y_high, y_step, y_anchor;
+    };
+    ShownRanges mainRanges(const edi::PatternSeries* measured, const edi::PatternSeries* calculated);
+    void holdRange(bool fitted, double x_low, double x_high, double& y_low, double& y_high, double& y_step, double& y_anchor);
     QStringList hidden_;
     bool hidden_fits_range_ = false;
     QPointer<QObject> hidden_project_;  // the project the hidden curves belong to
