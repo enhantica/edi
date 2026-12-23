@@ -1026,3 +1026,19 @@ def test_fullprof_export_refuses_a_polarization_it_cannot_write(
     assert result.returncode != 0
     assert message in result.stderr
     assert not output.exists()
+
+
+# A .pcr names its resolution file as one unquoted word, so a name with a blank becomes a numbered one.
+# Both names are pins of today's output.
+@pytest.mark.parametrize(
+    ('name', 'written'), [('bank.irf', 'bank.irf'), ('my bank.irf', 'pattern_1.irf')]
+)
+def test_paired_irf_keeps_a_portable_name_or_takes_a_numbered_one(tmp_path, name, written):
+    project = _cw_project()
+    source = _source(tmp_path / name, 1, 'WAVE 1.04 1.12 0\n')
+    project.experiment.load_instrument_file(str(source))
+    start, output = tmp_path / 'start', tmp_path / 'output'
+    project.save_as(str(start))
+    result = _export(start, output)
+    assert result.returncode == 0, result.stderr
+    assert [path.name for path in output.glob('*.irf')] == [written]
