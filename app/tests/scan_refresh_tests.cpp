@@ -16,15 +16,19 @@
 #include <limits>
 #include <functional>
 #include <memory>
+#include <numeric>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
+#include "edi/data_load.hpp"
 #include "edi/linked_data.hpp"
 #include "edi/io.hpp"
 #include "edi/online_link.hpp"
 #include "edi/scan.hpp"
 #include "edi/scan_demand.hpp"
+#include "edi/scan_views.hpp"
 #include "scan_session.hpp"
 #include "neutral_formats.hpp"
 #include "scan_view_model.hpp"
@@ -122,6 +126,8 @@ class ScanRefreshTests : public QObject {
         edi_app::ScanViewModel model(nullptr);
         model.setScan(&session, &project, {});
         QCOMPARE(model.count(), 2);
+        model.setShown(this, true);
+        model.request(this, {0, 1});
         model.setWanted(true);
         QTRY_COMPARE_WITH_TIMEOUT(model.loaded(), 2, 10000);
         QCOMPARE(model.failed(), 0);
@@ -240,48 +246,178 @@ class ScanRefreshTests : public QObject {
         QVERIFY(model.patterns()[0].excluded_shown.empty());
     }
 
-    // Every bank of a series point in one row: each point is left out by its own bank's regions, and no range covers
-    // another bank's fitted point.
+    // Every bank of a series point in one row: each point is left out by its own bank's regions, and thinning a long row,
+    // before and after an edit of the regions, never takes away the highest fitted point of a stretch.
     void mergedBanksKeepEachBanksOwnRegions() {
-        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project",
-                                         edi::ProjectLoadMode::Construction);
-        for (const auto& experiment : project.experiments) experiment->excluded_regions.clear();
+        auto project = seriesOfBanks();
         project.experiments[1]->excluded_regions.push_back(edi::ExcludedRegion(20000, 40000));
         edi_app::ScanSession session(nullptr);
         QVERIFY2(session.load(project).isEmpty(), "the series must load");
         edi_app::ScanViewModel model(nullptr);
+        show(model, session, project);
+        const auto check = [&](int bank, double from, double to) {
+            const auto& pattern = model.patterns()[0];
+            const edi::SeriesRowPattern full = wholeRow(session, project);
+            QVERIFY(full.d.size() > pattern.x.size());
+            // The file says how many points of that bank lie in the region.
+            const edi::PdDataBase data = edi::read_scan_dataset(
+                session.datasets().directory, session.datasets().point_files[0][static_cast<std::size_t>(bank)],
+                edi::BeamModeEnum::TIME_OF_FLIGHT);
+            const auto inside = std::count_if(data.axis().begin(), data.axis().end(),
+                                              [&](double x) { return x >= from && x <= to; });
+            QVERIFY(inside > 10);
+            QCOMPARE(std::count(full.out.begin(), full.out.end(), 1), inside);
+            for (std::size_t i = 0; i < full.d.size(); ++i) QVERIFY(full.out[i] == 0 || full.experiment[i] == bank);
+            for (std::size_t i = 0; i < full.d.size(); ++i) {
+                double highest = -std::numeric_limits<double>::infinity();
+                const auto near = std::lower_bound(pattern.x.begin(), pattern.x.end(), full.d[i] * 0.998);
+                for (auto at = near; at != pattern.x.end() && *at <= full.d[i] * 1.002; ++at) {
+                    const auto k = static_cast<std::size_t>(at - pattern.x.begin());
+                    if (pattern.out[k] == full.out[i]) highest = std::max(highest, pattern.intensity[k]);
+                }
+                QVERIFY(highest >= full.intensity[i]);
+            }
+            for (std::size_t i = 0; i < pattern.x.size(); ++i)
+                for (const auto& [a, b] : pattern.excluded_shown)
+                    QVERIFY(pattern.out[i] != 0 || pattern.shown[i] <= a || pattern.shown[i] >= b);
+        };
+        check(1, 20000, 40000);
+        project.experiments[1]->excluded_regions.clear();
+        project.experiments[2]->excluded_regions.push_back(edi::ExcludedRegion(30000, 50000));
+        const auto first = model.patterns()[0].x;
+        model.setConversion(&project);
+        QCOMPARE(model.patterns()[0].x, first);  // what is shown stays until the row is read again
+        QTRY_COMPARE_WITH_TIMEOUT(model.loaded(), 1, 10000);
+        check(2, 30000, 50000);
+        // An Undo puts the regions back without a calculation, here while the row is being read for another edit.
+        const auto edited = project.experiments[2]->excluded_regions;
+        project.experiments[2]->excluded_regions.clear();
+        model.followRegions(&project);
+        project.experiments[2]->excluded_regions = edited;
+        model.followRegions(&project);
+        QTRY_COMPARE_WITH_TIMEOUT(model.loaded(), 1, 10000);
+        check(2, 30000, 50000);
+        const auto generation = model.patterns()[0].generation;
+        model.followRegions(&project);
+        QCOMPARE(model.loaded(), 1);
+        QCOMPARE(model.patterns()[0].generation, generation);
+        QCOMPARE(model.failed(), 0);
+        // An Undo announces the chosen bank again: only another choice changes the bank drawn.
+        model.setSeriesFocus(0, 1);
+        QCOMPARE(model.rowsExperiment(), 1);
+        model.setRowsExperiment(-1);
+        model.setSeriesFocus(0, 1);
+        QCOMPARE(model.rowsExperiment(), -1);
+        model.setSeriesFocus(0, 2);
+        QCOMPARE(model.rowsExperiment(), 2);
+    }
+
+    // Points another bank excludes join nothing: with the other banks wholly excluded, a region of the one bank left
+    // parts its line once, also a region between two of its points.
+    void excludedPointsOfOtherBanksBridgeNoGap() {
+        auto project = seriesOfBanks();
+        for (const std::size_t bank : {0U, 2U, 3U, 4U})
+            project.experiments[bank]->excluded_regions.push_back(edi::ExcludedRegion(0, 1.0e9));
+        const std::vector<double> x = project.experiments[1]->data->axis();
+        const double between = 0.5 * (x[x.size() / 2] + x[x.size() / 2 + 1]);
+        const std::size_t third = x.size() / 3;
+        // Every point of the bank that its file measured.
+        std::ptrdiff_t measured = 0;
+        {
+            project.experiments[1]->excluded_regions.clear();
+            edi_app::ScanSession session(nullptr);
+            QVERIFY2(session.load(project).isEmpty(), "the series must load");
+            const edi::SeriesRowPattern full = wholeRow(session, project);
+            measured = std::count(full.out.begin(), full.out.end(), 0);
+            QVERIFY(measured > 4000);
+        }
+        for (const auto& [from, to, taken] : std::vector<std::tuple<double, double, std::ptrdiff_t>>{
+                 {between, between, 0}, {x[third], x[third + 9], 10}}) {
+            project.experiments[1]->excluded_regions.clear();
+            project.experiments[1]->excluded_regions.push_back(edi::ExcludedRegion(from, to));
+            edi_app::ScanSession session(nullptr);
+            QVERIFY2(session.load(project).isEmpty(), "the series must load");
+            edi_app::ScanViewModel model(nullptr);
+            show(model, session, project);
+            const auto& pattern = model.patterns()[0];
+            QCOMPARE(std::count(pattern.breaks.begin(), pattern.breaks.end(), 1), 1);
+            const edi::SeriesRowPattern full = wholeRow(session, project);
+            QCOMPARE(std::count(full.breaks.begin(), full.breaks.end(), 1), 1);
+            QCOMPARE(std::count(full.out.begin(), full.out.end(), 0), measured - taken);
+        }
+        // With one other bank fitted there, its line goes on over the gap.
+        project.experiments[0]->excluded_regions.clear();
+        project.experiments[2]->excluded_regions.clear();
+        edi_app::ScanSession session(nullptr);
+        QVERIFY2(session.load(project).isEmpty(), "the series must load");
+        const edi::SeriesRowPattern full = wholeRow(session, project);
+        QCOMPARE(std::count(full.breaks.begin(), full.breaks.end(), 1), 0);
+    }
+
+    // A break between two points of one pixel takes neither away, and the pixel shows the higher.
+    void breakKeepsTheMeasuredPointsOfItsPixel() {
+        const double gap = std::numeric_limits<double>::quiet_NaN();
+        const std::vector<double> x{0.0, 1.0, 1.6, gap, 1.8, 2.5, 4.0}, y{1.0, 1.0, 90.0, gap, 2.0, 2.0, 2.0};
+        const std::vector<float> few = edi::scan_pixel_values(x, y, 0.0, 4.0, 8);
+        QCOMPARE(few[3], 90.0F);
+        const std::vector<float> many = edi::scan_pixel_values(x, y, 0.0, 4.0, 4);
+        QCOMPARE(many[1], 90.0F);
+        QCOMPARE(edi::line_breaks({1, 2, 3, 4}, {0, 0, 1, 0}, {{3, 3}}), (std::vector<char>{0, 0, 0, 1}));
+        QCOMPARE(edi::line_breaks({4, 3, 2, 1}, {0, 0, 0, 0}, {{2.4, 2.6}, {9, 9}}), (std::vector<char>{0, 0, 1, 0}));
+        QCOMPARE(edi::line_breaks({1, 2, 3}, {0, 0, 0}, {{-5, 0}, {7, 8}}), (std::vector<char>{0, 0, 0}));
+    }
+
+    // Counts beside an uncertainty of zero neither change the unit of the scale and background nor hide a change of it.
+    void unmeasuredCountsDoNotDecideTheIntensityUnit() {
+        const auto follows = [](const std::vector<double>& held, const std::vector<double>& loaded, double& scale) {
+            const auto data = [](const std::vector<double>& y) {
+                edi::PdDataBase out;
+                out.time_of_flight = std::vector<double>{1000, 2000, 3000};
+                out.intensity_meas = y;
+                out.intensity_meas_su = std::vector<double>{1, 0, 1};
+                return out;
+            };
+            auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project",
+                                             edi::ProjectLoadMode::Construction);
+            auto& experiment = *project.experiments.front();
+            const double before = experiment.linked_structures.front()->scale.value.get();
+            experiment.data = data(loaded);
+            const bool changed = edi::follow_intensity_unit(experiment, data(held));
+            scale = experiment.linked_structures.front()->scale.value.get() / before;
+            return changed;
+        };
+        double scale = 0.0;
+        QVERIFY(!follows({1, 1999, 1}, {1, 1, 1}, scale));
+        QCOMPARE(scale, 1.0);
+        QVERIFY(follows({1000, 1, 1000}, {1, 1.0e6, 1}, scale));
+        QCOMPARE(scale, 1.0 / 1000.0);
+    }
+
+   private:
+    static edi::Project seriesOfBanks() {
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project",
+                                         edi::ProjectLoadMode::Construction);
+        for (const auto& experiment : project.experiments) experiment->excluded_regions.clear();
+        return project;
+    }
+    void show(edi_app::ScanViewModel& model, const edi_app::ScanSession& session, const edi::Project& project) {
         model.setScan(&session, &project, {});
         model.setIncludedOnly(true);
         model.setShown(this, true);
         model.setWanted(true);
         model.request(this, {0});
-        QTRY_VERIFY_WITH_TIMEOUT(model.patterns()[0].generation > 0 && !model.patterns()[0].x.empty(), 10000);
-        const auto check = [&model](int bank, double from, double to) {
-            const auto& pattern = model.patterns()[0];
-            QCOMPARE(pattern.banks.size(), pattern.x.size());
-            std::size_t left_out = 0, others = 0;
-            double low = std::numeric_limits<double>::infinity(), high = 0.0;
-            for (std::size_t i = 0; i < pattern.x.size(); ++i) {
-                const bool out = pattern.banks[i] == bank && pattern.native[i] >= from && pattern.native[i] <= to;
-                QCOMPARE(pattern.out[i] != 0, out);
-                if (!out) continue;
-                ++left_out;
-                low = std::min(low, pattern.x[i]);
-                high = std::max(high, pattern.x[i]);
-            }
-            for (std::size_t i = 0; i < pattern.x.size(); ++i) {
-                if (pattern.out[i] != 0) continue;
-                others += pattern.x[i] >= low && pattern.x[i] <= high ? 1 : 0;
-                for (const auto& [a, b] : pattern.excluded_shown) QVERIFY(pattern.shown[i] < a || pattern.shown[i] > b);
-            }
-            QVERIFY(left_out > 10 && others > 10);
-        };
-        check(1, 20000, 40000);
-        // An edit after the row was read is taken from the same points.
-        project.experiments[1]->excluded_regions.clear();
-        project.experiments[2]->excluded_regions.push_back(edi::ExcludedRegion(30000, 50000));
-        model.setConversion(&project);
-        check(2, 30000, 50000);
+        QTRY_COMPARE_WITH_TIMEOUT(model.loaded(), 1, 10000);
+        QCOMPARE(model.failed(), 0);
+    }
+    // The first point's row before it is thinned.
+    static edi::SeriesRowPattern wholeRow(const edi_app::ScanSession& session, const edi::Project& project) {
+        const edi::ScanDatasets& datasets = session.datasets();
+        std::vector<std::size_t> banks(datasets.experiments.size());
+        std::iota(banks.begin(), banks.end(), std::size_t{0});
+        const edi::SeriesPointCheck check =
+            edi::series_point_check(session.bankRule(project), datasets, edi::ScanResultIndex{}, 0);
+        return edi::series_row_pattern(project, datasets, 0, banks,
+                                       edi::series_point_scales(project, datasets.files[0], check), check);
     }
 };
 

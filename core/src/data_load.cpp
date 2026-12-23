@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 
@@ -330,6 +331,41 @@ std::vector<PointExclusion> point_exclusions(const ExperimentBase& experiment) {
     return point_exclusions(experiment.data->axis(),
                             detectable(experiment) ? experiment.data->intensity_meas_su.get() : kNone,
                             excluded_region_ranges(experiment.excluded_regions));
+}
+
+std::vector<std::pair<double, double>> joined_ranges(std::vector<std::pair<double, double>> ranges) {
+    std::erase_if(ranges, [](const auto& range) { return !std::isfinite(range.first) || !std::isfinite(range.second); });
+    for (auto& [low, high] : ranges)
+        if (low > high) std::swap(low, high);
+    std::sort(ranges.begin(), ranges.end());
+    std::vector<std::pair<double, double>> joined;
+    for (const auto& range : ranges) {
+        if (!joined.empty() && range.first <= joined.back().second) {
+            joined.back().second = std::max(joined.back().second, range.second);
+        } else {
+            joined.push_back(range);
+        }
+    }
+    return joined;
+}
+
+std::vector<char> line_breaks(const std::vector<double>& x, const std::vector<char>& out,
+                              const std::vector<std::pair<double, double>>& ranges) {
+    std::vector<char> breaks(x.size(), 0);
+    const std::vector<std::pair<double, double>> joined = joined_ranges(ranges);
+    if (joined.empty()) return breaks;
+    double before = std::numeric_limits<double>::quiet_NaN();
+    for (std::size_t row = 0; row < x.size(); ++row) {
+        if (!std::isfinite(x[row]) || (row < out.size() && out[row] != 0)) continue;
+        if (std::isfinite(before)) {
+            const double low = std::min(before, x[row]), high = std::max(before, x[row]);
+            const auto range = std::upper_bound(joined.begin(), joined.end(), low,
+                                                [](double value, const auto& one) { return value < one.second; });
+            breaks[row] = range != joined.end() && range->first < high ? 1 : 0;
+        }
+        before = x[row];
+    }
+    return breaks;
 }
 
 std::vector<std::pair<double, double>> unfitted_ranges(const ExperimentBase& experiment) {

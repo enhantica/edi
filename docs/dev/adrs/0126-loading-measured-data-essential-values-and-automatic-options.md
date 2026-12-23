@@ -171,8 +171,13 @@ background and the scale belong to the loaded data, in the order regions, backgr
    - The sidebar lists them after the user's regions, as rows named *not measured* that cannot be edited or removed. The
      report's table of excluded regions lists them too. In Python they are `experiment.unmeasured_regions`.
    - A view judges each point by its own row, never by where it falls on the axis shown, and shades a region only over points
-     that have a place there: on d, Q or sinθ/λ a run without d-spacings is not shaded. A series row that merges several
-     experiments asks each point's own experiment, and shades a range only where none of them has fitted points.
+     that have a place there: on d, Q or sinθ/λ a run without d-spacings is not shaded. A point without
+     a place there sets no colour and no height either.
+   - With only the included range shown, a line breaks where an excluded range lies between two fitted points, whether or
+     not a point was measured in it. The break takes no fitted point away.
+   - A series row that merges several experiments asks each point's own experiment. A range is excluded there where one of
+     them leaves it out and none has neighbouring fitted points of its own on both sides of it. This is decided on the
+     whole pattern, before it is thinned for the view, so the rows are read again after a region is edited.
    - A saved project does not list them. Its data keep the zeros they come from, and `_data.calc_status` marks them `excl`.
    - Data that replace others bring their own unmeasured points, and the user's regions stay.
    - A stored region equal to an unmeasured run is the user's. A file does not tell one somebody drew from one an earlier

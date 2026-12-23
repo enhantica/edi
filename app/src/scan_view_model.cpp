@@ -44,7 +44,8 @@ constexpr std::size_t kSeriesBudget = std::size_t{64} << 20;
 // A series row's pattern on d as the lowest and highest intensity of each of `buckets` buckets spaced evenly in log d
 // (the same relative resolution over the whole range, so a peak at small d stays as sharp as one at large d), in the
 // order of their d. Excluded points are reduced apart from the fitted ones, so a peak in an excluded region never takes
-// a fitted point's place. A pattern with no more points than that is kept as it is.
+// a fitted point's place, and a fitted point taken out leaves its break to the next one kept. A pattern with no more
+// points than that is kept as it is.
 void summarise_series_row(edi::SeriesRowPattern& row, std::size_t buckets) {
     const std::vector<double>& d = row.d;
     const std::vector<double>& intensity = row.intensity;
@@ -89,12 +90,16 @@ void summarise_series_row(edi::SeriesRowPattern& row, std::size_t buckets) {
     std::sort(kept.begin(), kept.end());
     kept.erase(std::unique(kept.begin(), kept.end()), kept.end());
     edi::SeriesRowPattern reduced;
+    reduced.excluded = std::move(row.excluded);
+    std::size_t next = 0;
+    char broken = 0;  // whether a break came since the last fitted point kept
     for (const std::size_t i : kept) {
+        for (; next <= i; ++next) broken = row.breaks[next] != 0 ? 1 : broken;
         reduced.d.push_back(row.d[i]);
         reduced.intensity.push_back(row.intensity[i]);
-        reduced.x.push_back(row.x[i]);
         reduced.experiment.push_back(row.experiment[i]);
         reduced.out.push_back(row.out[i]);
+        reduced.breaks.push_back(row.out[i] != 0 ? 0 : std::exchange(broken, 0));
     }
     row = std::move(reduced);
 }
@@ -194,42 +199,6 @@ std::vector<char> left_out(const std::vector<double>& x, const std::vector<char>
     for (std::size_t row = 0; row < x.size(); ++row)
         if (edi::in_excluded_ranges(regions, x[row])) out[row] = 1;
     return out;
-}
-
-// The ranges to shade in a series row: each run of excluded points in order of d. With several banks merged a run is one
-// only where no bank goes on through it, since another bank's fitted points can lie at the same d.
-std::vector<std::pair<double, double>> series_ranges(const std::vector<double>& d, const std::vector<char>& out,
-                                                     const std::vector<int>& banks) {
-    const std::size_t n = d.size();
-    std::vector<std::pair<std::size_t, std::size_t>> reach;  // each bank's first and last point
-    for (std::size_t i = 0; i < banks.size(); ++i) {
-        const auto bank = static_cast<std::size_t>(banks[i]);
-        if (reach.size() <= bank) reach.resize(bank + 1, {n, 0});
-        reach[bank].first = std::min(reach[bank].first, i);
-        reach[bank].second = i;
-    }
-    std::vector<std::pair<double, double>> ranges;
-    std::vector<char> inside;
-    for (std::size_t i = 0; i < n;) {
-        if (out[i] == 0) {
-            ++i;
-            continue;
-        }
-        std::size_t end = i;
-        while (end < n && out[end] != 0) ++end;
-        inside.assign(reach.size(), 0);
-        for (std::size_t k = i; k < end && k < banks.size(); ++k) inside[static_cast<std::size_t>(banks[k])] = 1;
-        bool goes_on = false;
-        for (std::size_t bank = 0; bank < reach.size(); ++bank)
-            goes_on = goes_on || (inside[bank] == 0 && reach[bank].first < i && reach[bank].second >= end);
-        // A fitted point at the same d is in no range.
-        std::size_t first = i, last = end;
-        while (first < last && i > 0 && d[first] == d[i - 1]) ++first;
-        while (last > first && end < n && d[last - 1] == d[end]) --last;
-        if (!goes_on && first < last) ranges.emplace_back(d[first], d[last - 1]);
-        i = end;
-    }
-    return ranges;
 }
 
 // `ranges` of the native axis `x` where the axis shown has them: from their points that have a place there (`shown`), and
@@ -354,7 +323,7 @@ void ScanViewModel::setScan(const ScanSession* session, const edi::Project* proj
         if (session_ != nullptr) {
             rule_ = session->bankRule(*project);  // the project's rule as it is now
         }
-        if (conversion_changed) {
+        if (!(series_ && rereadEditedSeries(project)) && conversion_changed) {
             placeAxis();
             ++revision_;
             emit revisionChanged();
@@ -480,6 +449,7 @@ void ScanViewModel::setJoint(const edi::Project* project) {
             }
             pattern.excluded = finite_ranges(edi::unfitted_ranges(*experiment));
             pattern.out = left_out(pattern.x, pattern.dead, shared_exclusions(*experiment));
+            pattern.breaks = edi::line_breaks(pattern.x, pattern.out, pattern.excluded);
             next.push_back(std::move(pattern));
         }
     }
@@ -597,15 +567,19 @@ void ScanViewModel::setRowsByBank(bool on) {
 void ScanViewModel::setSeriesFocus(int point, int bank) {
     if (!series_) {
         bank_point_ = std::max(0, point);
+        focus_.reset();
         return;
     }
     if (rows_by_bank_) {
+        focus_.reset();
         if (point >= 0 && point != bank_point_) {
             bank_point_ = point;
             restartReads();
         }
         return;
     }
+    // Told again of the same choice, as after an Undo, the views keep the bank they draw.
+    if (std::exchange(focus_, std::pair{point, bank}) == std::pair{point, bank}) return;
     bank_point_ = std::max(0, point);
     setRowsExperiment(bank);
 }
@@ -847,16 +821,17 @@ void ScanViewModel::readNext() {
                         throw std::runtime_error("the point has no pattern on d");
                     }
                     // Summarised here, off the GUI thread, and the full pattern released: every row together stays
-                    // within the budget: its x, intensity, place on the axis, background and own-axis x as doubles, and
-                    // its bank and marks in one more.
+                    // within the budget: its x, intensity, place on the axis and background as doubles, and its marks
+                    // in one more.
                     const std::size_t rows = std::max<std::size_t>(1, by_bank ? datasets->experiments.size() : datasets->files.size());
                     const std::size_t kept = std::find(row.out.begin(), row.out.end(), 1) == row.out.end() ? 2 : 4;
-                    const std::size_t buckets = std::clamp<std::size_t>(kSeriesBudget / (rows * kept * 6 * sizeof(double)), 64, 4096);
+                    const std::size_t buckets = std::clamp<std::size_t>(kSeriesBudget / (rows * kept * 5 * sizeof(double)), 64, 4096);
                     summarise_series_row(row, buckets);
                     read.x = std::move(row.d);
                     read.intensity = std::move(row.intensity);
-                    read.native = std::move(row.x);
-                    if (experiments.size() != 1) read.banks = std::move(row.experiment);
+                    read.out = std::move(row.out);
+                    read.breaks = std::move(row.breaks);
+                    read.excluded = std::move(row.excluded);
                 } catch (const std::exception& refusal) {
                     read.error = QString::fromStdString(key) + QStringLiteral(": ") + QString::fromUtf8(refusal.what());
                     done.push_back(std::move(read));
@@ -951,14 +926,15 @@ void ScanViewModel::deliver(const std::vector<Unit>& units, std::vector<Read>& d
         Pattern& pattern = patterns_[dataset];
         pattern.x = std::move(read.x);
         pattern.intensity = std::move(read.intensity);
-        // A series' point is read on d: its x is its d (placePattern takes it as such, with no copy), and its background
-        // and excluded regions are its bank's.
+        // A series' point is read on d: its x is its d (placePattern takes it as such, with no copy), with what its banks
+        // exclude, and its background is its bank's.
         if (series_) {
             pattern.d.clear();
             pattern.bank = read.bank;
             pattern.scale = read.scale;
-            pattern.native = std::move(read.native);
-            pattern.banks = std::move(read.banks);
+            pattern.out = std::move(read.out);
+            pattern.breaks = std::move(read.breaks);
+            pattern.excluded = std::move(read.excluded);
             applySeriesBank(pattern);
         } else {
             pattern.unmeasured = std::move(read.unmeasured);
@@ -1110,6 +1086,7 @@ void ScanViewModel::exclude(Pattern& pattern) const {
     pattern.excluded = template_excluded_;
     pattern.excluded.insert(pattern.excluded.end(), pattern.unmeasured.begin(), pattern.unmeasured.end());
     pattern.out = left_out(pattern.x, pattern.dead, template_excluded_);
+    pattern.breaks = edi::line_breaks(pattern.x, pattern.out, pattern.excluded);
 }
 
 void ScanViewModel::readSeriesBanks(const edi::Project* project) {
@@ -1141,22 +1118,44 @@ void ScanViewModel::readSeriesBanks(const edi::Project* project) {
 
 void ScanViewModel::applySeriesBank(Pattern& pattern) const {
     pattern.background.clear();
-    // Each point by its own bank's regions as they are now, at its place on that bank's axis.
-    pattern.out.assign(pattern.x.size(), 0);
-    for (std::size_t i = 0; i < pattern.x.size() && i < pattern.native.size(); ++i) {
-        const int own = i < pattern.banks.size() ? pattern.banks[i] : pattern.bank;
-        if (own >= 0 && static_cast<std::size_t>(own) < bank_excluded_.size() &&
-            edi::in_excluded_ranges(bank_excluded_[static_cast<std::size_t>(own)], pattern.native[i])) {
-            pattern.out[i] = 1;
-        }
-    }
-    pattern.excluded = series_ranges(pattern.x, pattern.out, pattern.banks);
     const auto bank = static_cast<std::size_t>(pattern.bank);
     if (pattern.bank < 0 || bank >= bank_d_.size()) return;
     if (bank_d_[bank].size() >= 2 && pattern.scale != 0.0 && std::isfinite(pattern.scale)) {
         pattern.background.reserve(pattern.x.size());
         for (const double d : pattern.x) pattern.background.push_back(d_of(bank_d_[bank], bank_background_[bank], d) / pattern.scale);
     }
+}
+
+// A row holds a summary, so regions edited since are never applied to it: a point the summary left out can be the one
+// that now counts. The rows are read again, and each stays as it is until its new one arrives, which tells the views.
+bool ScanViewModel::rereadEditedSeries(const edi::Project* project) {
+    if (project == nullptr ||
+        std::equal(project->experiments.begin(), project->experiments.end(), bank_excluded_.begin(), bank_excluded_.end(),
+                   [](const auto& experiment, const auto& regions) { return shared_exclusions(*experiment) == regions; })) {
+        return false;
+    }
+    readSeriesBanks(project);
+    source_ = std::make_shared<const edi::Project>(*project);
+    if (session_ != nullptr) rule_ = session_->bankRule(*project);
+    // A batch out reads with the earlier regions.
+    stop();
+    ++generation_;
+    stop_ = std::make_shared<std::atomic<bool>>(false);
+    reading_ = false;
+    reading_patterns_ = 0;
+    value_reading_.assign(units(), false);
+    for (State& state : state_) {
+        if (state == State::Read) --loaded_;
+        if (state == State::Read || state == State::Reading) state = State::Unread;
+    }
+    publish(failed_, 0, &ScanViewModel::failedChanged);
+    publish(error_, QString(), &ScanViewModel::errorChanged);
+    emit loadedChanged();
+    if (started_) {
+        planReads();
+        readNext();
+    }
+    return true;
 }
 
 void ScanViewModel::setConversion(const edi::Project* project) {
@@ -1167,7 +1166,8 @@ void ScanViewModel::setConversion(const edi::Project* project) {
         return;
     }
     if (series_) {
-        // Each row its bank's background and excluded regions again, then every row placed and the range taken anew.
+        if (rereadEditedSeries(project)) return;
+        // Each row its bank's background again, then every row placed and the range taken anew.
         readSeriesBanks(project);
         for (Pattern& pattern : patterns_) {
             if (!pattern.x.empty()) applySeriesBank(pattern);
@@ -1182,6 +1182,21 @@ void ScanViewModel::setConversion(const edi::Project* project) {
         ++revision_;
         emit revisionChanged();
     }
+}
+
+void ScanViewModel::followRegions(const edi::Project* project) {
+    if (series_) {
+        rereadEditedSeries(project);
+        return;
+    }
+    if (joint_ || project == nullptr || project->experiments.empty() || files_.empty()) return;
+    std::vector<std::pair<double, double>> excluded = shared_exclusions(project->experiment());
+    if (excluded == template_excluded_) return;
+    template_excluded_ = std::move(excluded);
+    for (Pattern& pattern : patterns_) exclude(pattern);
+    placeAxis();
+    ++revision_;
+    emit revisionChanged();
 }
 
 void ScanViewModel::setDSpacing(bool on) {

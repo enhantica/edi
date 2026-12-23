@@ -105,6 +105,12 @@ struct PointExclusion {
 std::vector<PointExclusion> point_exclusions(const std::vector<double>& x, const std::vector<double>& uncertainty,
                                              const std::vector<std::pair<double, double>>& excluded = {});
 std::vector<PointExclusion> point_exclusions(const ExperimentBase& experiment);
+/// Which fitted rows a line does not join to the fitted row before them, as one of `ranges` lies between the two, whether
+/// or not a row was sampled in it. One per row, in the order given; 0 for the first fitted row and for every row `out` marks.
+std::vector<char> line_breaks(const std::vector<double>& x, const std::vector<char>& out,
+                              const std::vector<std::pair<double, double>>& ranges);
+/// `ranges` in order, each from its lower end, those that meet as one; a range without two finite ends is left out.
+std::vector<std::pair<double, double>> joined_ranges(std::vector<std::pair<double, double>> ranges);
 /// The smallest and largest x of the measured rows: a row that was not measured needs no d-spacing.
 std::pair<double, double> measured_axis_ends(const std::vector<double>& x, const std::vector<double>& uncertainty);
 /// crysta's runs of points with an uncertainty of zero, less those `excluded` covers already. An x that a measured row

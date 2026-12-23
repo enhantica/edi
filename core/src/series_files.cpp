@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "edi/ascii_text.hpp"
+#include "edi/data_load.hpp"
 #include "edi/gsas_data.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
@@ -268,17 +269,30 @@ std::string copy_gsas_point(const std::string& from, const std::string& director
 }
 
 bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& before) {
-    // The areas over the range both cover: a pattern per ms has 1000 times the area of one per µs.
+    // The areas over the range both cover: a pattern per ms has 1000 times the area of one per µs. Only measured points
+    // count: the value beside an uncertainty of zero can be anything.
     constexpr double fullprof = 1000.;
-    const auto x_of = [](const PdDataBase& data) -> const std::vector<double>* {
-        return data.time_of_flight.get() ? &*data.time_of_flight.get() : nullptr;
+    struct Measured {
+        std::vector<double> x, y;
+    };
+    const auto measured = [](const PdDataBase& data) {
+        Measured kept;
+        if (!data.time_of_flight.get()) return kept;
+        const std::vector<double>& x = *data.time_of_flight.get();
+        const std::vector<double>& y = data.intensity_meas.get();
+        const std::vector<PointExclusion> rows = point_exclusions(x, data.intensity_meas_su.get());
+        for (std::size_t i = 0; i < std::min(x.size(), y.size()); ++i) {
+            if (rows[i].unmeasured) continue;
+            kept.x.push_back(x[i]);
+            kept.y.push_back(y[i]);
+        }
+        return kept;
     };
     if (!experiment.data) return false;
-    const auto* old_x = x_of(before);
-    const auto* new_x = x_of(*experiment.data);
-    if (old_x == nullptr || new_x == nullptr || old_x->size() < 2 || new_x->size() < 2) return false;
-    const double low = std::max(old_x->front(), new_x->front());
-    const double high = std::min(old_x->back(), new_x->back());
+    const Measured old_rows = measured(before), new_rows = measured(*experiment.data);
+    if (old_rows.x.size() < 2 || new_rows.x.size() < 2) return false;
+    const double low = std::max(old_rows.x.front(), new_rows.x.front());
+    const double high = std::min(old_rows.x.back(), new_rows.x.back());
     const auto area = [low, high](const std::vector<double>& x, const std::vector<double>& y) {
         double sum = 0.;
         for (std::size_t i = 1; i < x.size(); ++i) {
@@ -286,8 +300,8 @@ bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& befo
         }
         return sum;
     };
-    const double held = area(*old_x, before.intensity_meas.get());
-    const double loaded = area(*new_x, experiment.data->intensity_meas.get());
+    const double held = area(old_rows.x, old_rows.y);
+    const double loaded = area(new_rows.x, new_rows.y);
     if (!(held > 0.) || !(loaded > 0.) || std::abs(std::log10(held / loaded / fullprof)) > .5) return false;
     const auto divide = [](Parameter& parameter) {
         parameter.value = parameter.value.get() / fullprof;

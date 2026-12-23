@@ -81,7 +81,8 @@ ScanTrace scan_polyline(std::span<const double> x, std::span<const double> inten
 
 /// What the Map colours one pattern's pixel columns by over [x_min, x_max]: with more points than columns, each
 /// column's highest intensity; with no more, the line joining the measured points read at each column's centre, so a
-/// zoomed map follows the points and not a reduction. NaN where the pattern has no value.
+/// zoomed map follows the points and not a reduction, and a point beside a break no lower than it is. NaN where the
+/// pattern has no value.
 std::vector<float> scan_pixel_values(std::span<const double> x, std::span<const double> intensity, double x_min,
                                      double x_max, std::size_t columns);
 

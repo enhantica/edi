@@ -8231,12 +8231,16 @@ std::vector<double> series_point_scales(const Project& project, const std::strin
 }
 
 namespace {
+// What one experiment leaves out of a row on d, and what it covers: the stretches between its neighbouring fitted points.
+struct SeriesCoverage {
+    std::vector<std::pair<double, double>> excluded, covered;
+};
 // One experiment's pattern at a point of a series on the d axis, divided by its scale: read from its file and put on
 // d by the point's own fitted calibration (the template's before the point is fitted), crysta's rule for
 // `_data.d_spacing`.
 SeriesRowPattern series_experiment_d(
     const Project& project, const ScanDatasets& datasets, std::size_t point, std::size_t place, double scale,
-    const std::map<std::string, std::map<std::string, double>>& cells_of) {
+    const std::map<std::string, std::map<std::string, double>>& cells_of, SeriesCoverage* coverage = nullptr) {
     if (place >= project.experiments.size()) {
         throw std::out_of_range("series row: no experiment at place " + std::to_string(place));
     }
@@ -8261,20 +8265,85 @@ SeriesRowPattern series_experiment_d(
     const double quadratic = point_value(cells_of, key, "instrument.d_to_tof_quadratic",
                                          instrument.calib_d_to_tof_quadratic.value.get());
     // The points this file did not measure are not part of the row, and no fit takes them.
-    const std::vector<PointExclusion> rows =
-        point_exclusions(x, data.intensity_meas_su.get(), excluded_region_ranges(experiment.excluded_regions));
+    std::vector<std::pair<double, double>> regions = excluded_region_ranges(experiment.excluded_regions);
+    const std::vector<PointExclusion> rows = point_exclusions(x, data.intensity_meas_su.get(), regions);
+    const auto d_at = [&](double at) {
+        return crysta::measured_point_d_spacing(kind, at, offset, linear, quadratic, wavelength);
+    };
     SeriesRowPattern row;
     row.d.reserve(x.size());
     row.intensity.reserve(x.size());
     for (std::size_t i = 0; i < std::min(x.size(), y.size()); ++i) {
         if (rows[i].unmeasured) continue;
-        row.d.push_back(crysta::measured_point_d_spacing(kind, x[i], offset, linear, quadratic, wavelength));
+        row.d.push_back(d_at(x[i]));
         row.intensity.push_back(y[i] / scale);
-        row.x.push_back(x[i]);
         row.experiment.push_back(static_cast<int>(place));
         row.out.push_back(rows[i].out() ? 1 : 0);
     }
+    if (coverage == nullptr) return row;
+    const auto cover = [](std::pair<double, double>& span, double d) {
+        if (!std::isfinite(d) || d <= 0.0) return;
+        span.first = std::min(span.first, d);
+        span.second = std::max(span.second, d);
+    };
+    constexpr std::pair<double, double> kNothing{std::numeric_limits<double>::infinity(),
+                                                 -std::numeric_limits<double>::infinity()};
+    std::vector<double> d_of_row(x.size());
+    std::vector<char> out(x.size(), 0);
+    std::pair<double, double> sampled = kNothing;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        d_of_row[i] = d_at(x[i]);
+        // A point without a d or an intensity is not drawn, so it covers nothing.
+        out[i] = rows[i].out() || !std::isfinite(d_of_row[i]) || i >= y.size() || !std::isfinite(y[i]) ? 1 : 0;
+        cover(sampled, d_of_row[i]);
+    }
+    const auto unmeasured = unmeasured_regions(x, data.intensity_meas_su.get());
+    regions.insert(regions.end(), unmeasured.begin(), unmeasured.end());
+    regions = joined_ranges(std::move(regions));
+    // Each on d from its ends and its points, as far as the pattern goes: an end can lie where there is no d.
+    std::vector<std::pair<double, double>> on_d(regions.size(), kNothing);
+    for (std::size_t r = 0; r < regions.size(); ++r) {
+        cover(on_d[r], d_at(regions[r].first));
+        cover(on_d[r], d_at(regions[r].second));
+    }
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        const auto region = std::lower_bound(regions.begin(), regions.end(), x[i],
+                                             [](const auto& one, double value) { return one.second < value; });
+        if (region != regions.end() && region->first <= x[i])
+            cover(on_d[static_cast<std::size_t>(region - regions.begin())], d_of_row[i]);
+    }
+    for (const auto& [low, high] : on_d) {
+        const double from = std::max(low, sampled.first), to = std::min(high, sampled.second);
+        if (from <= to) coverage->excluded.emplace_back(from, to);
+    }
+    const std::vector<char> breaks = line_breaks(x, out, regions);
+    bool open = false;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        if (out[i] != 0) continue;
+        if (!open || breaks[i] != 0) coverage->covered.push_back(kNothing);
+        cover(coverage->covered.back(), d_of_row[i]);
+        open = true;
+    }
     return row;
+}
+
+// `excluded` without what `covered` holds, each in order and apart (joined_ranges).
+std::vector<std::pair<double, double>> uncovered_ranges(const std::vector<std::pair<double, double>>& excluded,
+                                                        const std::vector<std::pair<double, double>>& covered) {
+    std::vector<std::pair<double, double>> left;
+    for (const auto& [from, to] : excluded) {
+        auto over = std::lower_bound(covered.begin(), covered.end(), from,
+                                     [](const auto& one, double value) { return one.second < value; });
+        double at = from;
+        bool open = true;  // whether anything from `at` on is still uncovered
+        for (; over != covered.end() && over->first <= to; ++over) {
+            if (over->first > at) left.emplace_back(at, over->first);
+            at = over->second;
+            open = at < to;
+        }
+        if (open) left.emplace_back(at, to);
+    }
+    return left;
 }
 }  // namespace
 
@@ -8300,13 +8369,13 @@ SeriesRowPattern series_row_pattern(const Project& project, const ScanDatasets& 
     const auto add = [&all](const SeriesRowPattern& from, std::size_t i) {
         all.d.push_back(from.d[i]);
         all.intensity.push_back(from.intensity[i]);
-        all.x.push_back(from.x[i]);
         all.experiment.push_back(from.experiment[i]);
         all.out.push_back(from.out[i]);
     };
+    SeriesCoverage coverage;
     for (const std::size_t place : experiments) {
         const SeriesRowPattern one = series_experiment_d(project, datasets, point, place,
-                                                         place < scales.size() ? scales[place] : 1.0, cells_of);
+                                                         place < scales.size() ? scales[place] : 1.0, cells_of, &coverage);
         for (std::size_t i = 0; i < one.d.size(); ++i) {
             if (std::isfinite(one.d[i])) add(one, i);
         }
@@ -8318,6 +8387,8 @@ SeriesRowPattern series_row_pattern(const Project& project, const ScanDatasets& 
     });
     const SeriesRowPattern unsorted = std::exchange(all, {});
     for (const std::size_t i : order) add(unsorted, i);
+    all.excluded = uncovered_ranges(joined_ranges(std::move(coverage.excluded)), joined_ranges(std::move(coverage.covered)));
+    all.breaks = line_breaks(all.d, all.out, all.excluded);
     return all;
 }
 

@@ -324,7 +324,8 @@ std::string copy_gsas_point(const std::string& from, const std::string& director
 SequentialExtractRule temperature_rule(const std::string& id);
 
 /// After measured data replaced `before` in `experiment`: the scales and the background follow when the new intensities
-/// are per µs and the old ones were FullProf's, per ms (ADR-0096). Returns whether they did.
+/// are per µs and the old ones were FullProf's, per ms (ADR-0096), as the measured points of both tell. Returns whether
+/// they did.
 bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& before);
 
 /// Crysta's series layout for the current model and its historical result names. The current header and refusal rule
@@ -407,14 +408,16 @@ ScanColumns series_row_columns(const Project& project, const ScanDatasets& datas
 
 /// ADR-0089 point 5: one row of a series as a pattern on the d axis for the Stacked and Map views: the point's pattern
 /// of each experiment in `experiments` (places in project order), put on d as series_row_columns does and divided by
-/// its entry in `scales`, the experiments' points together in order of d. Each point keeps its own axis value and its
-/// experiment's place, and whether that experiment's excluded regions leave it out: at one d another experiment's point
-/// can be fitted. Throws as series_row_columns does.
+/// its entry in `scales`, the experiments' points together in order of d. Each point keeps its experiment's place and
+/// whether that experiment's excluded regions leave it out: at one d another experiment's point can be fitted. `excluded`
+/// is what some experiment leaves out, its unmeasured points included, and none covers with neighbouring fitted points of
+/// its own; `breaks` marks the fitted points it parts from the one before (line_breaks). Throws as series_row_columns does.
 struct SeriesRowPattern {
     std::vector<double> d, intensity;
-    std::vector<double> x;          // on the experiment's own axis
     std::vector<int> experiment;    // its place in the project
     std::vector<char> out;          // 1 where that experiment's excluded regions hold it
+    std::vector<char> breaks;
+    std::vector<std::pair<double, double>> excluded;  // on d, in order
 };
 SeriesRowPattern series_row_pattern(const Project& project, const ScanDatasets& datasets, std::size_t point,
                                     const std::vector<std::size_t>& experiments, const std::vector<double>& scales,

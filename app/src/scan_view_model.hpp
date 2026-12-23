@@ -20,6 +20,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -128,6 +129,8 @@ class ScanViewModel : public QObject {
     void setJoint(const edi::Project* project);
     // After a calculation: the d axis takes the project's current conversion, a scan's excluded regions the template's.
     void setConversion(const edi::Project* project);
+    // After an edit, before any calculation of it: the excluded regions alone, when they changed.
+    void followRegions(const edi::Project* project);
 
 #if EDI_UI_INSTRUMENTATION
     // Actual model listing, captured from the files the view model adopted, plus the independent session encoding.
@@ -218,6 +221,9 @@ class ScanViewModel : public QObject {
         // One per point: 1 where it was not measured, and where no fit takes it (that, or an excluded region). The views
         // judge a point by `out`, never by where it falls on the axis shown: the ranges are what they shade.
         std::vector<char> dead, out;
+        // One per point: 1 where an excluded range parts a fitted point from the fitted point before it (edi::line_breaks),
+        // so with only the included range no line joins them.
+        std::vector<char> breaks;
         // The first and last fitted point on the axis shown.
         double kept_low = std::numeric_limits<double>::infinity();
         double kept_high = -std::numeric_limits<double>::infinity();
@@ -225,10 +231,8 @@ class ScanViewModel : public QObject {
         // The project's background at each point (edi::has_background, the calculated background column): a scan's
         // template's, linear between its rows, NaN beyond them; a joint fit's experiment's own. Empty: none is set.
         std::vector<double> background;
-        // A series row's points each on its own bank's axis and, with every bank merged, that bank; the row's one bank
-        // (one experiment's file of a point), or -1, and the scale its intensity was divided by.
-        std::vector<double> native;
-        std::vector<int> banks;
+        // A series row's one bank (one experiment's file of a point), or -1 with several merged, and the scale its
+        // intensity was divided by.
         int bank = -1;
         double scale = 1.0;
         // Changes whenever the points or their place on the axis shown change: a view's cached reduction of the
@@ -290,8 +294,8 @@ class ScanViewModel : public QObject {
         std::vector<double> x, intensity;
         std::vector<std::pair<double, double>> unmeasured;  // the file's own points that were not measured
         std::vector<char> dead;                             // the same, one per point
-        std::vector<double> native;                         // a series row's points on their banks' own axes
-        std::vector<int> banks;                             // and, with every bank merged, their banks
+        std::vector<char> out, breaks;                      // a series row's marks, by its banks' own regions
+        std::vector<std::pair<double, double>> excluded;    // and its excluded ranges on d
         double value = std::numeric_limits<double>::quiet_NaN();
         QString value_text;  // the value as the file writes it
         QString error, value_problem;
@@ -332,9 +336,10 @@ class ScanViewModel : public QObject {
     void placeAxis();
     // One dataset's x and excluded ranges on the axis shown.
     void placePattern(Pattern& pattern);
-    // A series' banks after a calculation: each bank's background on d and its excluded regions on its own axis, from its
-    // experiment as the project holds it (a scan's datasets share the template's the same way), and a row's taken from
-    // its bank, or each point's from its own when the row merges them.
+    // A series' banks after a calculation: each bank's background on d, from its experiment as the project holds it (a
+    // scan's datasets share the template's the same way), which a row of that bank takes, and its excluded regions, which
+    // the rows are read again for when they change (rereadEditedSeries, which says whether they did).
+    bool rereadEditedSeries(const edi::Project* project);
     void readSeriesBanks(const edi::Project* project);
     void applySeriesBank(Pattern& pattern) const;
     std::vector<std::vector<double>> bank_d_, bank_background_;
@@ -390,6 +395,7 @@ class ScanViewModel : public QObject {
     int rows_experiment_ = -1;
     bool rows_by_bank_ = false;
     int bank_point_ = 0;
+    std::optional<std::pair<int, int>> focus_;  // the point and bank last chosen (setSeriesFocus)
     bool listing_values_ = false;  // whether the listing extracts a value, which rows by bank do not use
     // How many rows the reads fill: the points, or a point's banks.
     std::size_t units() const { return rows_by_bank_ && series_ ? static_cast<std::size_t>(series_experiments_.size()) : files_.size(); }
