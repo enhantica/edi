@@ -292,6 +292,17 @@ struct OpenAiStream::State {
         if (done && semantic_complete(original)) tool(call, string(original, "arguments", true), held.original);
         return preserve_declaration;
     }
+    void complete_content(Item& held, const J& original, const std::string& type) {
+        std::uint64_t slot = 0;
+        for (const auto& original_part : original.at("content").array("content")) {
+            const auto kind = string(original_part, "type");
+            if ((type == "reasoning" && kind != "reasoning_text") || (type == "message" && kind == "reasoning_text"))
+                refuse("invalid_argument", "Completed content has an incompatible owner");
+            auto& part = declare_content(held, slot++, kind);
+            completed_part(part, original_part);
+        }
+        if (slot != held.parts.size()) refuse("invalid_argument", "Completed provider item lost content parts");
+    }
     void item(const J& original, bool done, std::uint64_t output_index) {
         const auto id = identifier(original, "id"); const auto type = string(original, "type");
         if (done) finalized_known_shape(original);
@@ -312,15 +323,7 @@ struct OpenAiStream::State {
         // Live content identities start only through content_part.added.
         // A complete item snapshot may introduce completed parts without deltas.
         if (done && (type == "message" || (type == "reasoning" && has(original, "content")))) {
-            std::uint64_t slot = 0;
-            for (const auto& original_part : original.at("content").array("content")) {
-                const auto kind = string(original_part, "type");
-                if ((type == "reasoning" && kind != "reasoning_text") || (type == "message" && kind == "reasoning_text"))
-                    refuse("invalid_argument", "Completed content has an incompatible owner");
-                auto& part = declare_content(held, slot++, kind);
-                completed_part(part, original_part);
-            }
-            if (slot != held.parts.size()) refuse("invalid_argument", "Completed provider item lost content parts");
+            complete_content(held, original, type);
         }
         if (!preserve_declaration) held.original = original;
         held.done = done; retained();
