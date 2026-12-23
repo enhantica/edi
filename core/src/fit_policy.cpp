@@ -715,6 +715,29 @@ void read_starts(const std::deque<One>& fits, const std::string& surface, FitPre
     }
 }
 
+// Every parameter one experiment's fit may have changed, back to its place in the project.
+void write_parameters_back(One& one, const std::map<ParameterKey, const ParameterEntry*>& by_key) {
+    for (const ParameterEntry& entry : parameter_entries(one.copy)) {
+        if (entry.block_kind != "experiment" &&
+            !takes_structure(one.copy, one.copy.experiment(), entry.block_name)) {
+            continue;
+        }
+        const auto found = by_key.find(key_of(entry));
+        if (found == by_key.end() || found->second->parameter == nullptr || entry.parameter == nullptr) {
+            continue;
+        }
+        Parameter& target = *found->second->parameter;
+        const Parameter& source = *entry.parameter;
+        if (target.value.get() != source.value.get()) {
+            target.value = source.value.get();
+            target.epoch = detail::Epoch();
+        }
+        target.uncertainty = source.uncertainty.get();
+        target.start_value = source.start_value.get();
+        target.start_uncertainty = source.start_uncertainty.get();
+    }
+}
+
 }  // namespace
 
 // edi ADR-0081: the independent mode without a scan. Each experiment fits alone, as a single fit of a copy holding it
@@ -855,25 +878,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         if (!one.fitted) {
             continue;
         }
-        for (const ParameterEntry& entry : parameter_entries(one.copy)) {
-            if (entry.block_kind != "experiment" &&
-                !takes_structure(one.copy, one.copy.experiment(), entry.block_name)) {
-                continue;
-            }
-            const auto found = by_key.find(key_of(entry));
-            if (found == by_key.end() || found->second->parameter == nullptr || entry.parameter == nullptr) {
-                continue;
-            }
-            Parameter& target = *found->second->parameter;
-            const Parameter& source = *entry.parameter;
-            if (target.value.get() != source.value.get()) {
-                target.value = source.value.get();
-                target.epoch = detail::Epoch();
-            }
-            target.uncertainty = source.uncertainty.get();
-            target.start_value = source.start_value.get();
-            target.start_uncertainty = source.start_uncertainty.get();
-        }
+        write_parameters_back(one, by_key);
         const BraggPdExperiment& fitted = one.copy.experiment();
         for (const auto& target : project.experiments) {
             if (target->name.value() == fitted.name.value()) {
