@@ -20369,6 +20369,31 @@ struct AssistantViewModel::State {
             genuine_objective_generation=binding;genuine_objective_project=target;
         }
     }
+    // The conversation goes on after a Reset, with no project. False: `current` no longer holds.
+    template<class Current>
+    bool carry_conversation_past_reset(const Current& current,std::uint64_t binding,const std::optional<ViewedSession>& oldViewed,
+                                       QStringList& resetDropped) {
+        // With no project the conversation shares less than the user approved, so it asks for nothing new. If
+        // that cannot be read, the next message asks for approval and starts over, as before.
+        bool kept=false;
+        try {
+            const auto context=outgoing_context();
+            if(!current())return false;
+            if(!context.contains("error")) {
+                auto scope=current_disclosure(&context);
+                if(!current())return false;
+                approved_scope=scope;backend_scope=scope;bootstrap_scope=std::move(scope);
+                consented_context=QJsonDocument(context).toJson(QJsonDocument::Compact);
+                reset_notice_thread=generic_thread;reset_carried_thread=generic_thread;reset_files_thread=generic_thread;reset_dropped_files=std::move(resetDropped);kept=true;
+                if(oldViewed && oldViewed->thread==generic_thread && oldViewed->account==usage_epoch) {
+                    viewed_session=*oldViewed;viewed_session->project=nullptr;viewed_session->has_project=false;
+                    viewed_session->model=nullptr;viewed_session->controller=controller.get();viewed_session->generation=binding;
+                }
+            }
+        }catch(...) {if(!current())return false;}
+        if(!kept){resume_checkpoint.reset();generic_resuming=false;viewed_session.reset();}
+        return true;
+    }
 #endif
     bool bind(ProjectViewModel* next, bool managedResult = false, bool preserveNativeSettlement = false, bool ordinaryEmptyCreate = false
 #ifndef __EMSCRIPTEN__
@@ -20552,27 +20577,7 @@ struct AssistantViewModel::State {
             if(!current())return false;
             carry_conversation_into_setup(target,binding,oldBinding,oldViewed,setupScope,setupConsent);
         }
-        if(keepThread) {
-            // With no project the conversation shares less than the user approved, so it asks for nothing new. If
-            // that cannot be read, the next message asks for approval and starts over, as before.
-            bool kept=false;
-            try {
-                const auto context=outgoing_context();
-                if(!current())return false;
-                if(!context.contains("error")) {
-                    auto scope=current_disclosure(&context);
-                    if(!current())return false;
-                    approved_scope=scope;backend_scope=scope;bootstrap_scope=std::move(scope);
-                    consented_context=QJsonDocument(context).toJson(QJsonDocument::Compact);
-                    reset_notice_thread=generic_thread;reset_carried_thread=generic_thread;reset_files_thread=generic_thread;reset_dropped_files=std::move(resetDropped);kept=true;
-                    if(oldViewed && oldViewed->thread==generic_thread && oldViewed->account==usage_epoch) {
-                        viewed_session=*oldViewed;viewed_session->project=nullptr;viewed_session->has_project=false;
-                        viewed_session->model=nullptr;viewed_session->controller=controller.get();viewed_session->generation=binding;
-                    }
-                }
-            }catch(...) {if(!current())return false;}
-            if(!kept){resume_checkpoint.reset();generic_resuming=false;viewed_session.reset();}
-        }
+        if(keepThread && !carry_conversation_past_reset(current,binding,oldViewed,resetDropped))return false;
 #endif
         sync();
         if (!current()) return false;
