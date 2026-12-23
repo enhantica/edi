@@ -2405,6 +2405,46 @@ class Edit {
         }
         return targets;
     }
+    // The relation rows, the fit result and the experiment parameters an undo of a structure change puts back, the
+    // rows made anew. Without the related values: the aliases and the shared names alone.
+    struct RestoredRelations {
+        std::vector<std::pair<Parameter*,const RelationsUndo::ParameterState*>> targets;
+        ItemVec<ParameterAlias> aliases;
+        ItemVec<ParameterConstraint> constraints;
+        std::optional<FitResultRecord> fit_result;
+        ItemVec<ParametricSharedParameter> shared;
+        ItemVec<ParametricFitStart> starts;
+    };
+    static RestoredRelations restored_relations(Project& project, const StructuresUndo& before,
+                                                const std::vector<ExperimentBase*>& experiments) {
+        RestoredRelations restored;
+        auto& [targets, aliases, constraints, fit_result, shared, starts] = restored;
+        if (before.related) {
+            targets = related_experiment_parameters(project, *before.related, experiments);
+            std::vector<ItemVec<ParameterAlias>::Ptr> alias_rows;
+            for (const auto& row : before.related->aliases) alias_rows.push_back(std::make_shared<ParameterAlias>(row));
+            aliases=ItemVec<ParameterAlias>(std::move(alias_rows));
+            std::vector<ItemVec<ParameterConstraint>::Ptr> constraint_rows;
+            for (const auto& row : before.related->constraints) constraint_rows.push_back(std::make_shared<ParameterConstraint>(row));
+            constraints=ItemVec<ParameterConstraint>(std::move(constraint_rows));
+            auto [prepared_shared, prepared_starts] = prepare_scan_relations(*before.related);
+            shared = std::move(prepared_shared);
+            starts = std::move(prepared_starts);
+            fit_result=before.fit_result;
+        } else {
+            std::vector<ItemVec<ParameterAlias>::Ptr> alias_rows;
+            for (const auto& row : before.aliases) alias_rows.push_back(std::make_shared<ParameterAlias>(row));
+            aliases=ItemVec<ParameterAlias>(std::move(alias_rows));
+            std::vector<ItemVec<ParametricSharedParameter>::Ptr> shared_rows;
+            for (const auto& name : before.shared) {
+                auto row = std::make_shared<ParametricSharedParameter>();
+                row->parameter_unique_name = name;
+                shared_rows.push_back(std::move(row));
+            }
+            shared = ItemVec<ParametricSharedParameter>(std::move(shared_rows));
+        }
+        return restored;
+    }
     // The structures, links and texture rows put back as `before` holds them (an undo of Create or Remove
     // structure): each experiment is found by identity first, so one removed since refuses with nothing written.
     static Edit restore_structures(Project& project, StructuresUndo before) {
@@ -2415,36 +2455,7 @@ class Edit {
             for (const auto& structure : before->structures) structures.push_back(std::make_shared<Structure>(structure));
             ItemVec<Structure> prepared_structures(std::move(structures));
             RestoredPhaseRows rows = restored_phase_rows(*before);
-            std::vector<std::pair<Parameter*,const RelationsUndo::ParameterState*>> targets;
-            ItemVec<ParameterAlias> aliases;
-            ItemVec<ParameterConstraint> constraints;
-            std::optional<FitResultRecord> fit_result;
-            ItemVec<ParametricSharedParameter> shared;
-            ItemVec<ParametricFitStart> starts;
-            if (before->related) {
-                targets = related_experiment_parameters(project, *before->related, experiments);
-                std::vector<ItemVec<ParameterAlias>::Ptr> alias_rows;
-                for (const auto& row : before->related->aliases) alias_rows.push_back(std::make_shared<ParameterAlias>(row));
-                aliases=ItemVec<ParameterAlias>(std::move(alias_rows));
-                std::vector<ItemVec<ParameterConstraint>::Ptr> constraint_rows;
-                for (const auto& row : before->related->constraints) constraint_rows.push_back(std::make_shared<ParameterConstraint>(row));
-                constraints=ItemVec<ParameterConstraint>(std::move(constraint_rows));
-                auto [prepared_shared, prepared_starts] = prepare_scan_relations(*before->related);
-                shared = std::move(prepared_shared);
-                starts = std::move(prepared_starts);
-                fit_result=before->fit_result;
-            } else {
-                std::vector<ItemVec<ParameterAlias>::Ptr> alias_rows;
-                for (const auto& row : before->aliases) alias_rows.push_back(std::make_shared<ParameterAlias>(row));
-                aliases=ItemVec<ParameterAlias>(std::move(alias_rows));
-                std::vector<ItemVec<ParametricSharedParameter>::Ptr> shared_rows;
-                for (const auto& name : before->shared) {
-                    auto row = std::make_shared<ParametricSharedParameter>();
-                    row->parameter_unique_name = name;
-                    shared_rows.push_back(std::move(row));
-                }
-                shared = ItemVec<ParametricSharedParameter>(std::move(shared_rows));
-            }
+            RestoredRelations relations = restored_relations(project, *before, experiments);
             if (detail::has_magnetic_mode_families(project) ||
                 std::ranges::any_of(prepared_structures, [](const auto& structure) {
                     return !structure->magnetic->kept_iso.empty();
@@ -2463,12 +2474,12 @@ class Edit {
                     (*found)->size_coefficients = rows.sizes[i];
                     (*found)->strain_coefficients = rows.strains[i];
                 }
-                candidate.aliases = aliases;
-                candidate.sequential_fit.shared = shared;
+                candidate.aliases = relations.aliases;
+                candidate.sequential_fit.shared = relations.shared;
                 if (before->related) {
-                    candidate.constraints = constraints;
-                    candidate.sequential_fit.starts = starts;
-                    candidate.fit_result = *fit_result;
+                    candidate.constraints = relations.constraints;
+                    candidate.sequential_fit.starts = relations.starts;
+                    candidate.fit_result = *relations.fit_result;
                     for (const NamedSlot& slot : named_slots(candidate)) {
                         const auto found = std::ranges::find(before->related->parameters, slot.unique_name,
                                                             &RelationsUndo::ParameterState::unique_name);
@@ -2487,8 +2498,8 @@ class Edit {
             // commit; remaining parameter writes are the original scalar roles.
             static_assert(std::is_nothrow_move_assignable_v<FitResultRecord>);
             project.structures=std::move(prepared_structures);
-            project.aliases = std::move(aliases);
-            project.sequential_fit.shared=std::move(shared);
+            project.aliases = std::move(relations.aliases);
+            project.sequential_fit.shared=std::move(relations.shared);
             for (std::size_t i=0;i<experiments.size();++i) {
                 experiments[i]->linked_structures=std::move(rows.links[i]);
                 experiments[i]->preferred_orientation=std::move(rows.textures[i]);
@@ -2499,10 +2510,10 @@ class Edit {
                 experiments[i]->strain_coefficients=std::move(rows.strains[i]);
             }
             if (before->related) {
-                project.constraints=std::move(constraints);
-                project.fit_result=std::move(*fit_result);
-                project.sequential_fit.starts = std::move(starts);
-                for (const auto& [parameter,state] : targets) {
+                project.constraints=std::move(relations.constraints);
+                project.fit_result=std::move(*relations.fit_result);
+                project.sequential_fit.starts = std::move(relations.starts);
+                for (const auto& [parameter,state] : relations.targets) {
                     parameter->value=state->value;parameter->uncertainty=state->uncertainty;parameter->free=state->free;parameter->placeholder=state->placeholder;
                 }
             }
