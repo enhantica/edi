@@ -176,7 +176,7 @@ TEST_CASE("Assistant ask_question refuses a single option") {
     const O option{{"id", "a"}, {"label", "A"}, {"description", "The only one"}};
     const auto result = host.tool("ask_question", O{{"text", "Which one?"},
                                                     {"options", A{option}},
-                                                    {"recommended", J(nullptr)},
+                                                    {"recommended", "a"},
                                                     {"allow_free_text", false}});
     CHECK_FALSE_MESSAGE(result.ok, "A question needs no option or at least two");
     CHECK_MESSAGE(result.code == "edi.assistant.invalid_argument",
