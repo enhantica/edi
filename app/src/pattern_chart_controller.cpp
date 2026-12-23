@@ -1142,6 +1142,23 @@ void PatternChartController::fillBars(Fills& out, const edi::PatternSeries* seri
     out.put(target.bottom, bars_drawn.fill);
 }
 
+namespace {
+// Each part a bar from what it stands on to its top, drawn as a line barWidth wide.
+QList<QPointF> part_bars_of(const edi::PatternSeries& series) {
+    QList<QPointF> segments;
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    for (std::size_t k = 0; k < series.points.size(); ++k) {
+        const double x = series.points[k].x, y = series.points[k].y;
+        const double low = k < series.bar_low.size() && std::isfinite(series.bar_low[k]) ? series.bar_low[k] : 0.0;
+        if (!std::isfinite(x) || !std::isfinite(y) || y == low) continue;
+        segments.append(QPointF(x, low));
+        segments.append(QPointF(x, y));
+        segments.append(QPointF(nan, nan));
+    }
+    return segments;
+}
+}  // namespace
+
 PatternChartController::Fills PatternChartController::fillsOf(const edi::PatternPresentation& shown, bool held,
                                                               bool clear_fills) const {
     // Every series buffer one drawing of `shown` gives, in the order refresh() gives them (a later one for the same
@@ -1205,20 +1222,9 @@ PatternChartController::Fills PatternChartController::fillsOf(const edi::Pattern
         const QList<QPointF> curve = points_of(series);
         const StructureSeries& target = structure_series_[static_cast<qsizetype>(index)];
         if (component_bars) {
-            // Each part a bar from what it stands on to its top, drawn as a line barWidth wide.
-            QList<QPointF> segments;
-            const double nan = std::numeric_limits<double>::quiet_NaN();
-            for (std::size_t k = 0; k < series.points.size(); ++k) {
-                const double x = series.points[k].x, y = series.points[k].y;
-                const double low = k < series.bar_low.size() && std::isfinite(series.bar_low[k]) ? series.bar_low[k] : 0.0;
-                if (!std::isfinite(x) || !std::isfinite(y) || y == low) continue;
-                segments.append(QPointF(x, low));
-                segments.append(QPointF(x, y));
-                segments.append(QPointF(nan, nan));
-            }
             out.put(target.upper, {});
             out.put(target.lower, {});
-            out.put(target.outline, segments);
+            out.put(target.outline, part_bars_of(series));
             continue;
         }
         if (clear_fills) {
