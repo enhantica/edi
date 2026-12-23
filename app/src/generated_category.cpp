@@ -148,6 +148,18 @@ std::string item_uid(const std::string& id, const std::string& name) {
     return item != nullptr ? item->uid : std::string(id).append(".").append(name);
 }
 
+QString item_label(const std::string& uid, const std::string& name, bool known) {
+    // A name the dictionary does not hold (a loop's key, `experiment_id`) reads as words: "Experiment".
+    QString shown = QString::fromStdString(known ? edi::shown_label(uid) : name);
+    if (!known) {
+        shown.replace(u'_', u' ');
+        if (shown.endsWith(QStringLiteral(" id"))) shown.chop(3);
+    }
+    // The app's label for the item where it has one (app/data/labels.tsv), as every designed group reads it.
+    const LabelForms* forms = known ? find_label_forms(QString::fromStdString(uid)) : nullptr;
+    return forms != nullptr && !forms->long_text.isEmpty() ? forms->long_text : label_case(shown);
+}
+
 }  // namespace
 
 void GeneratedCategory::read() {
@@ -232,15 +244,7 @@ void GeneratedCategory::read() {
         const bool known = edi::has_item(uid);
         names_.append(QString::fromStdString(name));
         uids_.append(QString::fromStdString(uid));
-        // A name the dictionary does not hold (a loop's key, `experiment_id`) reads as words: "Experiment".
-        QString shown = QString::fromStdString(known ? edi::shown_label(uid) : name);
-        if (!known) {
-            shown.replace(u'_', u' ');
-            if (shown.endsWith(QStringLiteral(" id"))) shown.chop(3);
-        }
-        // The app's label for the item where it has one (app/data/labels.tsv), as every designed group reads it.
-        const LabelForms* forms = known ? find_label_forms(QString::fromStdString(uid)) : nullptr;
-        labels_.append(forms != nullptr && !forms->long_text.isEmpty() ? forms->long_text : label_case(shown));
+        labels_.append(item_label(uid, name, known));
         units_.append(QString::fromStdString(known ? edi::units_label(uid) : std::string()));
         descriptions_.append(QString::fromStdString(known ? edi::shown_description(uid) : std::string()));
         // The control the dictionary's type asks for: a selector shows its options, as every designed selector does.
