@@ -16460,11 +16460,12 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             }
         }
         // ADR-0145: each fitted pattern of a sequential fit saved as CSV, here, so the app, Python and the command line
-        // save the same files, each from the fit's own result. A parametric fit saves none: its patterns are saved with
+        // save the same files, each from the fit's own result. With saving off, a dataset whose fit ended not physical still
+        // loses its earlier file. A parametric fit saves none: its patterns are saved with
         // Save data after it.
         const bool parametric = fit_kind(*this) == "parametric";
         std::optional<FittedPatternFiles> pattern_files;
-        if (sequential_fit.save_patterns && !parametric) pattern_files.emplace(*this, working_root);
+        if (!parametric) pattern_files.emplace(*this, working_root, sequential_fit.save_patterns);
         // Each file's event carries its own fit result, so its correlations are crysta's from its covariance, as a
         // single fit's are, over the template project its labels name.
         // Where the termination cell sits in a row: by the header, since derived columns may follow the conditions.
@@ -16519,7 +16520,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 // The name the file's completion event carries, which the followed pattern is
                 // matched to.
                 const std::string file = scan_file_name(row[0]);
-                if (pattern_files) pattern_files->fitted(fitted_scan_patterns(*this, fitted));
+                if (pattern_files && pattern_files->saves()) pattern_files->fitted(fitted_scan_patterns(*this, fitted));
                 // A parametric fit's points are shown from its iterations; its solved patterns are only saved.
                 if (on_file_fitted && !parametric)
                     on_file_fitted(file, [this, &fitted] { return fitted_scan_patterns(*this, fitted); });

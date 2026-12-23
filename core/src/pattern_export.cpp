@@ -599,7 +599,8 @@ void write_pattern_file(const std::string& root, const std::string& folder, cons
     }
 }
 
-FittedPatternFiles::FittedPatternFiles(const Project& scan, std::string root) : root_(std::move(root)) {
+FittedPatternFiles::FittedPatternFiles(const Project& scan, std::string root, bool saves)
+    : root_(std::move(root)), saves_(saves) {
     const ScanDatasets listing = scan_datasets(scan);
     experiment_names_ = experiment_names(scan, listing);
     names_ = pattern_file_names(listing.files, experiment_names_);
@@ -628,6 +629,12 @@ void FittedPatternFiles::ended(const std::string& dataset, bool not_physical) {
     // A dataset the scan no longer lists, one of its files gone: an earlier fit may have saved it.
     const std::vector<std::string> names =
         place != places_.end() ? names_[place->second] : names_of_unlisted(dataset);
+    if (!saves_) {
+        if (not_physical) {
+            for (const std::string& name : names) remove(name);
+        }
+        return;
+    }
     std::vector<std::string> texts;
     bool refused = patterns.empty();  // the dataset could not be fitted: an earlier fit's files are not this one's
     for (std::size_t e = 0; e < names.size() && e < patterns.size() && e < axes_.size(); ++e) {
