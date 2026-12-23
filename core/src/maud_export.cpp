@@ -162,8 +162,8 @@ bool tch(const BraggPdExperiment& experiment) {
     return experiment.peak.type.value_or("cwl_tch_pseudo_voigt") == "cwl_tch_pseudo_voigt";
 }
 
-void check_experiment(const BraggPdExperiment& experiment, const Values& values) {
-    const auto name = experiment.name.value() + ": ";
+// Refuses every pattern that is not a measured X-ray powder pattern at a constant wavelength.
+void check_pattern_kind(const BraggPdExperiment& experiment, const std::string& name) {
     if (experiment.experiment_type.effective_sample_form() == SampleFormEnum::SINGLE_CRYSTAL) {
         unsupported(name + "a single-crystal experiment is not written to MAUD, which takes powder patterns here");
     }
@@ -178,6 +178,11 @@ void check_experiment(const BraggPdExperiment& experiment, const Values& values)
     if (experiment.experiment_type.effective_radiation_probe() != RadiationProbeEnum::XRAY) {
         unsupported(name + "neutron patterns are not written to MAUD, which takes X-ray patterns here");
     }
+}
+
+void check_experiment(const BraggPdExperiment& experiment, const Values& values) {
+    const auto name = experiment.name.value() + ": ";
+    check_pattern_kind(experiment, name);
     if (experiment.absorption.type.value_or("none") != "none") unsupported(name + "absorption is not written to MAUD");
     if (program_export::textured(experiment)) {
         unsupported(name + "preferred orientation is not written to MAUD");
