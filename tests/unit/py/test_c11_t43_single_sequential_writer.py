@@ -172,7 +172,7 @@ def _without_pattern_output(text: str, header: str) -> str:
         )
 
     pattern_files = (
-        'names_ = pattern_file_names(listing.files, experiment_names(scan, listing));',
+        'names_ = pattern_file_names(listing.files, experiment_names_);',
         'names.push_back(name + ".csv");',
     )
     if 'kPatternsFolder = "analysis/patterns";' in header and all(
