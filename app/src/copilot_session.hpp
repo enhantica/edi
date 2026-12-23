@@ -143,6 +143,7 @@ private:
     void finishTurn(const QString& session, const QString& status, const QJsonObject& error);
     void flushMessage(Thread& thread);
     void flushThought(Thread& thread);
+    static void logFirstUpdate(ToolCall& call, const QString& id, const QJsonObject& update);
     void toolUpdate(Thread& thread, const QJsonObject& update);
 
     void loginOutput();

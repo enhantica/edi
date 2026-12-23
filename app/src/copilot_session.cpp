@@ -1502,19 +1502,22 @@ QString CopilotSession::toolForInput(const QJsonObject& input) const {
     return found;
 }
 
+void CopilotSession::logFirstUpdate(ToolCall& call, const QString& id, const QJsonObject& update) {
+    if (call.seen) return;
+    // What the CLI sends for a call, without its arguments: ACP's `name` is optional, so this is what edi has to
+    // tell edi's tools from others by.
+    call.seen = true;
+    qInfo().noquote() << "copilot: tool call" << id.right(8) << "kind" << update.value(QStringLiteral("kind")).toString()
+                      << "title" << update.value(QStringLiteral("title")).toString().left(80) << "fields"
+                      << update.keys().join(QLatin1Char(',')) << "meta"
+                      << QString::fromUtf8(QJsonDocument(update.value(QStringLiteral("_meta")).toObject()).toJson(QJsonDocument::Compact)).left(300);
+}
+
 void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
     const auto id = update.value(QStringLiteral("toolCallId")).toString();
     if (id.isEmpty()) return;
     auto& call = thread.tools[id];
-    if (!call.seen) {
-        // What the CLI sends for a call, without its arguments: ACP's `name` is optional, so this is what edi has to
-        // tell edi's tools from others by.
-        call.seen = true;
-        qInfo().noquote() << "copilot: tool call" << id.right(8) << "kind" << update.value(QStringLiteral("kind")).toString()
-                          << "title" << update.value(QStringLiteral("title")).toString().left(80) << "fields"
-                          << update.keys().join(QLatin1Char(',')) << "meta"
-                          << QString::fromUtf8(QJsonDocument(update.value(QStringLiteral("_meta")).toObject()).toJson(QJsonDocument::Compact)).left(300);
-    }
+    logFirstUpdate(call, id, update);
     if (const auto input = update.value(QStringLiteral("rawInput")); input.isObject())
         call.arguments = input.toObject();
     // ACP's optional `name` is the one exact name: it replaces any guess, at whatever update it arrives, and only a
