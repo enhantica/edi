@@ -96,6 +96,24 @@ bool add_value(const std::string& token, Values& out) {
     return true;
 }
 
+// Moves `at` past what separates two values. False when no value may follow: at a slash, at the record's end after a
+// comma, and at a second comma, which `error` then names.
+bool pass_separator(const std::string& text, std::size_t& at, std::string& error) {
+    skip_blanks(text, at);
+    if (at < text.size() && text[at] == '/') return false;
+    if (at < text.size() && text[at] == ',') {
+        ++at;
+        skip_blanks(text, at);
+        // A comma at the record's end separates nothing.
+        if (at >= text.size()) return false;
+        if (text[at] == ',') {
+            error = "a null value (an empty field between commas) is no number";
+            return false;
+        }
+    }
+    return true;
+}
+
 Values list_directed(const std::string& text) {
     Values out;
     std::size_t at = 0;
@@ -111,18 +129,7 @@ Values list_directed(const std::string& text) {
         }
         if (!add_value(token, out)) return out;
         at = end;
-        skip_blanks(text, at);
-        if (at < text.size() && text[at] == '/') break;
-        if (at < text.size() && text[at] == ',') {
-            ++at;
-            skip_blanks(text, at);
-            // A comma at the record's end separates nothing.
-            expect = at < text.size();
-            if (expect && text[at] == ',') {
-                out.error = "a null value (an empty field between commas) is no number";
-                return out;
-            }
-        }
+        expect = pass_separator(text, at, out.error);
     }
     return out;
 }
