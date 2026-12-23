@@ -1066,12 +1066,8 @@ std::string stopping_text(const FitResultRecord& record) {
     return text;
 }
 
-// The analysis categories: the software, the minimizer, the fitting mode and the fit result (the reference report's
-// subsections). A scan's fit result is its dataset's, with the scan's counts.
-std::vector<ReportCategory> analysis_of(const Project& project, const std::optional<ScanTemplate>& scan, bool fitted) {
-    ReportCategory software{"software", "Software", {}, {}};
-    software.rows = {{"Framework", "edi " + core_version(), ""}, {category_label("calculator"), "crysta", ""}};
-    ReportCategory minimizer = category("minimizer");
+// The minimizer's rows: its type, its iteration limit, its stop rules with their tolerances and its rule for moments.
+void add_minimizer(ReportCategory& minimizer, const Project& project) {
     const std::string descent = current_descent_id(project.descent);
     // "Type" under the Minimizer heading: the item's label repeats the heading.
     minimizer.rows = {{"Type", descent.empty() ? "crysta" : "crysta (" + descent + ")", ""},
@@ -1105,6 +1101,15 @@ std::vector<ReportCategory> analysis_of(const Project& project, const std::optio
             {label("minimizer.moments_near_zero"),
              option_label("minimizer.moments_near_zero", project.minimizer_moments_near_zero), ""});
     }
+}
+
+// The analysis categories: the software, the minimizer, the fitting mode and the fit result (the reference report's
+// subsections). A scan's fit result is its dataset's, with the scan's counts.
+std::vector<ReportCategory> analysis_of(const Project& project, const std::optional<ScanTemplate>& scan, bool fitted) {
+    ReportCategory software{"software", "Software", {}, {}};
+    software.rows = {{"Framework", "edi " + core_version(), ""}, {category_label("calculator"), "crysta", ""}};
+    ReportCategory minimizer = category("minimizer");
+    add_minimizer(minimizer, project);
     ReportCategory mode = category("fitting_mode");
     mode.rows = {{label("fitting_mode.type"), fitting_mode_name(project.fitting_mode), ""}};
     ReportCategory result = category("fit_result");
