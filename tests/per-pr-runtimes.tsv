@@ -308,6 +308,8 @@
 #
 # E04-T105 review 10 held-fit covariance gate awaits CI.
 #
+# E04-T105 first Create experiment chooser cases await CI.
+#
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
 # the contract it is actually governed by, not a number that governs nothing.
@@ -321,12 +323,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352565
+# inventory_python = 352575
 # inventory_cpp = 264
 # inventory_measured = 223701
-# inventory_unmeasured = 129128
+# inventory_unmeasured = 129138
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40537
+# inventory_pr_python = 40547
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -864,6 +866,16 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_e04_t1_ui_compare.py::t
 0.060	tests/integration/app/test_feedback_completion.py::test_website_confirmation_uses_the_open_attribute_fallback[201]
 0.060	tests/integration/app/test_feedback_completion.py::test_website_confirmation_uses_the_open_attribute_fallback[400]
 0.060	tests/integration/app/test_feedback_completion.py::test_website_confirmation_uses_the_open_attribute_fallback[429]
+UNMEASURED:awaiting-ci	tests/integration/app/test_first_experiment_chooser.py::test_first_experiment_source_requests_one_chooser_and_recovers[address-large]
+UNMEASURED:awaiting-ci	tests/integration/app/test_first_experiment_chooser.py::test_first_experiment_source_requests_one_chooser_and_recovers[address-small]
+UNMEASURED:awaiting-ci	tests/integration/app/test_first_experiment_chooser.py::test_first_experiment_source_requests_one_chooser_and_recovers[database-large]
+UNMEASURED:awaiting-ci	tests/integration/app/test_first_experiment_chooser.py::test_first_experiment_source_requests_one_chooser_and_recovers[database-small]
+UNMEASURED:awaiting-ci	tests/integration/app/test_first_experiment_chooser.py::test_first_experiment_source_requests_one_chooser_and_recovers[files-large]
+UNMEASURED:awaiting-ci	tests/integration/app/test_first_experiment_chooser.py::test_first_experiment_source_requests_one_chooser_and_recovers[files-small]
+UNMEASURED:awaiting-ci	tests/integration/app/test_first_experiment_chooser.py::test_first_experiment_source_requests_one_chooser_and_recovers[folder-large]
+UNMEASURED:awaiting-ci	tests/integration/app/test_first_experiment_chooser.py::test_first_experiment_source_requests_one_chooser_and_recovers[folder-small]
+UNMEASURED:awaiting-ci	tests/integration/app/test_first_experiment_chooser.py::test_first_experiment_source_requests_one_chooser_and_recovers[instrument-large]
+UNMEASURED:awaiting-ci	tests/integration/app/test_first_experiment_chooser.py::test_first_experiment_source_requests_one_chooser_and_recovers[instrument-small]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_automatic_exclusions_stay_with_the_detector_in_the_fit[gsas]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_automatic_exclusions_stay_with_the_detector_in_the_fit[nexus]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_batch_calibration_answers_keep_their_source_and_detector[two-gsas]
