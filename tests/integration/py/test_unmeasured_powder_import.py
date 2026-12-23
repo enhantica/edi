@@ -271,13 +271,11 @@ def test_fullprof_xydata_classifies_only_supplied_uncertainties(tmp_path, suppli
     np.testing.assert_allclose(
         data.intensity_meas_su,
         expected_sigma,
-        err_msg='The reader keeps explicit zeros beside both derived and supplied positive uncertainties',
+        err_msg='Keep supplied zeros beside derived or supplied positive uncertainties',
     )
     assert [
         x for x, status in zip(data.axis(), data.calc_status, strict=True) if status == 'excl'
-    ] == expected_dead, (
-        'The calculated status marks only the supplied zeros as dead'
-    )
+    ] == expected_dead, 'The calculated status marks only the supplied zeros as dead'
 
 
 @pytest.mark.parametrize('program', ['FullProf', 'GSAS-II'])
