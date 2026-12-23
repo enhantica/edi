@@ -11324,6 +11324,25 @@ struct AssistantViewModel::State {
             }
         }
     }
+    void native_apply_edit(const edi::Edit& edit, const QString& name) {
+        const auto edit_scope = begin_own_edit();
+        if (!native_call) return;
+        native_call->may_have_written = true;
+        const auto original_record = native_call->record;
+        const auto callReceipt = native_call->receipt;
+        const QPointer<ProjectViewModel> original_project = project;
+        ProjectViewModel::EditOutcome result;
+        try { result = project->applyRecordedEdit(edit, name == "add_relations"); }
+        catch (...) {
+            end_own_edit(edit_scope);
+            throw;
+        }
+        end_own_edit(edit_scope);
+        if (!original_project || project != original_project || !native_call ||
+            native_call->record != original_record || native_call->receipt != callReceipt) return;
+        native_finish(result.applied && result.published, {{"status", !result.applied ? "refused" : result.published ? "edited" : "applied_unconfirmed"},
+            {"calculation_pending", project->calculating()}, {"message", result.message.isEmpty() ? QString("Native edit published with Undo; calculation is asynchronous.") : bounded_error(result.message)}});
+    }
     void native_dispatch(const QJsonValue& rpc, const Object& params, const char*& save_stage, const QString& expectedThread, const QString& expectedTurn) {
         const auto publication=file_projection();
         if(account_confirmation_pending){(void)agent->deferServerRequest(rpc,agent->outputGeneration());return;}
@@ -11480,23 +11499,7 @@ struct AssistantViewModel::State {
         if(name=="estimate_background"){native_apply_estimate();return;}
         if (name == "edit_background") { native_apply_background(args); return; }
         if (edit) {
-            const auto edit_scope = begin_own_edit();
-            if (!native_call) return;
-            native_call->may_have_written = true;
-            const auto original_record = native_call->record;
-            const auto callReceipt = native_call->receipt;
-            const QPointer<ProjectViewModel> original_project = project;
-            ProjectViewModel::EditOutcome result;
-            try { result = project->applyRecordedEdit(*edit, name == "add_relations"); }
-            catch (...) {
-                end_own_edit(edit_scope);
-                throw;
-            }
-            end_own_edit(edit_scope);
-            if (!original_project || project != original_project || !native_call ||
-                native_call->record != original_record || native_call->receipt != callReceipt) return;
-            native_finish(result.applied && result.published, {{"status", !result.applied ? "refused" : result.published ? "edited" : "applied_unconfirmed"},
-                {"calculation_pending", project->calculating()}, {"message", result.message.isEmpty() ? QString("Native edit published with Undo; calculation is asynchronous.") : bounded_error(result.message)}});
+            native_apply_edit(*edit, name);
             return;
         }
         if (name == "run_fit") { native_start_fit_normal(); return; }
