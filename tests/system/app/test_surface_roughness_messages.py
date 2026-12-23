@@ -178,6 +178,11 @@ def check_relinked_dataset_fits(folder, source):
     folder.mkdir()
     different_data = folder / 'other-data'
     shutil.copytree(source / 'experiments/scan', different_data)
+    changed_data = different_data / 'negative-02.xye'
+    lines = changed_data.read_text().splitlines()
+    angle, intensity, uncertainty = lines[-1].split()
+    lines[-1] = f'{angle} {Decimal(intensity) + 1} {uncertainty}'
+    changed_data.write_text('\n'.join(lines) + '\n')
     cases = []
     for action in ('Link', 'Locate'):
         for same_path in (False, True):
@@ -195,7 +200,12 @@ def check_relinked_dataset_fits(folder, source):
     (folder / 'input.json').write_text(json.dumps({'relinkCases': cases}), encoding='utf-8')
     run_notice_case(folder, 'test_relink_clears_the_project_fit')
     for case in cases:
-        project = edi.Project.load(folder / case['action'])
+        saved = folder / case['action']
+        project = edi.Project.load(saved)
+        link = saved / project.analysis.sequential_fit.data_dir
+        assert link.resolve() == Path(case['folderPath']).resolve(), (
+            f'{case["action"]} saves the actual selected folder before checking its fit state'
+        )
         rows = fit_report_rows(project)
         assert any(row['text'] == 'Not fitted yet' for row in rows), (
             f'{case["action"]} leaves the saved project itself without an earlier fit'
