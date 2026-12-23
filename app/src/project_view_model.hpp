@@ -2557,6 +2557,14 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::vector<ReadPreview> previews;
         GsasNotes gsas;
     };
+    // Copies the series' files into the project's folder, or a working one, and names the copies in what follows; false
+    // when refused or cancelled, with the reason in the job.
+    static bool copySeriesFiles(SeriesJob& job, const std::shared_ptr<const edi::Project>& base,
+                                const std::vector<edi::SeriesBank>& banks,
+                                const std::shared_ptr<std::atomic<bool>>& cancelled,
+                                std::vector<edi::SeriesGroup>& groups, std::vector<std::string>& names,
+                                std::map<std::string, std::string>& chosen, QString& directory, QString& from,
+                                QString& declared);
     // Groups the series' files, copies them if asked, declares the series and reads each experiment's first pattern.
     static void prepareSeriesJob(SeriesJob& job, const std::shared_ptr<const edi::Project>& base, const QString& folder,
                                  std::vector<std::string>& names, const std::vector<edi::SeriesBank>& banks, bool copy,

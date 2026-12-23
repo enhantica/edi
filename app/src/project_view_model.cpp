@@ -4324,12 +4324,113 @@ std::vector<edi::SeriesBank> ProjectViewModel::seriesBanks() const {
     return banks;
 }
 
+// Runs on the worker, as prepareSeriesJob.
+bool ProjectViewModel::copySeriesFiles(SeriesJob& job, const std::shared_ptr<const edi::Project>& base,
+                                       const std::vector<edi::SeriesBank>& banks,
+                                       const std::shared_ptr<std::atomic<bool>>& cancelled,
+                                       std::vector<edi::SeriesGroup>& groups, std::vector<std::string>& names,
+                                       std::map<std::string, std::string>& chosen, QString& directory, QString& from,
+                                       QString& declared) {
+    QString &error = job.error, &freshRoot = job.freshRoot, &target = job.target;
+    GsasNotes& gsas = job.gsas;
+    directory = QString::fromStdString(base->path.empty() ? base->scan_data_root : base->path);
+    if (directory.isEmpty()) {
+        try {
+            freshRoot = QString::fromStdString(edi::fresh_archive_directory("scan-data"));
+            directory = freshRoot;
+        } catch (const std::exception& problem) {
+            error = tr("A working folder for the datasets could not be made: %1").arg(QString::fromUtf8(problem.what()));
+            return false;
+        }
+    }
+    if (!QFileInfo(directory).isDir()) {
+        error = tr("The project's data folder is unavailable");
+        return false;
+    }
+    const QDir root(directory);
+    const QString name = QStringLiteral("series");
+    QString relative = QStringLiteral("scans/") + name;
+    for (int n = 2; root.exists(relative); ++n) relative = QStringLiteral("scans/%1_%2").arg(name).arg(n);
+    target = root.filePath(relative);
+    if (!root.mkpath(relative)) {
+        error = tr("The folder %1 could not be made in the project").arg(relative);
+        return false;
+    }
+    if (!banks.empty()) {
+        // Each point of a bank is the one bank of its GSAS file, copied as text. Groups that only their
+        // extensions tell apart keep them in the copies' names and patterns, as a scan's do.
+        std::set<std::string> extensions;
+        for (const edi::SeriesGroup& group : groups)
+            for (const std::string& file : group.files)
+                extensions.insert(QString::fromStdString(std::filesystem::path(file).extension().string()).toLower().toStdString());
+        const bool whole_names = extensions.size() > 1;
+        for (edi::SeriesGroup& group : groups) {
+            for (std::string& file : group.files) {
+                if (cancelled->load()) {  // dropped: the result is only cleaned up
+                    error = tr("The series was cancelled");
+                    return false;
+                }
+                try {
+                    const std::string path = QDir(from).filePath(QString::fromStdString(file)).toStdString();
+                    file = edi::copy_gsas_point(path, target.toStdString(), whole_names, spelled_as_pattern(file, group.pattern));
+                    gsas.bin_counts = gsas.bin_counts || divides_bin_counts(path, edi::BeamModeEnum::TIME_OF_FLIGHT);
+                } catch (const std::exception& problem) {
+                    error = QString::fromUtf8(problem.what());
+                    return false;
+                }
+            }
+            group.pattern = (whole_names ? group.pattern : std::filesystem::path(group.pattern).stem().string()) + ".xye";
+        }
+    } else {
+        const edi::BeamModeEnum beam_mode = base->experiments.front()->effective_beam_mode();
+        // The groups stay as the dialog showed them: one kind of file in each, and extensions that tell groups
+        // apart stay in the copies' names.
+        std::set<std::string> extensions;
+        for (const edi::SeriesGroup& group : groups) {
+            std::vector<std::string> members;
+            members.reserve(group.files.size());
+            for (const std::string& file : group.files) members.push_back(QDir(from).filePath(QString::fromStdString(file)).toStdString());
+            if (const std::string refusal = edi::mixed_files_refusal(members); !refusal.empty()) {
+                error = QString::fromStdString(refusal);
+                return false;
+            }
+            for (const std::string& file : group.files)
+                extensions.insert(QString::fromStdString(std::filesystem::path(file).extension().string()).toLower().toStdString());
+        }
+        names.clear();
+        for (const edi::SeriesGroup& group : groups) {
+            // The copies of one experiment take the extension of its pattern, as a Joint fit finds its files by it.
+            for (const std::string& file : group.files) {
+                if (cancelled->load()) {  // dropped: the result is only cleaned up
+                    error = tr("The series was cancelled");
+                    return false;
+                }
+                const std::string spelled = spelled_as_pattern(file, group.pattern);
+                try {
+                    const std::string path = QDir(from).filePath(QString::fromStdString(file)).toStdString();
+                    names.push_back(edi::copy_scan_file(path, target.toStdString(), beam_mode, extensions.size() > 1, spelled));
+                    chosen[names.back()] = path;
+                    // Every copy, not only each group's first, which the template is read from.
+                    gsas.bin_counts = gsas.bin_counts || divides_bin_counts(path, beam_mode);
+                } catch (const std::exception& problem) {
+                    error = QString::fromUtf8(problem.what());
+                    return false;
+                }
+            }
+        }
+        groups = edi::group_series_files(names);  // a converted file has another name
+    }
+    from = target;
+    declared = relative;
+    return true;
+}
+
 // Runs on the worker: it has no access to the model.
 void ProjectViewModel::prepareSeriesJob(SeriesJob& job, const std::shared_ptr<const edi::Project>& base, const QString& folder,
                                         std::vector<std::string>& names, const std::vector<edi::SeriesBank>& banks, bool copy,
                                         const std::shared_ptr<std::atomic<bool>>& cancelled) {
     auto& next = job.next;
-    QString &error = job.error, &freshRoot = job.freshRoot, &target = job.target, &left_out = job.left_out;
+    QString &error = job.error, &left_out = job.left_out;
     auto& produced = job.produced;
     auto& firsts = job.firsts;
     auto& rereads = job.rereads;
@@ -4361,97 +4462,7 @@ void ProjectViewModel::prepareSeriesJob(SeriesJob& job, const std::shared_ptr<co
     // working folder before the project has one; linked, the series reads the files' own folder.
     QString declared = declared_folder(base->path, folder);
     QString directory, from = folder;
-    if (copy) {
-        directory = QString::fromStdString(base->path.empty() ? base->scan_data_root : base->path);
-        if (directory.isEmpty()) {
-            try {
-                freshRoot = QString::fromStdString(edi::fresh_archive_directory("scan-data"));
-                directory = freshRoot;
-            } catch (const std::exception& problem) {
-                error = tr("A working folder for the datasets could not be made: %1").arg(QString::fromUtf8(problem.what()));
-                return;
-            }
-        }
-        if (!QFileInfo(directory).isDir()) {
-            error = tr("The project's data folder is unavailable");
-            return;
-        }
-        const QDir root(directory);
-        const QString name = QStringLiteral("series");
-        QString relative = QStringLiteral("scans/") + name;
-        for (int n = 2; root.exists(relative); ++n) relative = QStringLiteral("scans/%1_%2").arg(name).arg(n);
-        target = root.filePath(relative);
-        if (!root.mkpath(relative)) {
-            error = tr("The folder %1 could not be made in the project").arg(relative);
-            return;
-        }
-        if (!banks.empty()) {
-            // Each point of a bank is the one bank of its GSAS file, copied as text. Groups that only their
-            // extensions tell apart keep them in the copies' names and patterns, as a scan's do.
-            std::set<std::string> extensions;
-            for (const edi::SeriesGroup& group : groups)
-                for (const std::string& file : group.files)
-                    extensions.insert(QString::fromStdString(std::filesystem::path(file).extension().string()).toLower().toStdString());
-            const bool whole_names = extensions.size() > 1;
-            for (edi::SeriesGroup& group : groups) {
-                for (std::string& file : group.files) {
-                    if (cancelled->load()) {  // dropped: the result is only cleaned up
-                        error = tr("The series was cancelled");
-                        return;
-                    }
-                    try {
-                        const std::string path = QDir(from).filePath(QString::fromStdString(file)).toStdString();
-                        file = edi::copy_gsas_point(path, target.toStdString(), whole_names, spelled_as_pattern(file, group.pattern));
-                        gsas.bin_counts = gsas.bin_counts || divides_bin_counts(path, edi::BeamModeEnum::TIME_OF_FLIGHT);
-                    } catch (const std::exception& problem) {
-                        error = QString::fromUtf8(problem.what());
-                        return;
-                    }
-                }
-                group.pattern = (whole_names ? group.pattern : std::filesystem::path(group.pattern).stem().string()) + ".xye";
-            }
-        } else {
-            const edi::BeamModeEnum beam_mode = base->experiments.front()->effective_beam_mode();
-            // The groups stay as the dialog showed them: one kind of file in each, and extensions that tell groups
-            // apart stay in the copies' names.
-            std::set<std::string> extensions;
-            for (const edi::SeriesGroup& group : groups) {
-                std::vector<std::string> members;
-                members.reserve(group.files.size());
-                for (const std::string& file : group.files) members.push_back(QDir(from).filePath(QString::fromStdString(file)).toStdString());
-                if (const std::string refusal = edi::mixed_files_refusal(members); !refusal.empty()) {
-                    error = QString::fromStdString(refusal);
-                    return;
-                }
-                for (const std::string& file : group.files)
-                    extensions.insert(QString::fromStdString(std::filesystem::path(file).extension().string()).toLower().toStdString());
-            }
-            names.clear();
-            for (const edi::SeriesGroup& group : groups) {
-                // The copies of one experiment take the extension of its pattern, as a Joint fit finds its files by it.
-                for (const std::string& file : group.files) {
-                    if (cancelled->load()) {  // dropped: the result is only cleaned up
-                        error = tr("The series was cancelled");
-                        return;
-                    }
-                    const std::string spelled = spelled_as_pattern(file, group.pattern);
-                    try {
-                        const std::string path = QDir(from).filePath(QString::fromStdString(file)).toStdString();
-                        names.push_back(edi::copy_scan_file(path, target.toStdString(), beam_mode, extensions.size() > 1, spelled));
-                        chosen[names.back()] = path;
-                        // Every copy, not only each group's first, which the template is read from.
-                        gsas.bin_counts = gsas.bin_counts || divides_bin_counts(path, beam_mode);
-                    } catch (const std::exception& problem) {
-                        error = QString::fromUtf8(problem.what());
-                        return;
-                    }
-                }
-            }
-            groups = edi::group_series_files(names);  // a converted file has another name
-        }
-        from = target;
-        declared = relative;
-    }
+    if (copy && !copySeriesFiles(job, base, banks, cancelled, groups, names, chosen, directory, from, declared)) return;
     next->sequential_fit = edi::SequentialFitConfig{};
     if (copy && next->path.empty()) next->scan_data_root = directory.toStdString();
     try {
