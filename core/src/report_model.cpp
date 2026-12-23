@@ -803,6 +803,18 @@ void add_background(ReportCategory& next, const BraggPdExperiment& experiment, c
     }
 }
 
+void add_excluded_regions(ReportCategory& next, const BraggPdExperiment& experiment) {
+    // A time-of-flight region by its own variant: its units and format.
+    const char* variant = experiment.data.has_value() && experiment.data->time_of_flight.has_value()
+                              ? "time-of-flight"
+                              : "";
+    next.table.columns = {header("excluded_region.start", variant), header("excluded_region.end", variant)};
+    for (const auto& region : experiment.excluded_regions) {
+        next.table.rows.push_back({display_text("excluded_region.start", region->first.get(), variant),
+                                   display_text("excluded_region.end", region->second.get(), variant)});
+    }
+}
+
 // An experiment's categories in its page's order, filled as the page shows them, and its calculated reflections when
 // they describe the model; a loop without rows is left out.
 ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& experiment, const std::string& rule) {
@@ -837,15 +849,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
                 next.table.rows.push_back({link->structure_id.value(), value_of(link->scale, rule).text});
             }
         } else if (listed.id == "excluded_region") {
-            // A time-of-flight region by its own variant: its units and format.
-            const char* variant = experiment.data.has_value() && experiment.data->time_of_flight.has_value()
-                                      ? "time-of-flight"
-                                      : "";
-            next.table.columns = {header("excluded_region.start", variant), header("excluded_region.end", variant)};
-            for (const auto& region : experiment.excluded_regions) {
-                next.table.rows.push_back({display_text("excluded_region.start", region->first.get(), variant),
-                                           display_text("excluded_region.end", region->second.get(), variant)});
-            }
+            add_excluded_regions(next, experiment);
         } else if (listed.id == "preferred_orientation") {
             next.table.columns = {header("preferred_orientation.structure_id"), header("preferred_orientation.march_r"),
                                   header("preferred_orientation.march_random_fract")};
