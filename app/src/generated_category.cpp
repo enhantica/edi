@@ -115,11 +115,90 @@ QList<GeneratedCell> GeneratedCategory::cells() const {
     return cells;
 }
 
-void GeneratedCategory::read() {
-    const QPointer<GeneratedCategory> receiver(this);
-    // A value is signalled against the one last signalled, once the read is complete and only by the latest read, so
-    // a read started from a notification never has an older one signal after it. What did not change is not
-    // signalled; the values always are (rowCount).
+namespace {
+
+// The atoms in the cell number shared positions in `cluster_id`; with no position shared it only repeats the row
+// number, so the column shows only when some position is shared.
+void hide_unshared_positions(edi::TextCategory& category) {
+    const auto at = std::find(category.names.begin(), category.names.end(), "cluster_id");
+    if (at != category.names.end()) {
+        const auto column = static_cast<std::size_t>(at - category.names.begin());
+        std::set<std::string> seen;
+        bool shared = false;
+        for (const std::vector<std::string>& row : category.rows) {
+            shared = shared || (column < row.size() && !seen.insert(row[column]).second);
+        }
+        if (!shared) {
+            category.names.erase(at);
+            for (std::vector<std::string>& row : category.rows) {
+                if (column < row.size()) {
+                    row.erase(row.begin() + static_cast<std::ptrdiff_t>(column));
+                }
+            }
+        }
+    }
+}
+
+// A file spells some names as CIF does (`name_H-M_alt`, `IT_number`), so the item is found by its `.edi` name,
+// compared as CIF compares names, and the dictionary's uid is used from there; the name is kept as written.
+// A mode CIF's ISODISTORT names are whole tags (`_iso_magneticmodenorm_ID`), found as written.
+std::string item_uid(const std::string& id, const std::string& name) {
+    const crysta::DictionaryItem* item = crysta::find_dictionary_item_by_edi_name(std::string("_").append(id).append(".").append(name));
+    if (item == nullptr && name.starts_with('_')) item = crysta::find_dictionary_item_by_edi_name(name);
+    return item != nullptr ? item->uid : std::string(id).append(".").append(name);
+}
+
+QString item_label(const std::string& uid, const std::string& name, bool known) {
+    // A name the dictionary does not hold (a loop's key, `experiment_id`) reads as words: "Experiment".
+    QString shown = QString::fromStdString(known ? edi::shown_label(uid) : name);
+    if (!known) {
+        shown.replace(u'_', u' ');
+        if (shown.endsWith(QStringLiteral(" id"))) shown.chop(3);
+    }
+    // The app's label for the item where it has one (app/data/labels.tsv), as every designed group reads it.
+    const LabelForms* forms = known ? find_label_forms(QString::fromStdString(uid)) : nullptr;
+    return forms != nullptr && !forms->long_text.isEmpty() ? forms->long_text : label_case(shown);
+}
+
+// A calculated cell holding a parameter's unique name is named as the Analysis table names the parameter; a
+// calculated choice or flag is text to read and copy, not a disabled control (edi ADR-0118).
+QString item_kind(const std::string& uid, const std::string& dtype, bool output) {
+    return output && names_parameter(uid)                   ? QStringLiteral("parameter")
+           : output && (dtype == "enum" || dtype == "bool") ? QStringLiteral("readout")
+           : dtype == "enum"                                ? QStringLiteral("choice")
+           : dtype == "bool"                                ? QStringLiteral("flag")
+           : dtype == "float" || dtype == "int"             ? QStringLiteral("number")
+                                                            : QStringLiteral("text");
+}
+
+QList<QStringList> shown_rows(const edi::TextCategory& category) {
+    QList<QStringList> rows;
+    for (const std::vector<std::string>& row : category.rows) {
+        QStringList values;
+        for (const std::string& value : row) {
+            values.append(QString::fromStdString(value));
+        }
+        rows.append(values);
+    }
+    return rows;
+}
+
+}  // namespace
+
+OptionListModel* GeneratedCategory::selectorOptions(const std::string& uid) {
+    OptionListModel*& held = options_by_uid_[QString::fromStdString(uid)];
+    if (held == nullptr) {
+        std::vector<std::string> tokens;
+        for (const edi::DisplayOption& option : edi::options(uid)) {
+            tokens.push_back(option.token);
+        }
+        held = new OptionListModel(this);
+        held->setItemOptions(uid, tokens);
+    }
+    return held;
+}
+
+void GeneratedCategory::rememberNotified() {
     const auto remember = [this](const char* name, const QVariant& value) {
         if (!property_notifications_.contains(name)) property_notifications_[name] = value;
     };
@@ -133,64 +212,57 @@ void GeneratedCategory::read() {
     remember("kinds", QVariant::fromValue(kinds_));
     remember("options", option_identities(options_));
     remember("cells", QVariant::fromValue(cells()));
+}
+
+void GeneratedCategory::notifyChanges(const QPointer<GeneratedCategory>& receiver, quint64 publication) {
+    const auto current = [&] {
+        return receiver && publication != 0 && receiver->notification_publication_ == publication;
+    };
+    const auto publish = [&](const char* name, const QVariant& value, void (GeneratedCategory::*signal)()) {
+        if (!current() || receiver->property_notifications_.value(name) == value) return;
+        receiver->property_notifications_[name] = value;
+        emit(receiver.data()->*signal)();
+    };
+    if (!current()) return;
+    publish("loop", QVariant::fromValue(receiver->loop_), &GeneratedCategory::loopChanged);
+    if (!current()) return;
+    publish("output", QVariant::fromValue(receiver->output_), &GeneratedCategory::outputChanged);
+    if (!current()) return;
+    publish("names", QVariant::fromValue(receiver->names_), &GeneratedCategory::namesChanged);
+    if (!current()) return;
+    publish("labels", QVariant::fromValue(receiver->labels_), &GeneratedCategory::labelsChanged);
+    if (!current()) return;
+    publish("units", QVariant::fromValue(receiver->units_), &GeneratedCategory::unitsChanged);
+    if (!current()) return;
+    publish("descriptions", QVariant::fromValue(receiver->descriptions_), &GeneratedCategory::descriptionsChanged);
+    if (!current()) return;
+    publish("setByProgram", QVariant::fromValue(receiver->set_by_program_),
+            &GeneratedCategory::setByProgramChanged);
+    if (!current()) return;
+    // A field reads its value through value(), which this signal has it read again.
+    emit receiver->rowCountChanged();
+    if (!current()) return;
+    publish("kinds", QVariant::fromValue(receiver->kinds_), &GeneratedCategory::kindsChanged);
+    if (!current()) return;
+    publish("options", option_identities(receiver->options_), &GeneratedCategory::optionsChanged);
+    if (!current()) return;
+    publish("cells", QVariant::fromValue(receiver->cells()), &GeneratedCategory::cellsChanged);
+}
+
+void GeneratedCategory::read() {
+    const QPointer<GeneratedCategory> receiver(this);
+    // A value is signalled against the one last signalled, once the read is complete and only by the latest read, so
+    // a read started from a notification never has an older one signal after it. What did not change is not
+    // signalled; the values always are (rowCount).
+    rememberNotified();
     quint64 publication = 0;
-    const auto propertyNotifications = qScopeGuard([receiver, &publication] {
-        const auto current = [&] {
-            return receiver && publication != 0 && receiver->notification_publication_ == publication;
-        };
-        const auto publish = [&](const char* name, const QVariant& value, void (GeneratedCategory::*signal)()) {
-            if (!current() || receiver->property_notifications_.value(name) == value) return;
-            receiver->property_notifications_[name] = value;
-            emit(receiver.data()->*signal)();
-        };
-        if (!current()) return;
-        publish("loop", QVariant::fromValue(receiver->loop_), &GeneratedCategory::loopChanged);
-        if (!current()) return;
-        publish("output", QVariant::fromValue(receiver->output_), &GeneratedCategory::outputChanged);
-        if (!current()) return;
-        publish("names", QVariant::fromValue(receiver->names_), &GeneratedCategory::namesChanged);
-        if (!current()) return;
-        publish("labels", QVariant::fromValue(receiver->labels_), &GeneratedCategory::labelsChanged);
-        if (!current()) return;
-        publish("units", QVariant::fromValue(receiver->units_), &GeneratedCategory::unitsChanged);
-        if (!current()) return;
-        publish("descriptions", QVariant::fromValue(receiver->descriptions_), &GeneratedCategory::descriptionsChanged);
-        if (!current()) return;
-        publish("setByProgram", QVariant::fromValue(receiver->set_by_program_),
-                &GeneratedCategory::setByProgramChanged);
-        if (!current()) return;
-        // A field reads its value through value(), which this signal has it read again.
-        emit receiver->rowCountChanged();
-        if (!current()) return;
-        publish("kinds", QVariant::fromValue(receiver->kinds_), &GeneratedCategory::kindsChanged);
-        if (!current()) return;
-        publish("options", option_identities(receiver->options_), &GeneratedCategory::optionsChanged);
-        if (!current()) return;
-        publish("cells", QVariant::fromValue(receiver->cells()), &GeneratedCategory::cellsChanged);
-    });
+    const auto propertyNotifications =
+        qScopeGuard([receiver, &publication] { notifyChanges(receiver, publication); });
     const std::string id = id_.toStdString();
     edi::TextCategory category =
         source_ != nullptr && !id.empty() ? edi::text_category(source_->blockText(), id) : edi::TextCategory{};
-    // The atoms in the cell number shared positions in `cluster_id`; with no position shared it only repeats the row
-    // number, so the column shows only when some position is shared.
     if (id == "expanded_atom_site") {
-        const auto at = std::find(category.names.begin(), category.names.end(), "cluster_id");
-        if (at != category.names.end()) {
-            const auto column = static_cast<std::size_t>(at - category.names.begin());
-            std::set<std::string> seen;
-            bool shared = false;
-            for (const std::vector<std::string>& row : category.rows) {
-                shared = shared || (column < row.size() && !seen.insert(row[column]).second);
-            }
-            if (!shared) {
-                category.names.erase(at);
-                for (std::vector<std::string>& row : category.rows) {
-                    if (column < row.size()) {
-                        row.erase(row.begin() + static_cast<std::ptrdiff_t>(column));
-                    }
-                }
-            }
-        }
+        hide_unshared_positions(category);
     }
     if (id == "expanded_atom_site" && source_ != nullptr) {
         zero_coordinate_noise(category, source_->blockText());
@@ -211,63 +283,22 @@ void GeneratedCategory::read() {
     kinds_.clear();
     options_.clear();
     for (const std::string& name : category.names) {
-        // A file spells some names as CIF does (`name_H-M_alt`, `IT_number`), so the item is found by its `.edi` name,
-        // compared as CIF compares names, and the dictionary's uid is used from there; the name is kept as written.
-        // A mode CIF's ISODISTORT names are whole tags (`_iso_magneticmodenorm_ID`), found as written.
-        const crysta::DictionaryItem* item = crysta::find_dictionary_item_by_edi_name(std::string("_").append(id).append(".").append(name));
-        if (item == nullptr && name.starts_with('_')) item = crysta::find_dictionary_item_by_edi_name(name);
-        const std::string uid = item != nullptr ? item->uid : std::string(id).append(".").append(name);
+        const std::string uid = item_uid(id, name);
         const bool known = edi::has_item(uid);
         names_.append(QString::fromStdString(name));
         uids_.append(QString::fromStdString(uid));
-        // A name the dictionary does not hold (a loop's key, `experiment_id`) reads as words: "Experiment".
-        QString shown = QString::fromStdString(known ? edi::shown_label(uid) : name);
-        if (!known) {
-            shown.replace(u'_', u' ');
-            if (shown.endsWith(QStringLiteral(" id"))) shown.chop(3);
-        }
-        // The app's label for the item where it has one (app/data/labels.tsv), as every designed group reads it.
-        const LabelForms* forms = known ? find_label_forms(QString::fromStdString(uid)) : nullptr;
-        labels_.append(forms != nullptr && !forms->long_text.isEmpty() ? forms->long_text : label_case(shown));
+        labels_.append(item_label(uid, name, known));
         units_.append(QString::fromStdString(known ? edi::units_label(uid) : std::string()));
         descriptions_.append(QString::fromStdString(known ? edi::shown_description(uid) : std::string()));
         // The control the dictionary's type asks for: a selector shows its options, as every designed selector does.
         const std::string dtype = edi::item_dtype(uid);
-        OptionListModel* options = nullptr;
-        if (dtype == "enum") {
-            OptionListModel*& held = options_by_uid_[QString::fromStdString(uid)];
-            if (held == nullptr) {
-                std::vector<std::string> tokens;
-                for (const edi::DisplayOption& option : edi::options(uid)) {
-                    tokens.push_back(option.token);
-                }
-                held = new OptionListModel(this);
-                held->setItemOptions(uid, tokens);
-            }
-            options = held;
-        }
-        options_.append(options);
-        // A calculated cell holding a parameter's unique name is named as the Analysis table names the parameter; a
-        // calculated choice or flag is text to read and copy, not a disabled control (edi ADR-0118).
-        kinds_.append(output_ && names_parameter(uid)      ? QStringLiteral("parameter")
-                      : output_ && (dtype == "enum" || dtype == "bool") ? QStringLiteral("readout")
-                      : dtype == "enum"                    ? QStringLiteral("choice")
-                      : dtype == "bool"                    ? QStringLiteral("flag")
-                      : dtype == "float" || dtype == "int" ? QStringLiteral("number")
-                                                           : QStringLiteral("text"));
+        options_.append(dtype == "enum" ? selectorOptions(uid) : nullptr);
+        kinds_.append(item_kind(uid, dtype, output_));
         if (edi::item_is_set_by_program("_" + uid)) {
             set_by_program_.append(QString::fromStdString(name));
         }
     }
-    QList<QStringList> rows;
-    for (const std::vector<std::string>& row : category.rows) {
-        QStringList values;
-        for (const std::string& value : row) {
-            values.append(QString::fromStdString(value));
-        }
-        rows.append(values);
-    }
-    rows_->setRows(std::move(rows));
+    rows_->setRows(shown_rows(category));
 }
 
 QString GeneratedCategory::editedText(int row, const QString& name, const QString& value) const {
