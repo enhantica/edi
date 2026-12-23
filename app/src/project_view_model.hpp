@@ -1678,6 +1678,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::shared_ptr<WidgetCreationInput> widget_creation_input_;
     std::shared_ptr<WidgetCreationInput> prepareWidgetCreation(const CreationAction&);
     void finishWidgetCreation(const std::shared_ptr<WidgetCreationInput>&) noexcept;
+    // Why a linked-structure control cannot be used now, empty when it can.
+    QString phaseControlRefusal(const CreationAction& actual, const edi::ExperimentBase& experiment,
+                                const edi::LinkedStructure* link, const std::shared_ptr<WidgetCreationInput>& input);
+    // apply_creation_control for a control of an experiment.
+    QString applyExperimentControl(const edi::Edit& change, bool structural, const CreationAction& actual,
+                                   const std::shared_ptr<WidgetCreationInput>& input);
     QString apply_creation_control(const edi::Edit&, bool structural, const CreationAction&) override;
     void noteUnscaled(const edi::ExperimentBase& experiment, const edi::CommonScaleOutcome& scaled);
     void noteUnscaled(const QString& name, const edi::CommonScaleOutcome& scaled);
@@ -2546,6 +2552,35 @@ class ProjectViewModel : public QObject, public ProjectEditor {
                                            const edi::ExperimentBase& loaded);
     // The banks a series' files go to by detector angle; none unless every experiment is one, of two or more.
     std::vector<edi::SeriesBank> seriesBanks() const;
+    // What the worker of a series of joint fits makes, for the window thread to publish.
+    struct SeriesJob {
+        std::shared_ptr<edi::Project> next;
+        QString error, freshRoot, target, left_out;
+        // The series' experiments as the load's options path asks about them (edi ADR-0126).
+        std::vector<std::size_t> produced;
+        std::vector<std::string> firsts;
+        std::vector<Reread> rereads;  // by `produced`
+        std::vector<ReadPreview> previews;
+        GsasNotes gsas;
+    };
+    // Copies the series' files into the project's folder, or a working one, and names the copies in what follows; false
+    // when refused or cancelled, with the reason in the job.
+    static bool copySeriesFiles(SeriesJob& job, const std::shared_ptr<const edi::Project>& base,
+                                const std::vector<edi::SeriesBank>& banks,
+                                const std::shared_ptr<std::atomic<bool>>& cancelled,
+                                std::vector<edi::SeriesGroup>& groups, std::vector<std::string>& names,
+                                std::map<std::string, std::string>& chosen, QString& directory, QString& from,
+                                QString& declared);
+    // Groups the series' files, copies them if asked, declares the series and reads each experiment's first pattern.
+    static void prepareSeriesJob(SeriesJob& job, const std::shared_ptr<const edi::Project>& base, const QString& folder,
+                                 std::vector<std::string>& names, const std::vector<edi::SeriesBank>& banks, bool copy,
+                                 const std::shared_ptr<std::atomic<bool>>& cancelled);
+    // Removes the folder the series' files were copied into, if any.
+    static void discardSeriesCopy(const SeriesJob& job);
+    // The worker's answer on the window thread: the series goes on as a load's plan, or is refused and its copies removed.
+    static void finishSeriesLoad(const QPointer<ProjectViewModel>& self, SeriesJob job,
+                                 const std::shared_ptr<const edi::Project>& base, quint64 revision, int id, bool copy,
+                                 bool on_banks);
     bool startDataLoad(DataLoadOrder order);
     static LoadChoices choicesFrom(const PendingLoad& pending, const LoadAnswer& answer);
     void finishDataLoad(int id, std::map<std::string, ReadOutcome> outcomes, const QString& copy_error);
@@ -2583,6 +2618,14 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The file's rows as the route's second phase takes them from the job, or read now for a synchronous caller.
     edi::PlainDataLoad readDataFile(const edi::BraggPdExperiment& experiment, const std::string& reader,
                                     const std::string& source, bool take_file_name, const edi::DatasetBanks& banks = {});
+    // Puts what was read for experiment `index` into the plan's copy of the project; `replace_project` is set when more
+    // than that experiment changes, and `loaded_name` when the data goes under another name.
+    static void placeLoadedData(LoadPlan& plan, int index, edi::PlainDataLoad& load, const edi::Project& project,
+                                const edi::BraggPdExperiment& experiment, bool& replace_project, QString& loaded_name);
+    // The labels of the essential values the loaded experiments lack, and the first one's item; both empty without one.
+    static QString missingEssentials(const LoadPlan& plan, QString& item);
+    // The whole project replaced by the plan's, for a load that changes more than one experiment; the refusal, if any.
+    QString applyWholeLoad(const LoadPlan& done, const std::shared_ptr<WidgetFileInput>& input);
     bool loadDataNow(int index, const QUrl& file);
     // Keep where the one file of the load starting now came from, so its storage choice may link it (ADR-0130).
     void rememberLoadOrigin(const CollectionOrigin& origin, const QUrl& file);

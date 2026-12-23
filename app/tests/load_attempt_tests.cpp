@@ -9112,6 +9112,55 @@ private slots:
         QCOMPARE(refused.size(), 0);
     }
 
+    // A copied series that is cancelled, or whose project is edited or saved elsewhere while its files are copied, is
+    // not loaded and leaves no copies (edi ADR-0126). The message is a pin of today's output.
+    void aSeriesOvertakenWhileCopiedLeavesNothing_data() {
+        QTest::addColumn<QString>("during");
+        QTest::newRow("cancelled") << QStringLiteral("cancel");
+        QTest::newRow("edited") << QStringLiteral("edit");
+        QTest::newRow("saved elsewhere") << QStringLiteral("save");
+    }
+    void aSeriesOvertakenWhileCopiedLeavesNothing() {
+        QFETCH(const QString, during);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QVERIFY(QDir(root.path()).mkpath(QStringLiteral("source")));
+        QList<QUrl> files;
+        for (const char* name : {"a_1", "a_2", "a_3", "b_1", "b_2", "b_3"}) {
+            const QString path = root.filePath(QStringLiteral("source/%1.xye").arg(QLatin1String(name)));
+            QVERIFY(write(path, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+            files.append(QUrl::fromLocalFile(path));
+        }
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project && project->createExperiment());
+        QTRY_VERIFY_WITH_TIMEOUT(!session.project()->editUndecided(), 60000);
+        const QString folder = root.filePath(QStringLiteral("project"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->readyForEdit(), 60000);
+        const auto text = edi::project_edi_files(project->project());
+        const std::size_t experiments = project->project().experiments.size();
+
+        QSignalSpy settled(project, &ProjectViewModel::dataLoadSettled);
+        QVERIFY(project->loadSeriesOfJointFits(project->experimentModels().constFirst(), files, true));
+        const int load = project->startedDataLoad();
+        if (during == QStringLiteral("cancel")) project->cancelDataLoad();
+        if (during == QStringLiteral("edit")) project->setTitle(QStringLiteral("Changed"));
+        if (during == QStringLiteral("save"))
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("elsewhere"))), false, false),
+                     qPrintable(session.lastError()));
+        QTRY_COMPARE_WITH_TIMEOUT(settled.size(), 1, 60000);
+        QCOMPARE(settled.first(), (QVariantList{load, false}));
+        QVERIFY(!QFileInfo::exists(folder + QStringLiteral("/scans/series")));
+        QVERIFY(!QFileInfo::exists(root.filePath(QStringLiteral("elsewhere/scans/series"))));
+        QCOMPARE(project->project().experiments.size(), experiments);
+        QVERIFY(!project->project().sequential_fit.declared());
+        if (during == QStringLiteral("cancel")) QVERIFY(edi::project_edi_files(project->project()) == text);
+        if (during == QStringLiteral("edit"))
+            QCOMPARE(project->lastError(), QStringLiteral("The project changed while the series was read: load it again"));
+    }
+
     // A web folder is listed and read through callbacks that last until they have answered, refused or not.
     void aWebFolderIsFetchedOrRefusedWhole() {
         QTemporaryDir cache;
@@ -9848,6 +9897,151 @@ private slots:
         QVERIFY(two_theta->size() == 31);
         QVERIFY(std::abs((*two_theta)[10] - 28.386610072324036) < 1e-9);
         QVERIFY(std::abs(two_theta->front() - 14.084019367344904) < 1e-9);
+    }
+
+    // A loaded file names an experiment that still has the name it was created with, unless another experiment has the
+    // file's name in any letter case; a name the user gave stays.
+    void aLoadedFileNamesOnlyAnExperimentWithoutAName_data() {
+        QTest::addColumn<QString>("own");  // empty: the name it was created with
+        QTest::addColumn<QString>("file");
+        QTest::addColumn<QString>("expected");  // empty: the name it was created with
+        QTest::newRow("name taken in another case") << QString() << QStringLiteral("A.xye") << QString();
+        QTest::newRow("name free") << QString() << QStringLiteral("c.xye") << QStringLiteral("c");
+        QTest::newRow("named by the user") << QStringLiteral("b") << QStringLiteral("c.xye") << QStringLiteral("b");
+    }
+    void aLoadedFileNamesOnlyAnExperimentWithoutAName() {
+        QFETCH(const QString, own);
+        QFETCH(const QString, file);
+        QFETCH(const QString, expected);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        // Folders of their own: a.xye and A.xye are one file where the file system ignores letter case.
+        QVERIFY(QDir(root.path()).mkpath(QStringLiteral("first")) && QDir(root.path()).mkpath(QStringLiteral("second")));
+        const QString first = root.filePath(QStringLiteral("first/a.xye"));
+        const QString second = root.filePath(QStringLiteral("second/") + file);
+        for (const QString& path : {first, second}) QVERIFY(write(path, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        const auto settled = [&] { return !project->calculating() && !project->editUndecided() && project->readyForEdit(); };
+        const auto& experiments = project->project().experiments;
+        QVERIFY(project->createExperiment());
+        const std::size_t named = experiments.size() - 1;
+        QVERIFY2(wait_for_load_answered(*project, project->loadData(static_cast<int>(named), QUrl::fromLocalFile(first))),
+                 qPrintable(project->lastError()));
+        QCOMPARE(experiments[named]->name.value(), std::string("a"));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+
+        QVERIFY(project->createExperiment());
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        const std::size_t target = experiments.size() - 1;
+        QCOMPARE(target, named + 1);
+        const std::string created = experiments[target]->name.value();
+        if (!own.isEmpty()) {
+            edi::Project& model = *project->project_;
+            QCOMPARE(project->apply(edi::Edit::rename_experiment(model, *model.experiments[target], own.toStdString()), true), QString());
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        }
+        QVERIFY2(wait_for_load_answered(*project, project->loadData(static_cast<int>(target), QUrl::fromLocalFile(second))),
+                 qPrintable(project->lastError()));
+        QCOMPARE(experiments.size(), target + 1);
+        QCOMPARE(experiments[named]->name.value(), std::string("a"));
+        QCOMPARE(experiments[target]->name.value(), expected.isEmpty() ? created : expected.toStdString());
+    }
+
+    // A control set to the value the project already has changes nothing, one set to another value is an edit, and one
+    // that no longer fits the project is refused. The stored values are those of the example's files, read by hand:
+    // spodi.edi (one linked structure y2o3, no absorption or extinction, cutoff 20, excluded 137.5 to 180) and y2o3.edi
+    // (I a -3 with code 1 and no number, site Y1). The refusal texts are a pin of today's output.
+    void aControlSetToItsStoredValueIsNoEdit_data() {
+        using Kind = ProjectEditor::CreationAction::Kind;
+        QTest::addColumn<int>("kind");
+        QTest::addColumn<QString>("row");
+        QTest::addColumn<QString>("field");
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<double>("number");
+        QTest::addColumn<bool>("edits");
+        QTest::addColumn<QString>("refusal");
+        const auto add = [](const char* name, Kind kind, const char* row, const char* field, const char* text, double number,
+                            bool edits, const char* refusal = "") {
+            QTest::newRow(name) << static_cast<int>(kind) << QString::fromLatin1(row) << QString::fromLatin1(field)
+                                << QString::fromLatin1(text) << number << edits << QString::fromLatin1(refusal);
+        };
+        add("link, same structure", Kind::PhaseRetarget, "link", "", "y2o3", 0, false);
+        add("link, enabled already", Kind::PhaseEnabled, "link", "", "", 1, false);
+        add("link, disabled", Kind::PhaseEnabled, "link", "", "", 0, true);
+        add("link, the only one already", Kind::PhaseSolo, "link", "", "", 0, false);
+        add("absorption, same", Kind::AbsorptionType, "experiment", "", "none", 0, false);
+        add("absorption, other", Kind::AbsorptionType, "experiment", "", "cylinder", 0, true);
+        add("extinction, same", Kind::ExtinctionType, "experiment", "", "none", 0, false);
+        add("extinction, other", Kind::ExtinctionType, "experiment", "", "other", 0, true);
+        add("mosaic, same", Kind::MosaicDistribution, "experiment", "", "", 0, false);
+        add("mosaic, other", Kind::MosaicDistribution, "experiment", "", "gaussian", 0, true);
+        add("cutoff, same", Kind::CutoffFwhm, "experiment", "", "", 20, false);
+        add("cutoff, other", Kind::CutoffFwhm, "experiment", "", "", 15, true);
+        add("weight, same", Kind::DatasetWeight, "experiment", "", "", 1, false);
+        add("weight, other", Kind::DatasetWeight, "experiment", "", "", 2, true);
+        add("profile, same", Kind::PeakProfile, "experiment", "", "cwl_tch_pseudo_voigt", 0, false);
+        add("profile, other", Kind::PeakProfile, "experiment", "", "other", 0, true);
+        add("region start, same", Kind::ExclusionStart, "region", "", "", 137.5, false);
+        add("region start, other", Kind::ExclusionStart, "region", "", "", 180, true);
+        add("region end, same", Kind::ExclusionEnd, "region", "", "", 180, false);
+        add("region end, other", Kind::ExclusionEnd, "region", "", "", 137.5, true);
+        add("space group, same without spaces", Kind::SpaceGroupName, "structure", "", "Ia-3", 0, false);
+        add("space group, other", Kind::SpaceGroupName, "structure", "", "P 1", 0, true);
+        add("space group number, none", Kind::SpaceGroupNumber, "structure", "", "", 0, false);
+        add("space group number, other", Kind::SpaceGroupNumber, "structure", "", "", 206, true);
+        add("setting, same", Kind::SpaceGroupSetting, "structure", "", "1", 0, false);
+        add("setting, other", Kind::SpaceGroupSetting, "structure", "", "2", 0, true);
+        add("ADP type, same", Kind::AtomAdpType, "atom", "", "beta", 0, false);
+        add("ADP type, other", Kind::AtomAdpType, "atom", "", "Biso", 0, true);
+        add("label, same", Kind::AtomText, "atom", "label", "Y1", 0, false);
+        add("label, other", Kind::AtomText, "atom", "label", "Y9", 0, true);
+        add("type symbol, same", Kind::AtomText, "atom", "typeSymbol", "Y", 0, false);
+        add("type symbol, other", Kind::AtomText, "atom", "typeSymbol", "O", 0, true);
+        add("Wyckoff letter, same", Kind::AtomText, "atom", "wyckoffLetter", "d", 0, false);
+        add("Wyckoff letter, other", Kind::AtomText, "atom", "wyckoffLetter", "e", 0, true);
+
+        add("experiment gone", Kind::AbsorptionType, "none", "", "none", 0, false,
+            "The original experiment control member is unavailable");
+        add("no such structure to link", Kind::PhaseRetarget, "link", "", "absent", 0, false,
+            "The linked structure target is unavailable or disabled");
+        add("last link removed", Kind::PhaseRemove, "link", "", "", 0, false, "The final linked structure cannot be removed");
+        add("flag neither on nor off", Kind::PhaseEnabled, "link", "", "", 2, false, "The linked structure flag must be boolean");
+        add("no structure left to link", Kind::PhaseAppend, "experiment", "", "y2o3", 0, false,
+            "The original linked structure append offer changed");
+        add("atom gone", Kind::AtomText, "none", "label", "Y1", 0, false,
+            "The original structure or atom is no longer in this project");
+    }
+    void aControlSetToItsStoredValueIsNoEdit() {
+        QFETCH(const int, kind);
+        QFETCH(const QString, row);
+        QFETCH(const QString, field);
+        QFETCH(const QString, text);
+        QFETCH(const double, number);
+        QFETCH(const bool, edits);
+        QFETCH(const QString, refusal);
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->readyForEdit(), 60000);
+        const edi::BraggPdExperiment& experiment = *project->project().experiments.front();
+        const edi::Structure& structure = *project->project().structures.front();
+        QCOMPARE(experiment.excluded_regions.size(), std::size_t{2});
+        const std::map<QString, const void*> rows{{QStringLiteral("experiment"), &experiment},
+                                                  {QStringLiteral("link"), experiment.linked_structures.front().get()},
+                                                  {QStringLiteral("region"), experiment.excluded_regions[1].get()},
+                                                  {QStringLiteral("structure"), &structure},
+                                                  {QStringLiteral("atom"), structure.atom_sites.front().get()},
+                                                  {QStringLiteral("none"), nullptr}};
+        const ProjectEditor::CreationAction action{static_cast<ProjectEditor::CreationAction::Kind>(kind), rows.at(row), field,
+                                                   text, number};
+        const quint64 before = project->revision();
+        // The edit itself writes nothing: only whether it is made is asked here.
+        QCOMPARE(project->apply_creation_control(edi::Edit::unchanged(), false, action), refusal);
+        QCOMPARE(project->revision() != before, edits);
     }
 
     void singleFileReplacementChangesModeOnlyOnAdmission_data() {
