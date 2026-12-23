@@ -239,12 +239,58 @@ bool same_extract(const edi::Project* a, const edi::Project* b) {
 }
 }  // namespace
 
+bool ScanViewModel::holdsListing(const ScanSession* session, const edi::Project* project,
+                                 const QString& extracted_title) const {
+    return !joint_ && session != nullptr && project != nullptr && session->datasets().files == files_ &&
+           session->datasets().directory == directory_ && extracted_title == extracted_title_ && !files_.empty() &&
+           same_extract(source_.get(), project);
+}
+
+void ScanViewModel::nameSeriesExperiments(const edi::ScanDatasets& datasets, bool series) {
+    QStringList names;
+    if (series) {
+        for (const std::string& name : datasets.experiments) names.append(QString::fromStdString(name));
+        if (rows_experiment_ >= names.size()) rows_experiment_ = -1;
+    }
+    if (series != series_ || names != series_experiments_) {
+        series_ = series;
+        series_experiments_ = names;
+        emit seriesChanged();
+        emit seriesExperimentsChanged();
+    }
+}
+
+void ScanViewModel::takeListing(const ScanSession* session, const edi::Project* project) {
+    files_ = session->datasets().files;
+    directory_ = session->datasets().directory;
+#if EDI_UI_INSTRUMENTATION
+    if (ui_trace_tab_payloads()) trace_source_ = scan_listing_trace(directory_, files_);
+#endif
+    source_ = std::make_shared<const edi::Project>(*project);
+    // A series of joint fits draws its points on d: its experiments share no native axis.
+    const bool series = session->datasets().joint();
+    datasets_ = series ? std::make_shared<const edi::ScanDatasets>(session->datasets()) : nullptr;
+    // What a series row's per-experiment rows are read against: the session's rule, and its index as each batch
+    // is asked for (a fit adds rows meanwhile).
+    session_ = series ? session : nullptr;
+    listing_ = session;
+    rule_ = series ? session->bankRule(*project) : edi::SeriesBankRule{};
+    nameSeriesExperiments(session->datasets(), series);
+    if (series) {
+        readSeriesBanks(project);
+        publish(native_shared_, false, &ScanViewModel::nativeSharedChanged);
+        publish(d_available_, true, &ScanViewModel::dAvailableChanged);
+    }
+    mode_ = project->experiment().effective_beam_mode();
+    known_ = edi::experiment_calibration(project->experiment());
+    serving_ = {project->linked_series_file, project->linked_series_serving};
+    emit timeOfFlightChanged();
+}
+
 void ScanViewModel::setScan(const ScanSession* session, const edi::Project* project, const QString& extracted_title) {
     const bool conversion_changed = readConversion(project);
     // Results read again over the same files (after a run or an undo) leave what was read: the patterns are the same.
-    if (!joint_ && session != nullptr && project != nullptr && session->datasets().files == files_ &&
-        session->datasets().directory == directory_ && extracted_title == extracted_title_ && !files_.empty() &&
-        same_extract(source_.get(), project)) {
+    if (holdsListing(session, project, extracted_title)) {
         // The values come from this session from now on (a reload is a new one).
         listing_ = session;
         if (session_ != nullptr) {
@@ -272,40 +318,7 @@ void ScanViewModel::setScan(const ScanSession* session, const edi::Project* proj
         emit seriesExperimentsChanged();
     }
     if (session != nullptr && project != nullptr && !project->experiments.empty()) {
-        files_ = session->datasets().files;
-        directory_ = session->datasets().directory;
-#if EDI_UI_INSTRUMENTATION
-        if (ui_trace_tab_payloads()) trace_source_ = scan_listing_trace(directory_, files_);
-#endif
-        source_ = std::make_shared<const edi::Project>(*project);
-        // A series of joint fits draws its points on d: its experiments share no native axis.
-        const bool series = session->datasets().joint();
-        datasets_ = series ? std::make_shared<const edi::ScanDatasets>(session->datasets()) : nullptr;
-        // What a series row's per-experiment rows are read against: the session's rule, and its index as each batch
-        // is asked for (a fit adds rows meanwhile).
-        session_ = series ? session : nullptr;
-        listing_ = session;
-        rule_ = series ? session->bankRule(*project) : edi::SeriesBankRule{};
-        QStringList names;
-        if (series) {
-            for (const std::string& name : session->datasets().experiments) names.append(QString::fromStdString(name));
-            if (rows_experiment_ >= names.size()) rows_experiment_ = -1;
-        }
-        if (series != series_ || names != series_experiments_) {
-            series_ = series;
-            series_experiments_ = names;
-            emit seriesChanged();
-            emit seriesExperimentsChanged();
-        }
-        if (series) {
-            readSeriesBanks(project);
-            publish(native_shared_, false, &ScanViewModel::nativeSharedChanged);
-            publish(d_available_, true, &ScanViewModel::dAvailableChanged);
-        }
-        mode_ = project->experiment().effective_beam_mode();
-        known_ = edi::experiment_calibration(project->experiment());
-        serving_ = {project->linked_series_file, project->linked_series_serving};
-        emit timeOfFlightChanged();
+        takeListing(session, project);
     }
     listing_values_ = source_ != nullptr && !source_->sequential_fit.extract.empty() && !extracted_title.isEmpty();
     has_values_ = listing_values_ && !(rows_by_bank_ && series_);
@@ -907,6 +920,49 @@ void ScanViewModel::publishDelivery() {
     emit revisionChanged();
 }
 
+namespace {
+// Values share one number of decimals: one digit past the smallest gap between neighbouring values, so neighbours
+// read apart and no label carries the file's trailing zeros ("93.4840" beside "497.379").
+int shared_decimals(const std::vector<double>& values) {
+    int decimals = 0;
+    std::vector<double> sorted;
+    for (const double value : values)
+        if (std::isfinite(value)) sorted.push_back(value);
+    std::sort(sorted.begin(), sorted.end());
+    double gap = 0;
+    for (std::size_t i = 1; i < sorted.size(); ++i)
+        if (const double step = sorted[i] - sorted[i - 1]; step > 0 && (gap == 0 || step < gap)) gap = step;
+    if (gap > 0) decimals = std::clamp(1 - static_cast<int>(std::floor(std::log10(gap))), 0, 4);
+    return decimals;
+}
+}  // namespace
+
+QString ScanViewModel::rowLabel(std::size_t i, bool by_value, int decimals, const QString& unit) const {
+    if (by_value) {
+        const QString value = std::isfinite(values_[i]) ? QString::number(values_[i], 'f', decimals)
+                              : i < value_texts_.size()  ? value_texts_[i]
+                                                         : QString();
+        return unit.isEmpty() ? value : value + QLatin1Char(' ') + unit;
+    } else if (joint_) {
+        return static_cast<qsizetype>(i) < row_labels_.size() ? row_labels_[static_cast<qsizetype>(i)] : QString();
+    } else if (rows_by_bank_ && series_) {
+        return static_cast<qsizetype>(i) < series_experiments_.size() ? series_experiments_[static_cast<qsizetype>(i)] : QString();
+    } else {
+        return i < files_.size() ? QFileInfo(QString::fromStdString(files_[i])).fileName() : QString();
+    }
+}
+
+void ScanViewModel::publishRowTexts(const QStringList& texts) {
+    const bool changed = texts != row_texts_;
+    if (changed) {
+        ++row_texts_revision_;
+    }
+    publish(row_texts_, texts, &ScanViewModel::rowTextsChanged);
+    if (changed) {
+        emit rowTextsRevisionChanged();
+    }
+}
+
 void ScanViewModel::placeRows() {
     // By value once every dataset has one; until then, and without an extract rule (a joint fit has none), by place.
     const bool by_value = has_values_ && !rows_by_index_ && values_known_ == count() &&
@@ -932,42 +988,12 @@ void ScanViewModel::placeRows() {
     const QString unit = bracket >= 0 && extracted_title_.endsWith(QLatin1Char(')'))
                              ? extracted_title_.mid(bracket + 1, extracted_title_.size() - bracket - 2).trimmed()
                              : QString();
-    // Values share one number of decimals: one digit past the smallest gap between neighbouring values, so neighbours
-    // read apart and no label carries the file's trailing zeros ("93.4840" beside "497.379").
-    int decimals = 0;
-    if (by_value) {
-        std::vector<double> sorted;
-        for (const double value : values_)
-            if (std::isfinite(value)) sorted.push_back(value);
-        std::sort(sorted.begin(), sorted.end());
-        double gap = 0;
-        for (std::size_t i = 1; i < sorted.size(); ++i)
-            if (const double step = sorted[i] - sorted[i - 1]; step > 0 && (gap == 0 || step < gap)) gap = step;
-        if (gap > 0) decimals = std::clamp(1 - static_cast<int>(std::floor(std::log10(gap))), 0, 4);
-    }
+    const int decimals = by_value ? shared_decimals(values_) : 0;
     QStringList texts;
     for (std::size_t i = 0; i < patterns_.size(); ++i) {
-        if (by_value) {
-            const QString value = std::isfinite(values_[i]) ? QString::number(values_[i], 'f', decimals)
-                                  : i < value_texts_.size()  ? value_texts_[i]
-                                                             : QString();
-            texts.append(unit.isEmpty() ? value : value + QLatin1Char(' ') + unit);
-        } else if (joint_) {
-            texts.append(static_cast<qsizetype>(i) < row_labels_.size() ? row_labels_[static_cast<qsizetype>(i)] : QString());
-        } else if (rows_by_bank_ && series_) {
-            texts.append(static_cast<qsizetype>(i) < series_experiments_.size() ? series_experiments_[static_cast<qsizetype>(i)] : QString());
-        } else {
-            texts.append(i < files_.size() ? QFileInfo(QString::fromStdString(files_[i])).fileName() : QString());
-        }
+        texts.append(rowLabel(i, by_value, decimals, unit));
     }
-    const bool changed = texts != row_texts_;
-    if (changed) {
-        ++row_texts_revision_;
-    }
-    publish(row_texts_, texts, &ScanViewModel::rowTextsChanged);
-    if (changed) {
-        emit rowTextsRevisionChanged();
-    }
+    publishRowTexts(texts);
     emit orderNameChanged();
     double low = 0.0, high = 1.0;
     if (!spans_.empty()) {
