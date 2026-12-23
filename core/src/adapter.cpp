@@ -6115,8 +6115,8 @@ namespace {
 
 // A NeXus pattern's rows taken as crysta's plain-data reader takes a file's (ADR-0130): a non-finite row skipped,
 // y <= 0 dropped, a missing sigma sqrt(max(y, 1)), a sigma below 1e-4 made 1 unless `keep_sigma`, a repeated x keeping
-// its first row (its first measured one, when there is one), then sorted by x. A row whose sigma is zero beside rows that have one was not measured, and is kept,
-// unless the reader `derived` the sigmas from the counts.
+// its first row (its first with y > 0, when there is one), then sorted by x. A row whose sigma is zero beside rows that
+// have one was not measured, and is kept, unless the reader `derived` the sigmas from the counts.
 PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bool keep_sigma = false, bool derived = false) {
     struct Row {
         double x, y, sigma;
@@ -6150,8 +6150,8 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
             continue;
         }
         ++out.duplicates;
-        // One that was not measured gives way to one that was.
-        if (kept[held->second].sigma == 0.0 && row.sigma > 0.0) kept[held->second] = row;
+        // One that was not measured and has no counts gives way to one with counts.
+        if (kept[held->second].y <= 0.0 && row.y > 0.0) kept[held->second] = row;
     }
     // Points that were not measured are no data by themselves: read again from a copy, their zeros would say nothing.
     if (std::ranges::all_of(kept, [](const Row& row) { return row.sigma == 0.0; })) throw IoError(path + " holds no data rows");
@@ -6600,7 +6600,6 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         (cw ? data.two_theta : data.time_of_flight) = std::move(pattern.x);
         data.intensity_meas = std::move(pattern.y);
         data.intensity_meas_su = std::move(pattern.sigma);
-        data.repeated_x = pattern.duplicates > 0;
         into.data = std::move(data);
         into.calculation_only = false;
         into.data_file = load.file_name;

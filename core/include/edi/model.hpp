@@ -4017,9 +4017,6 @@ struct PdDataBase {
     detail::Written<std::optional<std::vector<double>>> time_of_flight;
     detail::Written<std::vector<double>> intensity_meas;
     detail::Written<std::vector<double>> intensity_meas_su;
-    // The file gave a coordinate more than once, and its reader chose one point of them. Not saved: the reader says it
-    // again for a linked file.
-    bool repeated_x = false;
     // diffraction-lib's computed `_data` columns on the engaged axis: crysta's published units,
     // which Project::calculate() reads through crysta's current-result path. They land in the
     // model, never returned alongside it, and are empty until a calculation ran. An excluded row's

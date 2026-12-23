@@ -24,7 +24,6 @@
 #include <vector>
 
 #include "edi/data_load.hpp"
-#include "edi/history.hpp"
 #include "edi/linked_data.hpp"
 #include "edi/io.hpp"
 #include "edi/online_link.hpp"
@@ -583,56 +582,47 @@ class ScanRefreshTests : public QObject {
         QCOMPARE(data_of(*saved.experiments.front()).intensity_meas_su.get(), data_of(first.experiment).intensity_meas_su.get());
     }
 
-    // Of a coordinate a file repeats, the fit takes the measured point, and the scale does not follow an area with it.
-    void repeatedPointsKeepTheScale() {
+    // Of a coordinate a file repeats, the first row with counts is held, measured or not. So the two areas are of the
+    // same counts and the scale stays, also when the project was saved with its data and opened again.
+    void repeatedPointsKeepTheFirstCount() {
         QTemporaryDir folder;
         QVERIFY(folder.isValid());
         const std::string root = folder.path().toStdString();
-        const auto file = [&root](const std::string& name, bool repeated) {
+        const auto file = [&root](const std::string& name, const std::string& rows) {
             std::ofstream out(root + "/" + name);
             for (int x = 12000; x <= 12020; ++x) {
-                if (repeated && x == 12010) out << x << " 1 0\n" << x << " 19981 1\n";
+                if (x == 12010) out << rows;
                 else out << x << " 1 1\n";
             }
             return root + "/" + name;
         };
-        const std::string repeated = file("repeated.xye", true), once = file("once.xye", false);
         auto project = edi::load_project(kTwoBanks, edi::ProjectLoadMode::Construction);
         const auto loaded = [&](const std::string& path) {
             return edi::experiment_with_plain_data(*project.experiments.front(), path, false).experiment;
         };
+        const std::string once = file("once.xye", "12010 1 1\n");
         const auto check = [&](const edi::BraggPdExperiment& held) {
-            QCOMPARE(data_of(held).intensity_meas.get().at(10), 19981.0);
-            QCOMPARE(data_of(held).intensity_meas_su.get().at(10), 1.0);
+            QCOMPARE(data_of(held).intensity_meas.get().at(10), 1.0);
+            QCOMPARE(data_of(held).intensity_meas_su.get().at(10), 0.0);
             auto next = loaded(once);
             const double scale = next.linked_structures.front()->scale.value.get();
             QVERIFY(!edi::follow_intensity_unit(next, data_of(held)));
             QCOMPARE(next.linked_structures.front()->scale.value.get(), scale);
         };
-        // The project's copy, Undo and Redo, and a linked project opened again.
-        const auto& front = [&project]() -> edi::BraggPdExperiment& { return *project.experiments.front(); };
-        const auto before = edi::capture(project, edi::Footprint::loaded());
-        front().data = loaded(repeated).data;
-        check(front());
-        check(*edi::Project(project).experiments.front());
-        auto changes = edi::changed_slots(before, edi::capture(project, edi::Footprint::loaded()));
-        edi::restore_slots(project, changes, edi::Side::Before, edi::link_folder(project));
-        QVERIFY(!data_of(front()).repeated_x);
-        edi::restore_slots(project, changes, edi::Side::After, edi::link_folder(project));
-        check(front());
-        // The step can read the data again from a file that does not say it.
-        QVERIFY(edi::seal_data(changes, [](const edi::MeasuredColumns&) { return std::make_shared<const edi::DataSource>(); }));
-        edi::PdDataBase again = data_of(front());
-        again.repeated_x = false;
-        edi::MeasuredColumns saved;
-        saved.data = std::move(again);
-        const std::vector<edi::DataRead> read{{front().entity.value(), saved}};
-        edi::restore_slots(project, edi::with_data(changes, edi::Side::After, read), edi::Side::After, edi::link_folder(project));
-        check(front());
-        front().data_path = repeated;
-        front().data_file = "repeated.xye";
+        const std::string repeated = file("repeated.xye", "12010 1 0\n12010 19981 1\n");
+        auto& front = *project.experiments.front();
+        front.data = loaded(repeated).data;
+        check(front);
+        edi::save_project_as(project, root + "/saved");
+        check(*edi::load_project(root + "/saved", edi::ProjectLoadMode::Construction).experiments.front());
+        front.data_path = repeated;
+        front.data_file = "repeated.xye";
         edi::save_project_as(project, root + "/linked");
         check(*edi::load_project(root + "/linked", edi::ProjectLoadMode::Construction).experiments.front());
+        // One without counts gives way to the first with counts, and the one behind it does not count.
+        const auto padded = loaded(file("padded.xye", "12010 0 0\n12010 5 2\n12010 9 1\n"));
+        QCOMPARE(data_of(padded).intensity_meas.get().at(10), 5.0);
+        QCOMPARE(data_of(padded).intensity_meas_su.get().at(10), 2.0);
     }
 
    private:

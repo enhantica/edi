@@ -6133,11 +6133,6 @@
       "category": "_data"
     },
     {
-      "member": "PdDataBase::repeated_x",
-      "type": "bool",
-      "not_storage": "whether its file gave a coordinate more than once, never saved"
-    },
-    {
       "member": "PdDataBase::d_spacing",
       "type": "ComputedColumn<double>",
       "category": "_data"
