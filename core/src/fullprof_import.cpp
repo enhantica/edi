@@ -3445,6 +3445,141 @@ struct PhaseAtoms {
     std::map<std::string, std::array<int, 9>> site_rotations;  // a site moved to its Wyckoff representative
 };
 
+// The atom rows of a phase: each site with its type, position, occupancy, displacement and moment row.
+PhaseAtoms read_phase_atoms(const PCR& pcr, const std::shared_ptr<Structure>& structure, Refinement& refine,
+                            std::size_t atom_header, std::size_t first_cell, int count, bool classic_magnetic,
+                            bool magnetic, bool spherical) {
+    PhaseAtoms atoms;
+    auto& moments = atoms.moments;
+    auto& external_ions = atoms.external_ions;
+    auto atom_line = atom_header;
+    auto& occupancies = atoms.occupancies;
+    auto& nominal_mass = atoms.nominal_mass;
+    auto& mass_known = atoms.mass_known;
+    auto& largest_site = atoms.largest_site;
+    auto& orbit_occupancies = atoms.orbit_occupancies;
+    auto& site_rotations = atoms.site_rotations;
+    for (int i = 0; i < count; ++i) {
+        atom_line = pcr.next(atom_line + 1, first_cell);
+        const auto atom_source = atom_line;
+        const auto fields = split_numbers(words(pcr.lines[atom_line].text));
+        if (fields.size() < (classic_magnetic ? 12U : magnetic ? 11U : 10U)) {
+            pcr.fail("Incomplete FullProf atom row", atom_line);
+        }
+        const auto values = numbers(Words(fields.begin() + 2, fields.end()), pcr.path.string());
+        atom_line = pcr.next(atom_line + 1, first_cell);
+        auto codes = pcr.row(atom_line, classic_magnetic ? 8 : 5);
+        if (!pcr.refinement_enabled) {
+            std::fill(codes.begin(), codes.end(), 0.);
+        }
+        auto site = std::make_shared<AtomSite>();
+        site->id = fields[0];
+        for (unsigned suffix = 2; std::any_of(structure->atom_sites.begin(), structure->atom_sites.end(),
+                        [&](const auto& held) { return lower(held->id.value()) == lower(site->id.value()); }); ++suffix) {
+            site->id = fields[0] + "_" + std::to_string(suffix);
+        }
+        const std::size_t coordinate = magnetic ? 2 : 0;
+        // A magnetic phase's atom gives its moment on its own row, with no atom model (N_t).
+        const auto atom_model = classic_magnetic ? 1. : values[7];
+        const bool moment_present = magnetic && (std::abs(atom_model) == 1. || std::abs(atom_model) == 3.);
+        const bool tensor_present = atom_model == 2. || (magnetic && std::abs(atom_model) == 3.);
+        if (classic_magnetic ? values[0] != 1. : magnetic && values[1] != 0.) {
+            pcr.fail(classic_magnetic ? "Unsupported FullProf magnetic operator" : "Magnetic propagation vector needs a non-collinear conversion", atom_line);
+        }
+        MagneticType moment_type;
+        std::optional<NativeMagneticType> native_type;
+        if (moment_present) {
+            moment_type = magnetic_type(pcr, fields[1], atom_source);
+            native_type = native_magnetic_type(pcr, atom_source);
+            if (!native_type) {
+                external_ions[moment_type.element].insert(moment_type.ion);
+            }
+            site->type_symbol = native_type ? native_type->symbol : moment_type.element;
+        } else {
+            site->type_symbol = element(fields[1]);
+        }
+        structure->atom_sites.push_back(site);
+        const auto coordinates = site->parameters();
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            coordinates[axis]->value = values[coordinate + axis];
+        }
+        const auto geometry = fullprof_site_geometry(*structure, *site);
+        if (geometry.site_multiplicity <= 0 || geometry.general_multiplicity <= 0) {
+            pcr.fail("Cannot establish FullProf site multiplicity for " + fields[0], atom_line);
+        }
+        constexpr std::array<int, 9> identity{1, 0, 0, 0, 1, 0, 0, 0, 1};
+        if (moment_present && geometry.rotation != identity) {
+            pcr.fail("FullProf magnetic site image changes the moment's axes", atom_line);
+        }
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            const auto first = geometry.rotation.begin() + static_cast<std::ptrdiff_t>(axis * 3);
+            refine.set(*coordinates[axis], rotated_code(pcr, geometry.representative[axis], codes,
+                                                       Row(first, first + 3), atom_line));
+        }
+        site->wyckoff_letter = geometry.letter;
+        site_rotations[site->id.value()] = geometry.rotation;
+        const auto factor = static_cast<double>(geometry.general_multiplicity) / geometry.site_multiplicity;
+        const auto occupancy = values[coordinate + 4] * factor;
+        if (occupancy < 0.) {
+            pcr.fail("Negative FullProf site occupancy for " + site->id.value(), atom_line);
+        }
+        occupancies.emplace_back(site, Coded{occupancy, codes[4], factor});
+        largest_site = std::max(largest_site, occupancy);
+        std::array<long, 3> orbit{};
+        std::transform(geometry.representative.begin(), geometry.representative.end(), orbit.begin(),
+                       [](double x) { return std::lround(x * 1.e6); });
+        orbit_occupancies[orbit] += occupancy;
+        const auto mass = import_atomic_mass(site->type_symbol.value());
+        if (mass) {
+            nominal_mass += values[coordinate + 4] * geometry.general_multiplicity * *mass;
+        } else {
+            mass_known = false;
+        }
+        if (moment_present) {
+            auto observation = pair_after(pcr, atom_line, first_cell, 7);
+            const std::size_t imaginary = classic_magnetic ? 0 : 3;
+            pcr.zero(observation.values, imaginary, 7, "imaginary magnetic moments or phase");
+            pcr.zero(observation.codes, imaginary, 7, "imaginary magnetic moment code or phase");
+            if (classic_magnetic) {
+                std::copy_n(values.begin() + 7, 3, observation.values.begin());
+                std::copy_n(codes.begin() + 5, 3, observation.codes.begin());
+            }
+            atom_line = pcr.next(pcr.next(atom_line + 1, first_cell) + 1, first_cell);
+            moments.push_back({site, std::move(moment_type), std::move(native_type),
+                               std::move(observation), spherical || atom_model < 0., atom_source});
+        }
+        if (tensor_present) {
+            auto tensor = std::make_shared<AtomSiteAniso>();
+            tensor->id = site->id.value();
+            site->adp_type = "beta";
+            structure->atom_site_aniso.push_back(tensor);
+            const auto row = pair_after(pcr, atom_line, first_cell, 6);
+            atom_line = pcr.next(pcr.next(atom_line + 1, first_cell) + 1, first_cell);
+            std::array<double, 6> beta{};
+            std::copy_n(row.values.begin(), beta.size(), beta.begin());
+            const auto rotated = fullprof_rotated_beta(beta, geometry.rotation);
+            std::array<Row, 6> factors;
+            for (std::size_t source = 0; source < beta.size(); ++source) {
+                std::array<double, 6> unit{};
+                unit[source] = 1.;
+                const auto image = fullprof_rotated_beta(unit, geometry.rotation);
+                for (std::size_t destination = 0; destination < image.size(); ++destination) {
+                    factors[destination].push_back(image[destination]);
+                }
+            }
+            const auto parameters = tensor->parameters();
+            for (std::size_t column = 0; column < parameters.size(); ++column) {
+                refine.set(*parameters[column], rotated_code(pcr, rotated[column], row.codes, factors[column], atom_line));
+            }
+        } else if (atom_model == 0. || moment_present) {
+            refine.set(site->adp_iso, {values[coordinate + 3], codes[3]});
+        } else {
+            pcr.fail("Unsupported FullProf atom model N_t=" + number_text(atom_model), atom_line);
+        }
+    }
+    return atoms;
+}
+
 void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& patterns,
                      Refinement& refine, std::size_t start, std::size_t end, bool multi,
                      std::size_t ordinal, std::vector<ReflectionList>& lists) {
@@ -3684,134 +3819,16 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         }
         held_intensities(pcr, phase_file(i), *structure, patterns[i], phase);
     }
-    PhaseAtoms atoms;
+    PhaseAtoms atoms = read_phase_atoms(pcr, structure, refine, atom_header, first_cell, count, classic_magnetic,
+                                        magnetic, spherical);
     auto& moments = atoms.moments;
     auto& external_ions = atoms.external_ions;
-    auto atom_line = atom_header;
     auto& occupancies = atoms.occupancies;
     auto& nominal_mass = atoms.nominal_mass;
     auto& mass_known = atoms.mass_known;
     auto& largest_site = atoms.largest_site;
     auto& orbit_occupancies = atoms.orbit_occupancies;
     auto& site_rotations = atoms.site_rotations;
-    for (int i = 0; i < count; ++i) {
-        atom_line = pcr.next(atom_line + 1, first_cell);
-        const auto atom_source = atom_line;
-        const auto fields = split_numbers(words(pcr.lines[atom_line].text));
-        if (fields.size() < (classic_magnetic ? 12U : magnetic ? 11U : 10U)) {
-            pcr.fail("Incomplete FullProf atom row", atom_line);
-        }
-        const auto values = numbers(Words(fields.begin() + 2, fields.end()), pcr.path.string());
-        atom_line = pcr.next(atom_line + 1, first_cell);
-        auto codes = pcr.row(atom_line, classic_magnetic ? 8 : 5);
-        if (!pcr.refinement_enabled) {
-            std::fill(codes.begin(), codes.end(), 0.);
-        }
-        auto site = std::make_shared<AtomSite>();
-        site->id = fields[0];
-        for (unsigned suffix = 2; std::any_of(structure->atom_sites.begin(), structure->atom_sites.end(),
-                        [&](const auto& held) { return lower(held->id.value()) == lower(site->id.value()); }); ++suffix) {
-            site->id = fields[0] + "_" + std::to_string(suffix);
-        }
-        const std::size_t coordinate = magnetic ? 2 : 0;
-        // A magnetic phase's atom gives its moment on its own row, with no atom model (N_t).
-        const auto atom_model = classic_magnetic ? 1. : values[7];
-        const bool moment_present = magnetic && (std::abs(atom_model) == 1. || std::abs(atom_model) == 3.);
-        const bool tensor_present = atom_model == 2. || (magnetic && std::abs(atom_model) == 3.);
-        if (classic_magnetic ? values[0] != 1. : magnetic && values[1] != 0.) {
-            pcr.fail(classic_magnetic ? "Unsupported FullProf magnetic operator" : "Magnetic propagation vector needs a non-collinear conversion", atom_line);
-        }
-        MagneticType moment_type;
-        std::optional<NativeMagneticType> native_type;
-        if (moment_present) {
-            moment_type = magnetic_type(pcr, fields[1], atom_source);
-            native_type = native_magnetic_type(pcr, atom_source);
-            if (!native_type) {
-                external_ions[moment_type.element].insert(moment_type.ion);
-            }
-            site->type_symbol = native_type ? native_type->symbol : moment_type.element;
-        } else {
-            site->type_symbol = element(fields[1]);
-        }
-        structure->atom_sites.push_back(site);
-        const auto coordinates = site->parameters();
-        for (std::size_t axis = 0; axis < 3; ++axis) {
-            coordinates[axis]->value = values[coordinate + axis];
-        }
-        const auto geometry = fullprof_site_geometry(*structure, *site);
-        if (geometry.site_multiplicity <= 0 || geometry.general_multiplicity <= 0) {
-            pcr.fail("Cannot establish FullProf site multiplicity for " + fields[0], atom_line);
-        }
-        constexpr std::array<int, 9> identity{1, 0, 0, 0, 1, 0, 0, 0, 1};
-        if (moment_present && geometry.rotation != identity) {
-            pcr.fail("FullProf magnetic site image changes the moment's axes", atom_line);
-        }
-        for (std::size_t axis = 0; axis < 3; ++axis) {
-            const auto first = geometry.rotation.begin() + static_cast<std::ptrdiff_t>(axis * 3);
-            refine.set(*coordinates[axis], rotated_code(pcr, geometry.representative[axis], codes,
-                                                       Row(first, first + 3), atom_line));
-        }
-        site->wyckoff_letter = geometry.letter;
-        site_rotations[site->id.value()] = geometry.rotation;
-        const auto factor = static_cast<double>(geometry.general_multiplicity) / geometry.site_multiplicity;
-        const auto occupancy = values[coordinate + 4] * factor;
-        if (occupancy < 0.) {
-            pcr.fail("Negative FullProf site occupancy for " + site->id.value(), atom_line);
-        }
-        occupancies.emplace_back(site, Coded{occupancy, codes[4], factor});
-        largest_site = std::max(largest_site, occupancy);
-        std::array<long, 3> orbit{};
-        std::transform(geometry.representative.begin(), geometry.representative.end(), orbit.begin(),
-                       [](double x) { return std::lround(x * 1.e6); });
-        orbit_occupancies[orbit] += occupancy;
-        const auto mass = import_atomic_mass(site->type_symbol.value());
-        if (mass) {
-            nominal_mass += values[coordinate + 4] * geometry.general_multiplicity * *mass;
-        } else {
-            mass_known = false;
-        }
-        if (moment_present) {
-            auto observation = pair_after(pcr, atom_line, first_cell, 7);
-            const std::size_t imaginary = classic_magnetic ? 0 : 3;
-            pcr.zero(observation.values, imaginary, 7, "imaginary magnetic moments or phase");
-            pcr.zero(observation.codes, imaginary, 7, "imaginary magnetic moment code or phase");
-            if (classic_magnetic) {
-                std::copy_n(values.begin() + 7, 3, observation.values.begin());
-                std::copy_n(codes.begin() + 5, 3, observation.codes.begin());
-            }
-            atom_line = pcr.next(pcr.next(atom_line + 1, first_cell) + 1, first_cell);
-            moments.push_back({site, std::move(moment_type), std::move(native_type),
-                               std::move(observation), spherical || atom_model < 0., atom_source});
-        }
-        if (tensor_present) {
-            auto tensor = std::make_shared<AtomSiteAniso>();
-            tensor->id = site->id.value();
-            site->adp_type = "beta";
-            structure->atom_site_aniso.push_back(tensor);
-            const auto row = pair_after(pcr, atom_line, first_cell, 6);
-            atom_line = pcr.next(pcr.next(atom_line + 1, first_cell) + 1, first_cell);
-            std::array<double, 6> beta{};
-            std::copy_n(row.values.begin(), beta.size(), beta.begin());
-            const auto rotated = fullprof_rotated_beta(beta, geometry.rotation);
-            std::array<Row, 6> factors;
-            for (std::size_t source = 0; source < beta.size(); ++source) {
-                std::array<double, 6> unit{};
-                unit[source] = 1.;
-                const auto image = fullprof_rotated_beta(unit, geometry.rotation);
-                for (std::size_t destination = 0; destination < image.size(); ++destination) {
-                    factors[destination].push_back(image[destination]);
-                }
-            }
-            const auto parameters = tensor->parameters();
-            for (std::size_t column = 0; column < parameters.size(); ++column) {
-                refine.set(*parameters[column], rotated_code(pcr, rotated[column], row.codes, factors[column], atom_line));
-            }
-        } else if (atom_model == 0. || moment_present) {
-            refine.set(site->adp_iso, {values[coordinate + 3], codes[3]});
-        } else {
-            pcr.fail("Unsupported FullProf atom model N_t=" + number_text(atom_model), atom_line);
-        }
-    }
     std::map<std::string, FullProfIonDeclaration> ion_declarations;
     for (const auto& moment : moments) {
         if (!moment.native && external_ions.at(moment.type.element).size() > 1) {
