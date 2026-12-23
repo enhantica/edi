@@ -221,6 +221,38 @@ TestCase {
         }
     }
 
+    function test_selected_single_fit_does_not_inherit_the_other_bank() {
+        const input = inputs.selectedBank;
+        open(input.source);
+        const project = Session.project;
+        project.currentExperimentIndex = 0;
+        project.analysis.fittingMode = "single";
+        compare(project.analysis.fittingMode, "single", "The actual mode fits only the shown bank");
+        tryVerify(() => project.readyForEdit() && project.fit.available, 8000,
+                  "The selected signed bank admits the Single fit");
+        project.fit.start();
+        verifySignedStatus();
+        saveFitAs(input.source, input.saved);
+        Session.closeProject();
+        open(input.saved);
+        const reopened = Session.project;
+        compare(reopened.fit.outcome, "notPhysical", "The selected bank's fit failure survives Save");
+        reopened.currentExperimentIndex = 0;
+        tryVerify(() => reopened.readyForEdit(), 8000, "The rounded selected bank has settled");
+        verify(signedWarnings().length === 0, "Rounding no longer exposes the fitted bank's inverted line");
+        captureExport(writer => {
+            if (writer.captureShown() !== "")
+                writer.saveShown(input.bad);
+        }, "selected-single-bad");
+        reopened.currentExperimentIndex = 1;
+        tryVerify(() => reopened.currentExperimentIndex === 1 && reopened.readyForEdit(), 8000,
+                  "The separate physical bank's calculation is shown");
+        captureExport(writer => {
+            if (writer.captureShown() !== "")
+                writer.saveShown(input.good);
+        }, "selected-single-good");
+    }
+
     function signedWarnings() {
         return Probe.rows(Session.loadWarnings).map(row => String(row.message)).filter(text =>
             /negative.{0,50}(?:surface roughness|factor)|surface roughness.{0,50}negative/i.test(text));
@@ -335,10 +367,23 @@ TestCase {
             15000, "The production action writes both chart-bearing reports");
         const html = SettingsProof.htmlModel(SettingsProof.childUrl(inputs.signedReport, htmlName));
         const bank = html.experiments.find(item => item.id === "bank");
+        const pdf = SettingsProof.pdfFacts(SettingsProof.childUrl(inputs.signedReport, pdfName));
+        if (inputs.dataOnly) {
+            verify(bank && !bank.pattern, "Selecting Data without Charts excludes the actual chart");
+            const part = bank.categories.find(category => category.id === "data");
+            verify(part && (part.table.row_count ?? part.table.rows.length) > 0
+                   && part.table.columns.some(label => /calc/i.test(label)),
+                   "The Data-only HTML publishes the named bank's calculated numbers");
+            const qualified = /not.physical|negative.surface.roughness|"negative_roughness":true/i;
+            verify(qualified.test(JSON.stringify(part)), "The Data category carries its own physical qualification");
+            verify(!pdf.error && pdf.pages.some(page => /\bcalc(?:ulated)?\b/i.test(page.text)
+                   && qualified.test(page.text.replace(/\s+/g, " "))),
+                   "The Data-only PDF qualifies its calculated numbers on the same page");
+            return;
+        }
         verify(bank && bank.pattern, "The saved HTML includes the actual named bank's chart");
         verify(/not.physical|negative.surface.roughness|"negative_roughness":true/i.test(JSON.stringify(bank.pattern)),
                "The HTML pattern object carries its own physical qualification without a fit");
-        const pdf = SettingsProof.pdfFacts(SettingsProof.childUrl(inputs.signedReport, pdfName));
         verify(!pdf.error && pdf.pages.some(page => page.image_draws.length > 0),
                "The exported PDF actually renders report figures");
         verify(pdf.pages.some(page => page.image_draws.length > 0

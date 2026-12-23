@@ -51,10 +51,11 @@ def test_desktop_notices_the_fitted_and_reopened_coefficient(tmp_path):
     assert file_coefficient(new_line_saved) == new_line_angles['rounded'], (
         'The second-line witness was saved above the independently placed Bragg sine'
     )
-    check_no_fit_report_charts(tmp_path / 'chart-report')
+    check_no_fit_report(tmp_path / 'chart-report')
+    check_no_fit_report(tmp_path / 'data-only-report', data_only=True)
 
 
-def check_no_fit_report_charts(folder):
+def check_no_fit_report(folder, *, data_only=False):
     folder.mkdir()
     project = folder / 'signed'
     specimen(project, 'signed')
@@ -62,8 +63,11 @@ def check_no_fit_report_charts(folder):
     report.mkdir()
     (report / 'report.edi').write_text(
         '_edi.schema_version 3\n_report.html true\n_report.pdf true\n_report.html_offline false\n'
+        + ('_report.excluded charts\n' if data_only else '')
     )
-    (folder / 'input.json').write_text(json.dumps({'signedReport': project.as_uri()}))
+    (folder / 'input.json').write_text(
+        json.dumps({'signedReport': project.as_uri(), 'dataOnly': data_only})
+    )
     run_notice_case(folder, 'test_signed_calculation_report_charts')
 
 
@@ -215,6 +219,38 @@ def test_desktop_signed_calculation_and_fit_exports_are_refused(tmp_path):
     )
     run_qt(driver, 'RoughnessNotice::test_signed_pattern_and_structure_handoff', tmp_path)
     check_app_handoffs(tmp_path, destinations)
+    check_selected_single_fit_handoff(tmp_path / 'selected-bank')
+
+
+def check_selected_single_fit_handoff(folder):
+    folder.mkdir()
+    source, saved = folder / 'joint', folder / 'saved'
+    bad, good = folder / 'bad.csv', folder / 'good.csv'
+    specimen(source, 'rounding-hides-line', route='joint')
+    (folder / 'input.json').write_text(
+        json.dumps({
+            'selectedBank': {
+                'source': source.as_uri(),
+                'saved': saved.as_uri(),
+                'bad': bad.as_uri(),
+                'good': good.as_uri(),
+            }
+        })
+    )
+    (folder / 'handoffs.jsonl').touch()
+    run_notice_case(folder, 'test_selected_single_fit_does_not_inherit_the_other_bank')
+    receipts = {
+        row['label']: row
+        for row in map(json.loads, (folder / 'handoffs.jsonl').read_text().splitlines())
+    }
+    assert receipts.keys() == {'selected-single-bad', 'selected-single-good'}
+    check_refused_handoff(receipts['selected-single-bad']['refused'], bad)
+    assert receipts['selected-single-good']['written']
+    with good.open(newline='') as stream:
+        values = list(csv.DictReader(stream))
+    assert values and 'intensity_calc' in values[0], (
+        'The separate physical bank retains a usable calculated pattern after reopening'
+    )
 
 
 def add_hidden_inversion_export(folder, cases, destinations, label):
