@@ -1068,6 +1068,51 @@ bool FitViewModel::prepareScanRun() {
     return true;
 }
 
+void FitViewModel::showRunStarted(bool scan) {
+    if (scan) {
+        if (const QString error = owner_.scanAdmitted(); !error.isEmpty() && !owner_.retired_) emit refused(error);
+        if (owner_.retired_) return;
+    }
+    qCInfo(lcApp, "fit started");
+    if (scan_last_ != scan) {
+        scan_last_ = scan;
+        emit scanSummaryChanged();
+        if (owner_.retired_) return;
+    }
+    if (scan) {
+        scan_index_refused_ = false;
+        // The job sends the first file's pattern unasked.
+        frame_requested_ = true;
+        frame_shown_ = true;
+        dropHandedFile();
+        setScanRefused(false);
+        if (owner_.retired_) return;
+        setScanning(true);
+        if (owner_.retired_) return;
+        setScanCounts(scan_, QString());
+        if (owner_.retired_) return;
+    }
+    results_->clear();
+    if (owner_.retired_) return;
+    // The last run's iterations go before this one's first step shows.
+    fit_iteration_ = past_iterations_ = 0;
+    setProgress(QString(), QString(), tr("Running"));
+    if (owner_.retired_) return;
+    startFitStep(FitStep::Preparing);
+    if (owner_.retired_) return;
+    if (!std::exchange(clock_from_start_, false)) {
+        clock_.start();
+        setElapsed(duration(0.0));
+    }
+    run_clock_.start();  // the stored scan time counts from here; the shown wall time is the session's only
+    scan_began_ = std::chrono::steady_clock::now();
+    stage_timer_.start();
+    clock_timer_.start();
+    if (owner_.retired_) return;
+    setRunning(true);
+    if (owner_.retired_) return;
+}
+
 void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
     const ProjectViewModel::PublicationScope publication(owner_);
     const QPointer<FitViewModel> writing(this);
@@ -1127,48 +1172,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     if (owner_.retired_) return;
     if (admitted) {
         unprepared.dismiss();
-        if (scan) {
-            if (const QString error = owner_.scanAdmitted(); !error.isEmpty() && !owner_.retired_) emit refused(error);
-            if (owner_.retired_) return;
-        }
-        qCInfo(lcApp, "fit started");
-        if (scan_last_ != scan) {
-            scan_last_ = scan;
-            emit scanSummaryChanged();
-            if (owner_.retired_) return;
-        }
-        if (scan) {
-            scan_index_refused_ = false;
-            // The job sends the first file's pattern unasked.
-            frame_requested_ = true;
-            frame_shown_ = true;
-            dropHandedFile();
-            setScanRefused(false);
-            if (owner_.retired_) return;
-            setScanning(true);
-            if (owner_.retired_) return;
-            setScanCounts(scan_, QString());
-            if (owner_.retired_) return;
-        }
-        results_->clear();
-        if (owner_.retired_) return;
-        // The last run's iterations go before this one's first step shows.
-        fit_iteration_ = past_iterations_ = 0;
-        setProgress(QString(), QString(), tr("Running"));
-        if (owner_.retired_) return;
-        startFitStep(FitStep::Preparing);
-        if (owner_.retired_) return;
-        if (!std::exchange(clock_from_start_, false)) {
-            clock_.start();
-            setElapsed(duration(0.0));
-        }
-        run_clock_.start();  // the stored scan time counts from here; the shown wall time is the session's only
-        scan_began_ = std::chrono::steady_clock::now();
-        stage_timer_.start();
-        clock_timer_.start();
-        if (owner_.retired_) return;
-        setRunning(true);
-        if (owner_.retired_) return;
+        showRunStarted(scan);
     }
 }
 
