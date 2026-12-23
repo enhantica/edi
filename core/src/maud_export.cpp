@@ -180,18 +180,8 @@ void check_pattern_kind(const BraggPdExperiment& experiment, const std::string& 
     }
 }
 
-void check_experiment(const BraggPdExperiment& experiment, const Values& values) {
-    const auto name = experiment.name.value() + ": ";
-    check_pattern_kind(experiment, name);
-    if (experiment.absorption.type.value_or("none") != "none") unsupported(name + "absorption is not written to MAUD");
-    if (program_export::textured(experiment)) {
-        unsupported(name + "preferred orientation is not written to MAUD");
-    }
-    for (const OptionalParameter* correction : instrument_corrections(const_cast<BraggPdExperiment&>(experiment))) {
-        if (values.engaged(*correction)) {
-            unsupported(name + "MAUD has no place for the instrument's correction terms");
-        }
-    }
+// Refuses the peak shapes and widths MAUD's Caglioti pseudo-Voigt cannot hold.
+void check_peak(const BraggPdExperiment& experiment, const std::string& name, const Values& values) {
     const auto& peak = experiment.peak;
     const auto type = peak.type.value_or("cwl_tch_pseudo_voigt");
     if (type == "cwl_tch_pseudo_voigt_fcj" || type == "cwl_pseudo_voigt_fcj") {
@@ -213,6 +203,21 @@ void check_experiment(const BraggPdExperiment& experiment, const Values& values)
     if (tch(experiment) && values.engaged(peak.broad_lorentz_x)) {
         unsupported(name + "a Lorentzian tan θ width of the instrument (X) is not written to MAUD");
     }
+}
+
+void check_experiment(const BraggPdExperiment& experiment, const Values& values) {
+    const auto name = experiment.name.value() + ": ";
+    check_pattern_kind(experiment, name);
+    if (experiment.absorption.type.value_or("none") != "none") unsupported(name + "absorption is not written to MAUD");
+    if (program_export::textured(experiment)) {
+        unsupported(name + "preferred orientation is not written to MAUD");
+    }
+    for (const OptionalParameter* correction : instrument_corrections(const_cast<BraggPdExperiment&>(experiment))) {
+        if (values.engaged(*correction)) {
+            unsupported(name + "MAUD has no place for the instrument's correction terms");
+        }
+    }
+    check_peak(experiment, name, values);
     const auto& instrument = experiment.instrument;
     if (values.engaged(instrument.calib_sample_transparency)) {
         unsupported(name + "sample transparency is not written to MAUD");
