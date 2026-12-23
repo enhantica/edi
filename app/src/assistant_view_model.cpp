@@ -9113,6 +9113,19 @@ struct AssistantViewModel::State {
         }
         return name;
     }
+    // Answers for an alias parameter picked in its selector: the pick itself made the edit.
+    void relation_choice_completed(const std::shared_ptr<NativeWidget>& run,const QPointer<QQuickItem>& target,qsizetype base,
+                                   bool delivered,const QString& message) {
+        if(run->tool=="add_relations") {widget_relation_done(run,delivered,message);return;}
+        const auto input=run->relation_input;
+        const bool actual=target && input && input->consumed && input->outcome.applied && input->outcome.published &&
+            widget_relation_edit_member(run) && run->project->assistantProject()->aliases[static_cast<std::size_t>(base)]->parameter_unique_name.value()==run->relation_action.text.toStdString();
+        if(!input || !input->outcome.applied){widget_refuse(run,message.isEmpty()?widget_outcome_error:message);return;}
+        const bool complete=delivered && actual && native_owner(run->call.receipt);
+        if (native_call) native_call->may_have_written=input && input->outcome.applied;
+        if(complete)run->completed_steps=1;
+        native_finish(complete,widget_relation_edit_result(run,complete));
+    }
     void widget_relation_edit_step(const std::shared_ptr<NativeWidget>& run) {
         if(widget_owned(run) && run->relation_input && !run->step_counted)return; // An entered control is still publishing.
         if(!widget_relation_row_current(run) || !widget_input){if(widget_owned(run))widget_refuse(run,widget_outcome_error);return;}
@@ -9158,17 +9171,7 @@ struct AssistantViewModel::State {
             if(!widget_owned(run) || !relation_step_same(run,row,field,base,key,constraint))return;
             if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
             try {
-                if(physicalChoice) {
-                    if(run->tool=="add_relations") {widget_relation_done(run,delivered,message);return;}
-                    const auto input=run->relation_input;
-                    const bool actual=target && input && input->consumed && input->outcome.applied && input->outcome.published &&
-                        widget_relation_edit_member(run) && run->project->assistantProject()->aliases[static_cast<std::size_t>(base)]->parameter_unique_name.value()==run->relation_action.text.toStdString();
-                    if(!input || !input->outcome.applied){widget_refuse(run,message.isEmpty()?widget_outcome_error:message);return;}
-                    const bool complete=delivered && actual && native_owner(run->call.receipt);
-                    if (native_call) native_call->may_have_written=input && input->outcome.applied;
-                    if(complete)run->completed_steps=1;
-                    native_finish(complete,widget_relation_edit_result(run,complete));return;
-                }
+                if(physicalChoice) {relation_choice_completed(run,target,base,delivered,message);return;}
                 if(!delivered || !target || !widget_relation_row_current(run)){widget_refuse(run,message);return;}
                 widget_relation_edit_apply(run);}
             catch(...){if(widget_owned(run))widget_refuse(run,widget_caught());}
