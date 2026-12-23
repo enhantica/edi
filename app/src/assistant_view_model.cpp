@@ -19973,6 +19973,29 @@ struct AssistantViewModel::State {
             try { preference_save_error = QObject::tr("The assistant selection changed, but its preference could not be saved."); } catch (...) {}
         }
     }
+    // Takes edi's own default model and its effort when the catalogue has them, or else the first available model.
+    void select_default_model(const QJsonArray& choices) {
+        if (const auto fallback = edi::assistant::default_model(provider_key_text())) {
+            const auto named = [&](const QJsonObject& row) {
+                if (row.value("id").toString() == QString::fromStdString(fallback->model)) return true;
+                const auto shown = row.value("displayName").toString(row.value("display_name").toString()).simplified();
+                return std::any_of(fallback->names.begin(), fallback->names.end(), [&](const std::string& name) {
+                    return shown.compare(QString::fromStdString(name), Qt::CaseInsensitive) == 0;
+                });
+            };
+            for (const auto& value : choices) {
+                const auto row = value.toObject();
+                if (!row.value("available").toBool() || !named(row)) continue;
+                model = row.value("id").toString();
+                const auto wanted = QString::fromStdString(fallback->effort);
+                effort = row.value("efforts").toArray().contains(wanted) ? wanted : QString();
+                break;
+            }
+        }
+        if (model.isEmpty()) for (const auto& value : choices) if (value.toObject().value("available").toBool()) {
+            model = value.toObject().value("id").toString(); break;
+        }
+    }
     bool select_from_catalog(const QJsonArray& choices, bool starting_thread = false) {
         const auto projection = file_projection();
         const auto current = [&] {
@@ -20050,26 +20073,7 @@ struct AssistantViewModel::State {
         }
         if (prefer_default) {
             // A default can arrive with a later catalogue update (ADR-0124).
-            if (const auto fallback = edi::assistant::default_model(provider_key_text())) {
-                const auto named = [&](const QJsonObject& row) {
-                    if (row.value("id").toString() == QString::fromStdString(fallback->model)) return true;
-                    const auto shown = row.value("displayName").toString(row.value("display_name").toString()).simplified();
-                    return std::any_of(fallback->names.begin(), fallback->names.end(), [&](const std::string& name) {
-                        return shown.compare(QString::fromStdString(name), Qt::CaseInsensitive) == 0;
-                    });
-                };
-                for (const auto& value : choices) {
-                    const auto row = value.toObject();
-                    if (!row.value("available").toBool() || !named(row)) continue;
-                    model = row.value("id").toString();
-                    const auto wanted = QString::fromStdString(fallback->effort);
-                    effort = row.value("efforts").toArray().contains(wanted) ? wanted : QString();
-                    break;
-                }
-            }
-            if (model.isEmpty()) for (const auto& value : choices) if (value.toObject().value("available").toBool()) {
-                model = value.toObject().value("id").toString(); break;
-            }
+            select_default_model(choices);
         }
         if (!effort.isEmpty() && !available(model).value("efforts").toArray().contains(effort)) {
             effort.clear();
