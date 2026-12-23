@@ -419,19 +419,8 @@ QString assistant_native_purpose(const Object& args,const QString& action) {
         throw std::invalid_argument("Native action purpose contains control characters");
     return text;
 }
-void assistant_native_arguments(const QString& name, const Object& args) {
-    (void)assistant_native_purpose(args);
-    if(name=="show_report"){shape(args,{"purpose"});return;}
-    if(name=="run_fit_sequence") {
-        QSet<QString> keys{"purpose"};
-        for(const char* key:{"scope","givens"})if(args.contains(key))keys.insert(key);
-        shape(args,keys);
-        for(const char* key:{"scope","givens"})
-            if(args.contains(key) && !args.value(key).isObject())edi::assistant::detail::refuse("invalid_argument",std::string(key)+" must be an object");
-        (void)assistant_fit_sequence_options(args);
-        return;
-    }
-    if(name=="research") {
+namespace {
+void check_research(const Object& args) {
         QSet<QString> keys{"purpose","operation"};
         for(const char* key:{"query","group","source","section","part"})if(args.contains(key))keys.insert(key);
         shape(args,keys);
@@ -454,7 +443,21 @@ void assistant_native_arguments(const QString& name, const Object& args) {
         if(args.contains("group") && !QStringList{"edi-docs","physics","papers"}.contains(args.value("group").toString()))
             edi::assistant::detail::refuse("invalid_argument","group is edi-docs, physics or papers");
         return;
+}
+} // namespace
+void assistant_native_arguments(const QString& name, const Object& args) {
+    (void)assistant_native_purpose(args);
+    if(name=="show_report"){shape(args,{"purpose"});return;}
+    if(name=="run_fit_sequence") {
+        QSet<QString> keys{"purpose"};
+        for(const char* key:{"scope","givens"})if(args.contains(key))keys.insert(key);
+        shape(args,keys);
+        for(const char* key:{"scope","givens"})
+            if(args.contains(key) && !args.value(key).isObject())edi::assistant::detail::refuse("invalid_argument",std::string(key)+" must be an object");
+        (void)assistant_fit_sequence_options(args);
+        return;
     }
+    if(name=="research"){check_research(args);return;}
     if(name=="diagnostics") {
         QSet<QString> fields{"purpose"};if(args.contains("developer_feedback"))fields.insert("developer_feedback");shape(args,fields);
         if(args.contains("developer_feedback")) {
