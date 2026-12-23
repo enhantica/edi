@@ -12168,6 +12168,22 @@ QJSValue forgetClosedCreateForm(const PanelUsageFrame& f, const std::function<QJ
     if (!createCurrent(f, life, generation) || !createGroupField(f, "createIntent").isNull() || panelUsageTruth(assistantContextField(f, "createDialog", "visible"))) return {};
     assistantMemberWrite(f, panelUsageRead(f, panelUsageContextRead(f, "EaGlobals"), "Vars"), "showProjectDescriptionDialog", QJSValue(false)); return {};
 }
+// Creates the project that the accepted form describes, and shows the reason when that fails.
+QJSValue createProjectFromForm(const PanelUsageFrame& f, const std::function<QJSValue(uint)>& saved) {
+    const auto life = saved(0), original = saved(1);
+    if (!createCurrent(f, life, saved(9)) || !createGroupField(f, "createOperation").strictlyEquals(original) || !createSameProject(f, original) || (!panelUsageRead(f, original, "assistant").isNull() && panelUsageTruth(panelUsageRead(f, panelUsageRead(f, original, "assistant"), "cancelled")))) return {};
+    const auto session = panelUsageContextRead(f, "Session");
+    const auto outcome = panelUsageDeferredMemberCall(f, session, "createProjectWithOutcome", [&] {
+        QJSValueList args{saved(2), saved(3), saved(4), assistantContextField(f, "Preferences", "newProjectSuRule"), saved(5), saved(6), QJSValue(assistantContextField(f, "Preferences", "newReportLibraries").strictlyEquals(QJSValue(QStringLiteral("embedded")))), !panelUsageRead(f, original, "assistant").isNull() ? panelUsageRead(f, panelUsageRead(f, original, "assistant"), "id") : QJSValue(QStringLiteral("")), saved(8)};
+        // Only a dialog that answers an untitled request sends its id: an ordinary Create carries none.
+        const bool picked = !saved(10).toString().isEmpty();  // a folder the browser picked
+        if (saved(7).toNumber() > 0 || picked) args.append(saved(7));
+        if (picked) args.append(saved(10));
+        return args;
+    });
+    if (!panelUsageTruth(panelUsageRead(f, outcome, "success")) && panelUsageTruth(panelUsageRead(f, outcome, "current")) && panelUsageTruth(projectInvoke(f, "Session", "creationOutcomeCurrent", {outcome})) && assistantRelation(f, panelUsageRead(f, panelUsageRead(f, outcome, "error"), "length"), QJSValue(0), 1) && panelUsageRead(f, original, "assistant").isNull()) return projectInvoke(f, "AppState", "createFailed");
+    return {};
+}
 QJSValue lifecycleCallback(const PanelUsageFrame& f, uint op,
     const std::function<QJSValue(uint)>& saved, const std::function<QJSValue(uint)>& a) {
     if (op == 380) { projectInvoke(f, "Preferences", "apply"); projectInvoke(f, "RecentProjects", "refresh"); return projectInvoke(f, "whatsNewDialog", "showIfUpdated"); }
@@ -12188,20 +12204,7 @@ QJSValue lifecycleCallback(const PanelUsageFrame& f, uint op,
         if (!saved(0).isNull()) { const auto assistant = assistantContextField(f, "Session", "assistant"); return panelUsageDeferredMemberCall(f, assistant, "nativeProjectCreateReady", [&] { return QJSValueList{panelUsageRead(f, saved(0), "id"), QJSValue(false)}; }); } return {};
     }
     if (op == 386) return forgetClosedCreateForm(f, saved);
-    if (op == 387) {
-        const auto life = saved(0), original = saved(1);
-        if (!createCurrent(f, life, saved(9)) || !createGroupField(f, "createOperation").strictlyEquals(original) || !createSameProject(f, original) || (!panelUsageRead(f, original, "assistant").isNull() && panelUsageTruth(panelUsageRead(f, panelUsageRead(f, original, "assistant"), "cancelled")))) return {};
-        const auto session = panelUsageContextRead(f, "Session");
-        const auto outcome = panelUsageDeferredMemberCall(f, session, "createProjectWithOutcome", [&] {
-            QJSValueList args{saved(2), saved(3), saved(4), assistantContextField(f, "Preferences", "newProjectSuRule"), saved(5), saved(6), QJSValue(assistantContextField(f, "Preferences", "newReportLibraries").strictlyEquals(QJSValue(QStringLiteral("embedded")))), !panelUsageRead(f, original, "assistant").isNull() ? panelUsageRead(f, panelUsageRead(f, original, "assistant"), "id") : QJSValue(QStringLiteral("")), saved(8)};
-            // Only a dialog that answers an untitled request sends its id: an ordinary Create carries none.
-            const bool picked = !saved(10).toString().isEmpty();  // a folder the browser picked
-            if (saved(7).toNumber() > 0 || picked) args.append(saved(7));
-            if (picked) args.append(saved(10));
-            return args;
-        });
-        if (!panelUsageTruth(panelUsageRead(f, outcome, "success")) && panelUsageTruth(panelUsageRead(f, outcome, "current")) && panelUsageTruth(projectInvoke(f, "Session", "creationOutcomeCurrent", {outcome})) && assistantRelation(f, panelUsageRead(f, panelUsageRead(f, outcome, "error"), "length"), QJSValue(0), 1) && panelUsageRead(f, original, "assistant").isNull()) return projectInvoke(f, "AppState", "createFailed");
-    }
+    if (op == 387) return createProjectFromForm(f, saved);
     if (op == 389) {
         if (!panelUsageTruth(panelUsageContextRead(f, "box"))) return {};
         return projectCall(f, saved(0));
