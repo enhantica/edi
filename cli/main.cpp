@@ -218,6 +218,26 @@ void publish(const std::filesystem::path& stage, const std::filesystem::path& ta
     }
 }
 
+// Runs the fit of the project's fitting mode; `kind` is its edi::fit_kind.
+edi::FitResultBase run_fit(edi::Project& project, const std::string& kind, const edi::IterationCallback& on_iteration,
+                           const edi::PreambleCallback& on_start, const edi::ScanStartCallback& on_scan_start,
+                           const edi::FileCompleteCallback& on_file_complete) {
+    if (project.fitting_mode == "sequential") {
+        return project.fit_sequential(on_iteration, {}, on_scan_start, on_file_complete);
+    }
+    if (project.fitting_mode == "independent" && !project.sequential_fit.declared()) {
+        return project.fit_independent(on_iteration, on_start);  // each experiment alone (ADR-0081)
+    }
+    if (kind == "parametric") {
+        return project.fit_parametric(on_iteration, {}, on_scan_start, on_file_complete);
+    }
+    if (project.fitting_mode == "independent") {
+        return project.fit_independent(on_iteration, {}, on_scan_start, on_file_complete);
+    }
+    if (kind == "joint") return project.fit_joint(on_iteration, on_start);
+    return project.fit(on_iteration, on_start);
+}
+
 void fit(const std::string& source, const std::string& output, bool dry,
          edi::VerbosityEnum verbosity, bool machine) {
     auto project = edi::load_project(source, [](const std::string& warning) {
@@ -340,25 +360,9 @@ void fit(const std::string& source, const std::string& output, bool dry,
 
     const std::string kind = edi::fit_kind(project);
     edi::apply_cores_for_mode(kind);  // only when --cores was given
-    const auto run = [&] {
-        if (project.fitting_mode == "sequential") {
-            return project.fit_sequential(on_iteration, {}, on_scan_start, on_file_complete);
-        }
-        if (project.fitting_mode == "independent" && !project.sequential_fit.declared()) {
-            return project.fit_independent(on_iteration, on_start);  // each experiment alone (ADR-0081)
-        }
-        if (kind == "parametric") {
-            return project.fit_parametric(on_iteration, {}, on_scan_start, on_file_complete);
-        }
-        if (project.fitting_mode == "independent") {
-            return project.fit_independent(on_iteration, {}, on_scan_start, on_file_complete);
-        }
-        if (kind == "joint") return project.fit_joint(on_iteration, on_start);
-        return project.fit(on_iteration, on_start);
-    };
     const auto result = [&] {
         try {
-            auto fitted = run();
+            auto fitted = run_fit(project, kind, on_iteration, on_start, on_scan_start, on_file_complete);
             if (!dry) edi::save_project_as(project, project.path);
             return fitted;
         } catch (...) {
