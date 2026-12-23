@@ -14,6 +14,7 @@
 #include <QtQml/qqmlregistration.h>
 #include <cstdint>
 #include <deque>
+#include <exception>
 #include <chrono>
 #include <memory>
 #include <functional>
@@ -487,6 +488,9 @@ class FitViewModel : public QObject {
     std::optional<edi::FitReport> keepFitStep(const edi::FitReport& given);
     // The number of pattern files a scan saved, and why some are missing.
     void showSavedPatterns(const edi::FitResultBase& result);
+    // Ends a scan's run: at once, or when its final dataset is shown. Takes `completion` over; answers what failed.
+    std::exception_ptr finishScan(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt,
+                                  std::function<void(const edi::FitReport&, bool)>& completion);
     void ended(const edi::FitReport& given);
     void presentEnded(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt);
     void startNativeFit(std::optional<edi::FitSequenceOptions> sequence,

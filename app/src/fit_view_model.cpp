@@ -2220,6 +2220,45 @@ void FitViewModel::showSavedPatterns(const edi::FitResultBase& result) {
     }
 }
 
+std::exception_ptr FitViewModel::finishScan(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt,
+                                            std::function<void(const edi::FitReport&, bool)>& completion) {
+    ScanEnding ending{report.status, QString::fromStdString(report.refusal), static_cast<double>(run_clock_.elapsed()) / 1000.0,
+                      automatic_results, -1, attempt, 0, {}};
+    const ScanSession* session = owner_.scanSession();
+    const auto cannot_show = [] { return tr("The scan ended but its final dataset could not be shown"); };
+    std::exception_ptr failure;
+    try {
+        if (completion) {
+            ending.completion = [callback = completion, report](bool presented) { callback(report, presented); };
+            completion = {};
+        }
+        if (catchingUp() || report.status == edi::FitStatus::ERROR || (session && !session->index().error.empty())) {
+            scanEnded(ending);
+        } else if (presenting_) {
+            scanEnded(ending, cannot_show());
+        } else {
+            // Publish the final dataset's values and s.u. before announcing completion (ADR-0029).
+            owner_.live_iterate_.reset();
+            const int last = following() && session && !latest_file_.empty() ? session->place(latest_file_) : -1;
+            const int index = last >= 0 ? last : std::max(0, owner_.current_dataset_);
+            ending.projection_dataset = index;
+            dropHandedFile();
+            scan_ending_ = std::move(ending);
+            if (!owner_.viewDataset(index, true)) {
+                if (const auto pending = std::exchange(scan_ending_, std::nullopt)) {
+                    scanEnded(*pending, cannot_show());
+                }
+            }
+        }
+    } catch (...) {
+        failure = std::current_exception();
+        if (auto pending = std::exchange(scan_ending_, std::nullopt)) {
+            try { scanEnded(*pending, cannot_show()); } catch (...) {}
+        }
+    }
+    return failure;
+}
+
 void FitViewModel::ended(const edi::FitReport& given) {
     const ProjectViewModel::PublicationScope publication(owner_);
     const std::optional<edi::FitReport> not_applied = keepFitStep(given);
@@ -2258,39 +2297,7 @@ void FitViewModel::ended(const edi::FitReport& given) {
         showSavedPatterns(*report.result);
     }
     if (scan_completion && visible && !owner_.retired_ && !failure) {
-        ScanEnding ending{report.status, QString::fromStdString(report.refusal), static_cast<double>(run_clock_.elapsed()) / 1000.0,
-                          automatic_results, -1, attempt, 0, {}};
-        const ScanSession* session = owner_.scanSession();
-        const auto cannot_show = [] { return tr("The scan ended but its final dataset could not be shown"); };
-        try {
-            if (completion) {
-                ending.completion = [callback = completion, report](bool presented) { callback(report, presented); };
-                completion = {};
-            }
-            if (catchingUp() || report.status == edi::FitStatus::ERROR || (session && !session->index().error.empty())) {
-                scanEnded(ending);
-            } else if (presenting_) {
-                scanEnded(ending, cannot_show());
-            } else {
-                // Publish the final dataset's values and s.u. before announcing completion (ADR-0029).
-                owner_.live_iterate_.reset();
-                const int last = following() && session && !latest_file_.empty() ? session->place(latest_file_) : -1;
-                const int index = last >= 0 ? last : std::max(0, owner_.current_dataset_);
-                ending.projection_dataset = index;
-                dropHandedFile();
-                scan_ending_ = std::move(ending);
-                if (!owner_.viewDataset(index, true)) {
-                    if (const auto pending = std::exchange(scan_ending_, std::nullopt)) {
-                        scanEnded(*pending, cannot_show());
-                    }
-                }
-            }
-        } catch (...) {
-            failure = std::current_exception();
-            if (auto pending = std::exchange(scan_ending_, std::nullopt)) {
-                try { scanEnded(*pending, cannot_show()); } catch (...) {}
-            }
-        }
+        failure = finishScan(report, automatic_results, attempt, completion);
     }
     // The adopted fit becomes the accepted state only once its presentation has completed; until then the trial it
     // ends is still open and a failed presentation settles like any other unaccepted ending.
