@@ -2257,6 +2257,56 @@ void refuse_other_family_tag(const Block& block, const char* tag, const char* ot
     }
 }
 
+void check_cwl_tags(const Block& block, const std::string& peak_type, const std::string& where) {
+    for (const char* tag : kTofFamilyTags) {
+        refuse_other_family_tag(block, tag, "time-of-flight", peak_type, where);
+    }
+    // Every CW profile requires U, V, W and the two `_instrument` CW scalars, the TCH pair X
+    // and Y too — the same requires-idiom as the JvD Lorentzian block below. A `_peak`
+    // parameter of another CW profile is refused by name with the type: each profile carries
+    // only its own parameters.
+    const CwlProfileSlots slots = cwl_profile_slots(peak_type);
+    for (const char* tag : kCwlPeakTags) {
+        if (!block_has_tag(block, tag)) {
+            fail_schema(where, "missing-family-tag",
+                        "_peak_profile.function '" + peak_type + "' requires " + tag);
+        }
+    }
+    for (const char* tag : kCwlLorentzTags) {
+        if (slots.lorentz_xy && !block_has_tag(block, tag)) {
+            fail_schema(where, "missing-family-tag",
+                        "_peak_profile.function '" + peak_type + "' requires " + tag);
+        }
+    }
+    const auto forbid_profile = [&](const char* tag, bool carried) {
+        if (!carried && block_has_tag(block, tag)) {
+            fail_domain(where, "tag-of-other-profile",
+                        std::string("tag ") + tag + " is not a parameter of _peak_profile.function '" +
+                            peak_type + "': each profile carries only its own parameters");
+        }
+    };
+    for (const char* tag : kCwlLorentzTags) {
+        forbid_profile(tag, slots.lorentz_xy);
+    }
+    forbid_profile("_instrument_profile.broad_lorentz_z", slots.lorentz_xy);
+    for (const char* tag : {"_peak_profile.mixing_eta_0", "_peak_profile.mixing_eta_1"}) {
+        forbid_profile(tag, slots.mixing_eta);
+    }
+    for (const char* tag : {"_instrument_profile.asym_fcj_sl", "_instrument_profile.asym_fcj_dl"}) {
+        forbid_profile(tag, slots.fcj);
+    }
+    for (const char* tag : {"_instrument_profile.asym_bb_a0", "_instrument_profile.asym_bb_b0", "_instrument_profile.asym_bb_a1",
+                            "_instrument_profile.asym_bb_b1", "_instrument_profile.asym_bb_limit"}) {
+        forbid_profile(tag, slots.beba);
+    }
+    for (const char* tag : kCwlInstrumentTags) {
+        if (!block_has_tag(block, tag)) {
+            fail_schema(where, "missing-family-tag",
+                        "_peak_profile.function '" + peak_type + "' requires " + tag);
+        }
+    }
+}
+
 // Enforce the .edi implementation selectors before decoding an experiment body — the per-family
 // tag registry, generalising the hard-coded JvD/Lorentz check: required / forbidden tag sets are
 // per experiment family, a family crossing is a hard error naming both tags, and one background
@@ -2269,53 +2319,7 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
                                    BeamModeEnum mode, const std::string& where) {
     refuse_one_row_items_in_loops(block, where);
     if (mode == BeamModeEnum::CONSTANT_WAVELENGTH) {
-        for (const char* tag : kTofFamilyTags) {
-            refuse_other_family_tag(block, tag, "time-of-flight", peak_type, where);
-        }
-        // Every CW profile requires U, V, W and the two `_instrument` CW scalars, the TCH pair X
-        // and Y too — the same requires-idiom as the JvD Lorentzian block below. A `_peak`
-        // parameter of another CW profile is refused by name with the type: each profile carries
-        // only its own parameters.
-        const CwlProfileSlots slots = cwl_profile_slots(peak_type);
-        for (const char* tag : kCwlPeakTags) {
-            if (!block_has_tag(block, tag)) {
-                fail_schema(where, "missing-family-tag",
-                            "_peak_profile.function '" + peak_type + "' requires " + tag);
-            }
-        }
-        for (const char* tag : kCwlLorentzTags) {
-            if (slots.lorentz_xy && !block_has_tag(block, tag)) {
-                fail_schema(where, "missing-family-tag",
-                            "_peak_profile.function '" + peak_type + "' requires " + tag);
-            }
-        }
-        const auto forbid_profile = [&](const char* tag, bool carried) {
-            if (!carried && block_has_tag(block, tag)) {
-                fail_domain(where, "tag-of-other-profile",
-                            std::string("tag ") + tag + " is not a parameter of _peak_profile.function '" +
-                                peak_type + "': each profile carries only its own parameters");
-            }
-        };
-        for (const char* tag : kCwlLorentzTags) {
-            forbid_profile(tag, slots.lorentz_xy);
-        }
-        forbid_profile("_instrument_profile.broad_lorentz_z", slots.lorentz_xy);
-        for (const char* tag : {"_peak_profile.mixing_eta_0", "_peak_profile.mixing_eta_1"}) {
-            forbid_profile(tag, slots.mixing_eta);
-        }
-        for (const char* tag : {"_instrument_profile.asym_fcj_sl", "_instrument_profile.asym_fcj_dl"}) {
-            forbid_profile(tag, slots.fcj);
-        }
-        for (const char* tag : {"_instrument_profile.asym_bb_a0", "_instrument_profile.asym_bb_b0", "_instrument_profile.asym_bb_a1",
-                                "_instrument_profile.asym_bb_b1", "_instrument_profile.asym_bb_limit"}) {
-            forbid_profile(tag, slots.beba);
-        }
-        for (const char* tag : kCwlInstrumentTags) {
-            if (!block_has_tag(block, tag)) {
-                fail_schema(where, "missing-family-tag",
-                            "_peak_profile.function '" + peak_type + "' requires " + tag);
-            }
-        }
+        check_cwl_tags(block, peak_type, where);
     } else {
         for (const char* tag : kCwlFamilyTags) {
             refuse_other_family_tag(block, tag, "constant-wavelength", peak_type, where);
