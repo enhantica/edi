@@ -1681,6 +1681,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Why a linked-structure control cannot be used now, empty when it can.
     QString phaseControlRefusal(const CreationAction& actual, const edi::ExperimentBase& experiment,
                                 const edi::LinkedStructure* link, const std::shared_ptr<WidgetCreationInput>& input);
+    // apply_creation_control for a control of an experiment.
+    QString applyExperimentControl(const edi::Edit& change, bool structural, const CreationAction& actual,
+                                   const std::shared_ptr<WidgetCreationInput>& input);
     QString apply_creation_control(const edi::Edit&, bool structural, const CreationAction&) override;
     void noteUnscaled(const edi::ExperimentBase& experiment, const edi::CommonScaleOutcome& scaled);
     void noteUnscaled(const QString& name, const edi::CommonScaleOutcome& scaled);

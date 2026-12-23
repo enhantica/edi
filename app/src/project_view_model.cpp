@@ -1623,6 +1623,43 @@ QString ProjectViewModel::phaseControlRefusal(const CreationAction& actual, cons
     return refusal;
 }
 
+QString ProjectViewModel::applyExperimentControl(const edi::Edit& change, bool structural, const CreationAction& actual,
+                                                 const std::shared_ptr<WidgetCreationInput>& input) {
+    const QPointer<ProjectViewModel> self(this);
+    using Kind=CreationAction::Kind;
+    const bool phase_control=is_phase_control(actual.kind);
+    const auto [experiment,region,link]=find_experiment_row(*project_,actual);
+    if(!experiment) {
+        const auto message=tr("The original experiment control member is unavailable");if(input)input->outcome.message=message;return message;
+    }
+    // Cached Qt row counts/keys are not scientific membership authority.
+    // Reentrant publication must refuse before even an equal-value result.
+    if(const auto pending=editReadinessRefusal(false);!pending.isEmpty()){if(input)input->outcome.message=pending;return pending;}
+    if(phase_control) {
+        const QString refusal=phaseControlRefusal(actual,*experiment,link,input);
+        if(!refusal.isEmpty()){if(input)input->outcome.message=refusal;return refusal;}
+    }
+    const bool equal=experiment_control_unchanged(actual,*experiment,link,region);
+    if(equal)return {};
+    EditOutcome result;
+    // Membership edits request one preview. Rescaling is the explicit Estimate action (ADR-0094):
+    // its forward calculation must not run inside every link edit on the GUI thread.
+    const bool rescale = actual.kind == Kind::PhaseScale;
+    const auto scaled=std::make_shared<edi::CommonScaleOutcome>();
+    const edi::Edit edit=rescale?edi::Edit::rescaled(*project_,*experiment,change,scaled):change;
+    const StepRecorder step(*this,edit.footprint());
+    result=applyEdit(edit,structural);
+    if(self && rescale && result.applied)noteUnscaled(*experiment,*scaled);
+    if(input)input->outcome=result;
+    if(!self)return result.applied?QString{}:result.message;
+    if(!retired_) {
+        const bool publishing_before=editing_;editing_=true;
+        const auto restore=qScopeGuard([self,publishing_before]{if(self)self->editing_=publishing_before;});
+        try {syncUndo();}catch(...){if(!result.applied)throw;result.published=false;result.message=tr("The edit was applied, but its presentation could not be completed.\nUndo or reopen the project before further changes.");if(input)input->outcome=result;if(self)holdPublicationFailure(result.message);}
+    }
+    return result.applied?QString{}:result.message;
+}
+
 QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool structural, const CreationAction& actual) {
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
@@ -1650,41 +1687,8 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
             input->consumed && input->outcome.applied && input->outcome.published)
             self->captureWidgetEditProof(input->proof,input->applied_result);
     });
-    using Kind=CreationAction::Kind;
-    const bool phase_control=is_phase_control(actual.kind);
     const bool experiment_control=is_experiment_control(actual.kind);
-    if(experiment_control) {
-        const auto [experiment,region,link]=find_experiment_row(*project_,actual);
-        if(!experiment) {
-            const auto message=tr("The original experiment control member is unavailable");if(input)input->outcome.message=message;return message;
-        }
-        // Cached Qt row counts/keys are not scientific membership authority.
-        // Reentrant publication must refuse before even an equal-value result.
-        if(const auto pending=editReadinessRefusal(false);!pending.isEmpty()){if(input)input->outcome.message=pending;return pending;}
-        if(phase_control) {
-            const QString refusal=phaseControlRefusal(actual,*experiment,link,input);
-            if(!refusal.isEmpty()){if(input)input->outcome.message=refusal;return refusal;}
-        }
-        const bool equal=experiment_control_unchanged(actual,*experiment,link,region);
-        if(equal)return {};
-        EditOutcome result;
-        // Membership edits request one preview. Rescaling is the explicit Estimate action (ADR-0094):
-        // its forward calculation must not run inside every link edit on the GUI thread.
-        const bool rescale = actual.kind == Kind::PhaseScale;
-        const auto scaled=std::make_shared<edi::CommonScaleOutcome>();
-        const edi::Edit edit=rescale?edi::Edit::rescaled(*project_,*experiment,change,scaled):change;
-        const StepRecorder step(*this,edit.footprint());
-        result=applyEdit(edit,structural);
-        if(self && rescale && result.applied)noteUnscaled(*experiment,*scaled);
-        if(input)input->outcome=result;
-        if(!self)return result.applied?QString{}:result.message;
-        if(!retired_) {
-            const bool publishing_before=editing_;editing_=true;
-            const auto restore=qScopeGuard([self,publishing_before]{if(self)self->editing_=publishing_before;});
-            try {syncUndo();}catch(...){if(!result.applied)throw;result.published=false;result.message=tr("The edit was applied, but its presentation could not be completed.\nUndo or reopen the project before further changes.");if(input)input->outcome=result;if(self)holdPublicationFailure(result.message);}
-        }
-        return result.applied?QString{}:result.message;
-    }
+    if(experiment_control)return applyExperimentControl(change,structural,actual,input);
     const bool structure_metadata=is_structure_metadata(actual.kind);
     const bool site_edit=is_site_edit(actual.kind);
     if(!structure_metadata && !site_edit) {
