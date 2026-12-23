@@ -320,7 +320,24 @@ ReportViewModel::Built ReportViewModel::make(const Inputs& inputs, const Deliver
         last = std::chrono::steady_clock::now();
         return wanted;
     };
-    if (deliver) {
+    // The report so far, for a page that shows a whole one: only the part in view, as soon as it is made.
+    std::optional<std::size_t> renewed;
+    const auto renew = [&](const edi::ReportModel& report, const edi::ReportOptions& options) {
+        if (!inputs.wanted()) return false;
+        const std::size_t place = inputs.in_view->load();
+        const std::size_t structures = report.structures.size();
+        if (renewed && place != *renewed) renewed.reset();  // asked for again later, it is shown again (see startBuild)
+        if (renewed || place >= structures + report.experiments.size()) return true;
+        if (place < structures ? report.structures[place].categories.empty() : report.experiments[place - structures].categories.empty()) return true;
+        renewed = place;
+        Built so_far;
+        so_far.report = report;
+        so_far.options = options;
+        so_far.renewed = static_cast<int>(place);
+        present(so_far);
+        return deliver(std::move(so_far));
+    };
+    if (deliver && !inputs.renews) {
         try {
             const edi::ReportOptions options = options_for(*inputs.input);
             if (!part(edi::report_layout(*inputs.input, options), options)) return built;
@@ -348,7 +365,7 @@ ReportViewModel::Built ReportViewModel::make(const Inputs& inputs, const Deliver
         edi::ReportProgress progress;
         if (deliver)
             progress = [&](const edi::ReportModel& so_far) {
-                stopped = !part(so_far, built.options);
+                stopped = !(inputs.renews ? renew(so_far, built.options) : part(so_far, built.options));
                 return !stopped;
             };
         built.report = edi::build_report(source, built.options, progress, [&inputs] { return inputs.in_view->load(); });
@@ -360,7 +377,7 @@ ReportViewModel::Built ReportViewModel::make(const Inputs& inputs, const Deliver
     }
     present(built);
     // Whole now: shown before the saved reports are judged below, which no page waits for.
-    if (deliver && !built.report.sections.empty()) {
+    if (deliver && !inputs.renews && !built.report.sections.empty()) {
         Built whole;
         whole.model = built.model;
         whole.rows = built.rows;
@@ -406,9 +423,11 @@ bool ReportViewModel::adopt(Built&& built) const {
     cif_digest_ = std::move(built.cif_digest);
     digests_ = std::move(built.digests);
     figure_gaps_ = std::move(built.figure_gaps);
-    if (built.json == json_) {
+    // With parts of a later report on view the same text is shown again: that report may have been given up.
+    if (built.json == json_ && !std::exchange(renewed_, false)) {
         return false;
     }
+    renewed_ = false;
     json_ = std::move(built.json);
     shown_sections_ = 0;
     if (std::exchange(shown_whole_, false)) return false;  // this build's own, already on view (showPart)
@@ -434,8 +453,43 @@ void ReportViewModel::showPart(Built&& built) {
     shown_whole_ = built.whole;
     options_ = built.options;
     figure_gaps_ = std::move(built.figure_gaps);
+    const int structures = static_cast<int>(built.report.structures.size());
+    for (int at = 0; at < structures; ++at)
+        if (built.whole || !built.report.structures[static_cast<std::size_t>(at)].categories.empty()) made_parts_.insert(at);
+    for (int at = 0; at < static_cast<int>(built.report.experiments.size()); ++at)
+        if (built.whole || !built.report.experiments[static_cast<std::size_t>(at)].categories.empty()) made_parts_.insert(structures + at);
     show(std::move(built));
     publishModel();
+    emit partsMadeChanged();
+}
+
+void ReportViewModel::showRenewed(Built&& built) {
+    // Parts are told by their place: with other structures or experiments than the report on view the whole is awaited.
+    const auto same = [](const auto& made, const auto& shown) { return std::ranges::equal(made, shown, {}, [](const auto& item) { return item.id; }, [](const auto& item) { return item.id; }); };
+    if (!same(built.report.structures, report_.structures) || !same(built.report.experiments, report_.experiments)) return;
+    const auto structures = static_cast<int>(report_.structures.size());
+    const bool structure = built.renewed < structures;
+    const int at = structure ? built.renewed : built.renewed - structures;
+    const QString section = structure ? QStringLiteral("structures") : QStringLiteral("experiments");
+    const QVariant made = built.model.value(section).toList().value(at);
+    QVariantList shown = model_.value(section).toList();
+    if (at >= shown.size()) return;
+    made_parts_.insert(built.renewed);
+    const auto place = static_cast<std::size_t>(at);
+    if (structure) report_.structures[place] = std::move(built.report.structures[place]);
+    else report_.experiments[place] = std::move(built.report.experiments[place]);
+    const QString own = QStringLiteral("/%1/%2/").arg(section).arg(at);
+    rows_.removeIf([&own](const auto& table) { return table.key().startsWith(own); });
+    for (auto it = built.rows.cbegin(); it != built.rows.cend(); ++it)
+        if (it.key().startsWith(own)) rows_.insert(it.key(), it.value());
+    for (auto it = rows_models_.begin(); it != rows_models_.end(); ++it)
+        if (it.key().startsWith(own)) it.value()->setRows(rows_.value(it.key()));
+    shown[at] = made;
+    model_.insert(section, shown);
+    ++model_revision_;
+    renewed_ = true;
+    publishModel();
+    emit partsMadeChanged();
 }
 
 bool ReportViewModel::build() const {
@@ -479,7 +533,14 @@ void ReportViewModel::requestBuild() {
 void ReportViewModel::startBuild(std::uint64_t generation) {
     running_generation_ = generation;
     running_withdrawn_ = false;
+    const bool renews = !json_.empty() || shown_whole_;
     shown_whole_ = false;
+    made_parts_.clear();
+    in_view_ = std::make_shared<std::atomic<std::size_t>>(std::numeric_limits<std::size_t>::max());
+    emit partsMadeChanged();  // the page says which part it shows now, before the report is begun
+    Inputs asked = prepare();
+    asked.renews = renews;
+    asked.wanted = [wanted = wanted_, generation] { return wanted->load() == generation; };
     const QPointer<ReportViewModel> self(this);
     const auto* session = project_.scanSession();
     const qint64 index_end = session ? session->index().end : 0;
@@ -489,7 +550,7 @@ void ReportViewModel::startBuild(std::uint64_t generation) {
 #if EDI_UI_INSTRUMENTATION
                        revision = static_cast<qint64>(project_.revision()),
 #endif
-                       in_parts = json_.empty(), inputs = prepare()]() {
+                       inputs = std::move(asked)]() {
         // A build superseded while it waited for a worker is not made.
         std::shared_ptr<Built> built;
         if (wanted->load() == generation) {
@@ -498,17 +559,18 @@ void ReportViewModel::startBuild(std::uint64_t generation) {
                 started.insert(QStringLiteral("scales"), true);
                 EDI_UI_TRACE("build", started);
             }
-            Deliver deliver;
-            if (in_parts)
-                deliver = [&](Built&& part) {
-                    QMetaObject::invokeMethod(
-                        QCoreApplication::instance(),
-                        [self, generation, part = std::make_shared<Built>(std::move(part))]() {
-                            if (self && generation == self->build_generation_ && self->active_) self->showPart(std::move(*part));
-                        },
-                        Qt::QueuedConnection);
-                    return wanted->load() == generation;
-                };
+            const Deliver deliver = [&](Built&& part) {
+                QMetaObject::invokeMethod(
+                    QCoreApplication::instance(),
+                    [self, generation, part = std::make_shared<Built>(std::move(part))]() {
+                        if (!self || generation != self->build_generation_ || !self->active_) return;
+                        if (part->renewed < 0) self->showPart(std::move(*part));
+                        // One scrolled out of view meanwhile gives way to the one in view now.
+                        else if (std::cmp_equal(part->renewed, self->in_view_->load())) self->showRenewed(std::move(*part));
+                    },
+                    Qt::QueuedConnection);
+                return wanted->load() == generation;
+            };
             built = std::make_shared<Built>(make(inputs, deliver));
             EDI_UI_TRACE("built", report_request(generation));
         }

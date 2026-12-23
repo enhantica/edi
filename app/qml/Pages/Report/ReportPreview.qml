@@ -96,22 +96,32 @@ Flickable {
             takePlace();
         tellPart();
     }
-    // The first part in the view that is not made yet: the report makes it next.
+    // The part filling most of the view of those the report being made does not have yet: it is made next, also while
+    // the page still shows the whole report made before.
     function tellPart() {
-        if (!report || report.complete)
+        if (!report)
             return;
+        let next = -1;
+        let most = 0;
         for (let part = 0; part < structureRecords.count + experimentRecords.count; ++part) {
             const at = part - structureRecords.count;
             const record = (at < 0 ? structureRecords.itemAt(part) : experimentRecords.itemAt(at)) as Record;
-            if (!record || record.made)
+            if (!record || report.partMade(part))
                 continue;
             const y = record.mapToItem(contentItem, 0, 0).y;
-            if (y + record.height > contentY && y < contentY + height) {
-                report.showsPart(part);
-                return;
+            const seen = Math.min(y + record.height, contentY + height) - Math.max(y, contentY);
+            if (seen > most) {
+                next = part;
+                most = seen;
             }
         }
-        report.showsPart(-1);
+        report.showsPart(next);
+    }
+    Connections {
+        target: preview.report
+        function onPartsMadeChanged() {
+            preview.tellPart();
+        }
     }
     onContentHeightChanged: Qt.callLater(preview.placeSlots)
     function layOut(item: Column) {

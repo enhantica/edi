@@ -19,6 +19,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 #include <QtQml/qqmlregistration.h>
@@ -167,9 +168,11 @@ class ReportViewModel : public QObject {
     QList<SavedReport> savedReports() const;
     QString fileStem() const;
 
-    // The page shows this part now, counted as edi::ReportInView does, and it is not made yet: a report being made
+    // The page shows this part now, counted as edi::ReportInView does, and it is not made yet: the report being made
     // makes it next. -1 for none.
     Q_INVOKABLE void showsPart(int part);
+    // Whether the page shows this part as the report being made has it; always, when none is being made.
+    Q_INVOKABLE bool partMade(int part) const { return running_generation_ == 0 || made_parts_.contains(part); }
     // A Contents box: includes or leaves out the item of `key`.
     Q_INVOKABLE void setIncluded(const QString& key, bool included);
     // Save report (ADR-0036 §7): each ticked format written into the project's `reports/` as `<short name>.html` or
@@ -194,6 +197,7 @@ class ReportViewModel : public QObject {
     void traceIndexInvalidated(qint64 index_end, qint64 project_revision);
 #endif
     void modelChanged();
+    void partsMadeChanged();  // a report begins to be made, or a part of it is on view
     void modelRevisionChanged();     // with modelChanged
     void headerChanged();            // with modelChanged
     void completeChanged();          // with modelChanged
@@ -223,6 +227,8 @@ class ReportViewModel : public QObject {
         bool embed = false;
         std::shared_ptr<const edi::ReportLibraries> libraries;
         std::shared_ptr<const std::atomic<std::size_t>> in_view;  // see showsPart
+        std::function<bool()> wanted;                             // whether no newer request replaced this one
+        bool renews = false;  // a whole report is on view, which stays but for the parts in view
     };
     // What a build makes, on any thread: the model, its JSON and QML text, and the saved reports' digests.
     struct Built {
@@ -236,8 +242,10 @@ class ReportViewModel : public QObject {
         QHash<QString, QStringList> rows;  // long tables' rows, moved out of `model`, by key
         QStringList figure_gaps;           // see figureGaps()
         bool whole = false;                // for showPart: nothing of the report is missing
+        int renewed = -1;                  // for showRenewed: the part made for the view
     };
     Inputs prepare() const;
+    // The part in view, one for each report being made: what the page asked of an earlier one does not steer the next.
     std::shared_ptr<std::atomic<std::size_t>> in_view_ =
         std::make_shared<std::atomic<std::size_t>>(std::numeric_limits<std::size_t>::max());
     // Fills the model for QML and its long tables' rows from the report.
@@ -248,6 +256,8 @@ class ReportViewModel : public QObject {
     void show(Built&& built) const;
     // Shows a report not whole yet, in place of none: a save, and every page that has one, takes whole ones only.
     void showPart(Built&& built);
+    // Shows one part of a report being made in place of that part of the whole one on view.
+    void showRenewed(Built&& built);
     // Takes a build's results; whether the model changed.
     bool adopt(Built&& built) const;
     // Builds the model from the project now, on the GUI thread (a save, or a read while the page is hidden); whether
@@ -295,6 +305,8 @@ class ReportViewModel : public QObject {
     mutable std::string json_;  // the last whole report's JSON: a rebuild that writes the same announces nothing
     mutable std::size_t shown_sections_ = 0;  // how many sections of a report not whole yet are shown
     mutable bool shown_whole_ = false;        // the running build's whole report is on view, its saved reports not judged yet
+    mutable bool renewed_ = false;            // parts of a later report than json_'s are on view (showRenewed)
+    std::set<int> made_parts_;                // see partMade
     mutable QVariantMap model_;
     mutable int model_revision_ = 0;
     // The options report_ was built with, and judged()'s model when its choices are not the default ones.
