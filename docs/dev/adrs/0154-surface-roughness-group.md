@@ -73,6 +73,10 @@ one by now. No page, report or export takes it for the fit of the project's own 
 dataset and says that its numbers are the fit's and were not checked on the saved, rounded values. The Evolution page
 gives it no point, because the project no longer holds its unrounded values.
 
+This holds for the one saved fit result, not for the finished rows of a scan. Those stay in `analysis/results.csv` when
+the folder is linked or located, and they are matched to the data by file name only. If the files were replaced by
+others of the same names, the rows of the earlier data are shown for them, and a resumed scan skips them, until Reset.
+
 A result saved by an older version takes its scope once, when it is opened, and the next save writes it. Without scan
 settings it is the project's own fit. Beside a scan the file does not say whether the scan or its template was fitted,
 so the scope is `unknown`: the saved numbers stay in the file, and no page, report or export shows them as anybody's. An
@@ -88,7 +92,8 @@ A fit of one dataset of a scan is saved beside the data of the scan's template f
 keeps the outcome and the numbers of the fit, because the pattern it calculates is of other data.
 
 If the command cannot replace the results table, or a scan's pattern file, its report says so
-(`x-edi.results_problem`, `x-edi.patterns_problem`) and the human one too.
+(`x-edi.results_problem`, `x-edi.patterns_problem`) and the human one too. The same holds for the pattern file of an
+earlier fit that cannot be removed. The earlier file then stays, and nothing in it says that it is an earlier one.
 
 A curve calculated with a negative factor is not written to a CSV file, and a structure from such a fit not to a CIF
 file or to another program's project. All are refused with the reason, because these files have no place for it that
