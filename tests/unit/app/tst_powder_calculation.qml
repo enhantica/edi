@@ -504,6 +504,8 @@ TestCase {
         }
         let varied;
         if (data.scan) {
+            verify(SettingsProof.fileObservation(folder, "analysis/results_members.csv").exists,
+                   "The completed point publishes its membership file alongside the result");
             const [header, ...rows] = SettingsProof.text(folder, "analysis/results_members.csv").trim().split("\n");
             compare(header, "point,parameter,value,uncertainty", "The scan publishes a separate membership record");
             const point = SettingsProof.text(folder, "analysis/results.csv").trim().split("\n")[1]?.split(",")[0];

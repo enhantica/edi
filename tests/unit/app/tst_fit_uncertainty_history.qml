@@ -547,6 +547,8 @@ TestCase {
                 compare(cells[scale].toLowerCase(), "nan", "The unidentifiable phase's s.u. uses the CSV unknown spelling");
                 verify(Number(cells[slope]) > 0, "The observable slope keeps a positive numerical s.u. in the adjacent fit");
             }
+            verify(SettingsProof.fileObservation(folder, "analysis/results_members.csv").exists,
+                   "Every committed point publishes explicit membership alongside its result");
             const [memberHeader, ...members] = SettingsProof.text(folder, "analysis/results_members.csv").trim().split("\n");
             compare(memberHeader, "point,parameter,value,uncertainty", "The uncertainty columns have their own distinct membership record");
             for (let point = 1; point <= count; ++point) {
