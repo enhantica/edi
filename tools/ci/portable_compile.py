@@ -524,22 +524,19 @@ def recorded(
     folder the build compiled, when that is not the root. `paths` reads the system's file names.
 
     On Windows Ninja lists the inputs with the backslashes of the build file and the records with
-    slashes, so each object is compared by one spelling.
+    slashes. Only that differs: a name in another case is another object, and elsewhere a backslash
+    is part of the name.
     """
-
-    def one_name(output: str) -> str:
-        return paths.normcase(output.strip()).replace('\\', '/')
-
-    wanted = None if inputs is None else {one_name(line) for line in inputs.splitlines()}
+    wanted = None if inputs is None else {line.strip() for line in inputs.splitlines()}
+    if wanted is not None and paths.sep == '\\':
+        wanted = {name.replace('\\', '/') for name in wanted}
     folded = paths.normcase(paths.realpath(source or root))
     found, keep = set(), False
     known: dict[str, str | None] = {}
     for line in deps.splitlines():
         if not line.startswith(' '):
             output, _, state = line.partition(': #deps ')
-            keep = state.rstrip().endswith('(VALID)') and (
-                wanted is None or one_name(output) in wanted
-            )
+            keep = state.rstrip().endswith('(VALID)') and (wanted is None or output in wanted)
             continue
         path = line.strip()
         if not keep or not path:

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import ntpath
+import posixpath
 import subprocess
 import sys
 from pathlib import Path
@@ -373,3 +374,24 @@ def test_windows_records_name_the_headers_the_compiler_read(project):
     changed = sorted({*headers, 'core/unused.hpp'})
     problems = portable_compile.unread(changed, read, portable_compile.Tree(root), 'edi')
     assert [problem.split()[0] for problem in problems] == ['core/unused.hpp']
+
+
+@pytest.mark.parametrize(
+    ('paths', 'where', 'asked', 'other'),
+    [
+        (ntpath, 'D:\\project', 'small.dir\\one.cpp.obj', 'small.dir/One.cpp.obj'),
+        (posixpath, '/project', 'small.dir/one.cpp.o', 'small.dir/One.cpp.o'),
+        (posixpath, '/project', 'small.dir/one.cpp.o', 'small.dir\\one.cpp.o'),
+        (posixpath, '/project', 'small.dir\\one.cpp.o', 'small.dir/one.cpp.o'),
+    ],
+)
+def test_a_similar_object_name_never_counts_for_the_one_asked_for(paths, where, asked, other):
+    # Ninja writes the asked name in its records with slashes on Windows, unchanged elsewhere.
+    written = asked.replace('\\', '/') if paths is ntpath else asked
+    deps = ''.join(
+        f'{name}: #deps 1, deps mtime 7981234567 (VALID)\n    ../core/{header}\n\n'
+        for name, header in ((written, 'shared.hpp'), (other, 'unused.hpp'))
+    )
+    build = paths.join(where, 'build')
+    read = portable_compile.recorded(where, build, deps, f'{asked}\n', paths=paths)
+    assert read == {'core/shared.hpp'}
