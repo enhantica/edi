@@ -4747,6 +4747,89 @@ struct ProjectViewModel::DatasetsLoad {
                              ScanCopy)> stageCopied;
 };
 
+// The files copied into the project as a scan.
+bool ProjectViewModel::copyFilesAsScan(const DatasetsLoad& run) {
+    auto& attempt = run.attempt;
+    const auto& files = run.files;
+    const auto& project = run.project;
+    const auto& base = run.base;
+    const auto& source = run.source;
+    auto& gsas = run.gsas;
+    const auto& refuse = run.refuse;
+    const auto& fileName = run.fileName;
+    const auto& stageCopied = run.stageCopied;
+    // Copied into the project. The folder may already be made and filled by the first phase's job (prepared_scan_);
+    // a synchronous call makes and fills it here.
+    const std::optional<PreparedScan> prepared = prepared_scan_;
+    QString directory = prepared ? prepared->directory
+                                 : QString::fromStdString(project.path.empty() ? project.scan_data_root : project.path);
+    QString freshRoot = prepared ? prepared->fresh_root : QString();
+    if (directory.isEmpty()) {
+        try {
+            freshRoot = QString::fromStdString(edi::fresh_archive_directory("scan-data"));
+            directory = freshRoot;
+        } catch (const std::exception& error) {
+            return refuse(tr("A working folder for the datasets could not be made: %1").arg(QString::fromUtf8(error.what())));
+        }
+    }
+    if (!QFileInfo(directory).isDir()) return refuse(tr("The project's data folder is unavailable"));
+    const QDir root(directory);
+    QString folder = prepared ? prepared->folder : QStringLiteral("scans/") + QString::fromStdString(source.name.value());
+    for (int n = 2; !prepared && root.exists(folder); ++n) folder = QStringLiteral("scans/%1_%2").arg(QString::fromStdString(source.name.value())).arg(n);
+    const QString target = root.filePath(folder);
+    // A copy made here is this load's (stageCopied); one the first phase's job made is held by the pending load.
+    ScanCopy held;
+    if (!prepared) {
+        held.scan = PreparedScan{directory, freshRoot, folder};
+        held.owned = true;
+    }
+    // Save As can give the project another folder while the job copies: the scan is recorded relative to the folder
+    // the project resolves it in, so that has to be the folder holding the copies.
+    if (prepared && !project.path.empty() &&
+        QDir(QString::fromStdString(project.path)).canonicalPath() != root.canonicalPath()) {
+        return refuse(tr("The project was saved to another folder while the files were copied, so nothing was loaded.\n"
+                         "Load them again."));
+    }
+    if (!prepared && !root.mkpath(folder)) {
+        return refuse(tr("The folder %1 could not be made in the project").arg(folder));
+    }
+    QStringList names = prepared ? prepared->names : QStringList();
+    bool converted = prepared && prepared->bin_counts;
+    if (!prepared) {
+        try {
+            for (const QUrl& file : files) {
+                const std::string path = file.toLocalFile().toStdString();
+                names.append(QString::fromStdString(edi::copy_scan_file(path, target.toStdString(), source.effective_beam_mode())));
+                converted = converted || divides_bin_counts(path, source.effective_beam_mode());
+            }
+        } catch (const std::exception& problem) {
+            return refuse(QString::fromUtf8(problem.what()));
+        }
+    }
+    if (names.size() != files.size()) return refuse(tr("The files could not be copied into the project"));
+    edi::Project next(base);
+    const std::string first = QDir(target).filePath(names.front()).toStdString();
+    const std::string own_file = files.front().toLocalFile().toStdString();
+    try {
+        // The template holds the first dataset's data; the scan lists every file of its folder, in name order. The
+        // copy goes when the scan is refused, so the user's own file is the one recorded.
+        attempt.reading(files.front().toLocalFile());
+        auto read = second_phase_ ? readDataFile(source, first, first, false)
+                                  : edi::experiment_with_plain_data(source, own_file, first, false);
+        attempt.read();
+        gsas.add(read, fileName(files.front()));
+        gsas.bin_counts = gsas.bin_counts || converted;
+        make_scan_of(next, std::move(read.experiment), folder.toStdString(), "*", names.front().toStdString());
+        if (next.path.empty()) next.scan_data_root = directory.toStdString();
+    } catch (const std::exception& problem) {
+        return refuse(tr("%1 could not be loaded: %2").arg(names.front(), QString::fromUtf8(problem.what())));
+    }
+    const int count = static_cast<int>(files.size());
+    return stageCopied(std::move(next), {0}, {first},
+                       [count, folder] { qCInfo(lcApp, "%d datasets loaded as a scan in %s", count, qPrintable(folder)); },
+                       std::move(held));
+}
+
 bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan,
                                        bool copy, const QList<CollectionOrigin>& origins, bool joining,
                                        bool firstPattern) {
@@ -5286,76 +5369,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                      },
                      nullptr);
     }
-    // Copied into the project. The folder may already be made and filled by the first phase's job (prepared_scan_);
-    // a synchronous call makes and fills it here.
-    const std::optional<PreparedScan> prepared = prepared_scan_;
-    QString directory = prepared ? prepared->directory
-                                 : QString::fromStdString(project.path.empty() ? project.scan_data_root : project.path);
-    QString freshRoot = prepared ? prepared->fresh_root : QString();
-    if (directory.isEmpty()) {
-        try {
-            freshRoot = QString::fromStdString(edi::fresh_archive_directory("scan-data"));
-            directory = freshRoot;
-        } catch (const std::exception& error) {
-            return refuse(tr("A working folder for the datasets could not be made: %1").arg(QString::fromUtf8(error.what())));
-        }
-    }
-    if (!QFileInfo(directory).isDir()) return refuse(tr("The project's data folder is unavailable"));
-    const QDir root(directory);
-    QString folder = prepared ? prepared->folder : QStringLiteral("scans/") + QString::fromStdString(source.name.value());
-    for (int n = 2; !prepared && root.exists(folder); ++n) folder = QStringLiteral("scans/%1_%2").arg(QString::fromStdString(source.name.value())).arg(n);
-    const QString target = root.filePath(folder);
-    // A copy made here is this load's (stageCopied); one the first phase's job made is held by the pending load.
-    ScanCopy held;
-    if (!prepared) {
-        held.scan = PreparedScan{directory, freshRoot, folder};
-        held.owned = true;
-    }
-    // Save As can give the project another folder while the job copies: the scan is recorded relative to the folder
-    // the project resolves it in, so that has to be the folder holding the copies.
-    if (prepared && !project.path.empty() &&
-        QDir(QString::fromStdString(project.path)).canonicalPath() != root.canonicalPath()) {
-        return refuse(tr("The project was saved to another folder while the files were copied, so nothing was loaded.\n"
-                         "Load them again."));
-    }
-    if (!prepared && !root.mkpath(folder)) {
-        return refuse(tr("The folder %1 could not be made in the project").arg(folder));
-    }
-    QStringList names = prepared ? prepared->names : QStringList();
-    bool converted = prepared && prepared->bin_counts;
-    if (!prepared) {
-        try {
-            for (const QUrl& file : files) {
-                const std::string path = file.toLocalFile().toStdString();
-                names.append(QString::fromStdString(edi::copy_scan_file(path, target.toStdString(), source.effective_beam_mode())));
-                converted = converted || divides_bin_counts(path, source.effective_beam_mode());
-            }
-        } catch (const std::exception& problem) {
-            return refuse(QString::fromUtf8(problem.what()));
-        }
-    }
-    if (names.size() != files.size()) return refuse(tr("The files could not be copied into the project"));
-    edi::Project next(base);
-    const std::string first = QDir(target).filePath(names.front()).toStdString();
-    const std::string own_file = files.front().toLocalFile().toStdString();
-    try {
-        // The template holds the first dataset's data; the scan lists every file of its folder, in name order. The
-        // copy goes when the scan is refused, so the user's own file is the one recorded.
-        attempt.reading(files.front().toLocalFile());
-        auto read = second_phase_ ? readDataFile(source, first, first, false)
-                                  : edi::experiment_with_plain_data(source, own_file, first, false);
-        attempt.read();
-        gsas.add(read, fileName(files.front()));
-        gsas.bin_counts = gsas.bin_counts || converted;
-        make_scan_of(next, std::move(read.experiment), folder.toStdString(), "*", names.front().toStdString());
-        if (next.path.empty()) next.scan_data_root = directory.toStdString();
-    } catch (const std::exception& problem) {
-        return refuse(tr("%1 could not be loaded: %2").arg(names.front(), QString::fromUtf8(problem.what())));
-    }
-    const int count = static_cast<int>(files.size());
-    return stageCopied(std::move(next), {0}, {first},
-                       [count, folder] { qCInfo(lcApp, "%d datasets loaded as a scan in %s", count, qPrintable(folder)); },
-                       std::move(held));
+    return copyFilesAsScan(run);
 }
 
 bool ProjectViewModel::canCreateExperiment() const {
