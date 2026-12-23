@@ -559,6 +559,17 @@ inline void make_background_rows(
         else prepared->after.push_back(std::move(point));
     }
 }
+// Sorts the new rows by position; refuses two at one position and one outside the measured domain.
+inline void order_measured_background_rows(const std::shared_ptr<BackgroundPointChange>& prepared, double low, double high) {
+    std::sort(prepared->after.begin(), prepared->after.end(), [](const auto& a, const auto& b) { return a->position.get() < b->position.get(); });
+    std::optional<double> previous;
+    for (const auto& point : prepared->after) {
+        const double x = point->position.get();
+        if (x < low || x > high || (previous && x <= *previous))
+            throw std::invalid_argument("background points need distinct finite ordered measured positions");
+        previous = x;
+    }
+}
 } // namespace detail
 /// Prepare a bounded, validated line-segment add/update/remove without live writes.
 /// Native callers require a measured bank and finite, distinct in-domain anchors.
@@ -589,16 +600,7 @@ inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
     detail::make_background_rows(prepared, experiment, input, found, native_request);
     for (const auto& point : prepared->after) if (!std::isfinite(point->position.get()) || !std::isfinite(point->intensity.value.get()))
         throw std::invalid_argument("background anchors must be finite");
-    if (native_request) {
-        std::sort(prepared->after.begin(), prepared->after.end(), [](const auto& a, const auto& b) { return a->position.get() < b->position.get(); });
-        std::optional<double> previous;
-        for (const auto& point : prepared->after) {
-            const double x = point->position.get();
-            if (x < low || x > high || (previous && x <= *previous))
-                throw std::invalid_argument("background points need distinct finite ordered measured positions");
-            previous = x;
-        }
-    }
+    if (native_request) detail::order_measured_background_rows(prepared, low, high);
     return prepared;
 }
 
