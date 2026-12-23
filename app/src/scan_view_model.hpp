@@ -321,6 +321,8 @@ class ScanViewModel : public QObject {
     std::deque<std::size_t> value_queue_;  // the files whose scan value the rows' placement still needs
     std::vector<bool> value_reading_;  // a value-only read under way: a coordinate is tracked apart from its pattern
     QTimer plan_;           // requests made while a view draws are planned after it
+    // Whether what was read is of these datasets, under the same extract rules and title.
+    bool holdsListing(const ScanSession* session, const edi::Project* project, const QString& extracted_title) const;
     void placeRows();
     void placeAxis();
     // One dataset's x and excluded ranges on the axis shown.

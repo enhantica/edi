@@ -239,12 +239,17 @@ bool same_extract(const edi::Project* a, const edi::Project* b) {
 }
 }  // namespace
 
+bool ScanViewModel::holdsListing(const ScanSession* session, const edi::Project* project,
+                                 const QString& extracted_title) const {
+    return !joint_ && session != nullptr && project != nullptr && session->datasets().files == files_ &&
+           session->datasets().directory == directory_ && extracted_title == extracted_title_ && !files_.empty() &&
+           same_extract(source_.get(), project);
+}
+
 void ScanViewModel::setScan(const ScanSession* session, const edi::Project* project, const QString& extracted_title) {
     const bool conversion_changed = readConversion(project);
     // Results read again over the same files (after a run or an undo) leave what was read: the patterns are the same.
-    if (!joint_ && session != nullptr && project != nullptr && session->datasets().files == files_ &&
-        session->datasets().directory == directory_ && extracted_title == extracted_title_ && !files_.empty() &&
-        same_extract(source_.get(), project)) {
+    if (holdsListing(session, project, extracted_title)) {
         // The values come from this session from now on (a reload is a new one).
         listing_ = session;
         if (session_ != nullptr) {
