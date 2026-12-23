@@ -6777,14 +6777,14 @@ private slots:
         };
         // The user edit categories in the 09:31 CET decision. An unlisted operation also reaches the same boundary.
         row("add-linked-phase", "experiment", "linked_structure", "linkedStructure.append");
-        row("remove-linked-phase", "experiment", "linked_structure", "linkedStructure.remove.0");
-        row("retarget-linked-phase", "experiment", "linked_structure", "linkedStructure.structureId.0");
-        row("rename-linked-structure", "structure", "", "structures.name.0");
+        row("remove-linked-phase", "experiment", "linked_structure", "linkedStructure.remove");
+        row("retarget-linked-phase", "experiment", "linked_structure", "linkedStructure.structureId");
+        row("rename-linked-structure", "structure", "", "structures.name");
         row("duplicate-atom", "structure", "atom_site", "atomSites.duplicate");
         row("duplicate-alias", "analysis", "alias", "aliases.duplicate");
         row("duplicate-disabled-constraint", "analysis", "constraint", "constraints.duplicate");
-        row("toggle-symmetry-mode", "structure", "", "structures.modes.2");
-        row("convert-to-crystal", "structure", "", "structures.structure.2");
+        row("toggle-symmetry-mode", "structure", "", "structures.modes");
+        row("convert-to-crystal", "structure", "", "structures.structure");
         row("add-relation");
         row("remove-relation");
         row("change-alias-target");
@@ -6808,6 +6808,14 @@ private slots:
         const bool background = action == "keep-existing-auto-background" || createdBackground;
         const bool modes = action == "toggle-symmetry-mode" || action == "convert-to-crystal";
         const bool admitted = action.startsWith("admit-");
+        const auto rowOf = [](const auto& items, auto member, std::string_view key) {
+            const auto found = std::ranges::find_if(items, [member, key](const auto& item) {
+                return (item.get()->*member).value() == key;
+            });
+            return found == items.end() ? -1 : static_cast<int>(found - items.begin());
+        };
+        const char* fittedPhase = background ? "cosio" : "lbco";
+        const char* replacementPhase = "replacement";
         QTemporaryDir storage;
         QVERIFY(storage.isValid());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
@@ -6818,15 +6826,19 @@ private slots:
             : EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project";
         auto fixture = edi::load_project(source);
         auto& bank = fixture.experiment();
-        bank.linked_structures.front()->scale.value = background ? 0.75 : 4.0;
+        const auto fittedLink = rowOf(bank.linked_structures, &edi::LinkedStructure::structure_id, fittedPhase);
+        QVERIFY2(fittedLink >= 0, "The fixture must link the phase whose scale the shown fit changes");
+        bank.linked_structures[static_cast<std::size_t>(fittedLink)]->scale.value = background ? 0.75 : 4.0;
         if (background) {
             if (createdBackground) bank.background.clear();
             // The empty background is the recorded starting state. Only the fit is to estimate it.
             edi::retain_background_estimate(bank);
         } else {
-            for (const auto* name : {"second", "replacement"}) {
-                edi::Structure phase = *fixture.structures.front();
-                if (modes && std::string_view(name) == "replacement")
+            const auto fittedStructure = rowOf(fixture.structures, &edi::Structure::name, fittedPhase);
+            QVERIFY2(fittedStructure >= 0, "The fixture has the named structure of the fitted phase");
+            for (const auto* name : {"second", replacementPhase}) {
+                edi::Structure phase = *fixture.structures[static_cast<std::size_t>(fittedStructure)];
+                if (modes && std::string_view(name) == replacementPhase)
                     phase = edi::load_structure_file(EDI_SOURCE_DIR "/tests/fixtures/magnetic_modes/cosio-nonzero-algebraic.mcif");
                 phase.name = name;
                 phase.entity.renew();
@@ -6850,14 +6862,16 @@ private slots:
             disabled.enabled = false;
             fixture.constraints.push_back(std::move(disabled));
             if (modes) {
-                auto& magnetic = *fixture.structures[2];
-                QVERIFY2(edi::structure_magnetic(magnetic) && !magnetic.mode_amplitudes.empty(),
-                         "The conversion and toggle must start with an editable magnetic mode");
-                QVERIFY2(std::ranges::find(magnetic.mode_families, "mag") != magnetic.mode_families.end(),
-                         "The magnetic family must be on before toggling it off");
+                const auto row = rowOf(fixture.structures, &edi::Structure::name, replacementPhase);
+                QVERIFY2(row >= 0, "The fixture includes the named magnetic structure");
+                auto& magnetic = *fixture.structures[static_cast<std::size_t>(row)];
+                const auto mode = std::ranges::find_if(magnetic.mode_amplitudes, [](const auto& amplitude) {
+                    return amplitude->type() == "magnetic";
+                });
+                QVERIFY2(mode != magnetic.mode_amplitudes.end(), "The named structure has a magnetic amplitude");
                 const auto parameters = edi::named_slots(fixture);
                 const auto amplitude = std::ranges::find_if(parameters, [&](const auto& slot) {
-                    return slot.parameter == &magnetic.mode_amplitudes.front()->value;
+                    return slot.parameter == &(*mode)->value;
                 });
                 QVERIFY2(amplitude != parameters.end(), "An alias can name the amplitude of the family being discarded");
                 edi::ParameterAlias alias;
@@ -6869,15 +6883,6 @@ private slots:
                 rule.expression = "mode_target = 0";
                 rule.enabled = false;
                 fixture.constraints.push_back(std::move(rule));
-
-                // Establish that the requested change really would discard both relations outside the fit.
-                edi::Project unheld = fixture;
-                if (action == "toggle-symmetry-mode")
-                    edi::set_structure_mode_families(*unheld.structures[2], {});
-                else
-                    edi::set_structure_magnetic(*unheld.structures[2], false);
-                QCOMPARE(unheld.aliases.size(), std::size_t{1});
-                QCOMPARE(unheld.constraints.size(), std::size_t{1});
             }
         }
         for (const auto& slot : edi::named_slots(fixture)) slot.parameter->free = false;
@@ -6916,6 +6921,7 @@ private slots:
                 if (item->isVisible()) return item;
             return nullptr;
         };
+        QString controlName = control;
         const auto prepareControl = [&](QQuickWindow& window) {
             auto* tab = visibleItem(window, "appBar.tab." + page);
             if (!tab || !tab->isEnabled()) return false;
@@ -6933,7 +6939,7 @@ private slots:
             if (!group.isEmpty())
                 if (auto* section = visibleItem(window, "group." + group); section && section->property("collapsed").toBool())
                     section->setProperty("collapsed", false);
-            auto* item = visibleItem(window, control);
+            auto* item = visibleItem(window, controlName);
             return item && item->isEnabled();
         };
         int replacementIndex = -1;
@@ -6953,7 +6959,7 @@ private slots:
             }
             return QMetaObject::invokeMethod(item, "clicked");
         };
-        const auto offer = [&](edi::Project& live) {
+        const auto offer = [&](edi::Project& live, std::size_t aliasIndex, std::size_t constraintIndex) {
             if (action == "add-relation") {
                 edi::ParameterConstraint rule;
                 rule.id = "added_rule";
@@ -6961,13 +6967,13 @@ private slots:
                 rule.enabled = false;
                 return edi::Edit::append(live.constraints, rule);
             }
-            if (action == "remove-relation") return edi::Edit::erase_constraint(live, 0);
+            if (action == "remove-relation") return edi::Edit::erase_constraint(live, constraintIndex);
             if (action == "change-alias-target")
-                return edi::Edit::alias_parameter(live, *live.aliases.front(), "lbco.cell.length_a");
+                return edi::Edit::alias_parameter(live, *live.aliases[aliasIndex], "lbco.cell.length_a");
             if (action == "change-constraint-expression")
-                return edi::Edit::constraint_expression(live, *live.constraints.front(), "original_scale = 3");
+                return edi::Edit::constraint_expression(live, *live.constraints[constraintIndex], "original_scale = 3");
             if (action == "change-constraint-enabled")
-                return edi::Edit::constraint_enabled(live, *live.constraints.front(), true);
+                return edi::Edit::constraint_enabled(live, *live.constraints[constraintIndex], true);
             if (action == "replace-project") {
                 edi::Project replacement = live;
                 replacement.metadata.title = "Replacement project";
@@ -6996,20 +7002,66 @@ private slots:
             QCOMPARE(model->title(), userTitle);
             QVERIFY2(model->canUndo() && model->canRedo(), "Seed an older user step on each side of the current revision");
             QTRY_VERIFY_WITH_TIMEOUT(!model->calculating() && model->viewSettled(), 30000);
-            before = snapshot(*model->assistantProject(), 17);
-            savedBefore = snapshot(*model->assistantProject(), 9);
+            auto& opened = *model->assistantProject();
+            int structureIndex = -1;
+            if (modes || action == "rename-linked-structure" || action == "duplicate-atom") {
+                const auto* name = modes ? replacementPhase : fittedPhase;
+                structureIndex = rowOf(opened.structures, &edi::Structure::name, name);
+                QVERIFY2(structureIndex >= 0, "Resolve the structure shown in the table after reopening");
+                if (action == "duplicate-atom")
+                    model->setCurrentStructureIndex(structureIndex);
+                else
+                    controlName += "." + QString::number(structureIndex);
+            }
+            if (action == "remove-linked-phase" || action == "retarget-linked-phase") {
+                const auto row = rowOf(opened.experiment().linked_structures, &edi::LinkedStructure::structure_id, fittedPhase);
+                QVERIFY2(row >= 0, "The linked-phase control must address the fitted phase");
+                controlName += "." + QString::number(row);
+            }
+            before = snapshot(opened, 17);
+            savedBefore = snapshot(opened, 9);
             if (!control.isEmpty())
-                QTRY_VERIFY2_WITH_TIMEOUT(prepareControl(window), qPrintable("Expose the production control " + control), 10000);
+                QTRY_VERIFY2_WITH_TIMEOUT(prepareControl(window), qPrintable("Expose the production control " + controlName), 10000);
+            if (modes) {
+                auto* shownRow = visibleItem(window, "structures.row." + QString::number(structureIndex));
+                QVERIFY2(shownRow && shownRow->property("name").toString() == replacementPhase &&
+                             shownRow->isAncestorOf(visibleItem(window, controlName)),
+                         "The production control belongs to the named magnetic structure");
+
+                // Run the same change on an unheld copy of the reopened project to prove what it would discard.
+                edi::Project unheld = opened;
+                const auto row = rowOf(unheld.structures, &edi::Structure::name, replacementPhase);
+                QVERIFY2(row >= 0, "The unheld copy has the same named structure");
+                auto& magnetic = *unheld.structures[static_cast<std::size_t>(row)];
+                auto families = magnetic.mode_families;
+                QVERIFY2(edi::structure_magnetic(magnetic) && std::erase(families, "mag") == 1,
+                         "The selected structure is magnetic and has its magnetic mode family on");
+                QVERIFY2(rowOf(unheld.aliases, &edi::ParameterAlias::id, "mode_target") >= 0 &&
+                             rowOf(unheld.constraints, &edi::ParameterConstraint::id, "mode_rule") >= 0,
+                         "Both relations to be discarded are present after reopening");
+                if (action == "toggle-symmetry-mode")
+                    edi::set_structure_mode_families(magnetic, families);
+                else
+                    edi::set_structure_magnetic(magnetic, false);
+                QVERIFY2(rowOf(unheld.aliases, &edi::ParameterAlias::id, "mode_target") < 0 &&
+                             rowOf(unheld.constraints, &edi::ParameterConstraint::id, "mode_rule") < 0,
+                         "This change of the selected structure discards the mode alias and its constraint");
+                QVERIFY2(rowOf(unheld.aliases, &edi::ParameterAlias::id, "original_scale") >= 0 &&
+                             rowOf(unheld.constraints, &edi::ParameterConstraint::id, "disabled_original") >= 0,
+                         "The change outside the fit preserves the unrelated relations");
+            }
             if (action == "retarget-linked-phase") {
                 const auto* links = model->currentExperiment()->linkedStructures();
-                replacementIndex = static_cast<int>(links->structureNames().indexOf("replacement"));
+                replacementIndex = static_cast<int>(links->structureNames().indexOf(replacementPhase));
                 QVERIFY2(replacementIndex >= 0 && links->structureRefusals().value(replacementIndex).isEmpty(),
                          "The proposed phase is compatible apart from the shown fit hold");
             }
             if (admitted) {
-                auto& live = *model->assistantProject();
-                for (const auto& slot : edi::named_slots(live))
-                    if (slot.parameter == &live.experiment().linked_structures[1]->scale)
+                const auto row = rowOf(opened.experiment().linked_structures, &edi::LinkedStructure::structure_id, "second");
+                QVERIFY2(row >= 0, "Resolve the phase whose scale stays outside the fit subset");
+                const auto& phaseScale = opened.experiment().linked_structures[static_cast<std::size_t>(row)]->scale;
+                for (const auto& slot : edi::named_slots(opened))
+                    if (slot.parameter == &phaseScale)
                         userParameter = QString::fromStdString(slot.unique_name);
                 QVERIFY2(model->parameterNamed(userParameter), "The second phase supplies a value and a Free flag outside the fit subset");
             }
@@ -7047,11 +7099,26 @@ private slots:
                     };
                     const auto savedMetadata = metadata(live);
                     if (control.isEmpty()) {
-                        const auto result = model->applyRecordedEdit(offer(live), false);
+                        const auto aliasIndex = rowOf(live.aliases, &edi::ParameterAlias::id, "original_scale");
+                        const auto constraintIndex = rowOf(live.constraints, &edi::ParameterConstraint::id, "disabled_original");
+                        QVERIFY2(aliasIndex >= 0 && constraintIndex >= 0, "The fixture's original relations must be present");
+                        const auto result = model->applyRecordedEdit(
+                            offer(live, static_cast<std::size_t>(aliasIndex), static_cast<std::size_t>(constraintIndex)), false);
                         applied = result.applied;
                     } else {
-                        QVERIFY2(requestControl(window, visibleItem(window, control)),
-                                 qPrintable("Activate the production control " + control));
+                        if (action == "duplicate-alias" || action == "duplicate-disabled-constraint") {
+                            const bool alias = action == "duplicate-alias";
+                            const auto row = alias ? rowOf(live.aliases, &edi::ParameterAlias::id, "original_scale")
+                                                   : rowOf(live.constraints, &edi::ParameterConstraint::id, "disabled_original");
+                            if (!alias)
+                                QVERIFY2(row >= 0 && !live.constraints[static_cast<std::size_t>(row)]->enabled.get(),
+                                         "Duplicate must address the fixture's disabled constraint");
+                            auto* table = visibleItem(window, alias ? "aliases.list" : "constraints.list");
+                            QVERIFY2(row >= 0 && table && table->setProperty("currentIndex", row),
+                                     "Select the named relation to duplicate");
+                        }
+                        QVERIFY2(requestControl(window, visibleItem(window, controlName)),
+                                 qPrintable("Activate the production control " + controlName));
                     }
                     metadataUnchanged = metadata(*model->assistantProject()) == savedMetadata;
                     visibleReasons = takeVisibleEditRefusals(window);
