@@ -14563,6 +14563,18 @@ struct AssistantViewModel::State {
         if(!run->form || run->form->objectName()!="createProject.dialog")throw std::runtime_error("The original Create dialog owner is unavailable");
         return true;
     }
+    // True while the page of this tab still loads (the step runs again after it) or after it has refused.
+    bool create_widget_waits_for_page(const std::shared_ptr<NativeCreateWidget>& run, const NativeCreateWidget::Input& step,
+        const QPointer<QQuickItem>& target) {
+        const auto step_index=run->step;
+        auto refuse=[this,run](const QString& message,ControlCause cause=ControlCause::WorkflowPage){if(create_widget_owned(run)){control_failure(run,cause);create_widget_refuse(run,message);}};
+        if(widget_wait_workflow_page(run,target,[this,run,target,step_index,step]{return target && run->step==step_index && create_widget_current(run) && create_widget_named(run,step.target)==target;},
+            [this,run,refuse]{try{create_widget_next(run);}catch(...){refuse(widget_caught());}},refuse))return true;
+        if(target->property("checked").toBool() && !widget_workflow_page_current(target,run->project)) {
+            refuse(QObject::tr("The original checked workflow tab does not own the current page"));return true;
+        }
+        return false;
+    }
     void create_widget_next(const std::shared_ptr<NativeCreateWidget>& run) {
         if (!create_widget_current(run) || !widget_input) { create_widget_refuse(run, widget_outcome_error, false, "next-current"); return; }
         if (run->step >= run->inputs.size()) {
@@ -14620,15 +14632,7 @@ struct AssistantViewModel::State {
             control_failure(run,cause);
             throw std::runtime_error("The original human control is unavailable");
         }
-        if(step.target.startsWith("appBar.tab.")) {
-            const auto step_index=run->step;
-            auto refuse=[this,run](const QString& message,ControlCause cause=ControlCause::WorkflowPage){if(create_widget_owned(run)){control_failure(run,cause);create_widget_refuse(run,message);}};
-            if(widget_wait_workflow_page(run,target,[this,run,target,step_index,step]{return target && run->step==step_index && create_widget_current(run) && create_widget_named(run,step.target)==target;},
-                [this,run,refuse]{try{create_widget_next(run);}catch(...){refuse(widget_caught());}},refuse))return;
-            if(target->property("checked").toBool() && !widget_workflow_page_current(target,run->project)) {
-                refuse(QObject::tr("The original checked workflow tab does not own the current page"));return;
-            }
-        }
+        if(step.target.startsWith("appBar.tab.") && create_widget_waits_for_page(run,step,target))return;
         if ((step.target.startsWith("appBar.tab.") || side_step(step)) && target->property("checked").toBool()) { create_widget_advance(run); return; }
         if (!run->individual_tool.isEmpty() && step.target.startsWith("experiments.typeDialog.type.")) {
             auto* group=create_widget_named(run,"experiments.typeDialog.type");
