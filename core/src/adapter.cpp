@@ -16901,7 +16901,13 @@ bool same_space_group_name(const std::string& a, const std::string& b) { return 
 
 std::optional<SpaceGroupSettingName> space_group_setting_for_name(const std::string& name) {
     const std::string wanted = unspaced(name);
-    return lowest_setting([&wanted](const SpaceGroupSettingName& s) { return unspaced(s.name_h_m) == wanted; });
+    auto setting = lowest_setting([&wanted](const SpaceGroupSettingName& s) { return unspaced(s.name_h_m) == wanted; });
+    // A tetragonal or hexagonal group named in its larger centred cell (F 4/m m m, C 6/m m m): no table row has it.
+    if (!setting && (wanted.starts_with('C') || wanted.starts_with('F'))) {
+        const auto aliased = detail::unambiguous_space_group_alias(name);
+        if (aliased && aliased->it_number >= 75 && aliased->it_number <= 194) return aliased;
+    }
+    return setting;
 }
 
 std::optional<SpaceGroupSettingName> space_group_setting_for_number(int it_number) {
@@ -16918,7 +16924,10 @@ std::optional<SpaceGroupSettingName> detail::unambiguous_space_group_alias(const
     if (aliases.size() != 1) {
         return std::nullopt;
     }
-    return space_group_setting_for_code(aliases.front().it_number, aliases.front().coord_system_code);
+    auto setting = space_group_setting_for_code(aliases.front().it_number, aliases.front().coord_system_code);
+    // F 4/m m m has the code of I 4/m m m and a doubled cell: the name says which cell the file means.
+    if (setting) setting->name_h_m = aliases.front().name_h_m;
+    return setting;
 }
 
 namespace {
