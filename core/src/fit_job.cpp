@@ -142,6 +142,17 @@ FitFrame frame_of(Project& preview, const std::map<std::string, double>& values)
     }
     return frame;
 }
+
+// The point starts a scan's fit took with its copy and no longer holds.
+std::vector<std::uint64_t> starts_used(const Project& fitted, const std::vector<std::uint64_t>& starts_before) {
+    std::vector<std::uint64_t> used;
+    std::set<std::uint64_t> left;
+    for (const auto& row : fitted.sequential_fit.starts) left.insert(row->serial);
+    for (const std::uint64_t start : starts_before) {
+        if (!left.contains(start)) used.push_back(start);
+    }
+    return used;
+}
 }  // namespace
 
 // Shared with the job and the deliveries on their way, so a delivery that arrives after the FitJob is
@@ -640,13 +651,7 @@ bool FitJob::start(const Project* scan_template, bool save_patterns) {
             }
             self->end_work();
             if (fit_work) self->solver_clock.finish(std::chrono::steady_clock::now());
-            if (outcome->scan) {
-                std::set<std::uint64_t> left;
-                for (const auto& row : snapshot->project.sequential_fit.starts) left.insert(row->serial);
-                for (const std::uint64_t start : starts_before) {
-                    if (!left.contains(start)) outcome->used_starts.push_back(start);
-                }
-            }
+            if (outcome->scan) outcome->used_starts = starts_used(snapshot->project, starts_before);
             return [self, outcome] { State::finish(self, *outcome); };
         });
     return true;
