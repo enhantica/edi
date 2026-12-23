@@ -905,6 +905,36 @@ void add_scattering_source(ReportCategory& next, const BraggPdExperiment& experi
     }
 }
 
+// A single crystal's measured reflections: where they were read from and how many, after the experiment type;
+// then each reflection with its calculated F² and normalised residual, as the app's reflection group writes them
+// (edi ADR-0049).
+void add_measured_reflections(ReportExperiment& out, const Project& project, const BraggPdExperiment& experiment) {
+    const ReflnDataBase& reflections = *experiment.reflections;
+    ReportCategory measured{"measured_reflections", "Measured reflections", {}, {}};
+    measured.rows = {{"File", experiment.data_file.empty() ? own_file(project, experiment) : experiment.data_file, ""},
+                     {category_label("refln"), std::to_string(reflections.size()), ""}};
+    out.categories.insert(out.categories.empty() ? out.categories.end() : out.categories.begin() + 1,
+                          std::move(measured));
+    const std::vector<double>& calc = reflections.intensity_calc.values();
+    const bool current = experiment.computed_current() && calc.size() == reflections.size();
+    ReportCategory next = category("refln");
+    next.table.columns = {header("refln.index_h"),        header("refln.index_k"),
+                          header("refln.index_l"),        header("refln.intensity_meas"),
+                          header("refln.intensity_meas_su"), header("refln.intensity_calc"),
+                          "(F² meas \xE2\x88\x92 F² calc)/s.u."};
+    for (std::size_t row = 0; reflections.rectangular() && row < reflections.size(); ++row) {
+        const double meas = reflections.intensity_meas[row];
+        const double su = reflections.intensity_meas_su[row];
+        next.table.rows.push_back(
+            {std::to_string(reflections.index_h[row]), std::to_string(reflections.index_k[row]),
+             std::to_string(reflections.index_l[row]), formatted("refln.intensity_meas", meas),
+             formatted("refln.intensity_meas_su", su),
+             current ? formatted("refln.intensity_calc", calc[row]) : std::string(),
+             current && su > 0.0 ? fixed_text((meas - calc[row]) / su, 2) : std::string()});
+    }
+    out.categories.push_back(std::move(next));
+}
+
 // An experiment's categories in its page's order, filled as the page shows them, and its calculated reflections when
 // they describe the model; a loop without rows is left out.
 ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& experiment, const std::string& rule) {
@@ -954,34 +984,8 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
             out.categories.push_back(std::move(next));
         }
     }
-    // A single crystal's measured reflections: where they were read from and how many, after the experiment type;
-    // then each reflection with its calculated F² and normalised residual, as the app's reflection group writes them
-    // (edi ADR-0049).
     if (experiment.reflections.has_value()) {
-        const ReflnDataBase& reflections = *experiment.reflections;
-        ReportCategory measured{"measured_reflections", "Measured reflections", {}, {}};
-        measured.rows = {{"File", experiment.data_file.empty() ? own_file(project, experiment) : experiment.data_file, ""},
-                         {category_label("refln"), std::to_string(reflections.size()), ""}};
-        out.categories.insert(out.categories.empty() ? out.categories.end() : out.categories.begin() + 1,
-                              std::move(measured));
-        const std::vector<double>& calc = reflections.intensity_calc.values();
-        const bool current = experiment.computed_current() && calc.size() == reflections.size();
-        ReportCategory next = category("refln");
-        next.table.columns = {header("refln.index_h"),        header("refln.index_k"),
-                              header("refln.index_l"),        header("refln.intensity_meas"),
-                              header("refln.intensity_meas_su"), header("refln.intensity_calc"),
-                              "(F² meas \xE2\x88\x92 F² calc)/s.u."};
-        for (std::size_t row = 0; reflections.rectangular() && row < reflections.size(); ++row) {
-            const double meas = reflections.intensity_meas[row];
-            const double su = reflections.intensity_meas_su[row];
-            next.table.rows.push_back(
-                {std::to_string(reflections.index_h[row]), std::to_string(reflections.index_k[row]),
-                 std::to_string(reflections.index_l[row]), formatted("refln.intensity_meas", meas),
-                 formatted("refln.intensity_meas_su", su),
-                 current ? formatted("refln.intensity_calc", calc[row]) : std::string(),
-                 current && su > 0.0 ? fixed_text((meas - calc[row]) / su, 2) : std::string()});
-        }
-        out.categories.push_back(std::move(next));
+        add_measured_reflections(out, project, experiment);
         return out;
     }
     // The reflections the calculation made, as the reference report lists them, each column by its dictionary format.
