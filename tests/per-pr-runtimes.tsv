@@ -269,12 +269,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 352734
+# inventory_python = 352737
 # inventory_cpp = 269
 # inventory_measured = 223649
-# inventory_unmeasured = 129354
+# inventory_unmeasured = 129357
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 40717
+# inventory_pr_python = 40720
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -245153,6 +245153,9 @@ UNMEASURED:awaiting-candidate-run	tests/system/app/test_assistant_file_ranges.py
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_assistant_file_ranges.py::test_unusable_request_is_refused_with_its_reason[scope-unknown]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_assistant_file_ranges.py::test_unusable_request_is_refused_with_its_reason[small]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_assistant_file_ranges.py::test_unusable_request_is_refused_with_its_reason[unknown]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_assistant_message_input.py::test_message_carries_the_words_and_the_project[first]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_assistant_message_input.py::test_message_carries_the_words_and_the_project[second]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_assistant_message_input.py::test_undo_without_a_fit_is_refused
 0.000	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[quiet-never_saved]
 0.007	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[quiet-saved]
 0.000	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[shown-never_saved]
