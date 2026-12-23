@@ -1328,6 +1328,26 @@ void add_relation(const ConstraintRow& row, bool magnetic, Array& adp_ties, Arra
     relations.emplace_back(Object{{"group", row.scope}, {"terms", std::move(relation)}});
 }
 
+// Refuses a flag several values share when GSAS-II holds some of them and refines the others. `reached` holds, per
+// shared flag, one held value and the names of all the held ones.
+void refuse_partly_held_flags(
+    const std::map<std::string, std::pair<const Term*, std::set<std::string>>>& reached,
+    const SymmetryState& symmetry) {
+    for (const auto& [shared, item] : reached) {
+        const auto& [term, names] = item;
+        const auto found = symmetry.shared.find(shared);
+        require(found != symmetry.shared.end(), "a GSAS-II hold names a value of an unknown site");
+        const auto& atom = term->variable[3].second;
+        const std::string where = atom.is_null() ? std::string() : " of the site " + atom.string("site");
+        for (const auto& name : found->second) {
+            if (!names.contains(name)) {
+                refuse(detail::joined({"GSAS-II holds ", *names.begin(), where, " but refines ", name,
+                    ", which EasyDiffraction refines with the same flag"}));
+            }
+        }
+    }
+}
+
 // GSAS-II's equivalences and holds, decided as GSASIImapvars.CheckEquivalences decides them, on the bundle's
 // phases and histograms before anything is converted. First GSAS-II's whole fit is built: its own symmetry
 // equivalences and fixed terms, and from them and every refine flag the set of values it varies, once. Then, in
@@ -1399,19 +1419,7 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
         if (!f || f->shared.empty()) continue;
         reached.try_emplace(f->shared, &t, std::set<std::string>{}).first->second.second.insert(name_of(t));
     }
-    for (const auto& [shared, item] : reached) {
-        const auto& [term, names] = item;
-        const auto found = symmetry.shared.find(shared);
-        require(found != symmetry.shared.end(), "a GSAS-II hold names a value of an unknown site");
-        const auto& atom = term->variable[3].second;
-        const std::string where = atom.is_null() ? std::string() : " of the site " + atom.string("site");
-        for (const auto& name : found->second) {
-            if (!names.contains(name)) {
-                refuse(detail::joined({"GSAS-II holds ", *names.begin(), where, " but refines ", name,
-                    ", which EasyDiffraction refines with the same flag"}));
-            }
-        }
-    }
+    refuse_partly_held_flags(reached, symmetry);
     for (const auto& [key, t] : held) {
         if (const auto& f = flag(t)) f->clear();
     }
