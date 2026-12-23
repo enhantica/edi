@@ -302,12 +302,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 353503
+# inventory_python = 353544
 # inventory_cpp = 372
 # inventory_measured = 224016
-# inventory_unmeasured = 129859
+# inventory_unmeasured = 129900
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 41157
+# inventory_pr_python = 41198
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -237378,6 +237378,22 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refu
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_the_first_of_two_header_faults_is_reported[weighting-and-factors]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_the_second_pattern_is_read_when_the_first_is_off
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_header_refusals.py::test_two_patterns_keep_their_weights_and_files
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[A]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[B]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[C]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[F]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[I]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_magnetic_phase_is_the_crystal_written_out[R]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_overlay_is_the_crystal_written_out[centred-crystal-operators]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_overlay_is_the_crystal_written_out[centred-crystal]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_centred_overlay_is_the_crystal_written_out[primitive-crystal]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_lattice_that_is_not_read_is_refused[R -3:R]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_lattice_that_is_not_read_is_refused[X -1]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_symbol_in_another_spelling_names_the_same_lattice[F-f -1]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_a_symbol_in_another_spelling_names_the_same_lattice[P-2]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_an_overlay_listing_what_its_lattice_repeats_is_refused[centred-crystal]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_an_overlay_listing_what_its_lattice_repeats_is_refused[primitive-crystal]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_magnetic_centring.py::test_an_overlay_its_crystal_cannot_hold_names_the_lattice
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_a_le_bail_phase_is_profile_matching_with_a_constant_scale
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_a_phase_fullprof_cannot_take_is_refused[pawley-salt: FullProf has no Pawley mode]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_phase_lines.py::test_a_phase_fullprof_cannot_take_is_refused[unused-other: phase is unused]
@@ -237723,6 +237739,31 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_gui_watchdog.py::test_ch
 0.180	tests/integration/py/test_import_parameter_metadata.py::test_fullprof_parameters_keep_metadata_before_and_after_native_save[pd-neut-tof_si-sepd-fixed.pcr]
 0.390	tests/integration/py/test_import_parameter_metadata.py::test_fullprof_parameters_keep_metadata_before_and_after_native_save[pd-xray-cwl_lif_single-lif_single_unpolarized.pcr]
 0.020	tests/integration/py/test_import_parameter_metadata.py::test_gsas_parameters_keep_metadata_before_and_after_native_save
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_atom_on_another_image_keeps_its_place_and_the_pattern[cryspy]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_atom_on_another_image_keeps_its_place_and_the_pattern[edi]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_atom_on_another_image_keeps_its_place_and_the_pattern[gsas-ii]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_atom_on_another_image_keeps_its_place_and_the_pattern[gsas]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_atom_on_another_image_keeps_its_place_and_the_pattern[jana]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_atom_on_another_image_keeps_its_place_and_the_pattern[maud]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_atom_on_another_image_keeps_its_place_and_the_pattern[topas]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_displacement_tensor_turns_with_its_atom[edi]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_displacement_tensor_turns_with_its_atom[gsas-ii]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_displacement_tensor_turns_with_its_atom[gsas]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_displacement_tensor_turns_with_its_atom[jana]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_gsas_ii_moment_turns_with_its_atom[anti-centring-False]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_gsas_ii_moment_turns_with_its_atom[anti-centring-True]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_gsas_ii_moment_turns_with_its_atom[rotated-False]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_gsas_ii_moment_turns_with_its_atom[rotated-True]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_gsas_ii_tensor_tie_follows_the_turned_component
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_hexagonal_tie_moves_the_atom_along_its_own_position[line]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_hexagonal_tie_moves_the_atom_along_its_own_position[plane]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_project_file_without_a_letter_says_that_it_moved_an_atom
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_refined_coordinate_keeps_its_flag_and_uncertainty_on_another_axis
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_tied_coordinate_of_another_image_moves_as_in_its_file[gsas-ii]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_tied_coordinate_of_another_image_moves_as_in_its_file[gsas]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_tied_coordinate_of_another_image_moves_as_in_its_file[maud]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_tied_coordinate_of_another_image_moves_as_in_its_file[topas]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_imported_site_images.py::test_uncertainty_on_a_line_is_that_of_its_one_free_coordinate
 0.110	tests/integration/py/test_independent_experiments.py::test_declared_scan_keeps_file_results_and_weighted_mean_values[independent]
 0.110	tests/integration/py/test_independent_experiments.py::test_declared_scan_keeps_file_results_and_weighted_mean_values[sequential]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_independent_experiments.py::test_disabled_relation_is_not_an_independent_fit_dependency[disabled-cross-dataset]
