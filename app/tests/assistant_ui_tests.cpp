@@ -4004,6 +4004,82 @@ private slots:
         QCOMPARE(typed, QString("phase.cell.length_b"));
         QCOMPARE(target->property("currentIndex").toInt(), 1);
     }
+    // One paced click from start to completion. The callback order is the contract of AssistantWidgetInput::Request:
+    // prepareCommit runs once, before the click, and finishCommit once after it. A file cue only shows the pointer.
+    // A target that is hidden or no longer current stops the sequence before any press. The causes pin today's output.
+    void widgetInputSequence_data() {
+        QTest::addColumn<QString>("fault");
+        for (const auto* fault : {"none", "cue", "hidden", "superseded"})
+            QTest::newRow(fault) << QString::fromLatin1(fault);
+    }
+    void widgetInputSequence() {
+        QFETCH(QString, fault);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            ApplicationWindow {
+                id: probeWindow
+                width: 800; height: 600; visible: true
+                property int clicks: 0
+                Button {
+                    objectName: "probe.button"
+                    x: 40; y: 40; width: 200; height: 40; text: "Probe"
+                    onClicked: probeWindow.clicks += 1
+                }
+            }
+        )", QUrl("qrc:/widget-input-sequence.qml"));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* target = root->findChild<QQuickItem*>("probe.button");
+        QVERIFY(target);
+        using Input = edi_app::AssistantWidgetInput;
+        Input input(*window);
+        int presses = 0, prepares = 0, finishes = 0, clicksAtPrepare = -1;
+        bool alive = true, done = false, delivered = false;
+        QString diagnostic;
+        auto cause = edi_app::ControlCause::None;
+        QObject::connect(&input, &Input::pointerPressed, &input, [&] { ++presses; });
+        Input::Request request;
+        request.kind = fault == QLatin1String("cue") ? Input::Kind::FileLoadCue : Input::Kind::Navigate;
+        request.target = target;
+        request.current = [&alive, target, window] { return alive && target->window() == window; };
+        request.restoreCurrent = request.current;
+        request.prepareCommit = [&] {
+            ++prepares;
+            clicksAtPrepare = root->property("clicks").toInt();
+            return true;
+        };
+        request.finishCommit = [&] { ++finishes; };
+        request.completed = [&](bool ok, const QString& message, edi_app::ControlCause why) {
+            delivered = ok; diagnostic = message; cause = why; done = true;
+        };
+        input.start(std::move(request));
+        if (fault == QLatin1String("hidden")) target->setVisible(false);
+        if (fault == QLatin1String("superseded")) alive = false;
+        QVERIFY(QTest::qWaitFor([&] { return done; }, 5000));
+        QVERIFY(!input.active());
+        const int clicks = root->property("clicks").toInt();
+        if (fault == QLatin1String("none")) {
+            QVERIFY2(delivered, qPrintable(diagnostic));
+            QCOMPARE(cause, edi_app::ControlCause::None);
+            QCOMPARE(presses, 1); QCOMPARE(prepares, 1); QCOMPARE(clicksAtPrepare, 0);
+            QCOMPARE(finishes, 1); QCOMPARE(clicks, 1);
+        } else if (fault == QLatin1String("cue")) {
+            QVERIFY2(delivered, qPrintable(diagnostic));
+            QCOMPARE(presses, 1); QCOMPARE(prepares, 0); QCOMPARE(finishes, 0); QCOMPARE(clicks, 0);
+        } else {
+            QVERIFY(!delivered);
+            QCOMPARE(cause, fault == QLatin1String("hidden") ? edi_app::ControlCause::Unavailable
+                                                             : edi_app::ControlCause::Superseded);
+            QCOMPARE(presses, 0); QCOMPARE(prepares, 0); QCOMPARE(finishes, 0); QCOMPARE(clicks, 0);
+        }
+    }
     void testModelDefaultsAndExplicitChoice() {
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
