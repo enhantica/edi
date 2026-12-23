@@ -20,12 +20,11 @@ namespace {
 namespace fs = std::filesystem;
 
 struct ScratchProjects {
-    const fs::path directory = fs::temp_directory_path() /
-                               ("edi-caller-series-" + std::to_string(std::random_device{}()));
+    const fs::path directory =
+        fs::temp_directory_path() / ("edi-caller-series-" + std::to_string(std::random_device{}()));
 
     ScratchProjects() {
-        if (!fs::create_directory(directory))
-            throw std::runtime_error("series fixture already exists");
+        if (!fs::create_directory(directory)) throw std::runtime_error("series fixture already exists");
     }
 
     ~ScratchProjects() {
@@ -36,17 +35,13 @@ struct ScratchProjects {
 
 std::string read_text(const fs::path& path) {
     std::ifstream input(path);
-    REQUIRE_MESSAGE(input.good(),
-                    "The series fixture or its fit output can be read: " << path.string());
+    REQUIRE_MESSAGE(input.good(), "The series fixture or its fit output can be read: " << path.string());
     return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
 }
 
 template <typename Source>
 void check_caller_series() {
-    if constexpr (requires(Source& input) {
-                      input.series;
-                      input.ready;
-                  }) {
+    if constexpr (requires(Source& input) { input.series; input.ready; }) {
         const ScratchProjects scratch;
         const auto fixture = fs::path(__FILE__).parent_path().parent_path().parent_path() /
                              "fixtures" / "analysis_filters" / "project";
@@ -85,10 +80,8 @@ void check_caller_series() {
         }
         auto reference = crysta::load_project(folder.string());
         const auto listed = crysta::sequential_scan_points(reference);
-        REQUIRE_MESSAGE(listed.points.size() == points.size(),
-                        "The folder oracle contains all authored complete points");
-        REQUIRE_MESSAGE(listed.experiments == banks,
-                        "The folder oracle contains the five authored banks in project order");
+        REQUIRE_MESSAGE(listed.points.size() == points.size(), "The folder oracle contains all authored complete points");
+        REQUIRE_MESSAGE(listed.experiments == banks, "The folder oracle contains the five authored banks in project order");
         (void)crysta::fit_project(reference);
 
         auto deferred = crysta::load_project(caller.string());
@@ -116,22 +109,17 @@ void check_caller_series() {
         };
         deferred.scan_points = source;
         (void)crysta::fit_project(deferred);
-        CHECK_MESSAGE(read_points == points,
-                      "Each point is requested exactly once in fit order: " << requested);
-        CHECK_MESSAGE(read_banks == expected_reads,
-                      "The caller serves each of the five banks once for each fit point");
+        CHECK_MESSAGE(read_points == points, "Each point is requested exactly once in fit order: " << requested);
+        CHECK_MESSAGE(read_banks == expected_reads, "The caller serves each of the five banks once for each fit point");
         for (const auto* csv : {"results.csv", "results_experiments.csv"}) {
             const auto expected = read_text(folder / "analysis" / csv);
             for (const auto& key : points)
-                REQUIRE_MESSAGE(expected.find(key) != std::string::npos,
-                                "The folder fit records every point in its output");
+                REQUIRE_MESSAGE(expected.find(key) != std::string::npos, "The folder fit records every point in its output");
             CHECK_MESSAGE(read_text(caller / "analysis" / csv) == expected,
-                          "Caller-supplied banks give the same fitted parameters and outcomes as "
-                          "the folder");
+                          "Caller-supplied banks give the same fitted parameters and outcomes as the folder");
         }
     } else {
-        FAIL_CHECK(
-            "The pinned Crysta SDK must ask a caller to supply each joint-fit point on demand");
+        FAIL_CHECK("The pinned Crysta SDK must ask a caller to supply each joint-fit point on demand");
     }
 }
 }  // namespace
@@ -166,14 +154,12 @@ TEST_CASE("Automatic scan publication uses the recorded physical outcome of its 
                   false};
     edi::FittedPatternFiles earlier(scan, scan.path, true);
     earlier.fitted({curve});
-    CHECK_FALSE_MESSAGE(fs::exists(first),
-                        "A captured curve waits for the outcome of its own row");
+    CHECK_FALSE_MESSAGE(fs::exists(first), "A captured curve waits for the outcome of its own row");
     earlier.ended("first.xye", false);
     earlier.fitted({curve});
     earlier.ended("second.xye", false);
     REQUIRE_MESSAGE(fs::exists(first), "The physical control publishes the first positive curve");
-    REQUIRE_MESSAGE(fs::exists(second),
-                    "The physical control publishes the second positive curve");
+    REQUIRE_MESSAGE(fs::exists(second), "The physical control publishes the second positive curve");
     const auto unchanged = read_text(second);
     REQUIRE_MESSAGE(unchanged.find("intensity_calc") != std::string::npos,
                     "The earlier output really contains calculated intensities");
@@ -183,9 +169,8 @@ TEST_CASE("Automatic scan publication uses the recorded physical outcome of its 
     edi::FittedPatternFiles refit(scan, scan.path, true);
     refit.fitted({curve});
     refit.ended("first.xye", true);
-    CHECK_FALSE_MESSAGE(
-        fs::exists(first),
-        "A nonphysical outcome removes its earlier CSV even for a positive captured curve");
+    CHECK_FALSE_MESSAGE(fs::exists(first),
+                        "A nonphysical outcome removes its earlier CSV even for a positive captured curve");
     const std::string problem = refit.problem();
     CHECK_MESSAGE(problem.find("first.xye") != std::string::npos,
                   "The automatic writer identifies the refused point");
