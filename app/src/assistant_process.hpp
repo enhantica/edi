@@ -79,6 +79,18 @@ signals:
     void stderrLine(const QString& line);
 
 private:
+    /// Fail with the cause the exit code names.
+    void failAtEnd();
+    /// Pass on every whole line held. Returns false when reading must stop; this object may then be gone, which
+    /// `current` tells.
+    template <class Current>
+    bool readRecords(const Current& current);
+    /// Clear what an earlier process left.
+    void resetRun();
+    /// Connect the start and both output channels of a process that is not started yet.
+    void watchOutput(const QPointer<QProcess>& prepared, quint64 generation);
+    /// Connect the errors and the end of that process.
+    void watchEnd(const QPointer<QProcess>& prepared, quint64 generation);
     void read(QProcess* process, quint64 generation, bool finished = false);
     void readStderr(QProcess* process, quint64 generation, bool finished = false);
     void receive(const QByteArray& line);
