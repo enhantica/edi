@@ -30,6 +30,18 @@ function confirm(test, app, options = {}) {
     test.mouseClick(ok, ok.width / 2, ok.height / 2);
 }
 
+function answerOneWay(test, question, accept) {
+    test.verify(question !== null && question !== undefined,
+                "ADR-0149: the production window owns the one-way question");
+    test.tryVerify(() => question.opened, 5000,
+                   "ADR-0149: the one-way question is shown before it is answered");
+    test.verify(test.waitForPolish(question.contentItem),
+                "The one-way question lays out its visible actions");
+    const button = question.standardButton(accept ? Controls.Dialog.Ok : Controls.Dialog.Cancel);
+    test.verify(button?.visible && button.enabled, "The one-way question offers the requested action");
+    test.mouseClick(button, button.width / 2, button.height / 2);
+}
+
 function confirmModel(test, project) {
     test.tryVerify(() => project.dataLoadQuestion.active, 10000,
                    "ADR-0126: the model-only test reaches the measured-data question");

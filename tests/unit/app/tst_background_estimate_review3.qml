@@ -3,6 +3,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import "SaveOutcome.js" as SaveOutcome
 
 TestCase {
     id: test
@@ -110,7 +111,7 @@ TestCase {
                 "A supported type edit must not require recovery through Manual mode");
         verify(rows(target).length > 0, "Auto must estimate the newly selected type instead of refusing its own selector edit");
         const destination = Probe.scratchProjectUrl();
-        verify(Session.saveAs(destination), "An automatic type transition must remain saveable: " + Session.lastError);
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination), "An automatic type transition must remain saveable");
         console.log("BACKGROUND_REVIEW3_SAVED " + JSON.stringify({kind: target, state: state(),
             file: SettingsProof.text(destination, "experiments/d20.edi")}));
         console.log("BACKGROUND_REVIEW3 transition " + source + " " + target);
@@ -136,17 +137,17 @@ TestCase {
         const original = JSON.stringify(state());
         verify(Session.project.estimateBackground(), "The actual Estimate action must record one undoable typed background");
         ready();
-        Session.project.currentExperiment.backgroundType = target;ready();
-        const before = JSON.stringify(state());
-        Session.project.undo();
-        const after = JSON.stringify(state());
-        if (Session.project.lastError.length > 0) {
-            compare(after, before, "Refusing an incompatible Estimate Undo must leave the current type and rows atomic");
-            verify(/background|type/i.test(Session.project.lastError),
-                   "An incompatible Estimate Undo refusal must name the type reason");
-        } else compare(after, original,
-            "Estimate Undo after a type edit must restore the entire prior typed background");
+        const estimated = JSON.stringify(state());
+        verify(estimated !== original, "Estimate changes the authored original background");
+        Session.project.currentExperiment.backgroundType = target;
         ready();
+        compare(state().type, target, "The background type edit takes effect after Estimate");
+        Session.project.undo();
+        ready();
+        compare(JSON.stringify(state()), estimated, "The first Undo restores the entire estimated background");
+        Session.project.undo();
+        ready();
+        compare(JSON.stringify(state()), original, "The second Undo restores the entire original background");
         const expected = JSON.stringify(state()), destination = Probe.scratchProjectUrl();
         const preSave = {state: JSON.parse(expected), parameters: undoSaveParameters(),
                          suRule: Session.project.suRule};
@@ -154,7 +155,7 @@ TestCase {
         verify(preSave.parameters.every(p => p.refinable && isFinite(p.value)
                && typeof p.hasUncertainty === "boolean" && isFinite(p.uncertainty)),
                "Typed Undo supplies complete ordinary scalar parameter witnesses before Save");
-        verify(Session.saveAs(destination), "Typed Undo must leave a valid saveable background: " + Session.lastError);
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination), "Typed Undo must leave a valid saveable background");
         const published = state();
         const parameters = undoSaveParameters();
         // The complementary existing Python owner judges every value/SU against
@@ -223,7 +224,7 @@ TestCase {
                && typeof p.hasUncertainty === "boolean" && isFinite(p.uncertainty)),
                "Mixed Save supplies every original scalar value, free flag and explicit optional-SU witness");
         const destination = Probe.scratchProjectUrl();
-        verify(Session.saveAs(destination), "The mixed worker's fitted Auto background must save: " + Session.lastError);
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination), "The mixed worker's fitted Auto background must save");
         // Save adopts IUCr-rounded values; the separate loader checks that exact
         // declared rounding against these pre-save values and uncertainties.
         console.log("BACKGROUND_REVIEW3_SAVED " + JSON.stringify({kind: kind, state: state(),
@@ -242,7 +243,7 @@ TestCase {
         Session.project.currentExperiment.backgroundEstimateMaxTerms = 1;
         const destination = Probe.scratchProjectUrl();
         // Save in the same owner-thread turn, before the queued Auto preview can replace the rows.
-        verify(Session.saveAs(destination), "A due series beside a current app bank must save: " + Session.lastError);
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination), "A due series beside a current app bank must save");
         compare(rows(kind).length, 1, "App saving must settle its pending Auto calculation using the saved cap");
         console.log("BACKGROUND_REVIEW3_SAVED " + JSON.stringify({kind: kind, state: state(),
             file: SettingsProof.text(destination, "experiments/d20.edi")}));

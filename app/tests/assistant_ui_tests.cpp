@@ -1943,9 +1943,8 @@ private slots:
     }
     void shownStepFallback() {
         QFETCH(QString, fault);
-        // One stuck control gets 10 s and one item gets 45 s. The loaded absent
-        // runs logged up to 10,536 ms of product wait (h6-abs.log). Keep the
-        // 750 ms observation margin and measure the peer's admission separately.
+        // ADR-0057 times an unresponsive control separately from the whole item.
+        // Observer wall time also includes event-loop stalls and ordinary fallback.
         const QString control = QStringLiteral("experiments.create");
         const QString tool = QStringLiteral("create_experiment");
         const QJsonObject step{{"tool", tool}, {"arguments", QJsonObject{}}};
@@ -2114,8 +2113,11 @@ private slots:
         // The watchdog's 500 ms look period can elapse before it notices a stuck control.
         // The unrelated-motion effect must also reach the observer after ordinary fallback.
         constexpr int shownLookPeriod = 500;
-        const int firstEffectLimit = fault == "working" ? shownItemLimit + shownObservationMargin
-            : loggedWaitLimit + (fault == "unrelated-motion" ? shownLookPeriod : 0);
+        const bool waitForOwnControl = fault == "absent" || fault == "mute";
+        const int firstEffectLimit =
+            fault == "working" || waitForOwnControl
+                ? shownItemLimit + shownObservationMargin
+                : loggedWaitLimit + (fault == "unrelated-motion" ? shownLookPeriod : 0);
         constexpr int nextLimit = shownItemLimit + shownObservationMargin;
         QTRY_VERIFY2_WITH_TIMEOUT(firstRevealAt >= 0, "The local peer's first item reaches the app's shown-control route", 10000);
         QTRY_VERIFY2_WITH_TIMEOUT(!effectTimes.isEmpty(), "The initial effect must arrive within the shown step's limit", firstEffectLimit);
@@ -2172,7 +2174,15 @@ private slots:
             QVERIFY2(error.contains("tool create_experiment") && error.contains("control experiments.create"), qPrintable(error));
             QVERIFY2(error.contains("page experiment") && error.contains("group group.experiments"), qPrintable(error));
             const auto wait = QRegularExpression(R"(waited (\d+) ms)").match(error);
-            QVERIFY2(wait.hasMatch() && wait.captured(1).toLongLong() <= loggedWaitLimit, qPrintable(error));
+            QVERIFY2(wait.hasMatch(), qPrintable(error));
+            const auto totalWait = wait.captured(1).toLongLong();
+            if (waitForOwnControl) {
+                QVERIFY2(error.contains("did not answer within 10 s"), qPrintable(error));
+                QVERIFY2(totalWait >= shownControlLimit && totalWait <= nextLimit,
+                         qPrintable(error));
+            } else {
+                QVERIFY2(totalWait <= loggedWaitLimit, qPrintable(error));
+            }
             if (fault == "absent" || fault == "unrelated-motion") QVERIFY2(error.contains("not in the window"), qPrintable(error));
             if (fault == "covered") QVERIFY2(error.contains("covered by") && error.contains("acceptance.cover"), qPrintable(error));
             if (fault == "disabled") QVERIFY2(error.contains("enabled no"), qPrintable(error));
@@ -4894,18 +4904,25 @@ private slots:
         QVERIFY(!dialog->property("opened").toBool());
         QTRY_VERIFY_WITH_TIMEOUT(!plain->running(), 60000);
 
-        // Independent fitting, which the standard sequence does not fit: the popup has Cancel only.
+        // ADR-0124 stages each independent experiment alone and offers the same Auto fit.
         open(write("independent", true, EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_cosio-heidi/project"));
         click("appBar.tab.analysis");
+        QCOMPARE(QString::fromStdString(session->project()->project().fitting_mode),
+                 QStringLiteral("independent"));
         auto* independent = session->project()->fit();
-        QVERIFY(independent->nothingSelected() && !independent->autoFitOffered());
+        QVERIFY(!independent->available() && independent->nothingSelected() &&
+                independent->autoFitOffered());
+        const auto independentBefore = values(session->project()->project());
+        QSignalSpy independentRunning(independent, &edi_app::FitViewModel::runningChanged);
         click("statusBar.fit.button");
         QTRY_VERIFY(dialog->property("opened").toBool());
         const QQuickItem* autoButton = namedItem(window->contentItem(), QStringLiteral("statusBar.fit.autoDialog.auto"));
-        QVERIFY(autoButton && !autoButton->isVisible());
+        QVERIFY(autoButton && autoButton->isVisible() && autoButton->isEnabled());
         click("statusBar.fit.autoDialog.cancel");
         QTRY_VERIFY(!dialog->property("visible").toBool());
         QVERIFY(!independent->running());
+        QCOMPARE(independentRunning.size(), 0);
+        QCOMPARE(values(session->project()->project()), independentBefore);
     }
     void shownActionsKeepWorkingIndicator() {
         QQmlApplicationEngine engine;

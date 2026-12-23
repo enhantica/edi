@@ -439,10 +439,7 @@ def test_ci_watchdog_judges_every_produced_tab_run_and_control(tmp_path, nightly
     environment = os.environ.copy()
     environment.pop('EDI_WATCHDOG_ARCHIVE', None)
     command = fixture_shell(executable.parent, 'exec "$BASH" tools/ci/app-watchdog.sh "$@"')
-    if nightly:
-        environment['EDI_WATCHDOG_ARCHIVE'] = (root / 'external-owner.zip').as_posix()
-    else:
-        command.append('--prepare-only')
+    command.append('--nightly' if nightly else '--prepare-only')
     result = subprocess.run(
         command,
         cwd=root,
@@ -463,6 +460,9 @@ def test_ci_watchdog_judges_every_produced_tab_run_and_control(tmp_path, nightly
     )
     verdicts = root / 'judged.jsonl'
     if nightly:
+        assert 'nightly scenarios are not yet written' in result.stderr, (
+            'A nightly run with no archive scenarios must report the missing coverage explicitly'
+        )
         judged = [tuple(json.loads(line)) for line in verdicts.read_text().splitlines()]
         expected = {
             (name, control, not control) for name in scenario_steps() for control in (False, True)
