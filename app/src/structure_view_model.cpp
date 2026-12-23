@@ -1575,13 +1575,16 @@ QVariantList StructureViewModel::isotopes(const QString& element) const {
     const edi::Project* project = editor_.currentProject();
     if (project == nullptr) return out;
     for (const edi::IsotopeRow& row : edi::atom_type_isotopes(*project, structure_, element.toStdString())) {
+        QStringList papers;
+        for (const std::string& paper : row.papers) papers.append(QString::fromStdString(paper));
         out.append(QVariantMap{{QStringLiteral("key"), QString::fromStdString(row.key)},
                                {QStringLiteral("massNumber"), row.mass_number},
                                {QStringLiteral("bReal"), row.b_real_fm},
                                {QStringLiteral("bImag"), row.b_imag_fm},
                                {QStringLiteral("incoherent"), row.incoherent_xs},
                                {QStringLiteral("absorption"), row.absorption_xs},
-                               {QStringLiteral("source"), QString::fromStdString(row.source)}});
+                               {QStringLiteral("source"), QString::fromStdString(row.source)},
+                               {QStringLiteral("papers"), papers}});
     }
     return out;
 }

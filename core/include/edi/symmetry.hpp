@@ -135,7 +135,7 @@ bool atom_type_computes(const Project& project, const Structure& structure, cons
 void warm_atom_types();
 
 // One type of an element in a neutron table (edi ADR-0151 §4): the key the table spells it by ("Fe", "57Fe", "D"),
-// its mass number (0 for the natural mixture), b_c in fm with an absorber's imaginary part, and the incoherent and
+// its mass number (0 for the natural mixture), b_c in fm with an absorber's published imaginary part, and the incoherent and
 // absorption cross-sections in barn.
 struct IsotopeRow {
     std::string key;
@@ -147,6 +147,7 @@ struct IsotopeRow {
     double absorption_xs = 0.0;
     // Whose numbers they are: a neutron source's name, "structure" for the structure's own lengths, empty for none.
     std::string source;
+    std::vector<std::string> papers{};  // the publications of its numbers other than that source's own table
 };
 // The types of `element` a site of `structure` may take, as atom_type_computes admits them for every experiment
 // linking the structure: the natural mixture first, then the isotopes by mass number, then the ions, with the numbers

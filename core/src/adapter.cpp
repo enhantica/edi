@@ -1577,6 +1577,7 @@ std::vector<IsotopeRow> atom_type_isotopes(const Project& project, const Structu
                 row.b_imag_fm = found->b_c.imag();
                 row.incoherent_xs = found->incoherent_xs;
                 row.absorption_xs = found->absorption_xs;
+                row.papers = found->papers;
             }
         }
         rows.push_back(std::move(row));

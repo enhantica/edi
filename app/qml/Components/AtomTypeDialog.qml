@@ -127,7 +127,8 @@ AppDialog {
                 "length": dialog.lengthText(row.bReal, row.bImag),
                 "incoherent": dialog.shown(row.incoherent),
                 "absorption": dialog.shown(row.absorption),
-                "source": isFinite(row.bReal) ? row.source : ""
+                "source": isFinite(row.bReal) ? row.source : "",
+                "papers": row.papers.join("; ")
             };
         });
     }
@@ -142,7 +143,8 @@ AppDialog {
                 "abundance": row.abundance,
                 "length": row.length,
                 "incoherent": row.incoherent,
-                "absorption": row.absorption
+                "absorption": row.absorption,
+                "papers": row.papers
             });
             if (row.source !== "")
                 dialog.valuesSource = row.source;
@@ -475,6 +477,7 @@ AppDialog {
                     required property string length
                     required property string incoherent
                     required property string absorption
+                    required property string papers
                     readonly property bool typedRow: dialog.search.trim() !== "" && dialog.rowOfTyped(dialog.search) === isotopeRow.index
                     objectName: `atomType.isotope.${key}`
                     EaComponents.ListViewLabel {
@@ -493,8 +496,11 @@ AppDialog {
                         text: isotopeRow.abundance
                     }
                     CellLabel {
+                        objectName: `atomType.length.${isotopeRow.key}`
                         horizontalAlignment: Text.AlignRight
                         text: isotopeRow.length
+                        // Where the row's numbers are not all the heading's: whose they are.
+                        ToolTip.text: isotopeRow.papers === "" ? "" : qsTr("From %1").arg(isotopeRow.papers)
                     }
                     CellLabel {
                         horizontalAlignment: Text.AlignRight
