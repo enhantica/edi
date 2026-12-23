@@ -39,9 +39,10 @@ CRYSTA="$(python tools/ci/crysta_sdk.py fetch --platform linux-64-tsan \
 echo "${CRYSTA%%$'\n'*}"  # the archive's provenance line, then its folder
 PREFIX="${CRYSTA##*$'\n'}"
 
-# edi's core, the probe and the negative control, in the same instrumented tree.
+# edi's core, the probe and the negative control, in the same instrumented tree. CMake remembers where it found
+# crysta, so its location is given on every run: a moved pin is then linked, not the crysta of the run before.
 cmake -S tools/ci/tsan -B "$TREE/edi" -G Ninja --no-warn-unused-cli -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-    -DCMAKE_PREFIX_PATH="$PREFIX" -DEDI_ROOT="$ROOT" \
+    -DCMAKE_PREFIX_PATH="$PREFIX" -Dcrysta_DIR="$PREFIX/lib/cmake/crysta" -DEDI_ROOT="$ROOT" \
     -DCMAKE_CXX_FLAGS="$FLAGS" -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread >/dev/null
 cmake --build "$TREE/edi" -j ${CMAKE_BUILD_PARALLEL_LEVEL:-}
 

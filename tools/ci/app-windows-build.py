@@ -52,6 +52,8 @@ def main() -> None:
         '-DEDI_BUILD_APP=ON',
         '-DEDI_BUILD_BINDINGS=OFF',
         f'-DCMAKE_PREFIX_PATH={prefix.as_posix()};{qt.as_posix()}',
+        # CMake remembers where it found crysta; a kept work folder must follow a moved pin.
+        f'-Dcrysta_DIR={prefix.as_posix()}/lib/cmake/crysta',
     ])
     if args.configure_only:
         return
