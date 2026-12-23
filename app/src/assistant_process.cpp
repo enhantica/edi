@@ -44,6 +44,17 @@ void AssistantProcess::setLimits(quint64 recordBytes, quint64 writeBytes) noexce
     write_bytes_ = writeBytes;
 }
 
+void AssistantProcess::resetRun() {
+    settleOperation();
+    failed_ = false;
+    failure_kind_ = FailureKind::Other;
+    eof_pending_ = false;
+    exit_code_ = -1;
+    exit_detail_.clear();
+    incoming_.clear();
+    diagnostics_.clear();
+}
+
 bool AssistantProcess::start(const QString& guard, const QString& executable, const QStringList& args,
                              const QString& workspace, const QProcessEnvironment& environment) {
     if (guard.isEmpty() || executable.isEmpty() || !QFileInfo(workspace).isAbsolute() ||
@@ -53,14 +64,7 @@ bool AssistantProcess::start(const QString& guard, const QString& executable, co
     if (generation_ == std::numeric_limits<quint64>::max()) return false;
     const QPointer<AssistantProcess> receiver(this);
     const auto scope = ++generation_;
-    settleOperation();
-    failed_ = false;
-    failure_kind_ = FailureKind::Other;
-    eof_pending_ = false;
-    exit_code_ = -1;
-    exit_detail_.clear();
-    incoming_.clear();
-    diagnostics_.clear();
+    resetRun();
     QPointer<QProcess> prepared;
     const auto current = [&] { return receiver && generation_ == scope && prepared && process_ == prepared.data(); };
     try {

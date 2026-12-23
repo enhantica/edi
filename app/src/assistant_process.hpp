@@ -85,6 +85,8 @@ private:
     /// `current` tells.
     template <class Current>
     bool readRecords(const Current& current);
+    /// Clear what an earlier process left.
+    void resetRun();
     void read(QProcess* process, quint64 generation, bool finished = false);
     void readStderr(QProcess* process, quint64 generation, bool finished = false);
     void receive(const QByteArray& line);
