@@ -1,6 +1,7 @@
 """Undo and Redo for a fit the user watches in the native app."""
 
 import json
+import re
 import shutil
 
 import pytest
@@ -83,6 +84,38 @@ def playback_idle(actor):
     )
 
 
+def check_reopened_science(actor, expected):
+    actual = science(actor)
+    assert actual['values'] == pytest.approx(expected['values'], rel=1e-6, abs=1e-8), (
+        'The reopened project must retain the saved model at file precision'
+    )
+    assert actual['free'] == expected['free'] and actual['relations'] == expected['relations'], (
+        'Save and reopen must preserve Free flags and complete relations'
+    )
+
+
+def reopen(actor, project):
+    assert native.qml(
+        actor,
+        """(() => {
+            const watch = testAppObjects.snapshot()
+                .find(item => item.objectName === 'fitSequenceObserver');
+            if (!watch)
+                return false;
+            watch.destroy();
+            return true;
+        })()""",
+    ), 'Release the observer that holds the old project models before opening again'
+    assert actor.command('open', path=str(project))['reply']['opened'], (
+        'Open the saved project again through the normal desktop path'
+    )
+    actor.until(lambda row: not row['ui']['project']['calculating'])
+    assert native.qml(actor, shown.WATCH), 'Read the reopened project through its live models'
+    assert not history(actor)['redo'], (
+        'Opening a saved project must not revive discarded Redo entries'
+    )
+
+
 def check_older_steps(actor, titles):
     for value in reversed(titles[:-1]):
         step(actor, 'undo')
@@ -133,8 +166,17 @@ def test_kept_shown_fit_is_one_reversible_edit(tmp_path, modified, ending):
         assert science(actor) == fitted and history(actor) == finish, (
             'One Redo restores the complete adopted fit and marks it modified again'
         )
+        assert actor.command('save')['reply']['saved'], 'Save the user edits and the adopted fit'
         step(actor, 'undo')
         check_older_steps(actor, titles)
+        reopen(actor, project)
+        assert history(actor)['title'] == titles[-1], 'The saved title belongs to the user'
+        check_reopened_science(actor, fitted)
+        step(actor, 'undo')
+        check_reopened_science(actor, before)
+        assert not history(actor)['undo'], 'Only the last kept fit is reconstructed on open'
+        step(actor, 'redo')
+        check_reopened_science(actor, fitted)
 
 
 @pytest.mark.parametrize('modified', [False, True], ids=['clean', 'modified'])
@@ -178,6 +220,9 @@ def test_discarded_shown_fit_leaves_history_and_redo_intact(tmp_path, modified, 
         assert science(actor) == before and history(actor) == start, (
             'Stop or refusal restores the original contents, modified mark and history branches'
         )
+        if modified:
+            assert actor.command('save')['reply']['saved'], 'Save only the user changes'
+            start = {**start, 'modified': False}
         step(actor, 'redo')
         assert history(actor)['title'] == 'Earlier redo branch' and science(actor) == before, (
             'The only Redo is the user entry that existed before the shown fit'
@@ -188,3 +233,73 @@ def test_discarded_shown_fit_leaves_history_and_redo_intact(tmp_path, modified, 
             'Taking back the prior user entry returns directly to the starting revision'
         )
         check_older_steps(actor, titles)
+        reopen(actor, project)
+        assert history(actor)['title'] == titles[-1], 'Reopening keeps the last saved user title'
+        check_reopened_science(actor, before)
+        assert not history(actor)['undo'], 'A discarded fit must not be reconstructed on open'
+
+
+EDIT_NEW_RELATION = """
+    const {constraints} = project.analysis;
+    const startingCount = constraints.count;
+    constraints.countChanged.connect(() => Qt.callLater(() => {
+        if (watch.log.relationEdit || constraints.count <= startingCount)
+            return;
+        const row = constraints.count - 1;
+        const editor = named('constraint.expression.' + row);
+        if (!editor || !editor.visible)
+            return;
+        const original = constraints.text(row, 'expression');
+        const wanted = original + ' + 0.125';
+        watch.log.relationEdit = {original, wanted, live: snapshot().relations};
+        watch.log.relationEdit.accepted = constraints.setText(row, 'expression', wanted);
+    }));
+"""
+
+
+def test_editing_a_playback_relation_preserves_its_dependencies_and_history(tmp_path):
+    project = shown.stage_rule_project(tmp_path, 'ceb6-full')
+    subset = [
+        'experiment.linked_structures[ceb6].scale',
+        'experiment.linked_structures[ceb6_55_360].scale',
+    ]
+    with shown.shown_fit(tmp_path, project, subset) as actor:
+        titles = seed_history(actor, 1, modified=True)
+        observer = shown.WATCH.replace('return true;', f'{EDIT_NEW_RELATION}\nreturn true;')
+        assert native.qml(actor, observer), (
+            'Follow the relation editor on its actual Constraints page'
+        )
+        before = science(actor)
+        shown.submit(actor)
+        outcome = shown.settle(actor)
+        playback_idle(actor)
+        edit = native.qml(actor, shown.LOG).get('relationEdit')
+        assert edit and edit['original'] in edit['live']['enabled'], (
+            'The user must attempt an expression edit on a newly generated, enabled relation'
+        )
+        final = science(actor)
+        expected = edit['wanted'] if edit['accepted'] else edit['original']
+        if edit['accepted'] or outcome.get('adopted'):
+            assert expected in final['relations']['enabled'], (
+                'The accepted expression must remain, or the kept fit must retain its original tie'
+            )
+            aliases = dict(final['relations']['aliases'])
+            original_aliases = dict(edit['live']['aliases'])
+            dependencies = (
+                set(re.findall(r'[A-Za-z_]\w*', edit['original'])) & original_aliases.keys()
+            )
+            assert dependencies and all(
+                aliases.get(name) == original_aliases[name] for name in dependencies
+            ), 'A surviving expression must keep every alias it refers to and its original binding'
+            step(actor, 'undo')
+            assert science(actor) == before and history(actor)['title'] == titles[-1], (
+                'One Undo removes the whole relation and its aliases without taking the user title'
+            )
+            step(actor, 'redo')
+            assert science(actor) == final, 'One Redo restores the relation and every dependency'
+        else:
+            assert final == before, 'Refusal of the edit and the fit leaves no playback relations'
+        assert history(actor)['title'] == titles[-1], 'Playback preserves the preceding user edit'
+        assert actor.command('save')['reply']['saved'], 'Save the resolved project through the app'
+        reopen(actor, project)
+        check_reopened_science(actor, final)

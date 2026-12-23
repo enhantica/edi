@@ -5960,7 +5960,8 @@ private slots:
         QPointF pointer;
         QStringList accepted, after;
         QStringList whileCovered;
-        int undone = 0, fits = 0, changes = 0, covers = 0;
+        int undone = 0, fits = 0, changes = 0, covers = 0, offered = 0;
+        bool pressed = false;
         std::unique_ptr<QSignalSpy> spy;
         QObject observer;
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
@@ -5969,7 +5970,14 @@ private slots:
             connect(model->fit(), &edi_app::FitViewModel::runningChanged, &observer, [&, fit = model->fit()] { fits += int(fit->running()); });
             auto* undo = namedItem(window.contentItem(), "appBar.button.undo");
             QVERIFY(undo);
-            connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& point) { pointer = point; });
+            // Until its own press the button is off, as for the user: the trial is open.
+            connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&, undo](const QPointF& point) {
+                pointer = point;
+                if (fits == 2 && !pressed && sceneBox(*undo).contains(point)) offered += int(undo->isEnabled());
+            });
+            connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, undo] {
+                pressed = pressed || (fits == 2 && sceneBox(*undo).contains(pointer));
+            });
             if (covered)
                 connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, undo, contentItem = window.contentItem()] {
                     if (covers || !sceneBox(*undo).contains(pointer)) return;
@@ -6015,6 +6023,8 @@ private slots:
         QCOMPARE(out.size(), tools.size());
         for (const auto& answer : out) qInfo().noquote() << QJsonDocument(answer).toJson(QJsonDocument::Compact).left(400);
         QCOMPARE(fits, 2);
+        QVERIFY(pressed);
+        QCOMPARE(offered, 0);
         QCOMPARE(undone, 1);
         QCOMPARE(changes, 1);
         QVERIFY(!accepted.isEmpty());
@@ -6402,40 +6412,30 @@ private slots:
         QVERIFY2(undone == loaded, qPrintable(stagedDifference(loaded, undone)));
         QVERIFY(!undoLeft);
     }
-    // Between two fits of a shown sequence the user changes something and undoes it, or redoes it too. Whichever way the
-    // sequence then ends, all it wrote goes back, the parts the user's step put back with it included; what the user
-    // left stays, and what they undid can be redone. A tutorial does not set the project aside meanwhile.
-    void visibleFitSequenceTakesItsOwnBackAfterAnUndo_data() {
+    // Between two fits of a shown sequence Undo, Redo and every change of an alias or a constraint are refused, with a
+    // reason that names Stop, and change nothing. Another value can still be edited: the sequence ends, all it wrote
+    // goes back and the user's value stays, one Undo from the project as it was. A tutorial does not set the project
+    // aside meanwhile.
+    void visibleFitSequenceKeepsUndoAndRelationsUntilItEnds_data() {
         QTest::addColumn<QString>("change");
-        QTest::addColumn<bool>("redone");
-        QTest::addColumn<bool>("stop");
-        QTest::newRow("another value undone") << "another" << false << false;
-        QTest::newRow("another value undone, stop") << "another" << false << true;
-        QTest::newRow("another value redone") << "another" << true << false;
-        QTest::newRow("fitted value undone") << "fitted" << false << false;
-        QTest::newRow("fitted value redone") << "fitted" << true << false;
-        QTest::newRow("its tick undone") << "tick" << false << false;
-        QTest::newRow("its tick redone, stop") << "tick" << true << true;
-        QTest::newRow("its relation undone") << "relation" << false << false;
-        QTest::newRow("its relation undone, stop") << "relation" << false << true;
-        QTest::newRow("its relation redone") << "relation" << true << false;
+        QTest::newRow("another value") << "another";
+        QTest::newRow("fitted value") << "fitted";
+        QTest::newRow("stop") << "";
     }
-    void visibleFitSequenceTakesItsOwnBackAfterAnUndo() {
+    void visibleFitSequenceKeepsUndoAndRelationsUntilItEnds() {
         QFETCH(QString, change);
-        QFETCH(bool, redone);
-        QFETCH(bool, stop);
         QTemporaryDir storage;
         QVERIFY(storage.isValid());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
                                            {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
-        QStringList before, after, again;
+        QStringList before, after, undone, again;
         QString name = "lbco.cell.length_a", refusal;
         double typed = 3.8912, left = 0, restored = 0;
-        bool edited = false, aside = true, canRedo = false;
+        bool edited = false, aside = true;
         QObject observer;
-        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* model = session.project();
             unfreeAll(*model);
             if (QTest::currentTestFailed()) return;
@@ -6444,13 +6444,13 @@ private slots:
             auto* fit = model->fit();
             connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit, model, rules] {
                 if (edited || fit->running() || !fit->stagedSequenceOpen()) return;
-                if (change == "relation" && model->assistantProject()->constraints.size() <= rules) return;
+                if (model->assistantProject()->constraints.size() <= rules) return;
                 edited = true;
-                QTimer::singleShot(0, &observer, [&, fit, model] {
+                QTimer::singleShot(0, &observer, [&, model] {
                     aside = session.setProjectAside();
                     refusal = session.lastError();
                     QVERIFY(session.project() == model && !session.hasProjectSetAside());
-                    if (change == "fitted" || change == "tick") {
+                    if (change == "fitted") {
                         name.clear();
                         for (const auto& slot : edi::named_slots(*model->assistantProject()))
                             if (slot.parameter->free.get() && QString::fromStdString(slot.unique_name).endsWith("scale"))
@@ -6458,70 +6458,171 @@ private slots:
                         QVERIFY2(!name.isEmpty(), "The first fit frees the scale");
                     }
                     const auto held = stagedState(*model->assistantProject());
-                    if (change == "relation") {
-                        const auto newest = int(model->assistantProject()->constraints.size()) - 1;
-                        QVERIFY(model->analysis()->constraints()->setEnabled(newest, false));
-                    } else if (change == "tick") {
-                        model->parameterNamed(name)->setFree(false);
-                    } else {
-                        if (change == "fitted") typed = model->parameterNamed(name)->value() * 1.01;
-                        model->parameterNamed(name)->setValue(typed);
+                    const auto refused = [&](const char* what, const auto& act) {
+                        model->clearLastError();
+                        act();
+                        QVERIFY2(model->lastError().contains("Stop"), qPrintable(QString(what) + ": " + model->lastError()));
+                        const auto now = stagedState(*model->assistantProject());
+                        QVERIFY2(now == held, qPrintable(QString(what) + ": " + stagedDifference(held, now)));
+                    };
+                    QVERIFY2(model->undoBlocked().contains("Stop"), qPrintable(model->undoBlocked()));
+                    for (const char* button : {"appBar.button.undo", "appBar.button.redo"}) {
+                        auto* item = namedItem(window.contentItem(), button);
+                        QVERIFY2(item && !item->isEnabled(), button);
                     }
-                    const auto made = stagedState(*model->assistantProject());
-                    QVERIFY2(made != held, "The user changed the project");
-                    model->undo();
-                    QVERIFY2(stagedState(*model->assistantProject()) == held, "The change was undone");
-                    if (redone) {
-                        model->redo();
-                        QVERIFY2(stagedState(*model->assistantProject()) == made, "The change was redone");
-                    }
-                    if (stop) session.assistant()->cancel();
+                    const auto newest = int(model->assistantProject()->constraints.size()) - 1;
+                    refused("Undo", [&] { model->undo(); });
+                    refused("Redo", [&] { model->redo(); });
+                    refused("Switching a constraint", [&] { model->analysis()->constraints()->setEnabled(newest, false); });
+                    refused("Adding a constraint", [&] { model->analysis()->constraints()->append(); });
+                    if (QTest::currentTestFailed()) return;
+                    if (change.isEmpty()) { session.assistant()->cancel(); return; }
+                    if (change == "fitted") typed = model->parameterNamed(name)->value() * 1.01;
+                    model->parameterNamed(name)->setValue(typed);
+                    QVERIFY2(stagedState(*model->assistantProject()) != held, "The user changed the project");
                 });
             });
         };
         const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
             auto* model = session.project();
             QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating() && !model->fitHoldsProject(), 30000);
+            QVERIFY2(model->undoBlocked().isEmpty(), qPrintable(model->undoBlocked()));
             after = stagedState(*model->assistantProject());
             left = model->parameterNamed(name)->value();
-            canRedo = model->canRedo();
-            if (redone) {
-                if (change == "another" || change == "fitted") model->undo();
-            } else if (canRedo) {
-                model->redo();
-            }
+            if (change.isEmpty()) return;
+            model->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+            undone = stagedState(*model->assistantProject());
+            QVERIFY(model->canRedo());
+            model->redo();
             QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
             again = stagedState(*model->assistantProject());
             restored = model->parameterNamed(name)->value();
         };
         QList<QJsonObject> out;
-        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"), storage.filePath("undo"),
+        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"), storage.filePath("held"),
                     tools, true, out, watch, settled, 300000);
         if (QTest::currentTestFailed()) return;
         QVERIFY(edited);
         QVERIFY(!aside);
         QVERIFY2(refusal.contains("standard fit"), qPrintable(refusal));
-        const bool value = change == "another" || change == "fitted";
+        if (change.isEmpty()) {
+            QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
+            return;
+        }
         // The rows of the parameter the user set; symmetry sets the other cell lengths from the first.
         const auto others = [&](QStringList rows) {
-            if (value) rows.removeIf([&](const QString& row) { return row.startsWith(change == "another" ? "lbco.cell.length" : name + " "); });
+            rows.removeIf([&](const QString& row) { return row.startsWith(change == "another" ? "lbco.cell.length" : name + " "); });
             return rows;
         };
-        if (redone && value) {
-            QCOMPARE(left, typed);
-            QVERIFY2(others(after) == others(before), qPrintable(stagedDifference(others(before), others(after))));
-            QVERIFY2(again == before, qPrintable("After Undo: " + stagedDifference(before, again)));
-        } else {
-            QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
-        }
-        if (!redone && value) {
-            QVERIFY(canRedo);
-            QCOMPARE(restored, typed);
-            QVERIFY2(others(again) == others(before), qPrintable("After Redo: " + stagedDifference(others(before), others(again))));
-        } else if (!redone) {
-            // What the user took off was the sequence's own, so there is nothing left of it to redo.
-            QVERIFY2(again == before, qPrintable("After Redo: " + stagedDifference(before, again)));
-        }
+        QCOMPARE(left, typed);
+        QVERIFY2(others(after) == others(before), qPrintable(stagedDifference(others(before), others(after))));
+        QVERIFY2(undone == before, qPrintable("After Undo: " + stagedDifference(before, undone)));
+        QCOMPARE(restored, typed);
+        QVERIFY2(again == after, qPrintable("After Redo: " + stagedDifference(after, again)));
+    }
+
+    void shownFitDoesNotOfferItsStepsAsUserHistory_data() {
+        QTest::addColumn<QString>("entrance");
+        QTest::addColumn<bool>("redo");
+        QTest::addColumn<bool>("afterFit");
+        QTest::newRow("first-free-button-undo") << "button" << false << false;
+        QTest::newRow("first-free-shortcut-undo") << "shortcut" << false << false;
+        QTest::newRow("first-free-call-undo") << "call" << false << false;
+        QTest::newRow("first-free-button-redo") << "button" << true << false;
+        QTest::newRow("first-free-shortcut-redo") << "shortcut" << true << false;
+        QTest::newRow("first-free-call-redo") << "call" << true << false;
+        QTest::newRow("after-stage-button-undo") << "button" << false << true;
+        QTest::newRow("after-stage-button-redo") << "button" << true << true;
+    }
+
+    void shownFitDoesNotOfferItsStepsAsUserHistory() {
+        QFETCH(QString, entrance);
+        QFETCH(bool, redo);
+        QFETCH(bool, afterFit);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        QObject observer;
+        QStringList before;
+        QString previousTitle, currentTitle;
+        const QString userTitle = QStringLiteral("User edit");
+        const QString redoTitle = QStringLiteral("User redo");
+        bool exercised = false, started = false;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            auto* fit = model->fit();
+            unfreeAll(*model);
+            QVERIFY(!model->project().fit_result.n_free_parameters);
+            previousTitle = model->title();
+            model->setTitle(userTitle);
+            model->setTitle(redoTitle);
+            model->undo();
+            QCOMPARE(model->title(), userTitle);
+            QVERIFY(model->canUndo() && model->canRedo());
+            before = stagedState(*model->assistantProject());
+
+            const auto exercise = [&, model, fit] {
+                if (exercised || fit->running()) return;
+                const auto live = stagedState(*model->assistantProject());
+                if (live == before) return;
+                exercised = true;
+                QCOMPARE(started, afterFit);
+                const QString name = redo ? "appBar.button.redo" : "appBar.button.undo";
+                auto* button = namedItem(window.contentItem(), name);
+                QVERIFY(button && button->isVisible());
+                const bool offered = button->isEnabled();
+                if (entrance == "button")
+                    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*button).center().toPoint());
+                else if (entrance == "shortcut") {
+                    window.contentItem()->forceActiveFocus();
+                    QTest::keySequence(&window, redo ? QKeySequence::Redo : QKeySequence::Undo);
+                } else if (redo)
+                    model->redo();
+                else
+                    model->undo();
+                currentTitle = model->title();
+                QCOMPARE(currentTitle, offered ? (redo ? redoTitle : previousTitle) : userTitle);
+                QVERIFY2(stagedState(*model->assistantProject()) == live,
+                         "Ordinary Undo or Redo must leave the playback's scientific edits alone");
+                session.assistant()->cancel();
+            };
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, exercise, fit] {
+                if (fit->running()) started = true;
+                else if (afterFit) QTimer::singleShot(0, &observer, exercise);
+            });
+            if (!afterFit) {
+                for (const auto& entry : edi::parameter_entries(*model->assistantProject())) {
+                    if (entry.category != "linked_structure" || entry.name != "scale") continue;
+                    auto* scale = model->parameterNamed(QString::fromStdString(edi::edi_name_of(entry)));
+                    QVERIFY2(scale, "Observe the scale edited before the first Fit press");
+                    connect(scale, &edi_app::ParameterItem::freeChanged, &observer, [&, exercise, scale] {
+                        if (scale->isFree()) QTimer::singleShot(0, &observer, exercise);
+                    });
+                }
+            }
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            QVERIFY2(exercised, "The manual action must reach a gap with live playback changes");
+            QCOMPARE(model->title(), currentTitle);
+            QVERIFY2(stagedState(*model->assistantProject()) == before, "Stop restores the user's scientific project");
+            if (currentTitle == previousTitle) model->redo();
+            if (currentTitle == redoTitle) model->undo();
+            QCOMPARE(model->title(), userTitle);
+            model->redo();
+            QCOMPARE(model->title(), redoTitle);
+            model->undo();
+            model->undo();
+            QCOMPARE(model->title(), previousTitle);
+        };
+        QList<QJsonObject> out;
+        toolAnswers(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project", storage.filePath("history"),
+                    tools, true, out, watch, settled, 300000);
     }
 
     // A tie the project already has, switched off, is switched on again for a shown sequence: Stop switches it off, and

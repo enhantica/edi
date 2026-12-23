@@ -1775,7 +1775,12 @@ private slots:
     // Two patterns whose peaks lie outside them, each fitting its own constant from five: one scatters about five, so
     // it is at its best from the start. Its measured squares still divide the Rwp of both, at the start, in every
     // iteration and in the result and its report.
-    void stagedFitWithAPatternAtItsBest() {
+    void stagedFitWithAPatternAtItsBest() { checkStagedPooling(false); }
+
+    void stagedFitKeepsAnExactBankInItsPooledAgreement() { checkStagedPooling(true); }
+
+private:
+    void checkStagedPooling(bool exact) {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         const auto write = [&](const QString& name, const QString& text) {
@@ -1785,7 +1790,9 @@ private slots:
             QVERIFY(file.open(QIODevice::WriteOnly));
             file.write(text.toUtf8());
         };
-        const std::map<QString, std::vector<double>> patterns{{"flat", {4.9, 5.1, 4.9, 5.1}}, {"rough", {8, 8, 12, 12}}};
+        const std::map<QString, std::vector<double>> patterns{
+            {"flat", exact ? std::vector<double>{5, 5, 5, 5} : std::vector<double>{4.9, 5.1, 4.9, 5.1}},
+            {"rough", {8, 8, 12, 12}}};
         write("project.edi", "_edi.schema_version 3\n");
         write("analysis/analysis.edi", "_edi.schema_version 3\n_fitting_mode.type independent\n");
         double start = 0.0, end = 0.0, squares = 0.0;
@@ -1830,20 +1837,34 @@ private slots:
             QVERIFY(near(preamble.pre_fit.reduced_chi_square, start / (8 - 1)));
         };
         callbacks.on_iteration = [&](const edi::IterationRecord& record) { steps.push_back(record); };
-        const edi::FitSequenceReport report = edi::run_fit_sequence(project, edi::FitSequenceOptions{}, callbacks);
+        edi::FitSequenceOptions options;
+        if (exact) options.subset = {"experiments[rough].background[1].coef"};
+        const edi::FitSequenceReport report = edi::run_fit_sequence(project, options, callbacks);
         QCOMPARE(starts, 1);
         QVERIFY(!steps.empty());
         // The first stage fits the flat pattern alone, already at its best, so both still stand at the start.
-        QVERIFY(near(steps.front().rwp, rwp_start));
+        if (!exact) QVERIFY(near(steps.front().rwp, rwp_start));
         QVERIFY(near(steps.back().rwp, rwp_end));
         QVERIFY(report.rwp.has_value() && near(*report.rwp, rwp_end));
         QVERIFY(project.fit_result.prof_wr_factor.has_value() && near(*project.fit_result.prof_wr_factor, rwp_end));
         const QJsonObject json = QJsonDocument::fromJson(QByteArray::fromStdString(edi::fit_sequence_report_json(report))).object();
         QVERIFY(near(json.value("rwp").toDouble(), rwp_end));
+        if (exact) {
+            // ADR-0124: all eight observations contribute, and only the rough bank's constant varies.
+            QCOMPARE(report.n_points, std::size_t{8});
+            QCOMPARE(report.n_free, std::size_t{1});
+            QCOMPARE(json.value("degrees_of_freedom").toDouble(), 7.0);
+            QVERIFY2(near(report.reduced_chi_square, end / 7.0), "The exact bank contributes four degrees of freedom");
+            for (const auto& step : steps) {
+                QCOMPARE(step.degrees_of_freedom, 7.0);
+                QVERIFY2(near(step.observation_weight, squares), "The exact bank contributes its measured squares");
+            }
+        }
         QVERIFY(QString::fromStdString(edi::fit_sequence_report_text(report))
                     .contains(QStringLiteral("Rwp %1 %").arg(100.0 * rwp_end, 0, 'f', 2)));
     }
 
+private slots:
     void autoFitWithNothingFree() {
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
         QTemporaryDir project_dir;

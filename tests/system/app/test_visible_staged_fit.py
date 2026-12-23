@@ -1,5 +1,6 @@
 """Observe the real controls and chart model during an offline assistant fit."""
 
+import hashlib
 import json
 import math
 import os
@@ -18,6 +19,7 @@ from tests.fixtures.assistant_sequence.determined_terms import (
 from tests.fixtures.assistant_sequence.finish_rule_projects import finish_rule_project
 from tests.fixtures.assistant_sequence.oracles import CASES, ROOT
 from tests.fixtures.assistant_sequence.sequence_rule_projects import stage_rule_project
+from tests.fixtures.online_links.http import serve_online_files
 from tests.integration.app.fit_report_view import (
     CARD_ROOTS,
     CHAT_ROOTS,
@@ -795,6 +797,109 @@ def test_linked_only_input_is_refused_before_any_fit_or_data_wait(observations):
         and waited is False
         and not any(stage['tried'] for stage in result.get('report', {}).get('stages', ()))
     ), 'A linked-only project is refused before a Fit worker or data wait can start'
+
+
+def test_linked_download_supplies_the_rows_at_the_first_visible_fit_press(tmp_path):
+    project = fitted_project(tmp_path)
+    experiment = project / 'experiments/hrpt.edi'
+    header, data = experiment.read_text(encoding='utf-8').split('\nloop_\n_data.two_theta\n', 1)
+    rows = [line.split() for line in data.split('_data.intensity_meas_su\n', 1)[1].splitlines()]
+    # The receipt is based on the exact bytes served at the isolated loopback address.
+    payload = ''.join(' '.join(row) + '\n' for row in rows).encode()
+    with serve_online_files() as (base, files, requests, _faults, _offline):
+        files['/measured.xye'] = payload
+        experiment.write_text(
+            f'{header}\n_data_source.file_name measured.xye\n'
+            f'_data_source.url {base}/measured.xye\n'
+            f'_data_source.bytes {len(payload)}\n'
+            f'_data_source.digest {hashlib.sha256(payload).hexdigest()}\n',
+            encoding='utf-8',
+        )
+        with shown_fit(tmp_path, project, [SCALE]) as actor:
+            observer = WATCH.replace(
+                'watch.log.clicks.push(click);',
+                """click.measurements = Array.from({length: pattern.count}, (_, i) =>
+                    [257, 258, 259].map(role => pattern.data(pattern.index(i, 0), role)));
+                watch.log.clicks.push(click);""",
+            )
+            assert native.qml(actor, observer), (
+                'Record the measured columns at each real Fit press'
+            )
+            assert not requests and native.qml(actor, '!Session.project.fit.measured'), (
+                'The saved link must start without downloaded measurements'
+            )
+            submit(actor)
+            outcome = settle(actor)
+            trace = native.qml(actor, LOG)
+            assert requests and requests[0][0] == '/measured.xye', (
+                'The shown fit must fetch the declared measurement from the loopback source'
+            )
+            assert trace['clicks'] and trace['clicks'][0]['visible'], (
+                'The successful download must reach the first visible Fit press'
+            )
+            measured = trace['clicks'][0]['measurements']
+            assert len(measured) == len(rows) and all(
+                actual == pytest.approx([float(value) for value in expected])
+                for actual, expected in zip(measured, rows, strict=True)
+            ), 'The first press must already see every downloaded axis, count and uncertainty'
+            assert fit_report(outcome)['fits'], 'The shown press must start an actual fit'
+
+
+@pytest.mark.parametrize('show_actions', [True, False], ids=['shown', 'off'])
+def test_accepted_fit_keeps_the_automatic_background_calculating(tmp_path, show_actions):
+    source = ROOT / 'tests/fixtures/background_estimate/projects/fitted-auto-fast-line-segment'
+    project = tmp_path / 'project'
+    shutil.copytree(source, project)
+    experiment = project / 'experiments/d20.edi'
+    original = experiment.read_text(encoding='utf-8')
+    changed = original.replace('cosio 1.5 1.0', 'cosio 0.75 1.0', 1)
+    assert changed != original, 'Start the scale away from the saved background fixture value'
+    experiment.write_text(changed, encoding='utf-8')
+    scale = 'experiment.linked_structures[cosio].scale'
+    mode = 'Session.project.currentExperiment.backgroundEstimateMode'
+    with shown_fit(tmp_path, project, [scale], show_actions=show_actions) as actor:
+        assert native.qml(actor, mode) == 'auto', 'The saved CoSiO background must start in auto'
+        assert native.qml(actor, WATCH), 'Observe the calculated pattern before and after the fit'
+        submit(actor)
+        outcome = settle(actor)
+        assert outcome.get('adopted') and any(
+            stage['status'] in {'accepted', 'reduced'} for stage in fit_report(outcome)['stages']
+        ), 'The staged fit must accept and adopt an actual stage in each Show actions mode'
+        actor.until(lambda row: not row['ui']['project']['calculating'])
+        assert native.qml(actor, mode) == 'auto', (
+            'Adopting a fitted result must preserve the automatic background mode'
+        )
+        earlier = native.qml(actor, FINAL_SNAPSHOT)
+        assert earlier['curve'] and all(math.isfinite(value) for value in earlier['curve']), (
+            'The accepted stage must publish a finite calculated curve with auto background'
+        )
+        assert native.qml(
+            actor,
+            f"""(() => {{
+                const table = Session.project.parameters;
+                const items = Array.from({{length: table.count}},
+                                         (_, i) => table.item(i, 'parameter'));
+                const scale = items.find(item => item.path === {json.dumps(scale)});
+                if (!scale)
+                    return false;
+                scale.value *= 1.25;
+                return true;
+            }})()""",
+        ), 'A real scale edit after the fit must request a new calculation'
+
+        def changed_curve(host):
+            if native.qml(host, 'Session.project.calculating'):
+                return None
+            curve = native.qml(host, FINAL_SNAPSHOT)['curve']
+            return curve if curve != earlier['curve'] else None
+
+        updated = await_playback(actor, changed_curve)
+        assert all(math.isfinite(value) for value in updated), (
+            'Editing a fitted scale must publish a new finite pattern'
+        )
+        assert native.qml(actor, mode) == 'auto', (
+            'The recalculation must still use automatic background settings'
+        )
 
 
 def observe_stop(tmp_path, subset, interruption, *, project=None):
