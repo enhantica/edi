@@ -155,6 +155,7 @@ struct MaudBlockReader {
     void close_object(std::size_t i);
     void open_object(std::size_t i);
     bool custom_object_marker(std::size_t i);
+    void start_instrument(std::size_t i);
     std::vector<MaudBlock> read();
 };
 
@@ -307,6 +308,33 @@ bool MaudBlockReader::custom_object_marker(std::size_t i) {
     return false;
 }
 
+void MaudBlockReader::start_instrument(std::size_t i) {
+    auto& out = block.instruments;
+    // A legacy flat close ends property collection. Only the matching object close releases its device.
+    const auto occupied = std::find_if(open.rbegin(), open.rend(), [&](std::size_t id) {
+        return block.objects[id].device.has_value();
+    });
+    Instrument instrument;
+    instrument.start = i;
+    if (occupied != open.rend()) {
+        const MaudObject& owner = block.objects[*occupied];
+        instrument.error = "the object '" + owner.name +
+                           "' already holds an instrument; this is a second _diffrn_measurement_device";
+        instrument.error_line = i;
+        auto& first = out[*owner.device];  // NOLINT(bugprone-unchecked-optional-access): found by its device
+        if (first.error.empty()) {
+            first.error = instrument.error;
+            first.error_line = i;
+        }
+    } else if (!open.empty()) {
+        top().device = out.size();
+    }
+    out.push_back(std::move(instrument));
+    inside = true;
+    instrument_depth = open.size();
+    rooted = !open.empty() && (top().instrument || top().name == instrument_object_name);
+}
+
 std::vector<MaudBlock> MaudBlockReader::read() {
     auto& out = block.instruments;
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
@@ -345,31 +373,7 @@ std::vector<MaudBlock> MaudBlockReader::read() {
                 }
                 close_loop();
                 close_item();
-                if (token == "_diffrn_measurement_device") {
-                    // A legacy flat close ends property collection. Only the matching object close releases its device.
-                    const auto occupied = std::find_if(open.rbegin(), open.rend(), [&](std::size_t id) {
-                        return block.objects[id].device.has_value();
-                    });
-                    Instrument instrument;
-                    instrument.start = i;
-                    if (occupied != open.rend()) {
-                        const MaudObject& owner = block.objects[*occupied];
-                        instrument.error = "the object '" + owner.name +
-                                           "' already holds an instrument; this is a second _diffrn_measurement_device";
-                        instrument.error_line = i;
-                        auto& first = out[*owner.device];  // NOLINT(bugprone-unchecked-optional-access): found by its device
-                        if (first.error.empty()) {
-                            first.error = instrument.error;
-                            first.error_line = i;
-                        }
-                    } else if (!open.empty()) {
-                        top().device = out.size();
-                    }
-                    out.push_back(std::move(instrument));
-                    inside = true;
-                    instrument_depth = open.size();
-                    rooted = !open.empty() && (top().instrument || top().name == instrument_object_name);
-                }
+                if (token == "_diffrn_measurement_device") start_instrument(i);
                 declare(owned(token), i);
                 pending = owned(token);
                 pending_line = i;
