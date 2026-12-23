@@ -898,6 +898,23 @@ bool all_or_none(const std::vector<std::pair<const Parameter*, const char*>>& va
     return any;
 }
 
+// Whether GSAS-II refines the site's coordinates. The ones that move must be all that the site symmetry leaves free.
+bool coordinates_move(const AtomSite& site, const Site& symmetry, const std::string& name,
+                      const Relations& relations) {
+    const bool moving = all_or_none({{&site.fract_x, "x"}, {&site.fract_y, "y"}, {&site.fract_z, "z"}},
+                                    "coordinates", name, relations);
+    int own = 0;
+    for (const Parameter* p : {&site.fract_x, &site.fract_y, &site.fract_z}) {
+        if (p->dependence != Dependence::SymmetryFixed && p->dependence != Dependence::SymmetryTied) ++own;
+    }
+    if (moving && own != symmetry.free_directions) {
+        unsupported(name + "GSAS-II gives this site " + std::to_string(symmetry.free_directions) +
+                    " free coordinate directions and EasyDiffraction " + std::to_string(own) +
+                    "; fix its coordinates to export");
+    }
+    return moving;
+}
+
 // One site as GSAS-II's atom row: name, type, refine flags, x y z, occupancy, site symmetry, multiplicity, I or A,
 // Uiso, U11 U22 U33 U12 U13 U23 and the random id. Displacements are U in Å².
 List atom_row(const Structure& structure, const AtomSite& site, const Site& symmetry, const std::string& symbol,
@@ -910,17 +927,7 @@ List atom_row(const Structure& structure, const AtomSite& site, const Site& symm
     const auto atom = [&](const Parameter& p, const char* key, double factor, bool shift) {
         relations.name(p, Variable{phase_id, nullptr, key, id, factor, shift, "Phase"});
     };
-    const bool moving = all_or_none({{&site.fract_x, "x"}, {&site.fract_y, "y"}, {&site.fract_z, "z"}},
-                                    "coordinates", name, relations);
-    int own = 0;
-    for (const Parameter* p : {&site.fract_x, &site.fract_y, &site.fract_z}) {
-        if (p->dependence != Dependence::SymmetryFixed && p->dependence != Dependence::SymmetryTied) ++own;
-    }
-    if (moving && own != symmetry.free_directions) {
-        unsupported(name + "GSAS-II gives this site " + std::to_string(symmetry.free_directions) +
-                    " free coordinate directions and EasyDiffraction " + std::to_string(own) +
-                    "; fix its coordinates to export");
-    }
+    const bool moving = coordinates_move(site, symmetry, name, relations);
     atom(site.fract_x, "dAx", 1., true);
     atom(site.fract_y, "dAy", 1., true);
     atom(site.fract_z, "dAz", 1., true);
