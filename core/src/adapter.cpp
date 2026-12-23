@@ -9970,6 +9970,27 @@ bool is_kept_marker(const std::string& lexeme) {
     return kind == crysta::KeptTokenKind::Unknown || kind == crysta::KeptTokenKind::Inapplicable;
 }
 
+std::string bns_declarations_differ(const MagneticDescription& magnetic, const std::string& item) {
+    const auto texts = [](const auto& loop) {
+        std::vector<std::string> out;
+        for (const auto& [id, xyz] : loop) out.push_back(xyz);
+        return out;
+    };
+    try {
+        if (!crysta::holds_anti_translation(texts(magnetic.operations), texts(magnetic.centerings))) return {};
+    } catch (const std::invalid_argument&) {
+        return {};  // operations that do not parse are refused where they are read
+    }
+    std::vector<std::pair<std::string, std::string>> rows;
+    for (const auto& [id, row] : magnetic.transforms) rows.emplace_back(row.pp_abc, row.source);
+    try {
+        crysta::bns_transform_of(item, rows);
+    } catch (const std::invalid_argument& error) {
+        return error.what();
+    }
+    return {};
+}
+
 std::vector<crysta::KeptDeclaration> kept_iso_declarations_of(const std::string& text) {
     auto kept = crysta::kept_iso_declarations_of(text);
     (void)crysta::suspended_mode_references(kept);

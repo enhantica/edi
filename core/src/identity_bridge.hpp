@@ -62,6 +62,8 @@ std::string format_fixed_peak_profile(const FixedPeakProfile& profile);
 // The `_iso_` declarations a magnetic text holds, kept as crysta reads them (edi ADR-0078); throws
 // std::invalid_argument for a loop that mixes them with other names.
 std::vector<crysta::KeptDeclaration> kept_iso_declarations_of(const std::string& text);
+// Why the BNS transform a type IV file gives as an item does not agree with its row in the loop; empty when it does.
+std::string bns_declarations_differ(const MagneticDescription& magnetic, const std::string& item);
 
 // The sample microstructure's file names, crysta's (ADR-0129): the per-phase category, the loop and shape-loop
 // prefixes, its structure-id column, the coefficient categories, and the category a phase term is listed under.

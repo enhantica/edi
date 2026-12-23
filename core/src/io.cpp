@@ -1405,6 +1405,8 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
     // The dictionary's scalar spelling of the transform to the BNS standard: kept as the loop's BNS row, which is how
     // the structure is written, unless the loop already gives one.
     if (const std::string scalar = text("_space_group_magn.transform_BNS_Pp_abc"); !scalar.empty()) {
+        if (const std::string differ = detail::bns_declarations_differ(magnetic, scalar); !differ.empty())
+            fail_domain(where, "conflicting-bns-transform", differ);
         const bool listed = std::any_of(magnetic.transforms.begin(), magnetic.transforms.end(),
                                         [](const auto& row) { return row.second.source == "BNS"; });
         if (!listed) {
