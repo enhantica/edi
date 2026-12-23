@@ -147,7 +147,7 @@ def test_crysta_job_group_receives_subject_and_reports_it_in_each_job():
         assert active(jobs['full-macos'], 'workflow_dispatch', bindings=bindings) is macos, (
             'The full macOS suite follows the pin owner scope'
         )
-    for name in ('tidy', 'python-full', 'avx512'):
+    for name in ('tidy', 'python-full', 'python-full-nightly', 'avx512'):
         assert active(jobs[name], 'workflow_dispatch', bindings={'inputs.linux': True}), (
             f'{name} must remain a gating job of a Linux pin'
         )
@@ -155,9 +155,10 @@ def test_crysta_job_group_receives_subject_and_reports_it_in_each_job():
             f'{name} cannot run in a wheels-only qualification'
         )
     plan = crysta_plan(jobs['plan'], ROOT, event='workflow_dispatch', ref='refs/heads/dev')
-    assert {row['group'] for row in json.loads(plan['python_full'])} == {'nightly', 'others'}, (
-        'The full Linux plan must keep both Python cohorts'
-    )
+    for output, cohort in (('python_full', 'others'), ('python_nightly', 'nightly')):
+        assert {row['group'] for row in json.loads(plan[output])} == {cohort}, (
+            'The full Linux plan must keep both Python cohorts, each in its own job'
+        )
     assert {row.get('check') for row in json.loads(plan['macos_full'])} >= {'cpp', 'lto'}, (
         'The macOS plan must retain the C++ and LTO checks alongside Python'
     )
