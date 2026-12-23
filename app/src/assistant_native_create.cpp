@@ -284,6 +284,31 @@ void set_recipe_exclusions(edi::BraggPdExperiment& experiment, const NativeCwlRe
         experiment.excluded_regions.push_back(std::make_shared<edi::ExcludedRegion>(region));
     }
 }
+void check_dependent_target(const edi::Parameter& parameter,double requested) {
+    if(parameter.dependence!=edi::Dependence::Independent && parameter.value.get()!=requested)
+        throw RecipeRefusal(RecipeField::MappedStructure,RecipeReason::DependentTarget);
+}
+// A value that the symmetry or a relation sets must come out as the one supplied.
+void check_dependent_targets(edi::Structure& target,const Object& mapped) {
+    const auto cell=mapped.value("cell").toObject();const char* cell_keys[]={"length_a","length_b","length_c","angle_alpha","angle_beta","angle_gamma"};
+    const auto cell_fields=target.cell.parameters();
+    for(std::size_t i=0;i<cell_fields.size();++i)check_dependent_target(*cell_fields[i],cell.value(cell_keys[i]).toDouble());
+    const auto sites=mapped.value("atom_sites").toArray();
+    for(qsizetype i=0;i<sites.size();++i) {
+        const auto row=sites.at(i).toObject();auto& site=*target.atom_sites[static_cast<std::size_t>(i)];
+        const char* keys[]={"fract_x","fract_y","fract_z","occupancy"};const auto fields=site.parameters();
+        for(std::size_t j=0;j<4;++j)check_dependent_target(*fields[j],row.value(keys[j]).toDouble());
+    }
+    for(const auto& value:mapped.value("atom_site_adps").toArray()) {
+        const auto row=value.toObject();const auto id=row.value("id").toString().toStdString();
+        if(!edi::is_anisotropic_adp_type(row.value("adp_type").toString().toStdString())) {
+            for(const auto& site:target.atom_sites)if(site->id.value()==id)check_dependent_target(site->adp_iso,row.value("adp_iso").toDouble());
+        } else for(const auto& tensor:target.atom_site_aniso)if(tensor->id.value()==id) {
+            const char* keys[]={"adp_11","adp_22","adp_33","adp_12","adp_13","adp_23"};const auto fields=tensor->parameters();
+            for(std::size_t j=0;j<fields.size();++j)check_dependent_target(*fields[j],row.value(keys[j]).toDouble());
+        }
+    }
+}
 }
 NativeCwlCandidate prepare_native_cwl_project(const std::string& cif, const std::string& data,
                                              const NativeCwlRecipe& recipe, const Object& mapped) {
@@ -319,31 +344,7 @@ NativeCwlCandidate prepare_native_cwl_project(const std::string& cif, const std:
         throw std::length_error("Position-derived IDs exceed their original admitted capacity");
     if(!recipe.background.empty())edi::Edit::background_point_ids(background_owner,std::move(ids))();
     edi::complete_relations(candidate.project);
-    if(!mapped.isEmpty()) {
-        const auto check=[](const edi::Parameter& parameter,double requested) {
-            if(parameter.dependence!=edi::Dependence::Independent && parameter.value.get()!=requested)
-                throw RecipeRefusal(RecipeField::MappedStructure,RecipeReason::DependentTarget);
-        };
-        auto& target=*candidate.project.structures[0];
-        const auto cell=mapped.value("cell").toObject();const char* cell_keys[]={"length_a","length_b","length_c","angle_alpha","angle_beta","angle_gamma"};
-        const auto cell_fields=target.cell.parameters();
-        for(std::size_t i=0;i<cell_fields.size();++i)check(*cell_fields[i],cell.value(cell_keys[i]).toDouble());
-        const auto sites=mapped.value("atom_sites").toArray();
-        for(qsizetype i=0;i<sites.size();++i) {
-            const auto row=sites.at(i).toObject();auto& site=*target.atom_sites[static_cast<std::size_t>(i)];
-            const char* keys[]={"fract_x","fract_y","fract_z","occupancy"};const auto fields=site.parameters();
-            for(std::size_t j=0;j<4;++j)check(*fields[j],row.value(keys[j]).toDouble());
-        }
-        for(const auto& value:mapped.value("atom_site_adps").toArray()) {
-            const auto row=value.toObject();const auto id=row.value("id").toString().toStdString();
-            if(!edi::is_anisotropic_adp_type(row.value("adp_type").toString().toStdString())) {
-                for(const auto& site:target.atom_sites)if(site->id.value()==id)check(site->adp_iso,row.value("adp_iso").toDouble());
-            } else for(const auto& tensor:target.atom_site_aniso)if(tensor->id.value()==id) {
-                const char* keys[]={"adp_11","adp_22","adp_33","adp_12","adp_13","adp_23"};const auto fields=tensor->parameters();
-                for(std::size_t j=0;j<fields.size();++j)check(*fields[j],row.value(keys[j]).toDouble());
-            }
-        }
-    }
+    if(!mapped.isEmpty())check_dependent_targets(*candidate.project.structures[0],mapped);
     return candidate;
 }
 } // namespace edi_app
