@@ -677,6 +677,20 @@ json::Value read_term_site(const Records& record, Id phase_record, std::int64_t 
     return label;
 }
 
+// Records that a magnetic copy refines as its nuclear value.
+void record_pairing(const Term& copy) {
+    // The model entry `key` of a magnetic phase's model.
+    const auto model_entry = [](Object& model, const char* key) -> json::Value& {
+        const auto found =
+            std::find_if(model.begin(), model.end(), [&](const auto& item) { return item.first == key; });
+        if (found != model.end()) return found->second;
+        model.emplace_back(key, Array{});
+        return model.back().second;
+    };
+    std::get<Array>(model_entry(*copy.magnetic->model, "paired").data)
+        .emplace_back(Array{copy.variable[0].second, copy.variable[3].second, copy.variable[2].second});
+}
+
 ReadConstraints read_constraints(const Records& record, Id input, const std::vector<Id>& phases,
                                  const std::vector<MagneticPhase>& magnetics, const std::vector<Id>& histograms,
                                  const std::vector<std::string>& histogram_names,
@@ -696,14 +710,6 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
     std::vector<std::int64_t> magnetic_ids;
     magnetic_ids.reserve(magnetics.size());
     for (const auto& magnetic : magnetics) magnetic_ids.push_back(random_id(magnetic.id));
-    // The model entry `key` of a magnetic phase's model.
-    const auto model_entry = [](Object& model, const char* key) -> json::Value& {
-        const auto found =
-            std::find_if(model.begin(), model.end(), [&](const auto& item) { return item.first == key; });
-        if (found != model.end()) return found->second;
-        model.emplace_back(key, Array{});
-        return model.back().second;
-    };
     const auto resolve = [&](Id term_id) {
         const auto& term = record.sequence(term_id);
         require(term.size() == 2, "invalid GSAS-II constraint term");
@@ -792,11 +798,6 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
         out.raw = out.key + (out.magnetic != nullptr && !out.moment ? " magnetic" : "");
         return out;
     };
-    // Records that a magnetic copy refines as its nuclear value.
-    const auto pair = [&](const Term& copy) {
-        std::get<Array>(model_entry(*copy.magnetic->model, "paired").data)
-            .emplace_back(Array{copy.variable[0].second, copy.variable[3].second, copy.variable[2].second});
-    };
     ReadConstraints out;
     const auto& groups = record.dictionary(input).pairs;
     for (std::size_t i = 0; i < groups.size(); i += 2) {
@@ -832,7 +833,7 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
                         "a paired GSAS-II constraint scales a value against its own copy");
                 // A magnetic copy in one equivalence with its nuclear value, at the same factor: the proof that
                 // the two refine as one, which every value both phases refine needs.
-                pair(term.magnetic ? term : *same);
+                record_pairing(term.magnetic ? term : *same);
             }
             out.rows.push_back(std::move(read));
         }
