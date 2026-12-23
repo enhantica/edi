@@ -1563,26 +1563,31 @@ def test_long_parameter_pickers_use_shared_search_component(component):
 def status_mapping(text, tmp_path):
     declarations = """#include <iostream>
 #include <string>
-using QString=std::string;
+#include <edi/fit_status.hpp>
+using QString = std::string;
 #define QStringLiteral(value) std::string(value)
-namespace edi { enum class FitStatus {DONE,MAX_ITER,NO_STEP,CANCELLED,
-
-SUPERSEDED,UNAVAILABLE,ERROR}; }
-struct FitViewModel {static std::string tr(const char* value) {return value;
-
-}};"""
+struct FitViewModel {
+    static std::string tr(const char* value) { return value; }
+};
+"""
     declarations += (
         block(text, 'QString outcome_key(') + '\n' + block(text, 'QString status_text(')
     )
     declarations += """
-int main() {for(int i=0;i<7;++i) {auto status=static_cast<edi::FitStatus>(i);
-
- std::cout<<outcome_key(status)<<"|"<<status_text(status)<<"\\n";}}"""
+int main() {
+    using edi::FitStatus;
+    for (auto status : {FitStatus::DONE, FitStatus::MAX_ITER, FitStatus::NO_STEP,
+                        FitStatus::CANCELLED, FitStatus::SUPERSEDED, FitStatus::UNAVAILABLE,
+                        FitStatus::ERROR, FitStatus::NOT_PHYSICAL}) {
+        std::cout << outcome_key(status) << "|" << status_text(status) << "\\n";
+    }
+}
+"""
     file = tmp_path / 'mapping.cpp'
     file.write_text(declarations)
     executable = tmp_path / 'mapping'
     result = subprocess.run(
-        ['c++', '-std=c++20', str(file), '-o', str(executable)],
+        ['c++', '-std=c++20', '-I', str(ROOT / 'core/include'), str(file), '-o', str(executable)],
         capture_output=True,
         text=True,
         check=False,
@@ -1602,6 +1607,7 @@ def status_receipts(tmp_path_factory, status_control):
     expected = [key + '|' + word for key, word, _icon, _color in OUTCOMES[:5]] + [
         'failed|Failed',
         'failed|Failed',
+        'notPhysical|Not physical',
     ]
     text = source('src/fit_view_model.cpp')
     good = status_mapping(text, tmp_path)
