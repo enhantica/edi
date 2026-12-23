@@ -10195,6 +10195,43 @@ struct AssistantViewModel::State {
         }
         return typed ? NativeUndoFacts::Typed : NativeUndoFacts::Applied;
     }
+    void native_note_unshown(Object& settled,bool success) {
+        if(native_call && shown_step && shown_step->record==native_call->record && shown_step->unshown)step_settle(shown_step,success);
+        if(native_call && native_call->record && !native_call->record->not_shown.isEmpty() && !settled.contains("cue_skipped")) {
+            const auto& reason=native_call->record->not_shown;
+            settled["cue_skipped"]=bounded_error(reason);
+            if(success) {
+                const auto said=settled.value("message").toString();
+                settled["message"]=bounded_error((said.isEmpty()?said:said+(said.endsWith(u'.')?QStringLiteral(" "):QStringLiteral(". ")))+cue_skipped_message(reason));
+            }
+        }
+    }
+    bool native_fit_settles() const {
+        const bool fits=native_call && native_call->record &&
+                        (native_call->record->tool==QLatin1StringView("run_fit") ||
+                         native_call->record->tool==QLatin1StringView("run_fit_sequence"));
+        return fits && project && project->fit() && project->fit()->nativeFitSettles(native_call->fit_attempt);
+    }
+    void native_adopt_inspection(const NativeCall& call,const std::shared_ptr<NativeReceipt>& inspection) {
+        // Never update stamps in a receipt shared with an old editor or
+        // late callback. Publication completed; only later calls see this.
+        call.receipt->retired = true;
+        native_receipt = inspection;
+        if(call.record->tool==QStringLiteral("inspect_project") && !native_fit && !native_worker_admitted()) {
+            // A delivered complete authoritative inspection reconciles
+            // actual state; old calls remain spent in their once ledger.
+            native_blocked=false;generic_blocked=false;
+            generic_context_retention_pending=false;generic_context_retention_error.clear();
+        }
+    }
+    void native_name_session(bool success,const NativeRecord& record) {
+        if(success && project && (record.tool=="create_project" || record.tool=="edit_project")) {
+            const auto args=record.original.value("arguments").toObject();
+            const auto title=record.tool=="create_project"?args.value("title").toString():
+                args.value("operation")=="title"?args.value("value").toString():QString();
+            if(!title.isEmpty() && project->title()==title)name_current_session(title);
+        }
+    }
     // `settles` is false for a fit refused before it started (declined, refused, not started): the trial it found
     // stays open, with its values and steps, as no result file has changed.
     void native_finish(bool success, const Object& proposed_outcome) noexcept {
@@ -10203,24 +10240,13 @@ struct AssistantViewModel::State {
         // is answered, and the result says so beside the attempt's own facts (edi ADR-0055).
         Object settled=proposed_outcome;
         try {
-            if(native_call && shown_step && shown_step->record==native_call->record && shown_step->unshown)step_settle(shown_step,success);
-            if(native_call && native_call->record && !native_call->record->not_shown.isEmpty() && !settled.contains("cue_skipped")) {
-                const auto& reason=native_call->record->not_shown;
-                settled["cue_skipped"]=bounded_error(reason);
-                if(success) {
-                    const auto said=settled.value("message").toString();
-                    settled["message"]=bounded_error((said.isEmpty()?said:said+(said.endsWith(u'.')?QStringLiteral(" "):QStringLiteral(". ")))+cue_skipped_message(reason));
-                }
-            }
+            native_note_unshown(settled,success);
         } catch(...) {}
         // One rule for both fit routes and every way a fit ends: only a fit that opened the trial, or that a worker
         // took, ends it; a refusal before either leaves an earlier trial as it was.
         bool settles=false;
         try {
-            const bool fits=native_call && native_call->record &&
-                            (native_call->record->tool==QLatin1StringView("run_fit") ||
-                             native_call->record->tool==QLatin1StringView("run_fit_sequence"));
-            settles=fits && project && project->fit() && project->fit()->nativeFitSettles(native_call->fit_attempt);
+            settles=native_fit_settles();
         }
         catch(...) {}
         if(settles && !success && settle_trial(project,generation,false))settled["accepted_restored"]=true;
@@ -10350,26 +10376,12 @@ struct AssistantViewModel::State {
             }
             if (native_call && native_call->record == record) native_call.reset();
             if (advance) {
-                // Never update stamps in a receipt shared with an old editor or
-                // late callback. Publication completed; only later calls see this.
-                call.receipt->retired = true;
-                native_receipt = inspection;
-                if(record->tool==QStringLiteral("inspect_project") && !native_fit && !native_worker_admitted()) {
-                    // A delivered complete authoritative inspection reconciles
-                    // actual state; old calls remain spent in their once ledger.
-                    native_blocked=false;generic_blocked=false;
-                    generic_context_retention_pending=false;generic_context_retention_error.clear();
-                }
+                native_adopt_inspection(call,inspection);
             }
             const auto settledScope = native_settlement_scope(call);
             if(success)remember_current_session();
             if(!receiver || !settledScope())return;
-            if(success && project && (record->tool=="create_project" || record->tool=="edit_project")) {
-                const auto args=record->original.value("arguments").toObject();
-                const auto title=record->tool=="create_project"?args.value("title").toString():
-                    args.value("operation")=="title"?args.value("value").toString():QString();
-                if(!title.isEmpty() && project->title()==title)name_current_session(title);
-            }
+            native_name_session(success,*record);
             if(!receiver || !settledScope())return;
             if (native_create_widget && native_create_widget->call.record == record) { const auto run = native_create_widget; create_widget_end(run); }
             if (!receiver || !settledScope()) return;
@@ -11328,6 +11340,135 @@ struct AssistantViewModel::State {
         } else native_call->may_have_written = true;
         return;
     }
+    bool native_item_mismatch(const QString& id,const QString& name,const Object& params,const Object& original) const {
+        return !assistant_native_tool(name) || !params.value("arguments").isObject() ||
+            (!params.value("namespace").isNull() && !params.value("namespace").isUndefined()) ||
+            (!original.value("namespace").isNull() && !original.value("namespace").isUndefined()) ||
+            original.value("type") != "dynamicToolCall" || original.value("tool") != name ||
+            original.value("arguments") != params.value("arguments") || generic_final_items.contains(id) || original.value("status") != "inProgress";
+    }
+    static bool native_tool_without_route(const QString& name) {
+        return !individual_app_action(name) && name != "set_parameters" && name != "set_free" && name != "run_fit" && name != "undo_fit" && name != "add_relations" && name != "edit_relation" && name != "create_cwl_project" && name != "create_project" && name != "show_report" && name != "edit_background" && name != "estimate_background" && name != "save_project" &&
+            name != "run_fit_sequence";
+    }
+    std::shared_ptr<NativeReceipt> native_inspection_receipt(const std::shared_ptr<NativeReceipt>& original_receipt) const {
+        auto inspection = std::make_shared<NativeReceipt>();
+        inspection->disclosure = original_receipt->disclosure;
+        inspection->objective = original_receipt->objective; inspection->thread = original_receipt->thread;
+        inspection->turn = original_receipt->turn; inspection->sources = original_receipt->sources;
+        inspection->selected_context = original_receipt->selected_context; inspection->selected_hashes = original_receipt->selected_hashes;
+        inspection->project = original_receipt->project; inspection->generation = original_receipt->generation; inspection->serial = original_receipt->serial;
+        if (project) {
+
+            // This overload admits canonical source buffers before growth.
+            inspection->stamps = edi::work_stamps(*project->assistantProject());
+
+        }
+        return inspection;
+    }
+    // The answer of a reading tool in `read_result`. False: the call was refused here, or another took its place.
+    template<class InspectCurrent,class Reply>
+    bool native_read(const QString& name,const Object& args,bool inspecting,const FileProjection& publication,
+                     const std::shared_ptr<NativeReceipt>& original_receipt,const std::shared_ptr<NativeReceipt>& inspection,
+                     const InspectCurrent& inspect_current,const Reply& reply,Object& read_result) {
+        auto context = outgoing_context();
+        if(!publication.input_current())return false;
+        if (context.contains("error")) { reply(false, {{"status", "unavailable"}, {"code", "context_unready"}, {"message", "Complete native context is unavailable."}}); return false; }
+        if (inspecting) {
+            if (!inspect_current()) return false;
+            const auto actual = current_disclosure(&context);
+            if (!inspect_current()) return false;
+            if (!same_disclosure(original_receipt->disclosure, actual) ||
+                (project && (!inspection->stamps || !edi::unchanged_since(*project->assistantProject(), *inspection->stamps)))) {
+                reply(false, {{"status", "refused"}, {"code", "request_stale"}, {"message", "The inspected project or approved input scope changed; nothing was changed."}});
+                return false;
+            }
+            (void)generic_measured_size(context);
+
+            inspection->approved_context = QJsonDocument(context).toJson(QJsonDocument::Compact);
+        }
+        if(name=="inspect_data")read_result=native_data_slice(args,inspection);
+        else read_result = name == "inspect_project" ? context : Object{{name == "list_parameters" ? "parameters" : "diagnostics", context.value(name == "list_parameters" ? "parameters" : "diagnostics")}};
+        if(name=="diagnostics") {
+            read_result["native_state"]=context.value("native_state");
+            // Calculate's misfit (the 2026-11-02 record names fit and calculate results): every powder pattern
+            // as its current calculation left it.
+            const auto calculated=calculation_misfit();
+            if(!calculated.isEmpty())read_result["misfit"]=calculated;
+        }
+        return true;
+    }
+    // True: the background's IDs already match their positions, and the call was answered.
+    bool native_background_unchanged(const Object& args) {
+        const auto background = assistant_native_background(*project->assistantProject(), args);
+        if (!project->currentExperiment() || project->currentExperiment()->experiment() != background.experiment)
+            throw std::invalid_argument("The background request does not name the selected experiment");
+        if(background.names) {
+            // The common edit_background preparation role already owns
+            // these original formatter temporaries. Refuse oversized IDs
+            // and settle equality BEFORE page/filter/focus or native input.
+            const auto names=edi::position_point_ids(*background.experiment);
+            for(const auto& value:names)if(value.size()>Limits::id_bytes)
+                throw std::length_error("Position-derived IDs exceed their original admitted capacity");
+            bool equal=names.size()==background.experiment->background.size();
+            for(std::size_t i=0;equal && i<names.size();++i)equal=names[i]==background.experiment->background[i]->id.value();
+            if(equal) {
+                native_finish(true,{{"status","unchanged"},{"complete",true},{"atomic",!show_actions},{"steps_completed",0},
+                    {"message","Background IDs already match their positions; no input or Undo was needed"}});return true;
+            }
+        }
+        return false;
+    }
+    void native_admit_estimate(const Object& args) {
+        const auto* selected=project->currentExperiment();
+        if(!selected || QString::fromStdString(edi::KeyTraits<edi::BraggPdExperiment>::canonical(selected->experiment()->name.value()))!=args.value("experiment").toString())
+            throw std::invalid_argument("Estimate requires the exact current experiment ID");
+        if(!native_call)throw std::runtime_error("The original native request is no longer current");
+        native_call->record->estimate_view=project->currentExperiment();
+        for(const auto& member:project->assistantProject()->experiments)
+            if(member.get()==selected->experiment())native_call->record->estimate_member=member.get();
+        if(!native_call->record->estimate_member)throw std::runtime_error("The requested Estimate member is no longer owned by this project");
+        native_call->record->estimate_id=args.value("experiment").toString();
+    }
+    void native_dispatch_shown(const QString& name, const Object& args) {
+        if (name == "run_fit" && !project->fit()->available()) {
+            native_finish(false, fit_unavailable(QStringLiteral("Only an available single/joint fit has a visible native route")));
+            return;
+        }
+        if (!native_call) return;
+        const auto callCopy = *native_call;
+        const auto original_scope = native_settlement_scope(callCopy);
+        try { native_start_widget(name, args); }
+        catch (const std::exception& error) {
+            if (original_scope() && native_call && native_call->record == callCopy.record) {
+                try { native_finish(false, {{"status", "refused"}, {"message", bounded_error(QString::fromUtf8(error.what()))}}); }
+                catch (...) {
+                    if (!original_scope() || !native_call || native_call->record != callCopy.record) return;
+                    native_fence();
+                    if (original_scope() && native_call && native_call->record == callCopy.record) native_finish(false, callCopy.record->outcome);
+                }
+            }
+        }
+    }
+    void native_apply_edit(const edi::Edit& edit, const QString& name) {
+        const auto edit_scope = begin_own_edit();
+        if (!native_call) return;
+        native_call->may_have_written = true;
+        const auto original_record = native_call->record;
+        const auto callReceipt = native_call->receipt;
+        const QPointer<ProjectViewModel> original_project = project;
+        ProjectViewModel::EditOutcome result;
+        try { result = project->applyRecordedEdit(edit, name == "add_relations"); }
+        catch (...) {
+            end_own_edit(edit_scope);
+            throw;
+        }
+        end_own_edit(edit_scope);
+        if (!original_project || project != original_project || !native_call ||
+            native_call->record != original_record || native_call->receipt != callReceipt) return;
+        native_finish(result.applied && result.published, {{"status", !result.applied ? "refused" : result.published ? "edited" : "applied_unconfirmed"},
+            {"calculation_pending", project->calculating()}, {"message", result.message.isEmpty() ? QString("Native edit published with Undo; calculation is asynchronous.") : bounded_error(result.message)}});
+    }
     void native_dispatch(const QJsonValue& rpc, const Object& params, const char*& save_stage, const QString& expectedThread, const QString& expectedTurn) {
         const auto publication=file_projection();
         if(account_confirmation_pending){(void)agent->deferServerRequest(rpc,agent->outputGeneration());return;}
@@ -11352,11 +11493,7 @@ struct AssistantViewModel::State {
         const auto id = generic_id(params.value("callId"));
         const auto item_lifetime = generic_item_lifetime(); // Original snapshot may be private on refusal.
         const auto original = generic_item_snapshot(id);
-        if (!assistant_native_tool(name) || !params.value("arguments").isObject() ||
-            (!params.value("namespace").isNull() && !params.value("namespace").isUndefined()) ||
-            (!original.value("namespace").isNull() && !original.value("namespace").isUndefined()) ||
-            original.value("type") != "dynamicToolCall" || original.value("tool") != name ||
-            original.value("arguments") != params.value("arguments") || generic_final_items.contains(id) || original.value("status") != "inProgress") {
+        if (native_item_mismatch(id, name, params, original)) {
             reply(false, {{"status", "refused"}, {"code", "item_mismatch"}, {"message", "Native call has no matching current original item."}}); return;
         }
         const auto key = native_key(generic_thread, generic_turn, id);
@@ -11394,8 +11531,7 @@ struct AssistantViewModel::State {
         }
         // The standard fitting sequence has no widget workflow of its own: with Show actions on it runs its native
         // fit, shown on the Fit page as a fit started from the app is (ADR-0124 §1).
-        if (show_actions && !readonly && !individual_app_action(name) && name != "set_parameters" && name != "set_free" && name != "run_fit" && name != "undo_fit" && name != "add_relations" && name != "edit_relation" && name != "create_cwl_project" && name != "create_project" && name != "show_report" && name != "edit_background" && name != "estimate_background" && name != "save_project" &&
-            name != "run_fit_sequence") {
+        if (show_actions && !readonly && native_tool_without_route(name)) {
             reply(false, {{"status", "unavailable"}, {"code", "visible_unmapped"}, {"message", "This operation has no genuine visible widget workflow yet; use normal mode. Nothing was changed."}}); return;
         }
         if(show_actions && !readonly) {
@@ -11449,45 +11585,10 @@ struct AssistantViewModel::State {
 
             if (!inspect_current()) return;
 
-            inspection = std::make_shared<NativeReceipt>();
-            inspection->disclosure = original_receipt->disclosure;
-            inspection->objective = original_receipt->objective; inspection->thread = original_receipt->thread;
-            inspection->turn = original_receipt->turn; inspection->sources = original_receipt->sources;
-            inspection->selected_context = original_receipt->selected_context; inspection->selected_hashes = original_receipt->selected_hashes;
-            inspection->project = original_receipt->project; inspection->generation = original_receipt->generation; inspection->serial = original_receipt->serial;
-            if (project) {
-
-                // This overload admits canonical source buffers before growth.
-                inspection->stamps = edi::work_stamps(*project->assistantProject());
-
-            }
+            inspection = native_inspection_receipt(original_receipt);
         }
         if (readonly) {
-            auto context = outgoing_context();
-            if(!publication.input_current())return;
-            if (context.contains("error")) { reply(false, {{"status", "unavailable"}, {"code", "context_unready"}, {"message", "Complete native context is unavailable."}}); return; }
-            if (inspecting) {
-                if (!inspect_current()) return;
-                const auto actual = current_disclosure(&context);
-                if (!inspect_current()) return;
-                if (!same_disclosure(original_receipt->disclosure, actual) ||
-                    (project && (!inspection->stamps || !edi::unchanged_since(*project->assistantProject(), *inspection->stamps)))) {
-                    reply(false, {{"status", "refused"}, {"code", "request_stale"}, {"message", "The inspected project or approved input scope changed; nothing was changed."}});
-                    return;
-                }
-                (void)generic_measured_size(context);
-
-                inspection->approved_context = QJsonDocument(context).toJson(QJsonDocument::Compact);
-            }
-            if(name=="inspect_data")read_result=native_data_slice(args,inspection);
-            else read_result = name == "inspect_project" ? context : Object{{name == "list_parameters" ? "parameters" : "diagnostics", context.value(name == "list_parameters" ? "parameters" : "diagnostics")}};
-            if(name=="diagnostics") {
-                read_result["native_state"]=context.value("native_state");
-                // Calculate's misfit (the 2026-11-02 record names fit and calculate results): every powder pattern
-                // as its current calculation left it.
-                const auto calculated=calculation_misfit();
-                if(!calculated.isEmpty())read_result["misfit"]=calculated;
-            }
+            if(!native_read(name,args,inspecting,publication,original_receipt,inspection,inspect_current,reply,read_result))return;
         }
         if(!native_prepare(rpc, id, name, purpose, original))return;
         if (inspecting) {
@@ -11504,34 +11605,10 @@ struct AssistantViewModel::State {
             native_finish(true, read_result); return;
         }
         if (name == "edit_background") {
-            const auto background = assistant_native_background(*project->assistantProject(), args);
-            if (!project->currentExperiment() || project->currentExperiment()->experiment() != background.experiment)
-                throw std::invalid_argument("The background request does not name the selected experiment");
-            if(background.names) {
-                // The common edit_background preparation role already owns
-                // these original formatter temporaries. Refuse oversized IDs
-                // and settle equality BEFORE page/filter/focus or native input.
-                const auto names=edi::position_point_ids(*background.experiment);
-                for(const auto& value:names)if(value.size()>Limits::id_bytes)
-                    throw std::length_error("Position-derived IDs exceed their original admitted capacity");
-                bool equal=names.size()==background.experiment->background.size();
-                for(std::size_t i=0;equal && i<names.size();++i)equal=names[i]==background.experiment->background[i]->id.value();
-                if(equal) {
-                    native_finish(true,{{"status","unchanged"},{"complete",true},{"atomic",!show_actions},{"steps_completed",0},
-                        {"message","Background IDs already match their positions; no input or Undo was needed"}});return;
-                }
-            }
+            if(native_background_unchanged(args))return;
         }
         if(name=="estimate_background") {
-            const auto* selected=project->currentExperiment();
-            if(!selected || QString::fromStdString(edi::KeyTraits<edi::BraggPdExperiment>::canonical(selected->experiment()->name.value()))!=args.value("experiment").toString())
-                throw std::invalid_argument("Estimate requires the exact current experiment ID");
-            if(!native_call)throw std::runtime_error("The original native request is no longer current");
-            native_call->record->estimate_view=project->currentExperiment();
-            for(const auto& member:project->assistantProject()->experiments)
-                if(member.get()==selected->experiment())native_call->record->estimate_member=member.get();
-            if(!native_call->record->estimate_member)throw std::runtime_error("The requested Estimate member is no longer owned by this project");
-            native_call->record->estimate_id=args.value("experiment").toString();
+            native_admit_estimate(args);
         }
         if ((name == "run_fit" || name == "run_fit_sequence") && native_call) {
             native_call->fit_attempt = fit_attempt;
@@ -11542,46 +11619,13 @@ struct AssistantViewModel::State {
         if (!native_follow_page(name, args)) return;
         if (show_actions) {
             edit.reset(); // Actual visible controls own their corresponding native edits.
-            if (name == "run_fit" && !project->fit()->available()) {
-                native_finish(false, fit_unavailable(QStringLiteral("Only an available single/joint fit has a visible native route")));
-                return;
-            }
-            if (!native_call) return;
-            const auto callCopy = *native_call;
-            const auto original_scope = native_settlement_scope(callCopy);
-            try { native_start_widget(name, args); }
-            catch (const std::exception& error) {
-                if (original_scope() && native_call && native_call->record == callCopy.record) {
-                    try { native_finish(false, {{"status", "refused"}, {"message", bounded_error(QString::fromUtf8(error.what()))}}); }
-                    catch (...) {
-                        if (!original_scope() || !native_call || native_call->record != callCopy.record) return;
-                        native_fence();
-                        if (original_scope() && native_call && native_call->record == callCopy.record) native_finish(false, callCopy.record->outcome);
-                    }
-                }
-            }
+            native_dispatch_shown(name, args);
             return;
         }
         if(name=="estimate_background"){native_apply_estimate();return;}
         if (name == "edit_background") { native_apply_background(args); return; }
         if (edit) {
-            const auto edit_scope = begin_own_edit();
-            if (!native_call) return;
-            native_call->may_have_written = true;
-            const auto original_record = native_call->record;
-            const auto callReceipt = native_call->receipt;
-            const QPointer<ProjectViewModel> original_project = project;
-            ProjectViewModel::EditOutcome result;
-            try { result = project->applyRecordedEdit(*edit, name == "add_relations"); }
-            catch (...) {
-                end_own_edit(edit_scope);
-                throw;
-            }
-            end_own_edit(edit_scope);
-            if (!original_project || project != original_project || !native_call ||
-                native_call->record != original_record || native_call->receipt != callReceipt) return;
-            native_finish(result.applied && result.published, {{"status", !result.applied ? "refused" : result.published ? "edited" : "applied_unconfirmed"},
-                {"calculation_pending", project->calculating()}, {"message", result.message.isEmpty() ? QString("Native edit published with Undo; calculation is asynchronous.") : bounded_error(result.message)}});
+            native_apply_edit(*edit, name);
             return;
         }
         if (name == "run_fit") { native_start_fit_normal(); return; }
@@ -13643,6 +13687,150 @@ struct AssistantViewModel::State {
         step.route=route && *route->page?route:inputs.isEmpty()?nullptr:inputs.last().route;
         inputs.push_back(std::move(step));
     }
+    // The experiment the call names, as the run's target. False: refused.
+    template<class Refuse>
+    bool individual_admit_experiment(const std::shared_ptr<NativeCreateWidget>& run,const Object& args,const QString& name,const Refuse& prepare_refusal) {
+        if(!args.value("experiment").isString()){prepare_refusal("target_unavailable","experiment");return false;}
+        const auto target=generic_id(args.value("experiment"));
+        for(std::size_t i=0;i<project->assistantProject()->experiments.size();++i) {
+            const auto* member=project->assistantProject()->experiments[i].get();
+            if(member->name.value().size()<=Limits::id_bytes && QString::fromStdString(edi::KeyTraits<edi::BraggPdExperiment>::canonical(member->name.value()))==target) {
+                if(selection_action(run) && run->operation_member){prepare_refusal("target_unavailable","experiment");return false;}
+                run->operation_member=member;run->operation_view=project->experiment_models_.value(static_cast<int>(i));
+                if(!selection_action(run))break;
+            }
+        }
+        if(!individual_member_current(run) || !run->operation_member){prepare_refusal("target_unavailable","experiment");return false;}
+        if(name!="edit_experiment" && !run->operation_member->calculation_only) {
+            prepare_refusal(name=="load_data"?"data_already_present":"type_locked","experiment");return false;
+        }
+        return true;
+    }
+    // An experiment type the call may choose; `no_change` when the experiment has it. False: refused.
+    template<class Refuse>
+    static bool individual_admit_type(const std::shared_ptr<NativeCreateWidget>& run,const Object& args,bool& no_change,const Refuse& prepare_refusal) {
+        const auto axis=args.value("axis").toString(),token=args.value("token").toString();
+        if((axis!="sampleForm" && axis!="beamMode" && axis!="radiationProbe") ||
+            (axis=="sampleForm" && token!="powder" && token!="single crystal") ||
+            (axis=="beamMode" && token!="constant wavelength" && token!="time-of-flight") ||
+            (axis=="radiationProbe" && token!="neutron" && token!="xray")) {
+            prepare_refusal("unsupported_type",axis=="sampleForm" || axis=="beamMode" || axis=="radiationProbe"?"token":"axis");return false;
+        }
+        edi::ExperimentTypeTokens type{edi::token(run->operation_member->experiment_type.effective_sample_form()),
+            edi::token(run->operation_member->effective_beam_mode()),edi::token(run->operation_member->experiment_type.effective_radiation_probe()),
+            edi::token(run->operation_member->experiment_type.effective_scattering_type())};
+        if(axis=="sampleForm"){no_change=type.sample_form==token.toStdString();type.sample_form=token.toStdString();}
+        else if(axis=="beamMode"){no_change=type.beam_mode==token.toStdString();type.beam_mode=token.toStdString();}
+        else {no_change=type.radiation_probe==token.toStdString();type.radiation_probe=token.toStdString();}
+        // The original type factory runs before its closed Edit applies;
+        // do not construct a second scientific model merely for admission.
+        return true;
+    }
+    // The attached text file the call names, in `file_id`. False: refused.
+    template<class Refuse>
+    static bool individual_admit_file(const NativeReceipt& receipt,const Object& args,QString& file_id,const Refuse& prepare_refusal) {
+        if(!args.value("file_id").isString() || args.value("file_id").toString().isEmpty()) {prepare_refusal("input_required","file_id");return false;}
+        file_id=generic_id(args.value("file_id"));bool found=false,readable=false;
+        for(const auto& value:receipt.selected_context.value("files").toArray()) {
+            const auto row=value.toObject();if(row.value("id")==file_id){found=true;readable=row.value("text_readable").toBool();break;}
+        }
+        if(!found){prepare_refusal("input_unavailable","file_id",QObject::tr("No attached file has this file_id now. Use a file_id from the current attached files."));return false;}
+        if(!readable){prepare_refusal("unsupported_input","file_id",QObject::tr("The file is not text, so it cannot be loaded. Attach a text file instead."));return false;}
+        return true;
+    }
+    void individual_answer_unchanged(const std::shared_ptr<NativeCreateWidget>& run,const QPointer<AssistantViewModel>& receiver) {
+        if(selection_action(run)) {
+            const bool selected=create_widget_current(run) && selection_current(run);
+            native_finish(selected,selection_progress(run,selected));
+            if(receiver && create_widget_owned(run))create_widget_end(run);
+            return;
+        }
+        run->result_member=run->operation_member;
+        auto result=individual_progress(run,true);result["status"]="no_change";result["applied"]=false;
+        native_finish(true,result);if(receiver && create_widget_owned(run))create_widget_end(run);
+    }
+    void individual_capture_file(const std::shared_ptr<NativeCreateWidget>& run,const NativeReceipt& receipt,const QString& file_id,const QString& name) {
+        auto captured=native_selected_bytes(receipt);
+        for(auto& file:captured)if(QString::fromStdString(file.id)==file_id) {
+            auto source=std::make_shared<const edi::assistant::SelectedFile>(std::move(file));
+            if(name=="load_structure")run->structure_source=std::move(source);else run->measurement_source=std::move(source);
+        }
+        if(!run->structure_source && !run->measurement_source)throw ActionRefusal("input_unavailable","file_id");
+        const auto origin=original_input(receipt,file_id);
+        const auto path=original_input_url(origin);
+        if(run->structure_source){run->structure_path=path;run->structure_origin=origin;}
+        else {
+            run->measurement_path=path;run->measurement_origin=origin;
+            run->input_snapshot=native_input_snapshot();
+            const auto captured_name=QFileInfo(run->measurement_path.toLocalFile()).suffix().compare(QStringLiteral("int"),Qt::CaseInsensitive)==0
+                ?QStringLiteral("measurement.int"):QStringLiteral("measurement.xye");
+            run->measurement_reader_path=native_snapshot_file(*run->input_snapshot,*run->measurement_source,captured_name);
+        }
+    }
+    QString individual_structure_target(const std::shared_ptr<NativeCreateWidget>& run,const Object& args,const QString& name) {
+        QString target;
+        const auto op=args.value("operation");
+        if(name=="create_structure")target="structures.create";
+        else if(name=="edit_structure")target=op=="rename"?QString("structures.name.%1").arg(structure_member_index(run)):
+            op=="space_group_name"?QStringLiteral("spaceGroup.nameHM"):op=="space_group_number"?QStringLiteral("spaceGroup.itNumber"):QStringLiteral("spaceGroup.coordSystemCode");
+        else if(op=="append")target="atomSites.append";
+        else target=QString(op=="remove"?"atomSite.remove.%1":op=="adp_type"?"atomSiteAdp.type.%1":
+            args.value("field")=="label"?"atomSite.label.%1":args.value("field")=="typeSymbol"?"atomSite.typeSymbol.%1":"atomSite.wyckoffLetter.%1").arg(structure_atom_index(run));
+        return target;
+    }
+    QString individual_experiment_target(const std::shared_ptr<NativeCreateWidget>& run,const Object& args,bool weight) const {
+        const auto op=args.value("operation");
+        return weight?QString("jointFit.weight.%1").arg(individual_member_index(run)):
+            op=="extinction_type"?QStringLiteral("extinction.type"):op=="mosaic_distribution"?QStringLiteral("extinction.mosaicDistribution"):
+            op=="absorption_type"?QStringLiteral("absorption.type"):op=="cutoff_widths"?QStringLiteral("peak_profile.cutoff_widths"):
+            op=="phase_append"?QStringLiteral("linkedStructure.append"):
+            op=="phase_retarget"?QString("linkedStructure.structureId.%1").arg(experiment_phase_index(run)):
+            op=="phase_enabled"?QString("linkedStructure.enabled.%1").arg(experiment_phase_index(run)):
+            op=="phase_remove"?QString("linkedStructure.remove.%1").arg(experiment_phase_index(run)):
+            op=="peak_profile"?QStringLiteral("peak_profile.function"):op=="exclusion_append"?QStringLiteral("excludedRegions.append"):
+            QString(op=="exclusion_start"?"excludedRegion.start.%1":op=="exclusion_end"?"excludedRegion.end.%1":"excludedRegion.remove.%1").arg(experiment_region_index(run));
+    }
+    void individual_plan_inputs(const std::shared_ptr<NativeCreateWidget>& run,const Object& args,const QString& name) {
+        using Kind=AssistantWidgetInput::Kind;
+        const bool weight=name=="edit_experiment" && args.value("operation")=="dataset_weight";
+        run->inputs.reserve(8);
+        const auto add=[&run](NativeCreateWidget::Input step){plan_step(run->inputs,std::move(step));};
+        if(selection_action(run)) {
+            add({Kind::FileLoadCue,QString(name=="edit_structure"?"structures.row.%1":"experiments.row.%1").arg(name=="edit_structure"?structure_member_index(run):individual_member_index(run))});
+        } else if(structure_app_action(name)) {
+            if(run->operation_structure)add({Kind::Navigate,QString("structures.row.%1").arg(structure_member_index(run))});
+            const QString target=individual_structure_target(run,args,name);
+            add({Kind::FileLoadCue,target});
+        } else if(run->operation_member && !weight)add({Kind::Navigate,QString("experiments.row.%1").arg(individual_member_index(run))});
+        // NOLINTNEXTLINE(bugprone-branch-clone): the empty branches only end the chain
+        if(selection_action(run)) {} // The original target row gets one visual cue, never a device selection.
+        else if(name=="edit_experiment") {
+            const QString target=individual_experiment_target(run,args,weight);
+            add({Kind::FileLoadCue,target});
+        }
+        else if(structure_app_action(name)) {} // Final original structure control cue was appended above.
+        else if(name=="load_structure") { add({Kind::Navigate,"structures.load"}); add({Kind::Navigate,"structures.load.file"}); }
+        else if(name=="load_data") {
+            // Measured data load from the experiment's own Data file cell, not from Load ▾ (which loads experiments).
+            add({Kind::Navigate,QString("experiments.loadData.%1").arg(individual_member_index(run))});
+            add({Kind::Navigate,data_line});
+        }
+        else if(name=="create_experiment") {
+            // Create experiment opens its dialog; the experiment is made by the dialog's Create.
+            add({Kind::Navigate,"experiments.create"});
+            add({Kind::Navigate,"experiments.createDialog.create"});
+        }
+        else {
+            const auto axis=args.value("axis").toString(),token=args.value("token").toString();
+            auto* options=axis=="sampleForm"?run->operation_view->sampleFormOptions():axis=="beamMode"?run->operation_view->beamModeOptions():run->operation_view->radiationProbeOptions();
+            const int option=options->indexOf(token);
+            if(option<0)throw ActionRefusal("unsupported_type","token");
+            // An experiment's type is changed in the dialog its Type cell opens.
+            add({Kind::Navigate,QString("experiments.type.%1").arg(individual_member_index(run))});
+            add({Kind::Choose,"experiments.typeDialog.type."+axis,{},option});
+            add({Kind::Navigate,"experiments.typeDialog.ok"});
+        }
+    }
     void native_start_individual(const QJsonValue& rpc,const QString& id,const QString& purpose,
                                  const Object& original,const Object& args,const QString& name) {
         const auto publication=file_projection();const auto receipt=native_receipt;
@@ -13667,20 +13855,7 @@ struct AssistantViewModel::State {
         run->members_before=name=="create_experiment"?project->assistantProject()->experiments.size():project->assistantProject()->structures.size();
         if(!result_session() || result_session()->project()!=project){prepare_refusal("operation_superseded","project");return;}
         if(name=="load_data" || name=="set_experiment_type" || name=="edit_experiment") {
-            if(!args.value("experiment").isString()){prepare_refusal("target_unavailable","experiment");return;}
-            const auto target=generic_id(args.value("experiment"));
-            for(std::size_t i=0;i<project->assistantProject()->experiments.size();++i) {
-                const auto* member=project->assistantProject()->experiments[i].get();
-                if(member->name.value().size()<=Limits::id_bytes && QString::fromStdString(edi::KeyTraits<edi::BraggPdExperiment>::canonical(member->name.value()))==target) {
-                    if(selection_action(run) && run->operation_member){prepare_refusal("target_unavailable","experiment");return;}
-                    run->operation_member=member;run->operation_view=project->experiment_models_.value(static_cast<int>(i));
-                    if(!selection_action(run))break;
-                }
-            }
-            if(!individual_member_current(run) || !run->operation_member){prepare_refusal("target_unavailable","experiment");return;}
-            if(name!="edit_experiment" && !run->operation_member->calculation_only) {
-                prepare_refusal(name=="load_data"?"data_already_present":"type_locked","experiment");return;
-            }
+            if(!individual_admit_experiment(run,args,name,prepare_refusal))return;
         }
         bool no_change=false;
         if(name=="edit_experiment") {experiment_admit_target(run);no_change=experiment_action_equal(run);}
@@ -13690,31 +13865,11 @@ struct AssistantViewModel::State {
             no_change=structure_action_equal(run);
         }
         if(name=="set_experiment_type") {
-            const auto axis=args.value("axis").toString(),token=args.value("token").toString();
-            if((axis!="sampleForm" && axis!="beamMode" && axis!="radiationProbe") ||
-                (axis=="sampleForm" && token!="powder" && token!="single crystal") ||
-                (axis=="beamMode" && token!="constant wavelength" && token!="time-of-flight") ||
-                (axis=="radiationProbe" && token!="neutron" && token!="xray")) {
-                prepare_refusal("unsupported_type",axis=="sampleForm" || axis=="beamMode" || axis=="radiationProbe"?"token":"axis");return;
-            }
-            edi::ExperimentTypeTokens type{edi::token(run->operation_member->experiment_type.effective_sample_form()),
-                edi::token(run->operation_member->effective_beam_mode()),edi::token(run->operation_member->experiment_type.effective_radiation_probe()),
-                edi::token(run->operation_member->experiment_type.effective_scattering_type())};
-            if(axis=="sampleForm"){no_change=type.sample_form==token.toStdString();type.sample_form=token.toStdString();}
-            else if(axis=="beamMode"){no_change=type.beam_mode==token.toStdString();type.beam_mode=token.toStdString();}
-            else {no_change=type.radiation_probe==token.toStdString();type.radiation_probe=token.toStdString();}
-            // The original type factory runs before its closed Edit applies;
-            // do not construct a second scientific model merely for admission.
+            if(!individual_admit_type(run,args,no_change,prepare_refusal))return;
         }
         QString file_id;
         if(name=="load_structure" || name=="load_data") {
-            if(!args.value("file_id").isString() || args.value("file_id").toString().isEmpty()) {prepare_refusal("input_required","file_id");return;}
-            file_id=generic_id(args.value("file_id"));bool found=false,readable=false;
-            for(const auto& value:receipt->selected_context.value("files").toArray()) {
-                const auto row=value.toObject();if(row.value("id")==file_id){found=true;readable=row.value("text_readable").toBool();break;}
-            }
-            if(!found){prepare_refusal("input_unavailable","file_id",QObject::tr("No attached file has this file_id now. Use a file_id from the current attached files."));return;}
-            if(!readable){prepare_refusal("unsupported_input","file_id",QObject::tr("The file is not text, so it cannot be loaded. Attach a text file instead."));return;}
+            if(!individual_admit_file(*receipt,args,file_id,prepare_refusal))return;
         }
         if(selection_action(run) && !no_change && widget_input && widget_input->manualDraftPresent()) {
             prepare_refusal("manual_input_pending","project");return;
@@ -13735,33 +13890,10 @@ struct AssistantViewModel::State {
         if(!receiver || !create_widget_current(run))return;
         try {
             if(no_change) {
-                if(selection_action(run)) {
-                    const bool selected=create_widget_current(run) && selection_current(run);
-                    native_finish(selected,selection_progress(run,selected));
-                    if(receiver && create_widget_owned(run))create_widget_end(run);
-                    return;
-                }
-                run->result_member=run->operation_member;
-                auto result=individual_progress(run,true);result["status"]="no_change";result["applied"]=false;
-                native_finish(true,result);if(receiver && create_widget_owned(run))create_widget_end(run);return;
+                individual_answer_unchanged(run,receiver);return;
             }
             if(!file_id.isEmpty()) {
-                auto captured=native_selected_bytes(*receipt);
-                for(auto& file:captured)if(QString::fromStdString(file.id)==file_id) {
-                    auto source=std::make_shared<const edi::assistant::SelectedFile>(std::move(file));
-                    if(name=="load_structure")run->structure_source=std::move(source);else run->measurement_source=std::move(source);
-                }
-                if(!run->structure_source && !run->measurement_source)throw ActionRefusal("input_unavailable","file_id");
-                const auto origin=original_input(*receipt,file_id);
-                const auto path=original_input_url(origin);
-                if(run->structure_source){run->structure_path=path;run->structure_origin=origin;}
-                else {
-                    run->measurement_path=path;run->measurement_origin=origin;
-                    run->input_snapshot=native_input_snapshot();
-                    const auto captured_name=QFileInfo(run->measurement_path.toLocalFile()).suffix().compare(QStringLiteral("int"),Qt::CaseInsensitive)==0
-                        ?QStringLiteral("measurement.int"):QStringLiteral("measurement.xye");
-                    run->measurement_reader_path=native_snapshot_file(*run->input_snapshot,*run->measurement_source,captured_name);
-                }
+                individual_capture_file(run,*receipt,file_id,name);
             }
             if(!create_widget_current(run))throw ActionRefusal("operation_superseded","project");
             if(!run->visible_delivery) {
@@ -13774,61 +13906,7 @@ struct AssistantViewModel::State {
                 if(receiver && create_widget_owned(run))create_widget_end(run);
                 return;
             }
-            using Kind=AssistantWidgetInput::Kind;
-            const bool weight=name=="edit_experiment" && args.value("operation")=="dataset_weight";
-            run->inputs.reserve(8);
-            const auto add=[&run](NativeCreateWidget::Input step){plan_step(run->inputs,std::move(step));};
-            if(selection_action(run)) {
-                add({Kind::FileLoadCue,QString(name=="edit_structure"?"structures.row.%1":"experiments.row.%1").arg(name=="edit_structure"?structure_member_index(run):individual_member_index(run))});
-            } else if(structure_app_action(name)) {
-                if(run->operation_structure)add({Kind::Navigate,QString("structures.row.%1").arg(structure_member_index(run))});
-                QString target;
-                const auto op=args.value("operation");
-                if(name=="create_structure")target="structures.create";
-                else if(name=="edit_structure")target=op=="rename"?QString("structures.name.%1").arg(structure_member_index(run)):
-                    op=="space_group_name"?QStringLiteral("spaceGroup.nameHM"):op=="space_group_number"?QStringLiteral("spaceGroup.itNumber"):QStringLiteral("spaceGroup.coordSystemCode");
-                else if(op=="append")target="atomSites.append";
-                else target=QString(op=="remove"?"atomSite.remove.%1":op=="adp_type"?"atomSiteAdp.type.%1":
-                    args.value("field")=="label"?"atomSite.label.%1":args.value("field")=="typeSymbol"?"atomSite.typeSymbol.%1":"atomSite.wyckoffLetter.%1").arg(structure_atom_index(run));
-                add({Kind::FileLoadCue,target});
-            } else if(run->operation_member && !weight)add({Kind::Navigate,QString("experiments.row.%1").arg(individual_member_index(run))});
-            // NOLINTNEXTLINE(bugprone-branch-clone): the empty branches only end the chain
-            if(selection_action(run)) {} // The original target row gets one visual cue, never a device selection.
-            else if(name=="edit_experiment") {
-                const auto op=args.value("operation");
-                const auto target=weight?QString("jointFit.weight.%1").arg(individual_member_index(run)):
-                    op=="extinction_type"?QStringLiteral("extinction.type"):op=="mosaic_distribution"?QStringLiteral("extinction.mosaicDistribution"):
-                    op=="absorption_type"?QStringLiteral("absorption.type"):op=="cutoff_widths"?QStringLiteral("peak_profile.cutoff_widths"):
-                    op=="phase_append"?QStringLiteral("linkedStructure.append"):
-                    op=="phase_retarget"?QString("linkedStructure.structureId.%1").arg(experiment_phase_index(run)):
-                    op=="phase_enabled"?QString("linkedStructure.enabled.%1").arg(experiment_phase_index(run)):
-                    op=="phase_remove"?QString("linkedStructure.remove.%1").arg(experiment_phase_index(run)):
-                    op=="peak_profile"?QStringLiteral("peak_profile.function"):op=="exclusion_append"?QStringLiteral("excludedRegions.append"):
-                    QString(op=="exclusion_start"?"excludedRegion.start.%1":op=="exclusion_end"?"excludedRegion.end.%1":"excludedRegion.remove.%1").arg(experiment_region_index(run));
-                add({Kind::FileLoadCue,target});
-            }
-            else if(structure_app_action(name)) {} // Final original structure control cue was appended above.
-            else if(name=="load_structure") { add({Kind::Navigate,"structures.load"}); add({Kind::Navigate,"structures.load.file"}); }
-            else if(name=="load_data") {
-                // Measured data load from the experiment's own Data file cell, not from Load ▾ (which loads experiments).
-                add({Kind::Navigate,QString("experiments.loadData.%1").arg(individual_member_index(run))});
-                add({Kind::Navigate,data_line});
-            }
-            else if(name=="create_experiment") {
-                // Create experiment opens its dialog; the experiment is made by the dialog's Create.
-                add({Kind::Navigate,"experiments.create"});
-                add({Kind::Navigate,"experiments.createDialog.create"});
-            }
-            else {
-                const auto axis=args.value("axis").toString(),token=args.value("token").toString();
-                auto* options=axis=="sampleForm"?run->operation_view->sampleFormOptions():axis=="beamMode"?run->operation_view->beamModeOptions():run->operation_view->radiationProbeOptions();
-                const int option=options->indexOf(token);
-                if(option<0)throw ActionRefusal("unsupported_type","token");
-                // An experiment's type is changed in the dialog its Type cell opens.
-                add({Kind::Navigate,QString("experiments.type.%1").arg(individual_member_index(run))});
-                add({Kind::Choose,"experiments.typeDialog.type."+axis,{},option});
-                add({Kind::Navigate,"experiments.typeDialog.ok"});
-            }
+            individual_plan_inputs(run,args,name);
             if(!create_widget_current(run))throw ActionRefusal("operation_superseded","project");
             widget_showing(true);if(create_widget_current(run))create_widget_next(run);
         } catch(const ActionRefusal& refusal) {
