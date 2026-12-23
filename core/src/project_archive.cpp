@@ -392,6 +392,43 @@ std::string proven_place(const std::string& to, const std::string& place, const 
     return place;
 }
 
+// One data block, lines `block` to `end`: its link items, by line. Answers whether a line changed.
+bool relink_block(std::vector<std::string>& lines, std::size_t block, std::size_t end, const std::string& from,
+                  const std::string& to, LinkRule rule, const std::map<std::string, std::string>& held) {
+    bool moved = false;
+    for (const std::string_view category : {std::string_view("data_source"), std::string_view("edi_data_source"),
+                                            std::string_view("sequential_fit"), std::string_view("edi_sequential_fit")}) {
+        const bool file = category.ends_with("data_source");
+        const std::string_view key = file ? "path" : "data_dir";
+        const auto [link, digest, remote] = link_lines(lines, block, end, category, key);
+        if (!link || remote) continue;
+        const std::string written = *item_value(lines[*link], category, key);
+        // A link already marked as not found keeps that mark until Locate puts it right.
+        if (written.starts_with(kNotFound)) continue;
+        const std::optional<std::string> recorded =
+            digest ? item_value(lines[*digest], category, "digest") : std::nullopt;
+        std::string place = written;
+        if (rule == LinkRule::open_old) {
+            if (leaves_folder(written)) place = unfollowed(written);
+        } else if (portable_relative(written)) {
+            place = crysta::relink_sequential_data_dir(from, written, to);
+        }
+        if (file && rule == LinkRule::write) {
+            if (record_checksum(lines, *link, category, from, written, recorded, held, place)) moved = true;
+        }
+        if (rule == LinkRule::open && leaves_folder(written)) {
+            place = proven_place(to, place, written, file, recorded);
+        }
+        if (place != written) {
+            const std::size_t cut = lines[*link].find('\n');
+            lines[*link] = item_line(category, key, place) +
+                           (cut == std::string::npos ? std::string() : lines[*link].substr(cut));
+            moved = true;
+        }
+    }
+    return moved;
+}
+
 // The text files of `folder` whose links `rule` changes, each with its new text. Only items declared on a line of
 // their own are read, never a line inside a ';' text field such as a description (ADR-0069).
 // `held`: the SHA-256 the open project holds for each linked file, by the file's absolute place, used where the text
@@ -407,47 +444,14 @@ std::map<std::string, std::string> relinked_members(const fs::path& folder, cons
         bool moved = false;
         bool field = false;
         std::size_t block = 0;
-        const auto finish = [&](std::size_t end) {
-            // One data block: its link items, by line.
-            for (const std::string_view category : {std::string_view("data_source"), std::string_view("edi_data_source"),
-                                                    std::string_view("sequential_fit"), std::string_view("edi_sequential_fit")}) {
-                const bool file = category.ends_with("data_source");
-                const std::string_view key = file ? "path" : "data_dir";
-                const auto [link, digest, remote] = link_lines(lines, block, end, category, key);
-                if (!link || remote) continue;
-                const std::string written = *item_value(lines[*link], category, key);
-                // A link already marked as not found keeps that mark until Locate puts it right.
-                if (written.starts_with(kNotFound)) continue;
-                const std::optional<std::string> recorded =
-                    digest ? item_value(lines[*digest], category, "digest") : std::nullopt;
-                std::string place = written;
-                if (rule == LinkRule::open_old) {
-                    if (leaves_folder(written)) place = unfollowed(written);
-                } else if (portable_relative(written)) {
-                    place = crysta::relink_sequential_data_dir(from, written, to);
-                }
-                if (file && rule == LinkRule::write) {
-                    if (record_checksum(lines, *link, category, from, written, recorded, held, place)) moved = true;
-                }
-                if (rule == LinkRule::open && leaves_folder(written)) {
-                    place = proven_place(to, place, written, file, recorded);
-                }
-                if (place != written) {
-                    const std::size_t cut = lines[*link].find('\n');
-                    lines[*link] = item_line(category, key, place) +
-                                   (cut == std::string::npos ? std::string() : lines[*link].substr(cut));
-                    moved = true;
-                }
-            }
-        };
         for (std::size_t k = 0; k < lines.size(); ++k) {
             if (lines[k].starts_with(';')) field = !field;
             if (!field && lines[k].starts_with("data_")) {
-                finish(k);
+                if (relink_block(lines, block, k, from, to, rule, held)) moved = true;
                 block = k;
             }
         }
-        finish(lines.size());
+        if (relink_block(lines, block, lines.size(), from, to, rule, held)) moved = true;
         if (!moved) continue;
         std::string out = joined_lines(lines);
         if (out != text) changed.emplace(name, std::move(out));
