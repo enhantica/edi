@@ -16461,6 +16461,122 @@ struct AssistantViewModel::State {
         } else {accountStage("ACCOUNT_UNSUPPORTED_KIND");throw std::runtime_error(QObject::tr("Sign in with a %1 account.").arg(provider_label()).toStdString());}
         return true;
     }
+    bool generic_reply_skills(const QJsonObject& result, const char*& reason_code, FileProjection& publication) {
+        reason_code = "SKILL_SHAPE";
+        if (!result.value("data").isArray()) throw std::runtime_error("Agent skill catalog is unavailable");
+        reason_code = "BUNDLED_SKILL_READ";
+        const auto registration_scope=skill_registration_scope();
+        if(!publication.input_current())return false;
+        if(!staged_skills_match(registration_scope))throw std::runtime_error("The original registration skills changed");
+        const auto declarations=generic_skill_declarations;
+        const auto inventory=staged_skill_inventory;
+
+        const QPointer<AssistantProvider> transport(agent.get());
+
+        auto catalog=std::make_shared<NativeSkillCatalog>();
+        quint64 catalog_bytes=2;
+        QStringList found;found.reserve(generic_skill_paths.size());
+        for (const auto& entry : result.value("data").toArray()) {
+            const auto group = entry.toObject();
+            if (!edi_app::same_path(group.value("cwd"), generic_workspace)) continue;
+            reason_code = "SKILL_DISCOVERY";
+            if (!group.value("errors").isArray()) throw std::runtime_error("Agent skill discovery reported an error");
+            const auto ownedRoot = edi_app::comparable_path(generic_workspace);
+            for (const auto& value : group.value("errors").toArray()) {
+                const auto failure = value.toObject();
+                const auto path_value = failure.value("path");
+                if (!value.isObject() || !path_value.isString() || !failure.value("message").isString())
+                    throw std::runtime_error("Agent skill discovery error is malformed");
+                const auto error_path=path_value.toString();
+                if(error_path.isEmpty() || !QDir::isAbsolutePath(error_path))throw std::runtime_error("Agent skill discovery error is malformed");
+                const auto failedPath = edi_app::comparable_path(error_path);
+                if (failedPath == ownedRoot || failedPath.startsWith(ownedRoot + '/'))
+                    throw std::runtime_error("Bundled skill discovery reported an error");
+                // A valid error for an unrelated global/plugin skill is
+                // not the registration/contents of any required Edi skill.
+            }
+            reason_code = "SKILL_SHAPE";
+            if (!group.value("skills").isArray()) throw std::runtime_error("Agent skill catalog is unavailable");
+            for (const auto& value : group.value("skills").toArray()) {
+                const auto skill = value.toObject();
+                const auto offered_path=skill.value("path");
+                if(!offered_path.isString())throw std::runtime_error("Agent skill path is malformed");
+                const auto original_path=std::find_if(generic_skill_paths.cbegin(),generic_skill_paths.cend(),[&](const QString& expected){
+                    return edi_app::same_path(offered_path,expected);
+                });
+                if(original_path==generic_skill_paths.cend())continue;
+                // Only required Edi paths are decoded. Unrelated provider
+                // catalog text is not made into another local instruction owner.
+                const auto& path=*original_path;
+                const auto summary=skill.value("description");
+                const auto name_value=skill.value("name");
+                const auto name_units=skill_json_text_units(name_value);
+                if(name_units>Limits::id_bytes)throw std::length_error("Agent skill name exceeds capacity");
+                reason_code = "BUNDLED_SKILL_DISABLED";
+                if (!skill.value("enabled").isBool() || !skill.value("enabled").toBool()) throw std::runtime_error("A bundled skill is disabled");
+                reason_code = "BUNDLED_SKILL_CHANGED";
+                const auto name=name_value.toString();
+                if(name.isEmpty() || input_utf8_bytes(name)>Limits::id_bytes)throw std::runtime_error("Agent protocol identifier exceeds its limit");
+                if (found.contains(path)) throw std::runtime_error("A bundled skill registration is ambiguous");
+                const auto relative = QDir(generic_workspace + "/.agents/skills").relativeFilePath(path);
+                Object declaration;
+                for (const auto& item : declarations) if (item.toObject().value("path") == relative) { declaration = item.toObject(); break; }
+                if (declaration.value("id") != name || !declaration.value("sha256").isString())
+                    throw std::runtime_error("A bundled skill registration changed");
+                const auto captured=std::find_if(inventory->files.cbegin(),inventory->files.cend(),[&](const auto& file){return file.path==relative;});
+                if(captured==inventory->files.cend())throw std::runtime_error("The original captured skill is unavailable");
+                reason_code = "BUNDLED_SKILL_READ";
+                if(QFileInfo(path).canonicalFilePath()!=path)throw std::runtime_error("Staged skill path changed");
+                QFile file;open_selected_regular(file,path);
+                if(file.size()!=captured->bytes.size())throw std::runtime_error("Staged skill content changed");
+                // Compare with the original immutable bytes in the existing
+                // bounded read buffer; never allocate a second whole-file read.
+                std::array<char,edi::assistant::SelectedFileLimits::read_bytes> buffer{};
+                qsizetype offset=0;
+                for(;;) {
+                    const auto count=file.read(buffer.data(),buffer.size());
+                    if(count<0 || count>captured->bytes.size()-offset)throw std::runtime_error("Staged skill read failed or changed");
+                    if(!count)break;
+                    if(QByteArrayView(buffer.data(),count)!=QByteArrayView(captured->bytes.constData()+offset,count))throw std::runtime_error("Staged skill content changed");
+                    offset+=count;
+                }
+                if(offset!=captured->bytes.size())throw std::runtime_error("Staged skill content changed");
+                const auto content=QString::fromUtf8(captured->bytes);
+                quint64 row_bytes=sizeof("{\"id\":,\"title\":,\"version\":\"See content\",\"summary\":,\"path\":,\"content\":,\"available\":true,\"blocked_reason\":\"\",\"references\":[]}")-1;
+                for(const auto text:{QStringView(name),QStringView(name),QStringView(path),QStringView(content)}) {
+                    const auto bytes=skill_json_string_bytes(text);
+                    if(bytes>Limits::context_bytes-row_bytes)throw std::length_error("Skill catalog row exceeds capacity");
+                    row_bytes+=bytes;
+                }
+                if(!codex_encoded_size(summary,Limits::context_bytes,row_bytes))throw std::length_error("Skill catalog summary exceeds capacity");
+                const quint64 separator=catalog->rows.isEmpty()?0:1;
+                if(row_bytes>Limits::context_bytes-catalog_bytes || separator>Limits::context_bytes-catalog_bytes-row_bytes)throw std::length_error("Skill catalog exceeds capacity");
+
+                // The temporary row and the growing catalog are separate
+                // construction owners. The installed canonical snapshot is shared.
+                catalog->rows.append(Object{{"id",name},{"title",name},{"version","See content"},{"summary",summary},
+                    {"path",path},{"content",content},{"available",true},{"blocked_reason",""},{"references",QJsonArray{}}});
+                catalog_bytes+=separator+row_bytes;catalog->encoded_bytes=catalog_bytes;
+                found.append(path);
+            }
+        }
+        reason_code = "BUNDLED_SKILL_MISSING";
+        if (found.size() != generic_skill_paths.size()) throw std::runtime_error("Not all bundled skills are registered");
+        reason_code = "SKILL_CAPACITY";
+        if(catalog->encoded_bytes>Limits::context_bytes)throw std::length_error("Skill catalog exceeds capacity");
+        if(!skill_registration_current(publication,registration_scope,inventory))return false;
+        // Admit actual new table-key vectors before Rows constructs them;
+        // existing model keys remain counted independently until replaced.
+
+        native_skill_catalog=catalog;skill_catalog_rows=catalog->rows;
+        selected_skill.clear();
+        try { skills.assign(skill_catalog_rows); }
+        catch (...) { if (!publication.input_current()) return false; throw; }
+        if(!skill_registration_current(publication,registration_scope,inventory))return false;
+        reason_code = "REQUEST_ADMISSION";
+        generic_start_thread();
+        return true;
+    }
     void generic_response(const QString& id, const QString& method, const Object& reply, const char*& reason_code, FileProjection& publication, quint64 settingsObservation=0) {
         if (!publishing || !generic_mode || (generic_retiring && method != "account/logout")) return;
         if (method == "account/rateLimits/read") { usage_response(id, reply); return; }
@@ -16569,119 +16685,7 @@ struct AssistantViewModel::State {
             } else generic_request("skills/list", {{"cwds", QJsonArray{generic_workspace}}, {"forceReload", true}});
             }
         } else if (method == "skills/list") {
-            reason_code = "SKILL_SHAPE";
-            if (!result.value("data").isArray()) throw std::runtime_error("Agent skill catalog is unavailable");
-            reason_code = "BUNDLED_SKILL_READ";
-            const auto registration_scope=skill_registration_scope();
-            if(!publication.input_current())return;
-            if(!staged_skills_match(registration_scope))throw std::runtime_error("The original registration skills changed");
-            const auto declarations=generic_skill_declarations;
-            const auto inventory=staged_skill_inventory;
-
-            const QPointer<AssistantProvider> transport(agent.get());
-
-            auto catalog=std::make_shared<NativeSkillCatalog>();
-            quint64 catalog_bytes=2;
-            QStringList found;found.reserve(generic_skill_paths.size());
-            for (const auto& entry : result.value("data").toArray()) {
-                const auto group = entry.toObject();
-                if (!edi_app::same_path(group.value("cwd"), generic_workspace)) continue;
-                reason_code = "SKILL_DISCOVERY";
-                if (!group.value("errors").isArray()) throw std::runtime_error("Agent skill discovery reported an error");
-                const auto ownedRoot = edi_app::comparable_path(generic_workspace);
-                for (const auto& value : group.value("errors").toArray()) {
-                    const auto failure = value.toObject();
-                    const auto path_value = failure.value("path");
-                    if (!value.isObject() || !path_value.isString() || !failure.value("message").isString())
-                        throw std::runtime_error("Agent skill discovery error is malformed");
-                    const auto error_path=path_value.toString();
-                    if(error_path.isEmpty() || !QDir::isAbsolutePath(error_path))throw std::runtime_error("Agent skill discovery error is malformed");
-                    const auto failedPath = edi_app::comparable_path(error_path);
-                    if (failedPath == ownedRoot || failedPath.startsWith(ownedRoot + '/'))
-                        throw std::runtime_error("Bundled skill discovery reported an error");
-                    // A valid error for an unrelated global/plugin skill is
-                    // not the registration/contents of any required Edi skill.
-                }
-                reason_code = "SKILL_SHAPE";
-                if (!group.value("skills").isArray()) throw std::runtime_error("Agent skill catalog is unavailable");
-                for (const auto& value : group.value("skills").toArray()) {
-                    const auto skill = value.toObject();
-                    const auto offered_path=skill.value("path");
-                    if(!offered_path.isString())throw std::runtime_error("Agent skill path is malformed");
-                    const auto original_path=std::find_if(generic_skill_paths.cbegin(),generic_skill_paths.cend(),[&](const QString& expected){
-                        return edi_app::same_path(offered_path,expected);
-                    });
-                    if(original_path==generic_skill_paths.cend())continue;
-                    // Only required Edi paths are decoded. Unrelated provider
-                    // catalog text is not made into another local instruction owner.
-                    const auto& path=*original_path;
-                    const auto summary=skill.value("description");
-                    const auto name_value=skill.value("name");
-                    const auto name_units=skill_json_text_units(name_value);
-                    if(name_units>Limits::id_bytes)throw std::length_error("Agent skill name exceeds capacity");
-                    reason_code = "BUNDLED_SKILL_DISABLED";
-                    if (!skill.value("enabled").isBool() || !skill.value("enabled").toBool()) throw std::runtime_error("A bundled skill is disabled");
-                    reason_code = "BUNDLED_SKILL_CHANGED";
-                    const auto name=name_value.toString();
-                    if(name.isEmpty() || input_utf8_bytes(name)>Limits::id_bytes)throw std::runtime_error("Agent protocol identifier exceeds its limit");
-                    if (found.contains(path)) throw std::runtime_error("A bundled skill registration is ambiguous");
-                    const auto relative = QDir(generic_workspace + "/.agents/skills").relativeFilePath(path);
-                    Object declaration;
-                    for (const auto& item : declarations) if (item.toObject().value("path") == relative) { declaration = item.toObject(); break; }
-                    if (declaration.value("id") != name || !declaration.value("sha256").isString())
-                        throw std::runtime_error("A bundled skill registration changed");
-                    const auto captured=std::find_if(inventory->files.cbegin(),inventory->files.cend(),[&](const auto& file){return file.path==relative;});
-                    if(captured==inventory->files.cend())throw std::runtime_error("The original captured skill is unavailable");
-                    reason_code = "BUNDLED_SKILL_READ";
-                    if(QFileInfo(path).canonicalFilePath()!=path)throw std::runtime_error("Staged skill path changed");
-                    QFile file;open_selected_regular(file,path);
-                    if(file.size()!=captured->bytes.size())throw std::runtime_error("Staged skill content changed");
-                    // Compare with the original immutable bytes in the existing
-                    // bounded read buffer; never allocate a second whole-file read.
-                    std::array<char,edi::assistant::SelectedFileLimits::read_bytes> buffer{};
-                    qsizetype offset=0;
-                    for(;;) {
-                        const auto count=file.read(buffer.data(),buffer.size());
-                        if(count<0 || count>captured->bytes.size()-offset)throw std::runtime_error("Staged skill read failed or changed");
-                        if(!count)break;
-                        if(QByteArrayView(buffer.data(),count)!=QByteArrayView(captured->bytes.constData()+offset,count))throw std::runtime_error("Staged skill content changed");
-                        offset+=count;
-                    }
-                    if(offset!=captured->bytes.size())throw std::runtime_error("Staged skill content changed");
-                    const auto content=QString::fromUtf8(captured->bytes);
-                    quint64 row_bytes=sizeof("{\"id\":,\"title\":,\"version\":\"See content\",\"summary\":,\"path\":,\"content\":,\"available\":true,\"blocked_reason\":\"\",\"references\":[]}")-1;
-                    for(const auto text:{QStringView(name),QStringView(name),QStringView(path),QStringView(content)}) {
-                        const auto bytes=skill_json_string_bytes(text);
-                        if(bytes>Limits::context_bytes-row_bytes)throw std::length_error("Skill catalog row exceeds capacity");
-                        row_bytes+=bytes;
-                    }
-                    if(!codex_encoded_size(summary,Limits::context_bytes,row_bytes))throw std::length_error("Skill catalog summary exceeds capacity");
-                    const quint64 separator=catalog->rows.isEmpty()?0:1;
-                    if(row_bytes>Limits::context_bytes-catalog_bytes || separator>Limits::context_bytes-catalog_bytes-row_bytes)throw std::length_error("Skill catalog exceeds capacity");
-
-                    // The temporary row and the growing catalog are separate
-                    // construction owners. The installed canonical snapshot is shared.
-                    catalog->rows.append(Object{{"id",name},{"title",name},{"version","See content"},{"summary",summary},
-                        {"path",path},{"content",content},{"available",true},{"blocked_reason",""},{"references",QJsonArray{}}});
-                    catalog_bytes+=separator+row_bytes;catalog->encoded_bytes=catalog_bytes;
-                    found.append(path);
-                }
-            }
-            reason_code = "BUNDLED_SKILL_MISSING";
-            if (found.size() != generic_skill_paths.size()) throw std::runtime_error("Not all bundled skills are registered");
-            reason_code = "SKILL_CAPACITY";
-            if(catalog->encoded_bytes>Limits::context_bytes)throw std::length_error("Skill catalog exceeds capacity");
-            if(!skill_registration_current(publication,registration_scope,inventory))return;
-            // Admit actual new table-key vectors before Rows constructs them;
-            // existing model keys remain counted independently until replaced.
-
-            native_skill_catalog=catalog;skill_catalog_rows=catalog->rows;
-            selected_skill.clear();
-            try { skills.assign(skill_catalog_rows); }
-            catch (...) { if (!publication.input_current()) return; throw; }
-            if(!skill_registration_current(publication,registration_scope,inventory))return;
-            reason_code = "REQUEST_ADMISSION";
-            generic_start_thread();
+            if (!generic_reply_skills(result, reason_code, publication)) return;
         } else if (method == "thread/start" || method == "thread/resume") {
             reason_code = "THREAD_POLICY";
             // The code names the field that differs (THREAD_POLICY_CWD, THREAD_POLICY_SANDBOX_NETWORK, ...).
