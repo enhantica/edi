@@ -21,6 +21,7 @@ TestCase {
         Main {}
     }
     FontMetrics { id: selectorInk }
+    SignalSpy { id: fitRefusal; signalName: "refused" }
 
     function initTestCase() {
         RunLog.dismissCrash();
@@ -69,7 +70,7 @@ TestCase {
         return copy;
     }
 
-    function widthWitness(u, asScan = false) {
+    function widthWitness(u, asScan = false, fitWidth = false) {
         const folder = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"));
         const structure = "structures/phase.edi";
         const cell = SettingsProof.text(folder, structure);
@@ -83,14 +84,24 @@ TestCase {
                "The authored bank has an independent scale and width");
         const firstShell = 2 * Math.asin(1.54 / 2) * 180 / Math.PI;
         const measurements = [];
-        for (let angle = 97; angle <= 113; ++angle) {
-            const counts = 1 + 150 * Math.exp(-2 * (angle - firstShell) ** 2);
+        // The extra points resolve the width at the first shell. With W fixed, a
+        // pure Gaussian authored at U=-0.07 has a valid shell and an invalid tail.
+        const theta = firstShell * Math.PI / 360;
+        const shellWidthSquared = 0.15 - 0.07 * Math.tan(theta) ** 2;
+        const subdivisions = fitWidth ? 20 : 1;
+        for (let index = 0; index <= 16 * subdivisions; ++index) {
+            const angle = 97 + index / subdivisions;
+            const exponent = (angle - firstShell) ** 2 *
+                (fitWidth ? 4 * Math.LN2 / shellWidthSquared : 2);
+            const noise = fitWidth ? ((index % 7) - 3) * 0.031 : 0;
+            const counts = 1 + 150 * Math.exp(-exponent) + noise;
             measurements.push(angle + " " + counts.toFixed(7) + " 1");
         }
         const experiment = original.slice(0, start)
-            .replace("_peak.broad_gauss_u 0", "_peak.broad_gauss_u " + u)
+            .replace("_peak.broad_gauss_u 0", "_peak.broad_gauss_u " + u + (fitWidth ? "()" : ""))
             .replace("phase 0.7", "phase 0.7()") +
-            "\n_background.type polynomial\n_background.origin 100\nloop_\n_background.id\n_background.order\n_background.coef\nc0 0 0\n" +
+            "\n_background.type polynomial\n_background.origin 100\nloop_\n_background.id\n_background.order\n_background.coef\nc0 0 " +
+            (fitWidth ? "1" : "0") + "\n" +
             "\nloop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n" +
             measurements.join("\n") + "\n";
         verify(SettingsProof.write(folder, filename, experiment), "The observed range includes the first shell and its tail");
@@ -235,6 +246,104 @@ TestCase {
         chooseWidthScanPoint(series, 1);
         checkCleanWidth(widthControls(scan.folder), "after leaving the refitted scan point");
         chooseWidthScanPoint(series, 0);
+        checkGaussianFinding(widthControls(scan.folder));
+    }
+
+    function widthOnDisk(folder) {
+        const observed = SettingsProof.fileObservation(folder, "experiments/bank.edi");
+        const match = observed.text?.match(/^_(?:peak|instrument_profile)\.broad_gauss_u\s+([^\s(]+)/m);
+        return match ? Number(match[1]) : NaN;
+    }
+
+    function shellAndTail(u, w, transition) {
+        const shellTanSquared = (1.54 / 2) ** 2 / (1 - (1.54 / 2) ** 2);
+        verify(w + u * shellTanSquared > 0 && w + u * Math.tan(113 * Math.PI / 360) ** 2 < 0,
+               "The one P1 shell stays physical and the measured tail stays nonphysical " + transition);
+    }
+
+    // Review 11 F2: the ordinary adopting Save really changes the diagnosed term.
+    function test_adopting_save_keeps_a_rounded_width_and_its_message_together() {
+        const before = widthWitness(-0.065, false, true);
+        checkCleanWidth(before, "before the ordinary width fit");
+        waitForWidthFit(before.project);
+        verify(["success", "maxIterations", "noStep"].includes(before.project.fit.outcome),
+               "The fitted Gaussian has a valid Bragg shell and an adopted result");
+        checkGaussianFinding(before);
+        tryVerify(() => before.project.readyForEdit(), 8000, "The adopted width is ready for Save");
+        const fitted = before.u.item.value;
+        verify(before.u.item.hasUncertainty && before.u.item.uncertainty > 0,
+               "The diagnosed U is itself fitted and has the s.u. that governs its saved rounding");
+        shellAndTail(fitted, before.w.item.value, "before Save");
+        Session.save();
+        let saved;
+        tryVerify(() => {
+            saved = widthOnDisk(before.folder);
+            return Number.isFinite(saved) && saved !== -0.065 && saved !== fitted &&
+                before.project.readyForEdit() && before.u.item.value === saved;
+        }, 12000, "Save writes a different numerical U and adopts that rounded value into the displayed project");
+        shellAndTail(saved, before.w.item.value, "after Save");
+        checkGaussianFinding(widthControls(before.folder));
+
+        Session.closeProject();
+        verify(Session.openProject(before.folder), "The same project and saved fitted record reopen through Session");
+        const reopened = widthControls(before.folder);
+        compare(reopened.u.item.value, saved, "Reopen shows the genuinely changed U from the saved file");
+        shellAndTail(reopened.u.item.value, reopened.w.item.value, "after reopen");
+        checkGaussianFinding(reopened);
+    }
+
+    function test_an_unstarted_fit_refusal_preserves_the_shown_width_verdict() {
+        const witness = widthWitness(-0.07);
+        waitForWidthFit(witness.project);
+        verify(["success", "maxIterations", "noStep"].includes(witness.project.fit.outcome),
+               "The old adopted fitted result is on view before the refused attempt");
+        checkGaussianFinding(witness);
+        const shown = witness.project.fit.outcome;
+        let scale = Probe.rows(witness.project.parameters).find(row =>
+            row.parameter?.uid === "linked_structure.scale")?.parameter;
+        verify(scale && scale.free, "The held width result started with exactly its one free scale");
+        scale.free = false;
+        tryVerify(() => witness.project.readyForEdit() && !witness.project.fit.available, 8000,
+                  "Unchecking the only free parameter makes the next fit unavailable");
+        checkGaussianFinding(widthControls(witness.folder));
+
+        fitRefusal.target = witness.project.fit;
+        fitRefusal.clear();
+        try {
+            witness.project.fit.start();
+            tryCompare(fitRefusal, "count", 1, 2000, "The next ordinary fit request is refused before a worker starts");
+            verify(/at least one free parameter/i.test(fitRefusal.signalArguments[0][0]),
+                   "The refusal is the lack of a free parameter, with the shown model unchanged");
+            compare(witness.project.fit.running, false, "The refused attempt never runs");
+            compare(witness.project.fit.outcome, shown, "The prior fitted result remains the shown result");
+            checkGaussianFinding(witness);
+        } finally {
+            fitRefusal.target = null;
+        }
+    }
+
+    function test_scan_defers_width_judgment_until_the_run_has_ended() {
+        const scan = widthWitness(-0.07, true);
+        const project = scan.project;
+        chooseWidthScanPoint(project, 0);
+        checkCleanWidth(widthControls(scan.folder), "before the scan starts");
+        verify(SettingsProof.armScanStop(project), "The ordinary scan worker can be observed while its first file is held");
+        try {
+            project.fit.start();
+            tryVerify(() => project.fit.running && SettingsProof.scanStopReady(project), 8000,
+                      "The genuine scan is running before any point has a published result");
+            checkCleanWidth(scan, "while the scan is running and its first point has no result");
+        } finally {
+            SettingsProof.releaseScanStop();
+            tryVerify(() => SettingsProof.clearScanStop(), 8000, "The real scan leaves its held-file observation");
+        }
+        tryVerify(() => !project.fit.running && project.fit.scanFitted === 2, 20000,
+                  "The real scan reaches its end with both measured points");
+        chooseWidthScanPoint(project, 0);
+        checkGaussianFinding(widthControls(scan.folder));
+        chooseWidthScanPoint(project, 1);
+        checkCleanWidth(widthControls(scan.folder), "after a completed scan shows its physical control point");
+        chooseWidthScanPoint(project, 0);
         checkGaussianFinding(widthControls(scan.folder));
     }
 

@@ -206,6 +206,118 @@ TestCase {
                "An excluded measured-data category does not create even an offscreen table or slot");
     }
 
+    function dataCategory(record) {
+        return record?.categories.find(category => category.id === "data" &&
+            (category.table.row_count ?? category.table.rows.length) > 0);
+    }
+
+    function experimentType(record) {
+        return record?.categories.find(category => category.id === "experiment_type" && category.rows.length > 0);
+    }
+
+    function scrollToBank(preview, name) {
+        const heading = bankHeading(preview, name);
+        const offset = heading.mapToItem(preview.contentItem, 0, 0).y;
+        preview.contentY = offset;
+        verify(Math.abs(preview.contentY - offset) < 1,
+               "The actual Report viewport jumps to the heading of " + name);
+    }
+
+    // Review 11 F3: a completed, currently visible Report refreshes in place.
+    function test_data_refresh_publishes_the_current_bank_first_data() {
+        return [{tag: "stay-on-last", jump: false}, {tag: "jump-while-refreshing", jump: true}];
+    }
+
+    function test_data_refresh_publishes_the_current_bank_first(data) {
+        const names = ["high_angle", "low_angle", "ninety_degree", "sxrd"];
+        Ui.click(test, Probe, app, "appBar.tab.report");
+        const report = Session.project.report;
+        let preview;
+        tryVerify(() => (preview = Ui.control(Probe, app, "report.preview")) !== null, 15000,
+                  "The real Report preview opens for the four measured tutorial banks");
+        scrollToBank(preview, "high_angle");
+        showTypeTable(preview, "high_angle", "neutron", /^time[- ]of[- ]flight$/);
+        tryVerify(() => report.complete && names.every(name => experimentType(
+            preview.model.experiments.find(record => record.id === name))), 30000,
+                  "The initial generation publishes every bank after starting in an earlier bank");
+        checkDataExcluded(preview);
+        const oldTypes = {};
+        for (const record of preview.model.experiments)
+            oldTypes[record.id] = JSON.stringify(experimentType(record));
+
+        Ui.expandGroup(test, Probe, app, "group.reportContents");
+        scrollToBank(preview, "sxrd");
+        let box;
+        tryVerify(() => (box = Ui.control(Probe, app, "report.contents.data")) && box.enabled &&
+                  !box.checked, 5000, "The real Data checkbox is initially unchecked while the last bank is in view");
+        const firstPublications = [];
+        const observed = new Set();
+        const priority = data.jump ? "ninety_degree" : "sxrd";
+        let jumped = false;
+        const jump = () => {
+            if (data.jump && !jumped) {
+                jumped = true;
+                scrollToBank(preview, priority);
+            }
+        };
+        const observe = () => {
+            if (report.hidden.includes("data"))
+                return;
+            const banks = report.model.experiments ?? [];
+            const newData = banks.filter(record => dataCategory(record) && !observed.has(record.id));
+            if (newData.length > 0) {
+                const old = {};
+                for (const record of banks.filter(record => !dataCategory(record)))
+                    old[record.id] = JSON.stringify(experimentType(record));
+                firstPublications.push({banks: newData.map(record => record.id), old});
+                newData.forEach(record => observed.add(record.id));
+            }
+        };
+        report.modelChanged.connect(observe);
+        // The viewport move follows the user's checkbox action even if its first
+        // new bank is already running. A completed unrelated bank must not overtake it.
+        const requestJump = () => {
+            if (!report.hidden.includes("data"))
+                Qt.callLater(jump);
+        };
+        report.hiddenChanged.connect(requestJump);
+        try {
+            Ui.click(test, Probe, app, "report.contents.data");
+            tryVerify(() => firstPublications.some(batch => batch.banks.includes(priority)), 30000,
+                      "The requested visible bank publishes its newly included measured Data");
+            if (data.jump)
+                verify(jumped, "The real viewport changes while the Data refresh is being requested");
+            const state = firstPublications.find(batch => batch.banks.includes(priority));
+            if (data.jump) {
+                const redirected = firstPublications.find(batch => batch.banks.some(name => name !== "sxrd"));
+                compare(redirected.banks.filter(name => name !== "sxrd"), [priority],
+                        "After the viewport jump the new target gets priority over earlier offscreen banks");
+            }
+            else
+                compare(firstPublications[0].banks, [priority],
+                        "The last visible bank publishes before any earlier bank from the preceding generation");
+            compare(state.banks, [priority], "The visible bank gets a separate early publication");
+            for (const name of names.filter(name => name !== priority && (!data.jump || name !== "sxrd")))
+                compare(state.old[name], oldTypes[name],
+                        "While the visible bank updates, its offscreen peer retains the earlier Experiment type: " + name);
+
+            const heading = bankHeading(preview, priority);
+            let slot;
+            tryVerify(() => (slot = Render.descendants(heading.parent).find(item => item.modelData?.id === "data")),
+                      15000, "The in-place update installs the actual Data slot for the requested bank");
+            preview.contentY = slot.mapToItem(preview.contentItem, 0, 0).y;
+            tryVerify(() => slot.item && Ui.rendered(slot.item) &&
+                      Render.texts(slot.item).some(text => /\bData\b/.test(text.text)), 15000,
+                      "The requested bank paints its newly added Data heading and table in the real preview");
+            tryVerify(() => names.every(name => dataCategory(
+                report.model.experiments.find(record => record.id === name))), 30000,
+                      "The remaining banks eventually publish their measured data too");
+        } finally {
+            report.modelChanged.disconnect(observe);
+            report.hiddenChanged.disconnect(requestJump);
+        }
+    }
+
     function test_wide_stack_keeps_clearance_at_both_extremes() {
         Ui.click(test, Probe, app, "appBar.tab.experiment");
         const page = Ui.page(app).item;
