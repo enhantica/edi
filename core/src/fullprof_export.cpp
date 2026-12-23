@@ -1707,24 +1707,8 @@ std::vector<Bank> powder_banks(const Project& project) {
     return banks;
 }
 
-void write_pcr(Project& project, const fs::path& folder, bool fixed) {
-    if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
-        unsupported("expected a complete project with measured experiments");
-    }
-    complete_relations(project);
-    Codes codes(project, fixed);
-    // A magnetic Le Bail phase lists the reflections crysta calculates (write_reflection_list).
-    if (std::any_of(project.structures.begin(), project.structures.end(), [](const auto& structure) {
-            return structure_magnetic(*structure) && calc_method_token(*structure) == "le_bail";
-        })) {
-        project.calculate(DueEstimates::Defer);
-    }
-    if (project.experiments[0]->experiment_type.effective_sample_form() == SampleFormEnum::SINGLE_CRYSTAL) {
-        write_single_crystal(project, folder, codes);
-        return;
-    }
-    std::vector<Bank> banks = powder_banks(project);
-    auto out = output_file(folder / "project.pcr");
+// The title and the lines that count the patterns, weight them and give each one its options.
+void write_pattern_options(std::ostream& out, const Project& project, const std::vector<Bank>& banks) {
     out << "COMM " << title_text(project.metadata.title.empty() ? project.metadata.name : project.metadata.title)
         << "\nNPATT " << banks.size();
     for (const auto& bank : banks) {
@@ -1745,6 +1729,27 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
             << ' ' << bank.neutron_lengths.size() << ' ' << static_cast<int>(bank.texture)
             << " 0 0 " << bank.res << " 0 " << static_cast<int>(bank.tof()) << " 0 0 0\n";
     }
+}
+
+void write_pcr(Project& project, const fs::path& folder, bool fixed) {
+    if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
+        unsupported("expected a complete project with measured experiments");
+    }
+    complete_relations(project);
+    Codes codes(project, fixed);
+    // A magnetic Le Bail phase lists the reflections crysta calculates (write_reflection_list).
+    if (std::any_of(project.structures.begin(), project.structures.end(), [](const auto& structure) {
+            return structure_magnetic(*structure) && calc_method_token(*structure) == "le_bail";
+        })) {
+        project.calculate(DueEstimates::Defer);
+    }
+    if (project.experiments[0]->experiment_type.effective_sample_form() == SampleFormEnum::SINGLE_CRYSTAL) {
+        write_single_crystal(project, folder, codes);
+        return;
+    }
+    std::vector<Bank> banks = powder_banks(project);
+    auto out = output_file(folder / "project.pcr");
+    write_pattern_options(out, project, banks);
     out << "!File names of data(patterns) files\n";
     // FullProf (fp2k 8.50) reads no data file name for a simulated constant-wavelength pattern; it skips a stray one
     // before the next block, but reads a following resolution file line in its place, so with a resolution file
