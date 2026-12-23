@@ -336,21 +336,23 @@ struct NumberParts {
     bool dot = false;
 };
 
+// Moves `at` past the digits there; how many there were.
+std::size_t skip_digits(std::string_view text, std::size_t& at) {
+    const std::size_t start = at;
+    while (at < text.size() && text[at] >= '0' && text[at] <= '9') {
+        ++at;
+    }
+    return at - start;
+}
+
 std::optional<NumberParts> number_parts(std::string_view text) {
     std::size_t at = 0;
-    const auto digits = [&text, &at] {
-        const std::size_t start = at;
-        while (at < text.size() && text[at] >= '0' && text[at] <= '9') {
-            ++at;
-        }
-        return at - start;
-    };
     if (text.starts_with("\xE2\x88\x92")) {  // U+2212, the minus sign
         at = 3;
     } else if (!text.empty() && (text[0] == '-' || text[0] == '+')) {
         at = 1;
     }
-    bool any = digits() > 0;
+    bool any = skip_digits(text, at) > 0;
     NumberParts parts;
     parts.left = std::string(text.substr(0, at));
     if (at < text.size() && text[at] == '.') {
@@ -358,10 +360,10 @@ std::optional<NumberParts> number_parts(std::string_view text) {
         ++at;
     }
     const std::size_t right = at;
-    any = digits() > 0 || any;
+    any = skip_digits(text, at) > 0 || any;
     if (at < text.size() && text[at] == '(') {
         ++at;
-        if (digits() == 0 || at >= text.size() || text[at] != ')') {
+        if (skip_digits(text, at) == 0 || at >= text.size() || text[at] != ')') {
             return std::nullopt;
         }
         ++at;
@@ -393,7 +395,7 @@ std::optional<NumberParts> number_parts(std::string_view text) {
         if (at < text.size() && (text[at] == '-' || text[at] == '+')) {
             ++at;
         }
-        if (digits() == 0) {
+        if (skip_digits(text, at) == 0) {
             return std::nullopt;
         }
         any = true;
