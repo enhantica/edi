@@ -1215,6 +1215,35 @@ std::optional<QString> messageNativeCaption(const QPointer<QJSEngine>& engine, c
     // Nullable owner fallback stays in the ONE original value formatter/dictionary.
     return edi_app::assistant_presentation::presentActivity({}).nativeCaption;
 }
+QJSValue messageField(const QPointer<QJSEngine>& engine, const QJSValue& source, const char* name) {
+    return messageScriptProperty(engine, source, QString::fromLatin1(name));
+}
+std::optional<double> messageNumber(const QPointer<QJSEngine>& engine, const QJSValue& value) {
+    if (!messageScriptReady(engine)) return std::nullopt;
+    const QJSManagedValue converted(value, engine.data());
+    if (converted.engine() != engine.data()) {
+        engine->throwError(QJSValue::TypeError, QStringLiteral("Message value belongs to another engine"));
+        return std::nullopt;
+    }
+    const auto result = converted.toNumber();
+    return messageScriptReady(engine) ? std::optional<double>(result) : std::nullopt;
+}
+// What JavaScript's Number[predicate] says of a field.
+QJSValue messageNumberIs(const QPointer<QJSEngine>& engine, const char* predicate, const QJSValue& source, const char* field) {
+    if (!messageScriptReady(engine)) return QJSValue();
+    const auto receiver = messageField(engine, engine->globalObject(), "Number");
+    if (!messageScriptReady(engine)) return QJSValue();
+    const auto function = messageField(engine, receiver, predicate);
+    if (!messageScriptReady(engine)) return QJSValue();
+    const auto argument = messageField(engine, source, field);
+    if (!messageScriptReady(engine)) return QJSValue();
+    return messageScriptCall(engine, function, receiver, {argument});
+}
+QJSValue messageFieldLength(const QPointer<QJSEngine>& engine, const QJSValue& file, const char* field) {
+    const auto value = messageField(engine, file, field);
+    if (!messageScriptReady(engine)) return QJSValue();
+    return messageField(engine, value, "length");
+}
 #endif  // EDI_APP_ASSISTANT
 }  // namespace
 
@@ -1223,92 +1252,64 @@ QJSValue ApplicationInfo::assistantHistoryInputFiles(const QString& kind, const 
     const QPointer<QJSEngine> engine(qjsEngine(this));
     if (!messageScriptReady(engine) || QThread::currentThread() != engine->thread()) return {};
     const auto empty = [&]() { return messageScriptReady(engine) ? engine->newArray() : QJSValue(); };
-    const auto read = [&](const QJSValue& source, const char* name) {
-        return messageScriptProperty(engine, source, QString::fromLatin1(name));
-    };
-    const auto number = [&](const QJSValue& value) -> std::optional<double> {
-        if (!messageScriptReady(engine)) return std::nullopt;
-        const QJSManagedValue converted(value, engine.data());
-        if (converted.engine() != engine.data()) {
-            engine->throwError(QJSValue::TypeError, QStringLiteral("Message value belongs to another engine"));
-            return std::nullopt;
-        }
-        const auto result = converted.toNumber();
-        return messageScriptReady(engine) ? std::optional<double>(result) : std::nullopt;
-    };
-    const auto numberPredicate = [&](const char* predicate, const QJSValue& source, const char* field) {
-        if (!messageScriptReady(engine)) return QJSValue();
-        const auto receiver = read(engine->globalObject(), "Number");
-        if (!messageScriptReady(engine)) return QJSValue();
-        const auto function = read(receiver, predicate);
-        if (!messageScriptReady(engine)) return QJSValue();
-        const auto argument = read(source, field);
-        if (!messageScriptReady(engine)) return QJSValue();
-        return messageScriptCall(engine, function, receiver, {argument});
-    };
-    const auto fieldLength = [&](const QJSValue& file, const char* field) {
-        const auto value = read(file, field);
-        if (!messageScriptReady(engine)) return QJSValue();
-        return read(value, "length");
-    };
     if (kind != "user" || !payload.toBool()) return empty();
-    const auto type = read(payload, "type");
+    const auto type = messageField(engine, payload, "type");
     if (!messageScriptReady(engine)) return {};
     if (!type.strictlyEquals(QJSValue(QStringLiteral("ediInput")))) return empty();
-    const auto offered = read(payload, "files");
+    const auto offered = messageField(engine, payload, "files");
     if (!messageScriptReady(engine)) return {};
     if (!offered.toBool()) return empty();
-    const auto files = read(payload, "files");
+    const auto files = messageField(engine, payload, "files");
     if (!messageScriptReady(engine)) return {};
-    const auto integer = numberPredicate("isInteger", files, "length");
+    const auto integer = messageNumberIs(engine, "isInteger", files, "length");
     if (!messageScriptReady(engine)) return {};
     if (!integer.toBool()) return empty();
-    auto extent = number(read(files, "length"));
+    auto extent = messageNumber(engine, messageField(engine, files, "length"));
     if (!extent) return {};
     if (*extent < 0) return empty();
-    extent = number(read(files, "length"));
+    extent = messageNumber(engine, messageField(engine, files, "length"));
     if (!extent) return {};
     if (*extent > static_cast<double>(edi::assistant::SelectedFileLimits::files)) return empty();
     QJSValue result = engine->newArray();
     for (double index = 0; ; index += 1) {
-        extent = number(read(files, "length"));
+        extent = messageNumber(engine, messageField(engine, files, "length"));
         if (!extent) return {};
         if (!(index < *extent)) break;
         const auto file = files.isString() ? messageScriptIndex(engine, files, static_cast<quint32>(index))
                                            : messageScriptProperty(engine, files, QJSPrimitiveValue(index).toString());
         if (!messageScriptReady(engine)) return {};
         if (!file.toBool()) return empty();
-        auto field = read(file, "id");
+        auto field = messageField(engine, file, "id");
         if (!messageScriptReady(engine)) return {};
         if (!field.isString()) return empty();
-        auto length = fieldLength(file, "id");
+        auto length = messageFieldLength(engine, file, "id");
         if (!messageScriptReady(engine)) return {};
         if (length.strictlyEquals(QJSValue(0))) return empty();
-        auto measured = number(fieldLength(file, "id"));
+        auto measured = messageNumber(engine, messageFieldLength(engine, file, "id"));
         if (!measured) return {};
         if (*measured > static_cast<double>(edi::assistant::Limits::id_bytes)) return empty();
-        field = read(file, "name");
+        field = messageField(engine, file, "name");
         if (!messageScriptReady(engine)) return {};
         if (!field.isString()) return empty();
-        measured = number(fieldLength(file, "name"));
+        measured = messageNumber(engine, messageFieldLength(engine, file, "name"));
         if (!measured) return {};
         if (*measured > static_cast<double>(edi::assistant::SelectedFileLimits::name_bytes)) return empty();
-        field = read(file, "bytes");
+        field = messageField(engine, file, "bytes");
         if (!messageScriptReady(engine)) return {};
         if (!field.isNumber()) return empty();
-        const auto finite = numberPredicate("isFinite", file, "bytes");
+        const auto finite = messageNumberIs(engine, "isFinite", file, "bytes");
         if (!messageScriptReady(engine)) return {};
         if (!finite.toBool()) return empty();
-        measured = number(read(file, "bytes"));
+        measured = messageNumber(engine, messageField(engine, file, "bytes"));
         if (!measured) return {};
         if (*measured < 0) return empty();
-        field = read(file, "textReadable");
+        field = messageField(engine, file, "textReadable");
         if (!messageScriptReady(engine)) return {};
         if (!field.isBool()) return empty();
-        field = read(file, "format");
+        field = messageField(engine, file, "format");
         if (!messageScriptReady(engine)) return {};
         if (!field.isString()) return empty();
-        const auto push = read(result, "push");
+        const auto push = messageField(engine, result, "push");
         if (!messageScriptReady(engine)) return {};
         messageScriptCall(engine, push, result, {file});
         if (!messageScriptReady(engine)) return {};
