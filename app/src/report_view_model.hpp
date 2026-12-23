@@ -17,6 +17,7 @@
 #include <utility>
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -260,6 +261,10 @@ class ReportViewModel : public QObject {
     // Writes `bytes` as the file `name` of the reports folder; whether it was written. Empty bytes are not.
     bool storeReportFile(const edi::Project& project, const QDir& reports, const QString& name,
                          const QByteArray& bytes);
+    // Takes a format, its bytes and their digest; whether the file was written.
+    using FormatWriter = std::function<bool(const char*, const QByteArray&, const std::string&)>;
+    // Makes each ticked format and gives it to `write`, up to the first failure; whether all were written.
+    bool writeTickedFormats(const QHash<QString, QImage>& images, const QString& fontFamily, const FormatWriter& write);
 
     ProjectViewModel& project_;
     // What the hidden, embedLibraries, writes and fileStem properties last announced.

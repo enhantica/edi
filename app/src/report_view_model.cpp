@@ -742,6 +742,36 @@ edi::ReportFile reportFileRow(const edi::Project& project, const QString& name, 
 
 }  // namespace
 
+bool ReportViewModel::writeTickedFormats(const QHash<QString, QImage>& images, const QString& fontFamily,
+                                         const FormatWriter& write) {
+    bool failed = false;
+    try {
+        if (writes("html")) {
+            const edi::ReportLibraries* embedded = embedLibraries() ? libraries() : nullptr;
+            if (embedLibraries() && embedded == nullptr) {
+                emit saveFailed(tr("The chart libraries could not be read"));
+                failed = true;
+            } else {
+                static const edi::ReportLibraries kOnline;
+                const edi::ReportLibraries& used = embedded != nullptr ? *embedded : kOnline;
+                failed = !write("html", QByteArray::fromStdString(edi::report_html(report_, used)),
+                                edi::report_digest(judged(), "html", used));
+            }
+        }
+        if (!failed && writes("pdf")) {
+            failed = !write("pdf", reportPdf(report_, images, fontFamily), edi::report_digest(judged(), "pdf"));
+        }
+        if (!failed && writes("cif")) {
+            const std::string text = edi::cif_report_text(reportInput());
+            failed = !write("cif", QByteArray::fromStdString(edi::cif_report_file(text)), edi::fnv1a64(text));
+        }
+    } catch (const std::exception& error) {
+        emit saveFailed(QString::fromUtf8(error.what()));
+        failed = true;
+    }
+    return !failed;
+}
+
 void ReportViewModel::saveReport(const QString& fontFamily) {
     const ProjectViewModel::PublicationScope publication(project_);
     if (const auto refusal = project_.criticalEditRefusal(); !refusal.isEmpty()) { emit saveFailed(refusal); return; }
@@ -788,31 +818,7 @@ void ReportViewModel::saveReport(const QString& fontFamily) {
     };
     // Each format is written whole or not at all; a failure stops the formats after it, and the files written before
     // it keep their rows and, in the browser, are downloaded.
-    bool failed = false;
-    try {
-        if (writes("html")) {
-            const edi::ReportLibraries* embedded = embedLibraries() ? libraries() : nullptr;
-            if (embedLibraries() && embedded == nullptr) {
-                emit saveFailed(tr("The chart libraries could not be read"));
-                failed = true;
-            } else {
-                static const edi::ReportLibraries kOnline;
-                const edi::ReportLibraries& used = embedded != nullptr ? *embedded : kOnline;
-                failed = !write("html", QByteArray::fromStdString(edi::report_html(report_, used)),
-                                edi::report_digest(judged(), "html", used));
-            }
-        }
-        if (!failed && writes("pdf")) {
-            failed = !write("pdf", reportPdf(report_, images, fontFamily), edi::report_digest(judged(), "pdf"));
-        }
-        if (!failed && writes("cif")) {
-            const std::string text = edi::cif_report_text(reportInput());
-            failed = !write("cif", QByteArray::fromStdString(edi::cif_report_file(text)), edi::fnv1a64(text));
-        }
-    } catch (const std::exception& error) {
-        emit saveFailed(QString::fromUtf8(error.what()));
-        failed = true;
-    }
+    bool failed = !writeTickedFormats(images, fontFamily, write);
     // The rows, in reports/report.edi alone; the project's other files are left as they are.
     if (!rows.empty()) {
         if (project_.fit() != nullptr) project_.fit()->noteTrialFile(reports.filePath(QStringLiteral("report.edi")));
