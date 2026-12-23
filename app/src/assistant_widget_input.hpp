@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
+#include <QElapsedTimer>
 #include <QObject>
 #include "assistant_action_refusal.hpp"
 #include <QEvent>
@@ -114,6 +115,7 @@ class AssistantWidgetInput final : public QObject {
     std::uint64_t serial_ = 0;
     Step step_ = Step::Move;
     int tooltip_waits_ = 0;
+    QElapsedTimer settling_;  // since a press first had to wait for its target; invalid before
     // Frames waited for a ComboBox popup to open after its release, before it is opened directly.
     int choice_open_waits_ = 0;
     QString original_text_;
@@ -125,6 +127,10 @@ class AssistantWidgetInput final : public QObject {
     bool choice_closing_=false,choice_closed_=false;
     bool choicePopupOwned() const;
     bool coveredByToolTip() const;
+    /// Whether a dialog the user has to close first is open (its `pointerWaits`).
+    bool dialogToClose() const;
+    /// Waits a little for a target that is still moving or covered; false once it has waited long enough.
+    bool waitToSettle();
     /// Whether a press at center_ now reaches `owner`: the target has not moved since the pointer was shown on it, and
     /// the topmost item under that point is `owner` or inside it (not a sibling, popup or overlay above it).
     bool ownsHit(QQuickItem& owner, Qt::MouseButton button) const;

@@ -61,6 +61,7 @@
 #include "edi/selectors.hpp"
 #include "edi/version.hpp"
 #include "app_info.hpp"
+#include "assistant_widget_input.hpp"
 #include "collection_examples.hpp"
 #include "collection_origin.hpp"
 #include "engine_setup.hpp"
@@ -10114,8 +10115,12 @@ private slots:
         const auto refused = [&](const char* what, const std::function<void()>& edit) {
             const edi::Capture before = edi::capture(*project->assistantProject(), everything);
             project->setLastError({});
+            QSignalSpy shown(project, &ProjectViewModel::refused);
             edit();
-            const QString reason = project->lastError();
+            // Shown by the project, once, and by no control again.
+            const QString reason = shown.size() == 1 && project->lastError().isEmpty()
+                                       ? shown.at(0).at(0).toString()
+                                       : QStringLiteral("shown %1 times, then '%2'").arg(shown.size()).arg(project->lastError());
             if (!edi::changed_slots(before, edi::capture(*project->assistantProject(), everything)).empty())
                 return QStringLiteral("%1 changed the project").arg(QLatin1String(what));
             return reason.contains(QStringLiteral("press Stop")) ? QString()
@@ -10146,6 +10151,16 @@ private slots:
             {"background rename", [&] { experiment->background()->setId(0, QStringLiteral("other")); }},
             {"phase retarget", [&] { experiment->linkedStructures()->setStructureId(0, offered); }},
             {"phase remove", [&] { experiment->linkedStructures()->remove(1); }},
+            {"phase enable", [&] { experiment->linkedStructures()->setEnabled(0, false); }},
+            {"atom add", [&] { structure->atomSites()->append(); }},
+            {"structure kind", [&] { structure->setMagnetic(true); }},
+            {"space group", [&] { structure->spaceGroup()->setNameHM(QStringLiteral("P 1")); }},
+            {"peak profile", [&] { experiment->setPeakType(QStringLiteral("other")); }},
+            {"project name", [&] { project->setName(QStringLiteral("other")); }},
+            {"structure text", [&] {
+                 QString text = structure->text()->text();
+                 (void)project->applyText(QStringLiteral("structures/%1.edi").arg(structure->name()), text + QStringLiteral("\n"));
+             }},
         };
         for (const auto& [what, edit] : edits) {
             const QString wrong = refused(what, edit);
@@ -10206,6 +10221,116 @@ private slots:
         // The same edit is free again.
         structure->setName(QStringLiteral("other"));
         QCOMPARE(project->assistantProject()->structures.front()->name.value(), std::string("other"));
+    }
+
+    // A Free box is the user's while a fit is shown, also on a point of an estimated background: the points stay the ones
+    // the fit's relations name.
+    void shownFitKeepsEstimatedPointsAFreeBoxNames() {
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(
+                     EDI_SOURCE_DIR "/tests/fixtures/background_estimate/projects/fitted-auto-fast-line-segment"))),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto settled = [&] { return !project->calculating() && project->readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        auto& experiment = project->assistantProject()->experiment();
+        QCOMPARE(edi::background_estimate_mode(experiment), std::string("auto"));
+        QVERIFY(!experiment.background.empty());
+        const auto points = [&] {
+            QStringList rows;
+            for (const auto& point : experiment.background)
+                rows.append(QStringLiteral("%1 %2").arg(QString::fromStdString(point->id.value())).arg(point->position.get(), 0, 'g', 17));
+            return rows;
+        };
+        const QStringList before = points();
+        project->openShownFit();
+        edi::Parameter& height = experiment.background[0]->intensity;
+        const bool free = height.free.get();
+        QCOMPARE(project->assign_parameter_free(height, !free), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QCOMPARE(points(), before);
+        project->endShownFit(true, 0);
+    }
+
+    // A slow computer lays an open list out late: the shown click follows the row it wants, and gives up without a press
+    // on one that never comes to rest.
+    void shownChoiceFollowsAListLaidOutLate_data() {
+        QTest::addColumn<int>("moves");
+        QTest::newRow("late") << 3;
+        QTest::newRow("never still") << -1;
+        QTest::newRow("under a tooltip") << 0;
+        QTest::newRow("under a dialog to close") << -2;
+    }
+    void shownChoiceFollowsAListLaidOutLate() {
+        QFETCH(const int, moves);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick.Controls\nimport edi.app\n"
+                          "ApplicationWindow { width: 800; height: 600; visible: true\n"
+                          "SearchableComboBox { objectName: 'choice'; x: 40; y: 40; width: 300\n"
+                          "model: ['one', 'two', 'three']; currentIndex: 0\n"
+                          "ToolTip { id: tip; objectName: 'tip'; y: 35; width: 300; height: 300; text: 'tip' } }\n"
+                          "Dialog { objectName: 'said'; modal: true; property bool pointerWaits: visible; width: 700; height: 500 } }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window && QTest::qWaitForWindowActive(window));
+        QQuickItem* box = item_named(window, QStringLiteral("choice"));
+        QVERIFY(box);
+        QSignalSpy activated(box, SIGNAL(activated(int)));
+        AssistantWidgetInput input(*window);
+        QObject observer;
+        int moved = 0;
+        // The open list moves after the pointer was shown on the row and before the press.
+        connect(&input, &AssistantWidgetInput::pointerMoved, &observer, [&](const QPointF&) {
+            auto* popup = box->property("popup").value<QObject*>();
+            if (!popup || !popup->property("opened").toBool()) return;
+            if (moves == 0 && moved == 0) {
+                // The box's own tooltip hangs over its list and still fades out.
+                ++moved;
+                auto* tip = box->findChild<QObject*>(QStringLiteral("tip"));
+                QVERIFY(tip && QMetaObject::invokeMethod(tip, "open"));
+                QTimer::singleShot(1500, tip, [tip] { QMetaObject::invokeMethod(tip, "close"); });
+            }
+            if (moved == moves || moves == 0 || moves == -2) return;
+            ++moved;
+            QTimer::singleShot(20, &observer, [popup, by = moved % 2 ? 40.0 : -40.0] {
+                popup->setProperty("y", popup->property("y").toReal() + by);
+            });
+        });
+        bool done = false, delivered = false;
+        QString said;
+        if (moves == -2) {
+            // Longer than the pointer waits for anything else.
+            auto* dialog = window->findChild<QObject*>(QStringLiteral("said"));
+            QVERIFY(dialog && QMetaObject::invokeMethod(dialog, "open"));
+            QTimer::singleShot(6500, dialog, [&, dialog] {
+                QVERIFY(!done && activated.isEmpty());
+                QMetaObject::invokeMethod(dialog, "close");
+            });
+        }
+        AssistantWidgetInput::Request request;
+        request.kind = AssistantWidgetInput::Kind::Choose;
+        request.target = box;
+        request.option = 2;
+        request.current = [box, window] { return box->window() == window; };
+        request.restoreCurrent = request.current;
+        request.prepareCommit = [] { return true; };
+        request.finishCommit = [] {};
+        request.completed = [&](bool ok, const QString& message, ControlCause) { delivered = ok; said = message; done = true; };
+        input.start(std::move(request));
+        QTRY_VERIFY_WITH_TIMEOUT(done, 20000);
+        if (moves != -1) {
+            QVERIFY2(delivered, qPrintable(said));
+            QCOMPARE(moved, moves == -2 ? 0 : qMax(moves, 1));
+            QCOMPARE(box->property("currentIndex").toInt(), 2);
+        } else {
+            QVERIFY(!delivered);
+            QVERIFY2(said.contains(QStringLiteral("nothing was pressed")), qPrintable(said));
+            QCOMPARE(activated.size(), 0);
+            QCOMPARE(box->property("currentIndex").toInt(), 0);
+        }
     }
 };
 
