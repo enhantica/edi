@@ -10825,6 +10825,20 @@ struct AssistantViewModel::State {
             catch(...) { return {false,"The research tool could not answer"}; }
         }));
     }
+    template<class Owned>
+    void native_acquire_attached(const std::shared_ptr<NativeReceipt>& callReceipt,const std::shared_ptr<LocalInputSource>& source,Object& outcome,const Owned& owned) {
+        for(const auto& value:callReceipt->selected_context.value("files").toArray()) {
+            const auto file=value.toObject();
+            if(file.value("id")!=source->attachment)continue;
+            outcome["status"]="already_admitted";outcome.remove("code");outcome["discovered"]=1;outcome["admitted"]=1;
+            outcome["files"]=QJsonArray{Object{{"file_id",source->attachment},{"ordinal",static_cast<double>(source->ordinal)},
+                {"reader_hint",input_reader_hint(file.value("name").toString())}}};
+            source->result=outcome;source->acquired=true;
+            if(owned())native_finish(true,outcome);
+            return;
+        }
+        native_finish(false,outcome);return;
+    }
 #if defined(Q_OS_UNIX)
     template<class Owned>
     void native_acquire_publish(const std::shared_ptr<NativeReceipt>& callReceipt,const FileProjection& publication,const QString& collection,
@@ -10936,19 +10950,7 @@ struct AssistantViewModel::State {
         bool adopted=false;
         try {
             if(!source->failure.isEmpty()){outcome["code"]=source->failure;native_finish(false,outcome);return;}
-            if(!source->attachment.isEmpty()) {
-                for(const auto& value:callReceipt->selected_context.value("files").toArray()) {
-                    const auto file=value.toObject();
-                    if(file.value("id")!=source->attachment)continue;
-                    outcome["status"]="already_admitted";outcome.remove("code");outcome["discovered"]=1;outcome["admitted"]=1;
-                    outcome["files"]=QJsonArray{Object{{"file_id",source->attachment},{"ordinal",static_cast<double>(source->ordinal)},
-                        {"reader_hint",input_reader_hint(file.value("name").toString())}}};
-                    source->result=outcome;source->acquired=true;
-                    if(owned())native_finish(true,outcome);
-                    return;
-                }
-                native_finish(false,outcome);return;
-            }
+            if(!source->attachment.isEmpty()) { native_acquire_attached(callReceipt,source,outcome,owned);return; }
 #if defined(Q_OS_UNIX)
             const auto current=[&]{return owned() && publication.input_current() && native_current(callReceipt);};
             if(!source->current()){outcome["code"]="source_changed";native_finish(false,outcome);return;}
