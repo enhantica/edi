@@ -912,6 +912,24 @@ InstrumentBank refused_bank(const std::string& name, const std::string& refusal)
     return refused;
 }
 
+// A MAUD block beside native ones: its instruments are banks named by the block (and their place in it). A block that
+// does not read is a refused bank, or refuses the file when it is the file's only instrument.
+void add_maud_banks(InstrumentFile& file, const CifDocument& doc, const CifBlock& block, const std::string& path, bool only) {
+    InstrumentFile part;
+    try {
+        if (!block.error.empty()) throw IoError(block.error);
+        part = read_maud_text(path, block_text(doc, block));
+    } catch (const std::exception& error) {
+        if (only) throw;
+        file.banks.push_back(refused_bank(block.code, error.what()));
+        return;
+    }
+    for (InstrumentBank& bank : part.banks) {
+        bank.name = bank.name.empty() ? block.code : block.code + "/" + bank.name;
+        file.banks.push_back(std::move(bank));
+    }
+}
+
 // A CIF with an instrument block: each data block describing an instrument a bank, read as an experiment of which
 // only the instrument part is taken. A block that does not state the whole resolution, or does not read as one, is
 // refused when chosen; one that does not parse refuses the file only when it is the file's only bank.
@@ -943,20 +961,7 @@ InstrumentFile read_cif(const std::string& path) {
             continue;
         }
         if (kinds.maud[k]) {
-            // A MAUD block beside native ones: its instruments are banks named by the block (and their place in it).
-            InstrumentFile part;
-            try {
-                if (!block.error.empty()) throw IoError(block.error);
-                part = read_maud_text(path, block_text(doc, block));
-            } catch (const std::exception& error) {
-                if (kinds.instruments == 1) throw;
-                file.banks.push_back(refused_bank(name, error.what()));
-                continue;
-            }
-            for (InstrumentBank& bank : part.banks) {
-                bank.name = bank.name.empty() ? name : name + "/" + bank.name;
-                file.banks.push_back(std::move(bank));
-            }
+            add_maud_banks(file, doc, block, path, kinds.instruments == 1);
             continue;
         }
         const std::string where = std::string(path).append(" (block ").append(name).append(")");
