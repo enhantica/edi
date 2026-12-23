@@ -259,6 +259,44 @@ TEST_CASE("E05-T1 gates 1 2 4 single and joint fit streams preserve all deliveri
 #endif
 }
 
+// At most one frame is the contract of Hooks::frame: the job calculates the next only after frame_shown, which this
+// case never calls. That one does arrive is a pin of today's output for this small project.
+TEST_CASE("FitJob frame hook gets one frame of one pattern per experiment until frame_shown") {
+#if E05_T1_FIT_JOB
+    for (const auto& mode : {"single", "joint"}) {
+        INFO(mode);
+        auto live = e05_t1::small(mode);
+        e04_t9::OwnerQueue queue;
+        e05_t1::Trace trace;
+        const auto owner = std::this_thread::get_id();
+        edi::work::Worker worker([&](auto d) { queue.post(std::move(d)); },
+                                 {{}, [&](const auto& e) { trace.add(e); }});
+        std::optional<edi::FitReport> final;
+        int frames = 0;
+        edi::FitJob fit(
+            live, worker,
+            {{},
+             {},
+             [&](const auto& frame) {
+                 CHECK_MESSAGE((std::this_thread::get_id() == owner),
+                               " a frame arrives on the owner thread");
+                 CHECK_MESSAGE((!final), " a frame arrives before the final delivery");
+                 CHECK_MESSAGE((frame.size() == live.experiments.size()),
+                               " a frame holds one pattern per experiment");
+                 ++frames;
+             },
+             [&](const auto& result) { final = result; }});
+        fit.start();
+        while (!final) queue.one();
+        trace.finished();
+        queue.drain();
+        CHECK_MESSAGE((frames == 1), " no second frame arrives before frame_shown");
+    }
+#else
+    FAIL_CHECK(" the frame hook needs the core FitJob");
+#endif
+}
+
 TEST_CASE("E05-T1 gate 3 engine checkpoint cancel retains partial values and undo") {
 #if E05_T1_FIT_JOB
     const auto mode = "single";
