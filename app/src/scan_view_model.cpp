@@ -952,6 +952,17 @@ QString ScanViewModel::rowLabel(std::size_t i, bool by_value, int decimals, cons
     }
 }
 
+void ScanViewModel::publishRowTexts(const QStringList& texts) {
+    const bool changed = texts != row_texts_;
+    if (changed) {
+        ++row_texts_revision_;
+    }
+    publish(row_texts_, texts, &ScanViewModel::rowTextsChanged);
+    if (changed) {
+        emit rowTextsRevisionChanged();
+    }
+}
+
 void ScanViewModel::placeRows() {
     // By value once every dataset has one; until then, and without an extract rule (a joint fit has none), by place.
     const bool by_value = has_values_ && !rows_by_index_ && values_known_ == count() &&
@@ -982,14 +993,7 @@ void ScanViewModel::placeRows() {
     for (std::size_t i = 0; i < patterns_.size(); ++i) {
         texts.append(rowLabel(i, by_value, decimals, unit));
     }
-    const bool changed = texts != row_texts_;
-    if (changed) {
-        ++row_texts_revision_;
-    }
-    publish(row_texts_, texts, &ScanViewModel::rowTextsChanged);
-    if (changed) {
-        emit rowTextsRevisionChanged();
-    }
+    publishRowTexts(texts);
     emit orderNameChanged();
     double low = 0.0, high = 1.0;
     if (!spans_.empty()) {

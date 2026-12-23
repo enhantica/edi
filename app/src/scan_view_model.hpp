@@ -329,6 +329,8 @@ class ScanViewModel : public QObject {
     void takeListing(const ScanSession* session, const edi::Project* project);
     // Dataset `i`'s label for its row; `decimals` and `unit` are those of the scan values.
     QString rowLabel(std::size_t i, bool by_value, int decimals, const QString& unit) const;
+    // The rows' labels, with rowTextsRevision counted up before a changed list is told.
+    void publishRowTexts(const QStringList& texts);
     void placeRows();
     void placeAxis();
     // One dataset's x and excluded ranges on the axis shown.
