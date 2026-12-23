@@ -205,8 +205,6 @@ TestCase {
                         "The displayed coefficient has the saved value " + when + ": " + name, rounding);
             const popup = Ui.parameterPopup(test, cell);
             const editor = Ui.parameterValue(test, cell, popup);
-            equalNumber(Number(editor.text), expected.value,
-                        "The real full-value popup follows the saved coefficient " + when, rounding);
             const su = Ui.parameterPopupItem(test, cell, popup, "su");
             verify(su && Ui.rendered(su), "The real value popup renders its uncertainty field " + when);
             compare(su.text.length > 0, expected.uncertainty !== null,
@@ -216,6 +214,8 @@ TestCase {
                             "The actual displayed s.u. field reads the saved uncertainty " + when + ": " + name);
             equalUncertainty(cell.item.hasUncertainty ? cell.item.uncertainty : null, expected.uncertainty,
                              "The displayed coefficient has its own saved uncertainty " + when + ": " + name, rounding);
+            equalNumber(Number(editor.text), expected.value,
+                        "The real full-value popup follows the saved coefficient " + when, rounding);
             popup.close();
             tryCompare(popup, "visible", false, 2000, "The value popup closes before switching the shown bank");
         }
