@@ -261,6 +261,29 @@ void set_recipe_values(edi::BraggPdExperiment& experiment, const NativeCwlRecipe
     if (experiment.linked_structures.size() != 1) throw edi::IoError("The recipe does not identify exactly one phase");
     edi::assign_value(experiment.linked_structures[0]->scale, recipe.phase_scale);
 }
+void set_recipe_background(edi::BraggPdExperiment& experiment, const NativeCwlRecipe& recipe) {
+    if(!recipe.background.empty())edi::Edit::background_estimate_mode(experiment,"manual")();
+    edi::select_background_type(experiment, "line-segment");
+    experiment.background.clear();
+    double previous = -std::numeric_limits<double>::infinity();
+    for (const auto& [position, intensity] : recipe.background) {
+        if (!std::isfinite(position) || !std::isfinite(intensity) || position <= previous)
+            throw edi::IoError("Background anchors must have finite, strictly increasing positions");
+        edi::LineSegment point; point.position = position;
+        point.id = background_append_input(experiment).id;
+        edi::assign_value(point.intensity, intensity); experiment.background.push_back(std::make_shared<edi::LineSegment>(point));
+        previous = position;
+    }
+}
+void set_recipe_exclusions(edi::BraggPdExperiment& experiment, const NativeCwlRecipe& recipe) {
+    experiment.excluded_regions.clear();
+    for (const auto& [first, second] : recipe.exclusions) {
+        if (!std::isfinite(first) || !std::isfinite(second) || first > second)
+            throw edi::IoError("Exclusion limits must be finite ordered pairs");
+        edi::ExcludedRegion region(first, second); region.id = std::to_string(experiment.excluded_regions.size() + 1);
+        experiment.excluded_regions.push_back(std::make_shared<edi::ExcludedRegion>(region));
+    }
+}
 }
 NativeCwlCandidate prepare_native_cwl_project(const std::string& cif, const std::string& data,
                                              const NativeCwlRecipe& recipe, const Object& mapped) {
@@ -274,25 +297,8 @@ NativeCwlCandidate prepare_native_cwl_project(const std::string& cif, const std:
     edi::Edit::add_structure(candidate.project, structure)();
     auto experiment = edi::simulation_experiment(recipe.experiment_name, recipe.type, phase);
     set_recipe_values(experiment, recipe);
-    if(!recipe.background.empty())edi::Edit::background_estimate_mode(experiment,"manual")();
-    edi::select_background_type(experiment, "line-segment");
-    experiment.background.clear();
-    double previous = -std::numeric_limits<double>::infinity();
-    for (const auto& [position, intensity] : recipe.background) {
-        if (!std::isfinite(position) || !std::isfinite(intensity) || position <= previous)
-            throw edi::IoError("Background anchors must have finite, strictly increasing positions");
-        edi::LineSegment point; point.position = position;
-        point.id = background_append_input(experiment).id;
-        edi::assign_value(point.intensity, intensity); experiment.background.push_back(std::make_shared<edi::LineSegment>(point));
-        previous = position;
-    }
-    experiment.excluded_regions.clear();
-    for (const auto& [first, second] : recipe.exclusions) {
-        if (!std::isfinite(first) || !std::isfinite(second) || first > second)
-            throw edi::IoError("Exclusion limits must be finite ordered pairs");
-        edi::ExcludedRegion region(first, second); region.id = std::to_string(experiment.excluded_regions.size() + 1);
-        experiment.excluded_regions.push_back(std::make_shared<edi::ExcludedRegion>(region));
-    }
+    set_recipe_background(experiment, recipe);
+    set_recipe_exclusions(experiment, recipe);
     // The one native plain-data reader owns filtering, sorting, sigma and range.
     // Its actual diagnostics accompany the candidate; no observations/weights
     // are invented or adjusted to improve a fit.
