@@ -1036,6 +1036,19 @@ bool next_combination(std::vector<std::size_t>& pick, std::size_t total) {
     for (std::size_t i = at; i < count; ++i) pick[i] = pick[i - 1] + 1;
     return true;
 }
+
+// Removes the files of the entry that are not among the chosen ones; false when one stays.
+bool remove_others(const fs::path& folder, const std::vector<ListedFile>& files, const std::vector<ListedFile>& chosen) {
+    std::set<std::string> keep;
+    for (const auto& file : chosen) keep.insert(file.name);
+    for (const auto& file : files) {
+        if (keep.count(file.name) != 0) continue;
+        std::error_code remove_ec;
+        remove_cached(folder / file.name, remove_ec);
+        if (remove_ec) return false;
+    }
+    return true;
+}
 }  // namespace
 
 std::optional<std::string> cached_files(const DataLink& link) {
@@ -1072,14 +1085,7 @@ std::optional<std::string> cached_files(const DataLink& link) {
         chosen.reserve(count);
         for (const std::size_t i : pick) chosen.push_back(files[i]);
         if (hashes_to(chosen, wanted)) {
-            std::set<std::string> keep;
-            for (const auto& file : chosen) keep.insert(file.name);
-            for (const auto& file : files) {
-                if (keep.count(file.name) != 0) continue;
-                std::error_code remove_ec;
-                remove_cached(folder / file.name, remove_ec);
-                if (remove_ec) return std::nullopt;
-            }
+            if (!remove_others(folder, files, chosen)) return std::nullopt;
             sort_file_list(chosen);
             write_file_list(folder, chosen);
             touch(folder);
