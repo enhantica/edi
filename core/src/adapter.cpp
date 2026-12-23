@@ -16589,9 +16589,10 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                         quality.pooled.n_points > n_free
                             ? quality.pooled.chi_square / static_cast<double>(quality.pooled.n_points - n_free)
                             : 0.0;
-                } else {  // a dataset of an earlier run: its row has no factors
+                } else {  // a dataset of an earlier run: of the factors only Rwp is read from its row
                     constexpr double unknown = std::numeric_limits<double>::quiet_NaN();
-                    quality.pooled.rp = quality.pooled.rwp = quality.pooled.rexp = unknown;
+                    quality.pooled.rwp = one->rwp;
+                    quality.pooled.rp = quality.pooled.rexp = unknown;
                     quality.pooled.chi_square = quality.pooled.crp = quality.pooled.cwrp = unknown;
                 }
                 record_fit_result(*this, recorded, cproject.collect_parameters().size(), {}, quality);
