@@ -2204,7 +2204,26 @@ private slots:
         window->requestActivate();
         QVERIFY2(QTest::qWaitForWindowActive(window), "Shown input needs the active app window");
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
-        QVERIFY2(session && (session->hasProject() || session->startUntitledProject()) && session->untitled(),
+        QVERIFY2(session, "The fallback window owns a project session");
+        auto* recovery = window->findChild<QObject*>("recovery");
+        QVERIFY2(recovery, "Main exposes the untitled project recovery dialog");
+        while (!session->recoveryOffers().isEmpty()) {
+            const auto offer = session->recoveryOffers().front();
+            QTRY_VERIFY2_WITH_TIMEOUT(recovery->property("opened").toBool() &&
+                                          recovery->property("offerId").toString() == offer.id,
+                                      "The startup modal must be the recovery question for the offered copy", 10000);
+            QVERIFY2(recovery->property("modal").toBool() && !recovery->property("notice").toBool(),
+                     "Only the unsaved project recovery question can be answered here");
+            QVERIFY2(QMetaObject::invokeMethod(recovery, "reject"), "Choose Not now for the existing recovery copy");
+            QVERIFY2(!session->recoveryOffers().contains(offer), "Not now must release that recovery offer");
+        }
+        QTRY_VERIFY2(!recovery->property("visible").toBool(), "Recovery must release the window before workflow input");
+        const auto closeProject = qScopeGuard([session] {
+            if (!session->hasProject()) return;
+            session->closeProject();
+            QVERIFY2(!session->hasProject(), "Closing the row's project retires its recovery copy");
+        });
+        QVERIFY2((session->hasProject() || session->startUntitledProject()) && session->untitled(),
                  "The fallback actor must use untitled work without a saved fixture directory");
         auto* project = session->project();
         QVERIFY2(project, "Tool effects are counted on the original project owner");
@@ -7228,9 +7247,9 @@ private slots:
             };
             connect(fit, &edi_app::FitViewModel::runningChanged, &window, [&, fit, exercise] {
                 if (fit->running()) started = true;
-                if (!pauseMs) QTimer::singleShot(0, &window, exercise);
+                if (!pauseMs || draft) QTimer::singleShot(0, &window, exercise);
             });
-            if (pauseMs) {
+            if (pauseMs && !draft) {
                 // Pause after the next Fit control has a pending step, before its press can be delivered.
                 connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerMoved, &window,
                         [&, fitButton, exercise](const QPointF& point) {
