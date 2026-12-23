@@ -325,6 +325,9 @@ def _terminal_bank_rows(root, kind):
 
 def terminal_history(root, kind, banks):
     """Author a retained terminal attempt and an earlier readable gap."""
+    assert kind in {'max_iter_exhausted', 'no_accepted_step', 'refused'}, (
+        'The authored row uses a termination word that a saved scan can hold'
+    )
     parallel_scan(root, banks, count=3, parallel=1)
     linked = banks == 'linked'
     names = ('experiment', 'other') if linked else ('experiment',)

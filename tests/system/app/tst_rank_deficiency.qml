@@ -24,7 +24,7 @@ Item {
             Session.closeProject();
             Probe.releaseScratchProjects();
         }
-        function displayTable(category, name, label) {
+        function displayTable(category, name, label, block) {
             const group = createTemporaryObject(parameters, surface, {project: Session.project});
             verify(group !== null && waitForPolish(group), "The production Analysis table lays out");
             const table = Ui.find(group, "parameters.list", true);
@@ -35,8 +35,9 @@ Item {
                 table.sourceModel.setShownGroup(reason, true);
             return () => {
                 const index = Probe.rows(table.sourceModel).findIndex(row =>
-                    row.name === name && (label === undefined || row.rowLabel === label));
-                verify(index >= 0, "The authored free field is present in Analysis");
+                    row.name === name && (label === undefined || row.rowLabel === label)
+                    && (block === undefined || row.blockName === block));
+                verify(index >= 0, "The authored field is present in Analysis");
                 table.positionViewAtIndex(index, ListView.Contain);
                 tryVerify(() => table.itemAtIndex(index) !== null, 1000,
                           "The actual row is instantiated");
@@ -265,6 +266,29 @@ Item {
                    "The app shows the identifiable coefficient sum for the measured first bank");
             verify(second.every(p => p.hasUncertainty && p.uncertainty > 0),
                    "The independent second bank retains its finite fitted uncertainties");
+            checkHeldAfterScan("experiment", true);
+            checkHeldAfterScan("other", false);
+        }
+
+        function checkHeldAfterScan(block, undetermined) {
+            const label = selectedParameter(block, "background.coef").rowLabel;
+            const held = () => Probe.rows(Session.project.parameters).find(row =>
+                row.blockName === block && row.rowLabel === label
+                && row.parameter.uid === "background.coef");
+            const fitted = held().parameter.value;
+            held().parameter.free = false;
+            tryVerify(() => !held().parameter.free && Session.project.readyForEdit()
+                            && !Session.project.calculating, 5000,
+                      "The coefficient is held without another scan");
+            compare(Session.project.currentDatasetIndex, 0, "The earlier fitted point stays shown");
+            compare(held().parameter.value, fitted, "Holding a coefficient keeps its fitted value");
+            const error = displayTable("background", "coef", label, block);
+            compare(error().text.toLowerCase() === "undetermined", undetermined,
+                    "The held row says what this point's own fit gave in " + block);
+            compare(held().parameter.suUndefined, undetermined,
+                    "The held item agrees with this point's own fit in " + block);
+            compare(rankAdvice(held().parameter.suReason), undetermined,
+                    "Only the coefficient that fit could not determine carries its advice");
         }
 
         function checkPointStart(folder, index, block, value, hasSeed) {
