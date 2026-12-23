@@ -414,6 +414,20 @@ struct OpenAiStream::State {
             }
         }
     }
+    void arguments_event(const J& message, const std::string& type) {
+        const auto id = identifier(message, "item_id"); const auto found = calls.find(id);
+        if (found == calls.end()) refuse("invalid_argument", "Arguments for an unknown tool item");
+        if (index(message, "output_index") != items.at(id).index)
+            refuse("invalid_argument", "Tool argument event changed output position");
+        auto& call = found->second;
+        if ((has(message, "call_id") && identifier(message, "call_id") != call.id) || (has(message, "name") && identifier(message, "name") != call.name))
+            refuse("invalid_argument", "Tool argument identity changed");
+        if (type.ends_with(".delta")) {
+            if (call.arguments_done) refuse("invalid_argument", "Arguments changed after completion");
+            const auto delta = string(message, "delta", true);
+            call.arguments += delta; call.deltas = true; retained();
+        } else tool(call, string(message, "arguments", true), items.at(id).original);
+    }
     void event() {
         if (record.empty()) return;
         auto body = std::exchange(record, {}); if (body.back() == '\n') body.pop_back();
@@ -452,18 +466,7 @@ struct OpenAiStream::State {
         } else if (type == "response.output_item.added" || type == "response.output_item.done") {
             item(message.at("item"), type == "response.output_item.done", index(message, "output_index"));
         } else if (type == "response.function_call_arguments.delta" || type == "response.function_call_arguments.done") {
-            const auto id = identifier(message, "item_id"); const auto found = calls.find(id);
-            if (found == calls.end()) refuse("invalid_argument", "Arguments for an unknown tool item");
-            if (index(message, "output_index") != items.at(id).index)
-                refuse("invalid_argument", "Tool argument event changed output position");
-            auto& call = found->second;
-            if ((has(message, "call_id") && identifier(message, "call_id") != call.id) || (has(message, "name") && identifier(message, "name") != call.name))
-                refuse("invalid_argument", "Tool argument identity changed");
-            if (type.ends_with(".delta")) {
-                if (call.arguments_done) refuse("invalid_argument", "Arguments changed after completion");
-                const auto delta = string(message, "delta", true);
-                call.arguments += delta; call.deltas = true; retained();
-            } else tool(call, string(message, "arguments", true), items.at(id).original);
+            arguments_event(message, type);
         } else if (type == "response.completed" || type == "response.failed" || type == "response.incomplete" || type == "error") {
             std::string status = "failed";
             if (has(message, "response")) reconcile(message.at("response"), type == "response.completed");
