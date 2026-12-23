@@ -4023,14 +4023,15 @@ std::set<std::string> free_parameters(Project& project) {
     return names;
 }
 
-std::set<std::string> varied_by_fit(Project& fitted) {
+namespace {
+std::set<std::string> listed_parameters(Project& fitted, bool unchanged) {
     std::set<std::string> names;
     std::map<std::string, Parameter*> slots;
     for (const NamedSlot& slot : named_slots(fitted)) slots.emplace(slot.unique_name, slot.parameter);
     std::set<const Parameter*> varied;
     for (const auto& row : fitted.fit_result.members) {
         const auto found = slots.find(row->unique_name.value());
-        if (found == slots.end()) continue;
+        if (found == slots.end() || (unchanged && !holds_fitted_value(fitted, *found->second, *row))) continue;
         varied.insert(found->second);
         // One value, one row: a shared group is varied whole.
         if (parametric_shared(fitted, *found->second))
@@ -4040,11 +4041,13 @@ std::set<std::string> varied_by_fit(Project& fitted) {
         if (varied.contains(parameter)) names.insert(name);
     return names;
 }
+}  // namespace
 
-bool names_fitted(const Project& fitted) {
-    const FitResultRecord& record = fitted.fit_result;
-    return record.members_recorded && (record.held() || !record.members.empty());
-}
+std::set<std::string> varied_by_fit(Project& fitted) { return listed_parameters(fitted, false); }
+
+std::set<std::string> marked_by_fit(Project& fitted) { return listed_parameters(fitted, true); }
+
+bool names_fitted(const Project& fitted) { return !fitted.fit_result.members.empty(); }
 
 bool widths_unjudged(const Project& fitted) {
     if (fitted.fit_result.members_recorded) return false;
@@ -4058,7 +4061,7 @@ std::vector<std::string> fit_width_check(Project& fitted, const std::set<std::st
 }
 
 std::vector<std::string> fit_width_check(Project& fitted) {
-    return fit_width_check(fitted, varied_by_fit(fitted));
+    return fit_width_check(fitted, marked_by_fit(fitted));
 }
 
 std::vector<std::string> fit_value_failures(Project& fitted) {

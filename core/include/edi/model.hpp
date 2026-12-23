@@ -1460,13 +1460,20 @@ inline bool set_free(Parameter& parameter, bool free) {
     return true;
 }
 
+// The value of a parameter somebody sets. An s.u. the last fit could not give says nothing about another value.
+inline void put_value(Parameter& parameter, double value) {
+    if (parameter.value.get() != value && parameter.uncertainty.get().is_unknown())
+        parameter.uncertainty = crysta::Uncertainty::none();
+    parameter.value = value;
+}
+
 // Set a parameter's value under its admissible range — the Python
 // `Parameter.value` setter's rule and message (check_admissible), for the app's writes. A wavelength of 0 or below is
 // refused too (check_enterable), as a load refuses it.
 inline void assign_value(Parameter& parameter, double value) {
     check_enterable(parameter.spec, value);
     check_admissible(parameter.spec, value, parameter.spec != nullptr ? parameter.spec->name : "value");
-    parameter.value = value;
+    put_value(parameter, value);
     parameter.placeholder = false;  // somebody set it, whatever the value
     parameter.epoch = detail::Epoch();  // A write, whatever the value
 }
@@ -5476,6 +5483,7 @@ struct KeyTraits<FittedParameter> {
 struct FittedMembers {
     std::vector<FittedParameter> members;
     bool recorded = true;
+    std::vector<std::string> rank_undetermined{};  // FitResultRecord::rank_undetermined
 };
 
 // ADR-0034: one fit's correlations as numbers, made once and never changed. `names[k]` is the unique name of the
@@ -5600,6 +5608,23 @@ struct BankMetric {
     std::string unconverged{};
 };
 
+// One point of a parametric series: its own free parameters (the shared ones are the series result's), by identity
+// path for the caller and by engine label for the record, with its own dropped directions and the parameters loading on
+// them.
+struct SeriesPointResult {
+    std::string point;  // its file, or its dataset key for several banks
+    std::map<std::string, double> values;
+    std::map<std::string, double> uncertainty;
+    std::vector<std::string> undetermined_columns;
+    std::map<std::string, double> engine_values;
+    std::map<std::string, double> engine_uncertainty;
+    std::vector<std::string> engine_undetermined_columns;
+    std::size_t rank_deficiency = 0;
+    // Those whose derivative is zero at every data point.
+    std::vector<std::string> zero_jacobian_columns;
+    std::vector<std::string> engine_zero_jacobian_columns;
+};
+
 struct FitResultBase {
     std::map<std::string, double> values;  // edi-owned identity path -> refined value
     std::map<std::string, double> uncertainty;     // edi-owned identity path -> refined standard uncertainty
@@ -5700,6 +5725,18 @@ struct FitResultBase {
     // own Python package reports the same numbers.
     std::vector<bool> reflections_folded;
     std::uint64_t structure_factor_evaluations = 0;
+    // The directions crysta's covariance dropped, and the free parameters loading on them, whose s.u. are
+    // undetermined: by identity path for the caller, by engine label for the record. The count is unset when crysta
+    // had no covariance to count from (a refused fit, a scan resumed with nothing left to fit).
+    std::optional<std::size_t> rank_deficiency;
+    std::vector<std::string> undetermined_columns;
+    std::vector<std::string> engine_undetermined_columns;
+    // The free parameters whose derivative is zero at every data point, named the same two ways.
+    std::vector<std::string> zero_jacobian_columns;
+    std::vector<std::string> engine_zero_jacobian_columns;
+    // A parametric series' points in their order; `values` and the rest are its last point's view, `n_free` the
+    // series' own count.
+    std::vector<SeriesPointResult> series_points;
 };
 
 // The least-squares concrete result: the leaf every fit entry point hands back — edi has one minimizer
@@ -6232,13 +6269,16 @@ struct FitResultRecord {
     // has no list: `members_recorded` is then false, and what its fit varied is not known.
     ItemVec<FittedParameter> members;
     bool members_recorded = true;
+    // Of them, those the data could not tell apart, as the fit's rank said, by unique name: what the advice to fix one
+    // stands on. Not saved, so a reopened result says only that they are undetermined.
+    std::vector<std::string> rank_undetermined;
     const FittedParameter* member(const std::string& unique_name) const {
         for (const auto& row : members)
             if (row->unique_name == unique_name) return row.get();
         return nullptr;
     }
     FittedMembers fitted() const {
-        FittedMembers out{{}, members_recorded};
+        FittedMembers out{{}, members_recorded, rank_undetermined};
         for (const auto& row : members) out.members.push_back(*row);
         return out;
     }
@@ -6246,6 +6286,12 @@ struct FitResultRecord {
         std::vector<ItemVec<FittedParameter>::Ptr> made;
         for (const FittedParameter& row : rows) made.push_back(std::make_shared<FittedParameter>(row));
         members.assign(std::move(made));
+    }
+    // Ends the whole list, as where the values shown are not this fit's.
+    void forget_fitted() {
+        members.clear();
+        members_recorded = true;
+        rank_undetermined.clear();
     }
     // Ends what the list says about the parameters `gone` names.
     template <typename Gone>

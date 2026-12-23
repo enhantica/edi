@@ -164,6 +164,7 @@ NOT_MODEL = {
     'JointRoundScope': "a fit's progress hook, held while the fit runs, never stored",
     'BankMetric': 'a fit report',
     'FitResultBase': 'a fit report',
+    'SeriesPointResult': 'a fit report',
     'LeastSquaresFitResult': 'a fit report',
     'MagneticDescription': (
         "a structure's magnetic description held as written, one value crysta reads and writes"
@@ -226,6 +227,7 @@ NOT_STORAGE = {
         'whether the held result names what its fit varied; an older file has no such loop, which '
         'is how a load tells'
     ),
+    'FitResultRecord::rank_undetermined': 'those the rank could not tell apart, not saved',
     'AtomSiteMoment::spherical_form': (
         'whether the moment uses the spherical columns, inferred from its file row'
     ),
@@ -649,7 +651,7 @@ class Census:
 
     def parameter_problems(self) -> None:
         """Record a parameter attribute that is not a cell view, as its value is."""
-        cells = {'value', 'uncertainty', 'free', 'start_value', 'start_uncertainty'}
+        cells = {'value', 'uncertainty', 'free', 'start_value', 'start_uncertainty', 'fitted'}
         for member in self.known.get('Parameter', {'members': []})['members']:
             if member['name'] in cells and not VIEW.match(member['type']):
                 self.problems.append(

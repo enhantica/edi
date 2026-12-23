@@ -1154,6 +1154,7 @@ std::string write_report_json(const ReportModel& model, bool browser) {
             // Written only when known, so a model read from a file that lacks them writes back unchanged.
             if (!text->empty()) written.emplace_back(key, *text);
         }
+        if (parameter.su_rank) written.emplace_back("su_rank", true);
     }
     Value evolution;
     if (model.evolution.has_value()) {
@@ -1278,6 +1279,7 @@ ReportModel report_from_json(const std::string& text) {
                                         {"max_cell", &read.max_cell}}) {
             if (const Value& field = item.get(key); !field.is_null()) *target = field.string(key);
         }
+        if (const Value& rank = item.get("su_rank"); !rank.is_null()) read.su_rank = rank.boolean("su_rank");
     }
     const Value& relations = document.get("relations");
     if (!relations.is_null()) {

@@ -34,8 +34,9 @@ a negative width looked like a good one (the owner, 2026-12-18).
    project opens, after Undo and Redo, when another point of a scan is shown and when new data or an edit drops the
    result. Which terms were fitted is that fit's own list: the result names every parameter it varied, with the value and the
    uncertainty the fit gave it (`FitResultRecord::members`), written when the fit ends, saved in `analysis.edi` and
-   never derived later (`edi::varied_by_fit` reads it). A point of a scan has its own, in
-   `analysis/results_members.csv`, and the shown model names that one, never the template's. A project saved before the
+   never derived later (`edi::varied_by_fit` reads it). The list is of
+   a fit of the project, a plain, staged or joint one. A scan writes none: a shown point names nothing, so it gets no
+   verdict on a fitted width, and its row in the results files says which s.u. are undetermined (ADR-0026). A project saved before the
    list existed has none, and none is made up for it: its widths are not judged, and a line says that they cannot be
    before a new fit. The Free boxes are the next fit's and change neither a mark nor a line. A change of a parameter's
    sharing, or a constraint on it, ends its row, and Undo brings it back. Both hold for the values
@@ -60,14 +61,14 @@ a negative width looked like a good one (the owner, 2026-12-18).
 4. **An uncertainty is known, unknown or none.** A parameter holds crysta's own type for it, so the two programs cannot
    read it differently: known is a number, 0 included; unknown is what a fit leaves where the data do not determine the
    value, and what follows from such a value where it matters at the solution; none is what a value has that no fit varied, free or not. The free flag
-   and the relations never change it, and a save rounds a known one but changes no state. The Report and the table show
-   the number, "undefined" or nothing. Python's `Parameter.uncertainty` is the number, or `None` for the other two, and
-   `Parameter.uncertainty_state` reads and sets the state with its number in one step: `("known", 0.02)`,
+   and the relations never change it, a value set anew ends an unknown one, and a save rounds a known one but changes no state, but for the one case below. The Report and the table show
+   the number, "undetermined" or nothing. Python's `Parameter.uncertainty` is the number, or `None` for the other two, and
+   `Parameter.uncertainty_state` reads the state with its number, and sets it but for unknown: `("known", 0.02)`,
    `("unknown", None)` or `("none", None)`; the start values have the same pair of properties. Setting `uncertainty`
-   to a number makes it known, and to `None` none. It gave 0.0 for none before, and a parameter made without an
+   to a number makes it known, and to `None` none; unknown comes only from a fit, so setting it is refused. Where no list
+   holds it, as after Undo, a free value's unknown is written `v()` and is none when read, and a save takes it so. It gave 0.0 for none before, and a parameter made without an
    uncertainty has none now. `Project.fitted_parameters` gives the list of point 2, or `None` for a result that has
-   none. In a scan's results a 0 in an uncertainty column is a known one for a parameter that list names, or one that
-   follows from it, and none for any other.
+   none.
 
 ## Consequences
 

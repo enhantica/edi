@@ -9941,120 +9941,15 @@ void ProjectViewModel::syncDataset(int index) {
     }
 }
 
-int ProjectViewModel::startDataset(const edi::Project& from, const edi::ScanResultIndex& index, int dataset) {
-    if (from.fitting_mode != "sequential" || dataset < 0 || dataset >= static_cast<int>(index.rows.size()) ||
-        index.rows[static_cast<std::size_t>(dataset)].offset < 0) {
-        return -1;
-    }
-    // A run fits the points in order, each from the last success before it; a Continue starts from the last
-    // stored success and may fill earlier points after later ones. The saved rows prove a start only where both
-    // readings agree: every row written before this one is of an earlier point, and the success written last
-    // among them is also the latest earlier point's. Elsewhere the start is not known.
-    const std::int64_t own = index.rows[static_cast<std::size_t>(dataset)].offset;
-    int by_order = -1, by_place = -1;
-    std::int64_t latest = -1;
-    for (std::size_t place = 0; place < index.rows.size(); ++place) {
-        const edi::ScanResultIndex::Row& row = index.rows[place];
-        if (row.offset < 0 || row.offset >= own) {
-            continue;
-        }
-        if (static_cast<int>(place) > dataset) {
-            return kStartUnknown;  // a later point was written first: a Continue filled this one in
-        }
-        if (row.converged) {
-            by_place = static_cast<int>(place);
-            if (row.offset > latest) {
-                latest = row.offset;
-                by_order = static_cast<int>(place);
-            }
-        }
-    }
-    return by_order == by_place ? by_order : kStartUnknown;
-}
-
-namespace {
-
-// A shown point's values with its pending starts over them, as the next Fit starts it: its
-// own, and a shared name's start, the whole series' one, on every copy of the group. Applied last in every read of a
-// point's values, after the series overlay, so a bank row never covers an edit.
-void overlay_starts(std::vector<edi::Edit::ScanValue>& values, const edi::Project& project,
-                    const std::vector<std::string>& files, int dataset) {
-    const auto& starts = project.sequential_fit.starts;
-    if (starts.empty() || dataset < 0 || dataset >= static_cast<int>(files.size())) return;
-    const std::string& shown = files[static_cast<std::size_t>(dataset)];
-    // As the fit uses them (crysta apply_point_starts): the point's own, by exact name, and in a Joint fit of the scan, where
-    // sharing is in effect, a shared name's start at every point.
-    const bool series_shared = edi::fit_kind(project) == "parametric";
-    std::set<std::string> shared;
-    for (const auto& row : project.sequential_fit.shared) shared.insert(row->parameter_unique_name.value());
-    for (const auto& start : starts) {
-        const std::string& name = start->parameter_unique_name.value();
-        const bool common = series_shared && shared.contains(name);
-        if (!common && start->point.value() != shown) continue;
-        for (edi::Edit::ScanValue& each : values) {
-            if (each.unique_name != name) continue;
-            each.value = start->value.get();
-            each.uncertainty = crysta::Uncertainty::none();
-        }
-    }
-}
-
-}  // namespace
-
-void ProjectViewModel::readPoint(DatasetView& view, int index) const {
-    const edi::Project& from = scanTemplateOrModel();
-    const int start = startDataset(from, scan_session_->index(), index);
-    const std::vector<std::string> row = scan_session_->row(*project_, index);
-    view.values = datasetValues(row, from, scan_session_->index(), scan_session_->row(*project_, start), start != kStartUnknown);
-    overlaySeriesPoint(view.values, *project_, scan_session_->datasets(), index, start,
-                       scan_session_->pointCheck(*project_, index), scan_session_->pointCheck(*project_, start));
-    view.fit = pointFit(from, row, edi::scan_row_refused(scan_session_->index(), row), view.values, singleFit(index));
-    overlay_starts(view.values, *project_, scan_session_->datasets().files, index);
-    view.intensities = pointIntensities(from, row);
-}
-
-std::optional<edi::FittedMembers> ProjectViewModel::singleFit(int index) const {
-    // A single fit of the shown point is held by the template, as its values are; the scan's files do not have it.
-    const auto& run = scan_session_->run();
-    if (!run.last_single || index < 0 || scan_session_->place(run.single_file) != index) return std::nullopt;
-    return scanTemplateOrModel().fit_result.fitted();
-}
-
-edi::FittedMembers ProjectViewModel::pointFit(const edi::Project& from, const std::vector<std::string>& row, bool refused,
-                                              std::vector<edi::Edit::ScanValue>& values,
-                                              const std::optional<edi::FittedMembers>& single) {
-    // The values shown are the row's where there is one, so the list is that fit's; else the template's.
-    if (row.empty()) return single.value_or(edi::FittedMembers{});
-    return edi::settle_scan_point(from, row.front(), refused, values);
+std::vector<edi::Edit::ScanValue> ProjectViewModel::pointValues(int index) const {
+    return edi::scan_point_values(scanTemplateOrModel(), scan_session_->datasets(), scan_session_->index(), index,
+                                  scan_session_->row(*project_, index), scan_session_->pointCheck(*project_, index));
 }
 
 edi::Edit::ScanIntensities ProjectViewModel::pointIntensities(const edi::Project& from,
                                                              const std::vector<std::string>& row) {
     // crysta names a point's intensity rows by its results.csv point cell.
     return edi::scan_point_intensities(from, row.empty() ? std::string() : row.front(), !row.empty());
-}
-
-void ProjectViewModel::overlaySeriesPoint(std::vector<edi::Edit::ScanValue>& values, const edi::Project& project,
-                                          const edi::ScanDatasets& datasets, int index, int start,
-                                          const edi::SeriesPointCheck& own_check, const edi::SeriesPointCheck& from) {
-    if (!datasets.joint() || index < 0 || index >= static_cast<int>(datasets.files.size())) {
-        return;
-    }
-    const auto own = edi::series_point_values(project, datasets.files[static_cast<std::size_t>(index)], own_check);
-    // A sequential point's per-experiment values started from its predecessor's rows, as its shared ones did.
-    const auto started = start >= 0 && start < static_cast<int>(datasets.files.size())
-                             ? edi::series_point_values(project, datasets.files[static_cast<std::size_t>(start)], from)
-                             : std::map<std::string, edi::SeriesPointValue>{};
-    for (edi::Edit::ScanValue& value : values) {
-        if (const auto found = own.find(value.unique_name); found != own.end()) {
-            const auto startedAt = started.find(value.unique_name);
-            if (start != kStartUnknown) {
-                value.start = startedAt != started.end() ? startedAt->second.value : value.value;
-            }
-            value.value = found->second.value;
-            value.uncertainty = found->second.uncertainty;
-        }
-    }
 }
 
 std::pair<std::string, std::uint64_t> ProjectViewModel::seriesServing() const {
@@ -10144,14 +10039,6 @@ std::vector<edi::BeamModeEnum> ProjectViewModel::beamModes() const {
         modes.push_back(experiment->effective_beam_mode());
     }
     return modes;
-}
-
-std::vector<edi::Edit::ScanValue> ProjectViewModel::datasetValues(const std::vector<std::string>& row,
-                                                                  const edi::Project& template_project,
-                                                                  const edi::ScanResultIndex& index,
-                                                                  const std::vector<std::string>& start_row,
-                                                                  bool start_known) const {
-    return edi::scan_dataset_values(template_project, index, row, start_row, start_known);
 }
 
 bool ProjectViewModel::viewDataset(int index, bool refresh) {
@@ -10319,7 +10206,8 @@ void ProjectViewModel::viewDatasetNow(int index, bool reread) {
     view_wanted_ = index;
     DatasetView view;
     try {
-        readPoint(view, index);
+        view.values = pointValues(index);
+        view.intensities = pointIntensities(scanTemplateOrModel(), scan_session_->row(*project_, index));
         const auto& held = project_->experiment().data;
         if (reread || !held || scan_session_->datasets().joint()) {
             readDataset(view, scan_session_->datasets(), index, beamModes(), templateCalibration(), seriesServing(),
@@ -10351,19 +10239,16 @@ void ProjectViewModel::startViewRead() {
     std::vector<edi::Edit::ScanValue> values;
     bool live_values = false;  // the values are a running fit's latest iterate, not the published rows
     std::optional<edi::ParametricIterate::IteratePoint> live_point;  // that iterate's point: its own patterns
-    std::optional<edi::FittedMembers> single = singleFit(index);
     const bool overlaid = scan_session_->datasets().joint();
-    const int start = startDataset(scanTemplateOrModel(), scan_session_->index(), index);
-    edi::SeriesPointCheck own_check, from_check;
+    edi::SeriesPointCheck own_check;
     std::vector<std::string> own_row;
     try {
         if (overlaid) {
             own_check = scan_session_->pointCheck(*project_, index);
-            from_check = scan_session_->pointCheck(*project_, start);
         }
         own_row = scan_session_->row(*project_, index);
-        values = datasetValues(own_row, scanTemplateOrModel(), scan_session_->index(),
-                               scan_session_->row(*project_, start), start != kStartUnknown);
+        values = edi::scan_dataset_values(scanTemplateOrModel(), scan_session_->index(), own_row);
+        edi::overlay_point_starts(values, *project_, scan_session_->datasets().files, index);
         // A running parametric fit: the point's latest iterate values over its row's (ADR-0116), without s.u.
         if (live_iterate_ && (fit_ == nullptr || !fit_->running())) {
             live_iterate_.reset();
@@ -10374,24 +10259,15 @@ void ProjectViewModel::startViewRead() {
                 if (point.name != files[static_cast<std::size_t>(index)]) continue;
                 live_values = true;
                 live_point = point;
-                overlay_starts(values, *project_, files, index);
                 // Only the values the view already holds: a name it does not know would make the view refuse,
                 // leaving the pattern without its calculated curve.
-                // The iterate names each value by its results column, as results.csv does.
-                for (edi::Edit::ScanValue& each : values) {
-                    if (const auto found = point.values.find(edi::scan_results_column(each.unique_name));
-                        found != point.values.end()) {
-                        each.value = found->second;
-                        each.uncertainty = crysta::Uncertainty::none();
-                    }
-                }
+                edi::overlay_live_values(values, point.values);
             }
         }
     } catch (const std::exception& refusal) {
         refuseDatasetView(request, index, QString::fromUtf8(refusal.what()));
         return;
     }
-    const bool refused = edi::scan_row_refused(scan_session_->index(), own_row);
     // While a scan runs the worker is its own: a dataset shown gets its pattern calculated beside it, on a copy of
     // the template with the same values and data as the shown model, unless the scan's fit sent the followed file's
     // pattern with it (edi ADR-0029).
@@ -10423,10 +10299,11 @@ void ProjectViewModel::startViewRead() {
         DatasetView view;
         view.values = std::move(values);
         try {
+            // A running fit's iterate already holds the point's values: the published rows would put older ones back.
             if (!live_values) {
-                overlaySeriesPoint(view.values, *project_, datasets, index, start, own_check, from_check);
-                view.fit = pointFit(scanTemplateOrModel(), own_row, refused, view.values, single);
-                overlay_starts(view.values, *project_, datasets.files, index);
+                // A dataset without values of its own (unfitted, refused) reads no bank rows either.
+                if (!own_row.empty()) edi::overlay_series_point(view.values, *project_, datasets, index, own_check);
+                edi::overlay_point_starts(view.values, *project_, datasets.files, index);
             }
             view.intensities = pointIntensities(scanTemplateOrModel(), own_row);
             readDataset(view, datasets, index, modes, known, serving, recorded);
@@ -10441,12 +10318,20 @@ void ProjectViewModel::startViewRead() {
     const QPointer<ProjectViewModel> self(this);
     // What a series point's values read beside its row: the project's paths, experiments and parameters, which the
     // template shares with the shown model (a view changes only values and data).
-    // The members of the point's fit and a Le Bail or Pawley scan's intensities are read against the template too.
+    // A Le Bail or Pawley scan reads the point's intensities over the template's rows too.
+    const bool extracting = std::any_of(project_->structures.begin(), project_->structures.end(), [](const auto& structure) {
+        try {
+            return edi::extracts_intensities(*structure);
+        } catch (const std::exception&) {
+            return false;
+        }
+    });
     std::shared_ptr<const edi::Project> source =
-        scan_template_ ? templateSnapshot() : std::make_shared<const edi::Project>(*project_);
+        overlaid || extracting ? (scan_template_ ? templateSnapshot() : std::make_shared<const edi::Project>(*project_))
+                               : nullptr;
     // The listing shared, not copied: 43 802 file names were copied on the GUI thread at every view read.
-    run_in_background([self, request, index, start, own_check, from_check, single = std::move(single), refused, live_values, live_point = std::move(live_point), shared = scan_session_->sharedDatasets(), modes = modes, known = known, serving = serving, recorded = recorded, serving_hold, d_spacing,
-                       values = std::move(values), own_row = std::move(own_row),
+    run_in_background([self, request, index, own_check, live_values, live_point = std::move(live_point), shared = scan_session_->sharedDatasets(), modes = modes, known = known, serving = serving, recorded = recorded, serving_hold, d_spacing,
+                       values = std::move(values), own_row = std::move(own_row), overlaid,
                        shown_from = std::move(shown_from), source = std::move(source)
 #if EDI_UI_INSTRUMENTATION
                        , capture_work = std::move(capture_work)
@@ -10461,13 +10346,14 @@ void ProjectViewModel::startViewRead() {
         edi::set_scan_reads_wait(false);
         const auto rewait = qScopeGuard([] { edi::set_scan_reads_wait(true); });
         try {
-            // A running fit's iterate already holds the point's values: the published rows would put older ones back.
-            if (!live_values) {
-                overlaySeriesPoint(view.values, *source, datasets, index, start, own_check, from_check);
-                view.fit = pointFit(*source, own_row, refused, view.values, single);
-                overlay_starts(view.values, *source, datasets.files, index);
+            if (source) {
+                // A running fit's iterate already holds the point's values: the published rows would put older ones back.
+                if (overlaid && !live_values) {
+                    if (!own_row.empty()) edi::overlay_series_point(view.values, *source, datasets, index, own_check);
+                    edi::overlay_point_starts(view.values, *source, datasets.files, index);
+                }
+                view.intensities = pointIntensities(*source, own_row);
             }
-            view.intensities = pointIntensities(*source, own_row);
             readDataset(view, datasets, index, modes, known, serving, recorded);
             if (shown) {
 #if EDI_UI_INSTRUMENTATION
@@ -10678,10 +10564,10 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
     applying_view_ = true;
     const QString error =
         view.data ? apply(edi::Edit::scan_view(project, project.experiment(), std::move(view.values), std::move(*view.data),
-                                               std::move(view.intensities), std::move(view.fit)),
+                                               std::move(view.intensities)),
                           false)
                   : apply(edi::Edit::series_view(project, std::move(view.values), std::move(view.series),
-                                                 std::move(view.intensities), std::move(view.fit)),
+                                                 std::move(view.intensities)),
                           false);
     applying_view_ = false;
     setModified(modified, true);
@@ -14912,16 +14798,11 @@ QString ProjectViewModel::stageScan(const edi::Project& staged, StagedScan& scan
     }
     if (scan_template_ && current_dataset_ >= 0 && project_->experiment().data && scan.refusal.isEmpty()) {
         try {
-            const int start = startDataset(staged, scan.listing->index(), current_dataset_);
             const std::vector<std::string> own_row = scan.listing->row(staged, current_dataset_);
-            scan.shown = datasetValues(own_row, staged, scan.listing->index(), scan.listing->row(staged, start),
-                                       start != kStartUnknown);
+            scan.shown = edi::scan_point_values(staged, scan.listing->datasets(), scan.listing->index(),
+                                                current_dataset_, own_row,
+                                                scan.listing->pointCheck(staged, current_dataset_));
             scan.shownIntensities = pointIntensities(staged, own_row);
-            overlaySeriesPoint(*scan.shown, staged, scan.listing->datasets(), current_dataset_, start,
-                               scan.listing->pointCheck(staged, current_dataset_), scan.listing->pointCheck(staged, start));
-            scan.shownFit = pointFit(staged, own_row, edi::scan_row_refused(scan.listing->index(), own_row), *scan.shown,
-                                     singleFit(current_dataset_));
-            overlay_starts(*scan.shown, staged, scan.listing->datasets().files, current_dataset_);
         } catch (const std::exception& refusal) {
             return QString::fromUtf8(refusal.what());
         }
@@ -14960,7 +14841,7 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
             project_->refresh_calculated_pattern(edi::DueEstimates::Defer);
         } else if (const auto& shown_data = project_->experiment().data; shown_data) {
             edi::Edit::scan_view(*project_, project_->experiment(), std::move(*scan.shown), *shown_data,
-                                 std::move(scan.shownIntensities), std::move(scan.shownFit))();
+                                 std::move(scan.shownIntensities))();
             project_->refresh_calculated_pattern(edi::DueEstimates::Defer);
         }
     }
@@ -15482,7 +15363,7 @@ void ProjectViewModel::syncFitMarks(FitMarks why) {
               std::ranges::any_of(project_->experiments, [](const auto& experiment) {
                   return experiment->data && !experiment->calculation_only && !experiment->computed_current();
               });
-        if (!due) judged = judgeFit(edi::varied_by_fit(*project_), false);
+        if (!due) judged = judgeFit(edi::marked_by_fit(*project_), false);
     }
     if (why == FitMarks::Adopted) refusal_of_ = shown;
     fit_marks_of_ = std::move(shown);

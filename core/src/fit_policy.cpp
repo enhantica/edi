@@ -196,13 +196,24 @@ ParameterKey key_of(const ParameterEntry& entry) {
     return {entry.block_kind, entry.block_name, entry.category, entry.row_label, entry.name};
 }
 
+// One path in the project's own form.
+std::string translated(const std::string& path, const std::map<std::string, std::string>& paths) {
+    const auto found = paths.find(path);
+    return found != paths.end() ? found->second : path;
+}
+
 std::map<std::string, double> translated(const std::map<std::string, double>& values,
                                          const std::map<std::string, std::string>& paths) {
     std::map<std::string, double> out;
-    for (const auto& [path, value] : values) {
-        const auto found = paths.find(path);
-        out.emplace(found != paths.end() ? found->second : path, value);
-    }
+    for (const auto& [path, value] : values) out.emplace(translated(path, paths), value);
+    return out;
+}
+
+// The same for a list of paths, such as the undetermined columns.
+std::vector<std::string> translated(const std::vector<std::string>& listed, const std::map<std::string, std::string>& paths) {
+    std::vector<std::string> out;
+    out.reserve(listed.size());
+    for (const std::string& path : listed) out.push_back(translated(path, paths));
     return out;
 }
 
@@ -271,6 +282,14 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
     result.values = translated(result.values, paths);
     result.uncertainty = translated(result.uncertainty, paths);
     result.start = translated(result.start, paths);
+    result.undetermined_columns = translated(result.undetermined_columns, paths);
+    result.zero_jacobian_columns = translated(result.zero_jacobian_columns, paths);
+    for (SeriesPointResult& point : result.series_points) {
+        point.values = translated(point.values, paths);
+        point.uncertainty = translated(point.uncertainty, paths);
+        point.undetermined_columns = translated(point.undetermined_columns, paths);
+        point.zero_jacobian_columns = translated(point.zero_jacobian_columns, paths);
+    }
     project.fit_result = measured.fit_result;
     for (const auto& target : project.experiments) {
         for (const auto& source : measured.experiments) {
@@ -819,6 +838,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     }
     FitResultBase combined;
     combined.status = FitStatus::DONE;
+    combined.rank_deficiency = 0;  // counted up below
     FitResultRecord record;
     PooledFigures ended;
     std::vector<FitFigures> started;
@@ -890,6 +910,8 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             alone.values = translated(alone.values, one.paths);
             alone.uncertainty = translated(alone.uncertainty, one.paths);
             alone.start = translated(alone.start, one.paths);
+            alone.undetermined_columns = translated(alone.undetermined_columns, one.paths);
+            alone.zero_jacobian_columns = translated(alone.zero_jacobian_columns, one.paths);
             project.fit_result = one.copy.fit_result;
             project.refresh_calculated_pattern(DueEstimates::Defer);  // no other experiment's background changes
             return alone;
@@ -917,6 +939,20 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
                 fitted.name.value() + "." + label;
         }
         combined.intensity_columns += result.intensity_columns;
+        // An unknown rank in one experiment leaves the pooled one unknown.
+        combined.rank_deficiency = combined.rank_deficiency && result.rank_deficiency
+                                       ? std::optional<std::size_t>(*combined.rank_deficiency + *result.rank_deficiency)
+                                       : std::nullopt;
+        for (const auto& [paths, labels] :
+             {std::pair{&FitResultBase::undetermined_columns, &FitResultBase::engine_undetermined_columns},
+              std::pair{&FitResultBase::zero_jacobian_columns, &FitResultBase::engine_zero_jacobian_columns}}) {
+            for (const std::string& path : translated(result.*paths, one.paths)) {
+                (combined.*paths).push_back(path);
+            }
+            for (const std::string& label : result.*labels) {
+                (combined.*labels).push_back(fitted.name.value() + "." + label);
+            }
+        }
         const FitResultRecord& own = one.copy.fit_result;
         const int own_dof = std::max(0, own.degrees_of_freedom);
         const FitFigures own_figures = figures_of(result, own);
@@ -964,6 +1000,10 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         record.covariance_available = (first || record.covariance_available) && own.covariance_available;
         first = false;
         for (const auto& row : own.members) record.members.push_back(*row);
+        for (const std::string& name : own.rank_undetermined) {
+            if (std::ranges::find(record.rank_undetermined, name) == record.rank_undetermined.end())
+                record.rank_undetermined.push_back(name);
+        }
         for (const auto& row : own.correlations) {
             FitParameterCorrelation copy = *row;
             copy.id = std::to_string(record.correlations.size() + 1);

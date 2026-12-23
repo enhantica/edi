@@ -1486,6 +1486,16 @@ static edi::Project* project_of(const edi::Parameter& parameter) {
     return nullptr;
 }
 
+// Whether the parameter is one the project's last fit varied, by the list the result holds.
+static bool named_in_fit(const edi::Parameter& parameter) {
+    edi::Project* project = project_of(parameter);
+    if (project == nullptr) return false;
+    const std::set<std::string> varied = edi::varied_by_fit(*project);
+    return std::ranges::any_of(edi::named_slots(*project), [&](const edi::NamedSlot& slot) {
+        return slot.parameter == &parameter && varied.contains(slot.unique_name);
+    });
+}
+
 // A parameter's dependence as it is now. An edit that reaches no project (a space-group change) can
 // leave the marks behind, so the project's relations are refreshed first. A parameter no live project
 // holds (removed, moved, or its project destroyed) is set by no relation: the mark a former project
@@ -2716,12 +2726,14 @@ static void def_collection_views(nb::module_& m) {
 
 namespace {
 
-// An uncertainty given as a number: None is none, and NaN, which a failed fit used to give, unknown.
+// An uncertainty Python sets: a number or None. Only a fit makes one unknown, so nothing Python sets does.
 crysta::Uncertainty given_uncertainty(const std::optional<double>& number) {
-    return number ? crysta::Uncertainty::known(*number) : crysta::Uncertainty::none();
+    if (!number) return crysta::Uncertainty::none();
+    if (!std::isfinite(*number)) throw std::invalid_argument("an uncertainty is a finite number, or None for none");
+    return crysta::Uncertainty::known(*number);
 }
 
-// An uncertainty whole, as Python reads and sets it: ("known", s.u.), ("unknown", None) or ("none", None).
+// An uncertainty whole, as Python reads it: ("known", s.u.), ("unknown", None) or ("none", None).
 using NamedState = std::pair<std::string, std::optional<double>>;
 
 NamedState named_state(const crysta::Uncertainty& state) {
@@ -2731,9 +2743,9 @@ NamedState named_state(const crysta::Uncertainty& state) {
 crysta::Uncertainty from_named_state(const NamedState& named) {
     const auto& [name, number] = named;
     if (name == "known" && number && std::isfinite(*number)) return crysta::Uncertainty::known(*number);
-    if ((name == "unknown" || name == "none") && !number)
-        return name == "none" ? crysta::Uncertainty::none() : crysta::Uncertainty::unknown();
-    throw std::invalid_argument("an uncertainty is ('known', s.u.), ('unknown', None) or ('none', None)");
+    if (name == "none" && !number) return crysta::Uncertainty::none();
+    if (name == "unknown") throw std::invalid_argument("only a fit makes an uncertainty unknown; set a number or none");
+    throw std::invalid_argument("an uncertainty is set as (\"known\", number) or (\"none\", None)");
 }
 
 // A number as a file writes it: its shortest round-trip decimal.
@@ -3536,12 +3548,14 @@ NB_MODULE(_edi, m) {
                 if (const std::string refusal = edi::value_write_refusal(owner, writes); !refusal.empty())
                     throw std::invalid_argument(refusal);
                 const double before = p.value.get();
-                p.value = value;
+                const crysta::Uncertainty before_uncertainty = p.uncertainty.get();
+                edi::put_value(p, value);
                 p.placeholder = false;
                 try {
                     check_cell_metric_of(p);
                 } catch (...) {
                     p.value = before;
+                    p.uncertainty = before_uncertainty;
                     throw;
                 }
                 complete_tensors_of(p.category.get());
@@ -3550,7 +3564,7 @@ NB_MODULE(_edi, m) {
                 if (owner != nullptr) {
                     for (edi::Parameter* member : edi::shared_group(*owner, p)) {
                         if (member == &p) continue;
-                        member->value = value;
+                        edi::put_value(*member, value);
                         member->placeholder = false;  // supplied, as the addressed one
                     }
                 }
@@ -3569,8 +3583,8 @@ NB_MODULE(_edi, m) {
                 refuse_estimated(p.category.get());
                 p.uncertainty = from_named_state(state);
             },
-            "The standard uncertainty with what is known of it, read and set together: (\"known\", number), "
-            "(\"unknown\", None) when a fit could not give one, or (\"none\", None) when no fit gave one.")
+            "The standard uncertainty with what is known of it: (\"known\", number), (\"unknown\", None) when a fit "
+            "could not give one, or (\"none\", None) when no fit gave one. The first and the last can be set.")
         // The persisted pre-fit snapshot (diffraction-lib spelling); None = disengaged,
         // no fit state recorded.
         .def_prop_rw(
@@ -3587,6 +3601,10 @@ NB_MODULE(_edi, m) {
                 refuse_estimated(p.category.get());
                 p.start_uncertainty = given_uncertainty(start_uncertainty);
             })
+        .def_prop_ro(
+            "fitted", [](const edi::Parameter& p) { return named_in_fit(p); },
+            "Whether the last fit varied this parameter, as `Project.fitted_parameters` lists it. A parameter it held or "
+            "that follows another reads False, and so does every parameter of a result that has no such list.")
         .def_prop_rw(
             "start_uncertainty_state", [](const edi::Parameter& p) { return named_state(p.start_uncertainty.get()); },
             [](edi::Parameter& p, const NamedState& state) {
@@ -6443,6 +6461,28 @@ NB_MODULE(_edi, m) {
                      })
         .def_ro("_structure_factor_evaluations",
                 &edi::FitResultBase::structure_factor_evaluations)
+        // The directions crysta's covariance dropped and the parameters, by the paths `uncertainty` uses, whose
+        // s.u. they leave undetermined — as crysta's own Python result spells them.
+        .def_ro("_rank_deficiency", &edi::FitResultBase::rank_deficiency)
+        .def_ro("_undetermined_columns", &edi::FitResultBase::undetermined_columns)
+        .def_ro("_zero_jacobian_columns", &edi::FitResultBase::zero_jacobian_columns)
+        // A parametric series' points: each one's own parameters, s.u., rank and undetermined parameters by
+        // identity path, as crysta's `_series_points` gives them by label; empty for any other fit.
+        .def_prop_ro("_series_points",
+                     [](const edi::FitResultBase& self) {
+                         nb::list points;
+                         for (const edi::SeriesPointResult& point : self.series_points) {
+                             nb::dict entry;
+                             entry["point"] = point.point;
+                             entry["values"] = point.values;
+                             entry["uncertainty"] = point.uncertainty;
+                             entry["undetermined_columns"] = point.undetermined_columns;
+                             entry["rank_deficiency"] = point.rank_deficiency;
+                             entry["zero_jacobian_columns"] = point.zero_jacobian_columns;
+                             points.append(entry);
+                         }
+                         return points;
+                     })
         .def_ro("converged", &edi::FitResultBase::converged)
         .def_ro("patterns_saved", &edi::FitResultBase::patterns_saved,
                 "How many CSV files a scan's fit wrote in analysis/patterns (sequential_fit.save_patterns).")

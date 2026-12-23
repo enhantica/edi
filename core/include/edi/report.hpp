@@ -85,10 +85,21 @@ std::string format_change(double current, double previous);
 // tables draw it as an icon.
 std::string change_percent(double current, double previous);
 
-// The s.u. cell of a parameter whose s.u. the fit could not compute, and the note that explains it.
-inline constexpr std::string_view kUndefinedSu = "undefined";
-inline constexpr std::string_view kUndefinedSuNote =
-    "the data do not determine it at the fitted value, so its standard uncertainty cannot be computed";
+// The s.u. cell of a parameter whose s.u. the fit could not give, and the note that explains it. A zero or missing
+// s.u. counts as undetermined (owner record 2026-12-20 19:30), so the note names no cause: a full-rank exact fit leaves
+// a zero s.u. too.
+inline constexpr std::string_view kUndefinedSu = "undetermined";
+inline constexpr std::string_view kUndefinedSuNote = "the fit gave it no usable standard uncertainty (none, or zero)";
+// The advice added when the fit's rank shows why (su_rank_undetermined).
+inline constexpr std::string_view kRankSuNote =
+    "where the fit's rank names it, the data cannot tell it apart from another parameter: fix it, or constrain it to "
+    "the other, and fit again";
+// Whether a parameter's s.u. reads undetermined, on every surface that shows one: the uncertainty itself says that the
+// fit could not give it (edi ADR-0152).
+bool su_undetermined(const Parameter& parameter);
+// Whether the rank of the fit whose record is `record` says why: it named the parameter. Only then do the surfaces say
+// the data cannot tell it apart and advise fixing it. Not known for a reopened result or a scan dataset's.
+bool su_rank_undetermined(const FitResultRecord& record, std::string_view name);
 
 // The app's and the report's choice between a number's two forms: `mantissa` times ten to `power` in plain decimals,
 // unless "×10ⁿ" is strictly shorter as shown, each superscript counting one ("4680", "10000", "0.00056", but

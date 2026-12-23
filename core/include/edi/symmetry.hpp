@@ -115,6 +115,8 @@ std::array<double, 81> moment_input_covariance(const Project& model, std::size_t
 void restore_dependent_uncertainties(Project& project);
 // After a load, before the call above: which values the file writes without a number have an unknown uncertainty.
 void settle_read_uncertainties(Project& project);
+// Whether `parameter` still has the value the fit's list gives it, `row`, in the digits a file has.
+bool holds_fitted_value(const Project& project, const Parameter& parameter, const FittedParameter& row);
 
 // A new atom site for `structure` (the owner, 2026-10-11): an element crysta computes for neutrons and for X-rays,
 // preferring one the structure does not hold yet, labelled by its element and the next free number; on the space

@@ -5892,7 +5892,7 @@ private slots:
         const auto results = [&place] {
             QMap<QString, QByteArray> all;
             for (const char* name : {"results.csv", "results-provenance.csv", "scan-run.json", "scan-notes.csv", "results_experiments.csv",
-                                     "results_intensities.csv", "results_intensity_counts.csv", "results_members.csv"}) {
+                                     "results_intensities.csv", "results_intensity_counts.csv"}) {
                 QFile file(place + QStringLiteral("/analysis/") + QString::fromLatin1(name));
                 if (file.open(QIODevice::ReadOnly)) all.insert(QString::fromLatin1(name), file.readAll());
             }

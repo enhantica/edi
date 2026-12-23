@@ -408,8 +408,9 @@ Values::Value value_of(const Parameter& parameter, std::size_t index) {
             parameter.placeholder};
 }
 bool same_value(const Values::Value& a, const Values::Value& b) {
-    return same_shape(a.value, b.value) && a.uncertainty == b.uncertainty && a.start_value == b.start_value &&
-           a.start_uncertainty == b.start_uncertainty && a.free == b.free && a.placeholder == b.placeholder;
+    return same_shape(a.value, b.value) && a.uncertainty == b.uncertainty &&
+           same_shape(a.start_value, b.start_value) && a.start_uncertainty == b.start_uncertainty &&
+           a.free == b.free && a.placeholder == b.placeholder;
 }
 void write_value(Parameter& parameter, const Values::Value& state) {
     parameter.value = state.value;

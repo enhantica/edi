@@ -953,11 +953,12 @@ void write_values(Project& project, const std::vector<std::pair<Parameter*, doub
         Parameter* parameter;
         double value;
         bool placeholder;
+        crysta::Uncertainty uncertainty;
     };
     std::vector<PreviousValue> before;
     before.reserve(writes.size());
     for (const auto& [parameter, value] : writes) {
-        before.push_back({parameter, parameter->value.get(), parameter->placeholder});
+        before.push_back({parameter, parameter->value.get(), parameter->placeholder, parameter->uncertainty.get()});
     }
     std::vector<Structure*> spherical;
     for (const auto& structure : project.structures) {
@@ -992,8 +993,9 @@ void write_values(Project& project, const std::vector<std::pair<Parameter*, doub
         for (const Structure* structure : spherical) check_spherical_moments(*structure);
         for (Structure* structure : moved) (void)follow_mode_amplitudes(*structure);
     } catch (const std::exception&) {
-        for (const auto& [parameter, value, placeholder] : before) {
+        for (const auto& [parameter, value, placeholder, uncertainty] : before) {
             parameter->value = value;
+            parameter->uncertainty = uncertainty;
             parameter->placeholder = placeholder;
         }
         for (Structure* structure : moved) {

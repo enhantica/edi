@@ -129,6 +129,15 @@ an estimate is due; it is never fitted to be measured.
   the D1A and lab U, V and W at −0.964 and −0.976 and lab PbSO₄'s cell a and c (−0.998 early in the sequence) with
   every term free, so the owner set 0.99 with the end retry on 2026-12-01; it changes again only with evidence from
   that comparison. A stage fit that finds no step lowering the objective leaves the values unchanged and its group free.
+- **Undetermined s.u.** A free parameter that loads on a direction crysta's covariance dropped has an undetermined
+  s.u., never a small number: the fit result counts those directions in `rank_deficiency` and names the parameters
+  in `undetermined_columns`. The app and the report show it as "undetermined". An s.u. of exactly 0 that the solver gives
+  for a parameter it varied counts as undetermined too, so such a parameter is never determined under the owner's
+  |value| ≥ 2 s.u. rule (owner records 2026-12-20 17:45 and 19:30). It becomes unknown once, where the fit ends, and the
+  uncertainty itself carries that from there on (ADR-0152). What the fit varied is the list of ADR-0152, the only source:
+  `Parameter.fitted` in Python answers from it. A project a development build saved with a `fitted` column in
+  `_fit_parameter` opens as one without the list, and nothing is read from the column.
+  A scan's dataset reads its own results row (ADR-0026).
 - **Stage checks.** Every value the stage changed, free or driven through a relation (ADR-0024), must be physical:
   scales > 0, Biso ≥ 0, a changed anisotropic tensor positive definite, occupancy in [0, 1], cell lengths > 0 with a
   positive-definite metric and scalar extinction ≥ 0. The anisotropic Larson quadratic must stay nonnegative in every

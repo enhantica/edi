@@ -665,10 +665,13 @@ void EvolutionViewModel::appendRow(int dataset, const std::vector<std::string>& 
         Point point;
         point.dataset = dataset;
         const std::optional<double> x = xOf(dataset, &extracted);
-        // A value without a known s.u. is drawn without a bar.
-        const std::optional<crysta::Uncertainty> su = edi::scan_uncertainty(cells[parameter.uncertainty]);
-        if (!su) return;
-        point.error = su->value_or(std::numeric_limits<double>::quiet_NaN());
+        // An undefined s.u. (`nan`, or empty in an older file) keeps the value, drawn without a bar.
+        const std::string& su_cell = cells[parameter.uncertainty];
+        if (su_cell == "nan" || su_cell.empty()) {
+            point.error = std::numeric_limits<double>::quiet_NaN();
+        } else if (!edi::parse_scan_number(su_cell, point.error)) {
+            return;
+        }
         if (!x || cells[session_->index().chi] == "nan" || !edi::parse_scan_number(cells[parameter.value], point.y) ||
             !drawable(*x, point.y, point.error)) {
             return;

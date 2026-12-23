@@ -300,14 +300,18 @@ bool fit_sequence_nothing_else(const FitSequenceReport& report);
 /// width crysta cannot evaluate or that neither family explains; or `check_unavailable:width:<experiment>` when the
 /// experiment's reflections or data leave nothing to judge. The experiment and the phase ride on every finding, so a
 /// reader loses neither when no path maps to a parameter it shows.
-/// Which terms were fitted is the held fit's own list (`varied_by_fit`), never the Free boxes, which are the next fit's.
-/// The second form takes the names from the caller, as a scan point's row gives them.
+/// Which terms were fitted is the held fit's own list (`marked_by_fit`), never the Free boxes, which are the next fit's.
+/// The second form takes the names from the caller, as a refused fit's were admitted.
 std::vector<std::string> fit_width_check(Project& fitted);
 std::vector<std::string> fit_width_check(Project& fitted, const std::set<std::string>& varied);
 /// The unique names of the parameters the held fit varied, from the list it wrote, a shared group whole. Empty without
 /// a held fit.
 std::set<std::string> varied_by_fit(Project& fitted);
-/// Whether the shown result says what its fit varied; false without a fit and for an older file's result.
+/// Of them, those that still have the value the fit gave them: what its marks are for. An edit or a conversion of the
+/// value ends the marks and not the list.
+std::set<std::string> marked_by_fit(Project& fitted);
+/// Whether the shown result names what its fit varied; false without a fit, for an older file's result and for a scan's
+/// dataset, whose results do not say it.
 bool names_fitted(const Project& fitted);
 /// Whether the shown result is an older file's, which does not say what its fit varied, and the project has peak widths:
 /// whether they are the fit's cannot be told before a new one.

@@ -8101,6 +8101,11 @@
       "not_storage": "a fit's list of parameters on its way to or from a record"
     },
     {
+      "member": "FittedMembers::rank_undetermined",
+      "type": "std::vector<std::string>",
+      "not_storage": "a fit's list of parameters on its way to or from a record"
+    },
+    {
       "member": "CorrelationTable::names",
       "type": "std::shared_ptr<const std::vector<std::string>>",
       "not_storage": "one fit's correlations as numbers, made once and shared (ADR-0034)"
@@ -8233,6 +8238,56 @@
     {
       "member": "BankMetric::unconverged",
       "type": "std::string",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "SeriesPointResult::point",
+      "type": "std::string",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "SeriesPointResult::values",
+      "type": "std::map<std::string, double>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "SeriesPointResult::uncertainty",
+      "type": "std::map<std::string, double>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "SeriesPointResult::undetermined_columns",
+      "type": "std::vector<std::string>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "SeriesPointResult::engine_values",
+      "type": "std::map<std::string, double>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "SeriesPointResult::engine_uncertainty",
+      "type": "std::map<std::string, double>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "SeriesPointResult::engine_undetermined_columns",
+      "type": "std::vector<std::string>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "SeriesPointResult::rank_deficiency",
+      "type": "std::size_t",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "SeriesPointResult::zero_jacobian_columns",
+      "type": "std::vector<std::string>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "SeriesPointResult::engine_zero_jacobian_columns",
+      "type": "std::vector<std::string>",
       "not_storage": "a fit report"
     },
     {
@@ -8428,6 +8483,36 @@
     {
       "member": "FitResultBase::structure_factor_evaluations",
       "type": "std::uint64_t",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::rank_deficiency",
+      "type": "std::optional<std::size_t>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::undetermined_columns",
+      "type": "std::vector<std::string>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::engine_undetermined_columns",
+      "type": "std::vector<std::string>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::zero_jacobian_columns",
+      "type": "std::vector<std::string>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::engine_zero_jacobian_columns",
+      "type": "std::vector<std::string>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::series_points",
+      "type": "std::vector<SeriesPointResult>",
       "not_storage": "a fit report"
     },
     {
@@ -8869,6 +8954,11 @@
       "member": "FitResultRecord::members_recorded",
       "type": "bool",
       "not_storage": "whether the held result names what its fit varied; an older file has no such loop, which is how a load tells"
+    },
+    {
+      "member": "FitResultRecord::rank_undetermined",
+      "type": "std::vector<std::string>",
+      "not_storage": "those the rank could not tell apart, not saved"
     },
     {
       "member": "FitResultRecord::prof_wr_factor",

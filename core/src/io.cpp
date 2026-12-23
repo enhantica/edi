@@ -1170,6 +1170,8 @@ const std::set<std::string>& known_covered_tags() {
         // _fit_parameter (the persisted pre-fit snapshot undo restores from)
         "_fit_parameter.id", "_fit_parameter.start_value", "_fit_parameter.start_uncertainty",
         "_fit_parameter.start_tied",
+        // written by a development build only, and not read: `_fit_fitted_parameter` says what a fit varied
+        "_fit_parameter.fitted",
         // _scattering_length (the structure's declared per-element coherent scattering
         // lengths, fm — the model home of `Structure.scattering_lengths_fm`; absent = the
         // built-in table applies by element lookup)
@@ -4921,9 +4923,11 @@ void read_fitted_parameters(const Block& block, Project& project, const std::map
     FitResultRecord& result = project.fit_result;
     const Loop* loop = block.loop_with("_fit_result_parameter.id");
     if (loop == nullptr) {
-        result.members_recorded = !result.held() && std::ranges::none_of(result.correlations, [](const auto& row) {
-            return row->file_path.value().empty();
-        });
+        // A scan's record has none: its results files say what each point's fit gave.
+        result.members_recorded = fits_a_scan(project) ||
+                                  (!result.held() && std::ranges::none_of(result.correlations, [](const auto& row) {
+                                      return row->file_path.value().empty();
+                                  }));
         return;
     }
     const auto cell = [&](const auto& cells, const char* item) { return loop_cell(*loop, cells, item, where); };
@@ -8326,6 +8330,11 @@ bool adopt_values(Project& project, const Project& saved) {
         const crysta::Uncertainty& written_su = found->second->uncertainty.get();
         if (parameter.uncertainty.get().is_known() && written_su.is_known() && parameter.uncertainty.get() != written_su) {
             parameter.uncertainty = written_su;
+            changed = true;
+        } else if (parameter.uncertainty.get().is_unknown() && written_su.is_none() && parameter.free.get() &&
+                   found->second->free.get()) {
+            // A free value whose unknown uncertainty no fit's list holds, as after Undo, reads back as none.
+            parameter.uncertainty = crysta::Uncertainty::none();
             changed = true;
         }
     }

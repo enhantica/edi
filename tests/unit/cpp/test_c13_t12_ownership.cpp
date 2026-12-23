@@ -478,7 +478,8 @@ void persistent_recovery(Collection initial, Key key, bool erase) {
     }
     bool completed = false;
     unsigned failed_operations = 0;
-    for (long fail_at = 0; fail_at < 1024; ++fail_at) {
+    long allocations = 0;
+    for (long fail_at = -1; fail_at <= allocations; ++fail_at) {
         INFO("persistent allocation point ", fail_at, " erase=", erase);
         Collection target(initial), source(initial);
         for (std::size_t i = 0; i < source.size(); ++i) {
@@ -497,7 +498,7 @@ void persistent_recovery(Collection initial, Key key, bool erase) {
         c13_t12_fault::persistent = true;
         c13_t12_fault::faults = 0;
         c13_t12_fault::calls = 0;
-        c13_t12_fault::remaining = fail_at;
+        c13_t12_fault::remaining = fail_at < 0 ? std::numeric_limits<long>::max() : fail_at;
         try {
             if (erase) {
                 if constexpr (requires { target.erase_at(0); })
@@ -516,6 +517,10 @@ void persistent_recovery(Collection initial, Key key, bool erase) {
         // Observations may allocate; they begin only AFTER injection is disarmed.
         c13_t12_fault::remaining = -1;
         c13_t12_fault::persistent = false;
+        if (fail_at < 0) {
+            REQUIRE_FALSE_MESSAGE(failed, " the unfaulted persistent-sweep control must complete");
+            allocations = static_cast<long>(c13_t12_fault::calls);
+        }
         if (failed) {
             ++failed_operations;
             CHECK_MESSAGE(c13_t12_fault::faults > 0,
@@ -542,7 +547,7 @@ void persistent_recovery(Collection initial, Key key, bool erase) {
                 checked_members(target, key);
             }
         } else {
-            completed = true;
+            completed = fail_at >= 0;
             auto expected = erase ? before : source_before;
             if (erase) expected.erase(expected.begin());
             CHECK_MESSAGE(contents(target, key) == expected,
@@ -553,6 +558,8 @@ void persistent_recovery(Collection initial, Key key, bool erase) {
                       " persistent failure cannot alter the copied source owner");
         if (completed) break;
     }
+    CHECK_MESSAGE(failed_operations == allocations,
+                  " the persistent sweep refuses at every allocation of the unfaulted control");
     // Before: crysta erase had to allocate/fail. After: a no-allocation erase
     // is a valid stronger repair; its complete success state is checked above.
     // Populated copy must still exercise faults, and every actual failure keeps
