@@ -145,6 +145,18 @@ qsizetype codeSpanLength(QStringView source,qsizetype i) {
     }
     return close<source.size() && source[close]==u'`'?close+count-i:count;
 }
+qsizetype linkDestinationLength(QStringView source,qsizetype i) {
+    qsizetype end=i+2;int depth=1;QChar quote;
+    for(;end<source.size();++end) {
+        if(escapedAt(source,end))continue;
+        if(!quote.isNull()){if(source[end]==quote)quote=QChar{};continue;}
+        if(end==i+2 && source[end]==u'<'){quote=u'>';continue;}
+        if((source[end]==u'"' || source[end]==u'\'') && end>i+2 && source[end-1].isSpace()){quote=source[end];continue;}
+        if(source[end]==u'(')++depth;
+        if(source[end]==u')'){if(--depth==0){++end;break;}}
+    }
+    return end-i;
+}
 MathSource captureMath(QStringView source) {
     MathSource result;const auto nonce=QUuid::createUuid().toString(QUuid::Id128);
     QChar fence;qsizetype fenceLength=0;
@@ -179,16 +191,7 @@ MathSource captureMath(QStringView source) {
         // Keep actual inline link/image destinations untouched. Qt still parses
         // their escapes, nesting and optional titles from the original bytes.
         if(source[i]==u']' && !escapedAt(source,i) && i+1<source.size() && source[i+1]==u'(') {
-            qsizetype end=i+2;int depth=1;QChar quote;
-            for(;end<source.size();++end) {
-                if(escapedAt(source,end))continue;
-                if(!quote.isNull()){if(source[end]==quote)quote=QChar{};continue;}
-                if(end==i+2 && source[end]==u'<'){quote=u'>';continue;}
-                if((source[end]==u'"' || source[end]==u'\'') && end>i+2 && source[end-1].isSpace()){quote=source[end];continue;}
-                if(source[end]==u'(')++depth;
-                if(source[end]==u')'){if(--depth==0){++end;break;}}
-            }
-            result.markdown+=source.mid(i,end-i);i=end;continue;
+            const auto length=linkDestinationLength(source,i);result.markdown+=source.mid(i,length);i+=length;continue;
         }
         if(source[i]==u']' && !escapedAt(source,i) && i+1<source.size() && source[i+1]==u':') {
             const auto end=source.indexOf(u'\n',i);const auto lineEnd=end<0?source.size():end+1;
