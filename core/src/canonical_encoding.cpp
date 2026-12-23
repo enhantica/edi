@@ -275,6 +275,35 @@ void put_experiment_axes(Output& out, const ExperimentBase& experiment) {
     put_axis(experiment.experiment_type.scattering_type);
 }
 
+// The constant-wavelength widths, mixing and asymmetry, then the storage term.
+template<class Output>
+void put_constant_wavelength_peak(Output& out, const ExperimentBase& experiment, Scope scope) {
+    put_optional_parameter(out, experiment.peak.broad_gauss_u, scope);
+    put_optional_parameter(out, experiment.peak.broad_gauss_v, scope);
+    put_optional_parameter(out, experiment.peak.broad_gauss_w, scope);
+    put_optional_parameter(out, experiment.peak.broad_lorentz_x, scope);
+    put_optional_parameter(out, experiment.peak.broad_lorentz_y, scope);
+    // Z only when it differs from none (a fixed 0), so a project without Z encodes as before.
+    if (const OptionalParameter& z = experiment.peak.broad_lorentz_z; z && in_use(*z)) {
+        put_optional_parameter(out, z, scope);
+    }
+    put_optional_parameter(out, experiment.peak.mixing_eta_0, scope);
+    put_optional_parameter(out, experiment.peak.mixing_eta_1, scope);
+    put_optional_parameter(out, experiment.peak.asym_fcj_1, scope);
+    put_optional_parameter(out, experiment.peak.asym_fcj_2, scope);
+    put_optional_parameter(out, experiment.peak.asym_beba_a0, scope);
+    put_optional_parameter(out, experiment.peak.asym_beba_b0, scope);
+    put_optional_parameter(out, experiment.peak.asym_beba_a1, scope);
+    put_optional_parameter(out, experiment.peak.asym_beba_b1, scope);
+    put_optional_parameter(out, experiment.peak.asym_beba_limit, scope);
+    // Written only when declared, so every other experiment's encoding stays as it was; the tag
+    // differs from the next field's 'P' or '-'.
+    if (experiment.peak.storage_kappa) {
+        out += 'K';
+        put_parameter(out, *experiment.peak.storage_kappa, scope);
+    }
+}
+
 template<class Output>
 void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) {
     for (const auto& slot : detail::kPeakSlots) {
@@ -301,30 +330,7 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     out += experiment.peak.type ? 'P' : '-';
     if (experiment.peak.type) put_text(out, *experiment.peak.type);
     put_experiment_axes(out, experiment);
-    put_optional_parameter(out, experiment.peak.broad_gauss_u, scope);
-    put_optional_parameter(out, experiment.peak.broad_gauss_v, scope);
-    put_optional_parameter(out, experiment.peak.broad_gauss_w, scope);
-    put_optional_parameter(out, experiment.peak.broad_lorentz_x, scope);
-    put_optional_parameter(out, experiment.peak.broad_lorentz_y, scope);
-    // Z only when it differs from none (a fixed 0), so a project without Z encodes as before.
-    if (const OptionalParameter& z = experiment.peak.broad_lorentz_z; z && in_use(*z)) {
-        put_optional_parameter(out, z, scope);
-    }
-    put_optional_parameter(out, experiment.peak.mixing_eta_0, scope);
-    put_optional_parameter(out, experiment.peak.mixing_eta_1, scope);
-    put_optional_parameter(out, experiment.peak.asym_fcj_1, scope);
-    put_optional_parameter(out, experiment.peak.asym_fcj_2, scope);
-    put_optional_parameter(out, experiment.peak.asym_beba_a0, scope);
-    put_optional_parameter(out, experiment.peak.asym_beba_b0, scope);
-    put_optional_parameter(out, experiment.peak.asym_beba_a1, scope);
-    put_optional_parameter(out, experiment.peak.asym_beba_b1, scope);
-    put_optional_parameter(out, experiment.peak.asym_beba_limit, scope);
-    // Written only when declared, so every other experiment's encoding stays as it was; the tag
-    // differs from the next field's 'P' or '-'.
-    if (experiment.peak.storage_kappa) {
-        out += 'K';
-        put_parameter(out, *experiment.peak.storage_kappa, scope);
-    }
+    put_constant_wavelength_peak(out, experiment, scope);
     put_optional_parameter(out, experiment.instrument.setup_wavelength, scope);
     put_optional_parameter(out, experiment.instrument.calib_twotheta_offset, scope);
     put_optional_parameter(out, experiment.instrument.calib_sample_displacement, scope);
