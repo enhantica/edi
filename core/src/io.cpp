@@ -2417,6 +2417,53 @@ void check_line_segment_background(const Block& block, bool has_other_fields, co
     }
 }
 
+void check_background_terms(const Block& block, const std::string& background_type,
+                            bool has_line_segment_fields, bool has_origin, bool has_domain,
+                            const std::string& where) {
+    // A term loop declaring both columns, and only this type's constants — the polynomial its
+    // origin, the Chebyshev series its domain.
+    const bool polynomial = background_type == "polynomial";
+    if (has_line_segment_fields) {
+        fail_domain(where, "background-fields-of-other-type",
+                    background_type + " background cannot contain line-segment fields");
+    }
+    if (block.find("_background.order") != nullptr || block.find("_background.coef") != nullptr) {
+        fail_schema(where, "background-not-a-loop",
+                    background_type + " background must be a loop, not scalar "
+                                       "_background.order/_background.coef items");
+    }
+    const Loop* order_loop = block.loop_with("_background.order");
+    const Loop* coef_loop = block.loop_with("_background.coef");
+    if (order_loop == nullptr || coef_loop == nullptr) {
+        fail_schema(where, "background-loop-incomplete",
+                    background_type + " background requires a loop declaring both "
+                                       "_background.order and _background.coef");
+    }
+    if (order_loop != coef_loop) {
+        fail_schema(where, "background-columns-split",
+                    background_type + " background _background.order and _background.coef "
+                                       "must share one loop");
+    }
+    if (polynomial ? has_domain : has_origin) {
+        fail_domain(where, "background-fields-of-other-type",
+                    polynomial ? "polynomial background cannot declare the Chebyshev domain "
+                                 "_background.x_min/_background.x_max"
+                               : "chebyshev background cannot declare the polynomial "
+                                 "_background.origin");
+    }
+    // An automatic estimate derives an absent origin or domain end from the data on its first
+    // calculation (ADR-0040), so only a manual background must declare them.
+    const std::string* estimate_mode = block.find("_background_estimate.mode");
+    const bool derived = estimate_mode != nullptr && *estimate_mode == "auto";
+    const char* const required[] = {"_background.origin", "_background.x_min", "_background.x_max"};
+    for (const char* tag : polynomial ? std::span(required, 1) : std::span(required + 1, 2)) {
+        if (!derived && block.find(tag) == nullptr) {
+            fail_schema(where, "missing-background-constant",
+                        background_type + " background requires " + tag);
+        }
+    }
+}
+
 // Enforce the .edi implementation selectors before decoding an experiment body — the per-family
 // tag registry, generalising the hard-coded JvD/Lorentz check: required / forbidden tag sets are
 // per experiment family, a family crossing is a hard error naming both tags, and one background
@@ -2453,48 +2500,8 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
     if (*background_type == "line-segment") {
         check_line_segment_background(block, has_chebyshev_fields || has_origin || has_domain, where);
     } else if (*background_type == "chebyshev" || *background_type == "polynomial") {
-        // A term loop declaring both columns, and only this type's constants — the polynomial its
-        // origin, the Chebyshev series its domain.
-        const bool polynomial = *background_type == "polynomial";
-        if (has_line_segment_fields) {
-            fail_domain(where, "background-fields-of-other-type",
-                        *background_type + " background cannot contain line-segment fields");
-        }
-        if (block.find("_background.order") != nullptr || block.find("_background.coef") != nullptr) {
-            fail_schema(where, "background-not-a-loop",
-                        *background_type + " background must be a loop, not scalar "
-                                           "_background.order/_background.coef items");
-        }
-        const Loop* order_loop = block.loop_with("_background.order");
-        const Loop* coef_loop = block.loop_with("_background.coef");
-        if (order_loop == nullptr || coef_loop == nullptr) {
-            fail_schema(where, "background-loop-incomplete",
-                        *background_type + " background requires a loop declaring both "
-                                           "_background.order and _background.coef");
-        }
-        if (order_loop != coef_loop) {
-            fail_schema(where, "background-columns-split",
-                        *background_type + " background _background.order and _background.coef "
-                                           "must share one loop");
-        }
-        if (polynomial ? has_domain : has_origin) {
-            fail_domain(where, "background-fields-of-other-type",
-                        polynomial ? "polynomial background cannot declare the Chebyshev domain "
-                                     "_background.x_min/_background.x_max"
-                                   : "chebyshev background cannot declare the polynomial "
-                                     "_background.origin");
-        }
-        // An automatic estimate derives an absent origin or domain end from the data on its first
-        // calculation (ADR-0040), so only a manual background must declare them.
-        const std::string* estimate_mode = block.find("_background_estimate.mode");
-        const bool derived = estimate_mode != nullptr && *estimate_mode == "auto";
-        const char* const required[] = {"_background.origin", "_background.x_min", "_background.x_max"};
-        for (const char* tag : polynomial ? std::span(required, 1) : std::span(required + 1, 2)) {
-            if (!derived && block.find(tag) == nullptr) {
-                fail_schema(where, "missing-background-constant",
-                            *background_type + " background requires " + tag);
-            }
-        }
+        check_background_terms(block, *background_type, has_line_segment_fields, has_origin, has_domain,
+                               where);
     } else {
         fail_schema(where, "unknown-background-type",
                     "unknown _background.type selector '" + *background_type + "'");
