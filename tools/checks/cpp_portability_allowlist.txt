@@ -35,10 +35,10 @@ tests/fixtures/linear_admission/count.cpp:26: compiler-extension: Coverage fixtu
 tests/fixtures/project_output/fault_interpose.h:13: platform-function: Unix fixture reaches the C library function it replaces.
 tests/fixtures/project_transactions/native_publication.hpp:2: platform-header: Unix transaction fixture observes native atomic publication.
 tests/fixtures/project_transactions/native_publication.hpp:4: platform-header: Unix transaction fixture observes native atomic publication.
-tests/fixtures/project_transactions/probe.cpp:34: platform-header: Unix transaction probe observes native file operations.
-tests/fixtures/project_transactions/probe.cpp:35: platform-header: Unix transaction probe observes native file operations.
-tests/fixtures/project_transactions/probe.cpp:36: platform-header: Unix transaction probe observes native file operations.
-tests/fixtures/project_transactions/probe.cpp:1823: compiler-extension: Unix transaction probe names the symbols its observed library exports.
+tests/fixtures/project_transactions/probe.cpp:37: platform-header: Unix transaction probe observes native file operations.
+tests/fixtures/project_transactions/probe.cpp:38: platform-header: Unix transaction probe observes native file operations.
+tests/fixtures/project_transactions/probe.cpp:39: platform-header: Unix transaction probe observes native file operations.
+tests/fixtures/project_transactions/probe.cpp:1827: compiler-extension: Unix transaction probe names the symbols its observed library exports.
 tests/fixtures/scan_app/io_faults.cpp:1: platform-header: Unix scan fixture injects native I/O failures.
 tests/fixtures/scan_app/io_faults.cpp:3: platform-header: Unix scan fixture injects native I/O failures.
 tests/fixtures/scan_app/io_faults.cpp:5: platform-header: Unix scan fixture injects native I/O failures.

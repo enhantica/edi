@@ -64,9 +64,12 @@ struct ScanViewValue {
     std::string unique_name;
     double value = 0.0;
     std::optional<double> uncertainty;
-    // The value the fit of this dataset started from (the template's), for the Start and Change columns; none for a
-    // parameter its results do not record.
+    // The value the fit of this dataset started from, for the Start and Change columns, as crysta saved it with the
+    // dataset's results row; none where the row records none (an older file, a refused fit, a pending edit).
     std::optional<double> start;
+    // Its value and s.u. are the dataset's stored fit result, not the template's or a pending edit: a fitted s.u. that
+    // is zero or missing then reads undetermined (FitResultRecord::shown_fitted_names).
+    bool fitted = false;
 };
 // The existing scan-view operation split at its real write boundary. Scan Undo
 // prepares it before reversing files; ordinary Edit still resolves at execution.
@@ -75,6 +78,8 @@ struct PreparedScanView {
     ExperimentBase* experiment = nullptr;
     std::optional<PdDataBase> data;
     std::vector<Target> targets;
+    FitResultRecord* record = nullptr;
+    std::vector<std::string> fitted;  // the shown values the stored fit gave, by unique name
     void commit() noexcept {
         static_assert(std::is_nothrow_move_assignable_v<std::optional<PdDataBase>>);
         experiment->data = std::move(data);
@@ -83,12 +88,18 @@ struct PreparedScanView {
             target.parameter->value = target.value;
             target.parameter->uncertainty = target.uncertainty;
             target.parameter->start_value = target.start;
+            target.parameter->fitted = false;  // `fitted` below says which the dataset's stored fit gave
+        }
+        if (record != nullptr) {
+            record->shown_fitted_names = std::move(fitted);
+            // The names the record's own fit left undetermined are not known to be this dataset's.
+            record->shown_undefined_su_names.emplace();
         }
     }
 };
 inline PreparedScanView prepare_scan_view(Project& project, ExperimentBase& experiment,
                                          const std::vector<ScanViewValue>& values, PdDataBase data) {
-    PreparedScanView prepared{&experiment, std::move(data), {}};
+    PreparedScanView prepared{&experiment, std::move(data), {}, &project.fit_result, {}};
     std::map<std::string, NamedSlot> by_name;
     for (NamedSlot& slot : named_slots(project)) by_name.emplace(slot.unique_name, slot);
     prepared.targets.reserve(values.size());
@@ -97,6 +108,7 @@ inline PreparedScanView prepare_scan_view(Project& project, ExperimentBase& expe
         if (found == by_name.end()) continue;
         const NamedSlot& slot = found->second;
         prepared.targets.push_back({slot.parameter, value.value, value.uncertainty, value.start});
+        if (value.fitted) prepared.fitted.push_back(value.unique_name);
     }
     // The values the dataset is shown with, over its grid, are held to the profile's domain as any
     // grid's arrival is, on a copy: the live parameters keep their values and write identities.
@@ -452,7 +464,7 @@ struct BackgroundPointChange {
         const auto& x = a.intensity; const auto& y = b.intensity;
         return a.id.value() == b.id.value() && a.position.get() == b.position.get() && x.value.get() == y.value.get() &&
             x.uncertainty.get() == y.uncertainty.get() && x.free.get() == y.free.get() && x.spec == y.spec &&
-            x.start_value.get() == y.start_value.get() && x.start_uncertainty.get() == y.start_uncertainty.get() && x.dependence == y.dependence;
+            x.start_value.get() == y.start_value.get() && x.start_uncertainty.get() == y.start_uncertainty.get() && x.fitted.get() == y.fitted.get() && x.dependence == y.dependence;
     }
     bool native_request = false, calculation_only = false;
     bool same_source(const ExperimentBase& bank) const noexcept {
@@ -572,6 +584,10 @@ inline std::shared_ptr<BackgroundPointChange> prepare_background_point(
     }
     return prepared;
 }
+
+/// The shown point's pending starts in the model itself, whose values the edit just wrote: no s.u., Start or mark of an
+/// earlier fit stays beside them, as overlay_point_starts leaves none in a view built from the files (edi ADR-0026).
+void show_point_starts(Project& project, const std::string& point);
 
 class Edit {
    public:
@@ -789,7 +805,7 @@ class Edit {
                 const Parameter& from = *sources[i].parameter;
                 to.value = from.value.get(); to.uncertainty = from.uncertainty.get();
                 to.free = from.free.get(); to.start_value = from.start_value.get();
-                to.start_uncertainty = from.start_uncertainty.get();
+                to.start_uncertainty = from.start_uncertainty.get(); to.fitted = from.fitted.get();
             }
             static_assert(std::is_nothrow_move_assignable_v<FitResultRecord>);
             project.fit_result = std::move(source->fit_result);
@@ -942,6 +958,7 @@ class Edit {
             row.parameter_unique_name = unique_name;
             row.value = value;
             starts.push_back(std::move(row));
+            show_point_starts(project, point);
         });
     }
     // ADR-0116: share or unshare parameters, by unique name, in one edit: a row's Shared box and the Shared header menu
@@ -981,6 +998,7 @@ class Edit {
                     project.sequential_fit.starts.push_back(std::move(row));
                 }
             }
+            show_point_starts(project, *at);
         });
     }
     // ADR-0116: a shared group's free flag and value, set on every member in one edit.
@@ -2986,6 +3004,7 @@ class Edit {
                 into.uncertainty = kept.uncertainty.get();
                 into.start_value = kept.start_value.get();
                 into.start_uncertainty = kept.start_uncertainty.get();
+                into.fitted = kept.fitted.get();
                 flags.push_back(kept.free.get());
             }
             std::vector<std::shared_ptr<ParameterAlias>> alias_rows;

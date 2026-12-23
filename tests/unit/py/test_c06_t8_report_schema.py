@@ -1,4 +1,4 @@
-"""ADR-0057's version projection preserves captured quantities and closed readers."""
+"""The versioned machine record preserves captured quantities and closed readers."""
 
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ def _restore_capture(text):
         rows = text.splitlines()
         index = next(i for i, line in enumerate(rows) if line.startswith('rwp='))
         assert rows[index + 1 : index + 4] == UNKNOWN.splitlines(), (
-            'ADR-0057 places the three new rows directly after Rwp'
+            'The fit record places the three rows directly after Rwp'
         )
         text = text.replace(UNKNOWN, '')
     return text.replace('schema=9\n', 'schema=8\n', 1)
@@ -59,7 +59,7 @@ def _restore_mapping(mapping):
         index = keys.index('rwp')
         expected = [line.split('=', 1) for line in UNKNOWN.splitlines()]
         assert keys[index + 1 : index + 4] == [key for key, _value in expected], (
-            'ADR-0057 places the three new rows directly after Rwp'
+            'The fit record places the three rows directly after Rwp'
         )
         for key, value in expected:
             assert mapping.pop(key) == value, 'Unobserved stop metadata must be explicit'
@@ -219,18 +219,18 @@ def _reader(path, names):
 @pytest.mark.parametrize(
     'filename', ['test_c09_t9_output_contract_and_cli.py', 'test_c09_t10_streamed_progress.py']
 )
-def test_c06_t8_current_readers_accept_nine_and_refuse_eight(filename):
+def test_c06_t8_current_readers_accept_ten_and_refuse_nine(filename):
     names = ['_parse_record']
     if filename == 'test_c09_t10_streamed_progress.py':
         names.append('_split_records')
     reader = _reader('tests/system/py/' + filename, names)
     wire = (
-        'schema=9\nrecord=progress\niter=1\nrwp=0.125\nreduced_chi_square=2.5\nelapsed_ms=1.000\n'
+        'schema=10\nrecord=progress\niter=1\nrwp=0.125\nreduced_chi_square=2.5\nelapsed_ms=1.000\n'
     )
     _, values = reader['_parse_record'](wire)
-    assert values['schema'] == '9', 'The live record reader must accept the new contract version'
+    assert values['schema'] == '10', 'The live record reader must accept the new contract version'
     with pytest.raises(AssertionError):
-        reader['_parse_record'](wire.replace('schema=9', 'schema=8'))
+        reader['_parse_record'](wire.replace('schema=10', 'schema=9'))
     if '_split_records' in reader:
         assert reader['_split_records'](wire + wire) == [wire, wire], (
             'The stream boundary must follow the current version without dropping records'

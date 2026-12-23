@@ -218,7 +218,7 @@ void ParameterItem::refreshFileText() {
         } else {
             value = QString::fromStdString(edi::table_number(number, text.value, true));
         }
-        // An s.u. the fit could not compute reads "undefined", as the report writes it (owner record 2026-11-08).
+        // An s.u. the fit could not compute reads "undetermined", as the report writes it (owner records 2026-11-08, 2026-12-20).
         if (suUndefined()) su = QString::fromUtf8(edi::kUndefinedSu.data(), static_cast<qsizetype>(edi::kUndefinedSu.size()));
         // A crystallite shape or spheroid chosen with no size broadening starts so large that it adds none (1e12 nm,
         // 1e9 µm, edi's select_sample_broadening); its sizes read ∞ rather than that number (owner records 2026-12-06).
@@ -303,9 +303,15 @@ void ParameterItem::refreshStart() {
         }
     }
     if (suUndefined()) {
-        reasons << QString::fromUtf8(edi::kUndefinedSuNote.data(), static_cast<qsizetype>(edi::kUndefinedSuNote.size())) +
-                       tr(": it cannot be told apart from another parameter. Fix it, or constrain it to the other, and fit "
-                          "again.");
+        QString note = QString::fromUtf8(edi::kUndefinedSuNote.data(), static_cast<qsizetype>(edi::kUndefinedSuNote.size()));
+        // The advice only where the fit's rank shows the data cannot tell it apart.
+        const edi::Project* project = editor_.currentProject();
+        if (project != nullptr &&
+            edi::su_rank_undetermined_in(project->fit_result, *parameter_, full_name_.toStdString())) {
+            note += tr(": it cannot be told apart from another parameter. Fix it, or constrain it to the other, and fit "
+                       "again.");
+        }
+        reasons << note;
     }
     const QString reason = reasons.join(QLatin1Char('\n'));
     if (start != start_text_ || change != change_text_ || direction != change_direction_ || reason != su_reason_) {
@@ -631,13 +637,9 @@ QString parameter_short_name(const edi::Parameter& parameter) {
 
 bool ParameterItem::suUndefined() const {
     if (own_ != nullptr || parameter_ == nullptr || !isFree()) return false;
-    const std::optional<double> su = parameter_->uncertainty.get();
-    if (su.has_value() && std::isnan(*su)) return true;
-    if (su.has_value()) return false;
     const edi::Project* project = editor_.currentProject();
-    if (project == nullptr) return false;
-    const auto& undefined = project->fit_result.undefined_su_names;
-    return std::find(undefined.begin(), undefined.end(), full_name_.toStdString()) != undefined.end();
+    static const edi::FitResultRecord none;
+    return edi::su_undetermined(*parameter_, full_name_.toStdString(), project != nullptr ? project->fit_result : none);
 }
 
 }  // namespace edi_app

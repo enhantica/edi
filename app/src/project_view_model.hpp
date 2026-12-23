@@ -2278,31 +2278,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     // Applies a projection read for request `request`, unless a newer one was asked for since.
     void applyDatasetView(std::uint64_t request, int index, DatasetView view);
-    // The values a dataset is shown with: `from`'s, with its results row's over them, read with `index`'s columns.
-    // `start_row`: the results row of the dataset the fit started from (startDataset), whose cells are each value's
-    // start; empty: the template's values are. `start_known` false: no start is given (Start and Change blank).
-    std::vector<edi::Edit::ScanValue> datasetValues(const std::vector<std::string>& row, const edi::Project& from,
-                                                    const edi::ScanResultIndex& index,
-                                                    const std::vector<std::string>& start_row = {},
-                                                    bool start_known = true) const;
-    // The dataset a sequential fit started dataset `dataset` from, as crysta seeds a series: -1 the template (the
-    // first, one with no successful predecessor, an unfitted dataset, or any dataset of an independent scan);
-    // kStartUnknown where the saved rows cannot prove it (a Continue filled points in out of order).
-    static constexpr int kStartUnknown = -2;
-    static int startDataset(const edi::Project& from, const edi::ScanResultIndex& index, int dataset);
     // The values dataset `index` is shown with: its results row's, and a series point's per-experiment row's over them.
     std::vector<edi::Edit::ScanValue> pointValues(int index) const;
     // The extracted intensities dataset `index` is shown with, read from `from` (the template) and its results row
     // `row` (empty: not fitted); none for a scan whose structures are all Rietveld (edi ADR-0114 §6).
     static edi::Edit::ScanIntensities pointIntensities(const edi::Project& from, const std::vector<std::string>& row);
-    // A series point's per-experiment values (`results_experiments.csv`) over `values`, read from `project`.
     // What every row of a series' list shows alike, when it last announced them all (syncDatasets).
     QString dataset_rows_signature_;
-    // `start`: the point its fit started from (startDataset), whose rows are the starts; -1: the template's values.
-    // `own`, `from`: the two points' checks (ScanSession::pointCheck), which their rows are read against.
-    static void overlaySeriesPoint(std::vector<edi::Edit::ScanValue>& values, const edi::Project& project,
-                                   const edi::ScanDatasets& datasets, int index, int start,
-                                   const edi::SeriesPointCheck& own, const edi::SeriesPointCheck& from);
     // Reads dataset `index` into `view`: its file, or a series point's file of each experiment (beam modes in
     // project order). Throws as edi::read_scan_dataset does.
     // `serving` is the project's series file and its registration (seriesServing), which the read keeps to.

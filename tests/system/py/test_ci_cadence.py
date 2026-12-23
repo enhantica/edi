@@ -694,19 +694,15 @@ def test_shipped_nightly_cohort_is_explicit_nonempty_and_retained():
     old = json.loads(SHIPPED['files']['tests/test-groups.json'])['groups'][group]['paths']
     paths = groups[group]['paths']
     assert paths, 'the shipped nightly cohort stays nonempty'
-    slow = {
-        'tests/system/slow/seeded_series.py',
-        'tests/system/slow/ho2banio5_cli_variants.py',
-        'tests/system/slow/wish_mode_fullprof.py',
-        'tests/system/slow/fullprof_held_pawley.py',
-    }
+    approved = json.loads((ROOT / 'tests/fixtures/joint_series/cadence.json').read_text())
+    slow = set(approved['slow_paths'])
     added = {
         'tests/system/py/test_project_transactions.py',
         'tests/system/py/test_tutorial_assistant_create.py',
         'tests/system/py/test_tutorial_command_line_workflows.py',
         'tests/system/py/test_tutorial_recipe_native_states.py',
     }
-    assert set(paths) == set(old) | slow | added, (
+    assert set(paths) == set(old) | slow | added | set(approved['nightly_additions']), (
         'The shipped nightly cohorts and the named nightly supplements remain explicit'
     )
     assert len(paths) == len(set(paths)), 'Nightly paths are unique'

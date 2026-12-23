@@ -59,7 +59,7 @@ def _run_edi(*arguments: str, timeout: int = 600) -> subprocess.CompletedProcess
 def _split_records(text: str) -> list[str]:
     assert text.endswith('\n'), 'machine records must be newline-terminated'
     lines = text.splitlines()
-    starts = [index for index, line in enumerate(lines) if line == 'schema=9']
+    starts = [index for index, line in enumerate(lines) if line == 'schema=10']
     assert starts, text
     assert starts[0] == 0, text
     starts.append(len(lines))
@@ -78,8 +78,8 @@ def _parse_record(text: str) -> tuple[list[str], dict[str, str]]:
         keys.append(key)
         values[key] = value
     assert keys[:2] == ['schema', 'record']
-    assert values['schema'] == '9', (
-        "the _parse_record requirement must hold: values['schema'] == '9'"
+    assert values['schema'] == '10', (
+        "the _parse_record requirement must hold: values['schema'] == '10'"
     )
     return keys, values
 
@@ -139,7 +139,7 @@ def test_c09_t10_surviving_core_formats_keep_nontrivial_iteration_change() -> No
 
     progress = edi.progress_report(first)
     assert progress == (
-        'schema=9\nrecord=progress\niter=1\nrwp=0.1811\n'
+        'schema=10\nrecord=progress\niter=1\nrwp=0.1811\n'
         'reduced_chi_square=16.8435\nelapsed_ms=0.000\n'
     ), 'the progress record must preserve its machine-readable schema'
 
@@ -172,6 +172,11 @@ def test_c09_t10_human_cli_flushes_each_injected_callback_before_summary(
     class FakeProject:
         fitting_mode = 'single'
 
+        @staticmethod
+        def _dry_run_into(directory: str) -> None:
+            assert Path(directory).is_dir(), 'The CLI supplies a private dry-run directory'
+            events.append('dry-run')
+
         @property
         def analysis(self) -> FakeProject:
             return self
@@ -199,6 +204,7 @@ def test_c09_t10_human_cli_flushes_each_injected_callback_before_summary(
         cli.edi, 'iteration_line', lambda row, _previous, _variant: f'ROW {row.iteration}'
     )
     monkeypatch.setattr(cli.edi, 'summary_line', lambda _outcome, _variant: 'SUMMARY\n')
+    monkeypatch.setattr(cli.edi, 'sample_broadening_summary', lambda _project: '')
     monkeypatch.setattr(cli.edi, 'parameter_table', lambda _outcome, _project: 'PARAMETERS\n')
     spy = _FlushSpy()
     monkeypatch.setattr(cli.sys, 'stdout', spy)
@@ -214,6 +220,7 @@ def test_c09_t10_human_cli_flushes_each_injected_callback_before_summary(
     spy.flush()
     assert spy.chunks == ['HEADER\n', 'ROW 1\n', 'ROW 2\n', 'SUMMARY\n']
     assert events == [
+        'dry-run',
         'fit-enter',
         'after-start',
         'after-1',

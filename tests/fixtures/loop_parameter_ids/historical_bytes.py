@@ -144,3 +144,65 @@ def current_fit_state_bytes(previous, source):
     for start, end, current in reversed(edits):
         previous = previous[:start] + current + previous[end:]
     return previous
+
+
+_FIT_MEMBERSHIP_HEADER = (
+    b'_fit_parameter.id',
+    b'_fit_parameter.start_value',
+    b'_fit_parameter.start_uncertainty',
+    b'_fit_parameter.start_tied',
+    b'_fit_parameter.fitted',
+)
+
+
+def historical_fit_membership(emitted, *, fitted_ids=frozenset()):
+    """Project a verified new membership column onto the earlier Start-only record."""
+    lines = emitted.splitlines(keepends=True)
+    words = [line.rstrip(b'\r\n') for line in lines]
+    begins = [index for index, word in enumerate(words) if word == _FIT_MEMBERSHIP_HEADER[0]]
+    if not begins:
+        assert not fitted_ids, 'A saved fit must contain the declared fitted Start rows'
+        assert _FIT_MEMBERSHIP_HEADER[-1] not in words, (
+            'A saved membership column must belong to a complete Start loop'
+        )
+        return emitted
+    assert len(begins) == 1, 'The saved record has exactly one Start loop'
+    assert words.count(_FIT_MEMBERSHIP_HEADER[-1]) == 1, (
+        'The current saved Start loop has exactly one fitted column'
+    )
+    start = begins[0]
+    end = start + len(_FIT_MEMBERSHIP_HEADER)
+    assert start > 0, 'Start columns must follow the loop marker'
+    assert words[start - 1] == b'loop_', 'The Start columns belong to a complete loop'
+    assert tuple(words[start:end]) == _FIT_MEMBERSHIP_HEADER, (
+        'Fitted follows the four unchanged saved Start columns'
+    )
+    fitted, keys = set(), set()
+    for index in range(end, len(lines)):
+        word = words[index].lstrip()
+        if word.startswith((b'_', b'loop_', b'data_', b'save_', b'stop_')):
+            break
+        if not word or word.startswith(b'#'):
+            continue
+        row = lines[index]
+        cells = list(TOKEN.finditer(row))
+        assert len(cells) == len(_FIT_MEMBERSHIP_HEADER), (
+            'The saved Start row adds exactly one membership cell'
+        )
+        key = cells[0].group().decode().strip('\'"')
+        assert key not in keys, 'Each saved Start row keeps its own parameter identity'
+        keys.add(key)
+        expected = b'true' if key in fitted_ids else b'false'
+        assert cells[-1].group() == expected, (
+            'Saved membership must agree with the independently declared fitted set: ' + key
+        )
+        if expected == b'true':
+            fitted.add(key)
+        assert row[cells[-2].end() : cells[-1].start()] == b' ', (
+            'Exactly one new separator precedes the fitted cell'
+        )
+        lines[index] = row[: cells[-2].end()] + row[cells[-1].end() :]
+    assert keys, 'The saved Start loop has at least one parameter row'
+    assert fitted == fitted_ids, 'The saved Start loop contains every declared fitted identity'
+    del lines[end - 1]
+    return b''.join(lines)
